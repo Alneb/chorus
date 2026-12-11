@@ -1,4 +1,11 @@
-//! The play queue: one per user, kept on the server, versioned (Chorus Connect).
+//! The play queue: one per user, kept on the server, versioned (Chorus Connect), with Spotify's
+//! two layers (docs/design/SHUFFLE.md §The two-layer queue; owner, 2026-12-11) [G-113, G-151]:
+//!
+//! - the **context**: what the user started (an album, a playlist, an artist, a search, a list of
+//!   tracks), a snapshot of its tracks, played in order or in a shuffled order;
+//! - the **user queue** on top: "Play next" puts tracks at its front, "Add to queue" at its end.
+//!   It plays before the rest of the context, survives starting a new context, and is never
+//!   shuffled.
 //!
 //! The owner chose Spotify's model (decisions_owner.md, 2026-12-08): one "now playing" and one
 //! queue per user; devices take turns playing it, so handing off is just "another device becomes
@@ -6,27 +13,41 @@
 //!
 //! **Invariants, held by construction** (fields are private; every change goes through
 //! [`Queue::apply`]; a stored queue is re-validated when read back, see [`Queue::validate`]):
-//! * entry ids are unique, and never reused within a queue (so a stale "remove entry 7" from a
-//!   slow client can't hit a different entry);
-//! * `current` is `None` or names an entry that exists;
-//! * the queue holds at most [`MAX_ENTRIES`];
+//! * entry ids are unique across both layers, `now` and the history, never reused within a queue
+//!   (so a stale "remove entry 7" from a slow client can't hit a different entry), and below the
+//!   id counter;
+//! * a shuffled context's order is a permutation of a subset of its slots, each slot once;
+//! * `now` names a context slot that exists, or a user entry that left the user queue to play;
+//! * the context holds at most [`MAX_ENTRIES`], the user queue [`MAX_USER`], the history
+//!   [`MAX_HISTORY`];
 //! * the version goes up by exactly one per successful edit, and a failed edit changes nothing.
 //!
 //! Edits name *entries*, not tracks: the same track may be queued twice.
 //!
 //! The version is optimistic concurrency: a client sends the version it saw, and the server
-//! refuses the edit (409 + the current queue) if someone else edited first. So two devices editing
-//! at once never silently overwrite each other.
+//! refuses the edit (409 + the current queue) if someone else edited first.
+//!
+//! **The flat view.** [`Queue::entries`] lists everything in play order as one list: the context
+//! tracks already played, the current track, the user queue, then the rest of the context. Clients
+//! that predate the two layers (and the player's "up next") read it as before; [`Queue::user`]
+//! says which of those entries are the user's.
+
+use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::entity::Track;
-use crate::id::{TrackUid, Uid};
+use crate::id::{ArtistUid, PlaylistUid, ReleaseGroupUid, ReleaseUid, TrackUid, Uid};
+use crate::shuffle::{self, Algorithm, Seed, Weight};
 
-/// Longest queue accepted (a whole large library played in order is about this size; more is a
+/// Longest context accepted (a whole large library played in order is about this size; more is a
 /// client bug, and the queue is stored and sent as one document).
 pub const MAX_ENTRIES: usize = 10_000;
+/// Longest user queue ("Next in queue").
+pub const MAX_USER: usize = 1_000;
+/// Played entries kept (for "previous").
+pub const MAX_HISTORY: usize = 100;
 
 /// A queue entry's own id (see the module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -58,38 +79,135 @@ crate::wire_enum! {
     }
 }
 
+/// What a context was started from: "Next from: <name>" in a client, and Subsonic's view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum ContextRef {
+    Album {
+        id: ReleaseUid,
+    },
+    AlbumGroup {
+        id: ReleaseGroupUid,
+    },
+    Playlist {
+        id: PlaylistUid,
+    },
+    Artist {
+        id: ArtistUid,
+    },
+    Search {
+        query: String,
+    },
+    Library,
+    Liked,
+    /// An ad-hoc list of tracks (`Replace`, a Subsonic save).
+    #[default]
+    Tracks,
+}
+
+/// Which layer an entry played from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Layer {
+    Context,
+    User,
+}
+
+/// What a shuffle needs to know of a track (artists and albums to spread, taste to weigh). The
+/// server supplies it from the library and the user's marks ([`Queue::apply_with`]); without it
+/// ([`NoFacts`]) every track is its own artist and album, of neutral weight.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrackFacts {
+    pub artist: Option<ArtistUid>,
+    pub album: Option<ReleaseGroupUid>,
+    pub weight: Weight,
+    /// Kept out of shuffle (the user's "exclude from shuffle/radio" on the song, its album or its
+    /// main artist): left out by every algorithm.
+    pub excluded: bool,
+}
+
+/// Where [`TrackFacts`] come from.
+pub trait Facts {
+    fn facts(&self, track: TrackUid) -> TrackFacts;
+}
+
+/// Nothing known: each track is its own artist and album, weight neutral, nothing excluded.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoFacts;
+
+impl Facts for NoFacts {
+    fn facts(&self, _: TrackUid) -> TrackFacts {
+        TrackFacts { artist: None, album: None, weight: Weight::NEUTRAL, excluded: false }
+    }
+}
+
 /// An edit (see [`Queue::apply`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum QueueOp {
-    /// Play these tracks, starting at index `start` (an album from its third track).
+    /// Start a context (the user queue stays). With shuffle on, `seed` shuffles it and `start` (if
+    /// any) plays first; with shuffle off, it plays from `start` (or the first track).
+    PlayContext {
+        #[serde(default)]
+        source: ContextRef,
+        tracks: Vec<TrackUid>,
+        start: Option<usize>,
+        /// 64 random bits from the client (the same order when an offline intent is replayed).
+        #[serde(default)]
+        seed: u64,
+    },
+    /// Play these tracks, starting at index `start` (an album from its third track): a context of
+    /// [`ContextRef::Tracks`] in order. Kept for clients that predate `PlayContext`.
     Replace {
         tracks: Vec<TrackUid>,
         start: usize,
     },
-    /// Add to the end.
+    /// Add to the end of the user queue ("Add to queue").
     Append {
         tracks: Vec<TrackUid>,
     },
-    /// Insert right after the current entry (at the front when nothing is current).
+    /// Add to the front of the user queue ("Play next").
     PlayNext {
         tracks: Vec<TrackUid>,
     },
-    /// Remove entries. If the current one goes, the next surviving entry becomes current.
+    /// Remove entries, from either layer. If the current one goes, what would play next starts.
     Remove {
         entries: Vec<EntryId>,
     },
-    /// Move an entry before another one (`before: None` = to the end).
+    /// Move an entry of the user queue before another one (`before: None` = to its end). A context
+    /// entry moved here is promoted into the user queue (Spotify's drag into the queue); the
+    /// context's own order can't be edited.
     Move {
         entry: EntryId,
         before: Option<EntryId>,
     },
-    /// Make an entry current (the player advancing, or the user tapping a row).
+    /// Make an entry current: a context entry moves the context there; a user entry plays now and
+    /// the user entries before it are dropped (Spotify).
     Jump {
         entry: EntryId,
     },
-    /// Empty the queue.
+    /// The player finished or skipped `from`: the next user entry, else the next context track,
+    /// else (repeat all) a new pass, else stop. Refused if `from` isn't what plays now, so a
+    /// replayed or doubled advance can't skip twice.
+    Advance {
+        from: Option<EntryId>,
+    },
+    /// Back to what played before `from` (conditional like `Advance`).
+    Previous {
+        from: Option<EntryId>,
+    },
+    /// Shuffle on (an algorithm), another algorithm, or off (`None`). On mid-context, everything
+    /// but the current track is shuffled; off continues in context order after the current one.
+    SetShuffle {
+        shuffle: Option<Algorithm>,
+        #[serde(default)]
+        seed: u64,
+    },
+    /// Empty the user queue.
+    ClearUserQueue,
+    /// Empty both layers and the history.
     Clear,
     SetRepeat {
         repeat: Repeat,
@@ -104,22 +222,148 @@ pub enum QueueError {
     StartOutOfRange { start: usize, len: usize },
     #[error("the queue would hold {0} entries; the limit is {MAX_ENTRIES}")]
     TooLong(usize),
+    #[error("the user queue would hold {0} entries; the limit is {MAX_USER}")]
+    UserQueueTooLong(usize),
     #[error("an entry can't be moved before itself")]
     MoveBeforeItself,
+    #[error("entries move only within the user queue (a context entry can be moved into it)")]
+    MoveTargetNotQueued,
+    /// `Advance`/`Previous` named a "now" that isn't current any more (another device moved on).
+    #[error("entry {0:?} isn't what plays now")]
+    NotCurrent(Option<EntryId>),
     /// A stored queue that breaks an invariant (hand-edited, or a bug): reported, never repaired.
     #[error("stored queue is inconsistent: {0}")]
     Inconsistent(&'static str),
 }
 
+/// A shuffled context's play order: `slots` index the context's entries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ShuffleOrder {
+    algorithm: Algorithm,
+    seed: Seed,
+    cycle: u32,
+    slots: Vec<u32>,
+}
+
+/// The context layer (see the module docs).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Context {
+    source: ContextRef,
+    entries: Vec<Entry>,
+    order: Option<ShuffleOrder>,
+    /// Index into the play order of the last context track started; `None` before the first.
+    position: Option<u32>,
+}
+
+impl Context {
+    /// The play order as slots into `entries`.
+    fn play_order(&self) -> Vec<usize> {
+        match &self.order {
+            Some(o) => o.slots.iter().map(|s| *s as usize).collect(),
+            None => (0..self.entries.len()).collect(),
+        }
+    }
+
+    fn slot_of(&self, id: EntryId) -> Option<usize> {
+        self.entries.iter().position(|e| e.id == id)
+    }
+}
+
+/// What plays now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "layer", rename_all = "snake_case")]
+enum Now {
+    Context {
+        slot: u32,
+    },
+    /// A user entry leaves the user queue when it starts.
+    User {
+        entry: Entry,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct Played {
+    entry: Entry,
+    from: Layer,
+}
+
+/// What an edit did besides changing the queue: a notice a client shows once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Applied {
+    pub notice: Option<shuffle::Fallback>,
+}
+
 /// The queue (see the module docs).
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Queue {
     version: QueueVersion,
-    entries: Vec<Entry>,
-    current: Option<EntryId>,
-    repeat: Repeat,
     /// The next entry id to hand out.
     next_id: u64,
+    repeat: Repeat,
+    /// The user's shuffle preference; it survives a new context (Spotify).
+    shuffle: Option<Algorithm>,
+    now: Option<Now>,
+    user: Vec<Entry>,
+    context: Option<Context>,
+    history: VecDeque<Played>,
+}
+
+/// The stored forms: this one, and the flat queue of before the two layers (read as one context).
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    V2 {
+        version: QueueVersion,
+        next_id: u64,
+        repeat: Repeat,
+        shuffle: Option<Algorithm>,
+        now: Option<Now>,
+        user: Vec<Entry>,
+        context: Option<Context>,
+        history: VecDeque<Played>,
+    },
+    V1 {
+        version: QueueVersion,
+        entries: Vec<Entry>,
+        current: Option<EntryId>,
+        repeat: Repeat,
+        next_id: u64,
+    },
+}
+
+impl<'de> Deserialize<'de> for Queue {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match Stored::deserialize(d)? {
+            Stored::V2 { version, next_id, repeat, shuffle, now, user, context, history } => {
+                Self { version, next_id, repeat, shuffle, now, user, context, history }
+            }
+            Stored::V1 { version, entries, current, repeat, next_id } => {
+                let position = current.and_then(|c| entries.iter().position(|e| e.id == c));
+                let now = position.map(|p| Now::Context { slot: u32::try_from(p).unwrap_or(u32::MAX) });
+                let context = (!entries.is_empty()).then(|| Context {
+                    source: ContextRef::Tracks,
+                    entries,
+                    order: None,
+                    position: position.map(|p| u32::try_from(p).unwrap_or(u32::MAX)),
+                });
+                Self {
+                    version,
+                    next_id,
+                    repeat,
+                    shuffle: None,
+                    now,
+                    user: Vec::new(),
+                    context,
+                    history: VecDeque::new(),
+                }
+            }
+        })
+    }
+}
+
+fn to_u32(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 impl Queue {
@@ -127,90 +371,405 @@ impl Queue {
         self.version
     }
 
-    pub fn entries(&self) -> &[Entry] {
-        &self.entries
-    }
-
-    pub const fn current(&self) -> Option<EntryId> {
-        self.current
-    }
-
-    /// The current entry's track.
-    pub fn current_track(&self) -> Option<Uid<Track>> {
-        let cur = self.current?;
-        self.entries.iter().find(|e| e.id == cur).map(|e| e.track)
-    }
-
     pub const fn repeat(&self) -> Repeat {
         self.repeat
     }
 
-    /// Apply an edit. On error the queue is unchanged (edits are computed on a copy's worth of
-    /// state and committed at the end).
-    pub fn apply(&mut self, op: QueueOp) -> Result<(), QueueError> {
+    pub const fn shuffle(&self) -> Option<Algorithm> {
+        self.shuffle
+    }
+
+    /// What the context was started from (`None`: no context).
+    pub fn source(&self) -> Option<&ContextRef> {
+        self.context.as_ref().map(|c| &c.source)
+    }
+
+    /// The user queue ("Next in queue"), front first.
+    pub fn user(&self) -> &[Entry] {
+        &self.user
+    }
+
+    /// The entry that plays now.
+    pub fn current(&self) -> Option<EntryId> {
+        self.now_entry().map(|e| e.id)
+    }
+
+    fn now_entry(&self) -> Option<Entry> {
+        match self.now? {
+            Now::User { entry } => Some(entry),
+            Now::Context { slot } => self.context.as_ref()?.entries.get(slot as usize).copied(),
+        }
+    }
+
+    /// The current entry's track.
+    pub fn current_track(&self) -> Option<Uid<Track>> {
+        self.now_entry().map(|e| e.track)
+    }
+
+    /// Everything in play order as one list (the module docs' flat view): the context already
+    /// played, the current entry, the user queue, then the rest of the context.
+    pub fn entries(&self) -> Vec<Entry> {
+        let mut out = Vec::new();
+        let ctx = self.context.as_ref();
+        let order = ctx.map(Context::play_order).unwrap_or_default();
+        let at = ctx.and_then(|c| c.position).map_or(0, |p| p as usize + 1);
+        let played_to = match self.now {
+            // A context track plays: it is the last of the played part.
+            Some(Now::Context { .. }) | None => at,
+            // A user entry plays: the context's position is the last context track started.
+            Some(Now::User { .. }) => at,
+        };
+        if let Some(c) = ctx {
+            out.extend(order.iter().take(played_to).map(|s| c.entries[*s]));
+        }
+        if let Some(Now::User { entry }) = self.now {
+            out.push(entry);
+        }
+        out.extend(self.user.iter().copied());
+        if let Some(c) = ctx {
+            out.extend(order.iter().skip(played_to).map(|s| c.entries[*s]));
+        }
+        out
+    }
+
+    /// Apply an edit with no track facts ([`NoFacts`]): a shuffle treats each track as its own
+    /// artist and album. The server uses [`Self::apply_with`].
+    pub fn apply(&mut self, op: QueueOp) -> Result<Applied, QueueError> {
+        self.apply_with(op, &NoFacts)
+    }
+
+    /// Apply an edit. On error the queue is unchanged: the edit runs on a copy that replaces the
+    /// queue only when it succeeds.
+    pub fn apply_with(&mut self, op: QueueOp, facts: &dyn Facts) -> Result<Applied, QueueError> {
+        let mut next = self.clone();
+        let applied = next.edit(op, facts)?;
+        next.version.0 += 1;
+        *self = next;
+        Ok(applied)
+    }
+
+    fn edit(&mut self, op: QueueOp, facts: &dyn Facts) -> Result<Applied, QueueError> {
         match op {
+            QueueOp::PlayContext { source, tracks, start, seed } => {
+                return self.play_context(source, &tracks, start, Seed(seed), facts);
+            }
             QueueOp::Replace { tracks, start } => {
-                if !tracks.is_empty() && start >= tracks.len() {
-                    return Err(QueueError::StartOutOfRange { start, len: tracks.len() });
-                }
-                Self::check_len(tracks.len())?;
-                let entries = self.mint(&tracks);
-                self.current = entries.get(start).map(|e| e.id);
-                self.entries = entries;
+                let start = (!tracks.is_empty()).then_some(start);
+                return self.play_context(ContextRef::Tracks, &tracks, start, Seed(0), facts);
             }
             QueueOp::Append { tracks } => {
-                Self::check_len(self.entries.len() + tracks.len())?;
+                Self::check_user(self.user.len() + tracks.len())?;
                 let new = self.mint(&tracks);
-                self.entries.extend(new);
+                self.user.extend(new);
+                self.start_if_idle(facts);
             }
             QueueOp::PlayNext { tracks } => {
-                Self::check_len(self.entries.len() + tracks.len())?;
-                let at = self.current.and_then(|c| self.index_of(c)).map_or(0, |i| i + 1);
+                Self::check_user(self.user.len() + tracks.len())?;
                 let new = self.mint(&tracks);
-                self.entries.splice(at..at, new);
+                self.user.splice(0..0, new);
+                self.start_if_idle(facts);
             }
-            QueueOp::Remove { entries } => {
-                if let Some(&missing) = entries.iter().find(|&&id| self.index_of(id).is_none()) {
-                    return Err(QueueError::UnknownEntry(missing));
-                }
-                if let Some(cur) = self.current.filter(|c| entries.contains(c)) {
-                    // The next entry after the current one that survives, if any.
-                    let from = self.index_of(cur).map_or(0, |i| i + 1);
-                    self.current = self.entries[from..].iter().map(|e| e.id).find(|id| !entries.contains(id));
-                }
-                self.entries.retain(|e| !entries.contains(&e.id));
+            QueueOp::Remove { entries } => self.remove(&entries, facts)?,
+            QueueOp::Move { entry, before } => self.move_entry(entry, before)?,
+            QueueOp::Jump { entry } => self.jump(entry)?,
+            QueueOp::Advance { from } => {
+                self.check_now(from)?;
+                self.advance(facts);
             }
-            QueueOp::Move { entry, before } => {
-                if before == Some(entry) {
-                    return Err(QueueError::MoveBeforeItself);
-                }
-                let from = self.index_of(entry).ok_or(QueueError::UnknownEntry(entry))?;
-                if let Some(b) = before {
-                    self.index_of(b).ok_or(QueueError::UnknownEntry(b))?;
-                }
-                let moved = self.entries.remove(from);
-                // Look the target up again: removing shifted the indices after `from`.
-                let to = before.and_then(|b| self.index_of(b)).unwrap_or(self.entries.len());
-                self.entries.insert(to, moved);
+            QueueOp::Previous { from } => {
+                self.check_now(from)?;
+                self.previous();
             }
-            QueueOp::Jump { entry } => {
-                self.index_of(entry).ok_or(QueueError::UnknownEntry(entry))?;
-                self.current = Some(entry);
-            }
+            QueueOp::SetShuffle { shuffle, seed } => return Ok(self.set_shuffle(shuffle, Seed(seed), facts)),
+            QueueOp::ClearUserQueue => self.user.clear(),
             QueueOp::Clear => {
-                self.entries.clear();
-                self.current = None;
+                self.user.clear();
+                self.context = None;
+                self.now = None;
+                self.history.clear();
             }
             QueueOp::SetRepeat { repeat } => self.repeat = repeat,
         }
-        self.version.0 += 1;
+        Ok(Applied::default())
+    }
+
+    fn play_context(
+        &mut self,
+        source: ContextRef,
+        tracks: &[TrackUid],
+        start: Option<usize>,
+        seed: Seed,
+        facts: &dyn Facts,
+    ) -> Result<Applied, QueueError> {
+        if let Some(s) = start.filter(|s| *s >= tracks.len() && !tracks.is_empty()) {
+            return Err(QueueError::StartOutOfRange { start: s, len: tracks.len() });
+        }
+        // An empty context has no track to start at.
+        let start = start.filter(|_| !tracks.is_empty());
+        if tracks.len() > MAX_ENTRIES {
+            return Err(QueueError::TooLong(tracks.len()));
+        }
+        self.push_history_now();
+        let entries = self.mint(tracks);
+        let mut ctx = Context { source, entries, order: None, position: None };
+        let mut applied = Applied::default();
+        if let Some(algorithm) = self.shuffle {
+            let (order, notice) = shuffled(&ctx.entries, start, algorithm, seed, 0, None, facts);
+            ctx.order = order;
+            applied.notice = notice;
+        }
+        // The first track: `start` (first in a shuffled order too), else the order's first.
+        let first = match (&ctx.order, start) {
+            (_, Some(s)) => Some(s),
+            (Some(o), None) => o.slots.first().map(|s| *s as usize),
+            (None, None) => (!ctx.entries.is_empty()).then_some(0),
+        };
+        self.now = first.map(|s| Now::Context { slot: to_u32(s) });
+        ctx.position = first.and_then(|s| ctx.play_order().iter().position(|x| *x == s)).map(to_u32);
+        self.context = Some(ctx);
+        Ok(applied)
+    }
+
+    /// When nothing plays and the user queue gains entries, the first one plays.
+    fn start_if_idle(&mut self, facts: &dyn Facts) {
+        if self.now.is_none() && !self.user.is_empty() && self.context_left() == 0 {
+            self.advance(facts);
+        }
+    }
+
+    /// Context tracks after the position.
+    fn context_left(&self) -> usize {
+        self.context
+            .as_ref()
+            .map_or(0, |c| c.play_order().len().saturating_sub(c.position.map_or(0, |p| p as usize + 1)))
+    }
+
+    fn check_now(&self, from: Option<EntryId>) -> Result<(), QueueError> {
+        if self.current() == from { Ok(()) } else { Err(QueueError::NotCurrent(from)) }
+    }
+
+    fn push_history_now(&mut self) {
+        let played = match self.now {
+            Some(Now::User { entry }) => Played { entry, from: Layer::User },
+            Some(Now::Context { .. }) => match self.now_entry() {
+                Some(entry) => Played { entry, from: Layer::Context },
+                None => return,
+            },
+            None => return,
+        };
+        self.history.push_back(played);
+        while self.history.len() > MAX_HISTORY {
+            self.history.pop_front();
+        }
+    }
+
+    /// Next: the user queue first, then the context, then (repeat all) a new pass, else stop.
+    fn advance(&mut self, facts: &dyn Facts) {
+        self.push_history_now();
+        if !self.user.is_empty() {
+            let entry = self.user.remove(0);
+            self.now = Some(Now::User { entry });
+            return;
+        }
+        let Some(ctx) = self.context.as_mut() else {
+            self.now = None;
+            return;
+        };
+        let order = ctx.play_order();
+        let next = ctx.position.map_or(0, |p| p as usize + 1);
+        if let Some(slot) = order.get(next) {
+            ctx.position = Some(to_u32(next));
+            self.now = Some(Now::Context { slot: to_u32(*slot) });
+            return;
+        }
+        if self.repeat == Repeat::All && !order.is_empty() {
+            // A new pass: a shuffled context draws a new order, kept clear of the old tail.
+            if let Some(o) = ctx.order.clone() {
+                let previous: Vec<usize> = order.clone();
+                let (new, _) = shuffled(&ctx.entries, None, o.algorithm, o.seed, o.cycle + 1, Some(&previous), facts);
+                ctx.order = new;
+            }
+            let order = ctx.play_order();
+            ctx.position = Some(0);
+            self.now = order.first().map(|s| Now::Context { slot: to_u32(*s) });
+            return;
+        }
+        // The end: nothing plays; the context stays (its position at the end).
+        self.now = None;
+    }
+
+    /// Back to the last played entry; the current one goes back where it came from.
+    fn previous(&mut self) {
+        let Some(last) = self.history.pop_back() else { return };
+        match self.now {
+            Some(Now::User { entry }) => self.user.insert(0, entry),
+            Some(Now::Context { .. }) => {
+                if let Some(c) = self.context.as_mut() {
+                    c.position = c.position.and_then(|p| p.checked_sub(1));
+                }
+            }
+            None => {}
+        }
+        // The entry may have moved into the user queue since it played (promoted): it plays now,
+        // so it leaves the queue (an entry is in one place only).
+        self.user.retain(|e| e.id != last.entry.id);
+        match last.from {
+            Layer::User => self.now = Some(Now::User { entry: last.entry }),
+            Layer::Context => {
+                let Some(c) = self.context.as_mut() else {
+                    self.now = Some(Now::User { entry: last.entry });
+                    return;
+                };
+                let Some(slot) = c.slot_of(last.entry.id) else {
+                    // The context changed since: play the entry on its own.
+                    self.now = Some(Now::User { entry: last.entry });
+                    return;
+                };
+                c.position = c.play_order().iter().position(|s| *s == slot).map(to_u32);
+                self.now = Some(Now::Context { slot: to_u32(slot) });
+            }
+        }
+    }
+
+    fn set_shuffle(&mut self, shuffle: Option<Algorithm>, seed: Seed, facts: &dyn Facts) -> Applied {
+        self.shuffle = shuffle;
+        let current_slot = match self.now {
+            Some(Now::Context { slot }) => Some(slot as usize),
+            _ => None,
+        };
+        let Some(ctx) = self.context.as_mut() else { return Applied::default() };
+        let mut applied = Applied::default();
+        match shuffle {
+            Some(algorithm) => {
+                // Everything else is shuffled; the current track stays first.
+                let (order, notice) = shuffled(&ctx.entries, current_slot, algorithm, seed, 0, None, facts);
+                ctx.order = order;
+                applied.notice = notice;
+                ctx.position = current_slot.map_or(None, |s| ctx.play_order().iter().position(|x| *x == s).map(to_u32));
+            }
+            None => {
+                ctx.order = None;
+                // Off: continue in context order after the current track.
+                ctx.position = current_slot.map(to_u32).or(ctx.position);
+            }
+        }
+        applied
+    }
+
+    fn remove(&mut self, ids: &[EntryId], facts: &dyn Facts) -> Result<(), QueueError> {
+        let known = |id: EntryId| {
+            self.user.iter().any(|e| e.id == id)
+                || self.context.as_ref().is_some_and(|c| c.slot_of(id).is_some())
+                || matches!(self.now, Some(Now::User { entry }) if entry.id == id)
+        };
+        if let Some(&missing) = ids.iter().find(|&&id| !known(id)) {
+            return Err(QueueError::UnknownEntry(missing));
+        }
+        let current_goes = self.current().is_some_and(|c| ids.contains(&c));
+        self.user.retain(|e| !ids.contains(&e.id));
+        if let Some(ctx) = self.context.as_mut() {
+            let current_slot = match self.now {
+                Some(Now::Context { slot }) => Some(slot as usize),
+                _ => None,
+            };
+            // Each slot once, even if an id was named twice.
+            let mut gone: Vec<usize> = ids.iter().filter_map(|id| ctx.slot_of(*id)).collect();
+            gone.sort_unstable();
+            gone.dedup();
+            if !gone.is_empty() {
+                let order = ctx.play_order();
+                let pos = ctx.position.map(|p| p as usize);
+                // The position counts the kept tracks before (and at) it.
+                let kept_before = pos.map(|p| order.iter().take(p + 1).filter(|s| !gone.contains(s)).count());
+                let remap = |s: usize| s - gone.iter().filter(|g| **g < s).count();
+                let new_slots: Vec<u32> =
+                    order.iter().filter(|s| !gone.contains(s)).map(|s| to_u32(remap(*s))).collect();
+                ctx.entries =
+                    ctx.entries.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, e)| *e).collect();
+                if let Some(o) = ctx.order.as_mut() {
+                    o.slots = new_slots;
+                }
+                ctx.position = kept_before.and_then(|k| k.checked_sub(1)).map(to_u32);
+                if let Some(s) = current_slot.filter(|s| !gone.contains(s)) {
+                    self.now = Some(Now::Context { slot: to_u32(remap(s)) });
+                }
+            }
+        }
+        if current_goes {
+            // What would play next starts (not counted as played).
+            self.now = None;
+            self.advance_without_history(facts);
+        }
+        Ok(())
+    }
+
+    fn advance_without_history(&mut self, facts: &dyn Facts) {
+        let history = std::mem::take(&mut self.history);
+        self.advance(facts);
+        self.history = history;
+    }
+
+    fn move_entry(&mut self, entry: EntryId, before: Option<EntryId>) -> Result<(), QueueError> {
+        if before == Some(entry) {
+            return Err(QueueError::MoveBeforeItself);
+        }
+        if let Some(b) = before
+            && !self.user.iter().any(|e| e.id == b)
+        {
+            return Err(QueueError::MoveTargetNotQueued);
+        }
+        let moved = if let Some(i) = self.user.iter().position(|e| e.id == entry) {
+            self.user.remove(i)
+        } else {
+            // A context entry (not the current one) is promoted into the user queue.
+            let ctx = self.context.as_mut().ok_or(QueueError::UnknownEntry(entry))?;
+            let slot = ctx.slot_of(entry).ok_or(QueueError::UnknownEntry(entry))?;
+            if matches!(self.now, Some(Now::Context { slot: s }) if s as usize == slot) {
+                return Err(QueueError::MoveTargetNotQueued);
+            }
+            Self::check_user(self.user.len() + 1)?;
+            let e = ctx.entries[slot];
+            self.remove(&[entry], &NoFacts)?;
+            e
+        };
+        let to = before.and_then(|b| self.user.iter().position(|e| e.id == b)).unwrap_or(self.user.len());
+        self.user.insert(to, moved);
+        Ok(())
+    }
+
+    fn jump(&mut self, entry: EntryId) -> Result<(), QueueError> {
+        if self.current() == Some(entry) {
+            return Ok(());
+        }
+        if let Some(i) = self.user.iter().position(|e| e.id == entry) {
+            self.push_history_now();
+            let e = self.user[i];
+            self.user.drain(..=i);
+            self.now = Some(Now::User { entry: e });
+            return Ok(());
+        }
+        let ctx = self.context.as_mut().ok_or(QueueError::UnknownEntry(entry))?;
+        let slot = ctx.slot_of(entry).ok_or(QueueError::UnknownEntry(entry))?;
+        let Some(pos) = ctx.play_order().iter().position(|s| *s == slot) else {
+            // Left out of the shuffled order (excluded): it still plays when picked.
+            return Err(QueueError::UnknownEntry(entry));
+        };
+        self.push_history_now();
+        let ctx = self.context.as_mut().ok_or(QueueError::UnknownEntry(entry))?;
+        ctx.position = Some(to_u32(pos));
+        self.now = Some(Now::Context { slot: to_u32(slot) });
         Ok(())
     }
 
     /// Check the invariants of a queue read back from storage.
     pub fn validate(self) -> Result<Self, QueueError> {
-        let mut seen = std::collections::HashSet::with_capacity(self.entries.len());
-        for e in &self.entries {
+        let mut seen = std::collections::HashSet::new();
+        let ctx_entries = self.context.as_ref().map(|c| c.entries.as_slice()).unwrap_or_default();
+        let now_user = match self.now {
+            Some(Now::User { entry }) => Some(entry),
+            _ => None,
+        };
+        for e in ctx_entries.iter().chain(&self.user).chain(now_user.iter()) {
             if !seen.insert(e.id) {
                 return Err(QueueError::Inconsistent("duplicate entry id"));
             }
@@ -218,25 +777,33 @@ impl Queue {
                 return Err(QueueError::Inconsistent("entry id not below the id counter"));
             }
         }
-        if self.current.is_some_and(|c| !seen.contains(&c)) {
-            return Err(QueueError::Inconsistent("current entry is not in the queue"));
-        }
-        if self.entries.len() > MAX_ENTRIES {
+        if ctx_entries.len() > MAX_ENTRIES || self.user.len() > MAX_USER || self.history.len() > MAX_HISTORY {
             return Err(QueueError::Inconsistent("longer than the limit"));
+        }
+        if let Some(c) = &self.context {
+            if let Some(o) = &c.order {
+                let mut slots = std::collections::HashSet::new();
+                if !o.slots.iter().all(|s| (*s as usize) < c.entries.len() && slots.insert(*s)) {
+                    return Err(QueueError::Inconsistent("shuffle order isn't a permutation of the context's slots"));
+                }
+            }
+            if c.position.is_some_and(|p| p as usize >= c.play_order().len()) {
+                return Err(QueueError::Inconsistent("context position past its play order"));
+            }
+        }
+        if let Some(Now::Context { slot }) = self.now
+            && self.context.as_ref().is_none_or(|c| slot as usize >= c.entries.len())
+        {
+            return Err(QueueError::Inconsistent("current context slot doesn't exist"));
         }
         Ok(self)
     }
 
-    fn index_of(&self, id: EntryId) -> Option<usize> {
-        self.entries.iter().position(|e| e.id == id)
+    const fn check_user(len: usize) -> Result<(), QueueError> {
+        if len > MAX_USER { Err(QueueError::UserQueueTooLong(len)) } else { Ok(()) }
     }
 
-    const fn check_len(len: usize) -> Result<(), QueueError> {
-        if len > MAX_ENTRIES { Err(QueueError::TooLong(len)) } else { Ok(()) }
-    }
-
-    /// New entries with fresh ids. Only called after the length check, so the edit can't fail
-    /// after ids were consumed (a consumed id is harmless anyway: ids only need to be unique).
+    /// New entries with fresh ids. Only called after the length checks.
     fn mint(&mut self, tracks: &[Uid<Track>]) -> Vec<Entry> {
         tracks
             .iter()
@@ -249,97 +816,42 @@ impl Queue {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use proptest::prelude::*;
-
-    use super::*;
-
-    fn t(n: i64) -> Uid<Track> {
-        Uid::from_uuid(uuid::Uuid::from_u128(n.unsigned_abs().into()))
+/// A shuffled order of a context's slots (`first` first), or `None` when it plays in order
+/// (every entry excluded: the notice says so).
+fn shuffled(
+    entries: &[Entry],
+    first: Option<usize>,
+    algorithm: Algorithm,
+    seed: Seed,
+    cycle: u32,
+    previous: Option<&[usize]>,
+    facts: &dyn Facts,
+) -> (Option<ShuffleOrder>, Option<shuffle::Fallback>) {
+    // Keys: the artist and album uuids when known, else the track's own (each track apart).
+    let items: Vec<shuffle::Entry<usize, u128>> = entries
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, e)| {
+            let f = facts.facts(e.track);
+            let own = e.track.uuid().as_u128();
+            let excluded = f.excluded && Some(slot) != first;
+            let weight = if f.excluded { Weight::NEVER } else { f.weight };
+            // Pure and spread leave excluded entries out; weighted gets weight 0 (never).
+            (!excluded || algorithm == Algorithm::Weighted).then(|| shuffle::Entry {
+                id: slot,
+                artist: f.artist.map_or(own, |a| a.uuid().as_u128()),
+                album: f.album.map_or(own, |a| a.uuid().as_u128()),
+                weight,
+            })
+        })
+        .collect();
+    let o = shuffle::order(&items, first, algorithm, seed, cycle, previous);
+    if o.fallback.is_some() {
+        return (None, o.fallback);
     }
-
-    fn tracks(q: &Queue) -> Vec<i64> {
-        q.entries().iter().map(|e| i64::try_from(e.track.uuid().as_u128()).unwrap()).collect()
-    }
-
-    #[test]
-    fn an_album_from_its_third_track_then_edits() {
-        let mut q = Queue::default();
-        q.apply(QueueOp::Replace { tracks: vec![t(1), t(2), t(3), t(4)], start: 2 }).unwrap();
-        assert_eq!(q.current_track(), Some(t(3)));
-        q.apply(QueueOp::PlayNext { tracks: vec![t(9)] }).unwrap();
-        assert_eq!(tracks(&q), [1, 2, 3, 9, 4]);
-        // Removing the current entry makes the next survivor current.
-        let cur = q.current().unwrap();
-        let nine = q.entries()[3].id;
-        q.apply(QueueOp::Remove { entries: vec![cur, nine] }).unwrap();
-        assert_eq!(q.current_track(), Some(t(4)));
-        // Move the last entry to the front.
-        let four = q.entries()[2].id;
-        let first = q.entries()[0].id;
-        q.apply(QueueOp::Move { entry: four, before: Some(first) }).unwrap();
-        assert_eq!(tracks(&q), [4, 1, 2]);
-        assert_eq!(q.version(), QueueVersion(4));
-    }
-
-    #[test]
-    fn failed_edits_change_nothing() {
-        let mut q = Queue::default();
-        q.apply(QueueOp::Append { tracks: vec![t(1)] }).unwrap();
-        let before = q.clone();
-        assert!(q.apply(QueueOp::Jump { entry: EntryId(99) }).is_err());
-        assert!(q.apply(QueueOp::Replace { tracks: vec![t(1)], start: 1 }).is_err());
-        assert!(q.apply(QueueOp::Remove { entries: vec![EntryId(0), EntryId(42)] }).is_err());
-        let e = q.entries()[0].id;
-        assert_eq!(q.apply(QueueOp::Move { entry: e, before: Some(e) }), Err(QueueError::MoveBeforeItself));
-        assert!(q.apply(QueueOp::Append { tracks: vec![t(1); MAX_ENTRIES] }).is_err());
-        assert_eq!(q, before);
-    }
-
-    #[test]
-    fn a_stored_queue_is_checked_when_read_back() {
-        let good = r#"{"version":3,"entries":[{"id":0,"track":"00000000-0000-0000-0000-000000000005"}],"current":0,"repeat":"all","next_id":1}"#;
-        let q: Queue = serde_json::from_str(good).unwrap();
-        assert_eq!(q.clone().validate().unwrap().repeat(), Repeat::All);
-        let dangling = r#"{"version":3,"entries":[{"id":0,"track":"00000000-0000-0000-0000-000000000005"}],"current":7,"repeat":"off","next_id":1}"#;
-        let q: Queue = serde_json::from_str(dangling).unwrap();
-        assert!(matches!(q.validate(), Err(QueueError::Inconsistent(_))));
-    }
-
-    fn op() -> impl Strategy<Value = QueueOp> {
-        let ts = prop::collection::vec((1i64..20).prop_map(t), 0..6);
-        let id = (0u64..40).prop_map(EntryId);
-        prop_oneof![
-            (ts.clone(), 0usize..6).prop_map(|(tracks, start)| QueueOp::Replace { tracks, start }),
-            ts.clone().prop_map(|tracks| QueueOp::Append { tracks }),
-            ts.prop_map(|tracks| QueueOp::PlayNext { tracks }),
-            prop::collection::vec(id.clone(), 0..3).prop_map(|entries| QueueOp::Remove { entries }),
-            (id.clone(), prop::option::of(id.clone())).prop_map(|(entry, before)| QueueOp::Move { entry, before }),
-            id.prop_map(|entry| QueueOp::Jump { entry }),
-            Just(QueueOp::Clear),
-        ]
-    }
-
-    proptest! {
-        /// Any sequence of edits keeps every invariant, and the version counts successes exactly.
-        #[test]
-        fn invariants_survive_any_edit_sequence(ops in prop::collection::vec(op(), 0..40)) {
-            let mut q = Queue::default();
-            let mut ok = 0;
-            for op in ops {
-                let before = q.clone();
-                if q.apply(op).is_ok() {
-                    ok += 1;
-                } else {
-                    prop_assert_eq!(&q, &before);
-                }
-                prop_assert!(q.clone().validate().is_ok(), "{:?}", q);
-            }
-            prop_assert_eq!(q.version(), QueueVersion(ok));
-            // A round trip through storage gives the same queue.
-            let back: Queue = serde_json::from_str(&serde_json::to_string(&q).unwrap()).unwrap();
-            prop_assert_eq!(back, q);
-        }
-    }
+    let slots = o.ids.into_iter().map(to_u32).collect();
+    (Some(ShuffleOrder { algorithm, seed, cycle, slots }), None)
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,300 @@
+//! The two-layer queue's tests (docs/design/SHUFFLE.md §Tests, the queue table).
+
+use proptest::prelude::*;
+
+use super::*;
+
+fn t(n: i64) -> Uid<Track> {
+    Uid::from_uuid(uuid::Uuid::from_u128(n.unsigned_abs().into()))
+}
+
+fn ts(ns: &[i64]) -> Vec<Uid<Track>> {
+    ns.iter().map(|n| t(*n)).collect()
+}
+
+fn num(track: Uid<Track>) -> i64 {
+    i64::try_from(track.uuid().as_u128()).unwrap()
+}
+
+/// The flat view as track numbers.
+fn flat(q: &Queue) -> Vec<i64> {
+    q.entries().iter().map(|e| num(e.track)).collect()
+}
+
+fn now(q: &Queue) -> Option<i64> {
+    q.current_track().map(num)
+}
+
+fn advance(q: &mut Queue) {
+    q.apply(QueueOp::Advance { from: q.current() }).unwrap();
+}
+
+fn album(q: &mut Queue, ns: &[i64], start: Option<usize>) {
+    q.apply(QueueOp::PlayContext { source: ContextRef::Tracks, tracks: ts(ns), start, seed: 7 }).unwrap();
+}
+
+#[test]
+fn an_album_from_its_third_track() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3, 4], Some(2));
+    assert_eq!(now(&q), Some(3));
+    assert_eq!(flat(&q), [1, 2, 3, 4]);
+    advance(&mut q);
+    assert_eq!(now(&q), Some(4));
+    advance(&mut q);
+    assert_eq!(now(&q), None, "the end (repeat off)");
+}
+
+#[test]
+fn user_queue_plays_before_the_context() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3], Some(0));
+    q.apply(QueueOp::Append { tracks: ts(&[9]) }).unwrap();
+    assert_eq!(flat(&q), [1, 9, 2, 3], "the flat view: current, user queue, rest of the context");
+    advance(&mut q);
+    assert_eq!(now(&q), Some(9));
+    advance(&mut q);
+    assert_eq!(now(&q), Some(2), "the context continues where it was");
+}
+
+#[test]
+fn play_next_goes_to_the_front_add_to_the_end() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2], Some(0));
+    q.apply(QueueOp::Append { tracks: ts(&[7]) }).unwrap();
+    q.apply(QueueOp::PlayNext { tracks: ts(&[8]) }).unwrap();
+    q.apply(QueueOp::PlayNext { tracks: ts(&[9]) }).unwrap();
+    let user: Vec<i64> = q.user().iter().map(|e| num(e.track)).collect();
+    assert_eq!(user, [9, 8, 7]);
+}
+
+#[test]
+fn user_queue_survives_a_new_context() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2], Some(0));
+    q.apply(QueueOp::Append { tracks: ts(&[9]) }).unwrap();
+    album(&mut q, &[5, 6], Some(0));
+    assert_eq!(q.user().len(), 1);
+    assert_eq!(flat(&q), [5, 9, 6]);
+}
+
+#[test]
+fn user_queue_is_never_shuffled() {
+    let mut q = Queue::default();
+    album(&mut q, &(1..=20).collect::<Vec<_>>(), Some(0));
+    q.apply(QueueOp::Append { tracks: ts(&[90, 91, 92]) }).unwrap();
+    for a in [Algorithm::Pure, Algorithm::Spread, Algorithm::Weighted] {
+        q.apply(QueueOp::SetShuffle { shuffle: Some(a), seed: 3 }).unwrap();
+        let user: Vec<i64> = q.user().iter().map(|e| num(e.track)).collect();
+        assert_eq!(user, [90, 91, 92], "{a:?}");
+    }
+}
+
+#[test]
+fn shuffle_on_keeps_the_current_track_first_and_off_restores_the_order() {
+    let mut q = Queue::default();
+    let tracks: Vec<i64> = (1..=10).collect();
+    album(&mut q, &tracks, Some(3));
+    q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Pure), seed: 11 }).unwrap();
+    assert_eq!(now(&q), Some(4));
+    let shuffled = flat(&q);
+    assert_eq!(shuffled[0], 4, "the current track leads the shuffled order: {shuffled:?}");
+    assert_ne!(shuffled, tracks);
+    advance(&mut q);
+    advance(&mut q);
+    let playing = now(&q).unwrap();
+    q.apply(QueueOp::SetShuffle { shuffle: None, seed: 0 }).unwrap();
+    assert_eq!(now(&q), Some(playing));
+    advance(&mut q);
+    let after = if playing == 10 { None } else { Some(playing + 1) };
+    assert_eq!(now(&q), after, "off continues at the context's next track");
+}
+
+#[test]
+fn a_shuffled_context_starts_at_the_pick() {
+    let mut q = Queue::default();
+    q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), seed: 1 }).unwrap();
+    album(&mut q, &(1..=8).collect::<Vec<_>>(), Some(5));
+    assert_eq!(now(&q), Some(6));
+    let mut played = vec![6];
+    for _ in 0..7 {
+        advance(&mut q);
+        played.push(now(&q).unwrap());
+    }
+    played.sort_unstable();
+    assert_eq!(played, (1..=8).collect::<Vec<_>>(), "every track once");
+}
+
+#[test]
+fn advance_is_conditional() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3], Some(0));
+    let first = q.current();
+    advance(&mut q);
+    assert_eq!(q.apply(QueueOp::Advance { from: first }), Err(QueueError::NotCurrent(first)), "a doubled advance");
+    assert_eq!(now(&q), Some(2));
+}
+
+#[test]
+fn previous_goes_back_and_the_user_entry_returns_to_the_queue() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3], Some(0));
+    q.apply(QueueOp::Append { tracks: ts(&[9]) }).unwrap();
+    advance(&mut q); // 9 (user)
+    q.apply(QueueOp::Previous { from: q.current() }).unwrap();
+    assert_eq!(now(&q), Some(1));
+    assert_eq!(q.user().len(), 1, "9 is back at the front of the user queue");
+    advance(&mut q);
+    assert_eq!(now(&q), Some(9));
+    advance(&mut q);
+    assert_eq!(now(&q), Some(2));
+}
+
+#[test]
+fn jump_into_the_user_queue_drops_the_entries_before_it() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2], Some(0));
+    q.apply(QueueOp::Append { tracks: ts(&[7, 8, 9]) }).unwrap();
+    let nine = q.user()[2].id;
+    q.apply(QueueOp::Jump { entry: nine }).unwrap();
+    assert_eq!(now(&q), Some(9));
+    assert!(q.user().is_empty());
+}
+
+#[test]
+fn repeat_all_starts_a_new_pass_with_a_new_order() {
+    let mut q = Queue::default();
+    q.apply(QueueOp::SetRepeat { repeat: Repeat::All }).unwrap();
+    q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Pure), seed: 5 }).unwrap();
+    album(&mut q, &(1..=12).collect::<Vec<_>>(), None);
+    let pass = |q: &mut Queue| {
+        let mut v = vec![now(q).unwrap()];
+        for _ in 0..11 {
+            advance(q);
+            v.push(now(q).unwrap());
+        }
+        advance(q);
+        v
+    };
+    let p0 = pass(&mut q);
+    let p1 = pass(&mut q);
+    assert_ne!(p0, p1, "a new order each pass");
+    let g = 12 / 4;
+    for x in &p1[..g] {
+        assert!(!p0[12 - g..].contains(x), "{x} replays across the seam: {p0:?} / {p1:?}");
+    }
+}
+
+#[test]
+fn removing_the_current_entry_plays_what_comes_next() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3], Some(1));
+    q.apply(QueueOp::Remove { entries: vec![q.current().unwrap()] }).unwrap();
+    assert_eq!(now(&q), Some(3));
+    assert_eq!(flat(&q), [1, 3]);
+}
+
+#[test]
+fn a_context_entry_moved_into_the_user_queue_is_promoted() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3, 4], Some(0));
+    let four = q.entries()[3].id;
+    q.apply(QueueOp::Move { entry: four, before: None }).unwrap();
+    assert_eq!(q.user().iter().map(|e| num(e.track)).collect::<Vec<_>>(), [4]);
+    assert_eq!(flat(&q), [1, 4, 2, 3]);
+}
+
+#[test]
+fn failed_edits_change_nothing() {
+    let mut q = Queue::default();
+    q.apply(QueueOp::Append { tracks: ts(&[1]) }).unwrap();
+    let before = q.clone();
+    assert!(q.apply(QueueOp::Jump { entry: EntryId(99) }).is_err());
+    assert!(q.apply(QueueOp::Replace { tracks: ts(&[1]), start: 1 }).is_err());
+    assert!(q.apply(QueueOp::Remove { entries: vec![EntryId(0), EntryId(42)] }).is_err());
+    assert!(q.apply(QueueOp::Append { tracks: vec![t(1); MAX_USER + 1] }).is_err());
+    assert!(q.apply(QueueOp::Advance { from: Some(EntryId(77)) }).is_err());
+    assert_eq!(q, before);
+}
+
+#[test]
+fn a_v1_queue_reads_as_one_context() {
+    let v1 = r#"{"version":3,"entries":[{"id":0,"track":"00000000-0000-0000-0000-000000000005"},{"id":1,"track":"00000000-0000-0000-0000-000000000006"}],"current":1,"repeat":"all","next_id":2}"#;
+    let q: Queue = serde_json::from_str(v1).unwrap();
+    let q = q.validate().unwrap();
+    assert_eq!((q.version(), q.repeat(), now(&q)), (QueueVersion(3), Repeat::All, Some(6)));
+    assert_eq!(flat(&q), [5, 6]);
+    assert_eq!(q.source(), Some(&ContextRef::Tracks));
+    let dangling = r#"{"version":3,"next_id":1,"repeat":"off","shuffle":null,"now":{"layer":"context","slot":4},"user":[],"context":null,"history":[]}"#;
+    let q: Queue = serde_json::from_str(dangling).unwrap();
+    assert!(matches!(q.validate(), Err(QueueError::Inconsistent(_))));
+}
+
+fn op() -> impl Strategy<Value = QueueOp> {
+    let tracks = prop::collection::vec((1i64..20).prop_map(t), 0..6);
+    let id = (0u64..40).prop_map(EntryId);
+    let algo = prop_oneof![
+        Just(None),
+        Just(Some(Algorithm::Pure)),
+        Just(Some(Algorithm::Spread)),
+        Just(Some(Algorithm::Weighted))
+    ];
+    prop_oneof![
+        (tracks.clone(), prop::option::of(0usize..6), any::<u64>())
+            .prop_map(|(tracks, start, seed)| QueueOp::PlayContext { source: ContextRef::Tracks, tracks, start, seed }),
+        (tracks.clone(), 0usize..6).prop_map(|(tracks, start)| QueueOp::Replace { tracks, start }),
+        tracks.clone().prop_map(|tracks| QueueOp::Append { tracks }),
+        tracks.prop_map(|tracks| QueueOp::PlayNext { tracks }),
+        prop::collection::vec(id.clone(), 0..3).prop_map(|entries| QueueOp::Remove { entries }),
+        (id.clone(), prop::option::of(id.clone())).prop_map(|(entry, before)| QueueOp::Move { entry, before }),
+        id.clone().prop_map(|entry| QueueOp::Jump { entry }),
+        prop::option::of(id.clone()).prop_map(|from| QueueOp::Advance { from }),
+        prop::option::of(id).prop_map(|from| QueueOp::Previous { from }),
+        (algo, any::<u64>()).prop_map(|(shuffle, seed)| QueueOp::SetShuffle { shuffle, seed }),
+        Just(QueueOp::ClearUserQueue),
+        Just(QueueOp::Clear),
+        prop_oneof![Just(Repeat::Off), Just(Repeat::All), Just(Repeat::One)]
+            .prop_map(|repeat| QueueOp::SetRepeat { repeat }),
+    ]
+}
+
+/// Ops that name the current entry, so `Advance`/`Previous` get exercised, not only refused.
+fn fix_from(q: &Queue, op: QueueOp) -> QueueOp {
+    match op {
+        QueueOp::Advance { .. } => QueueOp::Advance { from: q.current() },
+        QueueOp::Previous { .. } => QueueOp::Previous { from: q.current() },
+        other => other,
+    }
+}
+
+proptest! {
+    /// Any sequence of edits keeps every invariant, and the version counts successes exactly.
+    #[test]
+    fn invariants_survive_any_edit_sequence(ops in prop::collection::vec(op(), 0..60)) {
+        let mut q = Queue::default();
+        let mut ok = 0;
+        for op in ops {
+            let op = fix_from(&q, op);
+            let before = q.clone();
+            if q.apply(op).is_ok() {
+                ok += 1;
+            } else {
+                prop_assert_eq!(&q, &before);
+            }
+            prop_assert!(q.clone().validate().is_ok(), "{:?}", q);
+            // The flat view lists each entry once, and the current entry is in it.
+            let flat = q.entries();
+            let mut ids: Vec<EntryId> = flat.iter().map(|e| e.id).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            prop_assert_eq!(ids.len(), flat.len());
+            if let Some(c) = q.current() {
+                prop_assert!(flat.iter().any(|e| e.id == c));
+            }
+        }
+        prop_assert_eq!(q.version(), QueueVersion(ok));
+        // A round trip through storage gives the same queue.
+        let back: Queue = serde_json::from_str(&serde_json::to_string(&q).unwrap()).unwrap();
+        prop_assert_eq!(back, q);
+    }
+}
