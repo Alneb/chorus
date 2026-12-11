@@ -112,6 +112,7 @@ pub enum SettingRow {
     Quality(Net),
     DeviceQuality,
     ShowHidden,
+    Shuffler,
     Art,
     Accent,
     Theme,
@@ -119,11 +120,12 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
         Self::ShowHidden,
+        Self::Shuffler,
         Self::Art,
         Self::Accent,
         Self::Theme,
@@ -713,7 +715,8 @@ impl App {
             Action::MoveUp => self.move_entry(false),
             Action::Remove => self.remove_selected(),
             Action::ClearQueue => self.services.player(Command::Edit(QueueOp::Clear)),
-            Action::Shuffle => self.cycle_shuffle(),
+            Action::Shuffle => self.toggle_shuffle(),
+            Action::ShuffleAll => self.shuffle_all(),
             Action::SettingNext => self.change_setting(true),
             Action::SettingPrev => self.change_setting(false),
         }
@@ -733,13 +736,35 @@ impl App {
         self.cover_column = if self.cover_shown { CoverColumn::Hidden } else { CoverColumn::Shown };
     }
 
-    /// Shuffle: off → spread → weighted → random → off (SHUFFLE.md; spread first, the default).
-    /// The user queue is never shuffled; on mid-album, everything but the current track is.
-    fn cycle_shuffle(&mut self) {
-        let next = chorus_domain::shuffle::Algorithm::cycle(self.snapshot.queue.shuffle());
-        let seed = chorus_client_core::playing::new_seed();
-        self.services.player(Command::Edit(QueueOp::SetShuffle { shuffle: next, seed }));
-        self.say(next.map_or_else(|| "shuffle off".to_owned(), |a| format!("shuffle: {}", a.name())));
+    /// The shuffler the user picked in Settings (spread before the settings are read).
+    fn shuffler(&self) -> chorus_domain::shuffle::Algorithm {
+        self.settings.user.as_ref().map(|u| u.shuffle_algorithm).unwrap_or_default()
+    }
+
+    /// `r`: shuffle on (with the shuffler chosen in Settings) or off. The user queue is never
+    /// shuffled; on mid-album, everything but the current track is (SHUFFLE.md).
+    fn toggle_shuffle(&mut self) {
+        let op = chorus_client_core::playing::toggle_shuffle(&self.snapshot.queue, self.shuffler());
+        let QueueOp::SetShuffle { shuffle, .. } = &op else { return };
+        let said = shuffle.map_or_else(|| "shuffle off".to_owned(), |a| format!("shuffle on: {}", a.name()));
+        self.services.player(Command::Edit(op));
+        self.say(said);
+    }
+
+    /// `g r`: the whole library, shuffled with the user's shuffler.
+    fn shuffle_all(&mut self) {
+        let songs = self.library.by_recording.values().copied();
+        let algorithm = self.shuffler();
+        let ops = chorus_client_core::playing::shuffle_all(songs, algorithm);
+        let Some(QueueOp::PlayContext { tracks, .. }) = ops.last() else { return };
+        if tracks.is_empty() {
+            return self.say("nothing to shuffle yet: the library is still syncing".into());
+        }
+        let n = tracks.len();
+        for op in ops {
+            self.services.player(Command::Edit(op));
+        }
+        self.say(format!("shuffling the whole library ({n} songs, {})", algorithm.name()));
     }
 
     /// Repeat: off → all → one → off.
@@ -915,6 +940,13 @@ impl App {
                 user.show_hidden = !user.show_hidden;
                 let on = user.show_hidden;
                 self.services.set_show_hidden(on);
+            }
+            SettingRow::Shuffler => {
+                let Some(user) = self.settings.user.as_mut() else { return };
+                user.shuffle_algorithm = account_settings::step_algorithm(user.shuffle_algorithm, forward);
+                let a = user.shuffle_algorithm;
+                // Shuffle already on keeps its order; the next `r` uses the new shuffler.
+                self.services.set_shuffle_algorithm(a);
             }
             SettingRow::Art => {
                 let all = [

@@ -40,17 +40,6 @@ impl Algorithm {
             Self::Weighted => "weighted",
         }
     }
-
-    /// What `r` cycles through after this (spread first, the default; then off): off → spread →
-    /// weighted → random → off.
-    pub const fn cycle(current: Option<Self>) -> Option<Self> {
-        match current {
-            None => Some(Self::Spread),
-            Some(Self::Spread) => Some(Self::Weighted),
-            Some(Self::Weighted) => Some(Self::Pure),
-            Some(Self::Pure) => None,
-        }
-    }
 }
 
 /// A shuffle's seed: 64 random bits chosen by the client that turned shuffle on (so a queued

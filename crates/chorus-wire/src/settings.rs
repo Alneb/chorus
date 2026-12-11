@@ -16,6 +16,9 @@ pub struct UserSettingsDto {
     /// request that doesn't say its network gets Wi-Fi's.
     #[serde(default)]
     pub stream_quality: chorus_domain::quality::StreamQuality,
+    /// The shuffler a client turns on when the user turns shuffle on (spread by default).
+    #[serde(default)]
+    pub shuffle_algorithm: chorus_domain::shuffle::Algorithm,
 }
 
 /// A change to some settings: a field left out stays as it is.
@@ -27,6 +30,8 @@ pub struct UserSettingsPatch {
     /// Both networks' presets (the whole value).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream_quality: Option<chorus_domain::quality::StreamQuality>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shuffle_algorithm: Option<chorus_domain::shuffle::Algorithm>,
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.

@@ -10,6 +10,7 @@
 
 use chorus_domain::id::DeviceUid;
 use chorus_domain::quality::{Quality, StreamQuality};
+use chorus_domain::shuffle::Algorithm;
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::SinkDto;
 
@@ -125,6 +126,31 @@ pub async fn set_quality(
     client.api().set_my_settings(&patch).await
 }
 
+/// Pick the shuffler `r` turns on (owner, 2026-12-11: the algorithm is a setting, the key only
+/// toggles); answers every setting as the server now holds them.
+pub async fn set_shuffle_algorithm(client: &Client, algorithm: Algorithm) -> Result<UserSettingsDto, Failure> {
+    let patch = UserSettingsPatch { shuffle_algorithm: Some(algorithm), ..UserSettingsPatch::default() };
+    client.api().set_my_settings(&patch).await
+}
+
+/// The next (or previous) shuffler in a settings row: spread → weighted → random → spread.
+pub const fn step_algorithm(a: Algorithm, forward: bool) -> Algorithm {
+    match (a, forward) {
+        (Algorithm::Spread, true) | (Algorithm::Pure, false) => Algorithm::Weighted,
+        (Algorithm::Weighted, true) | (Algorithm::Spread, false) => Algorithm::Pure,
+        (Algorithm::Pure, true) | (Algorithm::Weighted, false) => Algorithm::Spread,
+    }
+}
+
+/// What a settings row shows for a shuffler.
+pub const fn algorithm_label(a: Algorithm) -> &'static str {
+    match a {
+        Algorithm::Spread => "spread · artists and albums kept apart",
+        Algorithm::Weighted => "weighted · loved and high-rated more often",
+        Algorithm::Pure => "random · plain Fisher–Yates",
+    }
+}
+
 pub async fn set_show_hidden(client: &Client, on: bool) -> Result<UserSettingsDto, Failure> {
     let patch = UserSettingsPatch { show_hidden: Some(on), ..UserSettingsPatch::default() };
     client.api().set_my_settings(&patch).await
@@ -152,6 +178,21 @@ mod tests {
         assert_eq!(seen.len(), Quality::ALL.len() + 1);
         assert_eq!(step_device(q, true), None, "wraps back to following");
         assert_eq!(step_device(None, false), q, "and backwards");
+    }
+
+    #[test]
+    fn the_shuffler_row_cycles_every_algorithm_both_ways() {
+        let mut a = Algorithm::Spread;
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            seen.push(a);
+            a = step_algorithm(a, true);
+        }
+        assert_eq!(seen, [Algorithm::Spread, Algorithm::Weighted, Algorithm::Pure]);
+        assert_eq!(a, Algorithm::Spread);
+        for x in seen {
+            assert_eq!(step_algorithm(step_algorithm(x, true), false), x);
+        }
     }
 
     #[test]
