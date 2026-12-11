@@ -542,8 +542,8 @@ async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> 
 /// `setRating`: `id` (a song, album or artist) and `rating` (0 removes, 1–5 sets). A song's
 /// rating is on its recording and an album's on its release group, so every edition shows it.
 /// The rating stays in chorus (neither ListenBrainz nor Last.fm has ratings), but a song's 5
-/// also loves it and its 1 hates it, forwarded like any like (`Stars::feeling`, owner, SCROBBLES.md
-/// question 16); 2–4 and 0 leave a feeling as it is.
+/// wins over love/hate (`Stars::feeling_after_rating`, owner 2026-12-11): 5 loves, 1 hates, 2–4
+/// clear love and hate, forwarded like any like; 0 (clearing the rating) leaves the feeling.
 async fn set_rating(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
     let svc = app.svc();
     let id = SubsonicId::find(svc, p.require("id")?)

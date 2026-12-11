@@ -39,12 +39,12 @@ impl Stars {
         self.0
     }
 
-    /// The feeling a song's rating also sets (owner, SCROBBLES.md question 16: "store the 1–5
-    /// rating and also map 5 → love, 1 → hate"): Subsonic apps have stars where chorus has
-    /// love and hate, and love is what reaches ListenBrainz and Last.fm. Ratings 2–4 (and a
-    /// cleared rating) set no feeling and leave the one there alone: a feeling is only ever
-    /// cleared by unloving (`unstar`), never as a side effect of re-rating.
-    pub const fn feeling(self) -> Option<crate::like::Feeling> {
+    /// The love/hate a song has after it is rated: **the rating wins** (owner, 2026-12-11,
+    /// reversing SCROBBLES.md question 16's "independent" default): 5★ = love, 1★ = hate, and
+    /// 2–4★ clear love and hate (`None`). Subsonic apps have stars where chorus has love and
+    /// hate, and love is what reaches ListenBrainz and Last.fm. Clearing the rating itself (no
+    /// stars) is not a `Stars` and leaves the feeling alone (the caller's `Option<Stars>`).
+    pub const fn feeling_after_rating(self) -> Option<crate::like::Feeling> {
         match self.0 {
             Self::MAX => Some(crate::like::Feeling::Love),
             1 => Some(crate::like::Feeling::Hate),
@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn five_stars_love_and_one_star_hates() {
         use crate::like::Feeling;
-        let feelings: Vec<_> = (1..=5).map(|n| Stars::new(n).unwrap().feeling()).collect();
+        let feelings: Vec<_> = (1..=5).map(|n| Stars::new(n).unwrap().feeling_after_rating()).collect();
         assert_eq!(feelings, [Some(Feeling::Hate), None, None, None, Some(Feeling::Love)]);
     }
 

@@ -32,7 +32,8 @@ pub struct LikeResult {
 pub struct RatingResult {
     /// False when the track already had that rating.
     pub rating_changed: bool,
-    /// The feeling the rating set (5 → love, 1 → hate), if it set one.
+    /// What the rating did to love/hate (5 → love, 1 → hate, 2–4 → cleared); `None` when the
+    /// rating was cleared (the feeling is left alone).
     pub like: Option<LikeResult>,
 }
 
@@ -104,10 +105,8 @@ impl Scrobbles {
         if on { self.set_like(user, target, Some(Feeling::Love)).await } else { self.unlove(user, target).await }
     }
 
-    /// Subsonic `setRating` of a library track (`None` clears the rating). The rating lands on
-    /// its recording, and a 5 also loves it and a 1 hates it (`Stars::feeling`, owner,
-    /// SCROBBLES.md question 16), both in one write transaction; 2–4 and clearing leave a
-    /// feeling as it is. A feeling that changed is forwarded like any like.
+    /// Subsonic `setRating` of a library track (`None` clears the rating): [`Self::rate_recording`]
+    /// on its recording.
     pub async fn rate_track(
         &self,
         user: UserId,
@@ -115,29 +114,38 @@ impl Scrobbles {
         stars: Option<Stars>,
     ) -> Result<RatingResult, ScrobbleError> {
         let recording = self.store.recording_of_track(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
-        let feeling = stars.and_then(Stars::feeling);
-        let key = match feeling {
+        self.rate_recording(user, recording, stars).await
+    }
+
+    /// Rate a recording (`None` clears the rating). **The rating wins over love/hate** (owner,
+    /// 2026-12-11; `Stars::feeling_after_rating`): 5★ loves, 1★ hates, 2–4★ clear love and hate,
+    /// in the same write transaction as the rating. Clearing the rating leaves the feeling alone.
+    /// A feeling that changed is forwarded like any like. Every rating path for a song (native
+    /// API, Subsonic) comes through here, so they can't disagree.
+    pub async fn rate_recording(
+        &self,
+        user: UserId,
+        recording: RecordingId,
+        stars: Option<Stars>,
+    ) -> Result<RatingResult, ScrobbleError> {
+        let key = match stars {
             Some(_) => Some(self.like_key(user, LikeTarget::Recording(recording)).await?),
             None => None,
         };
         let mut tx = self.store.write().await?;
         let rating_changed = tx.set_rating(user, Target::Recording(recording), stars).await?;
-        let like = match (&key, feeling) {
-            (Some(key), Some(wish)) => {
-                let set = tx.set_like(user, key, Some(wish)).await?;
-                Some(LikeResult {
-                    recording: Some(recording),
-                    before: set.before,
-                    after: Some(wish),
-                    changed: set.changed,
-                })
+        let like = match (&key, stars) {
+            (Some(key), Some(stars)) => {
+                let wish = stars.feeling_after_rating();
+                let set = tx.set_like(user, key, wish).await?;
+                Some(LikeResult { recording: Some(recording), before: set.before, after: wish, changed: set.changed })
             }
             _ => None,
         };
         tx.commit().await?;
-        if like.is_some_and(|l| l.changed) {
+        if let Some(l) = like.as_ref().filter(|l| l.changed) {
             self.outbox_wake.notify_one();
-            info!(user = user.raw(), recording = recording.raw(), ?feeling, "like set by a rating");
+            info!(user = user.raw(), recording = recording.raw(), before = ?l.before, after = ?l.after, "like set by a rating");
         }
         Ok(RatingResult { rating_changed, like })
     }

@@ -54,18 +54,18 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 17 | 3 | 20 | 40 |
+| A: base schema + close-out | 18 | 3 | 19 | 40 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
 | C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
 | D: web (M6) | 0 | 1 | 19 | 20 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 24 | 24 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 20 | 6 | 149 | 175 |
+| **all** | 21 | 6 | 148 | 175 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 7 | 1 | 20 | 28 |
-| M2 | 6 | 2 | 14 | 22 |
+| M2 | 7 | 2 | 13 | 22 |
 | M3 | 4 | 3 | 29 | 36 |
 | M4 | 0 | 0 | 7 | 7 |
 | M5 | 0 | 0 | 15 | 15 |
@@ -211,7 +211,7 @@ would belong to.
 | G-140 | missing | M6 | D | The web player registers one device per browser on its first play (Q5) | [SCROBBLES](design/SCROBBLES.md) |
 | G-141 | missing | M14 | F | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) | [ROADMAP](ROADMAP.md) |
 | G-142 | done | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey ([research/13](research/13-discovery.md)) and the design ([DISCOVERY](design/DISCOVERY.md)) are written (session 013); the build is G-160–G-189 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md), [DISCOVERY](design/DISCOVERY.md) |
-| G-143 | missing | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; in chorus-services, Subsonic `setRating` and the native API | [SCROBBLES](design/SCROBBLES.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-143 | done | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; built in session 013: `Scrobbles::rate_recording`, used by the native API and Subsonic `setRating` | [SCROBBLES](design/SCROBBLES.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-150 | missing | M3 | C | The three shuffle algorithms (pure random, spread, weighted) as pure seeded functions in chorus-domain | [SHUFFLE](design/SHUFFLE.md) |
 | G-151 | missing | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | missing | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server | [SHUFFLE](design/SHUFFLE.md) |
