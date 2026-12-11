@@ -20,6 +20,16 @@ folds in every decision in memory/decisions_owner.md up to
 - **The deploy's timing is not important now**; the real gate later is the deploy on the owner's
   server.
 
+- **Metadata is a third parallel track** (owner, 2026-12-11), on its own branch `metadata` in a
+  sibling folder, started when the catalogue job's agent slot frees (two agents at most). Its
+  steps: MD0 design (`docs/design/METADATA.md`) → MD1 MusicBrainz matching of the owned library
+  [G-235] → MD2 covers and artist images [G-102] → MD3 relations, versions, same-name artists
+  [G-018, G-019, G-021] → MD4 genres and tags [G-057] → MD5 fingerprints [G-017] → MD6 more
+  sources and their consensus [G-134] → MD7 the learned scorer [G-229] → MD8 the tag writer and
+  renamer [G-190–G-199]. **The goal is merging sources and their data, and clients that make
+  the sources easy to explore**, both to correct errors and just to explore (every value shows
+  where it came from). Nothing is written into files before MD8, and then only by hand.
+
 ## 1. How the roadmap got here: the earlier orders, and what they taught
 
 | # | When | The order | What changed it |
@@ -191,8 +201,9 @@ Android, M12 desktop, M13 CD, M14 extras.
 - **Design passes** for a later stage (docs only) may run beside a build stage.
 
 ## 6. Every open gap, by stage
-Generated from [GAPS.md](GAPS.md) on 2026-12-11 (183 open: 168 missing, 15 partial); each id is in
+Generated from [GAPS.md](GAPS.md) on 2026-12-11 (184 open: 169 missing, 15 partial); each id is in
 exactly one stage. A new gap is added to a stage here when it is registered.
+
 
 
 #### Stage 1 Groundwork and debt: its gaps
@@ -378,6 +389,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 | Id | Status | M | What |
 |---|---|---|---|
+| G-235 | missing | M4 | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with… |
 | G-229 | missing | M5 | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as… |
 | G-230 | missing | M5 | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") |
 | G-190 | missing | M5 | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write… |
