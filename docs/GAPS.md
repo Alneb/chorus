@@ -54,13 +54,13 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 22 | 5 | 19 | 46 |
+| A: base schema + close-out | 23 | 5 | 19 | 47 |
 | B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
 | C: TUI (rest of M3) | 10 | 7 | 37 | 54 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 30 | 31 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 34 | 15 | 166 | 215 |
+| **all** | 35 | 15 | 166 | 216 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -77,7 +77,7 @@ would belong to.
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
 | M14 | 1 | 0 | 3 | 4 |
-| none (cross-cutting) | 2 | 2 | 5 | 9 |
+| none (cross-cutting) | 3 | 2 | 5 | 10 |
 
 <!-- gaps:status:end -->
 
@@ -299,6 +299,7 @@ would belong to.
 | G-233 | missing | M1 | A | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) | [AUDIT](AUDIT-owner-requests.md) |
 | G-234 | missing | M2 | A | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying` and `auth.*` stay free; measured with the owner's key 2026-12-11): classify error 33 as its own `ProRequired`, stop queueing loves/unloves to a key without Pro, one alert instead of a failed job per love, the `user.getRecentTracks` backfill refused with a clear message (import the export file instead), Last.fm similar artists off for discovery | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-235 | missing | M4 | E | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with the confidence rules), MBIDs stored as evidence with their source, results proposed in the review inbox (tag writes stay manual); feeds relations, works, genres and the Cover Art Archive (found missing 2026-12-11: only listens are looked up today) | [IDENTITY](design/IDENTITY.md) |
+| G-236 | done | — | A | Cohesion per file: function groups (shared calls, `self` fields, file types, SQL tables), LCOM4 components plus Louvain communities tested against a shuffled null model; split candidates ratcheted in debt.py (`split_candidates`) and listed with their cut lines in docs/COHESION.md (owner, 2026-12-11: scripts for cohesion, debt and gaps). **Built (session 015):** docs/scripts/cohesion.py on the shared scanner rustscan.py | [DEBT](DEBT.md), [COHESION](COHESION.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

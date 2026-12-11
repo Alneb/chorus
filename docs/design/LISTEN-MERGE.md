@@ -14,7 +14,7 @@ source fact survives in each listen's `original`.
 | Last.fm CSV (lastfm.ghan.nl, benjaminbenben exporters) | header `uts,utc_time,artist,artist_mbid,album,album_mbid,track,track_mbid` | `uts` = start; blank MBIDs are `""` | **no** (the Rust importer reads the API's JSON pages); the merge script reads it |
 | Spotify Extended Streaming History | `Streaming_History_Audio_*.json` | `ts` = **end**, `ms_played`, `master_metadata_*` (album artist, not track artist), `spotify_track_uri`, `reason_*`, `skipped`, `shuffle`, `offline` | yes |
 | Spotify Account Data | `StreamingHistory_music_*.json` | `endTime` (minute, local), `artistName`, `trackName`, `msPlayed`; only the last year | no (superseded by the extended history) |
-| Spotify Account Data library | `YourLibrary.json`, `Playlist1.json` | liked tracks; playlists with track names + URIs | no (playlist importer: TODO) |
+| Spotify Account Data library | `YourLibrary.json`, `Playlist1.json` | liked tracks; playlists with track names + URIs | through `docs/scripts/spotify-playlists-to-jspf.py`, which writes JSPF that chorus imports |
 | Exportify CSV | header `Spotify ID,Artist IDs,Track Name,Album Name,Artist Name(s),Release Date,Duration (ms),Popularity,Added By,Added At,Genres,…` (newer versions add ISRC) | one file per playlist (+ `liked_songs.csv`) | yes, as playlists (A5) |
 | SpotMyBackup JSON | `{"playlists": {name: {name, id, tracks: [{id, uri}]}}, "saved": [{id, uri}]}` | Spotify ids only | no: needs a catalogue lookup for names |
 
