@@ -1,19 +1,29 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 07:47:11 CET
+Last regenerated: 2026-12-11 08:14:57 CET
 
 ## Summary
 
-- Commits: 518
-- Branch: main
+- Commits: 526
+- Branch: worktree-agent-a0e0518cb83ece16f
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
 
 ## Graph
 
 ```
-* 135075c 2026-12-11 alneb  (HEAD -> main) feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
+* 5782e6d 2026-12-11 alneb  (HEAD -> worktree-agent-a0e0518cb83ece16f) docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
+| * 55b4edd 2026-12-11 alneb  (main) perf(caches): keep a cache's size in memory and walk only when over budget (art and transcode; research/16 #9: filling the cache was O(N²))
+|/  
+* 5b2eca2 2026-12-11 alneb  test(capabilities): the feature-propagation matrix (G-112): CAPABILITIES.md's table checked by a test, capability_gaps ratcheted in debt.py (137), TUI gaps G-157/G-158
+* 94e974b 2026-12-11 alneb  docs(perf): the search p99 tail is the first index build after start-up (by design)
+* fb96a9f 2026-12-11 alneb  perf(harness): sample public uuids from the run DB (integer ids 404ed since the public-ids refactor), synthetic rows under the real library root (v3); A7 100k rerun recorded in PERF.md: all budgets met but PSS 282 MiB, search p99 tail ~790 ms
+* e5efeed 2026-12-11 alneb  docs(capabilities): the feature-propagation matrix design (G-112)
+* a3b892f 2026-12-11 alneb  perf: the profile is perf-release (target/perf/ is the harness work dir); capped.sh starts sccache.service before a build
+* 5df381b 2026-12-11 alneb  docs(build): sccache as its own service (a build-spawned server holds the build lock forever)
+* f2e023c 2026-12-11 alneb  docs: history
+* 135075c 2026-12-11 alneb  feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
 * f7db8e9 2026-12-11 alneb  wip(imports): store layer for resumable imports (G-002): import_job + import_file tables, ImportJobRow, create/finish/end, running jobs for the start-up resume
 * 9c3b799 2026-12-11 alneb  docs(api-admin): resumable imports: where the loop lives
 * beac457 2026-12-11 alneb  docs(api-admin): resumable imports designed (G-002, owner 2026-12-11)
@@ -869,6 +879,87 @@ Last regenerated: 2026-12-11 07:47:11 CET
 ```
 
 ## Commits with stats
+
+### 5782e6d — docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/DEBT.md                | 286 +-------------------------------------------
+ docs/GAPS.md                |  35 ++++--
+ docs/debt-baseline.json     |   2 +-
+ docs/design/CAPABILITIES.md | 108 ++++++++++++++++-
+ 4 files changed, 133 insertions(+), 298 deletions(-)
+
+### 5b2eca2 — test(capabilities): the feature-propagation matrix (G-112): CAPABILITIES.md's table checked by a test, capability_gaps ratcheted in debt.py (137), TUI gaps G-157/G-158
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-client-core/tests/it/capabilities.rs | 146 +++++++++
+ crates/chorus-client-core/tests/it/main.rs         |   1 +
+ docs/DEBT.md                                       | 347 +++++++++++++++++++--
+ docs/GAPS.md                                       |  14 +-
+ docs/debt-baseline.json                            |   1 +
+ docs/design/CAPABILITIES.md                        |  16 +-
+ docs/scripts/debt.py                               |  19 +-
+ 7 files changed, 497 insertions(+), 47 deletions(-)
+
+### 94e974b — docs(perf): the search p99 tail is the first index build after start-up (by design)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/PERF.md | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+### fb96a9f — perf(harness): sample public uuids from the run DB (integer ids 404ed since the public-ids refactor), synthetic rows under the real library root (v3); A7 100k rerun recorded in PERF.md: all budgets met but PSS 282 MiB, search p99 tail ~790 ms
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Cargo.lock                      |  1 +
+ crates/chorus-perf/Cargo.toml   |  2 +
+ crates/chorus-perf/src/main.rs  | 97 ++++++++++++++++++++++++++++++-----------
+ crates/chorus-perf/src/synth.rs |  9 ++--
+ docs/design/PERF.md             | 46 +++++++++++++++++++
+ 5 files changed, 127 insertions(+), 28 deletions(-)
+
+### e5efeed — docs(capabilities): the feature-propagation matrix design (G-112)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/INDEX.md               |  1 +
+ docs/design/CAPABILITIES.md | 52 +++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 53 insertions(+)
+
+### a3b892f — perf: the profile is perf-release (target/perf/ is the harness work dir); capped.sh starts sccache.service before a build
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Cargo.toml                             | 2 +-
+ docs/design/PERF.md                    | 4 ++--
+ docs/research/16-perf-static-review.md | 2 +-
+ docs/scripts/perf.sh                   | 4 ++--
+ 4 files changed, 6 insertions(+), 6 deletions(-)
+
+### 5df381b — docs(build): sccache as its own service (a build-spawned server holds the build lock forever)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/REFACTOR-build-setup.md | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+### f2e023c — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 80 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 76 insertions(+), 4 deletions(-)
 
 ### 135075c — feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
 
@@ -8440,6 +8531,6 @@ Last regenerated: 2026-12-11 07:47:11 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 173]
+## worktree-agent-a0e0518cb83ece16f
  M docs/HISTORY.md
 ```
