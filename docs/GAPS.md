@@ -54,13 +54,13 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 18 | 3 | 19 | 40 |
+| A: base schema + close-out | 19 | 3 | 18 | 40 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
 | C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
 | D: web (M6) | 0 | 1 | 20 | 21 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 21 | 6 | 153 | 180 |
+| **all** | 22 | 6 | 152 | 180 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -77,7 +77,7 @@ would belong to.
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
 | M14 | 1 | 0 | 3 | 4 |
-| none (cross-cutting) | 0 | 0 | 9 | 9 |
+| none (cross-cutting) | 1 | 0 | 8 | 9 |
 
 <!-- gaps:status:end -->
 
@@ -201,7 +201,7 @@ would belong to.
 | G-125 | missing | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-126 | done | M3 | C | Mirror the recent listens offline: decided as not needed (the owner answered "also recent listens" on 2026-12-09, then confirmed the default, online-only, on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-127 | done | M3 | C | First sync "lists first, details on Wi-Fi": decided as not needed (2026-12-09 answer superseded; the owner confirmed the full catalogue everywhere on 2026-12-11) | [MIRROR](design/MIRROR.md) |
-| G-128 | missing | — | A | Build times and sizes (owner, 2026-12-10: "we need to do something about build times and build sizes"): one test binary per crate, a `target/` per worktree, automatic pruning, at most two builds at once, and a more general fix (owner: "there must be something more general"); after the lyrics and first-sync branches merge | [AUDIT](AUDIT-owner-requests.md) |
+| G-128 | done | — | A | Build times and sizes (owner, 2026-12-10: "we need to do something about build times and build sizes"): one test binary per crate, a `target/` per worktree, automatic pruning, at most two builds at once, and a more general fix (owner: "there must be something more general"); after the lyrics and first-sync branches merge — built in session 013 (sccache, mold, 4 jobs, prune-targets.sh + daily timer, disk floor, 2 build slots, per-worktree target, one test binary per crate: edit loop 162 s → 26 s; REFACTOR-build-setup.md) | [AUDIT](AUDIT-owner-requests.md) |
 | G-129 | done | M1 | A | Playlist ownership transfer: playlists imported at scan time belong to the admin, who can hand them to another user (owner, session 012; built: `PUT /api/playlists/{id}/owner`, `server_setting_lock`) | [AUDIT](AUDIT-owner-requests.md) |
 | G-130 | done | M1 | A | `--read-only-library` locks read-only mode: the settings page shows it locked and refuses changes until a restart without the flag (owner, session 012; built: `PUT /api/playlists/{id}/owner`, `server_setting_lock`) | [AUDIT](AUDIT-owner-requests.md) |
 | G-131 | missing | M6 | D | The web import page shows the "deleted before" count next to "already there", the playlist page a "Transfer ownership…" control and the settings page the `--read-only-library` lock (owner, session 012; the API is built) | [AUDIT](AUDIT-owner-requests.md) |
