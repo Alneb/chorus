@@ -436,7 +436,7 @@ None.
 - `crates/chorus-store/src/like.rs:676-681 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
 - `crates/chorus-store/src/links.rs:381-386 = crates/chorus-store/src/links.rs:401-406 (6 lines)`
 - `crates/chorus-store/src/mark.rs:247-252 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
-- `docs/scripts/debt.py:325-330 = docs/scripts/gaps.py:431-436 (6 lines)`
+- `docs/scripts/debt.py:327-332 = docs/scripts/gaps.py:431-436 (6 lines)`
 
 </details>
 

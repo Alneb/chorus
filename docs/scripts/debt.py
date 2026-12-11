@@ -8,7 +8,9 @@ records numbers in DEBT.md without ratcheting them yet, because they need tools 
 
   python3 docs/scripts/debt.py --write   # regenerate docs/DEBT.md and lower the baseline where it fell
   python3 docs/scripts/debt.py --check   # gate: fail if any metric rose above docs/debt-baseline.json
-  python3 docs/scripts/debt.py --accept  # raise the baseline to today's numbers (needs a reason in the commit)
+  python3 docs/scripts/debt.py --accept            # add a baseline for new metrics only
+  python3 docs/scripts/debt.py --accept KEY [KEY …] # raise those metrics to today's numbers (a reason in the commit)
+  A bare --accept never raises an existing metric: it once hid a new copied block behind a new metric.
   python3 docs/scripts/debt.py --full    # also run the slow tools (when installed) into DEBT.md
 
 Every metric is a named Metric with a mandatory `why` (the explanation is part of the type, so a metric
@@ -327,7 +329,7 @@ def main() -> int:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--check", action="store_true")
     g.add_argument("--write", action="store_true")
-    g.add_argument("--accept", action="store_true")
+    g.add_argument("--accept", nargs="*", metavar="KEY", help="metrics to raise; none: only add new metrics")
     ap.add_argument("--full", action="store_true", help="with --write: also run the slow tools")
     a = ap.parse_args()
 
@@ -341,22 +343,24 @@ def main() -> int:
         for m in metrics:
             print(f"debt: {m.key:22} {m.value:5}  (baseline {base.get(m.key, '—')})")
         if missing:
-            print(f"debt: FAIL: metrics without a baseline: {missing} (run --accept once)")
+            print(f"debt: FAIL: metrics without a baseline: {missing} (run --accept)")
             return 1
         if rose:
             for k, b, v in rose:
-                print(f"debt: FAIL: {k} rose {b} → {v}; pay it back, or --accept with a reason in the commit")
+                print(f"debt: FAIL: {k} rose {b} → {v}; pay it back, or --accept {k} with a reason in the commit")
             return 1
         print("debt: ok (nothing rose)")
         return 0
 
-    if a.accept or not base:
-        new_base = now
-    else:  # --write: only ever lowers
-        new_base = {k: min(v, base.get(k, v)) for k, v in now.items()}
-        for k, v in now.items():
-            if k in base and v > base[k]:
-                print(f"debt: {k} rose {base[k]} → {v}: baseline kept; the gate will fail", file=sys.stderr)
+    raise_ = set(a.accept or [])
+    if unknown := raise_ - now.keys():
+        print(f"debt: unknown metric(s) {sorted(unknown)}; known: {sorted(now)}", file=sys.stderr)
+        return 2
+    # Lower where it fell; a new metric takes today's number; only a named metric may rise.
+    new_base = {k: v if k not in base or k in raise_ else min(v, base[k]) for k, v in now.items()}
+    for k, v in now.items():
+        if k in base and v > new_base[k]:
+            print(f"debt: {k} rose {base[k]} → {v}: baseline kept; the gate will fail", file=sys.stderr)
     BASELINE.write_text(json.dumps(new_base, indent=2, sort_keys=True) + "\n")
     full = full_measurements() if a.full else None
     REPORT.write_text(render(metrics, new_base, full))
