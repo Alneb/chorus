@@ -20,6 +20,8 @@ if [[ "$only" == all || "$only" == docs ]]; then
   stage "docs: every gap marker in the design docs has a registry id (docs/GAPS.md)"
   python3 "$here/gaps.py" --self-test
   python3 "$here/gaps.py" --check
+  stage "debt ratchet: no debt number may rise above docs/debt-baseline.json (docs/DEBT.md)"
+  python3 "$here/debt.py" --check
 fi
 
 if [[ "$only" == all || "$only" == rust ]]; then
