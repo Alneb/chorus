@@ -1,20 +1,25 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 08:14:57 CET
+Last regenerated: 2026-12-11 08:22:27 CET
 
 ## Summary
 
-- Commits: 526
-- Branch: worktree-agent-a0e0518cb83ece16f
+- Commits: 531
+- Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
 
 ## Graph
 
 ```
-* 5782e6d 2026-12-11 alneb  (HEAD -> worktree-agent-a0e0518cb83ece16f) docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
-| * 55b4edd 2026-12-11 alneb  (main) perf(caches): keep a cache's size in memory and walk only when over budget (art and transcode; research/16 #9: filling the cache was O(N²))
+*   f716183 2026-12-11 alneb  (HEAD -> main) Merge branch 'worktree-agent-a0e0518cb83ece16f'
+|\  
+| * 7ccdddb 2026-12-11 alneb  docs: history
+| * 5782e6d 2026-12-11 alneb  docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
+* | df3deee 2026-12-11 alneb  perf(client-core): read a whole document kind in one ordered query, not OFFSET pages (research/16 #7.2)
+* | ea44b3a 2026-12-11 alneb  perf(subsonic): cache each user's marks, keyed by their newest private change and the library generation (research/16 #6); SubsonicState::new
+* | 55b4edd 2026-12-11 alneb  perf(caches): keep a cache's size in memory and walk only when over budget (art and transcode; research/16 #9: filling the cache was O(N²))
 |/  
 * 5b2eca2 2026-12-11 alneb  test(capabilities): the feature-propagation matrix (G-112): CAPABILITIES.md's table checked by a test, capability_gaps ratcheted in debt.py (137), TUI gaps G-157/G-158
 * 94e974b 2026-12-11 alneb  docs(perf): the search p99 tail is the first index build after start-up (by design)
@@ -880,6 +885,43 @@ Last regenerated: 2026-12-11 08:14:57 CET
 
 ## Commits with stats
 
+### f716183 — Merge branch 'worktree-agent-a0e0518cb83ece16f'
+
+- Author: alneb
+- Date: 2026-12-11
+
+### df3deee — perf(client-core): read a whole document kind in one ordered query, not OFFSET pages (research/16 #7.2)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-client-core/src/library.rs | 16 ++--------------
+ crates/chorus-client-core/src/mirror.rs  | 16 ++++++++++++++++
+ docs/research/16-perf-static-review.md   |  3 ++-
+ 3 files changed, 20 insertions(+), 15 deletions(-)
+
+### ea44b3a — perf(subsonic): cache each user's marks, keyed by their newest private change and the library generation (research/16 #6); SubsonicState::new
+
+- Author: alneb
+- Date: 2026-12-11
+
+ ...c8a15ed3bd2859e600d5e36e659aa6fdf03e96efb6.json | 26 ++++++++++++++++++
+ crates/chorus-server/src/main.rs                   | 12 ++------
+ crates/chorus-services/src/per_user.rs             | 32 ++++++++++++++++++++++
+ crates/chorus-store/src/like.rs                    | 14 ++++++++++
+ crates/chorus-subsonic/src/lib.rs                  | 20 ++++++++++++--
+ crates/chorus-subsonic/tests/it/http.rs            | 11 ++------
+ docs/research/16-perf-static-review.md             |  5 +++-
+ 7 files changed, 99 insertions(+), 21 deletions(-)
+
+### 7ccdddb — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 101 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 96 insertions(+), 5 deletions(-)
+
 ### 5782e6d — docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
 
 - Author: alneb
@@ -890,6 +932,17 @@ Last regenerated: 2026-12-11 08:14:57 CET
  docs/debt-baseline.json     |   2 +-
  docs/design/CAPABILITIES.md | 108 ++++++++++++++++-
  4 files changed, 133 insertions(+), 298 deletions(-)
+
+### 55b4edd — perf(caches): keep a cache's size in memory and walk only when over budget (art and transcode; research/16 #9: filling the cache was O(N²))
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-services/src/art.rs        |  8 ++--
+ crates/chorus-services/src/disk_cache.rs | 69 ++++++++++++++++++++++++++++----
+ crates/chorus-services/src/transcode.rs  | 14 +++----
+ docs/research/16-perf-static-review.md   |  3 +-
+ 4 files changed, 74 insertions(+), 20 deletions(-)
 
 ### 5b2eca2 — test(capabilities): the feature-propagation matrix (G-112): CAPABILITIES.md's table checked by a test, capability_gaps ratcheted in debt.py (137), TUI gaps G-157/G-158
 
@@ -8531,6 +8584,6 @@ Last regenerated: 2026-12-11 08:14:57 CET
 ## Working tree status at generation time
 
 ```
-## worktree-agent-a0e0518cb83ece16f
+## main...origin/main [adelante 186]
  M docs/HISTORY.md
 ```
