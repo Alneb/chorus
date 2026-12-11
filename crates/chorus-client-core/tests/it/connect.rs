@@ -94,7 +94,7 @@ async fn a_stale_edit_is_replayed_on_the_servers_queue_and_playback_follows_the_
     let s = until(&a.snaps, "t1 playing, edits confirmed", |s| playing(s, t1)).await;
     let q = server_queue(&server).await;
     assert_eq!(q.version, QueueVersion(2), "409 on version 0, then replayed on version 1");
-    assert_eq!((q.entries.as_slice(), q.current), (s.queue.entries(), s.queue.current()));
+    assert_eq!((q.entries.as_slice(), q.current), (s.queue.entries().as_slice(), s.queue.current()));
     let first = serde_json::to_value(q.entries[0].id).unwrap().as_u64().unwrap();
     assert!(first >= 2, "the server minted ids past the other device's: {first}");
 

@@ -158,7 +158,7 @@ fn jump_into_the_user_queue_drops_the_entries_before_it() {
     let nine = q.user()[2].id;
     q.apply(QueueOp::Jump { entry: nine }).unwrap();
     assert_eq!(now(&q), Some(9));
-    assert!(q.user().is_empty());
+    assert_eq!(q.user(), &[]);
 }
 
 #[test]

@@ -182,9 +182,14 @@ fn rewrite(op: QueueOp, ids: &HashMap<EntryId, EntryId>) -> QueueOp {
         QueueOp::Remove { entries } => QueueOp::Remove { entries: entries.into_iter().map(m).collect() },
         QueueOp::Move { entry, before } => QueueOp::Move { entry: m(entry), before: before.map(m) },
         QueueOp::Jump { entry } => QueueOp::Jump { entry: m(entry) },
-        op @ (QueueOp::Replace { .. }
+        QueueOp::Advance { from } => QueueOp::Advance { from: from.map(m) },
+        QueueOp::Previous { from } => QueueOp::Previous { from: from.map(m) },
+        op @ (QueueOp::PlayContext { .. }
+        | QueueOp::Replace { .. }
         | QueueOp::Append { .. }
         | QueueOp::PlayNext { .. }
+        | QueueOp::SetShuffle { .. }
+        | QueueOp::ClearUserQueue
         | QueueOp::Clear
         | QueueOp::SetRepeat { .. }) => op,
     }
@@ -221,7 +226,7 @@ mod tests {
         let q = server(&[QueueOp::Append { tracks: t(&[1, 2]) }, QueueOp::SetRepeat { repeat: Repeat::All }]);
         let dto = QueueDto {
             version: q.version(),
-            entries: q.entries().to_vec(),
+            entries: q.entries(),
             current: q.current(),
             repeat: q.repeat(),
             position_ms: 0,
@@ -271,7 +276,7 @@ mod tests {
     fn the_servers_ids_win_when_they_differ_from_ours() {
         // The server's counter is past ours (it minted ids for entries since removed).
         let mut srv = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
-        let gone = srv.entries().to_vec();
+        let gone = srv.entries();
         srv.apply(QueueOp::Remove { entries: gone.iter().map(|e| e.id).collect() }).unwrap();
         let dto =
             QueueDto { version: srv.version(), entries: vec![], current: None, repeat: Repeat::Off, position_ms: 0 };

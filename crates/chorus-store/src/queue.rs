@@ -120,10 +120,17 @@ impl WriteTx {
     /// The op's track ids that name no track.
     async fn missing_tracks(&mut self, op: &QueueOp) -> Result<Vec<Uid<Track>>> {
         let tracks = match op {
-            QueueOp::Replace { tracks, .. } | QueueOp::Append { tracks } | QueueOp::PlayNext { tracks } => tracks,
+            QueueOp::PlayContext { tracks, .. }
+            | QueueOp::Replace { tracks, .. }
+            | QueueOp::Append { tracks }
+            | QueueOp::PlayNext { tracks } => tracks,
             QueueOp::Remove { .. }
             | QueueOp::Move { .. }
             | QueueOp::Jump { .. }
+            | QueueOp::Advance { .. }
+            | QueueOp::Previous { .. }
+            | QueueOp::SetShuffle { .. }
+            | QueueOp::ClearUserQueue
             | QueueOp::Clear
             | QueueOp::SetRepeat { .. } => {
                 return Ok(Vec::new());

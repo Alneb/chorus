@@ -412,13 +412,8 @@ impl Queue {
         let mut out = Vec::new();
         let ctx = self.context.as_ref();
         let order = ctx.map(Context::play_order).unwrap_or_default();
-        let at = ctx.and_then(|c| c.position).map_or(0, |p| p as usize + 1);
-        let played_to = match self.now {
-            // A context track plays: it is the last of the played part.
-            Some(Now::Context { .. }) | None => at,
-            // A user entry plays: the context's position is the last context track started.
-            Some(Now::User { .. }) => at,
-        };
+        // The position is the last context track started (playing now, or before a user entry).
+        let played_to = ctx.and_then(|c| c.position).map_or(0, |p| p as usize + 1);
         if let Some(c) = ctx {
             out.extend(order.iter().take(played_to).map(|s| c.entries[*s]));
         }
@@ -638,20 +633,20 @@ impl Queue {
             _ => None,
         };
         let Some(ctx) = self.context.as_mut() else { return Applied::default() };
+        // The last context track started, as a slot (the position indexes the *play order*, which
+        // is about to change).
+        let last_started = ctx.position.and_then(|p| ctx.play_order().get(p as usize).copied());
         let mut applied = Applied::default();
-        match shuffle {
-            Some(algorithm) => {
-                // Everything else is shuffled; the current track stays first.
-                let (order, notice) = shuffled(&ctx.entries, current_slot, algorithm, seed, 0, None, facts);
-                ctx.order = order;
-                applied.notice = notice;
-                ctx.position = current_slot.map_or(None, |s| ctx.play_order().iter().position(|x| *x == s).map(to_u32));
-            }
-            None => {
-                ctx.order = None;
-                // Off: continue in context order after the current track.
-                ctx.position = current_slot.map(to_u32).or(ctx.position);
-            }
+        if let Some(algorithm) = shuffle {
+            // Everything else is shuffled; the current track stays first.
+            let (order, notice) = shuffled(&ctx.entries, current_slot, algorithm, seed, 0, None, facts);
+            ctx.order = order;
+            applied.notice = notice;
+            ctx.position = current_slot.and_then(|s| ctx.play_order().iter().position(|x| *x == s)).map(to_u32);
+        } else {
+            ctx.order = None;
+            // Off: continue in context order after the current track (or the last one started).
+            ctx.position = current_slot.or(last_started).map(to_u32);
         }
         applied
     }

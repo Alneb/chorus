@@ -23,6 +23,7 @@ use rand_pcg::rand_core::{Rng, SeedableRng};
 /// Which shuffler. Spread is the default (owner, 2026-12-11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Algorithm {
     Pure,
     #[default]

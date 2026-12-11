@@ -25,7 +25,7 @@ use crate::{ApiError, ApiState, Authed, ErrorBody};
 fn queue_dto(queue: &Queue, position_ms: u64) -> QueueDto {
     QueueDto {
         version: queue.version(),
-        entries: queue.entries().to_vec(),
+        entries: queue.entries(),
         current: queue.current(),
         repeat: queue.repeat(),
         position_ms,
