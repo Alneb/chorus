@@ -25,7 +25,11 @@ use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 const fn dto(s: UserSettings) -> UserSettingsDto {
-    UserSettingsDto { show_hidden: s.show_hidden, stream_quality: s.stream_quality, shuffle_algorithm: s.shuffle_algorithm }
+    UserSettingsDto {
+        show_hidden: s.show_hidden,
+        stream_quality: s.stream_quality,
+        shuffle_algorithm: s.shuffle_algorithm,
+    }
 }
 
 /// The caller's settings, defaults filled in.

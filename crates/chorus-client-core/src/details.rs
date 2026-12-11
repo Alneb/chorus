@@ -3,6 +3,8 @@
 //! metadata of the server is all hidden"). Pure functions over the wire DTOs, plus the
 //! **song page** read from the mirror (works offline). TUI.md §Details.
 
+use std::fmt::Write as _;
+
 use chorus_domain::asset::CopyStatus;
 use chorus_domain::catalog::FactSource;
 use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid};
@@ -82,7 +84,10 @@ pub fn edition_facts(e: &EditionDto) -> Vec<Fact> {
     push(&mut out, "Barcode", e.barcode.clone());
     push(&mut out, "Note", e.disambiguation.clone());
     let lossless = if e.rank.owned_lossless { " · lossless owned" } else { "" };
-    out.push(fact("In the library", format!("{} of {} tracks have a copy{lossless}", e.rank.present_copies, e.rank.tracks)));
+    out.push(fact(
+        "In the library",
+        format!("{} of {} tracks have a copy{lossless}", e.rank.present_copies, e.rank.tracks),
+    ));
     push(&mut out, "MusicBrainz", e.mbid.clone());
     if e.hidden {
         out.push(fact("Hidden", "yes"));
@@ -203,13 +208,13 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
             .map(|a| {
                 let mut label = a.edition_title.clone();
                 if a.disc > 1 {
-                    label.push_str(&format!(" · disc {}", a.disc));
+                    let _ = write!(label, " · disc {}", a.disc); // writing to a String cannot fail
                 }
                 if let Some(n) = a.number.clone().or_else(|| a.position.map(|p| p.to_string())) {
-                    label.push_str(&format!(" · track {n}"));
+                    let _ = write!(label, " · track {n}");
                 }
                 if a.title != r.title {
-                    label.push_str(&format!(" · as \"{}\"", a.title));
+                    let _ = write!(label, " · as \"{}\"", a.title);
                 }
                 Appearance { group: a.group, edition: a.edition, label }
             })

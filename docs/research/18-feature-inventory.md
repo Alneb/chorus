@@ -22,7 +22,7 @@ Lyrics, Sonic similarity, Top songs by artist ID, Transcode Offset, Transcoding,
 The table is generated from that list and `Method::parse`, so a built endpoint cannot be listed
 as missing.
 
-**87 endpoints: 26 built, 58 missing, 3 proposed won't.**
+**87 endpoints: 28 built, 56 missing, 3 proposed won't** (26/58 when this was written; `tokenInfo` and `getUser` were built the same day).
 
 | Category | Endpoint | chorus |
 |---|---|---|
@@ -104,10 +104,10 @@ as missing.
 | system | `ping` | built |
 | system | `getLicense` | built |
 | system | `getOpenSubsonicExtensions` | built |
-| system | `tokenInfo` | missing [G-242] |
+| system | `tokenInfo` | built (session 015) [G-242] |
 | transcoding | `getTranscodeDecision` | missing [G-251] |
 | transcoding | `getTranscodeStream` | missing [G-251] |
-| user management | `getUser` | missing [G-250] |
+| user management | `getUser` | built, own user only (session 015) [G-250] |
 | user management | `getUsers` | missing [G-250] |
 | user management | `createUser` | missing [G-250] |
 | user management | `updateUser` | missing [G-250] |

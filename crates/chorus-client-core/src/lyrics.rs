@@ -113,9 +113,11 @@ impl LyricsStore {
 
 /// Nothing synced and no instrumental verdict: worth asking the server to look now.
 pub fn needs_look(list: &LyricsList) -> bool {
-    !list.versions.iter().filter_map(|v| v.content.to_lyrics()).any(|l| {
-        matches!(l, Lyrics::Instrumental) || l.sync() != chorus_domain::lyrics::LyricsSync::None
-    })
+    !list
+        .versions
+        .iter()
+        .filter_map(|v| v.content.to_lyrics())
+        .any(|l| matches!(l, Lyrics::Instrumental) || l.sync() != chorus_domain::lyrics::LyricsSync::None)
 }
 
 /// A cached answer; an unreadable one counts as none (it is rewritten on the next fetch).

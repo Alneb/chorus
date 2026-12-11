@@ -9,11 +9,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chorus_domain::lyrics::LyricsSource;
-use chorus_providers::lrclib::{self, Found, Lrclib, Query};
 use chorus_api::ports::{BoxFuture, LyricsFetch};
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
+use chorus_domain::lyrics::LyricsSource;
+use chorus_providers::lrclib::{self, Found, Lrclib, Query};
 use chorus_services::lyrics_fetch::{
     Fetched, LookupError, LookupNow, LyricsLookup, PER_PASS, SongFacts, lookup_now, sweep,
 };

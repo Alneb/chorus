@@ -446,12 +446,20 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let rows = u16::try_from(SettingRow::ALL.len()).unwrap_or(8);
     let [rows_area, _, info] =
         Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
+    let items = setting_items(app);
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.settings.list);
+
+    f.render_widget(Paragraph::new(info_lines(app)), info);
+}
+
+/// One list row per setting, with its current value (`…` until the server answers).
+fn setting_items(app: &App) -> Vec<ListItem<'static>> {
     let user = app.settings.user;
     let row = |label: &str, value: String| {
         ListItem::new(Line::from(vec![Span::styled(format!(" {label:<24}"), dim()), Span::styled(value, text())]))
     };
     let on = |b: bool| if b { "on".to_owned() } else { "off".to_owned() };
-    let items: Vec<ListItem> = SettingRow::ALL
+    SettingRow::ALL
         .iter()
         .map(|r| match r {
             SettingRow::Quality(net) => row(
@@ -471,7 +479,10 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             }
             SettingRow::Shuffler => row(
                 "Shuffle with",
-                user.map_or_else(|| "…".to_owned(), |u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned()),
+                user.map_or_else(
+                    || "…".to_owned(),
+                    |u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned(),
+                ),
             ),
             SettingRow::Art => row(
                 "Cover art",
@@ -498,9 +509,11 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             ),
             SettingRow::Mouse => row("Mouse and touch", on(app.config.mouse)),
         })
-        .collect();
-    list(f, &mut app.hits, theme, rows_area, items, &mut app.settings.list);
+        .collect()
+}
 
+/// The read-only facts under the settings: server, session, sync, library, scrobbling, alerts.
+fn info_lines(app: &App) -> Vec<Line<'static>> {
     let s = &app.services().session;
     let fresh = match app.sync.status {
         chorus_client_core::session::SyncStatus::Done { freshness: Some(fr) } => {
@@ -540,7 +553,7 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         Some(Err(e)) => lines.push(info_row("Scrobbling", format!("not available offline ({})", truncate(e, 40)))),
     }
     lines.extend(app.alerts.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Alerts" } else { "" }, l.clone())));
-    f.render_widget(Paragraph::new(lines), info);
+    lines
 }
 
 /// "sixel · 9×19 px cells · Konsole: sixel (…)": what draws covers and why (`art::Reason`).
