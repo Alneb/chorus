@@ -12,7 +12,9 @@ use std::collections::{HashMap, HashSet};
 
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
+use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
+use chorus_wire::per_user::TargetRef;
 use serde::de::DeserializeOwned;
 
 use crate::format::{credit, sort_key};
@@ -79,7 +81,19 @@ pub struct Library {
     /// Every edition's album (the server's search answers editions).
     pub by_edition: HashMap<ReleaseUid, ReleaseGroupUid>,
     pub likes: HashMap<RecordingUid, Feeling>,
+    /// The user's other marks (stars, ratings, hide-from-shuffle), as mirrored.
+    pub marks: Marks,
     pub playlists: Vec<Playlist>,
+}
+
+/// The user's own marks besides likes, from the mirror (G-157, G-210, G-211).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// Starred albums (release groups) and artists.
+    pub stars: HashSet<TargetRef>,
+    pub ratings: HashMap<TargetRef, Stars>,
+    /// Kept out of shuffle and radio (`ExclusionScope::ShuffleRadio`).
+    pub hidden: HashSet<TargetRef>,
 }
 
 impl Library {
@@ -90,6 +104,7 @@ impl Library {
         let artists: Vec<ArtistProfile> = all(mirror, "artist").await?;
         let mut c = Self::build(&groups, &editions, &artists);
         c.likes = likes(mirror).await?;
+        c.marks = marks(mirror).await?;
         c.playlists = playlists(mirror).await?;
         Ok(c)
     }
@@ -182,6 +197,34 @@ impl Library {
         let recording = self.tracks.get(&track)?.recording;
         let next = (self.feeling(track) != Some(feeling)).then_some(feeling);
         Some(crate::writes::Op::Like { recording, feeling: next })
+    }
+
+    /// The track's own rating (its recording's), if rated.
+    pub fn rating(&self, track: TrackUid) -> Option<Stars> {
+        let recording = self.tracks.get(&track)?.recording;
+        self.marks.ratings.get(&TargetRef::Recording(recording)).copied()
+    }
+
+    /// The write that rates a track's recording (`None` clears; on the server a song's rating
+    /// also sets love/hate: 5★ loves, 1★ hates, 2–4★ clear). Like [`Self::toggle_feeling`], the
+    /// library isn't changed here: the write lands in the mirror and the next load shows it.
+    pub fn rate(&self, track: TrackUid, stars: Option<Stars>) -> Option<crate::writes::Op> {
+        let target = TargetRef::Recording(self.tracks.get(&track)?.recording);
+        Some(crate::writes::Op::Rate { target, stars })
+    }
+
+    /// The write that stars the track's album, or unstars it if starred; and which it is.
+    pub fn toggle_album_star(&self, track: TrackUid) -> Option<(crate::writes::Op, bool)> {
+        let group = self.tracks.get(&track)?.album;
+        let on = !self.marks.stars.contains(&TargetRef::ReleaseGroup(group));
+        Some((crate::writes::Op::Star { target: crate::writes::StarTarget::ReleaseGroup(group), on }, on))
+    }
+
+    /// The write that hides the track from shuffle and radio, or shows it again; and which it is.
+    pub fn toggle_hidden(&self, track: TrackUid) -> Option<(crate::writes::Op, bool)> {
+        let target = TargetRef::Recording(self.tracks.get(&track)?.recording);
+        let on = !self.marks.hidden.contains(&target);
+        Some((crate::writes::Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on }, on))
     }
 
     /// What playing a track means: its album's tracks, starting at it (as tuna and most players
@@ -308,6 +351,15 @@ fn or_empty<T: Default>(r: Result<T, ReadError>) -> Result<T, MirrorError> {
         Err(ReadError::NotFound | ReadError::Api(_)) => Ok(T::default()),
         Err(ReadError::Mirror(e)) => Err(e),
     }
+}
+
+/// The user's stars, ratings and shuffle exclusions as mirrored (empty before the first sync).
+pub async fn marks(mirror: &Mirror) -> Result<Marks, MirrorError> {
+    let stars = or_empty(mirror.stars().await)?.into_iter().map(|s| s.target).collect();
+    let ratings = or_empty(mirror.ratings().await)?.into_iter().map(|r| (r.target, r.stars)).collect();
+    let hidden =
+        or_empty(mirror.exclusions(Some(ExclusionScope::ShuffleRadio)).await)?.into_iter().map(|e| e.target).collect();
+    Ok(Marks { stars, ratings, hidden })
 }
 
 pub async fn likes(mirror: &Mirror) -> Result<HashMap<RecordingUid, Feeling>, MirrorError> {

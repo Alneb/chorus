@@ -70,6 +70,21 @@ async fn a_session_syncs_browses_searches_and_plays() {
         Some(Op::Like { recording: server.tracks[1].1, feeling: None })
     );
 
+    // Rate, star and hide (G-157, G-210, G-211): each write lands in the mirror, and the marks
+    // read back from it show it; the toggles then offer the opposite.
+    let rate = lib.rate(second, chorus_domain::rating::Stars::new(4)).unwrap();
+    session.client.write(rate).await.unwrap();
+    let (star, on) = lib.toggle_album_star(second).unwrap();
+    assert!(on, "not starred yet");
+    session.client.write(star).await.unwrap();
+    let (hide, on) = lib.toggle_hidden(second).unwrap();
+    assert!(on, "not hidden yet");
+    session.client.write(hide).await.unwrap();
+    lib.marks = library::marks(session.client.reads()).await.unwrap();
+    assert_eq!(lib.rating(second).map(chorus_domain::rating::Stars::get), Some(4));
+    assert!(!lib.toggle_album_star(second).unwrap().1, "starred now: the toggle unstars");
+    assert!(!lib.toggle_hidden(second).unwrap().1, "hidden now: the toggle shows it again");
+
     // The ordered command port: replace and play from the second track.
     let (tracks, start) = lib.album_from(second).unwrap();
     session.player(Command::Edit(QueueOp::Replace { tracks, start }));

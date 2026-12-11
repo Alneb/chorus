@@ -84,6 +84,14 @@ actions! {
     Repeat = "repeat", "repeat: off → all → one";
     Love = "love", "love the selected / playing track";
     Hate = "hate", "hate the selected / playing track";
+    Rate1 = "rate-1", "rate the selected / playing track 1★ (also hates it)";
+    Rate2 = "rate-2", "rate 2★ (clears love / hate)";
+    Rate3 = "rate-3", "rate 3★ (clears love / hate)";
+    Rate4 = "rate-4", "rate 4★ (clears love / hate)";
+    Rate5 = "rate-5", "rate 5★ (also loves it)";
+    Unrate = "unrate", "clear the track's rating";
+    StarAlbum = "star-album", "star / unstar the track's album";
+    Hide = "hide", "hide the track from shuffle and radio (again: show it)";
     EnqueueMode = "enqueue-mode", "enqueue mode (Enter enqueues)";
     Up = "up", "up";
     Down = "down", "down";
@@ -270,6 +278,15 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::Repeat, &[&[c('R')]]),
     b(G, A::Love, &[&[c('f')]]),
     b(G, A::Hate, &[&[c('F')]]),
+    // `s` then a digit: stars (session 013; `s0` clears). Free keys, chosen to read naturally.
+    b(G, A::Rate1, &[&[c('s'), c('1')]]),
+    b(G, A::Rate2, &[&[c('s'), c('2')]]),
+    b(G, A::Rate3, &[&[c('s'), c('3')]]),
+    b(G, A::Rate4, &[&[c('s'), c('4')]]),
+    b(G, A::Rate5, &[&[c('s'), c('5')]]),
+    b(G, A::Unrate, &[&[c('s'), c('0')]]),
+    b(G, A::StarAlbum, &[&[c('S')]]),
+    b(G, A::Hide, &[&[c('H')]]),
     b(G, A::EnqueueMode, &[&[c('i')]]),
     b(Li, A::Up, &[&[c('k')], &[k(KeyCode::Up)]]),
     b(Li, A::Down, &[&[c('j')], &[k(KeyCode::Down)]]),

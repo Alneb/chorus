@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 20 | 3 | 18 | 41 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
-| C: TUI (rest of M3) | 2 | 2 | 44 | 48 |
+| C: TUI (rest of M3) | 5 | 2 | 41 | 48 |
 | D: web (M6) | 1 | 2 | 25 | 28 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 24 | 7 | 167 | 198 |
+| **all** | 27 | 7 | 164 | 198 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 7 | 1 | 21 | 29 |
 | M2 | 8 | 2 | 12 | 22 |
-| M3 | 4 | 3 | 39 | 46 |
+| M3 | 7 | 3 | 36 | 46 |
 | M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
 | M6 | 0 | 1 | 23 | 24 |
@@ -224,7 +224,7 @@ would belong to.
 | G-154 | missing | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
-| G-157 | missing | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-158 | missing | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-190 | missing | M5 | E | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write over lofty that keeps every unplanned item | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | missing | M5 | E | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory fsync; one shared `replace_atomic` that the playlist mirror uses too (it has no fsync today) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -273,8 +273,8 @@ would belong to.
 | G-204 | missing | M6 | D | Web: curation (the review inbox, library history and undo, edits, merges and splits, credit rules, scans) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-205 | missing | M6 | D | Web: the account page (own devices and app passwords, password change, log out everywhere, personal settings, this device's stream quality); scrobble accounts are G-050 | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-206 | missing | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-210 | missing | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-211 | missing | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-210 | done | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-211 | done | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-212 | missing | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-213 | missing | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-214 | missing | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) | [CAPABILITIES](design/CAPABILITIES.md) |
