@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 18:56:05 CET
+Last regenerated: 2026-12-11 18:58:21 CET
 
 ## Summary
 
-- Commits: 590
+- Commits: 592
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 18:56:05 CET
 ## Graph
 
 ```
-* d657ae6 2026-12-11 alneb  (HEAD -> main) feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
+* bb4a963 2026-12-11 alneb  (HEAD -> main) ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
+* 664992c 2026-12-11 alneb  docs: history
+* d657ae6 2026-12-11 alneb  feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
 * d01bad9 2026-12-11 alneb  docs: history
 * a42b35b 2026-12-11 alneb  feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
 * 22967c3 2026-12-11 alneb  docs: history
@@ -981,6 +983,23 @@ Last regenerated: 2026-12-11 18:56:05 CET
 ```
 
 ## Commits with stats
+
+### bb4a963 — ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ .github/workflows/ci.yml | 18 +++++++++++++++++-
+ docs/scripts/rustscan.py |  3 ++-
+ 2 files changed, 19 insertions(+), 2 deletions(-)
+
+### 664992c — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 30 ++++++++++++++++++++++++++----
+ 1 file changed, 26 insertions(+), 4 deletions(-)
 
 ### d657ae6 — feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
 
@@ -9298,6 +9317,6 @@ Last regenerated: 2026-12-11 18:56:05 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 245]
+## main...origin/main [adelante 247]
  M docs/HISTORY.md
 ```
