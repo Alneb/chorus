@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 08:22:27 CET
+Last regenerated: 2026-12-11 08:26:48 CET
 
 ## Summary
 
-- Commits: 531
+- Commits: 533
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 08:22:27 CET
 ## Graph
 
 ```
-*   f716183 2026-12-11 alneb  (HEAD -> main) Merge branch 'worktree-agent-a0e0518cb83ece16f'
+* afd7623 2026-12-11 alneb  (HEAD -> main) feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
+* d90551d 2026-12-11 alneb  docs: history
+*   f716183 2026-12-11 alneb  Merge branch 'worktree-agent-a0e0518cb83ece16f'
 |\  
 | * 7ccdddb 2026-12-11 alneb  docs: history
 | * 5782e6d 2026-12-11 alneb  docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
@@ -884,6 +886,28 @@ Last regenerated: 2026-12-11 08:22:27 CET
 ```
 
 ## Commits with stats
+
+### afd7623 — feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-client-core/src/library.rs      | 52 +++++++++++++++++++++++++++
+ crates/chorus-client-core/tests/it/session.rs | 15 ++++++++
+ crates/chorus-tui/src/action.rs               | 17 +++++++++
+ crates/chorus-tui/src/app.rs                  | 50 ++++++++++++++++++++++++++
+ docs/GAPS.md                                  | 12 +++----
+ docs/design/CAPABILITIES.md                   |  6 ++--
+ docs/design/TUI.md                            |  3 +-
+ 7 files changed, 145 insertions(+), 10 deletions(-)
+
+### d90551d — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 65 +++++++++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 59 insertions(+), 6 deletions(-)
 
 ### f716183 — Merge branch 'worktree-agent-a0e0518cb83ece16f'
 
@@ -8584,6 +8608,6 @@ Last regenerated: 2026-12-11 08:22:27 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 186]
+## main...origin/main [adelante 188]
  M docs/HISTORY.md
 ```
