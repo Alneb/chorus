@@ -79,7 +79,7 @@ pub struct Launch {
     pub source: PathBuf,
     /// The one writable directory (yt-dlp's cache, the JS runtime's cache).
     pub cache_dir: PathBuf,
-    /// JS runtimes for yt-dlp's challenges, in preference order (`quickjs,deno`).
+    /// JS runtimes for yt-dlp's challenges, in preference order (`deno,quickjs`).
     pub js: String,
     pub sandbox: Sandbox,
     /// Memory cap in bytes (512 MB by default).
@@ -89,7 +89,7 @@ pub struct Launch {
 }
 
 pub const DEFAULT_MEMORY_CAP: u64 = 512 * 1024 * 1024;
-pub const DEFAULT_JS: &str = "quickjs,deno";
+pub const DEFAULT_JS: &str = "deno,quickjs";
 
 impl Launch {
     /// A launch for the environment at `env_dir`, reading its `pyvenv.cfg` to find where the

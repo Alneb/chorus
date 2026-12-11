@@ -93,16 +93,31 @@ pub struct StreamScore {
     pub album: Option<f64>,
     pub version: VersionAgreement,
     pub length_conflict: bool,
+    pub kind: OfferKind,
+    /// The strict rules hold: [`same_title`], and the artist by [`same_artist`] or (a video) by
+    /// [`upload_names`]. No edit distance.
+    pub exact: bool,
+    /// A video whose artist matched only because its title names the artist or album: someone
+    /// else's upload. Shown as "upload" (owner, 2026-12-11).
+    pub fan_upload: bool,
 }
 
 impl StreamScore {
     /// Sure enough to take without asking.
+    ///
+    /// A video or upload is held to the strict match (owner, 2026-12-11: uploads complete the
+    /// catalogue, but no false positives): exact title and artist, and a known length within
+    /// [`LENGTH_EXACT_MS`]. A weak match on a video is never sure, whatever its total.
     pub fn sure(&self) -> bool {
-        self.total >= AUTO_ACCEPT
+        let base = self.total >= AUTO_ACCEPT
             && self.version != VersionAgreement::Conflicting
             && !self.length_conflict
             // A known length must agree to the second: a sure pick is played without asking.
-            && self.length.is_none_or(|l| l >= 1.0)
+            && self.length.is_none_or(|l| l >= 1.0);
+        match self.kind {
+            OfferKind::Song => base,
+            OfferKind::Video => base && self.exact && self.length.is_some_and(|l| l >= 1.0),
+        }
     }
 }
 
@@ -402,9 +417,12 @@ pub fn score(w: &Wanted<'_>, o: &Offer<'_>) -> StreamScore {
     credits.extend(w.album.iter().chain(o.album.iter()).map(|a| (*a).to_owned()));
     let title = title_score(w.title, o.title, &credits);
     let mut artist = artist_score(w.artist, o.artists);
-    if o.kind == OfferKind::Video && upload_names(w.artist, w.album, o.title) {
-        artist = artist.max(CONTAINED_ARTIST);
+    let credited = artist >= CONTAINED_ARTIST;
+    let fan_upload = o.kind == OfferKind::Video && !credited && upload_names(w.artist, w.album, o.title);
+    if fan_upload {
+        artist = CONTAINED_ARTIST;
     }
+    let exact = same_title(w.title, o.title, &credits) && (credited || fan_upload);
     let length = length_score(w.duration_ms, o.duration_ms);
     let album = match (w.album, o.album) {
         (Some(a), Some(b)) => Some(title_score(a, b, &credits)),
@@ -429,7 +447,18 @@ pub fn score(w: &Wanted<'_>, o: &Offer<'_>) -> StreamScore {
     }
     let kind = if o.kind == OfferKind::Song { 1.0 } else { 0.0 };
     total = total * (1.0 - W_KIND - W_PLAYS) + W_KIND * kind + W_PLAYS * plays_prior(o.plays);
-    StreamScore { total, title, artist, length: length.map(|(l, _)| l), album, version, length_conflict }
+    StreamScore {
+        total,
+        title,
+        artist,
+        length: length.map(|(l, _)| l),
+        album,
+        version,
+        length_conflict,
+        kind: o.kind,
+        exact,
+        fan_upload,
+    }
 }
 
 /// The rows' indices, best first; equal scores keep the provider's order.
@@ -573,5 +602,64 @@ mod tests {
         ));
         assert!(upload_names("The Lanterns", Some("North"), "The Lanterns - Hidden Track"));
         assert!(!upload_names("Moth", Some("Live Wire Dreams"), "Ember"));
+    }
+
+    /// A fan upload (a video, the artist only named in its title) with every field exact.
+    fn upload(title: &str, channel: &str, secs: u64) -> (Vec<String>, String, u64) {
+        (vec![channel.to_owned()], title.to_owned(), secs)
+    }
+
+    #[test]
+    fn an_exact_fan_upload_is_sure_and_marked() {
+        let w = Wanted {
+            title: "Night Forest",
+            artist: "Kai Moreno",
+            album: Some("Star Quest"),
+            duration_ms: Some(102_000),
+        };
+        let (ch, t, secs) = upload("Kai Moreno - Night Forest", "someone", 103);
+        let mut o = offer(&t, &ch, secs);
+        o.kind = OfferKind::Video;
+        let s = score(&w, &o);
+        assert!(s.fan_upload && s.exact, "{s:?}");
+        assert!(s.sure(), "{s:?}");
+    }
+
+    #[test]
+    fn a_fan_upload_is_never_sure_on_a_weak_match() {
+        let w = Wanted {
+            title: "Night Forest",
+            artist: "Kai Moreno",
+            album: Some("Star Quest"),
+            duration_ms: Some(102_000),
+        };
+        let video = |t: &str, secs: Option<u64>| {
+            let ch = vec!["someone".to_owned()];
+            let mut o = offer(t, &ch, secs.unwrap_or(0));
+            o.kind = OfferKind::Video;
+            o.duration_ms = secs.map(|s| s * 1000);
+            score(&w, &o)
+        };
+        // A title one letter off: close by edit distance, not the same title.
+        assert!(!video("Kai Moreno - Night Forests", Some(102)).sure());
+        // The length unknown, or 5 s off.
+        assert!(!video("Kai Moreno - Night Forest", None).sure());
+        assert!(!video("Kai Moreno - Night Forest", Some(107)).sure());
+        // The artist not named at all.
+        assert!(!video("Night Forest", Some(102)).sure());
+        // Another version.
+        assert!(!video("Kai Moreno - Night Forest (Live)", Some(102)).sure());
+        // A cover named after the artist ("in the style of").
+        assert!(!video("Night Forest (Kai Moreno cover)", Some(102)).sure());
+    }
+
+    #[test]
+    fn an_official_video_by_the_credited_artist_is_not_a_fan_upload() {
+        let w = Wanted { title: "Night Forest", artist: "Kai Moreno", album: None, duration_ms: Some(102_000) };
+        let ch = vec!["Kai Moreno".to_owned()];
+        let mut o = offer("Night Forest", &ch, 102);
+        o.kind = OfferKind::Video;
+        let s = score(&w, &o);
+        assert!(!s.fan_upload && s.exact && s.sure(), "{s:?}");
     }
 }
