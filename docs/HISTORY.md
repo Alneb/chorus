@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 01:59:11 CET
+Last regenerated: 2026-12-11 02:05:34 CET
 
 ## Summary
 
-- Commits: 502
+- Commits: 507
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,12 @@ Last regenerated: 2026-12-11 01:59:11 CET
 ## Graph
 
 ```
-* 2b2e452 2026-12-11 alneb  (HEAD -> main) test: one integration-test binary per crate (tests/it/main.rs) for api, client-core, providers, server, subsonic, lb; snapshot_queries stays separate (process-wide tracing subscriber)
+* b877c84 2026-12-11 alneb  (HEAD -> main) feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
+* c2e706c 2026-12-11 alneb  docs(gaps): G-128 done
+* f085da7 2026-12-11 alneb  docs(build): one test binary per crate measured: edit loop 162 s → 26 s, build dir 16 → 7.7 GB
+* 7529d22 2026-12-11 alneb  debt: drop 47 per-file unwrap/expect allows (the tests/it crate root allows them once); accept ignored_tests 5 → 6: lyrics' real-data test needs a folder of real .lrc files (run by hand)
+* 241a291 2026-12-11 alneb  docs: history
+* 2b2e452 2026-12-11 alneb  test: one integration-test binary per crate (tests/it/main.rs) for api, client-core, providers, server, subsonic, lb; snapshot_queries stays separate (process-wide tracing subscriber)
 *   e75a40e 2026-12-11 alneb  Merge synced lyrics (C2): scanner, services, LRCLIB, native + Subsonic routes, client-core, TUI
 |\  
 | * 1867a7f 2026-12-11 alneb  fix(tui): clippy match_same_arms in the lyrics test helper
@@ -853,6 +858,108 @@ Last regenerated: 2026-12-11 01:59:11 CET
 ```
 
 ## Commits with stats
+
+### b877c84 — feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/playlists.rs      | 26 +++++++----
+ crates/chorus-api/tests/it/playlists.rs | 27 ++++++++++++
+ crates/chorus-services/src/model.rs     |  2 +-
+ crates/chorus-services/src/playlists.rs |  5 ++-
+ crates/chorus-store/src/lib.rs          |  2 +-
+ crates/chorus-store/src/playlist.rs     | 77 ++++++++++++++++++++++++++-------
+ docs/api/openapi.json                   |  2 +-
+ docs/design/API-SURFACE.md              |  7 +--
+ web/src/lib/api/schema.ts               | 11 ++---
+ 9 files changed, 121 insertions(+), 38 deletions(-)
+
+### c2e706c — docs(gaps): G-128 done
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+### f085da7 — docs(build): one test binary per crate measured: edit loop 162 s → 26 s, build dir 16 → 7.7 GB
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/REFACTOR-build-setup.md | 42 +++++++++++++++++++++++++++++++-----------
+ 1 file changed, 31 insertions(+), 11 deletions(-)
+
+### 7529d22 — debt: drop 47 per-file unwrap/expect allows (the tests/it crate root allows them once); accept ignored_tests 5 → 6: lyrics' real-data test needs a folder of real .lrc files (run by hand)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/tests/it/accounts.rs             |   1 -
+ crates/chorus-api/tests/it/admin.rs                |   1 -
+ crates/chorus-api/tests/it/auth.rs                 |   1 -
+ crates/chorus-api/tests/it/connect.rs              |   1 -
+ crates/chorus-api/tests/it/copy_pins.rs            |   1 -
+ crates/chorus-api/tests/it/curation.rs             |   1 -
+ crates/chorus-api/tests/it/edits.rs                |   1 -
+ crates/chorus-api/tests/it/journal.rs              |   1 -
+ crates/chorus-api/tests/it/layers.rs               |   1 -
+ crates/chorus-api/tests/it/library.rs              |   1 -
+ crates/chorus-api/tests/it/library_dirs.rs         |   1 -
+ crates/chorus-api/tests/it/library_model.rs        |   1 -
+ crates/chorus-api/tests/it/likes.rs                |   1 -
+ crates/chorus-api/tests/it/links.rs                |   1 -
+ crates/chorus-api/tests/it/modes.rs                |   1 -
+ crates/chorus-api/tests/it/openapi.rs              |   1 -
+ crates/chorus-api/tests/it/ownership.rs            |   1 -
+ crates/chorus-api/tests/it/pairing.rs              |   1 -
+ crates/chorus-api/tests/it/password.rs             |   1 -
+ crates/chorus-api/tests/it/per_user.rs             |   1 -
+ crates/chorus-api/tests/it/playlists.rs            |   1 -
+ crates/chorus-api/tests/it/plays.rs                |   1 -
+ crates/chorus-api/tests/it/scopes.rs               |   1 -
+ crates/chorus-api/tests/it/settings.rs             |   1 -
+ crates/chorus-api/tests/it/sync.rs                 |   1 -
+ crates/chorus-api/tests/it/wire_parity.rs          |   1 -
+ crates/chorus-client-core/tests/it/admin.rs        |   1 -
+ crates/chorus-client-core/tests/it/audio.rs        |   1 -
+ crates/chorus-client-core/tests/it/catalog.rs      |   1 -
+ crates/chorus-client-core/tests/it/client.rs       |   1 -
+ crates/chorus-client-core/tests/it/connect.rs      |   1 -
+ crates/chorus-client-core/tests/it/explore.rs      |   1 -
+ crates/chorus-client-core/tests/it/layers.rs       |   1 -
+ crates/chorus-client-core/tests/it/lyrics.rs       |   1 -
+ crates/chorus-client-core/tests/it/parity.rs       |   1 -
+ crates/chorus-client-core/tests/it/per_user.rs     |   1 -
+ crates/chorus-client-core/tests/it/playlists.rs    |   1 -
+ crates/chorus-client-core/tests/it/plays.rs        |   1 -
+ crates/chorus-client-core/tests/it/session.rs      |   1 -
+ crates/chorus-client-core/tests/it/sync.rs         |   1 -
+ crates/chorus-client-core/tests/it/tui_deps.rs     |   1 -
+ crates/chorus-client-core/tests/it/writes.rs       |   1 -
+ crates/chorus-lb/tests/it/http.rs                  |   1 -
+ .../chorus-providers/tests/it/bounded_answers.rs   |   1 -
+ crates/chorus-providers/tests/it/lastfm_sink.rs    |   1 -
+ .../chorus-providers/tests/it/listenbrainz_sink.rs |   1 -
+ crates/chorus-providers/tests/it/lrclib_client.rs  |   1 -
+ .../tests/it/musicbrainz_client.rs                 |   1 -
+ crates/chorus-server/tests/it/e2e.rs               |   1 -
+ crates/chorus-server/tests/it/import.rs            |   1 -
+ crates/chorus-server/tests/it/read_only.rs         |   1 -
+ crates/chorus-server/tests/it/sinks.rs             |   1 -
+ crates/chorus-subsonic/tests/it/http.rs            |   1 -
+ docs/DEBT.md                                       | 366 ++++++++-------------
+ docs/debt-baseline.json                            |   4 +-
+ 55 files changed, 135 insertions(+), 288 deletions(-)
+
+### 241a291 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 551 +++++++++++++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 445 insertions(+), 106 deletions(-)
 
 ### 2b2e452 — test: one integration-test binary per crate (tests/it/main.rs) for api, client-core, providers, server, subsonic, lb; snapshot_queries stays separate (process-wide tracing subscriber)
 
@@ -8159,6 +8266,6 @@ Last regenerated: 2026-12-11 01:59:11 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 157]
+## main...origin/main [adelante 162]
  M docs/HISTORY.md
 ```
