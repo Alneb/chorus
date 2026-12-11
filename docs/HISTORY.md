@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 08:59:05 CET
+Last regenerated: 2026-12-11 09:07:50 CET
 
 ## Summary
 
-- Commits: 541
+- Commits: 544
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-11 08:59:05 CET
 ## Graph
 
 ```
-* cda810d 2026-12-11 alneb  (HEAD -> main) feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
+* c63a38c 2026-12-11 alneb  (HEAD -> main) feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
+* 8c1d029 2026-12-11 alneb  docs(connect): gap ids on the two-layer note
+* adad9e9 2026-12-11 alneb  docs: history
+* cda810d 2026-12-11 alneb  feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
 * 045ffe1 2026-12-11 alneb  wip(queue): workspace compiles on the two-layer queue; 4 tests to adapt (TUI reorder within the user queue, v1 dangling current, the DTO must carry the layers, openapi)
 * 6c714c6 2026-12-11 alneb  wip(queue): the two-layer queue in chorus-domain (context + user queue, shuffle order, Advance/Previous, v1 read path); 16 tests incl. a 5000-case proptest (G-113, G-151)
 * 846da29 2026-12-11 alneb  docs: history
@@ -894,6 +897,37 @@ Last regenerated: 2026-12-11 08:59:05 CET
 ```
 
 ## Commits with stats
+
+### c63a38c — feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-client-core/src/playing.rs |  6 ++++++
+ crates/chorus-domain/src/shuffle.rs      | 22 ++++++++++++++++++++++
+ crates/chorus-tui/src/action.rs          |  4 ++--
+ crates/chorus-tui/src/app.rs             | 12 ++++++++++--
+ crates/chorus-tui/src/ui/mod.rs          | 18 +++++++++++-------
+ crates/chorus-tui/src/ui/views.rs        | 13 +++++++++++--
+ crates/chorus-tui/tests/render.rs        |  4 ++--
+ docs/GAPS.md                             |  8 ++++----
+ 8 files changed, 68 insertions(+), 19 deletions(-)
+
+### 8c1d029 — docs(connect): gap ids on the two-layer note
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/CONNECT.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### adad9e9 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 65 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 61 insertions(+), 4 deletions(-)
 
 ### cda810d — feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
 
@@ -8713,6 +8747,6 @@ Last regenerated: 2026-12-11 08:59:05 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 196]
+## main...origin/main [adelante 199]
  M docs/HISTORY.md
 ```
