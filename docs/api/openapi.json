@@ -3170,7 +3170,7 @@
         "tags": [
           "imports"
         ],
-        "summary": "The caller's imports since the server started, newest first.",
+        "summary": "The caller's imports, newest first (the last 50).",
         "operationId": "import_list",
         "responses": {
           "200": {
@@ -3219,7 +3219,7 @@
         "tags": [
           "imports"
         ],
-        "summary": "Import a listening history from export files (multipart, each in a part named `file`). Runs\nin the background; poll `GET /api/imports/{id}`. Imported listens are never forwarded, and\nimporting the same files again stores nothing twice.",
+        "summary": "Import a listening history from export files (multipart, each in a part named `file`). Runs\nin the background; poll `GET /api/imports/{id}`. Imported listens are never forwarded, and\nimporting the same files again stores nothing twice. A restart doesn't lose it: the server\ncontinues it when it starts again.",
         "operationId": "import_start",
         "parameters": [
           {
@@ -3320,9 +3320,7 @@
             "description": "the import id",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 0
+              "$ref": "#/components/schemas/ImportJobUid"
             }
           }
         ],
@@ -3355,7 +3353,7 @@
             }
           },
           "404": {
-            "description": "no import of yours by this id (ids last until a restart)",
+            "description": "no import of yours by this id",
             "content": {
               "application/json": {
                 "schema": {
@@ -12889,6 +12887,11 @@
           "spotify"
         ]
       },
+      "ImportJobUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A ImportJob's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
       "ImportState": {
         "type": "string",
         "description": "Where a listen import is.",
@@ -12937,10 +12940,8 @@
             "$ref": "#/components/schemas/ImportFormat"
           },
           "id": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The import's id ([`ImportId`]), valid until the server restarts.",
-            "minimum": 0
+            "$ref": "#/components/schemas/ImportJobUid",
+            "description": "The import's id ([`ImportId`])."
           },
           "reports": {
             "type": "array",

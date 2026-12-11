@@ -105,7 +105,7 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 - Disabling a user (question 5): the `disabled` flag, session 008 (`PUT /api/admin/users/{user}/disabled`).
 - A per-user curate grant (question 1): the `curator` flag (`PUT /api/admin/users/{user}/curate`).
 
-## Resumable imports (design, session 013) [G-002]
+## Resumable imports (built, session 013) [G-002]
 Owner (2026-12-11): an import continues after a restart. The unit of resumption is the **file**:
 importing a file is already idempotent (a listen already stored is counted `already_there`, a
 deleted one stays deleted), so re-running an interrupted file can't store anything twice, and
@@ -120,7 +120,7 @@ row-level checkpoints aren't needed.
 - **Start-up:** the server resumes every `running` job: the files without a report are imported in
   order, the reports already stored stay. If the spool is gone (a wiped disk), the job fails
   with "the uploaded files are gone: upload them again (nothing is stored twice)".
-- **API:** the id becomes the job's public uuid (`ImportUid`; the old number was valid only until
+- **API:** the id becomes the job's public uuid (`ImportJobUid`; the old number was valid only until
   a restart). `GET /api/imports` lists the caller's jobs from the database (newest first, the last
   50), not only those since start-up. One running import per user, checked in the database.
 - **Layers:** the store owns the rows (reached through chorus-services' `Imports` area); the run
@@ -131,7 +131,7 @@ row-level checkpoints aren't needed.
 
 ## Not built
 - Deleting a user [G-001]. Partly decided (schema audit question 3, session 009): their shared playlists go to the oldest other editor and their private ones are deleted; what happens to their listens and scrobble accounts is still to design.
-- Import progress that survives a restart (question 4) [G-002].
+- ~~Import progress that survives a restart (question 4) [G-002].~~ Built in session 013 (§Resumable imports; test `accounts::an_interrupted_import_continues_after_a_restart`).
 
 _Written in session-007 — 2026-12-09._
 _Updated in session-007 — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._

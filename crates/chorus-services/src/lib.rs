@@ -15,6 +15,7 @@ mod disk_cache;
 pub mod edits;
 pub mod error;
 pub mod ids;
+pub mod imports;
 pub mod library;
 pub mod library_writes;
 pub mod lyrics;

@@ -57,15 +57,15 @@ would belong to.
 | A: base schema + close-out | 19 | 3 | 18 | 40 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
 | C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
-| D: web (M6) | 0 | 2 | 19 | 21 |
+| D: web (M6) | 1 | 2 | 18 | 21 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 22 | 7 | 151 | 180 |
+| **all** | 23 | 7 | 150 | 180 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 7 | 1 | 20 | 28 |
-| M2 | 7 | 2 | 13 | 22 |
+| M2 | 8 | 2 | 12 | 22 |
 | M3 | 4 | 3 | 29 | 36 |
 | M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
@@ -85,7 +85,7 @@ would belong to.
 | Id | Status | Milestone | Phase | Gap | Source |
 |---|---|---|---|---|---|
 | G-001 | missing | M1 | D | Deleting a user: shared playlists go to the oldest other editor, private ones are deleted (schema audit Q3); listens and scrobble accounts still to design | [API-ADMIN](design/API-ADMIN.md), [API-FINISH](design/API-FINISH.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
-| G-002 | missing | M2 | D | Import progress that survives a restart (in memory today; API-ADMIN question 4 open) | [API-ADMIN](design/API-ADMIN.md) |
+| G-002 | done | M2 | D | Import progress that survives a restart: built in session 013 (owner 2026-12-11: resumable): `import_job`/`import_file` tables, the spool kept per job, `imports::resume` at `chorusd serve` start-up, public `ImportJobUid` ids, the list from the database | [API-ADMIN](design/API-ADMIN.md) |
 | G-003 | missing | M1 | D | Persist the last scan's identify summary (in memory only) | [API-CURATION](design/API-CURATION.md) |
 | G-004 | missing | M5 | E | A durable general jobs table; cancelling a scan | [API-CURATION](design/API-CURATION.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-005 | done | M1 | A | Unmatched playlist entries re-matched after scans and merges; expired sessions purged (hourly housekeeping, session 008) | [API-FINISH](design/API-FINISH.md) |

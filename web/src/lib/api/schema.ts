@@ -744,13 +744,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's imports since the server started, newest first. */
+        /** The caller's imports, newest first (the last 50). */
         get: operations["import_list"];
         put?: never;
         /**
          * Import a listening history from export files (multipart, each in a part named `file`). Runs
          *     in the background; poll `GET /api/imports/{id}`. Imported listens are never forwarded, and
-         *     importing the same files again stores nothing twice.
+         *     importing the same files again stores nothing twice. A restart doesn't lose it: the server
+         *     continues it when it starts again.
          */
         post: operations["import_start"];
         delete?: never;
@@ -3110,6 +3111,11 @@ export interface components {
         /** @enum {string} */
         ImportFormat: "listenbrainz" | "lastfm" | "maloja" | "spotify";
         /**
+         * Format: uuid
+         * @description A ImportJob's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        ImportJobUid: Brand<string, "ImportJobUid">;
+        /**
          * @description Where a listen import is.
          * @enum {string}
          */
@@ -3125,11 +3131,8 @@ export interface components {
             files: number;
             finished_at?: components["schemas"]["UnixMs"] | null;
             format: components["schemas"]["ImportFormat"];
-            /**
-             * Format: int64
-             * @description The import's id ([`ImportId`]), valid until the server restarts.
-             */
-            id: number;
+            /** @description The import's id ([`ImportId`]). */
+            id: components["schemas"]["ImportJobUid"];
             /** @description One report per file read so far. */
             reports: components["schemas"]["ImportFileReport"][];
             started_at: components["schemas"]["UnixMs"];
@@ -5108,6 +5111,7 @@ export type SchemaIdentifySummary = components['schemas']['IdentifySummary'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
 export type SchemaImportFileReport = components['schemas']['ImportFileReport'];
 export type SchemaImportFormat = components['schemas']['ImportFormat'];
+export type SchemaImportJobUid = components['schemas']['ImportJobUid'];
 export type SchemaImportState = components['schemas']['ImportState'];
 export type SchemaImportStatus = components['schemas']['ImportStatus'];
 export type SchemaImportUpload = components['schemas']['ImportUpload'];
@@ -7634,7 +7638,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description the import id */
-                id: number;
+                id: components["schemas"]["ImportJobUid"];
             };
             cookie?: never;
         };
@@ -7664,7 +7668,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description no import of yours by this id (ids last until a restart) */
+            /** @description no import of yours by this id */
             404: {
                 headers: {
                     [name: string]: unknown;

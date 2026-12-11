@@ -215,7 +215,7 @@ pub type UserUid = Uid<crate::entity::User>;
 pub type DeviceUid = Uid<crate::entity::Device>;
 pub type ListenUid = Uid<crate::entity::Listen>;
 pub type ScrobbleAccountUid = Uid<crate::entity::ScrobbleAccount>;
-pub type ImportUid = Uid<crate::entity::ImportJob>;
+pub type ImportJobUid = Uid<crate::entity::ImportJob>;
 pub type CopyRuleUid = Uid<crate::entity::CopyRule>;
 pub type LibraryDirUid = Uid<crate::entity::LibraryDir>;
 

@@ -6,8 +6,8 @@ use chorus_domain::listen::ImportFormat;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
-/// A listen import's id: a server-local number, valid until the server restarts.
-pub type ImportId = u64;
+/// A listen import's public id (it survives a restart: imports are resumable, G-002).
+pub type ImportId = chorus_domain::id::ImportJobUid;
 
 /// Where a listen import is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,8 +64,8 @@ pub struct ImportFileReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ImportStatus {
-    /// The import's id ([`ImportId`]), valid until the server restarts.
-    pub id: u64,
+    /// The import's id ([`ImportId`]).
+    pub id: chorus_domain::id::ImportJobUid,
     pub format: ImportFormat,
     pub state: ImportState,
     /// Files uploaded.

@@ -289,9 +289,13 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.set_sink_enabled(fake.cast(), false).await);
     seen.note(&api.retry_sink(fake.cast()).await);
     seen.note(&api.remove_sink(fake.cast()).await);
-    seen.note(&api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await);
+    let started = api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await;
+    seen.note(&started);
+    if let Ok(s) = &started {
+        seen.note(&api.import(s.id).await);
+    }
     seen.note(&api.imports().await);
-    seen.note(&api.import(de(json!(1))).await);
+    seen.note(&api.import(fake.cast()).await);
 
     // Logins (no key yet).
     let login = LoginServer::new(&server.url).unwrap();

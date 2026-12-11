@@ -357,7 +357,7 @@ fn upload(uri: &str, key: &str, files: &[(&str, &str)]) -> Request<Body> {
 
 impl World {
     /// Poll import `id` until it is no longer running.
-    async fn finished(&self, id: u64, key: &str) -> Value {
+    async fn finished(&self, id: &str, key: &str) -> Value {
         for _ in 0..200 {
             let (status, s) = self.call("GET", &format!("/api/imports/{id}"), key, None).await;
             assert_eq!(status, StatusCode::OK, "{s}");
@@ -376,8 +376,8 @@ async fn listen_imports_run_in_the_background_and_are_ones_own() {
     let (status, started) =
         w.send(upload("/api/imports?format=lastfm", &w.alice_scrobbler, &[("a.json", "12345"), ("b.json", "1")])).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{started}");
-    let id = started["id"].as_u64().unwrap();
-    let done = w.finished(id, &w.alice).await;
+    let id = started["id"].as_str().unwrap().to_owned();
+    let done = w.finished(&id, &w.alice).await;
     assert_eq!(done["state"], "done");
     let rows: Vec<_> = done["reports"]
         .as_array()
@@ -396,7 +396,7 @@ async fn listen_imports_run_in_the_background_and_are_ones_own() {
     // A failing file stops the import and says why.
     let (_, started) =
         w.send(upload("/api/imports?format=maloja", &w.alice, &[("boom", "x"), ("later.json", "x")])).await;
-    let failed = w.finished(started["id"].as_u64().unwrap(), &w.alice).await;
+    let failed = w.finished(started["id"].as_str().unwrap(), &w.alice).await;
     assert_eq!(failed["state"], "failed");
     assert!(failed["error"].as_str().unwrap().contains("unreadable export"));
     assert_eq!(failed["reports"], json!([]));
@@ -406,4 +406,36 @@ async fn listen_imports_run_in_the_background_and_are_ones_own() {
     assert_eq!(w.send(upload("/api/imports?format=winamp", &w.alice, &[("a", "b")])).await.0, StatusCode::BAD_REQUEST);
     let spool = w.dir.path().join("spool");
     assert_eq!(std::fs::read_dir(&spool).unwrap().count(), 0, "spooled uploads are removed when done");
+}
+
+/// G-002 (owner, 2026-12-11: imports are resumable): a job a restart interrupted after its first
+/// file continues at start-up (`imports::resume`): the done file isn't read again, the rest is,
+/// and the job ends `done` with every report.
+#[tokio::test]
+async fn an_interrupted_import_continues_after_a_restart() {
+    let w = World::new().await;
+    let alice = w.store.user_by_name("alice").await.unwrap().unwrap().id;
+    // The state a crash leaves: a running job, file 0 read, file 1 not, both still spooled.
+    let mut tx = w.store.write().await.unwrap();
+    let names = vec!["a.json".to_owned(), "b.json".to_owned()];
+    let (job, uid) = tx.create_import_job(alice, ImportFormat::LastFm, &names).await.unwrap();
+    let first = ImportFileReport { name: "a.json".into(), rows: 99, ..ImportFileReport::default() };
+    tx.import_file_done(job, 0, &serde_json::to_string(&first).unwrap()).await.unwrap();
+    tx.commit().await.unwrap();
+    let spool = w.dir.path().join("spool");
+    let dir = spool.join(format!("import-{uid}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("0"), "x").unwrap(); // would report 1 row if read again
+    std::fs::write(dir.join("1"), "123").unwrap();
+
+    // "Restart": a fresh state over the same database and spool.
+    let mut state = common::state(w.store.clone(), w.dir.path(), Deployment::local(), false);
+    state.ports = Ports::new(w.links.clone(), Arc::new(FakeImports)).with_spool(spool.clone());
+    chorus_api::imports::resume(&Arc::new(state)).await;
+
+    let done = w.finished(&uid.to_string(), &w.alice).await;
+    assert_eq!(done["state"], "done", "{done}");
+    let rows: Vec<_> = done["reports"].as_array().unwrap().iter().map(|r| r["rows"].as_u64().unwrap()).collect();
+    assert_eq!(rows, [99, 3], "file 0 kept its report (not read again), file 1 was read");
+    assert!(!dir.exists(), "the spool goes when the job ends");
 }

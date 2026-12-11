@@ -45,7 +45,7 @@ async fn every_sink_and_import_call_round_trips() {
     }
     assert_eq!(job.state, ImportState::Failed, "the unwired pipeline refuses: {job:?}");
     assert_eq!(api.imports().await.unwrap().len(), 1);
-    assert!(api.import(started.id + 1).await.unwrap_err().is_not_found());
+    assert!(api.import(chorus_domain::id::Uid::from_u128(0x7e57_0404)).await.unwrap_err().is_not_found());
 }
 
 /// Admin is browser-only: even a device row that lists `admin` is refused it.
