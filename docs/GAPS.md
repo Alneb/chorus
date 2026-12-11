@@ -54,22 +54,22 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 17 | 3 | 19 | 39 |
+| A: base schema + close-out | 17 | 3 | 20 | 40 |
 | B: discovery (M8 stream tier) | 0 | 0 | 2 | 2 |
 | C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
 | D: web (M6) | 0 | 1 | 18 | 19 |
-| E: clean and complete (M4 + M5) | 0 | 0 | 15 | 15 |
+| E: clean and complete (M4 + M5) | 0 | 0 | 24 | 24 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 22 | 22 |
-| **all** | 19 | 6 | 110 | 135 |
+| **all** | 19 | 6 | 120 | 145 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 7 | 1 | 19 | 27 |
+| M1 | 7 | 1 | 20 | 28 |
 | M2 | 6 | 2 | 14 | 22 |
-| M3 | 4 | 3 | 28 | 35 |
+| M3 | 4 | 3 | 29 | 36 |
 | M4 | 0 | 0 | 7 | 7 |
-| M5 | 0 | 0 | 8 | 8 |
-| M6 | 0 | 0 | 14 | 14 |
+| M5 | 0 | 0 | 15 | 15 |
+| M6 | 0 | 0 | 15 | 15 |
 | M8 | 1 | 0 | 2 | 3 |
 | M9 | 0 | 0 | 2 | 2 |
 | M10 | 0 | 0 | 1 | 1 |
@@ -201,8 +201,8 @@ would belong to.
 | G-131 | missing | M6 | D | The web import page shows the "deleted before" count next to "already there", the playlist page a "Transfer ownership…" control and the settings page the `--read-only-library` lock (owner, session 012; the API is built) | [AUDIT](AUDIT-owner-requests.md) |
 | G-132 | missing | M3 | C | TUI: the review inbox and the journal (moved from A6 to phase C; the owner's TUI order Settings → Exploring → review) | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-133 | missing | M3 | C | TUI: editing (library and playlist edits; low priority, the web UI first, "still will need to be done eventually") | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-134 | missing | M5 | E | The tagger, "at least as good as Picard" (owner, session 005): multi-source consensus (MusicBrainz, Discogs, Deezer, Bandcamp, iTunes, AcoustID), automatic when confident with a review queue, undo and history of every write, one library-wide consistency policy; embedded cover + `cover.jpg`, ReplayGain 2 tags, synced lyrics in files and `.lrc`, rename and move by a template; songs with no usable tags identified from the audio (AcoustID first; survey Panako/Olaf, SongRec) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-135 | missing | M5 | E | The library reorganisation: a job recreating the folder structure on disk (owner, session 009: paths are data, not identity), and the old-copy cleanup suggestion tucked away in settings | [IDENTITY](design/IDENTITY.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-134 | missing | M5 | E | The tagger, "at least as good as Picard" (owner, session 005): multi-source consensus (MusicBrainz, Discogs, Deezer, Bandcamp, iTunes, AcoustID), a review queue for its proposals, undo and history of every write, one library-wide consistency policy; embedded cover + `cover.jpg`, ReplayGain 2 tags, synced lyrics in files and `.lrc`, rename and move by a template; songs with no usable tags identified from the audio (AcoustID first; survey Panako/Olaf, SongRec). **File writes are manual only** (owner, 2026-12-11, replacing "automatic when confident"): the writer, its Picard mapping and its safety are designed in TAGS-AND-RENAMER.md (G-190–G-192, G-197) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md), [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-135 | missing | M5 | E | The library reorganisation: a job recreating the folder structure on disk (owner, session 009: paths are data, not identity), and the old-copy cleanup suggestion tucked away in settings. Renamer and reorganiser designed in TAGS-AND-RENAMER.md (manual, dry-run preview, journaled, undoable; the default template reproduces 85.3 % of the owner's paths: G-193–G-195) | [IDENTITY](design/IDENTITY.md), [AUDIT](AUDIT-owner-requests.md), [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-136 | missing | — | F | CI with the clients: Windows and macOS jobs, an ARM image (native runner), client binaries published in GitHub releases (owner, session 009: all "later, with the clients") | [AUDIT](AUDIT-owner-requests.md) |
 | G-137 | missing | M2 | A | Spotify import listen rule: rows of tracks not in the library count from 30 s (Q10), library tracks get the listen rule once linked; today every row of 15 s or more counts and `played` is never read | [SCROBBLES](design/SCROBBLES.md) |
 | G-138 | missing | M2 | A | Maloja's `"Main • Feature"` artist strings split at import (decided, owner delegated); the importer still keeps the raw names | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
@@ -218,6 +218,16 @@ would belong to.
 | G-154 | missing | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
+| G-190 | missing | M5 | E | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write over lofty that keeps every unplanned item | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-191 | missing | M5 | E | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory fsync; one shared `replace_atomic` that the playlist mirror uses too (it has no fsync today) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-192 | missing | M5 | E | The library-op intent log (`library_op`, `library_op_item`), start-up crash recovery, `tag_write` journal events and their undo (all-or-nothing check, `?files=` for a part) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-193 | missing | M5 | E | Path templates: the typed grammar (rules, fields, filters, optional groups), sanitiser profiles, saved named templates, the default that reproduces the owner's layout, and its regression test (≥ 2,336 of 2,738 files) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-194 | missing | M5 | E | Renamer/reorganiser: move planner and dry-run preview with typed refusals, ordering, sidecars (`.lrc`, covers), playlist rewrites, apply as `file_move` events with file rows updated in place, cross-device moves, undo, the per-directory scan lock | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-195 | missing | M5 | E | The scanner recognises files moved outside chorus by content (size + tags hash, or audio hash) and keeps their file row instead of missing + new | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-196 | missing | M1 | A | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no longer meaning "paused" (owner, 2026-12-11) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-197 | missing | M5 | E | Tag-write and move routes, wire DTOs, OpenAPI, `chorusd tags`, `moves` and `templates` commands and client-core methods | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-198 | missing | M3 | E | TUI: tag editor (library / file / new columns, several files), write preview and reorganise screens | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-199 | missing | M6 | E | Web: tag editor, write preview, reorganise screen and the template editor with a live check | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -228,3 +238,5 @@ _Updated in session-012 — 2026-12-10 (G-053, G-074 done; G-049's import count 
 _Updated in session-012 — 2026-12-10 (G-101, G-102: cover art follow-ups)._
 
 _Updated in session-012 — 2026-12-11 (owner-request audit: G-110–G-142, today's decisions, the vanilla features and what the audit found forgotten)._
+
+_Updated in session-013 — 2026-12-11 (G-190–G-199: the tag writer, renamer and reorganiser design; G-134 and G-135 point at it)._
