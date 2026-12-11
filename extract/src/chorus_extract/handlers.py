@@ -175,7 +175,7 @@ def resolve(r: Resolve) -> dict[str, Any]:
         "format_id": fmt.get("format_id"),
         "ext": fmt.get("ext"),
         "acodec": fmt.get("acodec"),
-        "abr": fmt.get("abr"),
+        "abr": round(fmt["abr"]) if fmt.get("abr") else None,  # kbps, whole
         "asr": fmt.get("asr"),
         "filesize": fmt.get("filesize") or fmt.get("filesize_approx"),
         "protocol": fmt.get("protocol"),
@@ -184,7 +184,7 @@ def resolve(r: Resolve) -> dict[str, Any]:
         # YouTube's URLs answer 403 until this Unix time (yt-dlp sleeps for it before a download;
         # whoever fetches the URL must too).
         "available_at": fmt.get("available_at"),
-        "duration_s": info.get("duration"),
+        "duration_ms": round(info["duration"] * 1000) if info.get("duration") else None,
         "title": info.get("track") or info.get("title"),
         "artists": [a for a in artists_ if isinstance(a, str)],
         "album": info.get("album"),

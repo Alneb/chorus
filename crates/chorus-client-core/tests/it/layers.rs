@@ -26,9 +26,6 @@ use serde_json::{Value, json};
 const EXEMPT: &[(&str, &str)] = &[
     // Admin is browser-only (owner, session 007); the server refuses device keys.
     ("admin_devices", "admin is browser-only"),
-    ("admin_extractor", "admin is browser-only"),
-    ("admin_extractor_hold", "admin is browser-only"),
-    ("admin_extractor_check", "admin is browser-only"),
     ("admin_revoke_device", "admin is browser-only"),
     ("jobs_status", "admin is browser-only"),
     ("admin_sync_playlist_files", "admin is browser-only"),
@@ -246,6 +243,14 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.set_device_stream_quality(server.device, None).await);
     seen.note(&api.device_stream_quality(server.device).await);
     seen.note(&api.admin_settings().await);
+    // The admin routes again as an admin's browser session: their 2xx bodies decode too.
+    let admin = server.admin_api();
+    seen.note(&admin.admin_settings().await);
+    seen.note(&admin.set_admin_settings(&de(json!({}))).await);
+    seen.note(&admin.admin_library_dirs().await);
+    seen.note(&admin.admin_extractor().await);
+    seen.note(&api.set_extractor_hold(false, None).await);
+    seen.note(&api.check_extractor().await);
     seen.note(&api.set_admin_settings(&de(json!({}))).await);
     seen.note(&api.undo_admin_setting(&fake.to_string()).await);
 
@@ -397,10 +402,8 @@ async fn call_with_real_changes(server: &support::Server, seen: &mut Seen) {
 /// fails, as in [`EXEMPT`].
 const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     // Admin routes refuse every device key (tests/admin.rs: no_device_key_reaches_an_admin_route).
-    ("admin_settings", "admin refuses device keys"),
-    ("set_admin_settings", "admin refuses device keys"),
+    ("admin_extractor_hold", "the test server runs no extractor updater (409)"),
     ("undo_admin_setting", "admin refuses device keys"),
-    ("admin_library_dirs", "admin refuses device keys"),
     ("admin_add_library_dir", "admin refuses device keys"),
     ("admin_set_library_dir", "admin refuses device keys"),
     ("admin_remove_library_dir", "admin refuses device keys"),

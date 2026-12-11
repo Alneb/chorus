@@ -44,20 +44,19 @@ pub(crate) async fn resolve_video(x: &Extractor, provider: ProviderId, r: &Strea
 
 /// The sidecar's resolve answer as a [`Resolved`].
 pub(crate) fn resolved(stream: StreamRef, a: p::Resolved) -> Resolved {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bitrates and lengths are small and positive
     Resolved {
         stream,
         url: a.url,
         format_id: a.format_id,
         container: a.ext,
         codec: a.acodec,
-        bitrate_kbps: a.abr.filter(|b| *b > 0.0).map(|b| b.round() as u32),
+        bitrate_kbps: a.abr.filter(|b| *b > 0),
         sample_rate: a.asr,
         size: a.filesize,
         headers: a.http_headers.into_iter().collect(),
         expires_at: a.expires_at.map(|s| UnixMs(s.saturating_mul(1000))),
         available_at: a.available_at.map(|s| UnixMs(s.saturating_mul(1000))),
-        duration_ms: a.duration_s.filter(|d| *d > 0.0).map(|d| (d * 1000.0).round() as u64),
+        duration_ms: a.duration_ms.filter(|d| *d > 0),
     }
 }
 

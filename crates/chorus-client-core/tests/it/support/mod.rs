@@ -21,6 +21,10 @@ use chorus_store::testutil::{add_file, file};
 pub struct Server {
     pub url: String,
     pub key: String,
+    /// The owner's (an admin's) browser session, as a key [`Server::admin_api`] sends: the test
+    /// server turns `Bearer session:<token>` into the session cookie, so client-core's admin
+    /// methods (browser-only on a real server) reach their routes as an admin and decode 2xx.
+    pub admin_session: String,
     /// The device `key` belongs to (a device reads and sets its own stream-quality override).
     pub device: chorus_domain::id::DeviceUid,
     pub store: Store,
@@ -93,6 +97,19 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
             }
         }));
     }
+    // Admin is browser-only: map the test's `session:<token>` key onto the session cookie.
+    app = app.layer(axum::middleware::from_fn(
+        |mut req: axum::extract::Request, next: axum::middleware::Next| async move {
+            let auth =
+                req.headers().get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).map(str::to_owned);
+            if let Some(token) = auth.as_deref().and_then(|a| a.strip_prefix("Bearer session:")) {
+                let cookie = format!("chorus_session={token}");
+                req.headers_mut().remove(axum::http::header::AUTHORIZATION);
+                req.headers_mut().insert(axum::http::header::COOKIE, cookie.parse().unwrap());
+            }
+            next.run(req).await
+        },
+    ));
     let hits: Hits = Arc::default();
     let answers: Answers = Arc::default();
     let (seen, answered) = (hits.clone(), answers.clone());
@@ -111,9 +128,22 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
     tokio::spawn(async move {
         axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
     });
+    let admin_session = {
+        let (token, hash) = chorus_auth::new_session_token().unwrap();
+        let now =
+            i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis())
+                .unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.create_session(&hash, user, chorus_store::SessionMethod::Password, now + chorus_auth::SESSION_TTL_MS)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        format!("session:{}", token.expose())
+    };
     Server {
         url,
         key: device.api_key.expose().clone(),
+        admin_session,
         device: device.device.uid,
         store,
         user,
@@ -127,6 +157,11 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
 impl Server {
     pub fn api(&self) -> chorus_client_core::api::Api {
         chorus_client_core::api::Api::new(&self.url, self.key.clone()).unwrap()
+    }
+
+    /// client-core as the owner's admin browser session (see [`Server::admin_session`]).
+    pub fn admin_api(&self) -> chorus_client_core::api::Api {
+        chorus_client_core::api::Api::new(&self.url, self.admin_session.clone()).unwrap()
     }
 
     /// A raw authenticated request, for setting things up the way another client would.
