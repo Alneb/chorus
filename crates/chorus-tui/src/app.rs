@@ -662,20 +662,12 @@ impl App {
             Action::NextView => self.show(self.view.cycle(true)),
             Action::PrevView => self.show(self.view.cycle(false)),
             Action::Home => self.home(),
-            Action::Search => {
-                self.show(View::Search);
-                self.search.typing = true;
-            }
+            Action::Search => self.start_search(),
             Action::Help => self.toggle(Overlay::Help),
             Action::Devices => self.toggle(Overlay::Devices),
-            Action::Settings => {
-                self.show(View::Settings);
-                self.services.load_settings();
-            }
+            Action::Settings => self.open_settings(),
             Action::ToggleMouse => self.set_mouse(!self.config.mouse),
-            Action::ToggleCover => {
-                self.cover_column = if self.cover_shown { CoverColumn::Hidden } else { CoverColumn::Shown };
-            }
+            Action::ToggleCover => self.toggle_cover(),
             Action::Palette => self.say("the command palette comes later; ? lists every key".into()),
             Action::Quit => self.quit = true,
             Action::TogglePlay => self.services.player(Command::Toggle),
@@ -685,14 +677,7 @@ impl App {
             Action::Previous => self.services.player(Command::Previous),
             Action::VolumeUp => self.change_volume(true),
             Action::VolumeDown => self.change_volume(false),
-            Action::Repeat => {
-                let repeat = match self.snapshot.queue.repeat() {
-                    Repeat::Off => Repeat::All,
-                    Repeat::All => Repeat::One,
-                    Repeat::One => Repeat::Off,
-                };
-                self.services.player(Command::Edit(QueueOp::SetRepeat { repeat }));
-            }
+            Action::Repeat => self.cycle_repeat(),
             Action::Love => self.feel(Feeling::Love),
             Action::Hate => self.feel(Feeling::Hate),
             Action::Rate1 => self.rate(Some(1)),
@@ -703,12 +688,7 @@ impl App {
             Action::Unrate => self.rate(None),
             Action::StarAlbum => self.star_album(),
             Action::Hide => self.hide(),
-            Action::EnqueueMode => {
-                self.enqueue_mode = !self.enqueue_mode;
-                self.say(
-                    if self.enqueue_mode { "enqueue mode: Enter adds to the queue" } else { "enqueue mode off" }.into(),
-                );
-            }
+            Action::EnqueueMode => self.toggle_enqueue_mode(),
             Action::Up => self.move_by(-1),
             Action::Down => self.move_by(1),
             Action::PageUp => self.move_by(-isize::try_from(PAGE).unwrap_or(1)),
@@ -728,16 +708,48 @@ impl App {
             },
             Action::MoveDown => self.move_entry(true),
             Action::MoveUp => self.move_entry(false),
-            Action::Remove => {
-                if let Some(e) = self.selected_entry() {
-                    self.services.player(Command::Edit(QueueOp::Remove { entries: vec![e] }));
-                }
-            }
+            Action::Remove => self.remove_selected(),
             Action::ClearQueue => self.services.player(Command::Edit(QueueOp::Clear)),
             // The owner's call (session 010): shuffle gets its own design pass first.
             Action::Shuffle => self.say("shuffle comes later, after its own design pass".into()),
             Action::SettingNext => self.change_setting(true),
             Action::SettingPrev => self.change_setting(false),
+        }
+    }
+
+    fn start_search(&mut self) {
+        self.show(View::Search);
+        self.search.typing = true;
+    }
+
+    fn open_settings(&mut self) {
+        self.show(View::Settings);
+        self.services.load_settings();
+    }
+
+    fn toggle_cover(&mut self) {
+        self.cover_column = if self.cover_shown { CoverColumn::Hidden } else { CoverColumn::Shown };
+    }
+
+    /// Repeat: off → all → one → off.
+    fn cycle_repeat(&mut self) {
+        let repeat = match self.snapshot.queue.repeat() {
+            Repeat::Off => Repeat::All,
+            Repeat::All => Repeat::One,
+            Repeat::One => Repeat::Off,
+        };
+        self.services.player(Command::Edit(QueueOp::SetRepeat { repeat }));
+    }
+
+    fn toggle_enqueue_mode(&mut self) {
+        self.enqueue_mode = !self.enqueue_mode;
+        self.say(if self.enqueue_mode { "enqueue mode: Enter adds to the queue" } else { "enqueue mode off" }.into());
+    }
+
+    /// Remove the selected queue entry.
+    fn remove_selected(&mut self) {
+        if let Some(e) = self.selected_entry() {
+            self.services.player(Command::Edit(QueueOp::Remove { entries: vec![e] }));
         }
     }
 
