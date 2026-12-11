@@ -53,6 +53,7 @@
 - [research/11-playlist-libraries.md](research/11-playlist-libraries.md): what A5 reuses for playlist files and ordering: `xspf` and `fractional_index` taken; `m3u` avoided (drops comment lines, ancient deps), so the M3U8 reader/writer and JSPF structs are ours.
 - [research/16-perf-static-review.md](research/16-perf-static-review.md): cold static performance review (session 013): 18 findings ranked by impact at 100k tracks / 1M listens (quadratic change dedup, resolver re-run per scan, identify inside the write tx, per-file touch UPDATEs, Subsonic loading every mark per request, TUI full reload per change…), new perf.sh modes to measure them, build-loop items
 - [research/17-catalogue-tiers.md](research/17-catalogue-tiers.md): the Spotify catalogue preparation run on the home server for popularity ≥ 10 and ≥ 1 (session 013): rows, sizes (4.26 / 14.68 GB), times (32 / 53 min), library ISRC coverage (97.2 % / 98.8 %), lookup latency, the extras (audio features, track info, artist–album edges, images) and a recommendation
+- [design/CATALOGUE.md](design/CATALOGUE.md) — the prepared Spotify catalogue file: tables, encodings and how to decode them, the merged extras, meta, the search paths with measured latency (artist-first beats FTS bm25 ~100×), caveats and notes for the future metadata-lookup API
 - [research/14-shuffle.md](research/14-shuffle.md): shuffle prior art (Spotify 2014 + 2025, Fiedler's balanced shuffle, iTunes, MPD, mpv, tuna, foobar2000, the perception literature, weighted sampling without replacement, Rust crates): what chorus takes and avoids.
 - [research/12-playlist-players.md](research/12-playlist-players.md): what Spotify, Jellyfin, VLC, foobar2000, Strawberry, Rhythmbox, Android players do with M3U8/XSPF; the fixes chorus took and a hand test plan.
 - [research/15-tag-writing-renaming.md](research/15-tag-writing-renaming.md): prior art for writing tags and renaming: Picard's tag mapping and naming scripts, beets' path formats and `beet move --pretend`, Mp3tag, puddletag, f2/brename undo logs, lofty's write path and its defaults to override, atomic writes, journals; the owner's layout and sidecars measured
@@ -120,3 +121,4 @@ _Updated in session-013 — 2026-12-11 (research/13 and DISCOVERY.md added)._
 _Updated in session-013 — 2026-12-11 (DEBT.md, REFACTOR-build-setup.md)._
 _Updated in session-013 — 2026-12-11 (research/16 perf review)._
 _Updated in session-013 — 2026-12-11 (research/17 catalogue tiers)._
+_Updated in session-013 — 2026-12-11 (design/CATALOGUE.md)._

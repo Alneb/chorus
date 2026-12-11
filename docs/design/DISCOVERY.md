@@ -499,7 +499,9 @@ row group per part, no page index, no bloom filters and unsorted keys, so an ISR
 - **Off by default.** With no file, every feature that uses it degrades to provider search and
   says so.
 
-**Schema of catalogue.db** (prepared file, version 2; version 1 stored the ids as text):
+**Schema of catalogue.db** (prepared file, version 2; version 1 stored the ids as text). The full
+format reference, decoding rules and the measured search paths for the lookup layer are in
+[CATALOGUE.md](CATALOGUE.md):
 
 | Table | Columns (all from the dataset unless noted) | Indexes |
 |---|---|---|
