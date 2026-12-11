@@ -250,8 +250,8 @@ async fn browse_and_play(app: &mut App, inputs: &mut Inputs) {
 
     app.run(Action::ShowQueue);
     let queue = show("queue", &screen(app));
-    assert!(queue.contains("2 tracks · repeat off") && queue.contains("▶   2  Near Dark"), "{queue}");
-    assert!(queue.contains("r shuffle: later"), "{queue}");
+    assert!(queue.contains("2 tracks · 0 next in queue · repeat off") && queue.contains("▶   2  Near Dark"), "{queue}");
+    assert!(queue.contains("r shuffle"), "{queue}");
 }
 
 /// Everything by tapping: tabs, rows, wheel, player-bar buttons, seek, popups.

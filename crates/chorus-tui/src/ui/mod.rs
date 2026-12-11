@@ -321,15 +321,21 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let vr = Rect { x: r1.right().saturating_sub(vw), width: vw.min(r1.width), ..r1 };
     f.render_widget(Paragraph::new(Span::styled(vol, dim())), vr);
     app.hits.push(Rect { x: vr.x.saturating_sub(1), width: vr.width + 1, ..vr }, Target::Volume);
-    let repeat = match app.snapshot.queue.repeat() {
+    let repeat_word = match app.snapshot.queue.repeat() {
         Repeat::Off => "repeat off",
         Repeat::All => "repeat all",
         Repeat::One => "repeat one",
     };
+    // "⇄ spread · repeat all" while shuffle is on (SHUFFLE.md: the player bar shows it).
+    let repeat = match app.snapshot.queue.shuffle() {
+        Some(a) => format!("⇄ {} · {repeat_word}", a.name()),
+        None => repeat_word.to_owned(),
+    };
     let items = [(" − ", Action::VolumeDown), (" + ", Action::VolumeUp)];
-    let rw = u16::try_from(repeat.len()).unwrap_or(10);
+    let rw = u16::try_from(repeat.chars().count()).unwrap_or(10);
     let rr = Rect { x: r2.right().saturating_sub(rw), width: rw.min(r2.width), ..r2 };
-    let repeat_style = if app.snapshot.queue.repeat() == Repeat::Off { dim() } else { theme.accent() };
+    let quiet = app.snapshot.queue.repeat() == Repeat::Off && app.snapshot.queue.shuffle().is_none();
+    let repeat_style = if quiet { dim() } else { theme.accent() };
     f.render_widget(Paragraph::new(Span::styled(repeat, repeat_style)), rr);
     app.hits.push(rr, Target::Button(Action::Repeat));
     let mut x = rr.x.saturating_sub(3 * 2 + 3);
@@ -395,7 +401,7 @@ fn hints(app: &App) -> Vec<Hint> {
             (G, A::Search, "search"),
         ],
         (None, View::Queue) => {
-            &[(Li, A::Activate, "play"), (Q, A::Remove, "remove"), (Q, A::MoveDown, "move"), (Q, A::Shuffle, "")]
+            &[(Li, A::Activate, "play"), (Q, A::Remove, "remove"), (Q, A::MoveDown, "move"), (G, A::Shuffle, "shuffle")]
         }
         (None, View::Library) => &[
             (Li, A::Activate, "open · play"),
@@ -431,9 +437,7 @@ fn hints(app: &App) -> Vec<Hint> {
         .iter()
         .filter_map(|(scope, action, label)| {
             let key = app.keymap.first(*scope, *action)?;
-            // The owner's call (session 010): shuffle waits for its own design pass.
-            let (label, later) = if *action == A::Shuffle { ("shuffle: later", true) } else { (*label, false) };
-            Some(Hint { key, label, later })
+            Some(Hint { key, label, later: false })
         })
         .collect();
     if app.overlay.is_none() && app.view == View::Search && app.search.typing {

@@ -33,6 +33,12 @@ impl Snapshot {
     }
 }
 
+/// 64 fresh random bits for a shuffle's seed (`QueueOp::SetShuffle`, `PlayContext`): chosen by the
+/// client, so an edit replayed later gives the same order.
+pub fn new_seed() -> u64 {
+    uuid::Uuid::new_v4().as_u64_pair().0
+}
+
 /// Move the entry at `index` (of the flat view) one place down (or up) within the user queue:
 /// the edit, and the entry's new index. `None` for a context entry (the album's or playlist's
 /// order isn't the user's to edit: SHUFFLE.md), at the user queue's ends, or past the queue.

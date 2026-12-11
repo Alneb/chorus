@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 20 | 3 | 18 | 41 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
-| C: TUI (rest of M3) | 7 | 4 | 37 | 48 |
+| C: TUI (rest of M3) | 7 | 5 | 36 | 48 |
 | D: web (M6) | 1 | 2 | 25 | 28 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 29 | 9 | 160 | 198 |
+| **all** | 29 | 10 | 159 | 198 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 7 | 1 | 21 | 29 |
 | M2 | 8 | 2 | 12 | 22 |
-| M3 | 9 | 5 | 32 | 46 |
+| M3 | 9 | 6 | 31 | 46 |
 | M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
 | M6 | 0 | 1 | 23 | 24 |
@@ -221,7 +221,7 @@ would belong to.
 | G-151 | partial | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) **Built (session 013):** SetShuffle, the stored order + seed + cycle, the boundary rule, the wire DTO (`state`), client-core replay; left: the player sending `Advance`, the server applying with real track facts (G-152) | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | missing | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server | [SHUFFLE](design/SHUFFLE.md) |
 | G-153 | missing | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) | [SHUFFLE](design/SHUFFLE.md) |
-| G-154 | missing | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
+| G-154 | partial | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
 | G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
