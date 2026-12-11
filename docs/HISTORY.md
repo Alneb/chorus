@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 11:26:36 CET
+Last regenerated: 2026-12-11 11:36:11 CET
 
 ## Summary
 
-- Commits: 550
+- Commits: 552
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 11:26:36 CET
 ## Graph
 
 ```
-* e9484ed 2026-12-11 alneb  (HEAD -> main) fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
+* 394a0aa 2026-12-11 alneb  (HEAD -> main) docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
+* c295e60 2026-12-11 alneb  docs: history
+* e9484ed 2026-12-11 alneb  fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
 * 069517b 2026-12-11 alneb  docs: history
 * 0685e24 2026-12-11 alneb  docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
 * 21ca956 2026-12-11 alneb  docs: history
@@ -903,6 +905,30 @@ Last regenerated: 2026-12-11 11:26:36 CET
 ```
 
 ## Commits with stats
+
+### 394a0aa — docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/AUDIT-owner-requests.md                       |   2 +-
+ docs/GAPS.md                                       |  29 +-
+ docs/INDEX.md                                      |   2 +-
+ docs/PLAN.md                                       |   3 +-
+ docs/ROADMAP.md                                    | 696 +++++++++++++--------
+ docs/design/LYRICS.md                              |  15 +
+ docs/design/SHUFFLE.md                             |   7 +
+ docs/design/TUI.md                                 |   9 +
+ .../plan-history/roadmap-2026-12-09-to-12-11.md    | 280 +++++++++
+ 9 files changed, 751 insertions(+), 292 deletions(-)
+
+### c295e60 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 28 ++++++++++++++++++++++++----
+ 1 file changed, 24 insertions(+), 4 deletions(-)
 
 ### e9484ed — fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
 
@@ -8807,6 +8833,6 @@ Last regenerated: 2026-12-11 11:26:36 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 205]
+## main...origin/main [adelante 207]
  M docs/HISTORY.md
 ```
