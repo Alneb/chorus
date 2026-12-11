@@ -76,6 +76,16 @@ never set `CARGO_TARGET_DIR` to a shared directory. sccache makes the cost of a 
 because its dependencies come from the cache. The 2-slot semaphore bounds RAM. Disk is bounded by the
 per-run prune, the daily timer and the floor.
 
+### sccache runs as its own systemd user service (found the hard way)
+A build that starts sccache's server (the first `rustc` through the wrapper) leaves a daemon in its
+process tree, and the daemon **inherits the `flock target/.build.lock` file descriptor**. The lock then
+stays held as long as the server lives, and the next `flock`ed build waits forever. Session 013 found it
+when the 100k perf run sat waiting on a lock held by `/usr/bin/sccache`. The fix:
+`~/.config/systemd/user/sccache.service` (`Type=forking`, `SCCACHE_IDLE_TIMEOUT=0`, enabled at login),
+and capped.sh starts that service when nothing listens on port 4226. The probe uses bash's
+`/dev/tcp`, because `sccache --show-stats` would start a server itself. To see who holds a lock:
+`for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null | grep -q build.lock && cat $p/cmdline; done`.
+
 ## Measurements
 The edit→test loop: time `cargo test -p chorus-api --no-run` after touching a source file (the
 scratchpad's `measure.sh`). "before" = jobs 2, CPU 200 %, default linker, no sccache.
