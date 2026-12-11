@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 11:54:19 CET
+Last regenerated: 2026-12-11 12:09:33 CET
 
 ## Summary
 
-- Commits: 556
+- Commits: 560
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,10 +13,18 @@ Last regenerated: 2026-12-11 11:54:19 CET
 ## Graph
 
 ```
-* fd0dee0 2026-12-11 alneb  (HEAD -> main) docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-| * 9095f41 2026-12-11 alneb  (discovery) wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+* 542d002 2026-12-11 alneb  (HEAD -> main) feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
+* cefa9f1 2026-12-11 alneb  feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
+* 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
+* c9ae3e6 2026-12-11 alneb  docs: history
+* fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+| * 8840890 2026-12-11 alneb  (discovery) wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
+| * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
 |/  
-* e43e1bf 2026-12-11 alneb  (catalogue) docs: history
+| * 2720fbb 2026-12-11 alneb  (catalogue) docs: history
+| * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+|/  
+* e43e1bf 2026-12-11 alneb  docs: history
 * f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
 * d291a95 2026-12-11 alneb  docs: history
 * 394a0aa 2026-12-11 alneb  docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
@@ -911,6 +919,57 @@ Last regenerated: 2026-12-11 11:54:19 CET
 ```
 
 ## Commits with stats
+
+### 542d002 — feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-tui/src/action.rs     | 131 ++++++++++++++++++++++++++++++------
+ crates/chorus-tui/src/app.rs        |   6 +-
+ crates/chorus-tui/src/ui/mod.rs     |  31 +++++++--
+ crates/chorus-tui/src/ui/overlay.rs | 116 ++++++++++++++++++++++++-------
+ crates/chorus-tui/src/ui/views.rs   |  40 ++++++-----
+ crates/chorus-tui/tests/render.rs   |   6 +-
+ docs/GAPS.md                        |  13 ++--
+ docs/design/SHUFFLE.md              |   9 +++
+ docs/design/TUI.md                  |  33 +++++++--
+ 9 files changed, 303 insertions(+), 82 deletions(-)
+
+### cefa9f1 — feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/api/openapi.json     | 14 ++++++++++++++
+ web/src/lib/api/schema.ts |  3 +++
+ 2 files changed, 17 insertions(+)
+
+### 0636138 — wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/settings.rs                 |  8 ++-
+ crates/chorus-client-core/src/account_settings.rs | 41 ++++++++++++++
+ crates/chorus-client-core/src/playing.rs          | 68 ++++++++++++++++++++++-
+ crates/chorus-domain/src/settings.rs              |  6 ++
+ crates/chorus-domain/src/shuffle.rs               | 11 ----
+ crates/chorus-store/src/settings.rs               |  8 +++
+ crates/chorus-tui/src/action.rs                   |  5 +-
+ crates/chorus-tui/src/app.rs                      | 50 ++++++++++++++---
+ crates/chorus-tui/src/services.rs                 |  9 +++
+ crates/chorus-tui/src/ui/views.rs                 |  4 ++
+ crates/chorus-wire/src/settings.rs                |  5 ++
+ 11 files changed, 191 insertions(+), 24 deletions(-)
+
+### c9ae3e6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 30 ++++++++++++++++++++++++++----
+ 1 file changed, 26 insertions(+), 4 deletions(-)
 
 ### fd0dee0 — docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
 
@@ -8878,6 +8937,6 @@ Last regenerated: 2026-12-11 11:54:19 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 211]
+## main...origin/main [adelante 215]
  M docs/HISTORY.md
 ```
