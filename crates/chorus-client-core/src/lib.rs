@@ -39,6 +39,7 @@ pub mod details;
 pub mod explore;
 pub mod format;
 pub mod imports;
+pub mod journal;
 pub mod library;
 pub mod listens;
 pub mod login;

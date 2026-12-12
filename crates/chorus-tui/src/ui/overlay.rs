@@ -290,6 +290,48 @@ pub fn deleted(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
+/// The Journal [G-132]: the open book's title among the three, its lines, and what the keys do
+/// on the selected one.
+pub fn journal(f: &mut Frame, app: &mut App, theme: Theme) {
+    use crate::journal::{About, Book};
+    let n = app.journal.entries().len();
+    let books: Vec<String> = Book::ALL
+        .iter()
+        .map(|b| if *b == app.journal.book { format!("[{}]", b.title()) } else { b.title().to_owned() })
+        .collect();
+    let title = books.join("  ");
+    let empty = match app.journal.book {
+        Book::Mine => "You changed nothing yet.",
+        Book::Library => "The library's history is empty.",
+        Book::Inbox => "No open questions: the rules decided everything they could.",
+    };
+    let waiting = waiting(app.journal.list.as_ref(), "Reading…", "The journal needs the server")
+        .or_else(|| (n == 0).then(|| empty.to_owned()));
+    let rows = u16::try_from(n).unwrap_or(u16::MAX).min(16);
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), &title, waiting) else { return };
+    let dimmed = |e: &crate::journal::Entry| match e.about {
+        About::Mark(_, ok) | About::Event(_, ok) | About::Review(_, ok) => {
+            if ok {
+                text()
+            } else {
+                dim()
+            }
+        }
+    };
+    let items: Vec<ListItem> =
+        app.journal.entries().iter().map(|e| ListItem::new(Span::styled(format!(" {}", e.text), dimmed(e)))).collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.journal.rows);
+    let hint = match app.journal.book {
+        Book::Mine => "Enter undoes the selected change. Tab: the next book.".to_owned(),
+        Book::Library => "Enter undoes the selected event (needs curate). Tab: the next book.".to_owned(),
+        Book::Inbox => format!(
+            "y: yes, merge them; n: no, keep them apart for good (needs curate). {} open in all.",
+            app.journal.open.unwrap_or(0)
+        ),
+    };
+    f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
 /// Where a song's, album's or artist's values came from [G-304]: each field with its shown
 /// source (`≠` when the sources disagree) and every claim under it, the links, then MusicBrainz's
 /// candidates once asked.
@@ -299,7 +341,7 @@ pub fn sources(f: &mut Frame, app: &mut App, theme: Theme) {
     let title = app.sources.about.as_ref().map_or_else(|| "Sources".to_owned(), |a| format!("Sources · {}", a.name));
     let waiting = waiting(app.sources.explored.as_ref(), "Reading the sources…", "Sources need the server")
         .or_else(|| lines.is_empty().then(|| "No source has said anything about it yet.".to_owned()));
-    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 4), &title, waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 8), &title, waiting) else { return };
     let items: Vec<ListItem> = lines.iter().map(|l| ListItem::new(source_line(&app.sources, *l, theme))).collect();
     list(f, &mut app.hits, theme, rows_area, items, &mut app.sources.rows);
     let ask = if app.sources.about.as_ref().is_some_and(|a| a.edition.is_some()) {

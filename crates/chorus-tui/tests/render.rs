@@ -234,6 +234,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     mix_and_imports(&mut app, &mut inputs).await;
     scrobble_accounts(&mut app, &mut inputs, &srv.links).await;
     lyrics_and_sleep(&mut app, &mut inputs).await;
+    journal(&mut app, &mut inputs).await;
     // Last: the fixture's tracks have no files, so a real scan of the empty root removes them.
     upkeep(&mut app, &mut inputs).await;
     services.session.shutdown().await;
@@ -503,6 +504,44 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
     app.run(Action::Help);
     let help = show("help", &screen(app));
     assert!(help.contains("play / pause") && help.contains("gg Home") && help.contains("Keys"), "{help}");
+    key(app, KeyCode::Esc);
+    assert!(app.overlay.is_none());
+}
+
+/// The Journal (`U`) [G-132]: a love shows up among my changes and Enter undoes it; Tab walks
+/// to the library's history and the review inbox.
+async fn journal(app: &mut App, inputs: &mut Inputs) {
+    app.run(Action::ShowNow);
+    app.run(Action::Love); // the playing song
+    let loved = |a: &App| a.journal.entries().iter().any(|e| e.text.starts_with("loved \u{201c}"));
+    // The love reaches the server through the outbox: read the book again until it is there.
+    for _ in 0..50 {
+        key(app, KeyCode::Char('U'));
+        pump(app, inputs, "my changes", |a| a.journal.list.is_some()).await;
+        if loved(app) {
+            break;
+        }
+        key(app, KeyCode::Esc);
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let s = show("journal: my changes", &screen(app));
+    assert!(s.contains("[My changes]") && loved(app), "{s}");
+    app.journal.rows.select(Some(0));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the love undone", |a| {
+        said(a, "undone") && a.journal.entries().first().is_some_and(|e| e.text.starts_with("undid: "))
+    })
+    .await;
+    key(app, KeyCode::Tab);
+    pump(app, inputs, "the library's history", |a| a.journal.list.is_some()).await;
+    let s = show("journal: library", &screen(app));
+    // The Sources step changed the edition's date and linked it; the link was then undone.
+    assert!(s.contains("[Library history]") && s.contains("changed a field of \u{201c}Rounds\u{201d}"), "{s}");
+    assert!(s.contains("undid: linked or unlinked a source of \u{201c}Rounds\u{201d}"), "{s}");
+    key(app, KeyCode::Tab);
+    pump(app, inputs, "the review inbox", |a| a.journal.list.is_some()).await;
+    let s = show("journal: inbox", &screen(app));
+    assert!(s.contains("[Review inbox]"), "{s}");
     key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
 }

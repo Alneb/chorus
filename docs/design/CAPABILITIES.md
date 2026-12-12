@@ -81,7 +81,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Import a folder of playlist files; write playlist files now (admin) | `admin_import_playlist_dir`, `admin_sync_playlist_files` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
 | Star an album or artist | `stars`, `star`, `unstar` | `star`, `unstar`, `getStarred`, `getStarred2` | `stars`, `set_star`, `toggle_album_star` | `StarAlbum` | — | G-203 |
 | Hide a song, album or artist (exclusions) | `exclusions`, `exclude`, `include` | n/a (hidden songs never reach Subsonic apps) | `exclusions`, `set_exclusion`, `toggle_hidden` | `Hide` | — | G-203 |
-| My journal of likes, ratings, stars and hides, with undo | `my_journal`, `undo_my_change` | n/a | `my_journal`, `undo_my_change` | — | — | G-132, G-203 |
+| My journal of likes, ratings, stars and hides, with undo | `my_journal`, `undo_my_change` | n/a | `my_journal`, `undo_my_change` | `Journal`, `Activate` | — | G-203 |
 | Choose which copy plays (copy pins and copy rules) | `copy_pins`, `set_copy_pin`, `clear_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | n/a (one file per song in Subsonic) | `copy_pins`, `set_copy_pin`, `pin_copy`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | `SongPage`, `Activate` | — | G-212, G-203 |
 | My settings (stream quality per network, show hidden) | `my_settings`, `set_my_settings` | n/a | `my_settings`, `set_my_settings`, `current`, `set_quality`, `set_show_hidden` | `Settings`, `SettingNext`, `SettingPrev`, `view:Settings` | — | G-205 |
 | My scrobble accounts: see them | `sink_list` | n/a | `sinks`, `account_line`, `account_detail` | `view:Settings` | — | G-050 |
@@ -90,8 +90,8 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Sign a device in (pairing, password or IdP token, who am I) | `methods`, `device_start`, `device_token`, `token`, `oidc_device_exchange`, `me` | n/a (a Subsonic app signs in with an app password) | `methods`, `pair_start`, `pair_poll`, `password_token`, `idp_exchange`, `whoami`, `log_in` | n/a (at start-up, `chorus-tui/src/login.rs`, before any action) | n/a (a browser signs in with a session, not a device key) | |
 | Approve or deny a device's pairing | `device_pending`, `device_approve`, `device_deny` | n/a | n/a (a person's own account action: browser session only) | n/a (a person's own account action: browser session only) | n/a (present outside `web/src/routes`: `web/src/Pair.svelte`) | |
 | Browser sign-in and sign-out (password, OIDC) | `password_login`, `logout`, `oidc_login`, `oidc_callback` | n/a | n/a (browser session only) | n/a (browser session only) | n/a (present outside `web/src/routes`: `App.svelte`, `lib/PasswordLogin.svelte`, `lib/session.ts`) | |
-| Review inbox (merge suggestions, batch decisions) | `list_reviews`, `get_review`, `decide_review`, `decide_reviews` | n/a | `reviews`, `review`, `decide_review`, `decide_reviews` | — | — | G-132, G-204 |
-| Library history and undo | `list_history`, `entity_history`, `undo_event` | n/a | `history`, `entity_history`, `undo_event` | — | — | G-132, G-204 |
+| Review inbox (merge suggestions, batch decisions) | `list_reviews`, `get_review`, `decide_review`, `decide_reviews` | n/a | `reviews`, `review`, `decide_review`, `decide_reviews` | `Journal`, `ReviewAccept`, `ReviewReject` | — | G-204 |
+| Library history and undo | `list_history`, `entity_history`, `undo_event` | n/a | `history`, `entity_history`, `undo_event` | `Journal`, `Activate` | — | G-204 |
 | Edit the library (artist, album, edition, song, copy; move a track) | `edit_artist`, `edit_release_group`, `edit_release`, `edit_recording`, `edit_copy`, `move_track` | n/a | `edit_artist`, `edit_release_group`, `edit_release`, `edit_recording`, `edit_copy`, `move_track` | — | — | G-133, G-204 |
 | Merge and split (songs, editions, albums) | `merge_entities`, `split_recording`, `split_release`, `split_release_group` | n/a | `merge`, `split_recording`, `split_release`, `split_release_group` | — | — | G-133, G-204 |
 | Credit rules (how artist credits are split) | `list_credit_rules`, `put_credit_rule` | n/a | `credit_rules`, `put_credit_rule` | — | — | G-133, G-204 |
@@ -166,3 +166,4 @@ _Updated in session-016 — 2026-12-11 (G-244, G-246; TUI imports, library contr
 _Updated in session-017 — 2026-12-12 (scans, deleted imports and copy pins reach the TUI; scans reach Subsonic. The counts above are session 013's)._
 _Updated in session-017 — 2026-12-12 (the sources explorer rows, MD1.8a)._
 _Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TUI, G-213)._
+_Updated in session-017 — 2026-12-12 (the TUI Journal: my changes, library history, review inbox, G-132)._

@@ -359,6 +359,40 @@ impl Services {
         });
     }
 
+    /// A book of the Journal popup [G-132] (online only).
+    pub fn load_journal(&self, book: crate::journal::Book) {
+        let client = self.session.client.clone();
+        self.spawn(async move { journal(&client, book).await });
+    }
+
+    /// Undo a line of the Journal (my change, or a library event), or decide a review item;
+    /// then read the book again. The server's refusal is the notice.
+    pub fn journal_act(
+        &self,
+        book: crate::journal::Book,
+        about: crate::journal::About,
+        verdict: Option<chorus_domain::curation::Verdict>,
+    ) {
+        use crate::journal::About;
+        use chorus_domain::curation::Verdict;
+        let (session, events) = (self.session.clone(), self.events.clone());
+        self.spawn(async move {
+            let api = session.client.api();
+            let said = match (about, verdict) {
+                (About::Mark(id, _), _) => api.undo_my_change(id).await.map(|_| "undone".to_owned()),
+                (About::Event(id, _), _) => api.undo_event(id).await.map(|_| "undone".to_owned()),
+                (About::Review(id, _), Some(v)) => api.decide_review(id, v).await.map(|_| match v {
+                    Verdict::Accept => "merged (undo it in Library history)".to_owned(),
+                    Verdict::Reject => "kept apart for good".to_owned(),
+                }),
+                (About::Review(..), None) => Ok("y merges, n keeps apart".to_owned()),
+            };
+            drop(events.send(Event::Notice(said.unwrap_or_else(|e| format!("not done: {e}")))));
+            session.sync_now();
+            journal(&session.client, book).await
+        });
+    }
+
     /// The deleted imports (online only) [G-217].
     pub fn load_deleted(&self) {
         let client = self.session.client.clone();
@@ -544,6 +578,49 @@ impl Services {
 async fn sources(client: &Client, about: crate::sources::About) -> Event {
     let got = client.api().entity_sources(about.kind, &about.id).await.map_err(|e| e.to_string());
     Event::Sources(about, got)
+}
+
+async fn journal(client: &Client, book: crate::journal::Book) -> Event {
+    use crate::journal::{About, Book, Entry};
+    use chorus_client_core::journal as lines;
+    const PAGE: u32 = 100;
+    let api = client.api();
+    let (got, open) = match book {
+        Book::Mine => match api.my_journal(None, Some(PAGE)).await {
+            Ok(page) => {
+                let names = lines::names_for(client.reads(), lines::keys(&page.items, &[])).await.unwrap_or_default();
+                let to = |m: &chorus_wire::per_user::MarkEventDto| Entry {
+                    text: lines::mark_line(m, &names),
+                    about: About::Mark(m.id, m.undone_by.is_none() && m.undoes.is_none()),
+                };
+                (Ok(page.items.iter().map(to).collect()), None)
+            }
+            Err(e) => (Err(e.to_string()), None),
+        },
+        Book::Library => match api.history(None, None, None, PAGE).await {
+            Ok(page) => {
+                let names = lines::names_for(client.reads(), lines::keys(&[], &page.items)).await.unwrap_or_default();
+                let texts = lines::event_lines(&page.items, &names);
+                let to = |(e, text): (&chorus_wire::curation::EventDto, String)| Entry {
+                    text,
+                    about: About::Event(e.id, e.undoable),
+                };
+                (Ok(page.items.iter().zip(texts).map(to).collect()), None)
+            }
+            Err(e) => (Err(e.to_string()), None),
+        },
+        Book::Inbox => match api.reviews(None, Some(chorus_domain::curation::ReviewState::Open), PAGE, 0).await {
+            Ok(page) => {
+                let to = |r: &chorus_wire::curation::ReviewDto| Entry {
+                    text: lines::review_line(r),
+                    about: About::Review(r.id, r.decidable),
+                };
+                (Ok(page.items.iter().map(to).collect()), Some(page.open))
+            }
+            Err(e) => (Err(e.to_string()), None),
+        },
+    };
+    Event::Journal(book, got, open)
 }
 
 async fn deleted(client: &Client) -> Event {

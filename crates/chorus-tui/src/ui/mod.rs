@@ -118,6 +118,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Some(Overlay::Imports) => overlay::imports(f, app, theme),
         Some(Overlay::Deleted) => overlay::deleted(f, app, theme),
         Some(Overlay::Sources) => overlay::sources(f, app, theme),
+        Some(Overlay::Journal) => overlay::journal(f, app, theme),
         None => {}
     }
 }
@@ -439,7 +440,7 @@ fn hints(app: &App) -> Vec<Hint> {
 
 fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
     use Action as A;
-    use Scope::{Accounts as Ac, Global as G, Imports as Im, List as Li, Sources as So};
+    use Scope::{Accounts as Ac, Global as G, Imports as Im, Journal as Jo, List as Li, Sources as So};
     if app.box_label().is_some() {
         return &[];
     }
@@ -448,9 +449,16 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::Help => &[(G, A::Home, "close")],
         Overlay::Deleted => &[(Li, A::Activate, "let it come back"), (G, A::Home, "close")],
         Overlay::Sources => &[
+            (Li, A::Activate, "use · link"),
             (So, A::SourceUnlink, "unlink"),
             (So, A::SourceLookup, "ask MusicBrainz"),
-            (Li, A::Activate, "link"),
+            (G, A::Home, "close"),
+        ],
+        Overlay::Journal => &[
+            (Li, A::Activate, "undo"),
+            (Jo, A::ReviewAccept, "merge"),
+            (Jo, A::ReviewReject, "keep apart"),
+            (Jo, A::JournalNext, "next book"),
             (G, A::Home, "close"),
         ],
         Overlay::Imports => {

@@ -8,7 +8,8 @@
 //!   the terminal; [`run`]: the event loop; [`services`]: client-core calls run in tasks;
 //!   [`tree`]: the Library's open/closed nodes; [`page`]: the explore pages' rows;
 //!   [`accounts`]: the scrobble-accounts popup; [`imports`]: the listen-imports popup;
-//!   [`deleted`]: the deleted-imports popup; [`sources`]: the Sources popup (where values came from).
+//!   [`deleted`]: the deleted-imports popup; [`sources`]: the Sources popup (where values came from);
+//!   [`journal`]: the Journal popup (my changes, library history, review inbox).
 
 pub mod accounts;
 pub mod action;
@@ -19,6 +20,7 @@ pub mod deleted;
 pub mod event;
 pub mod hit;
 pub mod imports;
+pub mod journal;
 pub mod login;
 pub mod page;
 pub mod run;
