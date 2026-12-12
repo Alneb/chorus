@@ -27,6 +27,8 @@ pub struct ArtistRow {
     pub uid: Uid<Artist>,
     pub name: String,
     pub album_count: u32,
+    /// A fetched portrait is kept for them.
+    pub has_image: bool,
 }
 
 /// A release as listed.
@@ -243,7 +245,8 @@ impl Store {
         let list = id_list(ids)?;
         let rows = sqlx::query!(
             r#"SELECT al.artist_id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
-                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS "albums!: i64"
+                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS "albums!: i64",
+                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS "pictured!: i64"
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -253,7 +256,16 @@ impl Store {
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let uid = uid_of("artist", r.uid)?;
-            out.push((r.id, ArtistRow { id: Id::from_raw(r.id), uid, name: r.name, album_count: u32_of(r.albums) }));
+            out.push((
+                r.id,
+                ArtistRow {
+                    id: Id::from_raw(r.id),
+                    uid,
+                    name: r.name,
+                    album_count: u32_of(r.albums),
+                    has_image: r.pictured != 0,
+                },
+            ));
         }
         Ok(in_order(ids, out))
     }
@@ -262,15 +274,24 @@ impl Store {
         let raw = id.raw();
         let row = sqlx::query!(
             r#"SELECT al.text AS "name!: String", a.uuid AS "uid!: String",
-                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0) AS "albums!: i64"
+                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0) AS "albums!: i64",
+                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS "pictured!: i64"
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.artist_id = ?1 AND al.is_primary = 1"#,
             raw
         )
         .fetch_optional(self.reader())
         .await?;
-        row.map(|r| Ok(ArtistRow { id, uid: uid_of("artist", r.uid)?, name: r.name, album_count: u32_of(r.albums) }))
-            .transpose()
+        row.map(|r| {
+            Ok(ArtistRow {
+                id,
+                uid: uid_of("artist", r.uid)?,
+                name: r.name,
+                album_count: u32_of(r.albums),
+                has_image: r.pictured != 0,
+            })
+        })
+        .transpose()
     }
 
     /// Releases crediting an artist, oldest first.

@@ -74,6 +74,33 @@ headers, which the file server already does for transcodes; and the DB stays sma
 backs it up with the server key). Why copy sidecars too (the owner asked for every cover to go
 through the cache): clients get one behaviour, and the thumbnails need an original next to them.
 
+## Fetched pictures [G-102]
+
+When the files and the folder have no cover, one fetched from outside stands in. Order for an
+edition: its own embedded picture, its folder image, a picture fetched for **that edition**, a
+picture fetched for **its album** (the release group). So album art serves every edition without its
+own, and never replaces a file's.
+
+| Source | Gives | Asked by | Switch |
+|---|---|---|---|
+| Cover Art Archive | front covers (`front-1200`) | the MusicBrainz release, then its release group | `--cover-art-archive` (off) |
+| fanart.tv | artists' portraits | the MusicBrainz artist | `--fanart-key-file` (off without a key) |
+| Wikidata, Wikimedia Commons | artists' portraits (`P18`), with author and licence | the Wikidata item MusicBrainz names | `--wikidata` (off) |
+
+- **Which are asked about:** editions matched with MusicBrainz with no cover of their own, and
+  artists with no portrait. fanart.tv comes before Wikidata; the first that answers is kept.
+- **"None" is remembered** in `lookup_cache` (a week, then longer each time). A source that is down
+  is left alone until the next pass, and the others go on.
+- **The bytes** live in the art cache's `fetched/`, named by their hash and outside the byte budget:
+  trimming one would mean asking its service again. Thumbnails made from them are in the budget. If
+  the cache is deleted, the next pass notices the missing files and fetches them again.
+- **What isn't an image** (an error page with status 200) counts as "none".
+- **Artists** show their portrait in every client, else one of their albums' covers as before:
+  `GET /artist-image/{id}` (signed, from `…/artists/{id}/info`), Subsonic `getCoverArt` with an
+  artist's id (`coverArt` is present only when there is one).
+- **No Spotify pictures** (METADATA §17 Q14 is unanswered; the default is none).
+- Tables: `image` (page, author, licence), `release_image`, `release_group_image`, `artist_image`.
+
 ## Thumbnails (`size`)
 `?size=N` (Subsonic `getCoverArt`, and the native `/cover/{id}` URL) serves a JPEG (quality 85)
 whose longest side is the next of **64, 128, 256, 512, 1024** at or above N; above 1024, or no
@@ -160,7 +187,8 @@ The adapter tests (chorus-api `library.rs`, chorus-subsonic `http.rs`) still pas
 through the cache.
 
 ## Open
-- Artist images, release-group art and the Cover Art Archive (M4 providers) [G-102].
+- A portrait kept in an artist's folder (`artist.jpg`) isn't read yet, and no client can choose or
+  upload a picture [G-335].
 - The art cache budget is a flag, not yet a server setting in the DB (with G-092's others).
 
 ## Decided
@@ -170,3 +198,4 @@ through the cache.
 
 _Written in session-012 — 2026-12-10 (embedded cover art, the art cache, thumbnails)._
 _Updated in session-012 — 2026-12-11 (owner: embedded always wins)._
+_Updated after session-017 — 2026-12-12 (fetched covers and portraits: G-102)._

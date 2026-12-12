@@ -2,11 +2,12 @@
 //! art needs the same: a fresh signed URL (the mirror keeps URLs without signatures, MIRROR.md),
 //! the bytes, a cache that works offline, the decoded image and its accent ([`crate::accent`]).
 //!
-//! * **Key:** an edition (`ReleaseUid`): `/cover/{id}` serves an edition's cover. An album shows
-//!   its default edition's; an artist one of its albums' (until artist images exist).
+//! * **Key** ([`Of`]): an edition (`/cover/{id}` serves an edition's cover; an album shows its
+//!   default edition's), or an artist, whose portrait it is, else one of their albums' covers.
 //! * **Fetch:** `GET /api/library/releases/{id}` answers a freshly signed `cover_url`; its body
 //!   is fetched without the key (the signature is the credential).
-//! * **Cache:** `<dir>/<edition>.<jpg|png|webp>`, the extension sniffed from the bytes (MPRIS
+//!   An artist's portrait URL comes from `…/artists/{id}/info`.
+//! * **Cache:** `<dir>/<edition>.<jpg|png|webp>` (`artist-<uuid>` for an artist), the extension sniffed from the bytes (MPRIS
 //!   consumers and file managers go by the name; session 012 first stored `<edition>.img`, which
 //!   is renamed on first read). Written atomically (temp file, rename). A cover the server
 //!   doesn't have is remembered as `<edition>.none` for [`NEGATIVE_FOR`] (a later scan may find
@@ -22,7 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use chorus_domain::id::ReleaseUid;
+use chorus_domain::id::{ArtistUid, ReleaseUid};
 use image::{DynamicImage, ImageFormat};
 use thiserror::Error;
 
@@ -44,6 +45,26 @@ const EXTENSIONS: [&str; 3] = ["jpg", "png", "webp"];
 /// The first cache's extension-less name, renamed to the sniffed extension on first read.
 const LEGACY: &str = "img";
 
+/// What a cover is of. Its text form names the cached file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Of {
+    Edition(ReleaseUid),
+    /// Their portrait; `otherwise` this edition's cover stands for them.
+    Artist {
+        artist: ArtistUid,
+        otherwise: ReleaseUid,
+    },
+}
+
+impl std::fmt::Display for Of {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Edition(e) => e.fmt(f),
+            Self::Artist { artist, .. } => write!(f, "artist-{artist}"),
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum CoverError {
     /// The server couldn't be asked (offline, refused): try again later.
@@ -52,7 +73,7 @@ pub enum CoverError {
     #[error("cover cache: {0}")]
     Io(#[from] std::io::Error),
     #[error("cover of {0} isn't an image: {1}")]
-    Decode(ReleaseUid, String),
+    Decode(Of, String),
     #[error("cover task: {0}")]
     Task(String),
 }
@@ -67,7 +88,8 @@ pub enum Source {
 /// A decoded cover.
 #[derive(Debug, Clone)]
 pub struct Cover {
-    pub edition: ReleaseUid,
+    /// What was asked for (an artist's may be an album's cover).
+    pub of: Of,
     /// At most [`MAX_EDGE`] pixels a side.
     pub image: DynamicImage,
     /// The cached file, with its real extension (MPRIS art wants a `file://` URL).
@@ -92,36 +114,46 @@ impl Covers {
         &self.dir
     }
 
-    /// The edition's cached cover file, if there is one (a first-cache `.img` is renamed to its
+    /// The cached cover file, if there is one (a first-cache `.img` is renamed to its
     /// real extension first, or dropped when it isn't an image).
-    pub fn cached(&self, edition: ReleaseUid) -> std::io::Result<Option<PathBuf>> {
-        cached_in(&self.dir, edition)
+    pub fn cached(&self, of: Of) -> std::io::Result<Option<PathBuf>> {
+        cached_in(&self.dir, of)
     }
 
-    fn none_path(&self, edition: ReleaseUid) -> PathBuf {
-        self.dir.join(format!("{edition}.none"))
+    fn none_path(&self, of: Of) -> PathBuf {
+        self.dir.join(format!("{of}.none"))
     }
 
-    /// The edition's cover: from the cache, else from the server (then cached). `Ok(None)`:
-    /// the server has none. Logs (debug) where it came from and how long each step took.
-    pub async fn load(&self, edition: ReleaseUid) -> Result<Option<Cover>, CoverError> {
+    /// The cover: from the cache, else from the server (then cached). `Ok(None)`: the server has
+    /// none. An artist without a portrait (or whose portrait can't be had now) gets the album's.
+    pub async fn load(&self, of: Of) -> Result<Option<Cover>, CoverError> {
+        match (of, self.load_own(of).await) {
+            (Of::Artist { otherwise, .. }, Ok(None) | Err(_)) => {
+                Ok(self.load_own(Of::Edition(otherwise)).await?.map(|c| Cover { of, ..c }))
+            }
+            (_, own) => own,
+        }
+    }
+
+    /// Logs (debug) where it came from and how long each step took.
+    async fn load_own(&self, of: Of) -> Result<Option<Cover>, CoverError> {
         let started = Instant::now();
-        let (path, bytes, source) = match self.cached(edition)? {
+        let (path, bytes, source) = match self.cached(of)? {
             Some(p) => {
                 let b = std::fs::read(&p)?;
                 (p, b, Source::Disk)
             }
-            None if recently(&self.none_path(edition)) => return Ok(None),
+            None if recently(&self.none_path(of)) => return Ok(None),
             None => {
-                let Some(b) = self.fetch(edition).await? else {
-                    write_atomically(&self.none_path(edition), b"")?;
-                    tracing::debug!(%edition, "cover: the server has none");
+                let Some(b) = self.fetch(of).await? else {
+                    write_atomically(&self.none_path(of), b"")?;
+                    tracing::debug!(%of, "cover: the server has none");
                     return Ok(None);
                 };
                 // Never cache what isn't an image (an HTML error page from a proxy): a decode
                 // error, so the caller retries later instead of drawing nothing for good.
-                let ext = extension(&b).ok_or_else(|| CoverError::Decode(edition, "not a JPEG, PNG or WebP".into()))?;
-                let p = self.dir.join(format!("{edition}.{ext}"));
+                let ext = extension(&b).ok_or_else(|| CoverError::Decode(of, "not a JPEG, PNG or WebP".into()))?;
+                let p = self.dir.join(format!("{of}.{ext}"));
                 write_atomically(&p, &b)?;
                 (p, b, Source::Server)
             }
@@ -132,9 +164,9 @@ impl Covers {
         let (image, pick) = tokio::task::spawn_blocking(move || decode(&bytes))
             .await
             .map_err(|e| CoverError::Task(e.to_string()))?
-            .map_err(|e| CoverError::Decode(edition, e))?;
+            .map_err(|e| CoverError::Decode(of, e))?;
         tracing::debug!(
-            %edition,
+            %of,
             ?source,
             bytes = size,
             fetch_ms = fetched.as_millis(),
@@ -143,16 +175,23 @@ impl Covers {
             height = image.height(),
             "cover loaded"
         );
-        Ok(Some(Cover { edition, image, path, pick }))
+        Ok(Some(Cover { of, image, path, pick }))
     }
 
-    async fn fetch(&self, edition: ReleaseUid) -> Result<Option<Vec<u8>>, Failure> {
-        let page = match self.api.release(edition).await {
-            Ok(p) => p,
-            Err(f) if f.is_not_found() => return Ok(None),
-            Err(f) => return Err(f),
+    /// A freshly signed URL. Something gone, or a server without portraits, has none.
+    async fn url(&self, of: Of) -> Result<Option<String>, Failure> {
+        let url = match of {
+            Of::Edition(e) => self.api.release(e).await.map(|p| p.edition.cover_url),
+            Of::Artist { artist, .. } => self.api.artist_info(artist).await.map(|i| i.picture.and_then(|p| p.url)),
         };
-        match page.edition.cover_url {
+        match url {
+            Err(f) if f.is_not_found() => Ok(None),
+            other => other,
+        }
+    }
+
+    async fn fetch(&self, of: Of) -> Result<Option<Vec<u8>>, Failure> {
+        match self.url(of).await? {
             Some(url) => self.api.fetch_signed(&url).await,
             None => Ok(None),
         }
@@ -160,21 +199,21 @@ impl Covers {
 }
 
 /// [`Covers::cached`] in `dir`.
-fn cached_in(dir: &Path, edition: ReleaseUid) -> std::io::Result<Option<PathBuf>> {
+fn cached_in(dir: &Path, of: Of) -> std::io::Result<Option<PathBuf>> {
     for ext in EXTENSIONS {
-        let p = dir.join(format!("{edition}.{ext}"));
+        let p = dir.join(format!("{of}.{ext}"));
         if p.is_file() {
             return Ok(Some(p));
         }
     }
-    let legacy = dir.join(format!("{edition}.{LEGACY}"));
+    let legacy = dir.join(format!("{of}.{LEGACY}"));
     let Some(bytes) = read_if_exists(&legacy)? else { return Ok(None) };
     let Some(ext) = extension(&bytes) else {
         // Not an image we read: drop it, the next load fetches the cover again.
         std::fs::remove_file(&legacy)?;
         return Ok(None);
     };
-    let p = dir.join(format!("{edition}.{ext}"));
+    let p = dir.join(format!("{of}.{ext}"));
     std::fs::rename(&legacy, &p)?;
     Ok(Some(p))
 }
@@ -315,7 +354,7 @@ mod tests {
     #[test]
     fn legacy_img_files_get_their_real_extension() {
         let dir = tempfile::tempdir().unwrap();
-        let (a, b) = (ReleaseUid::from_u128(1), ReleaseUid::from_u128(2));
+        let (a, b) = (Of::Edition(ReleaseUid::from_u128(1)), Of::Edition(ReleaseUid::from_u128(2)));
         std::fs::write(dir.path().join(format!("{a}.img")), encoded([9, 9, 9], (4, 4), ImageFormat::Jpeg)).unwrap();
         std::fs::write(dir.path().join(format!("{b}.img")), b"junk").unwrap();
         let found = cached_in(dir.path(), a).unwrap().unwrap();

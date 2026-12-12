@@ -13,6 +13,8 @@
 //! | [`rules`] | purposes, length profiles, features, judgements; the identity judges |
 //! | [`aliases`] | the alias book (no channel names; band members only via membership) |
 //! | [`lookup`] | the general lookup API's ports (`MetadataSource`) |
+//! | [`picture`] | the port of sources with pictures (`PictureSource`) |
+//! | [`weblink`] | links to pages about an artist or album, as claim values |
 //!
 //! **Facade first, move last** (METADATA.md §12): until C-day (G-306) the existing rule files stay
 //! in `chorus-domain` and are re-exported here; new code imports them from here.
@@ -22,4 +24,6 @@ pub mod consensus;
 pub mod lookup;
 pub mod model;
 pub mod normal;
+pub mod picture;
 pub mod rules;
+pub mod weblink;

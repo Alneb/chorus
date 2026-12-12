@@ -9,3 +9,4 @@ mod mock;
 mod catalogue;
 mod musicbrainz_client;
 mod musicbrainz_source;
+mod pictures;

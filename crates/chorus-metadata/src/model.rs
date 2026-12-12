@@ -78,6 +78,7 @@ impl RecordRef {
             (Source::MusicBrainz, RecordKind::Recording) => Some(mb("recording")),
             (Source::MusicBrainz, RecordKind::Artist) => Some(mb("artist")),
             (Source::MusicBrainz, RecordKind::Work) => Some(mb("work")),
+            (Source::Wikidata, _) => Some(format!("https://www.wikidata.org/wiki/{id}")),
             (Source::Catalogue | Source::Spotify, RecordKind::Track) => Some(spotify("track")),
             (Source::Catalogue | Source::Spotify, RecordKind::Album) => Some(spotify("album")),
             (Source::Catalogue | Source::Spotify, RecordKind::Artist) => Some(spotify("artist")),
@@ -98,6 +99,9 @@ chorus_domain::wire_enum! {
         Alignment = "alignment",
         /// Artist, title and length of one song.
         Text = "text",
+        /// Another source's record, itself linked to the entity, names this one (MusicBrainz
+        /// links an artist to its Wikidata item). It goes when that link goes.
+        Record = "record",
         User = "user",
     }
 }
@@ -197,6 +201,10 @@ fields!(
         Alias = "alias",
         /// One claim per genre, each source apart.
         Genre = "genre",
+        /// A few paragraphs about them, as plain text.
+        Biography = "biography",
+        /// One claim per page about them (`weblink::WebLink`).
+        Link = "link",
     }
 );
 
@@ -209,6 +217,10 @@ fields!(
         Mbid = "mbid",
         /// One claim per genre, each source apart.
         Genre = "genre",
+        /// A few paragraphs about it, as plain text.
+        Description = "description",
+        /// One claim per page about it (`weblink::WebLink`).
+        Link = "link",
     }
 );
 

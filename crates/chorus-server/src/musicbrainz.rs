@@ -54,6 +54,11 @@ pub struct MusicBrainzArgs {
 }
 
 impl MusicBrainzArgs {
+    /// The User-Agent for every service that asks for a program name and a contact.
+    pub fn agent(&self) -> String {
+        musicbrainz::user_agent(self.musicbrainz_contact.as_deref())
+    }
+
     /// The client, unless `--musicbrainz false`.
     pub fn client(&self) -> anyhow::Result<Option<Arc<MusicBrainz>>> {
         if !self.musicbrainz {

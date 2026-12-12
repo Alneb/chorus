@@ -37,6 +37,9 @@ pub struct ArtistId3 {
     id: String,
     name: String,
     album_count: u32,
+    /// Their own id, when there is a portrait to ask `getCoverArt` for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover_art: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     starred: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,6 +55,7 @@ fn artist(a: &ArtistRow, st: &Personal) -> ArtistId3 {
         id: ids::artist(a.uid),
         name: a.name.clone(),
         album_count: a.album_count,
+        cover_art: a.has_image.then(|| ids::artist(a.uid)),
         starred: starred(st.artists.get(&a.id)),
         user_rating: st.artist_ratings.get(&a.id).map(|s| s.get()),
     }
@@ -472,6 +476,7 @@ mod tests {
             uid: chorus_domain::id::Uid::from_u128(0x7e57_0011),
             name: name.into(),
             album_count: 1,
+            has_image: false,
         };
         let idx = artist_index(
             &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")],

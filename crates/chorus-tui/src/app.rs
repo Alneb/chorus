@@ -10,6 +10,7 @@ use chorus_client_core::accent;
 use chorus_client_core::account_settings::{self, Net};
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::ConnectView;
+use chorus_client_core::cover::Of;
 use chorus_client_core::explore::CopyRow;
 use chorus_client_core::library::{Hit, Library, Track};
 use chorus_client_core::lyrics;
@@ -523,11 +524,11 @@ impl App {
                 self.discover.providers = Some(line.unwrap_or_else(|e| format!("providers: {e}")));
             }
             Event::Notice(n) => self.say(n),
-            Event::Cover { edition, result } => {
-                self.art.loaded(edition, result);
+            Event::Cover { of, result } => {
+                self.art.loaded(of, result);
                 self.publish_media();
             }
-            Event::Encoded { edition, size, result } => self.art.encoded(edition, size, result.map(|e| e.0)),
+            Event::Encoded { of, size, result } => self.art.encoded(of, size, result.map(|e| e.0)),
             Event::Page { page: Ok(p), replace } => self.push_page(p, replace),
             Event::Page { page: Err(e), .. } => self.say(format!("can't open that page: {e}")),
             Event::Copies { recording, rows } => drop(self.copies.insert(recording, rows)),
@@ -1084,10 +1085,10 @@ impl App {
             .or_else(|| self.current_track().map(|t| (Subject::Hit(Hit::Track(t)), true)))
     }
 
-    pub fn cover_edition(&self, subject: Subject) -> Option<ReleaseUid> {
+    pub fn cover_of(&self, subject: Subject) -> Option<Of> {
         match subject {
             Subject::Hit(h) => self.library.cover_of(h),
-            Subject::Edition(_, e) => Some(e),
+            Subject::Edition(_, e) => Some(Of::Edition(e)),
         }
     }
 
@@ -1096,7 +1097,7 @@ impl App {
         let pick = self
             .cover_subject()
             .filter(|_| self.config.accent_from_cover)
-            .and_then(|(s, _)| self.cover_edition(s))
+            .and_then(|(s, _)| self.cover_of(s))
             .and_then(|e| self.art.cover(e))
             .and_then(|c| c.pick);
         pick.map_or(DEFAULT_ACCENT, |p| {
@@ -1192,6 +1193,7 @@ impl App {
             Action::ShuffleAll => self.shuffle_all(),
             Action::PlayMix => self.ask_mix(),
             Action::Genres => self.open_genres(),
+            Action::Info => self.open_info(),
             Action::Sources => self.open_sources(),
             Action::SourceUnlink => self.unlink_source(),
             Action::SourceLookup => self.lookup_edition(),
@@ -2617,8 +2619,8 @@ impl App {
         }
     }
 
-    /// The edition whose cover is the playing track's.
-    pub fn playing_edition(&self) -> Option<ReleaseUid> {
+    /// The playing track's cover.
+    pub fn playing_cover(&self) -> Option<Of> {
         self.current_track().and_then(|t| self.library.cover_of(Hit::Track(t)))
     }
 
@@ -2627,7 +2629,7 @@ impl App {
     /// the column happened to show the playing album); its arrival (`Event::Cover`) publishes
     /// again with the art.
     fn publish_media(&mut self) {
-        let playing = self.playing_edition();
+        let playing = self.playing_cover();
         if let Some(r) = playing.and_then(|e| self.art.want(e)) {
             self.art_request(r);
         }

@@ -373,7 +373,10 @@ async fn serve(
     ));
     // One set of sources for the sweeps and the API's on-demand reads: one rate limit.
     let mb_client = musicbrainz.client()?;
-    let metadata = chorus_server::metadata::sources(store, mb_client.clone(), sources).await?;
+    let metadata = {
+        let agent = musicbrainz.agent();
+        chorus_server::metadata::sources(store, mb_client.clone(), sources, &agent, Some(art.clone())).await?
+    };
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
@@ -450,6 +453,9 @@ fn metadata_sweeps(
         // send listen texts and album titles out (off with --musicbrainz false).
         sweeps.push(chorus_server::musicbrainz::resolving(scrobbles, MbLookup(client), every));
         sweeps.push(chorus_server::metadata::matching(metadata.clone(), every));
+    }
+    if metadata.gathers() {
+        sweeps.push(chorus_server::metadata::gathering(metadata.clone(), every));
     }
     if catalogue {
         sweeps.push(chorus_server::metadata::linking(metadata, every));
@@ -706,7 +712,8 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
         Cmd::Metadata { cmd } => {
-            chorus_server::metadata::run(&store, cli.musicbrainz.client()?, &cli.metadata, cmd).await?;
+            let art = beside_db(&cli.db, "art-cache");
+            chorus_server::metadata::run(&store, &cli.musicbrainz, &cli.metadata, &art, cmd).await?;
         }
         Cmd::Playlist { root, cmd } => {
             let root = root.context("--root (or CHORUS_LIBRARY) is required")?;

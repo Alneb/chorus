@@ -34,6 +34,7 @@ mod links;
 mod lyrics;
 mod merge;
 mod packed;
+mod picture;
 mod playlist;
 mod playlist_mirror;
 mod queue;
@@ -89,6 +90,7 @@ pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
     PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
 };
+pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture};
 pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};

@@ -381,6 +381,8 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `genres` | `GET /api/genres` | online | `genres` |
 | `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |
 | `genre_albums` | `GET /api/genres/{id}/albums` | online | `genre_albums` |
+| `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
+| `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
 | `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |
 | `metadata_record` | `GET /api/metadata/records/{source}/{kind}/{external_id}` | online | `metadata_record` |
@@ -534,3 +536,4 @@ _Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
 _Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._
 _Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._
 _Updated after session-017 — 2026-12-12 (genre reads)._
+_Updated after session-017 — 2026-12-12 (artist and album information; covers keyed by edition or artist)._

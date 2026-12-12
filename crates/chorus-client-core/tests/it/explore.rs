@@ -6,6 +6,7 @@ use crate::support;
 use std::time::Duration;
 
 use chorus_client_core::account_settings::{self, Net};
+use chorus_client_core::cover::Of;
 use chorus_client_core::credentials::Stored;
 use chorus_client_core::explore::{self, Kind};
 use chorus_client_core::library::{Hit, Library};
@@ -59,7 +60,12 @@ async fn search_pages_covers_and_settings() {
     let edition = lib.cover_of(Hit::Album(album)).expect("the album has a cover URL");
     assert!(session.covers.load(edition).await.unwrap().is_none());
     assert!(session.covers.dir().join(format!("{edition}.none")).exists());
-    assert_eq!(lib.cover_of(Hit::Artist(artist)), Some(edition));
+    // The artist has no portrait: the album stands for them.
+    let Of::Edition(otherwise) = edition else { panic!("an album's cover is an edition's") };
+    let portrait = lib.cover_of(Hit::Artist(artist)).unwrap();
+    assert_eq!(portrait, Of::Artist { artist, otherwise });
+    assert!(session.covers.load(portrait).await.unwrap().is_none());
+    assert!(session.covers.dir().join(format!("artist-{artist}.none")).exists());
     assert_eq!(lib.cover_of(Hit::Track(second)), Some(edition));
 
     // Settings: read from the mirror, written through the server.

@@ -146,14 +146,14 @@ impl Services {
     /// at debug (`CHORUS_LOG=info,chorus_client_core::cover=debug,chorus_tui=debug`).
     pub fn art(&self, request: Request, picker: Option<ratatui_image::picker::Picker>) {
         match request {
-            Request::Load(edition) => {
+            Request::Load(of) => {
                 let covers = self.session.covers.clone();
                 self.spawn(async move {
-                    let result = covers.load(edition).await.map(|c| c.map(Arc::new)).map_err(|e| e.to_string());
-                    Event::Cover { edition, result }
+                    let result = covers.load(of).await.map(|c| c.map(Arc::new)).map_err(|e| e.to_string());
+                    Event::Cover { of, result }
                 });
             }
-            Request::Encode { edition, size, cover } => {
+            Request::Encode { of, size, cover } => {
                 let Some(picker) = picker else { return };
                 self.spawn(async move {
                     let started = std::time::Instant::now();
@@ -161,8 +161,8 @@ impl Services {
                         .await
                         .map_err(|e| e.to_string())
                         .and_then(|r| r.map(Encoded));
-                    tracing::debug!(%edition, ?size, encode_ms = started.elapsed().as_millis(), ok = result.is_ok(), "cover encoded");
-                    Event::Encoded { edition, size, result }
+                    tracing::debug!(%of, ?size, encode_ms = started.elapsed().as_millis(), ok = result.is_ok(), "cover encoded");
+                    Event::Encoded { of, size, result }
                 });
             }
         }
@@ -470,6 +470,21 @@ impl Services {
                 .await
                 .map(|ss| ss.iter().map(chorus_client_core::sources::source_status_line).collect());
             Event::Reading(Topic::Sources, got.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// What the server's sources say about an artist or album, as lines (online only) [G-247].
+    pub fn load_info(&self, topic: crate::reading::Topic) {
+        use crate::reading::Topic;
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let got = match &topic {
+                Topic::Artist(a) => client.api().artist_info(*a).await,
+                Topic::Album(g) => client.api().release_group_info(*g).await,
+                Topic::Record(_) | Topic::Sources => return Event::Notice("nothing to read there".into()),
+            };
+            let lines = got.map(|i| chorus_client_core::info::info_lines(&i, crate::reading::WIDTH));
+            Event::Reading(topic, lines.map_err(|e| e.to_string()))
         });
     }
 

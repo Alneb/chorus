@@ -154,6 +154,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
 
     a_genre_lists_its_songs_and_albums(&app, &key).await;
 
+    an_artists_portrait_comes_with_their_information(&app, &store, dir.path(), &key).await;
+
     a_merged_album_answers_308_to_the_survivor(&app, &store, &key, &f, &album_id).await;
 
     // Search finds it; revoking the device kills its signed URLs immediately.
@@ -243,6 +245,49 @@ async fn keyset_pages_walk_by_id(app: &axum::Router, key: &str) {
     let (_, body) = get(app, "/api/library/tracks?offset=0", Some(key), None).await;
     let page: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((page["items"][0]["title"].as_str(), page.get("next")), (Some("Odessa"), None), "offset mode");
+}
+
+/// G-102, G-247: `info` is empty while no source spoke, then gives a signed portrait URL.
+async fn an_artists_portrait_comes_with_their_information(
+    app: &axum::Router,
+    store: &Store,
+    dir: &std::path::Path,
+    key: &str,
+) {
+    let read = |uri: String| async move {
+        let (st, body) = get(app, &uri, Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{uri}");
+        serde_json::from_slice::<Value>(&body).unwrap()
+    };
+    let artist = store.artists_page(1, 0).await.unwrap().remove(0);
+    let info = format!("/api/library/artists/{}/info", artist.uid);
+    let none = read(info.clone()).await;
+    assert!(none["text"].is_null() && none["picture"].is_null(), "{none}");
+    assert_eq!(none["links"], serde_json::json!([]));
+    let group = read("/api/library/release-groups?limit=1".into()).await["items"][0]["id"].as_str().unwrap().to_owned();
+    assert!(read(format!("/api/library/release-groups/{group}/info")).await["text"].is_null());
+
+    let bytes = b"\xff\xd8\xffportrait";
+    let art = chorus_services::art::ArtCache::new(dir.join("art-cache"), 1 << 20).unwrap();
+    let kept = art.keep(bytes).await.unwrap();
+    let picture = chorus_store::NewPicture {
+        hash: kept.hash,
+        mime: kept.mime,
+        size: kept.size,
+        page: Some("https://commons.example.org/p".into()),
+        credit: Some("Ana".into()),
+        licence: None,
+    };
+    let mut tx = store.write().await.unwrap();
+    let of = chorus_store::PictureOf::Artist(artist.id);
+    tx.put_picture(of, chorus_domain::source::Source::Wikidata, &picture).await.unwrap();
+    tx.commit().await.unwrap();
+    let with = read(info).await;
+    assert_eq!(with["picture"]["credit"], "Ana");
+    let url = with["picture"]["url"].as_str().unwrap();
+    assert_eq!(get(app, url, None, None).await, (StatusCode::OK, bytes.to_vec()));
+    let unsigned = url.split('?').next().unwrap();
+    assert_ne!(get(app, unsigned, None, None).await.0, StatusCode::OK);
 }
 
 /// G-245: the genre list, a genre's songs and albums, and a mix of one genre.

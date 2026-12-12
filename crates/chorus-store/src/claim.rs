@@ -96,14 +96,19 @@ const fn shown_in(field: FieldId) -> Shown {
             ReleaseGroupField::PrimaryType => Shown::Column("primary_type"),
             ReleaseGroupField::SecondaryType => Shown::Array("secondary_types"),
             ReleaseGroupField::Genre => Shown::Tags,
-            ReleaseGroupField::Title | ReleaseGroupField::Mbid => Shown::Elsewhere,
+            ReleaseGroupField::Title
+            | ReleaseGroupField::Mbid
+            | ReleaseGroupField::Description
+            | ReleaseGroupField::Link => Shown::Elsewhere,
         },
         FieldId::Artist(f) => match f {
             ArtistField::SortName => Shown::Column("sort_name"),
             ArtistField::Kind => Shown::Column("kind"),
             ArtistField::Disambiguation => Shown::Column("disambiguation"),
             ArtistField::Genre => Shown::Tags,
-            ArtistField::Name | ArtistField::Mbid | ArtistField::Alias => Shown::Elsewhere,
+            ArtistField::Name | ArtistField::Mbid | ArtistField::Alias | ArtistField::Biography | ArtistField::Link => {
+                Shown::Elsewhere
+            }
         },
         // A recording's version is read from its title, its length measured: see `library.rs`.
         FieldId::Recording(RecordingField::Genre) => Shown::Tags,

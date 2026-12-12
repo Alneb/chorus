@@ -358,7 +358,11 @@ CREATE TABLE image (
     mime    TEXT    NOT NULL,
     width   INTEGER CHECK (width IS NULL OR width > 0),
     height  INTEGER CHECK (height IS NULL OR height > 0),
-    accent  TEXT    CHECK (accent IS NULL OR json_valid(accent))
+    accent  TEXT    CHECK (accent IS NULL OR json_valid(accent)),
+    -- A fetched picture's page, author and licence, shown with it.
+    page    TEXT,
+    credit  TEXT,
+    licence TEXT
 ) STRICT, WITHOUT ROWID;
 
 -- One playable source of a recording (`Asset`): a library file, a cached or remote stream, a CD
@@ -1152,14 +1156,14 @@ CREATE TABLE release_image (
     -- The Cover Art Archive's types.
     kind        TEXT    NOT NULL CHECK (kind IN ('front','back','booklet','medium','tray','spine','obi','liner','sticker','poster',
                                                  'track','matrix','raw','other')),
-    source      TEXT    NOT NULL CHECK (source IN ('embedded','folder','musicbrainz','provider','user')),
+    source      TEXT    NOT NULL CHECK (source IN ('embedded','folder','musicbrainz','provider','user','coverart_archive','fanart','wikidata')),
     PRIMARY KEY (release_id, image_hash)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE artist_image (
     artist_id   INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
     image_hash  BLOB    NOT NULL REFERENCES image(hash),
-    source      TEXT    NOT NULL CHECK (source IN ('folder','musicbrainz','provider','user')),
+    source      TEXT    NOT NULL CHECK (source IN ('folder','musicbrainz','provider','user','coverart_archive','fanart','wikidata')),
     PRIMARY KEY (artist_id, image_hash)
 ) STRICT, WITHOUT ROWID;
 
@@ -1674,7 +1678,7 @@ CREATE TABLE source_link (
     kind              TEXT    NOT NULL CHECK (kind IN ('artist','release_group','release','recording','work','track','album','file_version','stream_row')),
     external_id       TEXT    NOT NULL CHECK (length(trim(external_id)) > 0),
     state             TEXT    NOT NULL CHECK (state IN ('linked','blocked')),
-    method            TEXT    NOT NULL CHECK (method IN ('tag_id','isrc','barcode','alignment','text','user')),
+    method            TEXT    NOT NULL CHECK (method IN ('tag_id','isrc','barcode','alignment','text','record','user')),
     confidence        REAL    NOT NULL CHECK (confidence BETWEEN 0.0 AND 1.0),
     -- What was compared (`chorus_metadata::rules::Features`).
     features          TEXT    CHECK (features IS NULL OR json_valid(features)),
@@ -1777,3 +1781,12 @@ CREATE VIEW track_genre (track_id, genre_id, weight) AS
       JOIN tag_genre tg ON tg.tag_id = e.tag_id
      WHERE NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.recording_id = t.recording_id AND x.source <> 'user')
        AND NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.release_group_id = r.release_group_id AND x.source <> 'user');
+
+-- An album's picture, whatever the edition: it stands for editions without one of their own
+-- (docs/design/COVER-ART.md §Fetched pictures).
+CREATE TABLE release_group_image (
+    release_group_id  INTEGER NOT NULL REFERENCES release_group(id) ON DELETE CASCADE,
+    image_hash        BLOB    NOT NULL REFERENCES image(hash),
+    source            TEXT    NOT NULL CHECK (source IN ('folder','provider','user','coverart_archive','fanart','wikidata')),
+    PRIMARY KEY (release_group_id, image_hash)
+) STRICT, WITHOUT ROWID;

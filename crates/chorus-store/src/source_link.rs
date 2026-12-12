@@ -197,6 +197,7 @@ impl WriteTx {
                 .bind(row.record.source.as_str())
                 .execute(self.conn())
                 .await?;
+            self.drop_derived(row.entity, row.id, row.record.source).await?;
             self.touch_claimed(row.entity, row.id).await?;
             self.record_linked(row.entity, row.id);
         }

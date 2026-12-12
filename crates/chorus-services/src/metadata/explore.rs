@@ -134,7 +134,9 @@ fn artist_edit(f: ArtistField, a: Id<Artist>, value: &str) -> Result<Edit, &'sta
         ArtistField::SortName => Edit::ArtistSortName(a, Some(value.to_owned())),
         ArtistField::Disambiguation => Edit::ArtistDisambiguation(a, Some(value.to_owned())),
         ArtistField::Kind => Edit::ArtistKind(a, Some(typed(ArtistKind::parse(value))?)),
-        ArtistField::Mbid | ArtistField::Alias | ArtistField::Genre => return Err(NO_EDIT),
+        ArtistField::Mbid | ArtistField::Alias | ArtistField::Genre | ArtistField::Biography | ArtistField::Link => {
+            return Err(NO_EDIT);
+        }
     })
 }
 

@@ -48,6 +48,7 @@ fn every_route_is_described() {
         "/api/events",
         "/stream/{id}",
         "/cover/{id}",
+        "/artist-image/{id}",
         "/auth/oidc/login",
         "/auth/oidc/callback",
         "/auth/logout",

@@ -55,6 +55,7 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
         "runs the server's own background sweep once; on demand over the API one release at a time",
     ),
     ("metadata link-catalogue", &[], "runs the server's own background pass once; the file is on the server"),
+    ("metadata gather", &[], "runs the server's own background pass once"),
     ("metadata stats", &[], "the API's counterpart comes with the sources routes (MD1.8)"),
     ("shuffle-metrics", &[], "a developer's measurement over a real database (SHUFFLE.md §Measured)"),
     ("playlist import", &["admin_import_playlist_dir"], ""),

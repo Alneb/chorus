@@ -1,7 +1,7 @@
 //! The shared HTTP client for outside services, and the error every provider returns.
 //!
 //! * **User-Agent** `chorus/<version>`: no hostname, user or contact (no personal data leaves).
-//! * **No redirects** are followed, for any method: a POST that gets redirected is re-sent as a
+//! * **No redirects** are followed, for any method (except by [`follower`], for public pictures): a POST that gets redirected is re-sent as a
 //!   GET by most clients and the body is lost, and a redirect to another host could leak the
 //!   `Authorization` header. A 3xx is a configuration problem (wrong base URL), so it is reported.
 //! * **Timeouts:** 10 s to connect, 30 s per request.
@@ -93,6 +93,18 @@ pub fn clip(s: &str) -> String {
     }
 }
 
+/// A client for services that answer public pictures through redirects (the Cover Art Archive names
+/// archive.org): follows at most five. Only for requests without a credential.
+pub fn follower(user_agent: &str) -> Result<reqwest::Client, ProviderError> {
+    reqwest::Client::builder()
+        .user_agent(user_agent)
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .build()
+        .map_err(|e| ProviderError::from_transport(&e, "building the HTTP client"))
+}
+
 /// The client every provider uses (see the module docs).
 pub fn client() -> Result<reqwest::Client, ProviderError> {
     client_with_agent(USER_AGENT)
@@ -131,6 +143,9 @@ pub enum Answer {
     /// Over it is **permanent**; the MusicBrainz step caches it as a miss and asks again after
     /// the miss backoff instead of stalling every sweep on it.
     Catalogue,
+    /// A cover or portrait, scaled by its service to about 1200 pixels (under 1 MiB in practice).
+    /// Limit 16 MiB; over it is **permanent**: the same picture comes back.
+    Image,
 }
 
 impl Answer {
@@ -139,7 +154,7 @@ impl Answer {
         match self {
             Self::Ack => 1 << 20,
             Self::Page => 4 << 20,
-            Self::Catalogue => 16 << 20,
+            Self::Catalogue | Self::Image => 16 << 20,
         }
     }
 
@@ -147,7 +162,7 @@ impl Answer {
     pub const fn oversize_class(self) -> RetryClass {
         match self {
             Self::Ack => RetryClass::Transient,
-            Self::Page | Self::Catalogue => RetryClass::Permanent,
+            Self::Page | Self::Catalogue | Self::Image => RetryClass::Permanent,
         }
     }
 }
@@ -156,7 +171,12 @@ impl Answer {
 /// its [`Answer::oversize_class`], found from `Content-Length` before reading when the server
 /// sends one, else after reading one byte too many; any other status's body is cut at
 /// [`ERROR_BODY_LIMIT`]. Never holds more than the limit plus one network chunk.
-pub async fn read_body(mut resp: reqwest::Response, answer: Answer, service: &str) -> Result<String, ProviderError> {
+pub async fn read_body(resp: reqwest::Response, answer: Answer, service: &str) -> Result<String, ProviderError> {
+    read_bytes(resp, answer, service).await.map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// [`read_body`] as bytes (pictures).
+pub async fn read_bytes(mut resp: reqwest::Response, answer: Answer, service: &str) -> Result<Vec<u8>, ProviderError> {
     let success = resp.status().is_success();
     let limit = if success { answer.limit() } else { ERROR_BODY_LIMIT };
     let oversize = || {
@@ -180,7 +200,7 @@ pub async fn read_body(mut resp: reqwest::Response, answer: Answer, service: &st
         }
         buf.extend_from_slice(&chunk);
     }
-    Ok(String::from_utf8_lossy(&buf).into_owned())
+    Ok(buf)
 }
 
 /// The wall clock as [`UnixMs`].

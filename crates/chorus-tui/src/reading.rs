@@ -1,7 +1,9 @@
 //! A read-only popup of lines [G-304]: a metadata source's own record (from the Sources popup,
-//! `o`), or every source's status (Settings → Metadata sources). Esc goes back to the popup it
+//! `o`), every source's status (Settings → Metadata sources), or what is known about an artist or
+//! album (`g i`, [`crate::info`]). Esc goes back to the popup it
 //! was opened from.
 
+use chorus_domain::id::{ArtistUid, ReleaseGroupUid};
 use chorus_wire::metadata::RecordRefDto;
 use ratatui::widgets::ListState;
 
@@ -12,7 +14,12 @@ use crate::app::Overlay;
 pub enum Topic {
     Record(RecordRefDto),
     Sources,
+    Artist(ArtistUid),
+    Album(ReleaseGroupUid),
 }
+
+/// Texts are wrapped to this many columns: the popup's inside on an 80-column terminal.
+pub const WIDTH: usize = 72;
 
 #[derive(Debug, Default)]
 pub struct Reading {
