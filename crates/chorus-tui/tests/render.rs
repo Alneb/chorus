@@ -670,6 +670,24 @@ async fn playlist_edits(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the removal", |a| a.playlist_page().is_some_and(|p| p.entries.len() == 1)).await;
     assert!(said(app, "removed from the playlist"));
     assert_ne!(app.playlist_page().unwrap().entries[0].entry, first, "the moved (selected) entry went");
+
+    // The history (`u`): newest first; Enter on the removal takes it back.
+    key(app, KeyCode::Char('u'));
+    pump(app, inputs, "the playlist's history", |a| a.playlist_history.list.is_some()).await;
+    let s = show("playlist history", &screen(app));
+    assert!(
+        s.contains("History of Night drive") && s.contains("owner removed 1 song") && s.contains("owner moved 1 song"),
+        "{s}"
+    );
+    assert!(app.playlist_history.edits()[0].line.contains("removed"), "newest first");
+    app.playlist_history.rows.select(Some(0));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the page again", |a| a.playlist_page().is_some_and(|p| p.entries.len() == 2)).await;
+    pump(app, inputs, "the history again", |a| {
+        a.playlist_history.edits().first().is_some_and(|e| e.line.contains("taking an edit back"))
+    })
+    .await;
+    key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);
 
     // The Playlists view: save a copy (`Y`), rename it (`E`), delete it (`x` twice).

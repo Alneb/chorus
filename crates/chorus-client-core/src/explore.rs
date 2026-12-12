@@ -10,7 +10,7 @@ use chorus_domain::id::{
 };
 use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_wire::catalog::{CopyDto, EditionDto, ReleaseGroupDto};
-use chorus_wire::playlists::EntryDto;
+use chorus_wire::playlists::{EntryDto, PlaylistEditDto, PlaylistEditOp};
 
 use crate::details::{self, Fact};
 use crate::format::{clock, credit};
@@ -333,6 +333,21 @@ impl PlaylistPage {
     }
 }
 
+/// One line of a playlist's history: "2026-12-12 · owner removed 1 song · undone".
+pub fn playlist_edit_line(e: &PlaylistEditDto) -> String {
+    let verb = match e.op {
+        PlaylistEditOp::Added => "added",
+        PlaylistEditOp::Removed => "removed",
+        PlaylistEditOp::Moved => "moved",
+        PlaylistEditOp::Matched => "matched",
+    };
+    let who = e.by.as_deref().unwrap_or("a deleted account");
+    let songs = crate::format::plural(usize::try_from(e.entries).unwrap_or(usize::MAX), "song");
+    let taking_back = if e.undoes.is_some() { " (taking an edit back)" } else { "" };
+    let undone = if e.undone_by.is_some() { " · undone" } else { "" };
+    format!("{} · {who} {verb} {songs}{taking_back}{undone}", e.at.date())
+}
+
 pub fn entry_row(e: &EntryDto) -> EntryRow {
     match &e.track {
         Some(t) => EntryRow {
@@ -404,6 +419,22 @@ mod tests {
         assert_eq!(kinds, [Kind::Album, Kind::Single, Kind::Live, Kind::Compilation]);
         let albums: Vec<&str> = s[0].albums.iter().map(|a| a.title.as_str()).collect();
         assert_eq!(albums, ["New", "Old", "Undated"]);
+    }
+
+    #[test]
+    fn a_playlist_edit_reads_as_when_who_what() {
+        let mut e = PlaylistEditDto {
+            id: chorus_domain::id::Uid::from_u128(1),
+            at: chorus_domain::time::UnixMs(0),
+            by: Some("owner".into()),
+            op: PlaylistEditOp::Removed,
+            entries: 1,
+            undoes: None,
+            undone_by: Some(chorus_domain::id::Uid::from_u128(2)),
+        };
+        assert_eq!(playlist_edit_line(&e), "1970-01-01 · owner removed 1 song · undone");
+        (e.op, e.entries, e.by, e.undone_by, e.undoes) = (PlaylistEditOp::Added, 2, None, None, Some(e.id));
+        assert_eq!(playlist_edit_line(&e), "1970-01-01 · a deleted account added 2 songs (taking an edit back)");
     }
 
     #[test]

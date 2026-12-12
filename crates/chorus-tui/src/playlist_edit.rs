@@ -5,7 +5,7 @@
 //! once; moving and creating ask the server (the outbox has no op for them yet).
 
 use chorus_client_core::library::Library;
-use chorus_domain::id::{PlaylistUid, RecordingUid};
+use chorus_domain::id::{EventUid, PlaylistUid, RecordingUid};
 use ratatui::widgets::ListState;
 
 /// One row of the picker.
@@ -15,6 +15,50 @@ pub enum Choice {
     Playlist(PlaylistUid, String),
     /// "New playlist…": type a name, the track goes in it.
     New,
+}
+
+/// One edit in a playlist's history: its line, and whether Enter may take it back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Edit {
+    pub id: EventUid,
+    pub line: String,
+    /// Not undone yet, and not itself an undo.
+    pub undoable: bool,
+}
+
+/// The playlist History popup (`u` on a playlist page).
+#[derive(Debug, Default)]
+pub struct History {
+    pub playlist: Option<(PlaylistUid, String)>,
+    /// `None` while reading.
+    pub list: Option<Result<Vec<Edit>, String>>,
+    pub rows: ListState,
+}
+
+impl History {
+    pub fn open(&mut self, id: PlaylistUid, name: String) {
+        *self = Self { playlist: Some((id, name)), ..Self::default() };
+    }
+
+    pub fn edits(&self) -> &[Edit] {
+        match &self.list {
+            Some(Ok(e)) => e,
+            Some(Err(_)) | None => &[],
+        }
+    }
+
+    /// A playlist's history arrived; one for another playlist (the popup moved on) is dropped.
+    pub fn arrived(&mut self, id: PlaylistUid, list: Result<Vec<Edit>, String>) {
+        if self.playlist.as_ref().is_some_and(|(p, _)| *p == id) {
+            let n = list.as_ref().map_or(0, Vec::len);
+            self.list = Some(list);
+            crate::accounts::reselect(&mut self.rows, n, 0);
+        }
+    }
+
+    pub fn selected(&self) -> Option<&Edit> {
+        self.edits().get(self.rows.selected()?)
+    }
 }
 
 /// What a name box is for, on the Playlists view.

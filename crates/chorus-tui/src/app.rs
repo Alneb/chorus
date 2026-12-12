@@ -43,7 +43,7 @@ use crate::imports::{ImportRow, Imports};
 use crate::journal::{About as JournalAbout, Book, Journal};
 use crate::listens::{Item as ListenItem, Listens, Shelf};
 use crate::page::{self, Page};
-use crate::playlist_edit::{AddTo, Choice, Edits, Naming};
+use crate::playlist_edit::{AddTo, Choice, Edits, History, Naming};
 use crate::services::Services;
 use crate::sources::{About, Line as SourceLine, Sources};
 use crate::tree::{Row, Tree};
@@ -119,6 +119,8 @@ pub enum Overlay {
     AddTo,
     /// A playlist's new name, or its copy's (Playlists view `E` / `Y`) [G-133].
     Name,
+    /// A playlist's history of edits, with undo (`u` on its page) [G-133].
+    History,
 }
 
 #[derive(Debug, Default)]
@@ -247,6 +249,8 @@ pub struct App {
     pub add_to: AddTo,
     /// The Playlists view's rename, copy and delete in progress [G-133].
     pub playlist_edits: Edits,
+    /// The playlist History popup [G-133].
+    pub playlist_history: History,
     /// The Listens popup's state [G-086].
     pub listens: Listens,
     /// Copies of recordings, for the album page's format line.
@@ -367,6 +371,7 @@ impl App {
             journal: Journal::default(),
             add_to: AddTo::default(),
             playlist_edits: Edits::default(),
+            playlist_history: History::default(),
             listens: Listens::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
@@ -478,6 +483,7 @@ impl App {
             Event::Journal(book, got, open) => self.journal.arrived(book, got, open),
             Event::Listens(which, got, total) => self.listens.arrived(which, got, total),
             Event::PlaylistAgain(page) => self.playlist_again(page),
+            Event::PlaylistHistory(id, got) => self.playlist_history.arrived(id, got),
             Event::Candidates(key, found) => self.listens.candidates(&key, found),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
@@ -552,7 +558,7 @@ impl App {
             (Some(Overlay::Listens), _) => Some(Scope::Listens),
             (None, View::Page) if self.playlist_page().is_some() => Some(Scope::Playlist),
             (None, View::Playlists) => Some(Scope::Playlists),
-            (Some(Overlay::Devices | Overlay::Deleted | Overlay::AddTo | Overlay::Name), _)
+            (Some(Overlay::Devices | Overlay::Deleted | Overlay::AddTo | Overlay::Name | Overlay::History), _)
             | (None, View::Now | View::Discover | View::Search | View::Page) => None,
         };
         let list = self.overlay.is_some() || self.has_list();
@@ -589,7 +595,8 @@ impl App {
                 | Overlay::Deleted
                 | Overlay::Sources
                 | Overlay::Journal
-                | Overlay::Listens,
+                | Overlay::Listens
+                | Overlay::History,
             )
             | None => None,
         }
@@ -638,7 +645,8 @@ impl App {
             | Overlay::Deleted
             | Overlay::Sources
             | Overlay::Journal
-            | Overlay::Listens => {
+            | Overlay::Listens
+            | Overlay::History => {
                 return;
             }
         };
@@ -675,7 +683,8 @@ impl App {
             | Overlay::Deleted
             | Overlay::Sources
             | Overlay::Journal
-            | Overlay::Listens => {}
+            | Overlay::Listens
+            | Overlay::History => {}
         }
     }
 
@@ -967,6 +976,7 @@ impl App {
             Action::PlaylistRename => self.name_playlist(Naming::Rename),
             Action::PlaylistCopy => self.name_playlist(Naming::Copy),
             Action::PlaylistDelete => self.delete_playlist(),
+            Action::PlaylistHistory => self.open_playlist_history(),
             Action::Listens => self.open_listens(Shelf::History),
             Action::ListensNext => self.open_listens(self.listens.shelf.step(true)),
             Action::ListensPrev => self.open_listens(self.listens.shelf.step(false)),
@@ -1537,6 +1547,10 @@ impl App {
                 let n = AddTo::choices(&self.library).len();
                 (&mut self.add_to.rows, n)
             }
+            Overlay::History => {
+                let n = self.playlist_history.edits().len();
+                (&mut self.playlist_history.rows, n)
+            }
             Overlay::Help | Overlay::Name => return None,
         })
     }
@@ -1668,6 +1682,7 @@ impl App {
             Some(Overlay::Listens) => return self.activate_listen(),
             Some(Overlay::AddTo) => return self.choose_playlist(),
             Some(Overlay::Name) => return,
+            Some(Overlay::History) => return self.undo_playlist_edit(),
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1812,6 +1827,27 @@ impl App {
             && matches!(&top.kind, page::Kind::Playlist(old) if old.id == new.id)
         {
             *top = page;
+        }
+    }
+
+    fn open_playlist_history(&mut self) {
+        let Some((id, name)) = self.playlist_page().map(|p| (p.id, p.name.clone())) else { return };
+        self.playlist_history.open(id, name);
+        self.overlay = Some(Overlay::History);
+        self.services.playlist_history(id);
+    }
+
+    /// Enter in the history: take the selected edit back.
+    fn undo_playlist_edit(&mut self) {
+        let Some((id, _)) = self.playlist_history.playlist else { return };
+        match self.playlist_history.selected() {
+            Some(e) if e.undoable => {
+                let edit = e.id;
+                self.say("taking it back…".into());
+                self.services.undo_playlist_edit(id, edit);
+            }
+            Some(_) => self.say("that edit was already taken back, or is itself an undo".into()),
+            None => {}
         }
     }
 
