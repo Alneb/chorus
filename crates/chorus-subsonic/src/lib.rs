@@ -60,6 +60,8 @@ pub struct SubsonicState {
     /// Devices, API keys and derived app passwords (chorus-auth).
     pub auth: Authenticator,
     pub transcoder: Transcoder,
+    /// The stream providers: a kept stream plays in Subsonic apps too (G-007).
+    pub discover: Discover,
     /// Cover art copies and thumbnails (chorus-services `art`).
     pub art: chorus_services::art::ArtCache,
     /// Listens and "now playing" (chorus-services `scrobble`).
@@ -70,6 +72,9 @@ pub struct SubsonicState {
     pub scans: chorus_services::scans::Scans,
 }
 
+use chorus_services::discover::Discover;
+use chorus_services::playback::Media;
+
 impl SubsonicState {
     /// The state over these parts, with an empty per-user marks cache.
     pub fn new(
@@ -77,13 +82,13 @@ impl SubsonicState {
         search: chorus_services::search::Search,
         root: LibRoot,
         auth: Authenticator,
-        media: (Transcoder, chorus_services::art::ArtCache),
+        media: (Transcoder, chorus_services::art::ArtCache, Discover),
         scrobbles: chorus_services::scrobble::Scrobbles,
         scans: chorus_services::scans::Scans,
     ) -> Self {
-        let (transcoder, art) = media;
+        let (transcoder, art, discover) = media;
         let personal = chorus_services::per_user::PersonalCache::default();
-        Self { store, search, root, auth, transcoder, art, scrobbles, personal, scans }
+        Self { store, search, root, auth, transcoder, discover, art, scrobbles, personal, scans }
     }
 
     /// The use cases. Every read and write goes through here: this is the only place in the
@@ -748,7 +753,12 @@ async fn stream(
         preset_network: chorus_domain::copy_rule::Network::Mobile,
         device: who.map(|w| w.1),
     };
-    match app.svc().library().plan_stream(&app.transcoder, id, user, wish).await {
+    match app
+        .svc()
+        .library()
+        .plan_stream(Media { transcoder: &app.transcoder, discover: &app.discover }, id, user, wish)
+        .await
+    {
         Ok(planned) => Ok(playback::http::respond(planned, req).await),
         Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
         Err(e) => {

@@ -14,6 +14,7 @@ pub mod sync;
 pub mod xspf;
 
 use chorus_domain::playlist::EntryHints;
+use chorus_domain::stream::StreamRef;
 
 /// A playlist as a file holds it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -32,6 +33,9 @@ pub struct DocEntry {
     pub entry_uuid: Option<String>,
     /// The recording's uuid, when it was matched as we wrote it.
     pub recording_uuid: Option<String>,
+    /// The stream this entry plays, when it isn't a file: an entry that is a URL on purpose, not a
+    /// broken path (DISCOVERY.md §14). Its location is that stream's URL.
+    pub remote: Option<StreamRef>,
 }
 
 pub use chorus_domain::playlist::FileFormat as Format;

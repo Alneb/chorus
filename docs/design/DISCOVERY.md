@@ -81,6 +81,7 @@ Earlier decisions this design respects:
 18. [Failure modes and legal notes](#failure-modes)
 19. [Questions for the owner](#questions)
 20. [Registered gaps](#registered-gaps)
+21. [What discovery needs from metadata and gives back](#metadata-contract)
 
 <a id="goals"></a>
 ## 1. Goals, non-goals, success measures
@@ -105,7 +106,7 @@ Earlier decisions this design respects:
 
 | Measure | Target |
 |---|---|
-| Search quality on the corpus (§10) | top-1 correct ≥ 90 % for tracks, ≥ 90 % for releases (the baseline was 55–67 % top-1 and 75 % found for tracks, 58–80 % for releases) |
+| Search quality on the corpus (§10) | top-1 correct **> 95 %** for tracks, ≥ 90 % for releases, 0 confident-wrong (the baseline was 55–67 % top-1 and 75 % found for tracks, 58–80 % for releases; owner, 2026-12-11: above 95 %) |
 | Merged search, first answer (library + catalogue) | ≤ 150 ms p95 |
 | Merged search, providers | stream in within a 1.5 s deadline |
 | Time to audio for a remote hit | ≤ 3.5 s p95 cold (resolve 2.1–3.1 s measured, plus the first bytes); ≤ 300 ms when pre-resolved or cached |
@@ -151,8 +152,9 @@ owned song, and the playlist file has both.
 - **chorus-domain:** the pure types and rules:
   - `ProviderId` (an enum: `YtMusic | YouTube | SoundCloud | Bandcamp`, matching the schema's
     `copy.provider` values);
-  - `ProviderRef` (a newtype per provider, validated: an 11-character video id, a numeric
-    SoundCloud id, a Bandcamp item URL);
+  - `StreamRef` (built as `stream::StreamRef`; the name `ProviderRef` was taken, and the owner
+    approved the rename): a newtype per provider, validated: an 11-character video id, a
+    numeric SoundCloud id, a Bandcamp item URL;
   - `HitId` (signed, §6);
   - `Version` (a typed version word: `Studio | Live | Remix | Edit | Remaster | Instrumental |
     Acoustic | Demo | Karaoke | Cover | Unknown`);
@@ -169,7 +171,10 @@ owned song, and the playlist file has both.
     `fresh_releases`, CF recommendations, labs similar artists, `lb-radio`;
   - the MusicBrainz additions: release-group browse, artist relationships;
   - Last.fm similar (optional);
-  - `feeds` (RSS/Atom/JSON feeds, Bandcamp tag and fan pages).
+  - `feeds` (RSS/Atom/JSON feeds, Bandcamp tag and fan pages);
+  - `stream::sponsorblock` (G-256): SponsorBlock behind the `stream::skips::SkipSource` port,
+    beside the YouTube code, its category names private there (owner, session 017); chorus-domain
+    has only the general model (`skip::{SkipKind, SkipSegment, skip_target}`).
 - **chorus-catalogue** (new): reads `catalogue.db` (§8) and holds its own read-only pool. It
   answers lookups by ISRC, Spotify id and UPC, gives FTS5 candidates, and runs the import. It is
   a crate of its own so its large-table code and tests compile apart, and chorus.db's store never
@@ -265,11 +270,18 @@ pub trait StreamProvider: Send + Sync {
 
 | Provider | Search | Resolve | Format served | Notes |
 |---|---|---|---|---|
-| YouTube Music | ytmusicapi `search(filter="songs")`, and `"albums"`, `"artists"` (308–371 ms) | yt-dlp in-process (2.1–3.1 s) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
+| YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process (p50 2.6 s with deno; a URL cache until 10 min before expiry; the top song pre-resolved) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
 | YouTube | yt-dlp `ytsearchN:`, the last tier only | same | Opus 251 | uploads that aren't on YouTube Music (rips, live sets); ranked below songs |
-| SoundCloud | yt-dlp `scsearchN:` (6.3 s from the CLI; in-process to be measured in B2) | in-process (0.74–0.79 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
-| Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | yt-dlp (0.9–1.7 s) | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |
+| SoundCloud | its search API through yt-dlp's extractor in the sidecar (0.2–0.35 s warm, B2) | in-process (0.7–1.2 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
+| Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | native: the track page's `data-tralbum` (1.1 s); yt-dlp as the fallback | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |
 
+- **Speed** (session 014, measured in [research/19](../research/19-stream-speed.md)): search is
+  native Rust first (no Python start, no queue behind resolves: 8 concurrent searches p50 0.96 s
+  against the sidecar's 2.7 s); resolve stays in yt-dlp (the JS challenge and the page are the
+  cost, and they churn). Resolved URLs are cached until 10 minutes before they expire, two
+  resolves of one id share a call, each search pre-resolves its top song, and the sidecar and the
+  native client warm up at boot. PyO3 and the Rust `yt-dlp`/`youtube_dl` wrappers were measured
+  and rejected (the wrappers are 1.0–1.6 s slower per resolve).
 - **Isolation:** each adapter has its own circuit breaker (3 failures in 60 s → open for 5
   minutes, then half-open). An open breaker drops the provider from merged search with a
   `ProviderStatus` in the answer, so the client can show "SoundCloud unavailable". It never
@@ -328,11 +340,11 @@ Python environment" (research/13 §5).
 **Hits are stateless.** A search result from a provider becomes a `RemoteHitDto` whose id is:
 
 ```text
-HitId = base64url( provider | provider_ref | metadata digest | issued_at ) + "." + HMAC-SHA256(server key)[..16]
+HitId = base64url( provider:key | kind | title | artists | album | duration | year | issued_at ) + "." + hex(HMAC-SHA256(server key, "remote-hit")[..20])
 ```
 
-It carries everything needed to show and play the hit (title, artists, album, duration, version
-words, thumbnail, source kind `song | video | upload`) and expires after 24 h. No row is written
+It carries everything needed to give the hit a place in the library, so a client can't invent
+songs, and expires after 24 h. Only playable rows (`song | video | upload`) have one. No row is written
 for a hit nobody touches.
 
 **Materialising.** On **play, like, star, add to a playlist, pin, or a scrobble of it**, the hit
@@ -365,8 +377,17 @@ becomes rows, in one write transaction:
 - **Seeking before the tee has the range:** a ranged request to the provider.
 - **URL expiry:** an expired URL during playback is re-resolved transparently; the 6 h expiry is
   measured.
+- **As built (B3, session 017):** see [§B3 as built](#b3-as-built); the tee is B4's.
 - **Pre-resolve:** the next 2 queue items and the top 3 remote hits of a search are resolved
   ahead, which brings the measured 2–3 s resolve off the critical path.
+- **Skipping non-music parts [G-256]:** `Guarded::with_skips` asks a `SkipSource` about a YouTube
+  video while it resolves it (2 s at most) and caches the segments with the URL. A failure is
+  logged and the stream plays whole; it is not retried until the URL expires. `--sponsorblock`
+  (`CHORUS_SPONSORBLOCK`) turns it on; off by default, since the data is CC BY-NC-SA. Only the
+  first 5 hex characters of the video id's SHA-256 are sent. `GET
+  /api/library/tracks/{id}/skips` gives them; client-core's player asks when a track is
+  `streamed` and jumps by `skip::skip_target`, each part once per play (going back plays it). A
+  skip to the end lands 0.5 s before it, so the track ends by itself and stays gapless.
 - **Listened-not-owned and catalogue-only entries** have no stream until played. On play, the
   merged search runs for that one entry (§9), the best stream above the auto-accept threshold is
   materialised, and playback starts. Under the threshold, the client gets the candidates to pick
@@ -592,17 +613,17 @@ corpus work. The baseline (research/13 §7):
 - the misses: unfiltered video rows, translated titles, live/medley rows, composer vs performer
   credits, accent variants and look-alike artists, album suffixes, different track splits.
 
-**The target** (to confirm, Q4), measured on the corpus below:
+**The target** (Q4; the owner raised top-1 to **above 95 %** on 2026-12-11), measured on the corpus below:
 
 | Metric | Baseline | Target |
 |---|---:|---:|
-| tracks: top-1 correct (right recording *and* version) | 55–67 % | **≥ 90 %** |
+| tracks: top-1 correct (right recording *and* version) | 55–67 % | **> 95 %** |
 | tracks: in the first 3 | 70 % | ≥ 97 % |
 | releases: matched (top-1 release row whose track list covers the owner's tracks) | 58–80 % | **≥ 90 %** |
 | wrong version at top (live/remix where the studio song was wanted, or the reverse) | not measured | ≤ 3 % |
 | confident-wrong (a result above the auto-accept threshold that is wrong) | not measured | **0** on the gate's sample |
 
-**The work item** [G-170]: one scorer, `chorus_domain::matching::stream`, used by clustering,
+**The work item** [G-170]: one scorer, `chorus_domain::stream_match` (as built, session 014), used by clustering,
 on-play lookup, LB playlist import, the CSV import and captures. Its features, each a named
 constant weight (learnable by M5's scorer):
 - **title similarity** after `name_key` and stripping of noise words; **version words** parsed
@@ -625,6 +646,52 @@ constant weight (learnable by M5's scorer):
   way the corpus opens releases. That alignment is what fixes translated soundtracks;
 - **split releases:** a release whose total duration matches but whose tracks are split
   differently is reported as `split_differently` rather than as missing tracks.
+
+**First measurement (session 014, [research/19 §5](../research/19-stream-speed.md#quality)):**
+500 songs drawn from the owner's listening history (private; aggregates only), YouTube Music's
+songs page plus the videos page when no song row is sure:
+- top-1 **92.2 %**, top-3 92.4 %, **0 confident-wrong**; YouTube Music's own order: 88.4 %;
+- on the 462 songs that have a correct row anywhere on the pages: top-1 **99.8 %**;
+- 38 songs (7.6 %) have no correct row at all (mostly fan or small-label soundtrack albums, a
+  live album, alias-only artist names), counted apart. The remaining gap to 95 % is coverage
+  (B2's Bandcamp/SoundCloud, aliases, a second query), not ranking.
+
+**Owner feedback on the misses (2026-12-11; research/19 [§ owner feedback](../research/19-stream-speed.md#owner-feedback)):**
+- the length tolerance is proportional: owning max(3 s, 1 %), streaming max(6 s, 2.5 %);
+- two typed profiles, `MatchProfile::{Stream, Own}`: streaming is looser, downloads keep the
+  strict one;
+- one alias evidence book (`stream_match::Aliases`) fed by every source (MusicBrainz aliases and
+  band membership, catalogue, library tags, listens, the ListenBrainz mapping), weighed by
+  relation, not by source. **YouTube channel names never feed it, not even official channels**
+  (owner, session 016): `AliasSource` has no YouTube value;
+- a different album is weak evidence only, never a veto;
+- re-measured with video-sourced songs labelled: Stream top-1 93.4 %, Own 92.2 %, 0
+  confident-wrong in both.
+
+**The owner's three answers (2026-12-11, session 016), as built:**
+- **A video-origin song from any uploader** (`SongOrigin::Video` on `Wanted`; the row's
+  `ArtistBasis::VideoOrigin`) is taken for **streaming**; for an **own copy only when the user
+  explicitly confirms that one match**: `StreamScore::pick` answers `Pick::Confirm(VideoOrigin)`
+  under `MatchProfile::Own`, and `OwnPermit::grant` builds a permit from it only together with a
+  `UserConfirmation` naming the same stream. A type, not a flag: nothing can download without a
+  permit.
+- **Length tolerance kept:** stream max(6 s, 2.5 %), own max(3 s, 1 %).
+- **No channel-name aliases:** `AliasSource::YouTube` removed (the compiler now refuses one).
+- Also: soundtrack-rip wrappers stripped by shape ("<work> OST: 1-11 <title>", "<work> OST - 2-18
+  - <title>", "30 <title>", a wanted title's trailing "(<game title>)"), and the MusicBrainz alias
+  gathering completed (277 artists, 263 with aliases or relations).
+- **Re-measured** (500 songs, labels; [research/19 § session 016](../research/19-stream-speed.md#session-016)):
+
+| Profile | aliases | top-1 | sure and right | confirm first | confident-wrong |
+|---|---|---:|---:|---:|---:|
+| Stream | none | 93.4 % → **94.4 %** | 93.2 % → 94.4 % | – | 0 |
+| Stream | MusicBrainz | 93.6 % → **94.6 %** | 93.4 % → 94.6 % | – | 0 |
+| Own | none | 92.2 % → **93.0 %** | 92.2 % → 92.2 % | 4 | 0 |
+| Own | MusicBrainz | 92.4 % → **93.2 %** | 92.4 % → 92.4 % | 4 | 0 |
+
+  Still under the > 95 % target: 27 songs (5.4 %) have no right row on YouTube Music's pages at
+  all (B2's SoundCloud/Bandcamp rows are not in the captured eval yet; fan arrangements; lengths
+  several seconds off). Where a right row exists, top-1 is 100.0 % (stream).
 
 **The check** (owner: live runs by hand, recorded answers replayed in the gate) [G-171]:
 - `docs/scripts/search-corpus.sh` (the corpus tool ported from coldstore, calling **chorusd's own
@@ -823,8 +890,8 @@ https://music.youtube.com/watch?v=<video id>
   which copy it was.
 - **When a local copy appears,** the next write switches the location to the relative file path
   and drops `remote=`.
-- **XSPF** gets the same in its chorus `<meta>` and the URL in `<location>`; **JSPF** puts the URL
-  in `identifier`.
+- **XSPF** gets the same in its chorus `<meta>` (`https://chorus.invalid/ns/remote`) and the URL in
+  `<location>`; **JSPF** has a `remote` field in its chorus extension.
 - **On read:**
   - a `remote=` entry is matched to the copy by `copy_one_per_stream`;
   - a bare provider URL without the key (a playlist written by another tool) is recognised by
@@ -838,7 +905,8 @@ https://music.youtube.com/watch?v=<video id>
 | Route | What |
 |---|---|
 | `GET /api/discover/search` | merged search (SSE, or JSON at the deadline) |
-| `POST /api/discover/hits/{hit}/materialise` | play / like / add: returns the recording and copy (scope `write`) |
+| `POST /api/discover/materialise` | body `{hit}` (a path would land in the logs): the row's track, to queue, like or playlist like any (scope `stream`) |
+| `GET /api/library/tracks/{id}/skips` | the parts of a streamed track that aren't music [G-256] (scope `stream`) |
 | `GET /api/discover/home` | Discover shelves with their whys |
 | `POST /api/discover/items/{id}/feedback` | `dismissed` / `not_interested` (scope `write`) |
 | `GET /api/discover/artists/{id}/related` | the graph, with sources |
@@ -891,6 +959,63 @@ Revised from session 012's B0–B11. Each step is done only with server + native
 | **B10** | ListenBrainz personalised playlists; artist graph; release radar | G-180, G-181, G-182 | Weekly Exploration appears as an external playlist; radar lists a fresh release of a followed artist |
 | **B11** | The recommender (generators, ranker, diversity, feedback) and human curation feeds; Discover home | G-183, G-184, G-186 | Discover home shows ≥ 4 sources, each item with a reason; dismissals and skips move the source priors |
 | **B12** | Atlas captures | G-185 | a captured URL and a `♪ a – t` line land in "Captured"; `♪!` opens a request |
+
+<a id="b3-as-built"></a>
+**B3 as built** (session 017, the `discovery` branch). Its bar is a test
+(`chorus-api tests/it/discover.rs::a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song`):
+search, materialise, play whole and by range, love, playlist beside an owned song, both in the
+`.m3u8`, and the bare URL found again after another player rewrote the file.
+- **Where:** `services::discover::hits` (signing), `store::remote` (rows), `providers::stream::fetch`
+  (bytes), `services::playback::deliver_stream`, `playlist_files` (entries), client-core
+  `player` and `library::note`, TUI Discover rows (Enter, `e`, `a`, love).
+- **A hit is a track like any other** once materialised, so the queue, likes, playlists, Subsonic
+  and scrobbles needed no second kind of song. `Materialised` says when it attached to an owned
+  song (which then plays its own file).
+- **Kept or hidden:** the view `recording_shown` holds the rule. A stream-only recording shows when
+  somebody loved it, starred its album or put it in a playlist; a play alone leaves it hidden. The
+  rule is per household so far, not per user [G-310].
+- **Fetching:** the server asks for 10 MiB parts (YouTube slows longer ones), waits for
+  `available_at`, resolves again on 403/404/410, and continues a cut connection where it stopped.
+  It passes the bytes on untouched; HLS is remuxed to `.m4a` by ffmpeg with `-c copy`, and a client
+  that asked for another format gets the ordinary transcode, with the URL as its source.
+- **Pre-resolve:** the playing and the next two queue entries on every queue edit; the top rows of a
+  search; a hit as soon as it is materialised.
+- **An "Artist - Title" video** gives its artist from the title, not from the channel (owner: no
+  channel names as artists).
+- **Limits, registered:** per-user showing [G-310], cover art for streams [G-311], clearing streams
+  nobody kept [G-312], "(Official Video)" in a kept video's title [G-313].
+
+**B2 as built** (session 014; [REFACTOR-discovery-b2.md](../REFACTOR-discovery-b2.md)): SoundCloud
+through the sidecar (its search API via yt-dlp's extractor; DRM and 30 s preview tracks dropped;
+HLS AAC 160 resolve) and Bandcamp natively (autocomplete search; album pages and MP3 128 resolve
+from the page's `data-tralbum`; yt-dlp fallback). Both "done when" checks hold: live search and
+resolve through the guarded adapters (`examples/provider_smoke.rs`), and a dead provider's
+breaker pauses it while the others answer (a test).
+
+**Speed and search quality** (session 014, between B1 and B2; [REFACTOR-discovery-speed.md](../REFACTOR-discovery-speed.md)):
+native search, the URL cache, pre-resolve, warm-up; `chorus_domain::stream_match` (the first
+part of B5's G-170) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube
+Music has the song, 0 confident-wrong.
+
+**B1 as built** (session 013, the `discovery` branch; the full record is
+[REFACTOR-discovery-b1.md](../REFACTOR-discovery-b1.md)):
+- Its three "done when" checks hold.
+  - A filtered YouTube Music search answers through chorusd (live and in tests).
+  - A planted bad environment is rejected by the canary (`extract_update::a_failed_canary_…`).
+  - A forced bad swap rolls back (`extract_update::a_new_set_is_…_rolled_back_when_it_breaks`).
+- What differs from the text above:
+  - The update state is in the database as designed (`extractor_env`, plus `extractor_hold` and
+    `extractor_step`; owner, 2026-12-11; first built as a JSON file).
+  - The design's `Version` enum is the library's `RecordingVersion`, which gained `Cover` and
+    `Unknown` (owner, 2026-12-11).
+  - Extractor alerts (broken, failed canary, rollback, hold) go to every user (owner).
+  - The design's `ProviderRef` for streams is `stream::StreamRef`.
+  - The canary covers YouTube Music and YouTube only (SoundCloud and Bandcamp come with B2), and
+    has no latency-against-baseline check yet.
+  - `/api/discover/search` answers JSON at a deadline (default 1.5 s). Late providers fill a
+    10-minute cache; the SSE variant comes with B5.
+- A finding for B3: YouTube stream URLs answer 403 until the format's `available_at` (a few
+  seconds after the resolve). The resolve now carries it, and streaming must wait for it.
 
 Deferred out of phase B:
 - the web UI [G-187];
@@ -1067,7 +1192,7 @@ Deferred out of phase B:
 - **Q4 → a wrong version is worse than "not found".** The matcher is strict: when the version is
   in doubt it offers choices instead of playing a guess. Almost all music is on YouTube, so a
   miss is usually the matcher's fault. The 90 % top-1 target is a floor to ratchet from, not the
-  goal.
+  goal. (2026-12-11: the owner raised it to **above 95 %**.)
 - **Q5 → run both tiers on the homeserver and compare.** The one-off script runs on the
   homeserver for popularity ≥ 1 and ≥ 10; the measured sizes and hit rates decide [G-172].
 - **Q6 → opt-in per user.** Discovery uses a user's ListenBrainz token only when that user turns
@@ -1123,7 +1248,74 @@ Phase B's work, one row per item. Status and phase are in [GAPS.md](../GAPS.md).
 | G-189 | Provider and extractor health surfaced to clients (status route, alerts with G-033) |
 | G-219 | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library |
 
+
+<a id="metadata-contract"></a>
+## 21. What discovery needs from metadata and gives back
+
+The owner (2026-12-11, session 016): "discovery needs to use metadata as well and vice versa to
+enhance each other". The metadata track designs the other side in
+[METADATA.md](METADATA.md) on the `metadata` branch (§7 inflows, §8 the two-way contract); this
+section is discovery's half, written against it. **Discovery does not build a metadata layer of
+its own:** it keeps the providers, the extractor, search fan-out, caching and streaming, and
+reads everything it knows about names, versions and lengths through one small port, so the
+metadata crate can feed it later without the matcher changing. Nothing moves into a new crate
+on this branch: the consolidation ("C-day", METADATA.md §12) moves `stream_match` after both
+branches are merged.
+
+### 21.1 What discovery consumes
+
+| What | Why discovery needs it | Port today (`chorus_domain`) | Fed today | Fed later (METADATA.md) |
+|---|---|---|---|---|
+| **Identities** of the wanted song: title, credit, album, length, ISRC; for a library recording, a listen key or a playlist entry | the matcher's `Wanted` | `stream_match::Wanted` | the caller (eval: the listen sample) | `Wanted` built from consensus values (§8.1) |
+| **Aliases**: names of one artist in other scripts and spellings, band ↔ member | alias-only artist misses (romanised names, a member credited as the band) | `stream_match::NameEvidence` (trait); `Aliases` is the in-memory book that implements it | `search-eval-aliases.py`: MusicBrainz aliases and band membership, ListenBrainz mapping names | the brain's `AliasBook` (persistent `artist_alias` + MusicBrainz + catalogue + listen names) behind the same trait. **Never YouTube channel names** (owner, session 016) |
+| **Other readings** of the song: the catalogue's title, album, artists and length for its ISRC | a library tag that differs from how the providers spell it (DISCOVERY §10 "catalogue ISRC evidence") | `stream_evidence::MatchKnowledge::readings` | none (empty) | `lookup` with `sources = {catalogue}` (§8.1) |
+| **Expected versions and lengths**: the other recordings of the same work, each with its version and length | a live row taken for the studio song; a 2014 remix for the 1999 master | `RecordingVersion` on `Wanted` (parsed from the title today) + `MatchProfile::length_tolerance_ms` | the title's own version words | MusicBrainz works and relations (MD3), catalogue |
+| **Song origin**: the song was published as a video first | a video row from any uploader is then a right answer (owner, session 016) | `stream_match::SongOrigin` on `Wanted`; `MatchKnowledge::origin` | the eval's private labels | a recording attribute from listens' `origin_url` (G-257) and the user's confirmations |
+
+### 21.2 What discovery produces
+
+| What | Type (`chorus_domain::stream_evidence`) | Becomes (METADATA.md §8.2) |
+|---|---|---|
+| **Stream evidence** of a match: provider, stream ref, row kind, title, artists, album, length, availability | `StreamObservation` (built by `StreamObservation::of_match`); `external_ref()` gives the general outside-service id | claims of the stream sources with the `Evidence` policy; an `external_id` for a sure match |
+| **How the match was decided**: the pick (`Pick::Take`, `Pick::Confirm(ConfirmWhy)`, `Pick::Ask`), the profile, the score's parts | `StreamObservation::pick`, `profile`, `basis` (`ArtistBasis`) | `match_label` training data (MD7) when a person decides |
+| **Found versions and lengths**: a sure row's length; rows of the same song with another version word | `StreamObservation::length_ms`, `version` | a disagreement flag when lengths differ across providers; "a live version exists" hints |
+| **Video-origin matches**: a video row accepted because the song is video-origin | `ArtistBasis::VideoOrigin` | a recording attribute (video origin) |
+| **Availability**: playable, region-blocked, gone | `Availability` | availability evidence |
+| **Labels**: Bandcamp's label and artist page | not carried yet (Bandcamp rows don't parse the label; B2 left) | `release_label` claims (source `bandcamp`) |
+
+The sink is `stream_evidence::EvidenceSink` (one method, `observe`). Today the eval writes an
+observation for every top pick (streaming) or every pick an `OwnPermit` can be granted for
+(owning) to a private JSONL file (`search_eval --evidence`: 500 and 462 observations on the
+sample), the dry run of this contract: it shows what metadata would receive. chorusd has no sink
+yet: merged search and the on-play lookup use the matcher in B5, and hand their observations to
+the metadata intake once it exists.
+
+### 21.3 Rules of the contract (agreed with METADATA.md §8)
+- Stream evidence never creates or merges an identity alone; it confirms one that ids or curated
+  sources already made.
+- Channel names never become aliases: `AliasSource` has no YouTube value, so the code can't add
+  one.
+- Discovery never writes metadata tables: it hands observations to the sink.
+- An own copy of a video-origin match needs the user's explicit confirmation of that one match:
+  `OwnPermit::grant` builds a permit only from `Pick::Take`, or from `Pick::Confirm` together
+  with a `UserConfirmation` naming the same stream.
+
+### 21.4 Where the two documents differ (to settle at C-day)
+- METADATA.md names the purposes `PickStream` / `PickOwn`; discovery's type is
+  `MatchProfile::{Stream, Own}`. Same meaning; the rename happens when the judge moves.
+- METADATA.md's `Wanted` carries `isrc` and a typed `version`; discovery's `Wanted` keeps the
+  title text and parses the version from it, and gets other readings through
+  `MatchKnowledge::readings`. Adding the ISRC is METADATA's MD1 work.
+- METADATA.md puts video origin on the recording; discovery has it on the `Wanted` value (an
+  attribute of what is asked), filled from wherever the caller knows it.
+
 _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
 _Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
 _Updated in session-013 — 2026-12-11 (§8: the preparation script as built, the extras, schema details; G-172)._
 _Updated in session-013 — 2026-12-11 (§8: schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback; G-172)._
+_Updated in session-013 — 2026-12-11 (B1 as built: the sidecar, providers, search, updates; the `available_at` finding)._
+_Updated in session-014 — 2026-12-11 (§10 target raised to > 95 %, the first measurement; speed: research/19)._
+_Updated in session-014 — 2026-12-11 (B2 as built)._
+_Updated in session-014 — 2026-12-11 (owner feedback: profiles, proportional length, aliases)._
+_Updated in session-016 — 2026-12-11 (the owner's three answers as built, §21 the metadata contract, re-measured)._
+_Updated in session-017 — 2026-12-12 (B3 as built: hits, streaming, playlist entries, skips; G-256)._

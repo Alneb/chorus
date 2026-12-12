@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.path AS \"dir?: String\", f.path AS \"path?: String\", c.codec AS \"codec!: String\", f.size AS \"size?: i64\", f.mtime_ms AS \"mtime?: i64\", c.bitrate_kbps,\n                      c.provider, c.provider_ref\n               FROM copy c LEFT JOIN file f ON f.id = c.file_id LEFT JOIN library_dir d ON d.id = f.dir_id\n               WHERE c.id = ? AND c.playable = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "dir?: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "path?: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "codec!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "name": "size?: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "name": "mtime?: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "mtime_ms"
+          }
+        }
+      },
+      {
+        "name": "bitrate_kbps",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "bitrate_kbps"
+          }
+        }
+      },
+      {
+        "name": "provider",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "provider_ref",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider_ref"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e7854a25eb8f6ecd67c10fee72f440cb35d24281024426da405064350a8f9d03"
+}

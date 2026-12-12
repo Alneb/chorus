@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE extractor_env SET state = 'retired', updated_at = ? WHERE state = 'previous' AND name <> ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "b23a3c2baefb7408b8e2be5ad10b1a230bd985c3b776182d345216156a25faf4"
+}

@@ -54,6 +54,10 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | The old album, artist and track lists (the model routes replace them) | `albums`, `album`, `artists`, `artist`, `tracks`, `track` | n/a (Subsonic keeps its own album view) | `albums_after`, `album`, `artists_after`, `artist`, `tracks_after`, `track` | n/a (the TUI browses the model documents in the mirror; `track` serves the player, see the play row) | n/a (the web is to use the model routes) | |
 | A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | `random_tracks`, `play_mix` | `PlayMix` | — | G-259, G-200 |
 | Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | — | G-200 |
+| Search the stream providers (YouTube Music, YouTube) through the server | `discover_search` | — | `discover_search`, `search` | `ShowDiscover`, `Search`, `view:Discover` | — | G-179, G-187 |
+| Play, love or playlist a stream found by a search (the server gives it a track) | `discover_materialise` | n/a (kept streams are ordinary songs) | `materialise`, `note` | `Activate`, `Enqueue`, `PlayNext`, `Love`, `Hate`, `view:Discover` | — | G-187 |
+| Skip the parts of a stream that aren't music (SponsorBlock) | `track_skips` | n/a (no such call) | `track_skips` | — | — | G-187 |
+| Stream provider and extractor health | `discover_providers` | n/a (no such call) | `discover_providers`, `providers`, `providers_line` | `ShowDiscover`, `view:Discover` | — | G-187 |
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | — | G-201 |
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | — | G-201 |
 | Cover art | `cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | — | G-200 |
@@ -98,6 +102,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Library scans (start one, see its progress) | `start_scan`, `scan_status` | `startScan`, `getScanStatus` | `start_scan`, `scan_status`, `scan_line` | `view:Settings` | — | G-204 |
 | Users (create, admin, curator, disable, password, log out) | `admin_users`, `admin_create_user`, `admin_set_admin`, `set_curator`, `admin_set_disabled`, `admin_set_password`, `admin_logout_user` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
 | Every user's devices (admin) | `admin_devices`, `admin_revoke_device` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
+| The extractor's automatic updates: status, history, hold, check now (admin) | `admin_extractor`, `admin_extractor_hold`, `admin_extractor_check` | n/a | `admin_extractor`, `set_extractor_hold`, `check_extractor` | n/a (admin is browser-only) | — | G-187 |
 | Background jobs and every user's scrobble accounts (admin) | `jobs_status`, `admin_sinks` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
 | Server settings, with undo (admin) | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a (admin is browser-only) | — | G-092 |
 | Library folders (admin) | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | `getMusicFolders` | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | n/a (admin is browser-only) | — | G-206 |
@@ -156,6 +161,7 @@ inbox + journal, with editing last):
 7. The web, area by area, in phase D (G-200–G-206).
 
 _Updated in session-013 — 2026-12-11 (rows for every API operation, G-200–G-218 registered, the per-layer counts)._
+_Updated in session-013 — 2026-12-11 (discovery B1: provider search and health, the extractor's admin routes)._
 _Updated in session-013 — 2026-12-11 (on-demand lyrics lookup row, G-220)._
 
 _Updated in session-015 — 2026-12-11 (the TUI song page)._
@@ -169,3 +175,5 @@ _Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TU
 _Updated in session-017 — 2026-12-12 (the TUI Journal: my changes, library history, review inbox, G-132)._
 _Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 parts 1–5; the Subsonic play queue, G-153)._
 _Updated in session-017 — 2026-12-12 (the TUI's source records and sources' status, G-304)._
+_Updated in session-016 — 2026-12-11._
+_Updated in session-017 — 2026-12-12 (discover_materialise, track_skips)._

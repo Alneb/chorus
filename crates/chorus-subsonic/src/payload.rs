@@ -5,8 +5,9 @@
 //! per user, and Symfonium/Feishin read it on every song, album and artist they list.
 
 use chorus_domain::audio::Codec;
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
-use chorus_services::model::{AlbumRow, ArtistRow, Personal, PlaylistRow, TrackRow};
+use chorus_services::model::{AlbumRow, ArtistRow, Personal, PlaylistRow, RowSource, TrackRow};
 use serde::Serialize;
 
 use crate::ids;
@@ -227,9 +228,33 @@ const fn content_type(c: Codec) -> &'static str {
     }
 }
 
+/// What a provider's streams are packed in (`playback`'s answer says the same).
+const fn stream_suffix(p: ProviderId) -> &'static str {
+    match p {
+        ProviderId::YtMusic | ProviderId::YouTube => "webm",
+        ProviderId::SoundCloud => "m4a",
+        ProviderId::Bandcamp => "mp3",
+    }
+}
+
+const fn stream_type(p: ProviderId) -> &'static str {
+    match p {
+        ProviderId::YtMusic | ProviderId::YouTube => "audio/webm",
+        ProviderId::SoundCloud => "audio/mp4",
+        ProviderId::Bandcamp => "audio/mpeg",
+    }
+}
+
 pub fn child(t: &TrackRow, st: &Personal) -> Child {
+    let (path, size) = match &t.source {
+        RowSource::File { path, size } => (path.clone(), *size),
+        // A stream has neither: apps show the path, and count an unknown size as 0.
+        RowSource::Stream(provider) => {
+            (format!("{}/{}.{}", provider.display_name(), t.title, stream_suffix(*provider)), 0)
+        }
+    };
     let suffix =
-        std::path::Path::new(&t.path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     Child {
         id: ids::track(t.uid),
         parent: ids::album(t.album_uid),
@@ -241,12 +266,15 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         disc_number: t.disc,
         year: t.year,
         cover_art: ids::album(t.album_uid),
-        size: t.size,
-        content_type: content_type(t.codec),
+        size,
+        content_type: match &t.source {
+            RowSource::File { .. } => content_type(t.codec),
+            RowSource::Stream(provider) => stream_type(*provider),
+        },
         suffix,
         duration: t.duration_ms.map(|d| d / 1000),
         bit_rate: t.bitrate_kbps,
-        path: t.path.clone(),
+        path,
         album_id: ids::album(t.album_uid),
         artist_id: t.artist_uid.map(ids::artist),
         kind: "music",

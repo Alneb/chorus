@@ -71,6 +71,12 @@ macro_rules! wire_enum_schema {
 }
 
 wire_enum_schema!(
+    crate::skip::SkipKind,
+    crate::stream::ProviderId,
+    crate::stream::RemoteKind,
+    crate::stream::TrackKind,
+    crate::stream::UpdateStage,
+    crate::stream::WarningClass,
     crate::queue::Repeat,
     crate::audio::Codec,
     crate::quality::Quality,

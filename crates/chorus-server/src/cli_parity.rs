@@ -61,6 +61,10 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
     ("playlist deleted", &["deleted_imports"], ""),
     ("playlist restore", &["restore_import"], ""),
     ("import", &["import_start"], ""),
+    ("extract status", &["admin_extractor"], ""),
+    ("extract hold", &["admin_extractor_hold"], ""),
+    ("extract release", &["admin_extractor_hold"], ""),
+    ("extract update", &["admin_extractor_check"], ""),
 ];
 
 /// Admin operations with no command, and why.

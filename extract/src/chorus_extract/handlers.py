@@ -1,0 +1,334 @@
+"""One function per request kind. Each returns the ``ok`` object or raises ``ProtocolError``.
+
+Per worker thread: one ``YoutubeDL`` (built by ``options.ydl_options``) and one ``YTMusic()``
+without auth, made on first use and kept, because building them costs more than a search
+(research/13 §4: a persistent ``YoutubeDL`` resolves in 2.1-3.1 s against 3.1-3.7 s per CLI call).
+"""
+
+from __future__ import annotations
+
+import platform
+import threading
+import urllib.parse
+from importlib.metadata import PackageNotFoundError, version
+from typing import Any
+
+from . import PROTOCOL_VERSION, items, options
+from .protocol import (
+    Album,
+    Artist,
+    Health,
+    ProtocolError,
+    Request,
+    Resolve,
+    ResolveItem,
+    Search,
+    Version,
+    Watch,
+)
+
+LOG = options.WarningLog()
+_local = threading.local()
+
+# Substrings of yt-dlp errors that mean "this thing is gone", not "yt-dlp is broken".
+GONE = (
+    "drm protected",  # SoundCloud's label tracks: playable only in its own apps
+    "http error 404",
+    "video unavailable",
+    "this video is not available",
+    "private video",
+    "has been removed",
+    "this video has been terminated",
+    "does not exist",
+    "account associated with this video has been terminated",
+)
+# ... and "come back later" (rate limits, bot checks, network).
+LATER = (
+    "http error 429",
+    "too many requests",
+    "sign in to confirm",
+    "timed out",
+    "connection reset",
+    "temporary failure in name resolution",
+    "network is unreachable",
+    "unable to download api page",
+)
+
+
+def _ydl():
+    ydl = getattr(_local, "ydl", None)
+    if ydl is None:
+        import yt_dlp
+
+        ydl = yt_dlp.YoutubeDL(options.ydl_options(LOG))
+        _local.ydl = ydl
+    return ydl
+
+
+def _ytm():
+    ytm = getattr(_local, "ytm", None)
+    if ytm is None:
+        from ytmusicapi import YTMusic
+
+        ytm = YTMusic()  # no auth: the owner has no YouTube Music account (DISCOVERY.md A7)
+        _local.ytm = ytm
+    return ytm
+
+
+def classify(e: BaseException) -> ProtocolError:
+    """A provider-side exception as a protocol error with its class."""
+    if isinstance(e, ProtocolError):
+        return e
+    text = str(e).lower()
+    if any(s in text for s in GONE):
+        return ProtocolError("not_found", str(e)[:300])
+    if any(s in text for s in LATER) or isinstance(e, (TimeoutError, ConnectionError)):
+        return ProtocolError("unavailable", str(e)[:300])
+    try:  # requests' errors, without importing requests at module load
+        import requests
+
+        if isinstance(e, (requests.ConnectionError, requests.Timeout)):
+            return ProtocolError("unavailable", str(e)[:300])
+    except ImportError:  # pragma: no cover - requests is a pinned dependency
+        pass
+    # Anything else (a KeyError from a changed page, an ExtractorError…) smells like breakage.
+    return ProtocolError("extractor", f"{type(e).__name__}: {str(e)[:300]}")
+
+
+def _pkg(name: str) -> str | None:
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return None
+
+
+def versions() -> dict[str, Any]:
+    return {
+        "protocol": PROTOCOL_VERSION,
+        "python": platform.python_version(),
+        "yt_dlp": _pkg("yt-dlp"),
+        "ytmusicapi": _pkg("ytmusicapi"),
+        "yt_dlp_ejs": _pkg("yt-dlp-ejs"),
+        "js_runtimes": options.js_available(),
+    }
+
+
+def health() -> dict[str, Any]:
+    """Offline self-checks only (the canary is what talks to the providers)."""
+    v = versions()
+    problems = []
+    for pkg in ("yt_dlp", "ytmusicapi", "yt_dlp_ejs"):
+        if not v[pkg]:
+            problems.append(f"{pkg} is not installed")
+    if not v["js_runtimes"]:
+        problems.append(
+            "no JS runtime found (wanted: "
+            + ", ".join(options.js_preference())
+            + "): YouTube's challenges can't be solved"
+        )
+    try:
+        _ydl()
+        _ytm()
+    except Exception as e:  # noqa: BLE001 - reported as data
+        problems.append(f"can't build the extractors: {type(e).__name__}: {e}")
+    return {**v, "problems": problems}
+
+
+# SoundCloud's search API, the one yt-dlp's ``scsearch`` calls. Its raw rows say whether a track
+# is playable (DRM, 30 s previews) and carry the label's credits; yt-dlp's flat entries don't.
+SOUNDCLOUD_SEARCH = "https://api-v2.soundcloud.com/search/tracks"
+
+
+def soundcloud_search(r: Search) -> dict[str, Any]:
+    """Raw api-v2 rows through yt-dlp's SoundCloud extractor, which owns the client id (scraped
+    from soundcloud.com's scripts, cached, refreshed on 401/403). Its ``_call_api`` is internal
+    to yt-dlp: a change there shows as an ``extractor`` error and the canary catches it."""
+    ie = _ydl().get_info_extractor("SoundcloudSearch")
+    ie.initialize()
+    # Ask for more than wanted: unplayable (DRM, preview) rows are dropped.
+    want = min(MAX_ROWS_ASKED, r.limit * 2)
+    page = ie._call_api(  # noqa: SLF001 - see the docstring
+        SOUNDCLOUD_SEARCH,
+        r.query,
+        query={"q": r.query, "limit": want, "offset": 0, "linked_partitioning": 1},
+        headers=getattr(ie, "_HEADERS", None) or {},
+        note="Searching",
+    )
+    rows = (page or {}).get("collection") or []
+    return {"items": items.compact([items.soundcloud_track(t) for t in rows])[: r.limit]}
+
+
+MAX_ROWS_ASKED = 50
+
+
+def search(r: Search) -> dict[str, Any]:
+    if r.provider == "soundcloud":
+        return soundcloud_search(r)
+    if r.provider == "youtube":
+        # Flat search: ids, titles, durations and channels without a page per video.
+        info = _flat(f"ytsearch{r.limit}:{r.query}")
+        return {"items": items.compact([items.youtube_entry(e) for e in info.get("entries") or []])}
+    rows = _ytm().search(r.query, filter=r.scope, limit=r.limit)
+    return {"items": items.compact([items.ytmusic_search_row(x) for x in rows])[: r.limit]}
+
+
+def _flat(url: str) -> dict[str, Any]:
+    """A flat extraction (playlist entries without their pages), with the shared options."""
+    ydl = _ydl()
+    saved = ydl.params.get("extract_flat")
+    ydl.params["extract_flat"] = "in_playlist"
+    try:
+        return ydl.extract_info(url, download=False) or {}
+    finally:
+        ydl.params["extract_flat"] = saved
+
+
+def _expiry(url: str) -> int | None:
+    """Google's stream URLs say when they stop working (``expire=<unix s>``; 6 h, measured)."""
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    try:
+        return int(q["expire"][0])
+    except (KeyError, IndexError, ValueError):
+        return None
+
+
+def resolve(r: Resolve) -> dict[str, Any]:
+    host = "music.youtube.com" if r.provider == "ytmusic" else "www.youtube.com"
+    info = _ydl().extract_info(f"https://{host}/watch?v={r.video_id}", download=False)
+    if not info:
+        raise ProtocolError("extractor", "yt-dlp answered nothing")
+    fmt = (info.get("requested_formats") or [info])[0]
+    url = fmt.get("url") or info.get("url")
+    if not url:
+        raise ProtocolError("extractor", "no stream URL in yt-dlp's answer")
+    artists_ = info.get("artists") or ([info["artist"]] if info.get("artist") else [])
+    return {
+        "url": url,
+        "format_id": fmt.get("format_id"),
+        "ext": fmt.get("ext"),
+        "acodec": fmt.get("acodec"),
+        "abr": round(fmt["abr"]) if fmt.get("abr") else None,  # kbps, whole
+        "asr": fmt.get("asr"),
+        "filesize": fmt.get("filesize") or fmt.get("filesize_approx"),
+        "protocol": fmt.get("protocol"),
+        "http_headers": fmt.get("http_headers") or {},
+        "expires_at": _expiry(url),
+        # YouTube's URLs answer 403 until this Unix time (yt-dlp sleeps for it before a download;
+        # whoever fetches the URL must too).
+        "available_at": fmt.get("available_at"),
+        "duration_ms": round(info["duration"] * 1000) if info.get("duration") else None,
+        "title": info.get("track") or info.get("title"),
+        "artists": [a for a in artists_ if isinstance(a, str)],
+        "album": info.get("album"),
+        "release_year": info.get("release_year"),
+    }
+
+
+def _item_url(r: ResolveItem) -> str:
+    if r.provider == "soundcloud":
+        return f"https://api.soundcloud.com/tracks/{r.item}"
+    return r.item  # a Bandcamp track page, shape-checked by the protocol
+
+
+def _token_expiry(url: str) -> int | None:
+    """Bandcamp's ``token=<unix s>_<hash>`` and SoundCloud's ``Policy`` both say when a URL
+    stops working; Bandcamp's is in the query."""
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    try:
+        return int(q["token"][0].split("_", 1)[0])
+    except (KeyError, IndexError, ValueError):
+        return _expiry(url)
+
+
+def resolve_item(r: ResolveItem) -> dict[str, Any]:
+    info = _ydl().extract_info(_item_url(r), download=False)
+    if not info:
+        raise ProtocolError("extractor", "yt-dlp answered nothing")
+    fmt = (info.get("requested_formats") or [info])[0]
+    url = fmt.get("url") or info.get("url")
+    if not url:
+        raise ProtocolError("extractor", "no stream URL in yt-dlp's answer")
+    artist = info.get("artist") or info.get("uploader")
+    return {
+        "url": url,
+        "format_id": fmt.get("format_id"),
+        "ext": fmt.get("ext"),
+        "acodec": fmt.get("acodec"),
+        "abr": round(fmt["abr"]) if fmt.get("abr") else None,
+        "asr": fmt.get("asr"),
+        "filesize": fmt.get("filesize") or fmt.get("filesize_approx"),
+        "protocol": fmt.get("protocol"),
+        "http_headers": fmt.get("http_headers") or {},
+        "expires_at": _token_expiry(url),
+        "available_at": None,
+        "duration_ms": round(info["duration"] * 1000) if info.get("duration") else None,
+        "title": info.get("track") or info.get("title"),
+        "artists": [artist] if isinstance(artist, str) else [],
+        "album": info.get("album"),
+        "release_year": info.get("release_year"),
+    }
+
+
+def album(r: Album) -> dict[str, Any]:
+    a = _ytm().get_album(r.browse_id)
+    fallback_album = {"name": a.get("title") or "", "id": r.browse_id}
+    tracks = []
+    for n, t in enumerate(a.get("tracks") or [], start=1):
+        it = items.song(t, album=items.album(t) or fallback_album, track=t.get("trackNumber") or n)
+        if it and not it["artists"]:
+            it["artists"] = items.artists(a)
+        tracks.append(it)
+    return {
+        "title": a.get("title") or "",
+        "artists": items.artists(a),
+        "year": items.year(a),
+        "album_type": a.get("type") or None,
+        "thumbnail": items.thumbnail(a),
+        "tracks": items.compact(tracks),
+    }
+
+
+def artist(r: Artist) -> dict[str, Any]:
+    a = _ytm().get_artist(r.channel_id)
+
+    def section(key: str, f) -> list[dict[str, Any]]:
+        return items.compact([f(x) for x in ((a.get(key) or {}).get("results") or [])])
+
+    return {
+        "name": a.get("name") or "",
+        "thumbnail": items.thumbnail(a),
+        "songs": section("songs", items.song),
+        "albums": section("albums", items.album_row),
+        "singles": section("singles", items.album_row),
+        "related": section("related", items.artist_row),
+    }
+
+
+def watch(r: Watch) -> dict[str, Any]:
+    w = _ytm().get_watch_playlist(videoId=r.video_id, limit=r.limit)
+    return {"tracks": items.compact([items.song(t) for t in w.get("tracks") or []])[: r.limit]}
+
+
+def handle(req: Request) -> dict[str, Any]:
+    """Run one request; ``ProtocolError`` carries any failure's class."""
+    try:
+        if isinstance(req, Search):
+            return search(req)
+        if isinstance(req, Resolve):
+            return resolve(req)
+        if isinstance(req, ResolveItem):
+            return resolve_item(req)
+        if isinstance(req, Album):
+            return album(req)
+        if isinstance(req, Artist):
+            return artist(req)
+        if isinstance(req, Watch):
+            return watch(req)
+        if isinstance(req, Health):
+            return health()
+        if isinstance(req, Version):
+            return versions()
+    except Exception as e:  # noqa: BLE001 - every failure becomes a typed answer
+        raise classify(e) from e
+    raise ProtocolError("internal", f"no handler for {type(req).__name__}")
+

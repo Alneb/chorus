@@ -2,7 +2,7 @@
 //! mirror reads and writes go through [`Services`] and come back as [`Event`]s or snapshots.
 //! The queue and transport shown are always the player actor's [`Snapshot`] (TUI.md goal 2).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,7 @@ use chorus_domain::lyrics::Lyrics;
 use chorus_domain::queue::{EntryId, QueueOp, Repeat};
 use chorus_domain::rating::TargetKind;
 use chorus_domain::time::Position;
+use chorus_wire::library::TrackDto;
 use chorus_wire::settings::UserSettingsDto;
 use crossterm::event::{Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
@@ -37,7 +38,7 @@ use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};
 use crate::config::{Art as ArtChoice, Config, Theme};
 use crate::deleted::Deleted;
-use crate::event::Event;
+use crate::event::{Event, HitUse};
 use crate::hit::{HitMap, Target};
 use crate::imports::{ImportRow, Imports};
 use crate::journal::{About as JournalAbout, Book, Journal};
@@ -165,6 +166,21 @@ pub struct SearchState {
     pub list: ListState,
 }
 
+/// The Discover view (key 5): a search of the stream providers through the server (phase B1;
+/// shelves, badges for owned music and the why line come with B5 and B11).
+#[derive(Debug, Default)]
+pub struct DiscoverState {
+    pub input: String,
+    /// Keys go to the input; `Enter` searches (each search asks the providers, so not per key).
+    pub typing: bool,
+    seq: u64,
+    pub busy: bool,
+    pub answer: Option<chorus_client_core::discover::Answer>,
+    /// The providers' health line, shown until the first search answers.
+    pub providers: Option<String>,
+    pub list: ListState,
+}
+
 /// The Settings screen's rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingRow {
@@ -266,6 +282,9 @@ pub struct App {
     pub playlist_list: ListState,
     pub device_list: ListState,
     pub search: SearchState,
+    pub discover: DiscoverState,
+    /// Queued tracks whose names were asked of the server ([`Self::name_queue`]).
+    asked_names: HashSet<TrackUid>,
     /// Explore pages, newest on top; `page_from` is where Esc goes when the last one closes.
     pub pages: Vec<Page>,
     page_from: View,
@@ -399,6 +418,8 @@ impl App {
             playlist_list: ListState::default(),
             device_list: ListState::default(),
             search: SearchState::default(),
+            discover: DiscoverState::default(),
+            asked_names: HashSet::new(),
             pages: Vec::new(),
             page_from: View::Library,
             settings: SettingsState::default(),
@@ -456,7 +477,31 @@ impl App {
             Event::Library(Err(e)) => self.say(format!("can't read the library: {e}")),
             Event::Likes(likes) => Arc::make_mut(&mut self.library).likes = likes,
             Event::Search { seq, answer } if seq == self.search.seq => self.search_arrived(answer),
-            Event::Search { .. } => {}
+            Event::Discover { seq, answer } if seq == self.discover.seq => {
+                self.discover.busy = false;
+                match answer {
+                    Ok(a) => {
+                        clamp(&mut self.discover.list, a.rows.len());
+                        self.discover.answer = Some(a);
+                    }
+                    Err(e) => self.say(format!("discover search failed: {e}")),
+                }
+            }
+            // Answers to a search a newer one replaced.
+            Event::Search { .. } | Event::Discover { .. } => {}
+            Event::Materialised { track: Ok(t), then } => self.use_placed(&t, then),
+            Event::Materialised { track: Err(e), .. } => self.say(format!("can't use that result: {e}")),
+            Event::Outside(tracks) => {
+                let library = Arc::make_mut(&mut self.library);
+                for t in &tracks {
+                    library.note(t);
+                }
+                self.publish_media();
+                self.follow_lyrics();
+            }
+            Event::DiscoverProviders(line) => {
+                self.discover.providers = Some(line.unwrap_or_else(|e| format!("providers: {e}")));
+            }
             Event::Notice(n) => self.say(n),
             Event::Cover { edition, result } => {
                 self.art.loaded(edition, result);
@@ -507,12 +552,17 @@ impl App {
         }
     }
 
-    fn library_arrived(&mut self, l: Arc<Library>) {
+    fn library_arrived(&mut self, mut l: Arc<Library>) {
+        // What was noted besides the mirror stays, unless the mirror has it now.
+        let mut outside = self.library.outside.clone();
+        outside.retain(|id, _| !l.tracks.contains_key(id));
+        Arc::make_mut(&mut l).outside = outside;
         self.library = l;
         self.loaded = Some(Instant::now());
         self.tree.rebuild(&self.library);
         clamp(&mut self.playlist_list, self.library.playlists.len());
         self.rerun_search();
+        self.name_queue();
         self.publish_media();
         self.follow_lyrics();
     }
@@ -559,8 +609,49 @@ impl App {
         }
         clamp(&mut self.queue_list, snap.queue.entries().len());
         self.snapshot = snap;
+        self.name_queue();
         self.publish_media();
         self.follow_lyrics();
+    }
+
+    /// Ask the server to name queued tracks the mirror lacks (streams nobody kept), once each.
+    fn name_queue(&mut self) {
+        if self.loaded.is_none() {
+            return; // the mirror isn't read yet: nothing is known to be missing
+        }
+        let unknown: Vec<TrackUid> = self
+            .snapshot
+            .queue
+            .entries()
+            .iter()
+            .map(|e| e.track)
+            .filter(|t| self.library.track(*t).is_none())
+            .filter(|t| self.asked_names.insert(*t))
+            .collect();
+        if !unknown.is_empty() {
+            self.services.name_tracks(unknown);
+        }
+    }
+
+    /// Do `then` with the selected Discover row (the server places it in the library first).
+    fn use_selected_hit(&mut self, then: HitUse) {
+        let rows = self.discover.answer.as_ref().map_or(&[][..], |a| a.rows.as_slice());
+        let Some(row) = self.discover.list.selected().and_then(|i| rows.get(i)) else { return };
+        match row.hit.clone() {
+            Some(hit) => self.services.use_hit(hit, then),
+            None => self.say("only songs play from here so far: albums and artists have no page yet".into()),
+        }
+    }
+
+    fn use_placed(&mut self, track: &TrackDto, then: HitUse) {
+        Arc::make_mut(&mut self.library).note(track);
+        let tracks = vec![track.id];
+        match then {
+            HitUse::Play => self.services.player(Command::Edit(QueueOp::Replace { tracks, start: 0 })),
+            HitUse::Append => self.queue_up(tracks, false),
+            HitUse::PlayNext => self.queue_up(tracks, true),
+            HitUse::Feel(feeling) => self.feel_about(track.id, feeling),
+        }
     }
 
     /// Ask for the playing recording's lyrics when it changes (once per song; a song without
@@ -582,6 +673,9 @@ impl App {
 
     pub fn on_key(&mut self, k: &KeyEvent) {
         if self.view == View::Search && self.search.typing && self.overlay.is_none() && self.type_key(k) {
+            return;
+        }
+        if self.view == View::Discover && self.discover.typing && self.overlay.is_none() && self.type_discover_key(k) {
             return;
         }
         if self.text_box().is_some() && self.type_in_box(k) {
@@ -631,6 +725,23 @@ impl App {
             _ => return false,
         }
         self.rerun_search();
+        true
+    }
+
+    /// A key typed into the Discover box; `false`: not a text key, dispatch it normally.
+    fn type_discover_key(&mut self, k: &KeyEvent) -> bool {
+        match k.code {
+            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => {
+                self.discover.input.push(c);
+            }
+            KeyCode::Backspace => drop(self.discover.input.pop()),
+            KeyCode::Enter => {
+                self.discover.typing = false;
+                self.run_discover();
+            }
+            KeyCode::Esc | KeyCode::Down => self.discover.typing = false,
+            _ => return false,
+        }
         true
     }
 
@@ -754,6 +865,20 @@ impl App {
         }
     }
 
+    /// Ask the server to search the stream providers for the Discover input.
+    fn run_discover(&mut self) {
+        let query = self.discover.input.trim().to_owned();
+        if query.is_empty() {
+            return;
+        }
+        if self.sync.status == SyncStatus::Offline {
+            return self.say("discover needs the server: offline".into());
+        }
+        self.discover.seq += 1;
+        self.discover.busy = true;
+        self.services.discover(self.discover.seq, query);
+    }
+
     /// Pasted text (bracketed paste) goes to the box being typed in, if any.
     fn paste(&mut self, text: &str) {
         let text = text.trim();
@@ -762,6 +887,8 @@ impl App {
         } else if self.overlay.is_none() && self.view == View::Search && self.search.typing {
             self.search.input.push_str(text);
             self.rerun_search();
+        } else if self.overlay.is_none() && self.view == View::Discover && self.discover.typing {
+            self.discover.input.push_str(text);
         }
     }
 
@@ -970,7 +1097,12 @@ impl App {
             Action::ShowQueue => self.show(View::Queue),
             Action::ShowLibrary => self.show(View::Library),
             Action::ShowPlaylists => self.show(View::Playlists),
-            Action::ShowDiscover => self.show(View::Discover),
+            Action::ShowDiscover => {
+                self.show(View::Discover);
+                if self.discover.answer.is_none() && self.sync.status != SyncStatus::Offline {
+                    self.services.discover_providers();
+                }
+            }
             Action::NextView => self.show(self.view.cycle(true)),
             Action::PrevView => self.show(self.view.cycle(false)),
             Action::Home => self.home(),
@@ -1061,7 +1193,13 @@ impl App {
         }
     }
 
+    /// `/`: type a search. In Discover it searches the stream providers; anywhere else, the
+    /// library.
     fn start_search(&mut self) {
+        if self.view == View::Discover && self.overlay.is_none() {
+            self.discover.typing = true;
+            return;
+        }
         self.show(View::Search);
         self.search.typing = true;
     }
@@ -1368,6 +1506,8 @@ impl App {
         self.overlay = None;
         if view != View::Page {
             self.search.typing = view == View::Search && self.search.typing;
+            // Discover opens ready to type while it has nothing to show.
+            self.discover.typing = view == View::Discover && (self.discover.typing || self.discover.answer.is_none());
         }
         self.view = view;
     }
@@ -1447,9 +1587,16 @@ impl App {
     /// Love or hate the selected track (in a list that shows tracks), else the playing one;
     /// pressing it again clears the feeling.
     fn feel(&mut self, feeling: Feeling) {
+        if self.view == View::Discover {
+            return self.use_selected_hit(HitUse::Feel(feeling));
+        }
         let Some(track) = self.selected_track().or_else(|| self.current_track()) else {
             return self.say("nothing to like: select or play a track".into());
         };
+        self.feel_about(track, feeling);
+    }
+
+    fn feel_about(&mut self, track: TrackUid, feeling: Feeling) {
         if let Some(op) = self.library.toggle_feeling(track, feeling) {
             self.services.write(op);
         }
@@ -1577,6 +1724,10 @@ impl App {
             View::Queue => Some((&mut self.queue_list, self.snapshot.queue.entries().len())),
             View::Playlists => Some((&mut self.playlist_list, self.library.playlists.len())),
             View::Search => Some((&mut self.search.list, self.search.hits.len())),
+            View::Discover => {
+                let n = self.discover.answer.as_ref().map_or(0, |a| a.rows.len());
+                Some((&mut self.discover.list, n))
+            }
             View::Settings => Some((&mut self.settings.list, SettingRow::ALL.len())),
             View::Page => self.pages.last_mut().map(|p| {
                 let n = p.rows.len();
@@ -1586,7 +1737,6 @@ impl App {
                 let n = self.lyrics.len();
                 Some((&mut self.lyrics.list, n))
             }
-            View::Discover => None,
         }
     }
 
@@ -1644,9 +1794,14 @@ impl App {
 
     fn has_list(&self) -> bool {
         match self.view {
-            View::Library | View::Queue | View::Playlists | View::Search | View::Settings | View::Page => true,
+            View::Library
+            | View::Queue
+            | View::Playlists
+            | View::Search
+            | View::Discover
+            | View::Settings
+            | View::Page => true,
             View::Now => !self.lyrics.is_empty(),
-            View::Discover => false,
         }
     }
 
@@ -1825,7 +1980,7 @@ impl App {
                 }
             }
             View::Settings => self.change_setting(true),
-            View::Discover => {}
+            View::Discover => self.use_selected_hit(if self.enqueue_mode { HitUse::Append } else { HitUse::Play }),
         }
     }
 
@@ -2220,7 +2375,7 @@ impl App {
             Subject::Hit(Hit::Artist(a)) => self.services.artist_page(a),
             Subject::Hit(Hit::Album(g)) => self.services.album_page(g, None, false),
             Subject::Hit(Hit::Track(t)) => {
-                if let Some(album) = self.track(t).map(|t| t.album) {
+                if let Some(album) = self.track(t).and_then(|t| t.album) {
                     self.services.album_page(album, None, false);
                 }
             }
@@ -2241,6 +2396,9 @@ impl App {
 
     /// `e` (append) and `a` (play next). From a track row, only that track.
     fn add(&mut self, next: bool) {
+        if self.view == View::Discover {
+            return self.use_selected_hit(if next { HitUse::PlayNext } else { HitUse::Append });
+        }
         let tracks = match self.selected_track() {
             Some(t) if self.view != View::Queue => vec![t],
             Some(_) => return,
@@ -2249,6 +2407,10 @@ impl App {
                 None => return,
             },
         };
+        self.queue_up(tracks, next);
+    }
+
+    fn queue_up(&mut self, tracks: Vec<TrackUid>, next: bool) {
         let n = tracks.len();
         let op = if next { QueueOp::PlayNext { tracks } } else { QueueOp::Append { tracks } };
         self.services.player(Command::Edit(op));

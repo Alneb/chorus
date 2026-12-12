@@ -14,6 +14,7 @@ use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, R
 use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
+use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
 
 use crate::format::{credit, sort_key};
@@ -55,7 +56,8 @@ pub struct Track {
     pub recording: RecordingUid,
     pub title: String,
     pub credit: String,
-    pub album: ReleaseGroupUid,
+    /// Its album's group; `None` for a track known by name only ([`Library::note`]).
+    pub album: Option<ReleaseGroupUid>,
     pub album_title: String,
     pub number: Option<String>,
     pub duration_ms: Option<u64>,
@@ -80,6 +82,9 @@ pub struct Library {
     pub artists: Vec<Artist>,
     pub albums: HashMap<ReleaseGroupUid, Album>,
     pub tracks: HashMap<TrackUid, Track>,
+    /// Tracks the mirror doesn't have: streams played but not kept (DISCOVERY.md §6), or songs
+    /// newer than the last sync. Named, likeable and playable, but in no list.
+    pub outside: HashMap<TrackUid, Track>,
     /// A recording's track on its album's default edition (else the first seen): what a search
     /// hit or a like plays.
     pub by_recording: HashMap<RecordingUid, TrackUid>,
@@ -136,7 +141,7 @@ impl Library {
                         recording: t.recording,
                         title: t.title.clone(),
                         credit: credit(&t.credit),
-                        album: g.group.id,
+                        album: Some(g.group.id),
                         album_title: g.group.title.clone(),
                         number: t.number.clone(),
                         duration_ms: t.duration_ms,
@@ -178,7 +183,25 @@ impl Library {
     }
 
     pub fn track(&self, id: TrackUid) -> Option<&Track> {
-        self.tracks.get(&id)
+        self.tracks.get(&id).or_else(|| self.outside.get(&id))
+    }
+
+    /// Remember a track the server answered that the mirror doesn't have.
+    pub fn note(&mut self, t: &TrackDto) {
+        if self.tracks.contains_key(&t.id) {
+            return;
+        }
+        let track = Track {
+            id: t.id,
+            recording: t.recording,
+            title: t.title.clone(),
+            credit: t.artist.clone(),
+            album: self.by_edition.get(&t.album_id).copied(),
+            album_title: t.album.clone(),
+            number: t.number.map(|n| n.to_string()),
+            duration_ms: t.duration_ms,
+        };
+        self.outside.insert(t.id, track);
     }
 
     pub fn album(&self, id: ReleaseGroupUid) -> Option<&Album> {
@@ -195,20 +218,20 @@ impl Library {
     }
 
     pub fn feeling(&self, track: TrackUid) -> Option<Feeling> {
-        self.tracks.get(&track).and_then(|t| self.likes.get(&t.recording)).copied()
+        self.track(track).and_then(|t| self.likes.get(&t.recording)).copied()
     }
 
     /// The write that pressing love (or hate) on `track` means: set it, or clear it when it is
     /// already set. `None` for a track the library doesn't hold.
     pub fn toggle_feeling(&self, track: TrackUid, feeling: Feeling) -> Option<crate::writes::Op> {
-        let recording = self.tracks.get(&track)?.recording;
+        let recording = self.track(track)?.recording;
         let next = (self.feeling(track) != Some(feeling)).then_some(feeling);
         Some(crate::writes::Op::Like { recording, feeling: next })
     }
 
     /// The track's own rating (its recording's), if rated.
     pub fn rating(&self, track: TrackUid) -> Option<Stars> {
-        let recording = self.tracks.get(&track)?.recording;
+        let recording = self.track(track)?.recording;
         self.marks.ratings.get(&TargetRef::Recording(recording)).copied()
     }
 
@@ -216,20 +239,20 @@ impl Library {
     /// also sets love/hate: 5★ loves, 1★ hates, 2–4★ clear). Like [`Self::toggle_feeling`], the
     /// library isn't changed here: the write lands in the mirror and the next load shows it.
     pub fn rate(&self, track: TrackUid, stars: Option<Stars>) -> Option<crate::writes::Op> {
-        let target = TargetRef::Recording(self.tracks.get(&track)?.recording);
+        let target = TargetRef::Recording(self.track(track)?.recording);
         Some(crate::writes::Op::Rate { target, stars })
     }
 
     /// The write that stars the track's album, or unstars it if starred; and which it is.
     pub fn toggle_album_star(&self, track: TrackUid) -> Option<(crate::writes::Op, bool)> {
-        let group = self.tracks.get(&track)?.album;
+        let group = self.track(track)?.album?;
         let on = !self.marks.stars.contains(&TargetRef::ReleaseGroup(group));
         Some((crate::writes::Op::Star { target: crate::writes::StarTarget::ReleaseGroup(group), on }, on))
     }
 
     /// The write that hides the track from shuffle and radio, or shows it again; and which it is.
     pub fn toggle_hidden(&self, track: TrackUid) -> Option<(crate::writes::Op, bool)> {
-        let target = TargetRef::Recording(self.tracks.get(&track)?.recording);
+        let target = TargetRef::Recording(self.track(track)?.recording);
         let on = !self.marks.hidden.contains(&target);
         Some((crate::writes::Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on }, on))
     }
@@ -237,7 +260,7 @@ impl Library {
     /// What playing a track means: its album's tracks, starting at it (as tuna and most players
     /// do). A track whose album doesn't list it (another edition) plays alone.
     pub fn album_from(&self, track: TrackUid) -> Option<(Vec<TrackUid>, usize)> {
-        let album = self.albums.get(&self.tracks.get(&track)?.album)?;
+        let album = self.albums.get(&self.track(track)?.album?)?;
         Some(match album.tracks.iter().position(|t| *t == track) {
             Some(i) => (album.tracks.clone(), i),
             None => (vec![track], 0),
@@ -250,7 +273,7 @@ impl Library {
         let of = |g: &ReleaseGroupUid| self.albums.get(g).filter(|a| a.has_cover).and_then(|a| a.edition);
         match hit {
             Hit::Album(g) => of(&g),
-            Hit::Track(t) => of(&self.tracks.get(&t)?.album),
+            Hit::Track(t) => of(&self.track(t)?.album?),
             Hit::Artist(a) => self.artist(a)?.albums.iter().find_map(of),
         }
     }

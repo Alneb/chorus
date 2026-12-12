@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT env, held_by, reason, held_at FROM extractor_hold WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "env",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_hold",
+            "name": "env"
+          }
+        }
+      },
+      {
+        "name": "held_by",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_hold",
+            "name": "held_by"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_hold",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "name": "held_at",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "extractor_hold",
+            "name": "held_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "ee8a5a1ebd3721123a08f37bbd5e2b0b271e608b75549b1eff0337804ecf89a3"
+}

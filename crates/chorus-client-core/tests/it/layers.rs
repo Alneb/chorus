@@ -214,6 +214,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.album(release).await);
     seen.note(&api.tracks_after(0, 10).await);
     seen.note(&api.track(track).await);
+    seen.note(&api.track_skips(track).await);
     seen.note(&api.library_stats().await);
     seen.note(&api.random_tracks(5, Some(1)).await);
     seen.note(&api.search("archangel", Some(5)).await);
@@ -271,10 +272,23 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.my_settings().await);
     seen.note(&api.set_my_settings(&de(json!({}))).await);
     seen.note(&api.alerts().await);
+    let found = api.discover_search("karma police", 5, 200).await;
+    seen.note(&found);
+    let hit = found.unwrap().hits.remove(0).hit.unwrap();
+    seen.note(&api.materialise(&hit).await);
+    seen.note(&api.discover_providers().await);
     // A device key reads and sets its OWN device's stream-quality override (session 013).
     seen.note(&api.set_device_stream_quality(server.device, None).await);
     seen.note(&api.device_stream_quality(server.device).await);
     seen.note(&api.admin_settings().await);
+    // The admin routes again as an admin's browser session: their 2xx bodies decode too.
+    let admin = server.admin_api();
+    seen.note(&admin.admin_settings().await);
+    seen.note(&admin.set_admin_settings(&de(json!({}))).await);
+    seen.note(&admin.admin_library_dirs().await);
+    seen.note(&admin.admin_extractor().await);
+    seen.note(&api.set_extractor_hold(false, None).await);
+    seen.note(&api.check_extractor().await);
     seen.note(&api.set_admin_settings(&de(json!({}))).await);
     seen.note(&api.undo_admin_setting(&fake.to_string()).await);
 
@@ -426,10 +440,8 @@ async fn call_with_real_changes(server: &support::Server, seen: &mut Seen) {
 /// fails, as in [`EXEMPT`].
 const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     // Admin routes refuse every device key (tests/admin.rs: no_device_key_reaches_an_admin_route).
-    ("admin_settings", "admin refuses device keys"),
-    ("set_admin_settings", "admin refuses device keys"),
+    ("admin_extractor_hold", "the test server runs no extractor updater (409)"),
     ("undo_admin_setting", "admin refuses device keys"),
-    ("admin_library_dirs", "admin refuses device keys"),
     ("admin_add_library_dir", "admin refuses device keys"),
     ("admin_set_library_dir", "admin refuses device keys"),
     ("admin_remove_library_dir", "admin refuses device keys"),

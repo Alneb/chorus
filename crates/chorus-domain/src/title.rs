@@ -36,6 +36,12 @@ crate::wire_enum! {
         DjMix = "dj_mix",
         /// A different mix (mono/stereo), or a version word nothing else covers.
         Other = "other",
+        /// Another artist's performance of the song ("(Cover)", "cover version"): the same work,
+        /// never the same recording as the original.
+        Cover = "cover",
+        /// The source says nothing trustworthy about the version: a video upload's bare title.
+        /// Compatible with every other version when matching; never parsed from a title.
+        Unknown = "unknown",
     }
 }
 
@@ -196,6 +202,8 @@ fn classify(text: &str) -> Option<Decoration> {
     // A version wins over everything else: a live remaster is live.
     let version = if has("live") || phrase("en vivo") || phrase("en directo") || has("directo") {
         Some(RecordingVersion::Live)
+    } else if has("cover") {
+        Some(RecordingVersion::Cover)
     } else if has("demo") {
         Some(RecordingVersion::Demo)
     } else if has("acoustic") || starts("acustic") || has("unplugged") {
@@ -282,6 +290,10 @@ mod tests {
             ("Love Story (Taylor's Version)", RecordingVersion::ReRecording),
             ("Canción - En Directo", RecordingVersion::Live),
             ("Cloudbusting - 2018 Remaster", RecordingVersion::Original),
+            ("Hurt (Cover)", RecordingVersion::Cover),
+            ("Song - Acoustic Cover", RecordingVersion::Cover),
+            // The first version word wins: a live cover is a cover (another artist's recording).
+            ("Song (Cover Version) [Live]", RecordingVersion::Cover),
         ];
         for (t, v) in cases {
             assert_eq!(Title::parse(t).version(), v, "{t}");

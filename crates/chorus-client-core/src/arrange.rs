@@ -191,7 +191,7 @@ mod tests {
                     recording: r,
                     title: format!("song {n}"),
                     credit: String::new(),
-                    album: g,
+                    album: Some(g),
                     album_title: String::new(),
                     number: None,
                     duration_ms: None,

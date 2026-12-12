@@ -21,6 +21,7 @@ mod catalog;
 mod claim;
 mod copy_pin;
 mod copy_rule;
+mod extractor;
 mod identify;
 mod import_job;
 mod jobs;
@@ -37,6 +38,7 @@ mod playlist_mirror;
 mod queue;
 mod rating;
 mod release_facts;
+mod remote;
 mod review;
 mod scan;
 mod scrobble;
@@ -59,7 +61,9 @@ use tokio::sync::watch;
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
-pub use browse::{AlbumOrder, AlbumRow, ArtFile, ArtistRow, Keyset, PlayableFile, TrackRow};
+pub use browse::{
+    AlbumOrder, AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow,
+};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
@@ -67,6 +71,7 @@ pub use catalog::{
 pub use claim::{ClaimCount, NewClaim};
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
+pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
 pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
@@ -86,6 +91,7 @@ pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Plac
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
 pub use release_facts::{RecordingToAsk, ReleaseFacts, ReleaseToAsk};
+pub use remote::{Materialised, NewStream, Placed};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{

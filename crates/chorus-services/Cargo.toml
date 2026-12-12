@@ -16,6 +16,8 @@ chorus-store.workspace = true
 # The credential checks that read the store (`accounts`), so adapters reach them through here.
 chorus-auth.workspace = true
 chorus-search.workspace = true
+# Stream providers and the extractor supervisor (`discover`, DISCOVERY.md §2).
+chorus-providers = { path = "../chorus-providers" }
 lofty.workspace = true
 walkdir.workspace = true
 tokio.workspace = true

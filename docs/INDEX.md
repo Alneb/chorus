@@ -40,6 +40,9 @@
 - [COUPLING.md](COUPLING.md) — generated (`docs/scripts/coupling.py`, git history): file pairs that change together (across crates first) and commits × lines hotspots
 - [COHESION.md](COHESION.md) — generated (`docs/scripts/cohesion.py`): function groups per source file (shared calls, fields, types, SQL tables; LCOM4 components and Louvain communities against a shuffled null model); the split candidates and where to cut them
 - [REFACTOR-build-setup.md](REFACTOR-build-setup.md) — the build setup of session 013: sccache, mold, 4 jobs, `prune-targets.sh` + the daily timer (cargo 1.100's per-unit layout), capped.sh's disk floor and 2 build slots, a target/ per worktree; before/after measurements and why the test-crate count is the real bottleneck
+- [REFACTOR-discovery-b1.md](REFACTOR-discovery-b1.md) — discovery B1 as built: the `chorus-extract` sidecar and its sandboxed supervisor, YouTube Music + YouTube behind breakers, provider search through the server (API, client-core, TUI key 5), the self-updating extractor (verify, canary, swap, watch, rollback, hold), the `available_at` finding, open questions
+- [REFACTOR-discovery-b2.md](REFACTOR-discovery-b2.md) — discovery B2 as built: SoundCloud (search via its API through yt-dlp, unplayable tracks dropped, HLS resolve) and Bandcamp (native search, album pages and resolve, yt-dlp fallback), measurements, failure modes
+- [REFACTOR-discovery-speed.md](REFACTOR-discovery-speed.md) — discovery speed and search quality as built (session 014): native InnerTube search with the sidecar as fallback, the URL cache, pre-resolve, warm-up, the DNS cache, the stream matcher (`stream_match`), the benchmark and the private eval tools and how to run them
 - [design/CAPABILITIES.md](design/CAPABILITIES.md) — the feature-propagation matrix [G-112]: one row per feature, one column per layer (API, Subsonic, client-core, TUI, web), parsed by a test so a missing layer is a failing check or a registered gap
 - [design/SHUFFLE.md](design/SHUFFLE.md) — shuffle and the Spotify two-layer queue: three pickable algorithms (pure random, spread, weighted by taste) with their formulas, constants and measurements on the real library, the queue data model, QueueOps, Connect/Subsonic mapping, the owner's answers
 - [design/COPY-RULES.md](design/COPY-RULES.md) — which copy plays, per user: song pins and rules by format, source or stream, at edition/album/artist/everything, per network
@@ -68,6 +71,7 @@
 - [research/12-playlist-players.md](research/12-playlist-players.md): what Spotify, Jellyfin, VLC, foobar2000, Strawberry, Rhythmbox, Android players do with M3U8/XSPF; the fixes chorus took and a hand test plan.
 - [research/15-tag-writing-renaming.md](research/15-tag-writing-renaming.md): prior art for writing tags and renaming: Picard's tag mapping and naming scripts, beets' path formats and `beet move --pretend`, Mp3tag, puddletag, f2/brename undo logs, lofty's write path and its defaults to override, atomic writes, journals; the owner's layout and sidecars measured
 - [research/13-discovery.md](research/13-discovery.md): B0 survey: a broad survey of discovery methods (CF and ListenBrainz's ALS, the artist graph, release radar, human curation, audio content, serendipity) with what we take and avoid; tuna's LB playlist sync; YouTube Music/yt-dlp/Bandcamp/SoundCloud measured; the Rust `yt-dlp` crate vs our update + canary + rollback; **the Spotify Parquet mirror measured: remote lookups not viable** (6.5 GiB per ISRC lookup; tier sizes exact); the search-quality baseline.
+- [research/19-stream-speed.md](research/19-stream-speed.md): how fast search and resolve are (p50/p95, cold/warm), Rust vs Python (PyO3, ytmapi-rs, the `yt-dlp` and `youtube_dl` crates, deno vs QuickJS measured), the decision (native InnerTube search, yt-dlp sidecar for resolve, URL cache, pre-resolve, warm-up), and the search-quality eval on the owner's history.
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): the design, §13's corrections to IDENTITY.md, §14's steps with A2–A5 "as built" notes
 - [REFACTOR-public-ids.md](REFACTOR-public-ids.md) — A6 step 1: uuids on the wire (API and Subsonic), 308 for merged ids, `retired_uid` so deletes still name their uuid
 - [REFACTOR-scrobble-accounts.md](REFACTOR-scrobble-accounts.md) — several scrobble accounts per person, each a protocol at an address (listenbrainz.org, Koito, Libre.fm…), optional backfill: design, decisions while building, tests
@@ -138,6 +142,8 @@ _Updated in session-013 — 2026-12-11 (TAGS-AND-RENAMER.md, research/15)._
 _Updated in session-013 — 2026-12-11 (research/13 and DISCOVERY.md added)._
 _Updated in session-013 — 2026-12-11 (DEBT.md, REFACTOR-build-setup.md)._
 _Updated in session-013 — 2026-12-11 (research/16 perf review)._
+_Updated in session-013 — 2026-12-11 (REFACTOR-discovery-b1.md)._
+_Updated in session-014 — 2026-12-11 (research/19 stream speed)._
 _Updated in session-015 — 2026-12-11 (measurement scripts)._
 _Updated in session-016 — 2026-12-11 (design/METADATA.md)._
 _Updated in session-013 — 2026-12-11 (research/17 catalogue tiers)._

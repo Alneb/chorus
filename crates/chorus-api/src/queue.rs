@@ -50,6 +50,21 @@ pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>
     Ok(Json(stored_dto(&stored)))
 }
 
+/// Resolve the streams about to play in the background, so they start at once [G-166].
+fn prepare_next(state: &Arc<ApiState>, user: chorus_domain::id::UserId, queue: &Queue) {
+    let next = queue.upcoming(NEXT_RESOLVED);
+    let state = state.clone();
+    tokio::spawn(async move {
+        match state.svc().library().streams_of(&next, user).await {
+            Ok(streams) => state.discover.prepare(streams),
+            Err(e) => tracing::warn!(error = %e, "could not read what plays next"),
+        }
+    });
+}
+
+/// The playing entry and the two after it (DISCOVERY.md §6).
+const NEXT_RESOLVED: usize = 3;
+
 /// `POST /api/queue` with `{"expect": 3, "op": {"op": "append", "tracks": ["0190…", "0190…"]}}`.
 /// 200 + the new queue; 409 + the current queue when stale; 422 when the op doesn't fit.
 #[utoipa::path(post, path = "/api/queue", tag = "connect", request_body = Edit,
@@ -63,7 +78,10 @@ pub async fn edit(
     let user = auth.principal.user().id;
     let outcome = state.svc().queue().edit(user, edit.expect, edit.op).await.map_err(|e| internal(&e))?;
     let resp = match outcome {
-        Ok(stored) => (StatusCode::OK, Json(stored_dto(&stored))).into_response(),
+        Ok(stored) => {
+            prepare_next(&state, user, &stored.queue);
+            (StatusCode::OK, Json(stored_dto(&stored))).into_response()
+        }
         // Nothing was written (the service commits only an edit that applies).
         Err(QueueRefusal::Stale(current)) => {
             let position_ms = state.svc().queue().queue(user).await.map_err(|e| internal(&e))?.position_ms;

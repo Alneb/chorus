@@ -1,0 +1,192 @@
+"""The JSON-lines protocol: typed requests in, one answer line per request out.
+
+A request is one line ``{"id": <int>, "kind": "<kind>", ...fields}``. The answer is one line,
+either ``{"id", "ok": {...}, "warnings": [...]}`` or ``{"id", "err": {"class", "message"},
+"warnings": [...]}``. The Rust side mirrors this as a ``Request`` and a ``Response`` enum
+(chorus-providers ``extract::protocol``), so an unknown kind is a compile error there and a typed
+``bad_request`` here.
+
+Error classes (the Rust ``ExtractError`` maps them one to one):
+
+* ``bad_request``: the request itself is wrong (unknown kind, a malformed id); never retried;
+* ``not_found``: the provider says the thing doesn't exist (a removed video);
+* ``unavailable``: the provider couldn't be reached or refused for now; retried later;
+* ``extractor``: yt-dlp or ytmusicapi failed in a way that smells like breakage (a changed page);
+  the supervisor counts it toward ``Broken`` health;
+* ``internal``: a bug here.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Literal, Union
+
+# A YouTube video id: 11 characters of the URL-safe base64 alphabet.
+VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+# A YouTube Music browse id (an album `MPREb_…`, a playlist `OLAK5uy_…`) or a channel id (`UC…`):
+# URL-safe characters only, bounded, so it can't smuggle a path or a URL.
+BROWSE_ID = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
+
+ErrorClass = Literal["bad_request", "not_found", "unavailable", "extractor", "internal"]
+
+
+class ProtocolError(Exception):
+    """A failure with its class; the loop turns it into an ``err`` answer."""
+
+    def __init__(self, cls: ErrorClass, message: str):
+        super().__init__(message)
+        self.cls = cls
+        self.message = message
+
+
+# A SoundCloud track id (a positive integer, as text) and a Bandcamp track page.
+SOUNDCLOUD_ID = re.compile(r"^[1-9][0-9]{0,19}$")
+BANDCAMP_TRACK = re.compile(r"^https://[A-Za-z0-9.-]{1,253}/track/[A-Za-z0-9_-]+$")
+
+# The providers the sidecar serves. YouTube Music and YouTube share video ids; SoundCloud has
+# numeric track ids; Bandcamp has item URLs (B2).
+Provider = Literal["ytmusic", "youtube", "soundcloud", "bandcamp"]
+PROVIDERS = ("ytmusic", "youtube", "soundcloud", "bandcamp")
+# Providers whose streams are named by an ``item`` (``resolve_item``), not a video id.
+ItemProvider = Literal["soundcloud", "bandcamp"]
+ITEM_SHAPES = {"soundcloud": SOUNDCLOUD_ID, "bandcamp": BANDCAMP_TRACK}
+
+# What a search asks for. YouTube Music always asks a *filtered* page (research/13 §4: unfiltered
+# song rows lack album and duration); YouTube only has videos.
+# SoundCloud has only ``tracks``.
+SearchScope = Literal["songs", "albums", "artists", "videos", "tracks"]
+SCOPES = ("songs", "albums", "artists", "videos", "tracks")
+
+MAX_LIMIT = 50
+
+
+@dataclass(frozen=True)
+class Search:
+    provider: Provider
+    query: str
+    scope: SearchScope
+    limit: int
+
+
+@dataclass(frozen=True)
+class Resolve:
+    provider: Provider
+    video_id: str
+
+
+@dataclass(frozen=True)
+class ResolveItem:
+    """A SoundCloud track id or a Bandcamp track page, through yt-dlp."""
+
+    provider: ItemProvider
+    item: str
+
+
+@dataclass(frozen=True)
+class Album:
+    browse_id: str
+
+
+@dataclass(frozen=True)
+class Artist:
+    channel_id: str
+
+
+@dataclass(frozen=True)
+class Watch:
+    video_id: str
+    limit: int
+
+
+@dataclass(frozen=True)
+class Health:
+    pass
+
+
+@dataclass(frozen=True)
+class Version:
+    pass
+
+
+Request = Union[Search, Resolve, ResolveItem, Album, Artist, Watch, Health, Version]
+
+
+def _str(obj: dict, key: str) -> str:
+    v = obj.get(key)
+    if not isinstance(v, str):
+        raise ProtocolError("bad_request", f"`{key}` must be a string")
+    return v
+
+
+def _limit(obj: dict, default: int) -> int:
+    v = obj.get("limit", default)
+    if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= MAX_LIMIT:
+        raise ProtocolError("bad_request", f"`limit` must be an integer in 1..={MAX_LIMIT}")
+    return v
+
+
+def _provider(obj: dict) -> Provider:
+    p = _str(obj, "provider")
+    if p not in PROVIDERS:
+        raise ProtocolError("bad_request", f"unknown provider `{p}`")
+    return p  # type: ignore[return-value]
+
+
+def _id(obj: dict, key: str, shape: re.Pattern[str]) -> str:
+    v = _str(obj, key)
+    if not shape.match(v):
+        raise ProtocolError("bad_request", f"`{key}` is not a valid id")
+    return v
+
+
+def parse(obj: object) -> tuple[int, Request]:
+    """The request id and the typed request. Raises ``ProtocolError`` (with the id when known)."""
+    if not isinstance(obj, dict):
+        raise ProtocolError("bad_request", "a request must be a JSON object")
+    rid = obj.get("id")
+    if not isinstance(rid, int) or isinstance(rid, bool) or rid < 0:
+        raise ProtocolError("bad_request", "`id` must be a non-negative integer")
+    kind = obj.get("kind")
+    try:
+        if kind == "search":
+            q = _str(obj, "query").strip()
+            if not q or len(q) > 300:
+                raise ProtocolError("bad_request", "`query` must be 1..300 characters")
+            scope = _str(obj, "scope")
+            if scope not in SCOPES:
+                raise ProtocolError("bad_request", f"unknown scope `{scope}`")
+            provider = _provider(obj)
+            if provider == "youtube" and scope != "videos":
+                raise ProtocolError("bad_request", "YouTube search has only the `videos` scope")
+            if (provider == "soundcloud") != (scope == "tracks"):
+                raise ProtocolError("bad_request", "the `tracks` scope is SoundCloud's, and its only one")
+            if provider == "bandcamp":
+                raise ProtocolError("bad_request", "Bandcamp is searched by chorusd itself")
+            return rid, Search(provider, q, scope, _limit(obj, 20))  # type: ignore[arg-type]
+        if kind == "resolve":
+            provider = _provider(obj)
+            if provider in ITEM_SHAPES:
+                raise ProtocolError("bad_request", f"{provider} streams are resolved with `resolve_item`")
+            return rid, Resolve(provider, _id(obj, "video_id", VIDEO_ID))
+        if kind == "resolve_item":
+            provider = _provider(obj)
+            if provider not in ITEM_SHAPES:
+                raise ProtocolError("bad_request", f"{provider} streams are resolved with `resolve`")
+            return rid, ResolveItem(provider, _id(obj, "item", ITEM_SHAPES[provider]))  # type: ignore[arg-type]
+        if kind == "album":
+            return rid, Album(_id(obj, "browse_id", BROWSE_ID))
+        if kind == "artist":
+            return rid, Artist(_id(obj, "channel_id", BROWSE_ID))
+        if kind == "watch":
+            return rid, Watch(_id(obj, "video_id", VIDEO_ID), _limit(obj, 25))
+        if kind == "health":
+            return rid, Health()
+        if kind == "version":
+            return rid, Version()
+    except ProtocolError as e:
+        e.request_id = rid  # type: ignore[attr-defined]
+        raise
+    err = ProtocolError("bad_request", f"unknown kind `{kind}`")
+    err.request_id = rid  # type: ignore[attr-defined]
+    raise err

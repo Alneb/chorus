@@ -17,6 +17,7 @@ pub mod client_addr;
 mod copy_pins;
 mod copy_rules;
 pub mod curation;
+pub mod discover;
 pub mod edits;
 pub mod extract;
 pub mod found;
@@ -108,6 +109,9 @@ pub struct ApiState {
     pub ports: ports::Ports,
     /// The server settings in force; the background loops watch it (see [`settings`]).
     pub server_settings: tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
+    /// The stream providers and the extractor (chorus-services `discover`; `Discover::none()`
+    /// when this server runs no discovery).
+    pub discover: chorus_services::discover::Discover,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -121,6 +125,11 @@ pub fn origin_of(url: &str) -> Option<String> {
 impl ApiState {
     const fn cookie_name(&self) -> &'static str {
         if self.secure_cookies { COOKIE_SECURE } else { COOKIE_PLAIN }
+    }
+
+    /// What playback delivers with.
+    const fn media(&self) -> chorus_services::playback::Media<'_> {
+        chorus_services::playback::Media { transcoder: &self.transcoder, discover: &self.discover }
     }
 
     /// The identity provider, in the OIDC modes.
@@ -158,6 +167,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::album))
         .routes(routes!(library::tracks))
         .routes(routes!(library::track))
+        .routes(routes!(library::track_skips))
         .routes(routes!(library::random_tracks))
         .routes(routes!(library::search))
         // library model (A6): release groups, editions, recordings, copies, artist profiles
@@ -236,6 +246,12 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::stream_copy))
         .routes(routes!(library::cover))
         .merge(curation_routes())
+        .routes(routes!(discover::search))
+        .routes(routes!(discover::materialise))
+        .routes(routes!(discover::providers))
+        .routes(routes!(discover::admin_extractor))
+        .routes(routes!(discover::admin_extractor_hold))
+        .routes(routes!(discover::admin_extractor_check))
 }
 
 /// Accounts, devices, scrobble sinks and imports (A6).

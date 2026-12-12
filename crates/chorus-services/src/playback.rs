@@ -1,6 +1,7 @@
 //! Playback delivery: for a track and a client's wishes (format, bitrate cap, start offset),
 //! decide what bytes to send. One implementation for every adapter (OpenSubsonic `stream`, the
-//! native `/stream` URLs), so a rule changed here changes everywhere.
+//! native `/stream` URLs), so a rule changed here changes everywhere. A copy that is a provider's
+//! stream (G-007) is fetched through this server by the same rules.
 //!
 //! The result is HTTP-free ([`Planned`]); the optional `http` feature adds
 //! [`http::respond`], the shared conversion to an axum response (Range on files, chunked bodies on
@@ -13,11 +14,22 @@ use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{self, Track};
 use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::Quality;
-use chorus_store::{PlayableFile, Store, StoreError};
+use chorus_domain::stream::StreamRef;
+use chorus_store::{PlaySource, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
-use crate::transcode::{Delivery, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested};
+use crate::discover::{Discover, RemoteAudio, StreamError, Transport};
+use crate::transcode::{
+    Delivery, Profile, Source, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested,
+};
+
+/// What delivery works with besides the store: ffmpeg and its cache, and the stream providers.
+#[derive(Debug, Clone, Copy)]
+pub struct Media<'a> {
+    pub transcoder: &'a Transcoder,
+    pub discover: &'a Discover,
+}
 
 /// What the client asked for.
 #[derive(Debug, Clone, Copy, Default)]
@@ -56,6 +68,8 @@ pub enum Planned {
     File { path: PathBuf, content_type: Option<&'static str> },
     /// A live transcode, in chunks.
     Live { rx: mpsc::Receiver<Result<Vec<u8>, std::io::Error>>, content_type: &'static str },
+    /// A provider's stream, passed on as it is, with Range support. Boxed: the large one.
+    Remote(Box<RemoteAudio>),
 }
 
 #[derive(Debug, Error)]
@@ -66,38 +80,41 @@ pub enum PlaybackError {
     Store(#[from] StoreError),
     #[error(transparent)]
     Transcode(#[from] TranscodeError),
+    /// The provider can't give the stream now.
+    #[error(transparent)]
+    Stream(#[from] StreamError),
 }
 
-/// Plan the delivery of `track` (see the module docs): its best file.
+/// Plan the delivery of `track` (see the module docs): its best copy.
 pub async fn plan(
     store: &Store,
-    transcoder: &Transcoder,
+    media: Media<'_>,
     track: Id<Track>,
     user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
-    let file = store.best_file(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
-    deliver(store, transcoder, &file, user, wish).await
+    let file = store.best_source(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
+    deliver(store, media, &file, user, wish).await
 }
 
 /// Plan the delivery of one chosen copy (the format selector), with the same wishes and rules.
 pub async fn plan_copy(
     store: &Store,
-    transcoder: &Transcoder,
+    media: Media<'_>,
     copy: Id<entity::Copy>,
     user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
-    let file = store.copy_file(copy).await?.ok_or(PlaybackError::NotFound)?;
-    deliver(store, transcoder, &file, user, wish).await
+    let file = store.copy_source(copy).await?.ok_or(PlaybackError::NotFound)?;
+    deliver(store, media, &file, user, wish).await
 }
 
-/// The original or a transcode of `file`: as the request says, else as the listener's stream
+/// The original or a transcode of `source`: as the request says, else as the listener's stream
 /// quality says for the network (the device's override, else the person's setting).
 async fn deliver(
     store: &Store,
-    transcoder: &Transcoder,
-    file: &PlayableFile,
+    media: Media<'_>,
+    source: &PlaySource,
     user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
@@ -105,21 +122,59 @@ async fn deliver(
         Some(u) if !wish.says_how() => Some(store.stream_quality(u, wish.device).await?.on(wish.preset_network)),
         _ => None,
     };
-    let delivery = choose(file.codec, file.bitrate_kbps, &wish, preset);
-    let abs = file.abs();
-    match delivery {
-        Delivery::Original => Ok(Planned::File { path: abs, content_type: None }),
-        Delivery::Transcode(profile) => {
+    match (source, choose(source.codec(), source.bitrate_kbps(), &wish, preset)) {
+        (PlaySource::File(file), Delivery::Original) => Ok(Planned::File { path: file.abs(), content_type: None }),
+        (PlaySource::File(file), Delivery::Transcode(profile)) => {
             // The absolute path: the same relative path in two directories is two files.
+            let abs = file.abs();
             let path = abs.to_string_lossy();
             let key = SourceKey { path: &path, size: file.size, mtime_ms: file.mtime_ms };
-            let content_type = profile.format.content_type();
-            Ok(match transcoder.open(&abs, key, profile, wish.offset_secs).await? {
-                TranscodeStream::Cached(path) => Planned::File { path, content_type: Some(content_type) },
-                TranscodeStream::Live(rx) => Planned::Live { rx, content_type },
-            })
+            let opened = media.transcoder.open(Source::File(&abs), key, profile, wish.offset_secs)?;
+            Ok(transcoded(opened, profile))
         }
+        (PlaySource::Stream(s), delivery) => deliver_stream(media, &s.stream, delivery, wish.offset_secs).await,
     }
+}
+
+fn transcoded(opened: TranscodeStream, profile: Profile) -> Planned {
+    let content_type = profile.format.content_type();
+    match opened {
+        TranscodeStream::Cached(path) => Planned::File { path, content_type: Some(content_type) },
+        TranscodeStream::Live(rx) => Planned::Live { rx, content_type },
+    }
+}
+
+/// A provider's stream: passed on, made one file (HLS), or transcoded by ffmpeg reading the URL.
+/// What the cache already has needs no provider.
+async fn deliver_stream(
+    media: Media<'_>,
+    stream: &StreamRef,
+    delivery: Delivery,
+    offset_secs: Option<u32>,
+) -> Result<Planned, PlaybackError> {
+    // A stream's content doesn't change under its id: the id is the whole key.
+    let name = stream.to_string();
+    let key = SourceKey { path: &name, size: 0, mtime_ms: 0 };
+    let done = match delivery {
+        Delivery::Original => media.transcoder.remuxed(key).map(|p| (p, "audio/mp4")),
+        Delivery::Transcode(_) if offset_secs.is_some_and(|s| s > 0) => None,
+        Delivery::Transcode(p) => media.transcoder.cached(key, p).map(|f| (f, p.format.content_type())),
+    };
+    if let Some((path, content_type)) = done {
+        return Ok(Planned::File { path, content_type: Some(content_type) });
+    }
+    let audio = media.discover.audio(stream).await?;
+    if delivery == Delivery::Original && audio.resolved().transport == Transport::File {
+        return Ok(Planned::Remote(Box::new(audio)));
+    }
+    audio.wait_available().await;
+    let source = Source::Url { url: &audio.resolved().url, headers: &audio.resolved().headers };
+    Ok(match delivery {
+        Delivery::Original => {
+            Planned::File { path: media.transcoder.remux(source, key).await?, content_type: Some("audio/mp4") }
+        }
+        Delivery::Transcode(profile) => transcoded(media.transcoder.open(source, key, profile, offset_secs)?, profile),
+    })
 }
 
 /// What to send: the request's own wishes, else the listener's preset (`None`: no listener, or
@@ -143,12 +198,13 @@ fn choose(codec: Codec, kbps: Option<u32>, wish: &StreamWish<'_>, preset: Option
 pub mod http {
     use axum::body::Body;
     use axum::extract::Request;
-    use axum::http::{HeaderValue, header};
+    use axum::http::{HeaderValue, StatusCode, header};
     use axum::response::{IntoResponse, Response};
     use tower::ServiceExt;
     use tower_http::services::ServeFile;
 
     use super::Planned;
+    use crate::discover::{ByteRange, FetchError, RemoteAudio};
 
     /// Serve a cover image (an art cache entry, `art`), cacheable for a day: art only changes
     /// with a rescan.
@@ -175,7 +231,42 @@ pub mod http {
                 let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
                 ([(header::CONTENT_TYPE, HeaderValue::from_static(content_type))], body).into_response()
             }
+            Planned::Remote(audio) => {
+                let asked = req.headers().get(header::RANGE).and_then(|v| ByteRange::parse(v.to_str().ok()?));
+                remote(*audio, asked).await
+            }
         }
+    }
+
+    /// A provider's stream as an HTTP answer: 200, or 206 for a `Range` request.
+    async fn remote(audio: RemoteAudio, asked: Option<ByteRange>) -> Response {
+        let stream = audio.resolved().stream.clone();
+        let o = match audio.open(asked.unwrap_or(ByteRange::WHOLE)).await {
+            Ok(o) => o,
+            Err(FetchError::PastEnd { total }) => {
+                let total = total.map_or_else(|| "*".to_owned(), |t| t.to_string());
+                return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{total}"))])
+                    .into_response();
+            }
+            Err(e) => {
+                tracing::warn!(%stream, "the provider's stream did not open: {e}");
+                return (StatusCode::BAD_GATEWAY, "the provider did not give the stream").into_response();
+            }
+        };
+        let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(o.body));
+        let mut resp = ([(header::CONTENT_TYPE, HeaderValue::from_static(o.content_type))], body).into_response();
+        let headers = resp.headers_mut();
+        headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+        if let Some(end) = o.end {
+            headers.insert(header::CONTENT_LENGTH, HeaderValue::from(end - o.start));
+            if let (Some(_), Some(total)) = (asked, o.total)
+                && let Ok(v) = HeaderValue::from_str(&format!("bytes {}-{}/{total}", o.start, end.saturating_sub(1)))
+            {
+                headers.insert(header::CONTENT_RANGE, v);
+                *resp.status_mut() = StatusCode::PARTIAL_CONTENT;
+            }
+        }
+        resp
     }
 }
 

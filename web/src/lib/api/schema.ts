@@ -39,6 +39,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/extractor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The extractor, its environments and its update history [G-161]. Admins only. */
+        get: operations["admin_extractor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/extractor/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check for a newer extractor now (the background task runs the update; its steps show in
+         *     the history) [G-161].
+         */
+        post: operations["admin_extractor_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/extractor/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin the active extractor environment (no automatic update while held), or let updates run
+         *     again [G-161].
+         */
+        post: operations["admin_extractor_hold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/jobs": {
         parameters: {
             query?: never;
@@ -331,8 +388,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The caller's alerts: today, each switched-on scrobble account whose service refused its
-         *     credential.
+         * The caller's alerts: each switched-on scrobble account whose service refused its credential;
+         *     and, for every user (owner, 2026-12-11), the extractor's problems: broken, a failed canary,
+         *     a rollback, a hold.
          */
         get: operations["alerts"];
         put?: never;
@@ -632,6 +690,67 @@ export interface paths {
          *     sets its own device's only (owner, session 012).
          */
         put: operations["set_device_stream_quality"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discover/materialise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a search row a place in the library, so it can be queued, loved or put in a playlist like
+         *     any song [G-165]. Asking twice gives the same track. The song stays out of the library's lists
+         *     until somebody keeps it.
+         */
+        post: operations["discover_materialise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discover/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Each stream provider's state (ok, degraded, paused after failures, broken) and the extractor
+         *     sidecar's health and versions.
+         */
+        get: operations["discover_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discover/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the stream providers (YouTube Music and YouTube today). Every configured provider is
+         *     listed in `providers` with how it did; one that failed or is paused never fails the search.
+         */
+        get: operations["discover_search"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1181,6 +1300,27 @@ export interface paths {
         put?: never;
         /** Move a track (with its copies) to a disc of an edition, or reorder it within its own. */
         post: operations["move_track"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/tracks/{id}/skips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
+         *     [G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving
+         *     the stream; ask while it plays.
+         */
+        get: operations["track_skips"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2522,6 +2662,13 @@ export interface components {
             kind: "sink_needs_credentials";
             protocol: components["schemas"]["Sink"];
             since?: components["schemas"]["UnixMs"] | null;
+        } | {
+            at: components["schemas"]["UnixMs"];
+            detail: string;
+            env?: string | null;
+            event: components["schemas"]["ExtractorUpdateEvent"];
+            /** @enum {string} */
+            kind: "extractor_update";
         };
         /** @description `GET /api/alerts`. */
         Alerts: {
@@ -3078,6 +3225,17 @@ export interface components {
             /** Format: int64 */
             sessions_ended: number;
         };
+        /** @description `GET /api/discover/search`. */
+        DiscoverSearch: {
+            /**
+             * @description Rows by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube), each
+             *     provider's own order kept.
+             */
+            hits: components["schemas"]["RemoteHitDto"][];
+            /** @description Every configured provider, answered or not. */
+            providers: components["schemas"]["ProviderSearchStatus"][];
+            query: string;
+        };
         Edit: {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
@@ -3304,6 +3462,65 @@ export interface components {
         };
         /** @enum {string} */
         ExclusionScope: "shuffle_radio" | "recommendations" | "release_radar";
+        /** @description `GET /api/admin/extractor`: the extractor, its environments and its update history [G-161]. */
+        ExtractorAdmin: {
+            /** @description The updater's active and previous environments (`None`: the image's baseline). */
+            active?: string | null;
+            extractor?: components["schemas"]["ExtractorStatusDto"] | null;
+            /** @description Environments that failed their canary or were rolled back. */
+            failed: string[];
+            /** @description Newest first. */
+            history: components["schemas"]["UpdateStepDto"][];
+            hold?: components["schemas"]["UpdateHoldDto"] | null;
+            previous?: string | null;
+            /** @description `false` when automatic updates are off (no `uv`, `--extract-updates false`). */
+            updates: boolean;
+            /** @description The environment being watched after a swap. */
+            watching?: string | null;
+        };
+        /** @description The extractor's health, as the supervisor and the canary see it (DISCOVERY.md §2). */
+        ExtractorHealth: {
+            /** @enum {string} */
+            state: "ok";
+        } | {
+            /** @enum {string} */
+            state: "degraded";
+            warnings: string[];
+        } | {
+            error: string;
+            /** @enum {string} */
+            state: "broken";
+        };
+        /** @description The extractor sidecar, as the supervisor sees it. */
+        ExtractorStatusDto: {
+            /** Format: int64 */
+            answers: number;
+            /** Format: int64 */
+            degraded: number;
+            /** Format: int64 */
+            failures: number;
+            health: components["schemas"]["ExtractorHealth"];
+            last_error?: string | null;
+            /** Format: int64 */
+            restarts: number;
+            /** @description `bwrap`, `systemd-run` or `none`. */
+            sandbox: string;
+            versions?: components["schemas"]["ExtractorVersionsDto"] | null;
+        };
+        /**
+         * @description What happened to the extractor's updates.
+         * @enum {string}
+         */
+        ExtractorUpdateEvent: "broken" | "canary_failed" | "rolled_back" | "held";
+        /** @description The package versions the running extractor environment has. */
+        ExtractorVersionsDto: {
+            /** @description The JS runtimes yt-dlp found for YouTube's challenges, in preference order. */
+            js_runtimes: string[];
+            python: string;
+            yt_dlp?: string | null;
+            yt_dlp_ejs?: string | null;
+            ytmusicapi?: string | null;
+        };
         /** @enum {string} */
         FactSource: "user" | "musicbrainz" | "file_tag" | "provider";
         /** @description What a record says about one thing (a release, one of its tracks, a recording, an artist). */
@@ -3775,6 +3992,20 @@ export interface components {
             entry: components["schemas"]["PlaylistEntryUid"];
             recording: components["schemas"]["RecordingUid"];
         };
+        /** @description `POST /api/discover/materialise`: a search row somebody wants to play or keep. */
+        Materialise: {
+            /** @description The row's `hit`. */
+            hit: string;
+        };
+        /**
+         * @description The row's place in the library: a track like any other (queue, like, playlist it). It shows
+         *     among the library's songs only once somebody loves it, stars its album or puts it in a playlist.
+         */
+        Materialised: {
+            /** @description The library had the song already: the track is that song, and may play from its own file. */
+            owned_song: boolean;
+            track: components["schemas"]["TrackDto"];
+        };
         /** @description The MusicBrainz lookup cache (the resolver's background job). */
         MbLookups: {
             /**
@@ -4027,6 +4258,7 @@ export interface components {
                 recording: components["schemas"]["RecordingUid"];
                 /** @description Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`. */
                 stream_url?: string | null;
+                streamed?: components["schemas"]["ProviderId"] | null;
                 title: string;
                 /** Format: int32 */
                 year?: number | null;
@@ -4318,6 +4550,41 @@ export interface components {
         PrimaryType: "album" | "single" | "ep" | "broadcast" | "other";
         /** @enum {string} */
         Provenance: "rip" | "rip_verified" | "transcode" | "download" | "purchase" | "stream_cache" | "stream" | "upload" | "capture" | "unknown";
+        /** @enum {string} */
+        ProviderId: "ytmusic" | "soundcloud" | "bandcamp" | "youtube";
+        ProviderSearchStatus: {
+            /**
+             * Format: int32
+             * @description Rows it contributed.
+             */
+            hits: number;
+            /** @description Why it failed or is paused (no URL, no credential). */
+            message?: string | null;
+            outcome: components["schemas"]["SearchOutcome"];
+            provider: components["schemas"]["ProviderId"];
+            retry_at?: components["schemas"]["UnixMs"] | null;
+            /**
+             * Format: int32
+             * @description How long it took (absent when it was late or paused).
+             */
+            took_ms?: number | null;
+        };
+        /**
+         * @description A provider's state.
+         * @enum {string}
+         */
+        ProviderStateKind: "ok" | "degraded" | "paused" | "broken";
+        ProviderStatusDto: {
+            provider: components["schemas"]["ProviderId"];
+            reason?: string | null;
+            state: components["schemas"]["ProviderStateKind"];
+            until?: components["schemas"]["UnixMs"] | null;
+        };
+        /** @description `GET /api/discover/providers`. */
+        ProvidersStatus: {
+            extractor?: components["schemas"]["ExtractorStatusDto"] | null;
+            providers: components["schemas"]["ProviderStatusDto"][];
+        };
         /**
          * @description Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus
          *     Connect's. Untagged over two `type`-tagged enums, so every message is one flat object with a
@@ -4521,7 +4788,7 @@ export interface components {
          */
         RecordingUid: Brand<string, "RecordingUid">;
         /** @enum {string} */
-        RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "a_cappella" | "karaoke" | "dj_mix" | "other";
+        RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "a_cappella" | "karaoke" | "dj_mix" | "other" | "cover" | "unknown";
         /** @description Another record a record names. */
         RelatedDto: {
             credited_as?: string | null;
@@ -4623,6 +4890,36 @@ export interface components {
             /** Format: int32 */
             percent: number;
         };
+        /** @description One row a provider returned. */
+        RemoteHitDto: {
+            album?: string | null;
+            /** @description "Album", "Single", "EP" for album rows. */
+            album_type?: string | null;
+            /** @description Every credited artist, in the provider's order. */
+            artists: string[];
+            /** Format: int64 */
+            duration_ms?: number | null;
+            explicit: boolean;
+            /**
+             * @description Send it to `POST /api/discover/materialise` to play or keep the row. Opaque, good for 24 h;
+             *     absent on albums and artists.
+             */
+            hit?: string | null;
+            kind: components["schemas"]["RemoteKind"];
+            provider: components["schemas"]["ProviderId"];
+            /** @description The provider's id for it (a video id, a browse id, a URL), as `copy.provider_ref` stores it. */
+            provider_ref: string;
+            thumbnail?: string | null;
+            title: string;
+            /** @description The version words of the title, by the library's rules ("Live" → `live`). */
+            version: components["schemas"]["RecordingVersion"];
+            /** @description The provider's public page for it, when the id alone builds one. */
+            web_url?: string | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @enum {string} */
+        RemoteKind: "song" | "video" | "upload" | "album" | "artist";
         RemoveEntries: {
             entries: components["schemas"]["PlaylistEntryUid"][];
         };
@@ -4781,6 +5078,11 @@ export interface components {
          * @description A ScrobbleAccount's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         ScrobbleAccountUid: Brand<string, "ScrobbleAccountUid">;
+        /**
+         * @description How one provider did in one search.
+         * @enum {string}
+         */
+        SearchOutcome: "ok" | "late" | "paused" | "failed";
         SearchResult: {
             albums: components["schemas"]["AlbumDto"][];
             artists: components["schemas"]["ArtistDto"][];
@@ -4864,6 +5166,12 @@ export interface components {
         SetDisabled: {
             /** @description Disable (`true`: sessions end, devices are revoked, data kept) or enable again. */
             disabled: boolean;
+        };
+        /** @description `POST /api/admin/extractor/hold`. */
+        SetExtractorHold: {
+            /** @description `true` pins the active environment; `false` lets updates run again. */
+            hold: boolean;
+            reason?: string | null;
         };
         /** @description Invite a user, change their role, or (`role: null`) take them off. Owner only. */
         SetMember: {
@@ -4980,6 +5288,16 @@ export interface components {
              */
             reason: string;
         };
+        /** @description A part of a stream that isn't the music: players jump over it [G-256]. */
+        SkipDto: {
+            /** Format: int64 */
+            end_ms: number;
+            kind: components["schemas"]["SkipKind"];
+            /** Format: int64 */
+            start_ms: number;
+        };
+        /** @enum {string} */
+        SkipKind: "non_music" | "sponsor" | "self_promo" | "interaction" | "intro" | "outro" | "preview" | "filler";
         /**
          * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
          *     detail route's answers, in keyset order.
@@ -5432,6 +5750,7 @@ export interface components {
             recording: components["schemas"]["RecordingUid"];
             /** @description Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`. */
             stream_url?: string | null;
+            streamed?: components["schemas"]["ProviderId"] | null;
             title: string;
             /** Format: int32 */
             year?: number | null;
@@ -5485,6 +5804,23 @@ export interface components {
             items: components["schemas"]["UnlinkedDto"][];
             /** Format: int64 */
             total: number;
+        };
+        /** @description An admin's pin on the active extractor environment. */
+        UpdateHoldDto: {
+            by: string;
+            reason?: string | null;
+            since: components["schemas"]["UnixMs"];
+        };
+        /** @enum {string} */
+        UpdateStage: "check" | "download" | "verify" | "install" | "canary" | "swap" | "watch" | "rollback" | "prune" | "hold" | "release";
+        /** @description One line of the extractor's update history. */
+        UpdateStepDto: {
+            at: components["schemas"]["UnixMs"];
+            detail: string;
+            /** @description The environment (`<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>`) the step was about. */
+            env?: string | null;
+            ok: boolean;
+            stage: components["schemas"]["UpdateStage"];
         };
         /** @description `POST /api/metadata/{kind}/{id}/fields/{field}/use`: take this source's current value. */
         UseClaimIn: {
@@ -5625,6 +5961,7 @@ export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaDeviceUid = components['schemas']['DeviceUid'];
 export type SchemaDisabledDto = components['schemas']['DisabledDto'];
+export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEditionDto = components['schemas']['EditionDto'];
 export type SchemaEditionPage = components['schemas']['EditionPage'];
@@ -5648,6 +5985,11 @@ export type SchemaEvidence = components['schemas']['Evidence'];
 export type SchemaExclusionDto = components['schemas']['ExclusionDto'];
 export type SchemaExclusionOut = components['schemas']['ExclusionOut'];
 export type SchemaExclusionScope = components['schemas']['ExclusionScope'];
+export type SchemaExtractorAdmin = components['schemas']['ExtractorAdmin'];
+export type SchemaExtractorHealth = components['schemas']['ExtractorHealth'];
+export type SchemaExtractorStatusDto = components['schemas']['ExtractorStatusDto'];
+export type SchemaExtractorUpdateEvent = components['schemas']['ExtractorUpdateEvent'];
+export type SchemaExtractorVersionsDto = components['schemas']['ExtractorVersionsDto'];
 export type SchemaFactSource = components['schemas']['FactSource'];
 export type SchemaFactsDto = components['schemas']['FactsDto'];
 export type SchemaFailureClass = components['schemas']['FailureClass'];
@@ -5702,6 +6044,8 @@ export type SchemaMarkDto = components['schemas']['MarkDto'];
 export type SchemaMarkEventDto = components['schemas']['MarkEventDto'];
 export type SchemaMarkPage = components['schemas']['MarkPage'];
 export type SchemaMatchEntry = components['schemas']['MatchEntry'];
+export type SchemaMaterialise = components['schemas']['Materialise'];
+export type SchemaMaterialised = components['schemas']['Materialised'];
 export type SchemaMbLookups = components['schemas']['MbLookups'];
 export type SchemaMe = components['schemas']['Me'];
 export type SchemaMediumDto = components['schemas']['MediumDto'];
@@ -5753,6 +6097,11 @@ export type SchemaPosition = components['schemas']['Position'];
 export type SchemaPreferDto = components['schemas']['PreferDto'];
 export type SchemaPrimaryType = components['schemas']['PrimaryType'];
 export type SchemaProvenance = components['schemas']['Provenance'];
+export type SchemaProviderId = components['schemas']['ProviderId'];
+export type SchemaProviderSearchStatus = components['schemas']['ProviderSearchStatus'];
+export type SchemaProviderStateKind = components['schemas']['ProviderStateKind'];
+export type SchemaProviderStatusDto = components['schemas']['ProviderStatusDto'];
+export type SchemaProvidersStatus = components['schemas']['ProvidersStatus'];
 export type SchemaPush = components['schemas']['Push'];
 export type SchemaQuality = components['schemas']['Quality'];
 export type SchemaQueryIn = components['schemas']['QueryIn'];
@@ -5782,6 +6131,8 @@ export type SchemaReleaseGroupUid = components['schemas']['ReleaseGroupUid'];
 export type SchemaReleaseStatus = components['schemas']['ReleaseStatus'];
 export type SchemaReleaseUid = components['schemas']['ReleaseUid'];
 export type SchemaRemote = components['schemas']['Remote'];
+export type SchemaRemoteHitDto = components['schemas']['RemoteHitDto'];
+export type SchemaRemoteKind = components['schemas']['RemoteKind'];
 export type SchemaRemoveEntries = components['schemas']['RemoveEntries'];
 export type SchemaRepeat = components['schemas']['Repeat'];
 export type SchemaRequestId = components['schemas']['RequestId'];
@@ -5805,6 +6156,7 @@ export type SchemaScanStage = components['schemas']['ScanStage'];
 export type SchemaScanStatus = components['schemas']['ScanStatus'];
 export type SchemaScope = components['schemas']['Scope'];
 export type SchemaScrobbleAccountUid = components['schemas']['ScrobbleAccountUid'];
+export type SchemaSearchOutcome = components['schemas']['SearchOutcome'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSecondaryType = components['schemas']['SecondaryType'];
 export type SchemaSeed = components['schemas']['Seed'];
@@ -5815,6 +6167,7 @@ export type SchemaServerSettingsPatch = components['schemas']['ServerSettingsPat
 export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetDisabled = components['schemas']['SetDisabled'];
+export type SchemaSetExtractorHold = components['schemas']['SetExtractorHold'];
 export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
@@ -5829,6 +6182,8 @@ export type SchemaSinkDto = components['schemas']['SinkDto'];
 export type SchemaSinkFailure = components['schemas']['SinkFailure'];
 export type SchemaSinkList = components['schemas']['SinkList'];
 export type SchemaSkipCount = components['schemas']['SkipCount'];
+export type SchemaSkipDto = components['schemas']['SkipDto'];
+export type SchemaSkipKind = components['schemas']['SkipKind'];
 export type SchemaSnapshotPageArtistProfile = components['schemas']['SnapshotPage_ArtistProfile'];
 export type SchemaSnapshotPageCopyList = components['schemas']['SnapshotPage_CopyList'];
 export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_EditionPage'];
@@ -5862,6 +6217,9 @@ export type SchemaTransferPlaylist = components['schemas']['TransferPlaylist'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
+export type SchemaUpdateHoldDto = components['schemas']['UpdateHoldDto'];
+export type SchemaUpdateStage = components['schemas']['UpdateStage'];
+export type SchemaUpdateStepDto = components['schemas']['UpdateStepDto'];
 export type SchemaUseClaimIn = components['schemas']['UseClaimIn'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserDto = components['schemas']['UserDto'];
@@ -5942,6 +6300,132 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorAdmin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the check is on its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description automatic updates are off on this server */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor_hold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetExtractorHold"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorAdmin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description automatic updates are off on this server */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7808,6 +8292,97 @@ export interface operations {
             };
         };
     };
+    discover_materialise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Materialise"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Materialised"];
+                };
+            };
+            /** @description not a hit of this server, or expired */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discover_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvidersStatus"];
+                };
+            };
+        };
+    };
+    discover_search: {
+        parameters: {
+            query: {
+                /** @description The words to search for (1–300 characters). */
+                q: string;
+                /** @description Rows per provider and kind; default 20, at most 50. */
+                limit?: number;
+                /** @description Which kinds: `tracks`, `albums`, `artists`, comma-separated; default all three. */
+                kinds?: string;
+                /**
+                 * @description How long to wait for the providers, in milliseconds: default 1500, at most 10000. A
+                 *     provider still running at the deadline is reported `late`; repeating the search a moment
+                 *     later shows its rows.
+                 */
+                wait_ms?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverSearch"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     events: {
         parameters: {
             query?: never;
@@ -9371,6 +9946,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    track_skips: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["TrackUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkipDto"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the provider didn't answer */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12814,8 +13427,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description no such copy, or one that can't be streamed (missing, a segment, remote) */
+            /** @description no such copy, or one that can't be streamed (missing, a segment) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the provider didn't give the stream */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

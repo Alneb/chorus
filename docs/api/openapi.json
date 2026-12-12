@@ -121,6 +121,174 @@
         ]
       }
     },
+    "/api/admin/extractor": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The extractor, its environments and its update history [G-161]. Admins only.",
+        "operationId": "admin_extractor",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractorAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/extractor/check": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Check for a newer extractor now (the background task runs the update; its steps show in\nthe history) [G-161].",
+        "operationId": "admin_extractor_check",
+        "responses": {
+          "202": {
+            "description": "the check is on its way"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "automatic updates are off on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/extractor/hold": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Pin the active extractor environment (no automatic update while held), or let updates run\nagain [G-161].",
+        "operationId": "admin_extractor_hold",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetExtractorHold"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractorAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "automatic updates are off on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/jobs": {
       "get": {
         "tags": [
@@ -1439,7 +1607,7 @@
         "tags": [
           "personal"
         ],
-        "summary": "The caller's alerts: today, each switched-on scrobble account whose service refused its\ncredential.",
+        "summary": "The caller's alerts: each switched-on scrobble account whose service refused its credential;\nand, for every user (owner, 2026-12-11), the extractor's problems: broken, a failed canary,\na rollback, a hold.",
         "operationId": "alerts",
         "responses": {
           "200": {
@@ -2699,6 +2867,167 @@
           {
             "device_key": [
               "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/materialise": {
+      "post": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Give a search row a place in the library, so it can be queued, loved or put in a playlist like\nany song [G-165]. Asking twice gives the same track. The song stays out of the library's lists\nuntil somebody keeps it.",
+        "operationId": "discover_materialise",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Materialise"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Materialised"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a hit of this server, or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/providers": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Each stream provider's state (ok, degraded, paused after failures, broken) and the extractor\nsidecar's health and versions.",
+        "operationId": "discover_providers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvidersStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/search": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Search the stream providers (YouTube Music and YouTube today). Every configured provider is\nlisted in `providers` with how it did; one that failed or is paused never fails the search.",
+        "operationId": "discover_search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The words to search for (1–300 characters).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Rows per provider and kind; default 20, at most 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "kinds",
+            "in": "query",
+            "description": "Which kinds: `tracks`, `albums`, `artists`, comma-separated; default all three.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "wait_ms",
+            "in": "query",
+            "description": "How long to wait for the providers, in milliseconds: default 1500, at most 10000. A\nprovider still running at the deadline is reported `late`; repeating the search a moment\nlater shows its rows.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverSearch"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
             ]
           },
           {
@@ -5242,6 +5571,68 @@
           {
             "device_key": [
               "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/tracks/{id}/skips": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "What a player jumps over in a track that streams from a provider (talk, intros, sponsors)\n[G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving\nthe stream; ask while it plays.",
+        "operationId": "track_skips",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SkipDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the provider didn't answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
             ]
           },
           {
@@ -10653,7 +11044,17 @@
             }
           },
           "404": {
-            "description": "no such copy, or one that can't be streamed (missing, a segment, remote)",
+            "description": "no such copy, or one that can't be streamed (missing, a segment)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the provider didn't give the stream",
             "content": {
               "application/json": {
                 "schema": {
@@ -11011,6 +11412,39 @@
                   {
                     "type": "null"
                   }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Every user [G-161] (owner, 2026-12-11: \"YouTube is broken right now\" is everyone's\nbusiness): the extractor is broken, a new extractor environment failed its canary (the\nold one keeps running), was rolled back after its swap, or automatic updates are held.",
+            "required": [
+              "event",
+              "detail",
+              "at",
+              "kind"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "env": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "event": {
+                "$ref": "#/components/schemas/ExtractorUpdateEvent"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "extractor_update"
                 ]
               }
             }
@@ -12871,6 +13305,34 @@
           }
         }
       },
+      "DiscoverSearch": {
+        "type": "object",
+        "description": "`GET /api/discover/search`.",
+        "required": [
+          "query",
+          "hits",
+          "providers"
+        ],
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteHitDto"
+            },
+            "description": "Rows by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube), each\nprovider's own order kept."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderSearchStatus"
+            },
+            "description": "Every configured provider, answered or not."
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
       "Edit": {
         "type": "object",
         "required": [
@@ -13751,6 +14213,243 @@
           "recommendations",
           "release_radar"
         ]
+      },
+      "ExtractorAdmin": {
+        "type": "object",
+        "description": "`GET /api/admin/extractor`: the extractor, its environments and its update history [G-161].",
+        "required": [
+          "updates",
+          "failed",
+          "history"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The updater's active and previous environments (`None`: the image's baseline)."
+          },
+          "extractor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtractorStatusDto",
+                "description": "`None` when this server runs no extractor."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Environments that failed their canary or were rolled back."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateStepDto"
+            },
+            "description": "Newest first."
+          },
+          "hold": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateHoldDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updates": {
+            "type": "boolean",
+            "description": "`false` when automatic updates are off (no `uv`, `--extract-updates false`)."
+          },
+          "watching": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The environment being watched after a swap."
+          }
+        }
+      },
+      "ExtractorHealth": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Answers come back with no degrading warnings.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "ok"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Answers come back, but with degrading warnings (the measured silent failure: exit 0,\nwarnings only, research/13 §4). The updater runs at once.",
+            "required": [
+              "warnings",
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "degraded"
+                ]
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The extractor can't answer (it won't start, its answers fail as `extractor` errors).",
+            "required": [
+              "error",
+              "state"
+            ],
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "broken"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The extractor's health, as the supervisor and the canary see it (DISCOVERY.md §2)."
+      },
+      "ExtractorStatusDto": {
+        "type": "object",
+        "description": "The extractor sidecar, as the supervisor sees it.",
+        "required": [
+          "health",
+          "sandbox",
+          "answers",
+          "failures",
+          "degraded",
+          "restarts"
+        ],
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "degraded": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "failures": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "health": {
+            "$ref": "#/components/schemas/ExtractorHealth"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restarts": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sandbox": {
+            "type": "string",
+            "description": "`bwrap`, `systemd-run` or `none`."
+          },
+          "versions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtractorVersionsDto",
+                "description": "`None` until it has started once."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ExtractorUpdateEvent": {
+        "type": "string",
+        "description": "What happened to the extractor's updates.",
+        "enum": [
+          "broken",
+          "canary_failed",
+          "rolled_back",
+          "held"
+        ]
+      },
+      "ExtractorVersionsDto": {
+        "type": "object",
+        "description": "The package versions the running extractor environment has.",
+        "required": [
+          "python",
+          "js_runtimes"
+        ],
+        "properties": {
+          "js_runtimes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The JS runtimes yt-dlp found for YouTube's challenges, in preference order."
+          },
+          "python": {
+            "type": "string"
+          },
+          "yt_dlp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "yt_dlp_ejs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ytmusicapi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "FactSource": {
         "type": "string",
@@ -15316,6 +16015,36 @@
           }
         }
       },
+      "Materialise": {
+        "type": "object",
+        "description": "`POST /api/discover/materialise`: a search row somebody wants to play or keep.",
+        "required": [
+          "hit"
+        ],
+        "properties": {
+          "hit": {
+            "type": "string",
+            "description": "The row's `hit`."
+          }
+        }
+      },
+      "Materialised": {
+        "type": "object",
+        "description": "The row's place in the library: a track like any other (queue, like, playlist it). It shows\namong the library's songs only once somebody loves it, stars its album or puts it in a playlist.",
+        "required": [
+          "track",
+          "owned_song"
+        ],
+        "properties": {
+          "owned_song": {
+            "type": "boolean",
+            "description": "The library had the song already: the track is that song, and may play from its own file."
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
       "MbLookups": {
         "type": "object",
         "description": "The MusicBrainz lookup cache (the resolver's background job).",
@@ -16156,6 +16885,17 @@
                     "null"
                   ],
                   "description": "Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`."
+                },
+                "streamed": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderId",
+                      "description": "The provider it streams from; absent when a file here plays. Only such a track may have\nparts to skip (`GET /api/library/tracks/{id}/skips`)."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "title": {
                   "type": "string"
@@ -17031,6 +17771,131 @@
           "unknown"
         ]
       },
+      "ProviderId": {
+        "type": "string",
+        "enum": [
+          "ytmusic",
+          "soundcloud",
+          "bandcamp",
+          "youtube"
+        ]
+      },
+      "ProviderSearchStatus": {
+        "type": "object",
+        "required": [
+          "provider",
+          "outcome",
+          "hits"
+        ],
+        "properties": {
+          "hits": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows it contributed.",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed or is paused (no URL, no credential)."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SearchOutcome"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "retry_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "took_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long it took (absent when it was late or paused).",
+            "minimum": 0
+          }
+        }
+      },
+      "ProviderStateKind": {
+        "type": "string",
+        "description": "A provider's state.",
+        "enum": [
+          "ok",
+          "degraded",
+          "paused",
+          "broken"
+        ]
+      },
+      "ProviderStatusDto": {
+        "type": "object",
+        "required": [
+          "provider",
+          "state"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProviderStateKind"
+          },
+          "until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "While paused: when it is tried again."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProvidersStatus": {
+        "type": "object",
+        "description": "`GET /api/discover/providers`.",
+        "required": [
+          "providers"
+        ],
+        "properties": {
+          "extractor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtractorStatusDto",
+                "description": "`None` when this server runs no extractor (no provider needs one, or none is set up)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderStatusDto"
+            }
+          }
+        }
+      },
       "Push": {
         "oneOf": [
           {
@@ -17830,7 +18695,9 @@
           "a_cappella",
           "karaoke",
           "dj_mix",
-          "other"
+          "other",
+          "cover",
+          "unknown"
         ]
       },
       "RelatedDto": {
@@ -18205,6 +19072,106 @@
           }
         ],
         "description": "Remote control a client may send to another endpoint."
+      },
+      "RemoteHitDto": {
+        "type": "object",
+        "description": "One row a provider returned.",
+        "required": [
+          "provider",
+          "kind",
+          "provider_ref",
+          "title",
+          "artists",
+          "explicit",
+          "version"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "album_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"Album\", \"Single\", \"EP\" for album rows."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every credited artist, in the provider's order."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "explicit": {
+            "type": "boolean"
+          },
+          "hit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Send it to `POST /api/discover/materialise` to play or keep the row. Opaque, good for 24 h;\nabsent on albums and artists."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RemoteKind"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "provider_ref": {
+            "type": "string",
+            "description": "The provider's id for it (a video id, a browse id, a URL), as `copy.provider_ref` stores it."
+          },
+          "thumbnail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/RecordingVersion",
+            "description": "The version words of the title, by the library's rules (\"Live\" → `live`)."
+          },
+          "web_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's public page for it, when the id alone builds one."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RemoteKind": {
+        "type": "string",
+        "enum": [
+          "song",
+          "video",
+          "upload",
+          "album",
+          "artist"
+        ]
       },
       "RemoveEntries": {
         "type": "object",
@@ -18728,6 +19695,16 @@
         "format": "uuid",
         "description": "A ScrobbleAccount's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
+      "SearchOutcome": {
+        "type": "string",
+        "description": "How one provider did in one search.",
+        "enum": [
+          "ok",
+          "late",
+          "paused",
+          "failed"
+        ]
+      },
       "SearchResult": {
         "type": "object",
         "required": [
@@ -18932,6 +19909,25 @@
           "disabled": {
             "type": "boolean",
             "description": "Disable (`true`: sessions end, devices are revoked, data kept) or enable again."
+          }
+        }
+      },
+      "SetExtractorHold": {
+        "type": "object",
+        "description": "`POST /api/admin/extractor/hold`.",
+        "required": [
+          "hold"
+        ],
+        "properties": {
+          "hold": {
+            "type": "boolean",
+            "description": "`true` pins the active environment; `false` lets updates run again."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -19304,6 +20300,43 @@
             "description": "`unreadable`, `no_artist`, `no_title`, `no_time`, `bad_time`, `now_playing`, `podcast`,\n`audiobook`, `no_track_metadata`, `too_short_to_count`, `too_large`."
           }
         }
+      },
+      "SkipDto": {
+        "type": "object",
+        "description": "A part of a stream that isn't the music: players jump over it [G-256].",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "kind"
+        ],
+        "properties": {
+          "end_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SkipKind"
+          },
+          "start_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "SkipKind": {
+        "type": "string",
+        "enum": [
+          "non_music",
+          "sponsor",
+          "self_promo",
+          "interaction",
+          "intro",
+          "outro",
+          "preview",
+          "filler"
+        ]
       },
       "SnapshotPage_ArtistProfile": {
         "type": "object",
@@ -20772,6 +21805,17 @@
             ],
             "description": "Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`."
           },
+          "streamed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "The provider it streams from; absent when a file here plays. Only such a track may have\nparts to skip (`GET /api/library/tracks/{id}/skips`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string"
           },
@@ -20897,6 +21941,75 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "UpdateHoldDto": {
+        "type": "object",
+        "description": "An admin's pin on the active extractor environment.",
+        "required": [
+          "since",
+          "by"
+        ],
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "$ref": "#/components/schemas/UnixMs"
+          }
+        }
+      },
+      "UpdateStage": {
+        "type": "string",
+        "enum": [
+          "check",
+          "download",
+          "verify",
+          "install",
+          "canary",
+          "swap",
+          "watch",
+          "rollback",
+          "prune",
+          "hold",
+          "release"
+        ]
+      },
+      "UpdateStepDto": {
+        "type": "object",
+        "description": "One line of the extractor's update history.",
+        "required": [
+          "at",
+          "stage",
+          "ok",
+          "detail"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "env": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The environment (`<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>`) the step was about."
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/UpdateStage"
           }
         }
       },
@@ -21094,6 +22207,10 @@
     {
       "name": "curation",
       "description": "Library-wide changes (scope `curate`: admins and users an admin granted it to): the review inbox, the journal and its undo, merges, scans"
+    },
+    {
+      "name": "discover",
+      "description": "Stream providers (YouTube Music, YouTube): search them through the server, and their health"
     },
     {
       "name": "admin",

@@ -6,7 +6,9 @@
 //! Listed by name (no glob), so a new store type reaches adapters only when someone adds it here.
 
 // ids and browse
-pub use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, HasUid, Keyset, Resolved, TrackRow, Years};
+pub use chorus_store::{
+    AlbumOrder, AlbumRow, ArtistRow, HasUid, Keyset, PlaySource, Resolved, RowSource, TrackRow, Years,
+};
 // accounts
 pub use chorus_store::{DeviceRow, Disabled, PasswordRow, SessionMethod, SessionRow, UserRow, UserSummary};
 // catalogue
