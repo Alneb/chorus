@@ -43,7 +43,7 @@ use crate::imports::{ImportRow, Imports};
 use crate::journal::{About as JournalAbout, Book, Journal};
 use crate::listens::{Item as ListenItem, Listens, Shelf};
 use crate::page::{self, Page};
-use crate::playlist_edit::{AddTo, Choice, Edits, History, Naming, ShareRow, Sharing};
+use crate::playlist_edit::{AddTo, Choice, Edits, History, Matching, Naming, ShareRow, Sharing};
 use crate::services::Services;
 use crate::sources::{About, Line as SourceLine, Sources};
 use crate::tree::{Row, Tree};
@@ -123,6 +123,8 @@ pub enum Overlay {
     History,
     /// Who a playlist is shared with (`w` on its page) [G-133].
     Sharing,
+    /// The library's candidates for an unmatched entry (Enter on it) [G-133].
+    Match,
 }
 
 impl Overlay {
@@ -135,7 +137,7 @@ impl Overlay {
             Self::Journal => Some(Scope::Journal),
             Self::Listens => Some(Scope::Listens),
             Self::Sharing => Some(Scope::Sharing),
-            Self::Help | Self::Devices | Self::Deleted | Self::AddTo | Self::Name | Self::History => None,
+            Self::Help | Self::Devices | Self::Deleted | Self::AddTo | Self::Name | Self::History | Self::Match => None,
         }
     }
 }
@@ -270,6 +272,8 @@ pub struct App {
     pub playlist_history: History,
     /// The Sharing popup [G-133].
     pub sharing: Sharing,
+    /// The Match popup [G-133].
+    pub matching: Matching,
     /// The Listens popup's state [G-086].
     pub listens: Listens,
     /// Copies of recordings, for the album page's format line.
@@ -392,6 +396,7 @@ impl App {
             playlist_edits: Edits::default(),
             playlist_history: History::default(),
             sharing: Sharing::default(),
+            matching: Matching::default(),
             listens: Listens::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
@@ -431,28 +436,10 @@ impl App {
 
     pub fn on_event(&mut self, ev: Event) {
         match ev {
-            Event::Library(Ok(l)) => {
-                self.library = l;
-                self.loaded = Some(Instant::now());
-                self.tree.rebuild(&self.library);
-                clamp(&mut self.playlist_list, self.library.playlists.len());
-                self.rerun_search();
-                self.publish_media();
-                self.follow_lyrics();
-            }
+            Event::Library(Ok(l)) => self.library_arrived(l),
             Event::Library(Err(e)) => self.say(format!("can't read the library: {e}")),
             Event::Likes(likes) => Arc::make_mut(&mut self.library).likes = likes,
-            Event::Search { seq, answer } if seq == self.search.seq => {
-                self.search.busy = false;
-                match answer {
-                    Ok(a) => {
-                        self.search.hits = a.hits;
-                        self.search.source = Some(a.source);
-                        clamp(&mut self.search.list, self.search.hits.len());
-                    }
-                    Err(e) => self.say(format!("search failed: {e}")),
-                }
-            }
+            Event::Search { seq, answer } if seq == self.search.seq => self.search_arrived(answer),
             Event::Search { .. } => {}
             Event::Notice(n) => self.say(n),
             Event::Cover { edition, result } => {
@@ -477,15 +464,7 @@ impl App {
                 self.accounts.lastfm = started;
             }
             Event::Stats(s) => self.settings.stats = Some(s),
-            Event::Alerts(Ok(lines)) => {
-                // A new alert is said once (a notice); all of them stay listed on Settings.
-                if let Some(first) = lines.iter().find(|l| !self.alerts.contains(l)) {
-                    let more = lines.len().saturating_sub(1);
-                    let tail = if more > 0 { format!(" (+{more} more on Settings)") } else { String::new() };
-                    self.say(format!("{first}{tail}"));
-                }
-                self.alerts = lines;
-            }
+            Event::Alerts(Ok(lines)) => self.alerts_arrived(lines),
             // Offline: keep the last known alerts; the next sync asks again.
             Event::Alerts(Err(e)) => tracing::debug!(error = %e, "alerts not read; keeping the last ones"),
             Event::DeviceQuality(Err(e)) => {
@@ -505,9 +484,42 @@ impl App {
             Event::PlaylistAgain(page) => self.playlist_again(page),
             Event::PlaylistHistory(id, got) => self.playlist_history.arrived(id, got),
             Event::Members(id, members) => self.sharing.arrived(id, members),
+            Event::Matches(entry, found) => self.matching.arrived(entry, found),
             Event::Candidates(key, found) => self.listens.candidates(&key, found),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
+    }
+
+    fn library_arrived(&mut self, l: Arc<Library>) {
+        self.library = l;
+        self.loaded = Some(Instant::now());
+        self.tree.rebuild(&self.library);
+        clamp(&mut self.playlist_list, self.library.playlists.len());
+        self.rerun_search();
+        self.publish_media();
+        self.follow_lyrics();
+    }
+
+    fn search_arrived(&mut self, answer: Result<chorus_client_core::search::Answer, String>) {
+        self.search.busy = false;
+        match answer {
+            Ok(a) => {
+                self.search.hits = a.hits;
+                self.search.source = Some(a.source);
+                clamp(&mut self.search.list, self.search.hits.len());
+            }
+            Err(e) => self.say(format!("search failed: {e}")),
+        }
+    }
+
+    /// A new alert is said once (a notice); all of them stay listed on Settings.
+    fn alerts_arrived(&mut self, lines: Vec<String>) {
+        if let Some(first) = lines.iter().find(|l| !self.alerts.contains(l)) {
+            let more = lines.len().saturating_sub(1);
+            let tail = if more > 0 { format!(" (+{more} more on Settings)") } else { String::new() };
+            self.say(format!("{first}{tail}"));
+        }
+        self.alerts = lines;
     }
 
     /// The sync loop's state; a new generation means the mirror changed: reload the library.
@@ -620,7 +632,8 @@ impl App {
                 | Overlay::Sources
                 | Overlay::Journal
                 | Overlay::Listens
-                | Overlay::History,
+                | Overlay::History
+                | Overlay::Match,
             )
             | None => None,
         }
@@ -672,7 +685,8 @@ impl App {
             | Overlay::Sources
             | Overlay::Journal
             | Overlay::Listens
-            | Overlay::History => {
+            | Overlay::History
+            | Overlay::Match => {
                 return;
             }
         };
@@ -715,7 +729,8 @@ impl App {
             | Overlay::Sources
             | Overlay::Journal
             | Overlay::Listens
-            | Overlay::History => {}
+            | Overlay::History
+            | Overlay::Match => {}
         }
     }
 
@@ -1589,6 +1604,10 @@ impl App {
                 let n = self.sharing.rows().len();
                 (&mut self.sharing.rows, n)
             }
+            Overlay::Match => {
+                let n = self.matching.candidates().len();
+                (&mut self.matching.rows, n)
+            }
             Overlay::Help | Overlay::Name => return None,
         })
     }
@@ -1722,6 +1741,7 @@ impl App {
             Some(Overlay::Name) => return,
             Some(Overlay::History) => return self.undo_playlist_edit(),
             Some(Overlay::Sharing) => return self.activate_member(),
+            Some(Overlay::Match) => return self.choose_match(),
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1758,6 +1778,11 @@ impl App {
                     (_, Some(page::Row::Album(g))) => self.services.album_page(g, None, false),
                     (page::Kind::Album(a), Some(page::Row::Edition(e))) => {
                         self.services.album_page(a.id, Some(e), true);
+                    }
+                    (page::Kind::Playlist(p), Some(page::Row::Entry(i)))
+                        if p.editable && p.entries.get(i).is_some_and(|e| !e.matched) =>
+                    {
+                        self.open_matching(i);
                     }
                     (page::Kind::Song(s), _) => {
                         if let Some(copy) = page.selected_copy() {
@@ -1888,6 +1913,26 @@ impl App {
             Some(_) => self.say("that edit was already taken back, or is itself an undo".into()),
             None => {}
         }
+    }
+
+    /// Enter on an unmatched entry: search the library for what its file said.
+    fn open_matching(&mut self, at: usize) {
+        let Some(p) = self.playlist_page() else { return };
+        let Some(e) = p.entries.get(at) else { return };
+        let (id, entry, artist, title) = (p.id, e.entry, e.credit.clone(), e.title.clone());
+        let said = if artist.is_empty() { title.clone() } else { format!("{artist} \u{2014} {title}") };
+        self.matching.open(id, entry, at, said);
+        self.overlay = Some(Overlay::Match);
+        self.services.find_matches(entry, artist, title);
+    }
+
+    fn choose_match(&mut self) {
+        let Some((id, entry, at, _)) = self.matching.entry.clone() else { return };
+        let Some(c) = self.matching.rows.selected().and_then(|i| self.matching.candidates().get(i)) else { return };
+        let recording = c.recording;
+        self.overlay = None;
+        self.say("matching…".into());
+        self.services.match_entry(id, entry, recording, at);
     }
 
     fn open_sharing(&mut self) {

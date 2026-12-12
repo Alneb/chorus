@@ -129,6 +129,7 @@ fn draw_overlay(f: &mut Frame, app: &mut App, theme: Theme) {
         Some(Overlay::Name) => overlay::name(f, app, theme),
         Some(Overlay::History) => overlay::history(f, app, theme),
         Some(Overlay::Sharing) => overlay::sharing(f, app, theme),
+        Some(Overlay::Match) => overlay::matching(f, app, theme),
         None => {}
     }
 }
@@ -470,6 +471,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::AddTo => &[(Li, A::Activate, "add · new"), (G, A::Home, "close")],
         Overlay::Name => &[(G, A::Home, "cancel")],
         Overlay::History => &[(Li, A::Activate, "take back"), (G, A::Home, "close")],
+        Overlay::Match => &[(Li, A::Activate, "match"), (G, A::Home, "close")],
         Overlay::Sharing => &[
             (Li, A::Activate, "listen ⇄ edit · invite"),
             (Sh, A::MemberRemove, "take off"),

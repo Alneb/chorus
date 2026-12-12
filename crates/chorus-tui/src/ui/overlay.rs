@@ -390,6 +390,22 @@ pub fn sharing(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
+/// The library's candidates for an unmatched playlist entry [G-133].
+pub fn matching(f: &mut Frame, app: &mut App, theme: Theme) {
+    let said = app.matching.entry.as_ref().map_or_else(String::new, |e| e.3.clone());
+    let n = app.matching.candidates().len();
+    let waiting = waiting(app.matching.list.as_ref(), "Searching the library…", "Matching needs the server")
+        .or_else(|| (n == 0).then(|| "No song in the library looks like it.".to_owned()));
+    let rows = u16::try_from(n).unwrap_or(u16::MAX).min(12);
+    let title = format!("Match \u{201c}{said}\u{201d}");
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 6), &title, waiting) else { return };
+    let items: Vec<ListItem> =
+        app.matching.candidates().iter().map(|c| ListItem::new(Span::styled(format!(" {}", c.line), text()))).collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.matching.rows);
+    let hint = "Enter matches the entry to the selected song (for everyone who sees the playlist).";
+    f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
 /// The Listens popup [G-086]: the open shelf among the three, its lines, what the keys do.
 pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
     use crate::listens::{Item, Shelf};

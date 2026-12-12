@@ -281,6 +281,7 @@ mod tests {
         p.move_by(isize::MIN);
         assert_eq!(p.selected(), Some(Row::Album(id(10))), "Top lands on the first album, not the heading");
         let entry = |t: Option<u128>| EntryRow {
+            matched: t.is_some(),
             entry: id(t.unwrap_or(99)),
             title: String::new(),
             credit: String::new(),

@@ -326,7 +326,13 @@ the owner changes it. The server's answer to each change is the new member list,
 needs no sync. Inviting as a listener first is the cautious default: one more Enter makes them
 an editor.
 
-Left: matching an unmatched entry, folders (the CAPABILITIES rows that still name G-133).
+Part 5: Enter on an unmatched entry (an import that found no library song; editable playlists
+only) opens Match: the library's candidates for what the file said, searched like the Listens
+popup's unlinked texts (one shared helper, `services::library_candidates`: "artist title",
+else the artist's songs). Enter on one matches the entry for everyone (online), then a sync and
+the page again. On a matched entry Enter still plays from there.
+
+Left: playlist folders (no TUI row asks for them yet: the Playlists view is flat).
 
 ### Listens (session 017) [G-086, TUI part]
 `L` opens the Listens popup: three shelves, `Tab` / `→` / `l` between them. **History**: the
@@ -481,4 +487,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (playlist editing, G-133 parts 1–4)._
+_Updated in session-017 — 2026-12-12 (playlist editing, G-133 parts 1–5)._
