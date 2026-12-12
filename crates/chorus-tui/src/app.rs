@@ -40,6 +40,7 @@ use crate::deleted::Deleted;
 use crate::event::Event;
 use crate::hit::{HitMap, Target};
 use crate::imports::{ImportRow, Imports};
+use crate::journal::{About as JournalAbout, Book, Journal};
 use crate::page::{self, Page};
 use crate::services::Services;
 use crate::sources::{About, Line as SourceLine, Sources};
@@ -108,6 +109,8 @@ pub enum Overlay {
     Deleted,
     /// Where a page's values came from (`M`) [G-304].
     Sources,
+    /// My changes, the library's history, the review inbox (`U`) [G-132].
+    Journal,
 }
 
 #[derive(Debug, Default)]
@@ -230,6 +233,8 @@ pub struct App {
     pub deleted: Deleted,
     /// The Sources popup's state [G-304].
     pub sources: Sources,
+    /// The Journal popup's state [G-132].
+    pub journal: Journal,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -345,6 +350,7 @@ impl App {
             imports: Imports::default(),
             deleted: Deleted::default(),
             sources: Sources::default(),
+            journal: Journal::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             sleep: SleepTimer::default(),
@@ -452,6 +458,7 @@ impl App {
             Event::Pinned(Err(e)) => self.say(format!("not saved (needs the server): {e}")),
             Event::Mix(mix) => self.play_mix(mix),
             Event::Sources(about, got) => self.sources.arrived(&about, got),
+            Event::Journal(book, got, open) => self.journal.arrived(book, got, open),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
     }
@@ -521,6 +528,7 @@ impl App {
             (Some(Overlay::Accounts), _) => Some(Scope::Accounts),
             (Some(Overlay::Imports), _) => Some(Scope::Imports),
             (Some(Overlay::Sources), _) => Some(Scope::Sources),
+            (Some(Overlay::Journal), _) => Some(Scope::Journal),
             (Some(Overlay::Devices | Overlay::Deleted), _)
             | (None, View::Now | View::Playlists | View::Discover | View::Search | View::Page) => None,
         };
@@ -550,7 +558,9 @@ impl App {
         match self.overlay {
             Some(Overlay::Accounts) => self.accounts.token.as_mut(),
             Some(Overlay::Imports) => self.imports.path.as_mut(),
-            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted | Overlay::Sources) | None => None,
+            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted | Overlay::Sources | Overlay::Journal) | None => {
+                None
+            }
         }
     }
 
@@ -584,7 +594,9 @@ impl App {
         let (typed, what) = match self.overlay {
             Some(Overlay::Accounts) => (self.accounts.token.take(), "token"),
             Some(Overlay::Imports) => (self.imports.path.take(), "path"),
-            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted | Overlay::Sources) | None => return,
+            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted | Overlay::Sources | Overlay::Journal) | None => {
+                return;
+            }
         };
         let typed = typed.unwrap_or_default();
         if typed.trim().is_empty() {
@@ -856,9 +868,6 @@ impl App {
             Action::Activate => self.activate(),
             Action::OpenPage => self.open_page(),
             Action::SongPage => self.open_song_page(),
-            Action::Sources => self.open_sources(),
-            Action::SourceUnlink => self.unlink_source(),
-            Action::SourceLookup => self.lookup_edition(),
             Action::Enqueue => self.add(false),
             Action::PlayCopy => self.play_selected_copy(),
             Action::PlayNext => self.add(true),
@@ -878,6 +887,14 @@ impl App {
             Action::Shuffle => self.toggle_shuffle(),
             Action::ShuffleAll => self.shuffle_all(),
             Action::PlayMix => self.ask_mix(),
+            Action::Sources => self.open_sources(),
+            Action::SourceUnlink => self.unlink_source(),
+            Action::SourceLookup => self.lookup_edition(),
+            Action::Journal => self.open_journal(Book::Mine),
+            Action::JournalNext => self.open_journal(self.journal.book.step(true)),
+            Action::JournalPrev => self.open_journal(self.journal.book.step(false)),
+            Action::ReviewAccept => self.journal_act(Some(chorus_domain::curation::Verdict::Accept)),
+            Action::ReviewReject => self.journal_act(Some(chorus_domain::curation::Verdict::Reject)),
             Action::SettingNext => self.change_setting(true),
             Action::SettingPrev => self.change_setting(false),
             Action::AccountRetry => self.retry_account(),
@@ -1385,26 +1402,10 @@ impl App {
 
     // ---- lists ----
 
+    /// The list keys move: the open popup's rows, else the view's.
     fn list(&mut self) -> Option<(&mut ListState, usize)> {
-        match self.overlay {
-            Some(Overlay::Devices) => return Some((&mut self.device_list, self.connect.devices.len())),
-            Some(Overlay::Accounts) => {
-                let n = self.accounts.rows().len();
-                return Some((&mut self.accounts.rows, n));
-            }
-            Some(Overlay::Imports) => {
-                let n = self.imports.rows().len();
-                return Some((&mut self.imports.rows, n));
-            }
-            Some(Overlay::Deleted) => {
-                let n = self.deleted.imports().len();
-                return Some((&mut self.deleted.rows, n));
-            }
-            Some(Overlay::Sources) => {
-                let n = self.sources.lines().len();
-                return Some((&mut self.sources.rows, n));
-            }
-            Some(Overlay::Help) | None => {}
+        if self.overlay.is_some_and(|o| !matches!(o, Overlay::Help)) {
+            return self.overlay_list();
         }
         match self.view {
             View::Library => Some((&mut self.tree.list, self.tree.rows.len())),
@@ -1422,6 +1423,34 @@ impl App {
             }
             View::Discover => None,
         }
+    }
+
+    /// The open popup's rows and their count (`None`: Help, or no popup).
+    fn overlay_list(&mut self) -> Option<(&mut ListState, usize)> {
+        Some(match self.overlay? {
+            Overlay::Devices => (&mut self.device_list, self.connect.devices.len()),
+            Overlay::Accounts => {
+                let n = self.accounts.rows().len();
+                (&mut self.accounts.rows, n)
+            }
+            Overlay::Imports => {
+                let n = self.imports.rows().len();
+                (&mut self.imports.rows, n)
+            }
+            Overlay::Deleted => {
+                let n = self.deleted.imports().len();
+                (&mut self.deleted.rows, n)
+            }
+            Overlay::Sources => {
+                let n = self.sources.lines().len();
+                (&mut self.sources.rows, n)
+            }
+            Overlay::Journal => {
+                let n = self.journal.entries().len();
+                (&mut self.journal.rows, n)
+            }
+            Overlay::Help => return None,
+        })
     }
 
     fn has_list(&self) -> bool {
@@ -1547,6 +1576,7 @@ impl App {
             Some(Overlay::Imports) => return self.activate_import(),
             Some(Overlay::Deleted) => return self.restore_deleted(),
             Some(Overlay::Sources) => return self.link_candidate(),
+            Some(Overlay::Journal) => return self.journal_act(None),
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1619,6 +1649,33 @@ impl App {
         if let Some(s) = subject {
             self.open(s);
         }
+    }
+
+    // ---- the Journal popup [G-132] ----
+
+    fn open_journal(&mut self, book: Book) {
+        self.journal.open(book);
+        self.overlay = Some(Overlay::Journal);
+        self.services.load_journal(book);
+    }
+
+    /// Enter (`verdict` None): undo the selected change or event; `y`/`n`: decide the selected
+    /// review item. A line that can't be acted on says why.
+    fn journal_act(&mut self, verdict: Option<chorus_domain::curation::Verdict>) {
+        let Some(entry) = self.journal.selected() else { return };
+        let about = entry.about;
+        let refusal = match (about, verdict) {
+            (JournalAbout::Mark(_, false) | JournalAbout::Event(_, false), None) => {
+                Some("that can't be undone (already undone, or nothing to undo)")
+            }
+            (JournalAbout::Review(_, false), _) => Some("that question can't be decided any more"),
+            (JournalAbout::Mark(..) | JournalAbout::Event(..), Some(_)) => Some("y and n decide review items"),
+            _ => None,
+        };
+        if let Some(why) = refusal {
+            return self.say(why.into());
+        }
+        self.services.journal_act(self.journal.book, about, verdict);
     }
 
     // ---- the Sources popup [G-304] ----

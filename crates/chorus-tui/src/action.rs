@@ -23,10 +23,12 @@ pub enum Scope {
     Imports,
     /// The Sources popup.
     Sources,
+    /// The Journal popup.
+    Journal,
 }
 
 impl Scope {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Global,
         Self::List,
         Self::Library,
@@ -35,6 +37,7 @@ impl Scope {
         Self::Accounts,
         Self::Imports,
         Self::Sources,
+        Self::Journal,
     ];
 
     pub const fn title(self) -> &'static str {
@@ -47,6 +50,7 @@ impl Scope {
             Self::Accounts => "Scrobble accounts",
             Self::Imports => "Listen imports",
             Self::Sources => "Sources",
+            Self::Journal => "Journal",
         }
     }
 }
@@ -159,6 +163,11 @@ actions! {
     Activate = "activate", "play · open";
     OpenPage = "open-page", "artist / album page";
     SongPage = "song-page", "song page: facts, credits, copies (the selected, else playing)";
+    Journal = "journal", "journal: my changes, the library's history, the review inbox (undo, decide)";
+    JournalNext = "journal-next", "journal: the next book";
+    JournalPrev = "journal-prev", "journal: the previous book";
+    ReviewAccept = "review-accept", "review inbox: yes, merge them";
+    ReviewReject = "review-reject", "review inbox: no, keep them apart for good";
     Sources = "sources", "sources: where the page's (else the playing song's) values came from";
     SourceUnlink = "source-unlink", "sources: this link is wrong (unlink for good)";
     SourceLookup = "source-lookup", "sources: ask MusicBrainz for the album's edition";
@@ -233,6 +242,7 @@ const fn group_of(a: Action) -> Group {
         | A::OpenPage
         | A::SongPage
         | A::Sources
+        | A::Journal
         | A::Enqueue
         | A::PlayCopy
         | A::PlayNext
@@ -247,7 +257,11 @@ const fn group_of(a: Action) -> Group {
         | A::ImportFormatNext
         | A::ImportFormatPrev
         | A::SourceUnlink
-        | A::SourceLookup => Group::Settings,
+        | A::SourceLookup
+        | A::JournalNext
+        | A::JournalPrev
+        | A::ReviewAccept
+        | A::ReviewReject => Group::Settings,
         A::ToggleMouse | A::ToggleCover | A::Quit => Group::App,
     }
 }
@@ -385,7 +399,8 @@ const fn k(code: KeyCode) -> Key {
 
 use Action as A;
 use Scope::{
-    Accounts as Ac, Global as G, Imports as Im, Library as L, List as Li, Queue as Q, Settings as S, Sources as So,
+    Accounts as Ac, Global as G, Imports as Im, Journal as Jo, Library as L, List as Li, Queue as Q, Settings as S,
+    Sources as So,
 };
 
 /// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
@@ -467,6 +482,12 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Im, A::ImportFormatPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
     b(So, A::SourceUnlink, &[&[c('x')], &[k(KeyCode::Delete)]]),
     b(So, A::SourceLookup, &[&[c('m')]]),
+    // `U`: "undo", what the journal is for [G-132].
+    b(G, A::Journal, &[&[c('U')]]),
+    b(Jo, A::JournalNext, &[&[k(KeyCode::Tab)], &[k(KeyCode::Right)], &[c('l')]]),
+    b(Jo, A::JournalPrev, &[&[k(KeyCode::BackTab)], &[k(KeyCode::Left)], &[c('h')]]),
+    b(Jo, A::ReviewAccept, &[&[c('y')]]),
+    b(Jo, A::ReviewReject, &[&[c('n')]]),
 ];
 
 /// One binding in effect.

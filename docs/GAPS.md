@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 2 | 1 | 31 | 34 |
-| C: TUI (rest of M3) | 22 | 9 | 26 | 57 |
+| C: TUI (rest of M3) | 23 | 9 | 25 | 57 |
 | D: web (M6) | 1 | 2 | 28 | 31 |
 | E: clean and complete (M4 + M5) | 3 | 5 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 61 | 24 | 163 | 248 |
+| **all** | 62 | 24 | 162 | 248 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 13 | 3 | 24 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 24 | 11 | 21 | 56 |
+| M3 | 25 | 11 | 20 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 26 | 27 |
@@ -205,7 +205,7 @@ would belong to.
 | G-129 | done | M1 | A | Playlist ownership transfer: playlists imported at scan time belong to the admin, who can hand them to another user (owner, session 012; built: `PUT /api/playlists/{id}/owner`, `server_setting_lock`) | [AUDIT](AUDIT-owner-requests.md) |
 | G-130 | done | M1 | A | `--read-only-library` locks read-only mode: the settings page shows it locked and refuses changes until a restart without the flag (owner, session 012; built: `server_setting_lock`, the flag seeding and locking `library_read_only`) | [AUDIT](AUDIT-owner-requests.md) |
 | G-131 | missing | M6 | D | The web import page shows the "deleted before" count next to "already there", the playlist page a "Transfer ownership…" control and the settings page the `--read-only-library` lock (owner, session 012; the API is built) | [AUDIT](AUDIT-owner-requests.md) |
-| G-132 | missing | M3 | C | TUI: the review inbox and the journal (moved from A6 to phase C; the owner's TUI order Settings → Exploring → review) | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-132 | done | M3 | C | TUI: the review inbox and the journal (moved from A6 to phase C; the owner's TUI order Settings → Exploring → review) **Built (session 017):** the Journal popup (`U`): my changes, library history, review inbox (y/n), undo with Enter; client-core `journal` lines. | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-133 | missing | M3 | C | TUI: editing (library and playlist edits; low priority, the web UI first, "still will need to be done eventually") | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-134 | missing | M5 | E | The tagger, "at least as good as Picard" (owner, session 005): multi-source consensus (MusicBrainz, Discogs, Deezer, Bandcamp, iTunes, AcoustID), a review queue for its proposals, undo and history of every write, one library-wide consistency policy; embedded cover + `cover.jpg`, ReplayGain 2 tags, synced lyrics in files and `.lrc`, rename and move by a template; songs with no usable tags identified from the audio (AcoustID first; survey Panako/Olaf, SongRec). **File writes are manual only** (owner, 2026-12-11, replacing "automatic when confident"): the writer, its Picard mapping and its safety are designed in TAGS-AND-RENAMER.md (G-190–G-192, G-197) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md), [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-135 | missing | M5 | E | The library reorganisation: a job recreating the folder structure on disk (owner, session 009: paths are data, not identity), and the old-copy cleanup suggestion tucked away in settings. Renamer and reorganiser designed in TAGS-AND-RENAMER.md (manual, dry-run preview, journaled, undoable; the default template reproduces 85.3 % of the owner's paths: G-193–G-195) | [IDENTITY](design/IDENTITY.md), [AUDIT](AUDIT-owner-requests.md), [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |

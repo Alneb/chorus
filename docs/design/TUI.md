@@ -277,6 +277,17 @@ source honours by fetching the copy's own signed `/stream/copies/{id}`). The nex
 plays, the pinned or automatic copy plays again. The queue holds tracks, not copies, so a copy that
 isn't on a track of the library (`found_on_track` empty) can't be played this way; the notice says so.
 
+### The Journal (session 017) [G-132]
+`U` ("undo") opens the Journal: three books, `Tab` / `→` / `l` to the next and `Shift+Tab` / `←` /
+`h` back. **My changes** lists the person's likes, ratings, stars and hides, newest first; Enter
+undoes the selected one. **Library history** lists merges, edits, links and their undoing ("undid:
+changed a field of “Untrue” · ana"); Enter undoes the selected event (needs `curate`). **Review
+inbox** lists the rules' open questions ("same song? “A” — Burial ⇄ “A (Remastered)” — Burial ·
+87 % · same ISRC") with the count still open; `y` merges, `n` keeps the two apart for good
+(needs `curate`). A line that can't be acted on is dimmed, and Enter on it says why. The lines come
+from client-core's `journal` module, names read from the mirror, so the web will show the same
+words. Online only; a page of 100 per book. Batch decisions (`decide_reviews`) stay for the web.
+
 ### Lyrics by hand (session 017) [G-221]
 On Now playing the list keys and the wheel pick a lyrics line and hold the text there; Enter or a
 tap plays from it; Esc follows the song again. Details: [LYRICS](LYRICS.md).
@@ -417,3 +428,4 @@ _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215; list
 _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyrics by hand, the sleep timer)._
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
+_Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._

@@ -87,6 +87,8 @@ pub enum Event {
     Sources(crate::sources::About, Result<chorus_wire::metadata::EntitySources, String>),
     /// MusicBrainz's candidates for an album's edition [G-304].
     Lookup(crate::sources::About, Result<chorus_wire::metadata::LookupOut, String>),
+    /// A book of the Journal popup and, for the inbox, its open items in all [G-132].
+    Journal(crate::journal::Book, Result<Vec<crate::journal::Entry>, String>, Option<u64>),
     /// A random mix the server picked [G-259] (online only).
     Mix(Result<chorus_wire::library::RandomTracks, String>),
 }
