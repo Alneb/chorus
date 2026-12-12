@@ -496,6 +496,7 @@ fn setting_label(row: SettingRow) -> String {
         SettingRow::Imports => "Listen imports".into(),
         SettingRow::Scan => "Library scan".into(),
         SettingRow::DeletedImports => "Deleted imports".into(),
+        SettingRow::MetadataSources => "Metadata sources".into(),
         SettingRow::Art => "Cover art".into(),
         SettingRow::Accent => "Accent from the cover".into(),
         SettingRow::Theme => "Terminal background".into(),
@@ -539,6 +540,7 @@ fn server_setting(app: &App, row: SettingRow) -> Option<String> {
             let n = app.deleted.list.as_ref().map(|l| l.as_ref().map(Vec::len).map_err(Clone::clone));
             manages(n.as_ref(), "playlist", "… · Enter manages")
         }
+        SettingRow::MetadataSources => "Enter shows what each source has said".to_owned(),
         SettingRow::Art | SettingRow::Accent | SettingRow::Theme | SettingRow::Mouse => return None,
     })
 }
@@ -571,7 +573,8 @@ fn local_setting(app: &App, row: SettingRow) -> String {
         | SettingRow::Scrobbling
         | SettingRow::Imports
         | SettingRow::Scan
-        | SettingRow::DeletedImports => String::new(),
+        | SettingRow::DeletedImports
+        | SettingRow::MetadataSources => String::new(),
     }
 }
 

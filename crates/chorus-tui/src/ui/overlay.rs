@@ -20,6 +20,9 @@ use crate::imports::{ImportRow, Imports};
 
 /// Dim everything drawn so far, clear a centred `width`×`height` box, frame it; answers the
 /// inside. Records the tap targets: outside (closes), the box (swallows).
+/// The lines a popup's border and padding take (see [`popup`]).
+const POPUP_FRAME: u16 = 4;
+
 fn popup(f: &mut Frame, app: &mut App, theme: Theme, width: u16, height: u16, title: &str) -> Rect {
     let screen = f.area();
     // The dimmed background: every cell keeps its text, in grey.
@@ -184,11 +187,13 @@ fn list_popup(
     f: &mut Frame,
     app: &mut App,
     theme: Theme,
-    (rows, extra): (u16, u16),
+    (rows, note): (u16, u16),
     title: &str,
     waiting: Option<String>,
 ) -> Option<(Rect, Rect)> {
-    let inner = popup(f, app, theme, 110, rows.max(2) + extra, title);
+    // The frame (border and padding, 4 lines) and the gap above the note are added here: callers
+    // say only how many lines their rows and their note need.
+    let inner = popup(f, app, theme, 110, rows.max(1) + 1 + note + POPUP_FRAME, title);
     if let Some(w) = waiting {
         f.render_widget(Paragraph::new(w).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), inner);
         return None;
@@ -205,7 +210,7 @@ pub fn accounts(f: &mut Frame, app: &mut App, theme: Theme) {
     let n = u16::try_from(rows.len()).unwrap_or(10);
     let waiting = waiting(app.accounts.list.as_ref(), "Reading your accounts…", "Scrobble accounts need the server");
     // Wide: a Last.fm approval URL is ~100 characters and is copied from here.
-    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 9), "Scrobble accounts", waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 4), "Scrobble accounts", waiting) else { return };
     let items: Vec<ListItem> = rows.iter().map(|r| ListItem::new(account_row(&app.accounts, *r, theme))).collect();
     list(f, &mut app.hits, theme, rows_area, items, &mut app.accounts.rows);
     let remove_key = app.keymap.first(Scope::Accounts, Action::AccountRemove).unwrap_or_else(|| "remove".into());
@@ -278,7 +283,7 @@ pub fn deleted(f: &mut Frame, app: &mut App, theme: Theme) {
     let waiting = waiting(app.deleted.list.as_ref(), "Reading the list…", "Deleted imports need the server")
         .or_else(|| (n == 0).then(|| "You deleted no imported playlist.".to_owned()));
     let rows = u16::try_from(n).unwrap_or(u16::MAX).min(12);
-    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), "Deleted imports", waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 2), "Deleted imports", waiting) else { return };
     let items: Vec<ListItem> = app
         .deleted
         .imports()
@@ -298,7 +303,7 @@ pub fn add_to(f: &mut Frame, app: &mut App, theme: Theme) {
     let song = app.add_to.song.as_ref().map_or_else(String::new, |s| s.1.clone());
     let title = format!("Add \u{201c}{song}\u{201d} to a playlist");
     let rows = u16::try_from(choices.len()).unwrap_or(u16::MAX).min(14);
-    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), &title, None) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 2), &title, None) else { return };
     let items: Vec<ListItem> = choices
         .iter()
         .map(|c| match c {
@@ -329,7 +334,7 @@ pub fn name(f: &mut Frame, app: &mut App, theme: Theme) {
         Naming::Copy(_) => "Save a copy as yours",
     };
     let (naming, line) = (*naming, format!("\u{203a} {typed}_"));
-    let Some((_, note)) = list_popup(f, app, theme, (0, 6), title, None) else { return };
+    let Some((_, note)) = list_popup(f, app, theme, (0, 2), title, None) else { return };
     let lines = vec![
         Line::from(Span::styled(format!("Enter: {}. Esc: leave it as it is.", naming.verb()), dim())),
         Line::from(Span::styled(line, theme.accent())),
@@ -345,7 +350,7 @@ pub fn history(f: &mut Frame, app: &mut App, theme: Theme) {
         .or_else(|| (n == 0).then(|| "No edits yet.".to_owned()));
     let rows = u16::try_from(n).unwrap_or(u16::MAX).min(16);
     let title = format!("History of {name}");
-    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 6), &title, waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 1), &title, waiting) else { return };
     let items: Vec<ListItem> = app
         .playlist_history
         .edits()
@@ -364,7 +369,7 @@ pub fn sharing(f: &mut Frame, app: &mut App, theme: Theme) {
     let n = u16::try_from(rows.len()).unwrap_or(u16::MAX).min(14);
     let empty = (rows.is_empty()).then(|| "Shared with nobody.".to_owned());
     let title = format!("Sharing {name}");
-    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 7), &title, empty) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 2), &title, empty) else { return };
     let items: Vec<ListItem> = rows
         .iter()
         .map(|r| match app.sharing.member(*r) {
@@ -398,12 +403,27 @@ pub fn matching(f: &mut Frame, app: &mut App, theme: Theme) {
         .or_else(|| (n == 0).then(|| "No song in the library looks like it.".to_owned()));
     let rows = u16::try_from(n).unwrap_or(u16::MAX).min(12);
     let title = format!("Match \u{201c}{said}\u{201d}");
-    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 6), &title, waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 1), &title, waiting) else { return };
     let items: Vec<ListItem> =
         app.matching.candidates().iter().map(|c| ListItem::new(Span::styled(format!(" {}", c.line), text()))).collect();
     list(f, &mut app.hits, theme, rows_area, items, &mut app.matching.rows);
     let hint = "Enter matches the entry to the selected song (for everyone who sees the playlist).";
     f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
+/// Read-only lines [G-304]: a source's record, or the sources' status.
+pub fn reading(f: &mut Frame, app: &mut App, theme: Theme) {
+    let n = app.reading.lines().len();
+    let waiting = waiting(app.reading.lines.as_ref(), "Reading…", "This needs the server")
+        .or_else(|| (n == 0).then(|| "Nothing to show.".to_owned()));
+    let rows = u16::try_from(n).unwrap_or(u16::MAX).min(20);
+    let title = app.reading.title.clone();
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 1), &title, waiting) else { return };
+    let items: Vec<ListItem> =
+        app.reading.lines().iter().map(|l| ListItem::new(Span::styled(format!(" {l}"), text()))).collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.reading.rows);
+    let hint = if app.reading.back.is_some() { "Esc: back" } else { "Esc: close" };
+    f.render_widget(Paragraph::new(hint).style(dim()), note);
 }
 
 /// The Listens popup [G-086]: the open shelf among the three, its lines, what the keys do.
@@ -423,7 +443,7 @@ pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
     let waiting = waiting(app.listens.list.as_ref(), "Reading…", "Listens need the server")
         .or_else(|| (n == 0).then(|| empty.to_owned()));
     let rows = u16::try_from(n).unwrap_or(u16::MAX).min(16);
-    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), &title, waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 2), &title, waiting) else { return };
     let items: Vec<ListItem> = app
         .listens
         .lines()
@@ -465,7 +485,7 @@ pub fn journal(f: &mut Frame, app: &mut App, theme: Theme) {
     let waiting = waiting(app.journal.list.as_ref(), "Reading…", "The journal needs the server")
         .or_else(|| (n == 0).then(|| empty.to_owned()));
     let rows = u16::try_from(n).unwrap_or(u16::MAX).min(16);
-    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), &title, waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 2), &title, waiting) else { return };
     let dimmed = |e: &crate::journal::Entry| match e.about {
         About::Mark(_, ok) | About::Event(_, ok) | About::Review(_, ok) => {
             if ok {
@@ -498,7 +518,7 @@ pub fn sources(f: &mut Frame, app: &mut App, theme: Theme) {
     let title = app.sources.about.as_ref().map_or_else(|| "Sources".to_owned(), |a| format!("Sources · {}", a.name));
     let waiting = waiting(app.sources.explored.as_ref(), "Reading the sources…", "Sources need the server")
         .or_else(|| lines.is_empty().then(|| "No source has said anything about it yet.".to_owned()));
-    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 8), &title, waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 3), &title, waiting) else { return };
     let items: Vec<ListItem> = lines.iter().map(|l| ListItem::new(source_line(&app.sources, *l, theme))).collect();
     list(f, &mut app.hits, theme, rows_area, items, &mut app.sources.rows);
     let ask = if app.sources.about.as_ref().is_some_and(|a| a.edition.is_some()) {
@@ -596,7 +616,7 @@ pub fn imports(f: &mut Frame, app: &mut App, theme: Theme) {
     let rows = app.imports.rows();
     let n = u16::try_from(rows.len()).unwrap_or(10).min(12);
     let waiting = waiting(app.imports.list.as_ref(), "Reading your imports…", "Listen imports need the server");
-    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 12), "Listen imports", waiting) else { return };
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 7), "Listen imports", waiting) else { return };
     let items: Vec<ListItem> = rows.iter().map(|r| ListItem::new(import_row(&app.imports, *r, theme))).collect();
     list(f, &mut app.hits, theme, rows_area, items, &mut app.imports.rows);
     let lines = import_note(&app.imports, theme);

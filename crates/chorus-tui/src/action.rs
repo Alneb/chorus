@@ -197,6 +197,7 @@ actions! {
     ListensPrev = "listens-prev", "listens: the previous shelf";
     ListenRemove = "listen-remove", "listens: delete the listen (twice) / unlink the doubtful link";
     ListensResolve = "listens-resolve", "listens: run the resolver over the unlinked texts now";
+    SourceRecord = "source-record", "sources: open the selected link's (or candidate's) record";
     Sources = "sources", "sources: where the page's (else the playing song's) values came from";
     SourceUnlink = "source-unlink", "sources: this link is wrong (unlink for good)";
     SourceLookup = "source-lookup", "sources: ask MusicBrainz for the album's edition";
@@ -295,6 +296,7 @@ const fn group_of(a: Action) -> Group {
         | A::ImportFormatNext
         | A::ImportFormatPrev
         | A::SourceUnlink
+        | A::SourceRecord
         | A::SourceLookup
         | A::JournalNext
         | A::JournalPrev
@@ -523,6 +525,7 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Im, A::ImportFormatNext, &[&[k(KeyCode::Right)], &[c('l')]]),
     b(Im, A::ImportFormatPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
     b(So, A::SourceUnlink, &[&[c('x')], &[k(KeyCode::Delete)]]),
+    b(So, A::SourceRecord, &[&[c('o')]]),
     b(So, A::SourceLookup, &[&[c('m')]]),
     // `U`: "undo", what the journal is for [G-132].
     b(G, A::Journal, &[&[c('U')]]),

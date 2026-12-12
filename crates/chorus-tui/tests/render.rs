@@ -274,6 +274,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     lyrics_and_sleep(&mut app, &mut inputs).await;
     journal(&mut app, &mut inputs).await;
     listens(&mut app, &mut inputs).await;
+    metadata_sources(&mut app, &mut inputs).await;
     playlists::edits(&mut app, &mut inputs).await;
     playlists::seed_unmatched(&srv).await;
     services.session.client.sync().await.unwrap();
@@ -443,6 +444,12 @@ async fn sources_popup(app: &mut App, inputs: &mut Inputs) {
     let s = show("sources, a candidate", &screen(app));
     assert!(s.contains("? Rounds · Four Tet") && s.contains("2/2 tracks"), "{s}");
     key(app, KeyCode::Char('G')); // the last line: the candidate
+    // `o`: the candidate's record, read-only; Esc comes back here [G-304].
+    key(app, KeyCode::Char('o'));
+    let s = show("sources: a candidate's record", &screen(app));
+    assert!(s.contains("musicbrainz record (a candidate)") && s.contains("Tracks (2)") && s.contains("Hands"), "{s}");
+    key(app, KeyCode::Esc);
+    assert_eq!(app.overlay, Some(chorus_tui::app::Overlay::Sources), "Esc goes back to Sources");
     key(app, KeyCode::Enter);
     let linked = |a: &App| a.sources.explored.as_ref().is_some_and(|e| e.as_ref().is_ok_and(|e| !e.links.is_empty()));
     pump(app, inputs, "the link", |a| said(a, "linked") && linked(a)).await;
@@ -450,6 +457,11 @@ async fn sources_popup(app: &mut App, inputs: &mut Inputs) {
     assert!(s.contains(&format!("↗ musicbrainz release {MBID}")) && s.contains("linked · user"), "{s}");
     let link = app.sources.lines().iter().position(|l| matches!(l, chorus_tui::sources::Line::Link(_))).unwrap();
     app.sources.rows.select(Some(link));
+    key(app, KeyCode::Char('o')); // the linked record, as MusicBrainz's copy says it
+    pump(app, inputs, "the linked record", |a| a.reading.lines.is_some()).await;
+    let s = show("sources: the linked record", &screen(app));
+    assert!(s.contains("musicbrainz release record") && s.contains("Rounds") && s.contains("Hands"), "{s}");
+    key(app, KeyCode::Esc);
     key(app, KeyCode::Char('x'));
     let refused = |a: &App| {
         a.sources.explored.as_ref().is_some_and(|e| e.as_ref().is_ok_and(|e| e.links.iter().all(|l| l.blocked)))
@@ -707,6 +719,18 @@ async fn mix_and_imports(app: &mut App, inputs: &mut Inputs) {
     key(app, KeyCode::Up);
     let s = show("import done", &screen(app));
     assert!(s.contains("listenbrainz · failed · 1 file") && s.contains("not available on this server"), "{s}");
+    key(app, KeyCode::Esc);
+    assert!(app.overlay.is_none());
+}
+
+/// Settings → Metadata sources: each source's status, read-only [G-304].
+async fn metadata_sources(app: &mut App, inputs: &mut Inputs) {
+    select_setting(app, chorus_tui::app::SettingRow::MetadataSources);
+    assert!(show("settings: metadata sources", &screen(app)).contains("Enter shows what each source has said"));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the sources' status", |a| a.reading.lines.is_some()).await;
+    let s = show("metadata sources", &screen(app));
+    assert!(s.contains("Metadata sources") && s.contains("musicbrainz · on") && s.contains("file_tag · on"), "{s}");
     key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
 }
