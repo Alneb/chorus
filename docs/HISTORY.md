@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 04:45:06 CET
+Last regenerated: 2026-12-12 05:19:51 CET
 
 ## Summary
 
-- Commits: 675
+- Commits: 677
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 04:45:06 CET
 ## Graph
 
 ```
-* 5085c9f 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): play one chosen copy, this once [G-213]
+* 9771904 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
+* cbb7307 2026-12-12 alneb  docs: history
+* 5085c9f 2026-12-12 alneb  feat(tui,client-core): play one chosen copy, this once [G-213]
 * 3a1a5f2 2026-12-12 alneb  (metadata) docs: history
 *   d422d56 2026-12-12 alneb  merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
 |\  
@@ -1079,6 +1081,37 @@ Last regenerated: 2026-12-12 04:45:06 CET
 ```
 
 ## Commits with stats
+
+### 9771904 — feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/journal.rs | 311 +++++++++++++++++++++++++++++++
+ crates/chorus-client-core/src/lib.rs     |   1 +
+ crates/chorus-tui/src/action.rs          |  27 ++-
+ crates/chorus-tui/src/app.rs             | 105 ++++++++---
+ crates/chorus-tui/src/event.rs           |   2 +
+ crates/chorus-tui/src/journal.rs         | 103 ++++++++++
+ crates/chorus-tui/src/lib.rs             |   4 +-
+ crates/chorus-tui/src/services.rs        |  77 ++++++++
+ crates/chorus-tui/src/ui/mod.rs          |  12 +-
+ crates/chorus-tui/src/ui/overlay.rs      |  44 ++++-
+ crates/chorus-tui/tests/render.rs        |  39 ++++
+ docs/DEBT.md                             | 126 +++++++------
+ docs/GAPS.md                             |   8 +-
+ docs/debt-baseline.json                  |   4 +-
+ docs/design/CAPABILITIES.md              |   7 +-
+ docs/design/TUI.md                       |  12 ++
+ 16 files changed, 781 insertions(+), 101 deletions(-)
+
+### cbb7307 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++-----
+ 1 file changed, 33 insertions(+), 5 deletions(-)
 
 ### 5085c9f — feat(tui,client-core): play one chosen copy, this once [G-213]
 
@@ -10479,6 +10512,6 @@ Last regenerated: 2026-12-12 04:45:06 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 330]
+## main...origin/main [adelante 332]
  M docs/HISTORY.md
 ```
