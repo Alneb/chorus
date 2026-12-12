@@ -170,6 +170,17 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let copy = copies.copies[0].id;
     seen.note(&api.recording_lyrics(rec).await);
     seen.note(&api.fetch_recording_lyrics(rec).await);
+    let rec_id = rec.to_string();
+    seen.note(&api.entity_sources(chorus_domain::rating::TargetKind::Recording, &rec_id).await);
+    seen.note(&api.metadata_sources().await);
+    let record = chorus_wire::metadata::RecordRefDto {
+        source: chorus_domain::source::Source::MusicBrainz,
+        kind: "recording".into(),
+        external_id: "5b11f4ce-a62d-471e-81fc-a69a8278c7da".into(),
+    };
+    let kind = chorus_domain::rating::TargetKind::Recording;
+    seen.note(&api.link_entity_source(kind, &rec_id, record).await);
+    seen.note(&api.unlink_entity_source(kind, &rec_id, chorus_domain::source::Source::MusicBrainz).await);
     let artist = api.snapshot_artists(0, 10).await.unwrap().items[0].id;
     seen.note(&api.artist_profile(artist).await);
     seen.note(&api.snapshot_release_groups(0, 10).await);

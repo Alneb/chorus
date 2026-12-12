@@ -6482,6 +6482,315 @@
         ]
       }
     },
+    "/api/metadata/sources": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Every source that has said something or is on: claims, links, kept records, open reviews.",
+        "operationId": "metadata_sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SourceStatus"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/metadata/{kind}/{id}/links": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Link the entity to a source's record by hand: one journaled, undoable decision. A pair refused\nbefore is linked again (a person may). Linking to a MusicBrainz record also fills the entity's\nempty MBID.",
+        "operationId": "link_entity_source",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TargetKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a recording, release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/metadata/{kind}/{id}/links/{source}": {
+      "delete": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "\"This match is wrong\": lift the entity's links to `source` and keep them from coming back\n(an album's links go together); with no link, refuse the candidates waiting in the review\ninbox. `changed` counts the decisions this made.",
+        "operationId": "unlink_entity_source",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TargetKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a recording, release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/metadata/{kind}/{id}/sources": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Every field some source spoke about, each with the shown value's source and every claim, and\nthe entity's links to the sources' records.",
+        "operationId": "entity_sources",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TargetKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a recording, release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntitySources"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/playlist-folders": {
       "post": {
         "tags": [
@@ -10858,6 +11167,54 @@
           }
         }
       },
+      "ClaimDto": {
+        "type": "object",
+        "description": "One source's value for one field.",
+        "required": [
+          "value",
+          "source",
+          "confidence",
+          "observed_at"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "number",
+            "format": "double",
+            "description": "0 to 1."
+          },
+          "observed_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordRefDto",
+                "description": "The source's record that says it, if the source has records."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "superseded_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When the same source started saying something else."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "ClientMsg": {
         "oneOf": [
           {
@@ -12448,6 +12805,39 @@
           }
         }
       },
+      "EntitySources": {
+        "type": "object",
+        "description": "`GET /api/metadata/{kind}/{id}/sources`: one entity's fields and the sources' links.",
+        "required": [
+          "kind",
+          "id",
+          "fields",
+          "links"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldSources"
+            },
+            "description": "Every field some source has said something about, in the brain's field order."
+          },
+          "id": {
+            "type": "string",
+            "description": "The entity's public id (after following a merge)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TargetKind"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceLinkDto"
+            },
+            "description": "The records this entity is linked to (or was refused for: `blocked`)."
+          }
+        }
+      },
       "EntriesAdded": {
         "type": "object",
         "required": [
@@ -13031,6 +13421,48 @@
           "love",
           "hate"
         ]
+      },
+      "FieldSources": {
+        "type": "object",
+        "description": "One field: the shown value's source and every claim about it.",
+        "required": [
+          "field",
+          "policy",
+          "disagreement",
+          "claims"
+        ],
+        "properties": {
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimDto"
+            },
+            "description": "Current claims first, then the superseded ones, oldest first within each."
+          },
+          "disagreement": {
+            "type": "boolean",
+            "description": "The current claims disagree with each other."
+          },
+          "field": {
+            "type": "string",
+            "description": "The stored field name (`date`, `country`, `isrc`, …)."
+          },
+          "policy": {
+            "type": "string",
+            "description": "How the shown value is chosen (`printed`, `canonical`, `file_first`, `union`, `measured`,\n`evidence`)."
+          },
+          "shown_from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Source",
+                "description": "The source the shown value came from; `user` when an override holds it. Absent for a field\nno value is shown for."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "FolderDto": {
         "type": "object",
@@ -16657,6 +17089,28 @@
           }
         }
       },
+      "RecordRefDto": {
+        "type": "object",
+        "description": "A record of a source.",
+        "required": [
+          "source",
+          "kind",
+          "external_id"
+        ],
+        "properties": {
+          "external_id": {
+            "type": "string",
+            "description": "The source's own id (a MusicBrainz MBID, a Spotify id)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`artist`, `release_group`, `release`, `recording` or `track`."
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
       "RecordingEdit": {
         "type": "object",
         "properties": {
@@ -18571,6 +19025,129 @@
             ],
             "format": "int32",
             "description": "On the first page (`after` = 0) only: how many of this kind the caller sees, for a\nprogress display (\"albums 120/823\"). Rows added or removed during the walk make it a\nclose estimate, not a promise.",
+            "minimum": 0
+          }
+        }
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "user",
+          "file_tag",
+          "file_path",
+          "sidecar",
+          "audio",
+          "cd",
+          "musicbrainz",
+          "discogs",
+          "wikidata",
+          "catalogue",
+          "spotify",
+          "deezer",
+          "itunes",
+          "bandcamp",
+          "acoustid",
+          "songrec",
+          "listenbrainz",
+          "lastfm",
+          "scrobble",
+          "ytmusic",
+          "youtube",
+          "soundcloud",
+          "bandcamp_stream",
+          "mixcloud",
+          "soulseek",
+          "chorus_peer",
+          "lrclib",
+          "musixmatch",
+          "genius",
+          "netease",
+          "qq",
+          "coverart_archive",
+          "fanart",
+          "provider",
+          "inferred",
+          "auto"
+        ]
+      },
+      "SourceLinkDto": {
+        "type": "object",
+        "description": "A link between the entity and a source's record.",
+        "required": [
+          "record",
+          "method",
+          "confidence",
+          "blocked"
+        ],
+        "properties": {
+          "blocked": {
+            "type": "boolean",
+            "description": "A person (or an undo) said these two are not the same: no rule links them again."
+          },
+          "confidence": {
+            "type": "number",
+            "format": "double",
+            "description": "0 to 1."
+          },
+          "method": {
+            "type": "string",
+            "description": "Who made it: `user`, `mbid` (from the tags), `isrc`, `barcode`, `search`, …"
+          },
+          "record": {
+            "$ref": "#/components/schemas/RecordRefDto"
+          }
+        }
+      },
+      "SourceStatus": {
+        "type": "object",
+        "description": "`GET /api/metadata/sources`: every source that has said something, or is on.",
+        "required": [
+          "source",
+          "on",
+          "claims",
+          "superseded_claims",
+          "linked",
+          "refused",
+          "records",
+          "open_reviews"
+        ],
+        "properties": {
+          "claims": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Wired on this server now (files and people are always on)."
+          },
+          "open_reviews": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records kept from the source.",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "superseded_claims": {
+            "type": "integer",
+            "format": "int64",
             "minimum": 0
           }
         }
