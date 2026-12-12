@@ -337,6 +337,26 @@ pub fn name(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(lines), note);
 }
 
+/// A playlist's history of entry edits [G-133], newest first; Enter takes one back.
+pub fn history(f: &mut Frame, app: &mut App, theme: Theme) {
+    let name = app.playlist_history.playlist.as_ref().map_or_else(String::new, |p| p.1.clone());
+    let n = app.playlist_history.edits().len();
+    let waiting = waiting(app.playlist_history.list.as_ref(), "Reading…", "A playlist's history needs the server")
+        .or_else(|| (n == 0).then(|| "No edits yet.".to_owned()));
+    let rows = u16::try_from(n).unwrap_or(u16::MAX).min(16);
+    let title = format!("History of {name}");
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 6), &title, waiting) else { return };
+    let items: Vec<ListItem> = app
+        .playlist_history
+        .edits()
+        .iter()
+        .map(|e| ListItem::new(Span::styled(format!(" {}", e.line), if e.undoable { text() } else { dim() })))
+        .collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.playlist_history.rows);
+    let hint = "Enter takes the selected edit back (refused when its songs changed since).";
+    f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
 /// The Listens popup [G-086]: the open shelf among the three, its lines, what the keys do.
 pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
     use crate::listens::{Item, Shelf};

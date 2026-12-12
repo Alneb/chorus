@@ -184,6 +184,7 @@ actions! {
     PlaylistRename = "playlist-rename", "playlists: rename the selected playlist (owner only)";
     PlaylistCopy = "playlist-copy", "playlists: save a copy of the selected playlist as yours";
     PlaylistDelete = "playlist-delete", "playlists: delete the selected playlist (press twice)";
+    PlaylistHistory = "playlist-history", "playlist page: its history of edits; Enter takes one back";
     Listens = "listens", "listens: history, unlinked texts, doubtful links (delete, link, unlink)";
     ListensNext = "listens-next", "listens: the next shelf";
     ListensPrev = "listens-prev", "listens: the previous shelf";
@@ -247,6 +248,7 @@ const fn group_of(a: Action) -> Group {
         | A::PlaylistRename
         | A::PlaylistCopy
         | A::PlaylistDelete
+        | A::PlaylistHistory
         | A::Love
         | A::Hate
         | A::Rate1
@@ -523,6 +525,7 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Pl, A::MoveDown, &[&[c('J')]]),
     b(Pl, A::MoveUp, &[&[c('K')]]),
     b(Pl, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),
+    b(Pl, A::PlaylistHistory, &[&[c('u')]]),
     b(Ps, A::PlaylistRename, &[&[c('E')]]),
     b(Ps, A::PlaylistCopy, &[&[c('Y')]]),
     b(Ps, A::PlaylistDelete, &[&[c('x')], &[k(KeyCode::Delete)]]),

@@ -122,6 +122,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Some(Overlay::Listens) => overlay::listens(f, app, theme),
         Some(Overlay::AddTo) => overlay::add_to(f, app, theme),
         Some(Overlay::Name) => overlay::name(f, app, theme),
+        Some(Overlay::History) => overlay::history(f, app, theme),
         None => {}
     }
 }
@@ -459,6 +460,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         ],
         Overlay::AddTo => &[(Li, A::Activate, "add · new"), (G, A::Home, "close")],
         Overlay::Name => &[(G, A::Home, "cancel")],
+        Overlay::History => &[(Li, A::Activate, "take back"), (G, A::Home, "close")],
         Overlay::Listens => &[
             (Li, A::Activate, "candidates · link"),
             (Ls, A::ListenRemove, "delete · unlink"),
@@ -542,6 +544,7 @@ fn page_picks(app: &App) -> Picks {
             (Pl, A::MoveDown, "move down"),
             (Pl, A::MoveUp, "up"),
             (Pl, A::Remove, "remove"),
+            (Pl, A::PlaylistHistory, "history"),
             (G, A::Home, "back"),
         ],
         Some(crate::page::Kind::Song(_)) if app.page().is_some_and(|p| p.selected_copy().is_some()) => {

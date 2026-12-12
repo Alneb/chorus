@@ -312,8 +312,14 @@ the box starts with the current name), saves a copy as the person's (`Y`, the bo
 shared with). All three need the server; after each, a sync and the library read again bring
 the list up to date. `E` / `Y` were free (`R` is Repeat; `y` is the review inbox's accept).
 
-Left: matching an unmatched entry, history and undo, sharing (the CAPABILITIES rows that still
-name G-133).
+Part 3: `u` on a playlist page opens its History (online): the entry edits, newest first
+("2026-12-12 · owner removed 1 song", "· undone", "(taking an edit back)"; lines are
+client-core's `explore::playlist_edit_line`). Enter takes the selected edit back; an edit already
+undone, or itself an undo, is dimmed and says so; the server refuses when the songs changed
+since. After an undo, a sync, then the page and the history are read again.
+
+Left: matching an unmatched entry, sharing (members, transfer), folders (the CAPABILITIES rows
+that still name G-133).
 
 ### Listens (session 017) [G-086, TUI part]
 `L` opens the Listens popup: three shelves, `Tab` / `→` / `l` between them. **History**: the
@@ -468,4 +474,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (playlist editing, G-133 parts 1–2)._
+_Updated in session-017 — 2026-12-12 (playlist editing, G-133 parts 1–3)._
