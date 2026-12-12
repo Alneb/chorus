@@ -55,23 +55,23 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
-| B: discovery (M8 stream tier) | 2 | 0 | 31 | 33 |
+| B: discovery (M8 stream tier) | 2 | 1 | 31 | 34 |
 | C: TUI (rest of M3) | 21 | 9 | 27 | 57 |
-| D: web (M6) | 1 | 2 | 27 | 30 |
-| E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
+| D: web (M6) | 1 | 2 | 28 | 31 |
+| E: clean and complete (M4 + M5) | 3 | 5 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 57 | 19 | 163 | 239 |
+| **all** | 60 | 24 | 164 | 248 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 13 | 3 | 24 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 23 | 10 | 22 | 55 |
-| M4 | 0 | 1 | 14 | 15 |
+| M3 | 23 | 11 | 22 | 56 |
+| M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
-| M6 | 0 | 1 | 25 | 26 |
+| M6 | 0 | 1 | 26 | 27 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 3 | 0 | 27 | 30 |
+| M8 | 3 | 1 | 27 | 31 |
 | M9 | 0 | 0 | 6 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
@@ -248,8 +248,8 @@ would belong to.
 | G-169 | missing | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | missing | M8 | B | Search-quality work item (owner: must beat the 75–80 % of the ytm corpus work): the stream matcher with duration, album, typed version words, artist aliases, catalogue ISRC evidence, release alignment; targets top-1 ≥ 90 % tracks and releases, 0 confident-wrong (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | missing | M8 | B | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5) | [DISCOVERY](design/DISCOVERY.md) |
-| G-172 | done | M8 | B | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file) and ≥ 10 (12.4M, ≈ 3 GB); resumable per part, shared name-key fixture (B6) **Built (catalogue branch, session 015; commits 2b7c0fa–c2432a6, not merged yet):** the preparation script and the compact format, rebuilt and checked (`quick_check`) on the home server. ≥ 10: 12.45 M tracks, 5.20 GB with extras, 97.2 % of the library's ISRCs. ≥ 1: 47.40 M tracks (2.19 M new popularity-0 releases by artists with popularity ≥ 20, March 2025 on), 18.80 GB with extras, 99.2 %. Extras: audio features, track info and roles, artist–album links, images. Search: artist first, falling back to unranked full-text; warm p95 0.73 ms (≥ 10), 2.4 ms (≥ 1). Format and search in design/CATALOGUE.md (catalogue branch), measurements in research/17 | [DISCOVERY](design/DISCOVERY.md) |
-| G-173 | missing | M8 | B | `chorus-catalogue`: import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) | [DISCOVERY](design/DISCOVERY.md) |
+| G-172 | done | M8 | B | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file) and ≥ 10 (12.4M, ≈ 3 GB); resumable per part, shared name-key fixture (B6) **Built (catalogue branch, session 015; commits 2b7c0fa–c2432a6, merged into `metadata` in session 016):** the preparation script and the compact format, rebuilt and checked (`quick_check`) on the home server. ≥ 10: 12.45 M tracks, 5.20 GB with extras, 97.2 % of the library's ISRCs. ≥ 1: 47.40 M tracks (2.19 M new popularity-0 releases by artists with popularity ≥ 20, March 2025 on), 18.80 GB with extras, 99.2 %. Extras: audio features, track info and roles, artist–album links, images. Search: artist first, falling back to unranked full-text; warm p95 0.73 ms (≥ 10), 2.4 ms (≥ 1). Format and search in design/CATALOGUE.md, measurements in research/17 | [DISCOVERY](design/DISCOVERY.md), [research/17](research/17-catalogue-tiers.md) |
+| G-173 | partial | M8 | B | The catalogue reader (re-homed, owner 2026-12-11: a source inside `chorus-metadata`, not its own crate; METADATA.md §9.2): import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) **Built (session 017, MD1.7):** the reader (`chorus-metadata-sources::catalogue`), `rules::recording`, the link pass (`--catalogue`, `chorusd metadata link-catalogue`). Left: the owner-library check. | [DISCOVERY](design/DISCOVERY.md), [METADATA](design/METADATA.md) |
 | G-174 | missing | M8 | B | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | missing | M8 | B | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) | [DISCOVERY](design/DISCOVERY.md) |
 | G-176 | missing | M8 | B | Fill holes from the catalogue's album track lists; lossy-only and transcode-suspect reports (B9) | [DISCOVERY](design/DISCOVERY.md) |
@@ -298,7 +298,7 @@ would belong to.
 | G-232 | missing | M1 | A | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking probes, the hourly playlist re-match retrying every unresolved entry, single-flight transcodes, perf harness `--mode rescan`/`snapshot` and a wider request mix (the rescan findings closed: the owner says full rescans are rare) | [AUDIT](AUDIT-owner-requests.md) |
 | G-233 | missing | M1 | A | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) | [AUDIT](AUDIT-owner-requests.md) |
 | G-234 | missing | M2 | A | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying` and `auth.*` stay free; measured with the owner's key 2026-12-11): classify error 33 as its own `ProRequired`, stop queueing loves/unloves to a key without Pro, one alert instead of a failed job per love, the `user.getRecentTracks` backfill refused with a clear message (import the export file instead), Last.fm similar artists off for discovery | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
-| G-235 | missing | M4 | E | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with the confidence rules), MBIDs stored as evidence with their source, results proposed in the review inbox (tag writes stay manual); feeds relations, works, genres and the Cover Art Archive (found missing 2026-12-11: only listens are looked up today) | [IDENTITY](design/IDENTITY.md) |
+| G-235 | partial | M4 | E | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with the confidence rules), MBIDs stored as evidence with their source, results proposed in the review inbox (tag writes stay manual); feeds relations, works, genres and the Cover Art Archive (found missing 2026-12-11: only listens are looked up today) **Built (session 017):** MD1.5–MD1.6: the MusicBrainz source in `chorus-metadata-sources`, `rules::release`, the matching sweep (off with MusicBrainz off) and `chorusd metadata match`; sure links, doubtful ones as `match_mb` review items. Left: a real run, the measures, relations/works/genres. | [IDENTITY](design/IDENTITY.md) |
 | G-236 | done | — | A | Cohesion per file: function groups (shared calls, `self` fields, file types, SQL tables), LCOM4 components plus Louvain communities tested against a shuffled null model; split candidates ratcheted in debt.py (`split_candidates`) and listed with their cut lines in docs/COHESION.md (owner, 2026-12-11: scripts for cohesion, debt and gaps). **Built (session 015):** docs/scripts/cohesion.py on the shared scanner rustscan.py | [DEBT](DEBT.md), [COHESION](COHESION.md) |
 | G-237 | done | — | A | Copied code measured: jscpd (pinned, docs/scripts/jscpd/) over crates, web and scripts; generated files (by header) and migrations skipped; production clones ratcheted in debt.py (`duplicate_blocks`), both places listed in docs/DUPLICATES.md (owner, 2026-12-11; jscpd chosen in session 015). **Built (session 015):** docs/scripts/duplicates.py | [DEBT](DEBT.md), [DUPLICATES](DUPLICATES.md) |
 | G-238 | done | — | A | Change coupling and hotspots from git history (code-maat's analyses, reimplemented): file pairs that change together, across crate/client boundaries first, and commits × lines hotspots, in docs/COUPLING.md (owner, 2026-12-11). Not ratcheted. **Built (session 015):** docs/scripts/coupling.py | [COUPLING](COUPLING.md) |
@@ -323,6 +323,15 @@ would belong to.
 | G-257 | missing | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field. Measured on the owner's export of 2026-12-11: Pano Scrobbler's 13,942 listens carry only the client name, version and duration (no player, service or URL), so only chorus's own plays and Web Scrobbler can fill it (owner, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-258 | done | M3 | C | TUI: the song page (`I`): the recording's facts, credits with their sources, the editions it is on (Enter opens one), every copy with all its facts; read from the mirror (owner, session 014: "the interesting metadata of the server is all hidden"). **Built (session 015):** `crates/chorus-tui/src/page.rs` `Kind::Song`, client-core `details::song_page`, render test `explore` | [TUI](design/TUI.md) |
 | G-259 | done | M3 | C | client-core + TUI: a random mix ("play a mix": `GET /api/library/random-tracks` into the queue as a context; the server and Subsonic have it since session 016) **Built (session 016):** client-core `playing::play_mix` (shuffle off, `ContextRef::Mix`, the mix's seed), TUI `g m` (`PlayMix`, `Services::mix`, songs the mirror lacks dropped; offline says `g r`), render test `mix_and_imports` | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-300 | done | M4 | E | The `chorus-metadata` crate, rules only, with adapters in `chorus-metadata-sources` (owner, session 016: two crates; owner, 2026-12-11: "the whole brain of our app … everything will go through it"): facades over today's rules, one `Source` enum, observations, claims, field policies, one `Features` extractor, purposes, length profiles, the layer rule (MD1.2). **Built (session 016–017):** `chorus-metadata` (`normal`, `model`, `consensus`, `rules`, `aliases`, `lookup`), `chorus_domain::source::Source`, the store's identity pass through the facade, the layer test `tests/it/layers.rs` | [METADATA](design/METADATA.md) |
+| G-301 | done | M4 | E | One name fixture for every normal form (name key, fold, tokens, sort key, title core), generated by the Rust tests; the Python ports (`listen-merge.py`, `identity-report.py`, `catalogue-prepare.py`) checked against it in the docs gate (MD1.3) **Built (session 017):** `normal.py`, the gate's normaliser stage (326 strings, planted-difference self-test). | [METADATA](design/METADATA.md) |
+| G-302 | partial | M4 | E | Per-field provenance in the store: `source_record`, `claim`, `lookup_cache`, `catalogue_link`; consensus materialised by field policy, `user_override` last; claim volume measured at 100k (MD1.4, C-day) **Built (session 017):** the tables, file claims, consensus on commit, `source_link`, `lookup_cache`, deflated records. Left: the 100k measurement. | [METADATA](design/METADATA.md) |
+| G-303 | done | M4 | E | The sources explorer over the API: per-field values with every source's claim, a source's own record, the on-demand general lookup (`POST /api/metadata/lookup`), link / unlink / use a source's value; wire, OpenAPI, client-core (MD1.8) **Built (session 017, MD1.8a–b):** the sources, links and status routes, a source's record, the on-demand lookup; wire, client-core. Use-a-claim built (session 017): `POST …/fields/{field}/use`. | [METADATA](design/METADATA.md) |
+| G-304 | partial | M3 | E | TUI: the Sources panel on the song, album and artist pages and the "find the right release" lookup screen (MD1.8) **Built (session 017, MD1.8c):** the Sources popup (`M`): fields, claims, links, unlink (`x`), ask MusicBrainz (`m`), link a candidate (Enter). Left: a source's record view, the sources' status. | [METADATA](design/METADATA.md) |
+| G-305 | missing | M6 | D | Web: the sources explorer and the side-by-side release comparison (ours vs MusicBrainz vs the catalogue, track by track) | [METADATA](design/METADATA.md) |
+| G-306 | missing | M4 | E | C-day: the rule files (`key`, `title`, `split`, `identity`, `matching`, release parsers, discovery's `stream_match`) moved into `chorus-metadata` after the discovery and metadata merges; one feature extractor under the four judges, one length table, `lookup_cache` replacing `mb_lookup` and `lyrics_lookup`, the MusicBrainz and LRCLIB clients moved; no verdict may change | [METADATA](design/METADATA.md) |
+| G-307 | missing | M8 | B | The two-way discovery contract: `Wanted` built by metadata (with the catalogue's reading), the `AliasBook` without YouTube channel names (owner, 2026-12-11), `StreamObservation` intake as evidence claims, expected versions and lengths | [METADATA](design/METADATA.md) |
+| G-308 | partial | M4 | E | `docs/scripts/metadata-report.py`: coverage per source, disagreements per field, auto / review / none, the wrong-link audit on the hand-labelled holdout (MD1.9) **Built (session 017):** the script and its test (in the gate). Left: the committed report on the owner's library. | [METADATA](design/METADATA.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -342,4 +351,11 @@ _Updated in session-013 — 2026-12-11 (G-200–G-218: the gaps the capability m
 _Updated in session-013 — 2026-12-11 (G-222 and G-079 done, G-224 partial)._
 _Updated in session-013 — 2026-12-11 (G-220 done)._
 
+_Updated in session-016 — 2026-12-11 (G-300–G-308: the metadata track's work items, design/METADATA.md; G-173 re-homed into chorus-metadata)._
+_Updated in session-013 — 2026-12-11 (G-172 done: the catalogue preparation built and run for both tiers)._
+_Updated in session-016 — 2026-12-11 (catalogue merged into `metadata`: G-172 note)._
+_Updated in session-017 — 2026-12-11 (G-300 built: chorus-metadata)._
 _Updated in session-017 — 2026-12-12 (G-063 partial, G-065, G-066, G-115, G-138, G-212 partial, G-216, G-217, G-218, G-221)._
+_Updated in session-017 — 2026-12-12 (G-301 done; G-302, G-235, G-173 partial: MD1.4–MD1.7)._
+_Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8a)._
+_Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD1.8c)._

@@ -1,0 +1,193 @@
+//! What the library knows about a release, as a question for the sources (METADATA.md §6.4), and
+//! which releases are still to be asked about.
+
+use std::collections::BTreeSet;
+
+use chorus_domain::release::PartialDate;
+use chorus_domain::time::UnixMs;
+use chorus_metadata::lookup::Query;
+use chorus_metadata::model::{Facts, RecordKind, Source};
+use chorus_metadata::normal::Length;
+
+use crate::{Result, Store, StoreError};
+
+/// One of our releases as a [`Query`], with the rows its parts come from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReleaseFacts {
+    pub release: i64,
+    pub group: i64,
+    pub query: Query,
+    /// The recording of each of `query.tracks`.
+    pub recordings: Vec<i64>,
+    /// The artists of the release's credit: row id and the name printed.
+    pub artists: Vec<(i64, String)>,
+}
+
+/// A release a source should be asked about, and the key its answer is kept under (it changes
+/// when the release gains or loses tracks).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseToAsk {
+    pub release: i64,
+    pub key: String,
+}
+
+/// A recording a source should be asked about (as [`ReleaseToAsk`]; the key follows its ISRC).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordingToAsk {
+    pub recording: i64,
+    pub key: String,
+}
+
+fn corrupt(column: &'static str, value: String) -> StoreError {
+    StoreError::Corrupt { table: "release", column, value }
+}
+
+impl Store {
+    /// Shown releases `source` was never asked about, or whose miss is due again: those whose tags
+    /// carry an MBID first (sure answers, one request each).
+    pub async fn releases_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<ReleaseToAsk>> {
+        let (source, limit) = (source.as_str(), i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT q.id AS "id!: i64", q.key AS "key!: String" FROM (
+                 SELECT r.id, r.mbid, 'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key
+                 FROM release r JOIN track t ON t.release_id = r.id WHERE r.hidden = 0 GROUP BY r.id) q
+               LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
+               WHERE c.query_key IS NULL OR c.check_again_at <= ?2
+               ORDER BY q.mbid IS NULL, q.id LIMIT ?3"#,
+            source,
+            now.0,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(|r| ReleaseToAsk { release: r.id, key: r.key }).collect())
+    }
+
+    /// One release as a question.
+    pub async fn release_facts(&self, release: i64) -> Result<Option<ReleaseFacts>> {
+        let Some(r) = sqlx::query!(
+            r#"SELECT r.release_group_id AS "grp!: i64", r.mbid, r.barcode, r.date_year, r.date_month, r.date_day,
+                      a.text AS "title!: String",
+                      (SELECT json_group_array(json_array(p.artist_id, p.credited_as, p.join_phrase) ORDER BY p.position)
+                         FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS "credit!: String"
+               FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 WHERE r.id = ?"#,
+            release
+        )
+        .fetch_optional(self.reader())
+        .await?
+        else {
+            return Ok(None);
+        };
+        let credit = Credit::read(&r.credit)?;
+        let date = match (r.date_year, r.date_month, r.date_day) {
+            (Some(y), Some(m), Some(d)) => PartialDate::parse(&format!("{y:04}-{m:02}-{d:02}")),
+            (Some(y), Some(m), None) => PartialDate::parse(&format!("{y:04}-{m:02}")),
+            (Some(y), ..) => PartialDate::parse(&format!("{y:04}")),
+            (None, ..) => None,
+        };
+        let (tracks, recordings) = self.release_track_facts(release).await?;
+        let facts = Facts {
+            title: Some(r.title),
+            credit: Some(credit.printed),
+            artists: credit.artists.iter().map(|(_, name)| name.clone()).collect(),
+            mbid: r.mbid,
+            barcode: r.barcode,
+            date,
+            track_count: u32::try_from(tracks.len()).ok(),
+            ..Facts::default()
+        };
+        let query = Query { kind: RecordKind::Release, facts, tracks };
+        Ok(Some(ReleaseFacts { release, group: r.grp, query, recordings, artists: credit.artists }))
+    }
+
+    /// Shown songs `source` was never asked about, or whose miss is due again.
+    pub async fn recordings_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<RecordingToAsk>> {
+        let (source, limit) = (source.as_str(), i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT q.id AS "id!: i64", q.key AS "key!: String"
+               FROM (SELECT id, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording WHERE hidden = 0) q
+               LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
+               WHERE c.query_key IS NULL OR c.check_again_at <= ?2 ORDER BY q.id LIMIT ?3"#,
+            source,
+            now.0,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(|r| RecordingToAsk { recording: r.id, key: r.key }).collect())
+    }
+
+    /// One song as a question. `release_title` is the album that says "remastered", if one does:
+    /// the merge rule reads that word from any of them.
+    pub async fn recording_facts_of(&self, recording: i64) -> Result<Option<Facts>> {
+        let Some(release) = sqlx::query_scalar!(
+            r#"SELECT t.release_id AS "r!: i64" FROM track t JOIN release_alias a ON a.release_id = t.release_id AND a.is_primary = 1
+               WHERE t.recording_id = ? ORDER BY a.text LIKE '%remaster%' DESC, t.id LIMIT 1"#,
+            recording
+        )
+        .fetch_optional(self.reader())
+        .await?
+        else {
+            return Ok(None);
+        };
+        let (tracks, recordings) = self.release_track_facts(release).await?;
+        let at = recordings.iter().position(|r| *r == recording);
+        let Some(mut facts) = at.and_then(|i| tracks.into_iter().nth(i)) else { return Ok(None) };
+        facts.release_title =
+            sqlx::query_scalar!("SELECT text FROM release_alias WHERE release_id = ? AND is_primary = 1", release)
+                .fetch_optional(self.reader())
+                .await?;
+        Ok(Some(facts))
+    }
+
+    async fn release_track_facts(&self, release: i64) -> Result<(Vec<Facts>, Vec<i64>)> {
+        let rows = sqlx::query!(
+            r#"SELECT t.title, t.recording_id AS "recording!: i64", m.position AS "disc!: i64", t.position,
+                      rec.mbid, rec.isrc, rec.duration_ms,
+                      (SELECT json_group_array(value) FROM external_id x
+                         WHERE x.recording_id = rec.id AND x.namespace = 'isrc') AS "isrcs!: String",
+                      (SELECT json_group_array(json_array(p.artist_id, p.credited_as, p.join_phrase) ORDER BY p.position)
+                         FROM artist_credit_part p WHERE p.credit_id = t.credit_id) AS "credit!: String"
+               FROM track t JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id
+               WHERE t.release_id = ? ORDER BY m.position, t.position, t.id"#,
+            release
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut facts = Vec::with_capacity(rows.len());
+        let mut recordings = Vec::with_capacity(rows.len());
+        for r in rows {
+            let credit = Credit::read(&r.credit)?;
+            let more: Vec<String> = serde_json::from_str(&r.isrcs).map_err(|_| corrupt("isrc", r.isrcs))?;
+            let isrcs: BTreeSet<String> = r.isrc.into_iter().chain(more).collect();
+            recordings.push(r.recording);
+            facts.push(Facts {
+                title: Some(r.title),
+                credit: Some(credit.printed),
+                artists: credit.artists.into_iter().map(|(_, name)| name).collect(),
+                mbid: r.mbid,
+                isrcs: isrcs.into_iter().collect(),
+                length: r.duration_ms.and_then(|d| u64::try_from(d).ok()).map(Length::millis),
+                disc: u32::try_from(r.disc).ok(),
+                track_position: r.position.and_then(|p| u32::try_from(p).ok()),
+                ..Facts::default()
+            });
+        }
+        Ok((facts, recordings))
+    }
+}
+
+/// A credit read from `[[artist id, credited as, join phrase], …]`.
+struct Credit {
+    printed: String,
+    artists: Vec<(i64, String)>,
+}
+
+impl Credit {
+    fn read(json: &str) -> Result<Self> {
+        let parts: Vec<(i64, String, String)> =
+            serde_json::from_str(json).map_err(|_| corrupt("credit_id", json.to_owned()))?;
+        let printed = parts.iter().flat_map(|(_, name, join)| [name.as_str(), join.as_str()]).collect();
+        Ok(Self { printed, artists: parts.into_iter().map(|(id, name, _)| (id, name)).collect() })
+    }
+}

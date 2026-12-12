@@ -170,10 +170,42 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let copy = copies.copies[0].id;
     seen.note(&api.recording_lyrics(rec).await);
     seen.note(&api.fetch_recording_lyrics(rec).await);
+    let rec_id = rec.to_string();
+    seen.note(&api.entity_sources(chorus_domain::rating::TargetKind::Recording, &rec_id).await);
+    seen.note(&api.metadata_sources().await);
+    let mb = chorus_wire::metadata::RecordRefDto {
+        source: chorus_domain::source::Source::MusicBrainz,
+        kind: "release".into(),
+        external_id: "5b11f4ce-a62d-471e-81fc-a69a8278c7da".into(),
+    };
+    seen.note(&api.metadata_record(&mb).await);
+    let ask = chorus_wire::metadata::LookupIn {
+        source: chorus_domain::source::Source::MusicBrainz,
+        release: Some(release),
+        query: None,
+        limit: None,
+    };
+    seen.note(&api.metadata_lookup(&ask).await);
+    let record = chorus_wire::metadata::RecordRefDto {
+        source: chorus_domain::source::Source::MusicBrainz,
+        kind: "recording".into(),
+        external_id: "5b11f4ce-a62d-471e-81fc-a69a8278c7da".into(),
+    };
+    let kind = chorus_domain::rating::TargetKind::Recording;
+    seen.note(&api.link_entity_source(kind, &rec_id, record).await);
+    seen.note(&api.unlink_entity_source(kind, &rec_id, chorus_domain::source::Source::MusicBrainz).await);
     let artist = api.snapshot_artists(0, 10).await.unwrap().items[0].id;
     seen.note(&api.artist_profile(artist).await);
     seen.note(&api.snapshot_release_groups(0, 10).await);
     seen.note(&api.snapshot_releases(0, 10).await);
+    // "Use this value" on an edition's title, as its file states it.
+    let edition = api.snapshot_releases(0, 10).await.unwrap().items[0].edition.id.to_string();
+    let on_release = chorus_domain::rating::TargetKind::Release;
+    let explored = api.entity_sources(on_release, &edition).await.unwrap();
+    let title = explored.fields.iter().find(|f| f.field == "title").expect("a file states the title");
+    let claim =
+        chorus_wire::metadata::UseClaimIn { source: title.claims[0].source, value: title.claims[0].value.clone() };
+    seen.note(&api.use_entity_claim(on_release, &edition, "title", &claim).await);
     seen.note(&api.snapshot_recordings(0, 10).await);
     seen.note(&api.snapshot_recording_copies(0, 10).await);
     seen.note(&api.artists_after(0, 10).await);

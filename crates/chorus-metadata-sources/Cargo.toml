@@ -1,0 +1,38 @@
+[package]
+name = "chorus-metadata-sources"
+description = "Adapters of the metadata brain's sources (MusicBrainz, the Spotify catalogue file), one feature each"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Wired by chorus-server alone (chorus-metadata/tests/it/layers.rs): no other crate compiles these.
+[dependencies]
+chorus-domain.workspace = true
+chorus-metadata.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["time", "sync"], optional = true }
+# The shared HTTP client: one stack, one error classification, bounded answers.
+chorus-providers = { path = "../chorus-providers", optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"], optional = true }
+# The catalogue file (the workspace's one SQLite).
+sqlx = { workspace = true, optional = true }
+
+[features]
+catalogue = ["dep:sqlx"]
+musicbrainz = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
+
+[dev-dependencies]
+tempfile = "3"
+sha2 = "0.10"
+axum.workspace = true
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
+
+[[test]]
+name = "it"
+required-features = ["musicbrainz", "catalogue"]
+
+[lints]
+workspace = true

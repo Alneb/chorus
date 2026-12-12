@@ -12,4 +12,3 @@ mod bounded_answers;
 mod lastfm_sink;
 mod listenbrainz_sink;
 mod lrclib_client;
-mod musicbrainz_client;

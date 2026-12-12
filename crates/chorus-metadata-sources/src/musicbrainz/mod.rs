@@ -1,10 +1,14 @@
-//! MusicBrainz: a thin client for the resolver's MusicBrainz step (docs/design/SCROBBLES.md
-//! §Matching). Three calls of the documented web service
-//! (<https://musicbrainz.org/doc/MusicBrainz_API>, checked 2026-12-09), JSON only:
+//! MusicBrainz: one gated client with two uses: the metadata brain's [`MetadataSource`]
+//! (`records.rs`: releases, recordings and artists as records; METADATA.md §9.1), and the listen
+//! resolver's three recording calls (docs/design/SCROBBLES.md §Matching). Calls of the documented
+//! web service (<https://musicbrainz.org/doc/MusicBrainz_API>, checked 2026-12-09), JSON only:
 //! * `GET /ws/2/recording?query=recording:"…" AND artist:"…"&limit=…` (Lucene search);
 //! * `GET /ws/2/recording/<mbid>?inc=artist-credits+releases+isrcs` (a lookup follows merges:
 //!   the answer carries the current MBID);
 //! * `GET /ws/2/isrc/<isrc>?inc=artist-credits+releases` (404 = no recording has it).
+//! * `GET /ws/2/release/<mbid>` and `/artist/<mbid>` with everything a record keeps;
+//! * `GET /ws/2/release?query=…` by barcode, or title and artist; `recording?query=isrc:…` with all of
+//!   an album's ISRCs in one request.
 //!
 //! **MusicBrainz's rules** (<https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting>):
 //! * at most **one request per second** per client: every call waits its turn behind a shared
@@ -36,7 +40,9 @@ use tokio::sync::Mutex;
 use tokio::time::Instant;
 use tracing::{debug, warn};
 
-use crate::http::{self, Answer, ProviderError, now, retry_after};
+use chorus_providers::http::{self, Answer, ProviderError, now, retry_after};
+
+mod records;
 
 /// The public instance.
 pub const DEFAULT_BASE_URL: &str = "https://musicbrainz.org";
@@ -89,19 +95,14 @@ impl MusicBrainz {
     /// order). The caller scores them; MusicBrainz's own score is not used.
     pub async fn search(&self, artist: &str, title: &str) -> Result<Vec<MbRecording>, ProviderError> {
         let query = format!("recording:{} AND artist:{}", phrase(title), phrase(artist));
-        let url = format!("{}/ws/2/recording", self.base);
-        let limit = SEARCH_LIMIT.to_string();
-        let req = self.http.get(url).query(&[("query", query.as_str()), ("limit", &limit), ("fmt", "json")]);
-        let body = self.send(req).await?.unwrap_or_default();
+        let body = self.find("recording", &query, SEARCH_LIMIT).await?;
         let page: SearchPage = parse(&body)?;
         Ok(page.recordings.into_iter().filter_map(WsRecording::into_domain).collect())
     }
 
     /// The recording with this MBID (following merges), or `None` if MusicBrainz has none.
     pub async fn recording(&self, mbid: Mbid<Recording>) -> Result<Option<MbRecording>, ProviderError> {
-        let url = format!("{}/ws/2/recording/{mbid}", self.base);
-        let req = self.http.get(url).query(&[("inc", "artist-credits+releases+isrcs"), ("fmt", "json")]);
-        match self.send(req).await? {
+        match self.entity("recording", &mbid.to_string(), "artist-credits+releases+isrcs").await? {
             Some(body) => Ok(parse::<WsRecording>(&body)?.into_domain()),
             None => Ok(None),
         }
@@ -109,9 +110,9 @@ impl MusicBrainz {
 
     /// Recordings with this ISRC (none if MusicBrainz doesn't know it).
     pub async fn by_isrc(&self, isrc: &Isrc) -> Result<Vec<MbRecording>, ProviderError> {
-        let url = format!("{}/ws/2/isrc/{}", self.base, isrc.as_str());
-        let req = self.http.get(url).query(&[("inc", "artist-credits+releases"), ("fmt", "json")]);
-        let Some(body) = self.send(req).await? else { return Ok(Vec::new()) };
+        let Some(body) = self.entity("isrc", isrc.as_str(), "artist-credits+releases").await? else {
+            return Ok(Vec::new());
+        };
         let page: IsrcPage = parse(&body)?;
         let mut out: Vec<MbRecording> = page.recordings.into_iter().filter_map(WsRecording::into_domain).collect();
         // The ISRC lookup doesn't list a recording's ISRCs; this one has the one asked for.
@@ -121,6 +122,20 @@ impl MusicBrainz {
             }
         }
         Ok(out)
+    }
+
+    /// One entity's document, or `None` when MusicBrainz has no such id.
+    async fn entity(&self, kind: &str, id: &str, inc: &str) -> Result<Option<String>, ProviderError> {
+        let url = format!("{}/ws/2/{kind}/{id}", self.base);
+        self.send(self.http.get(url).query(&[("inc", inc), ("fmt", "json")])).await
+    }
+
+    /// One page of a Lucene search.
+    async fn find(&self, kind: &str, query: &str, limit: u32) -> Result<String, ProviderError> {
+        let url = format!("{}/ws/2/{kind}", self.base);
+        let limit = limit.to_string();
+        let req = self.http.get(url).query(&[("query", query), ("limit", &limit), ("fmt", "json")]);
+        Ok(self.send(req).await?.unwrap_or_default())
     }
 
     /// Send one GET through the gate. `Ok(None)` for a 404 (no such entity).

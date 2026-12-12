@@ -49,6 +49,13 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
     ("listens link", &["link"], ""),
     ("listens unlink", &["unlink"], ""),
     ("listens resolve", &["resolve"], ""),
+    (
+        "metadata match",
+        &[],
+        "runs the server's own background sweep once; on demand over the API one release at a time",
+    ),
+    ("metadata link-catalogue", &[], "runs the server's own background pass once; the file is on the server"),
+    ("metadata stats", &[], "the API's counterpart comes with the sources routes (MD1.8)"),
     ("playlist import", &["admin_import_playlist_dir"], ""),
     ("playlist sync", &["admin_sync_playlist_files"], ""),
     ("playlist deleted", &["deleted_imports"], ""),

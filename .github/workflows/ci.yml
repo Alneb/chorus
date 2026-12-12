@@ -78,5 +78,8 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: docs/scripts/jscpd/package-lock.json
+      # catalogue-prepare.py's one dependency: its normaliser port is checked with the others
+      - name: Python packages
+        run: python3 -m pip install --user --break-system-packages regex
       - name: Gate
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh docs

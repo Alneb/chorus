@@ -18,6 +18,7 @@
 mod auth;
 mod browse;
 mod catalog;
+mod claim;
 mod copy_pin;
 mod copy_rule;
 mod identify;
@@ -30,10 +31,12 @@ mod like;
 mod links;
 mod lyrics;
 mod merge;
+mod packed;
 mod playlist;
 mod playlist_mirror;
 mod queue;
 mod rating;
+mod release_facts;
 mod review;
 mod scan;
 mod scrobble;
@@ -61,6 +64,7 @@ pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
 };
+pub use claim::{ClaimCount, NewClaim};
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
 pub use identify::IdentifyReport;
@@ -75,12 +79,13 @@ pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use merge::{
-    Actor, CreditRuleRow, Decision, Edit, EntryEdit, Mark, MarkEvent, MergeKind, PlaylistEditRow, Separate,
-    SettingEvent,
+    Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
+    PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
 };
 pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
+pub use release_facts::{RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{

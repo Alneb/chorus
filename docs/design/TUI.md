@@ -294,6 +294,8 @@ Touch arrives as mouse events (a tap is a click, a swipe is the wheel). Mouse ca
 
 ### Details: the song page (session 015) [G-258]
 The owner, session 014: "basically the interesting metadata of the server is all hidden". **`I`** opens the song page of the selected track, or of the playing one when nothing is selected (the same target rule as `f`/`s1`–`s5`). It stacks like every page, and `Esc` goes back. It is read from the mirror (client-core `details::song_page`), so it opens offline too. Every fact comes from client-core's `details` functions, so the web UI and Android will show the same labels.
+
+**`M`** ("metadata", G-304) opens the **Sources** popup about the open page (a song; an album's shown edition; an artist), else the selected or playing song: each field with the source its shown value came from, its policy and `≠` when the sources disagree; every claim under it (the same claim from several files once, `×2`); the links to the sources' records (`linked` or `refused`). Enter on a claim uses its value (a manual edit naming the claim, held over rescans, undone in the history; needs `curate`). `x` on a link says it is wrong (unlinked for good; needs `curate`); on an album, `m` asks MusicBrainz about the edition now and lists the candidates judged against it (tracks agreeing, verdict), and Enter links the selected one. Online only (METADATA.md §11, §17 Q7).
 - **About:** the recording's own facts (length, version, ISRCs, MusicBrainz ids, when it was added; whatever the server knows).
 - **Credits:** each role with its people and where the fact came from ("you", MusicBrainz, the file's tags, a streaming provider).
 - **On:** every edition the song appears on ("OK Computer · disc 1 · track 6", and `as "…"` when the edition titles it differently). Enter opens that edition's album page; `e`/`a` add the album.
@@ -407,3 +409,4 @@ _Updated in session-015 — 2026-12-11 (the TUI song page)._
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215; listen imports G-158, library control G-226, play a mix G-259)._
 
 _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyrics by hand, the sleep timer)._
+_Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._

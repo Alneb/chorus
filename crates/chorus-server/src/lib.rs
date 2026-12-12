@@ -9,10 +9,12 @@ pub mod housekeeping;
 pub mod import;
 pub mod listens_cmd;
 pub mod lyrics;
+pub mod metadata;
 pub mod musicbrainz;
 pub mod playlists;
 pub mod sink_cmd;
 pub mod sinks;
+pub mod sweeping;
 
 use std::path::Path;
 

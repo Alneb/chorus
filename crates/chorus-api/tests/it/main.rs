@@ -25,6 +25,7 @@ mod library_dirs;
 mod library_model;
 mod likes;
 mod links;
+mod metadata;
 mod modes;
 mod openapi;
 mod ownership;

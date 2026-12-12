@@ -125,6 +125,8 @@ crate::wire_enum! {
         Playlist = "playlist",
         /// Part of a recording, an edition or an album split off by hand into its own (undo joins them).
         Separate = "separate",
+        /// A library entity linked to a source's record (a MusicBrainz release), or a link lifted.
+        LinkSource = "link_source",
     }
 }
 

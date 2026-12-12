@@ -1481,6 +1481,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/metadata/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask one source now, about one of our editions (asked as the background matching asks, every
+         *     candidate judged against it) or about what a person typed. Nothing is linked: link a candidate
+         *     with `link_entity_source`. The question goes out to the source (MusicBrainz: titles, artists,
+         *     barcodes, ISRCs), at its rate limit.
+         */
+        post: operations["metadata_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/records/{source}/{kind}/{external_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A source's own record, normalised for display: the kept copy while it is fresh (30 days),
+         *     else asked for now (MusicBrainz follows its merges: the answer may name another id).
+         */
+        get: operations["metadata_record"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every source that has said something or is on: claims, links, kept records, open reviews. */
+        get: operations["metadata_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/{kind}/{id}/fields/{field}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Use this value": the field takes what the source says now, as a manual edit (it holds over
+         *     rescans; undo it in the history like any edit). The answer is the entity's sources afterwards.
+         */
+        post: operations["use_entity_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/{kind}/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link the entity to a source's record by hand: one journaled, undoable decision. A pair refused
+         *     before is linked again (a person may). Linking to a MusicBrainz record also fills the entity's
+         *     empty MBID.
+         */
+        post: operations["link_entity_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/{kind}/{id}/links/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * "This match is wrong": lift the entity's links to `source` and keep them from coming back
+         *     (an album's links go together); with no link, refuse the candidates waiting in the review
+         *     inbox. `changed` counts the decisions this made.
+         */
+        delete: operations["unlink_entity_source"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/{kind}/{id}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every field some source spoke about, each with the shown value's source and every claim, and
+         *     the entity's links to the sources' records.
+         */
+        get: operations["entity_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlist-folders": {
         parameters: {
             query?: never;
@@ -2496,6 +2637,26 @@ export interface components {
             id: components["schemas"]["ReviewUid"];
             verdict: components["schemas"]["Verdict"];
         };
+        /** @description One candidate, judged when the lookup was about one of our releases. */
+        CandidateDto: {
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            confidence?: number | null;
+            record: components["schemas"]["RecordDto"];
+            /**
+             * Format: int32
+             * @description Of our tracks, how many the record's agree with.
+             */
+            tracks_agreeing?: number | null;
+            /** Format: int32 */
+            tracks_compared?: number | null;
+            /** @description `merge` (the same), `review` or `distinct`. */
+            verdict?: string | null;
+            /** @description In words: what agreed and what didn't. */
+            why?: string | null;
+        };
         /** @description One change, flattened: `{"seq":41,"at":…,"entity":"release","id":"0190…","op":"upsert"}`. */
         ChangeDto: components["schemas"]["SyncChange"] & {
             /**
@@ -2511,6 +2672,19 @@ export interface components {
             /** @description The password now; required when one is set. */
             current?: string | null;
             new: string;
+        };
+        /** @description One source's value for one field. */
+        ClaimDto: {
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            confidence: number;
+            observed_at: components["schemas"]["UnixMs"];
+            record?: components["schemas"]["RecordRefDto"] | null;
+            source: components["schemas"]["Source"];
+            superseded_at?: components["schemas"]["UnixMs"] | null;
+            value: string;
         };
         /** @description Client → server. */
         ClientMsg: {
@@ -2976,6 +3150,16 @@ export interface components {
             id: components["schemas"]["EndpointId"];
             name: string;
         };
+        /** @description `GET /api/metadata/{kind}/{id}/sources`: one entity's fields and the sources' links. */
+        EntitySources: {
+            /** @description Every field some source has said something about, in the brain's field order. */
+            fields: components["schemas"]["FieldSources"][];
+            /** @description The entity's public id (after following a merge). */
+            id: string;
+            kind: components["schemas"]["TargetKind"];
+            /** @description The records this entity is linked to (or was refused for: `blocked`). */
+            links: components["schemas"]["SourceLinkDto"][];
+        };
         EntriesAdded: {
             /** @description The new entries, in the order given. */
             entries: components["schemas"]["PlaylistEntryUid"][];
@@ -3046,7 +3230,7 @@ export interface components {
             undone_by?: components["schemas"]["EventUid"] | null;
         };
         /** @enum {string} */
-        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "copy_add" | "credit_rule" | "mark" | "setting" | "library_dir" | "file_move" | "acquire" | "playlist" | "separate";
+        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "copy_add" | "credit_rule" | "mark" | "setting" | "library_dir" | "file_move" | "acquire" | "playlist" | "separate" | "link_source";
         /** @description A page of the journal, newest first. */
         EventPage: {
             items: components["schemas"]["EventDto"][];
@@ -3087,8 +3271,22 @@ export interface components {
             /** @enum {string} */
             kind: "same_folder";
         } | {
+            agreeing: number;
+            /** @enum {string} */
+            kind: "tracks";
+            of: number;
+        } | {
+            /** @enum {string} */
+            kind: "barcode";
+            value: string;
+        } | {
             /** @enum {string} */
             kind: "user";
+        } | {
+            /** @enum {string} */
+            kind: "claim";
+            source: components["schemas"]["Source"];
+            value: string;
         };
         /** @description One thing kept out of a scope (shuffle and radio never pick it; it still plays on purpose). */
         ExclusionDto: {
@@ -3108,10 +3306,48 @@ export interface components {
         ExclusionScope: "shuffle_radio" | "recommendations" | "release_radar";
         /** @enum {string} */
         FactSource: "user" | "musicbrainz" | "file_tag" | "provider";
+        /** @description What a record says about one thing (a release, one of its tracks, a recording, an artist). */
+        FactsDto: {
+            /** @description The credited names, split, in order. */
+            artists: string[];
+            barcode?: string | null;
+            /** @description The credit as printed. */
+            credit?: string | null;
+            /** @description `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
+            date?: string | null;
+            /** Format: int32 */
+            disc?: number | null;
+            isrcs: string[];
+            /** Format: int64 */
+            length_ms?: number | null;
+            mbid?: string | null;
+            /** @description For a track or recording: the release it is on. */
+            release_title?: string | null;
+            title?: string | null;
+            /** Format: int32 */
+            track_count?: number | null;
+            /** Format: int32 */
+            track_position?: number | null;
+        };
         /** @enum {string} */
         FailureClass: "transient" | "permanent" | "auth" | "rate_limited";
         /** @enum {string} */
         Feeling: "love" | "hate";
+        /** @description One field: the shown value's source and every claim about it. */
+        FieldSources: {
+            /** @description Current claims first, then the superseded ones, oldest first within each. */
+            claims: components["schemas"]["ClaimDto"][];
+            /** @description The current claims disagree with each other. */
+            disagreement: boolean;
+            /** @description The stored field name (`date`, `country`, `isrc`, …). */
+            field: string;
+            /**
+             * @description How the shown value is chosen (`printed`, `canonical`, `file_first`, `union`, `measured`,
+             *     `evidence`).
+             */
+            policy: string;
+            shown_from?: components["schemas"]["Source"] | null;
+        };
         FolderDto: {
             id: components["schemas"]["PlaylistFolderUid"];
             name: string;
@@ -3411,6 +3647,28 @@ export interface components {
         };
         /** @enum {string} */
         LoginMethod: "password" | "oidc" | "proxy";
+        /**
+         * @description `POST /api/metadata/lookup`: ask one source, about one of our releases or about what a person
+         *     typed. Exactly one of `release` and `query`.
+         */
+        LookupIn: {
+            /**
+             * Format: int32
+             * @description At most this many candidates for a typed query (default 10, at most 25).
+             */
+            limit?: number | null;
+            query?: components["schemas"]["QueryIn"] | null;
+            release?: components["schemas"]["ReleaseUid"] | null;
+            source: components["schemas"]["Source"];
+        };
+        /** @description What a lookup found. */
+        LookupOut: {
+            /** @description Best first. */
+            candidates: components["schemas"]["CandidateDto"][];
+            /** @description For a release: `sure`, `review` (a person must choose) or `none`. Absent for a typed query. */
+            decision?: string | null;
+            source: components["schemas"]["Source"];
+        };
         /** @description The words, by how finely they are timed. */
         LyricsContent: {
             lines: components["schemas"]["LyricsLineDto"][];
@@ -4068,6 +4326,15 @@ export interface components {
         Push: components["schemas"]["SyncPush"] | components["schemas"]["ConnectOut"];
         /** @enum {string} */
         Quality: "low" | "medium" | "high" | "exact";
+        /** @description What a person typed. */
+        QueryIn: {
+            artist?: string | null;
+            barcode?: string | null;
+            isrc?: string | null;
+            /** @description The kind of record wanted (`release`, `recording`, `artist`). */
+            kind: string;
+            title?: string | null;
+        };
         /** @description The queue (see the module docs). */
         Queue: {
             context?: components["schemas"]["Context"] | null;
@@ -4204,6 +4471,25 @@ export interface components {
             stars?: components["schemas"]["Stars"] | null;
             target: components["schemas"]["TargetRef"];
         };
+        /** @description A source's record, normalised for display. */
+        RecordDto: {
+            facts: components["schemas"]["FactsDto"];
+            record: components["schemas"]["RecordRefDto"];
+            related: components["schemas"]["RelatedDto"][];
+            stated: components["schemas"]["StatedDto"][];
+            /** @description A release's tracks, in order. */
+            tracks: components["schemas"]["FactsDto"][];
+            /** @description The record on the source's own site (MusicBrainz, Spotify), when it has one. */
+            url?: string | null;
+        };
+        /** @description A record of a source. */
+        RecordRefDto: {
+            /** @description The source's own id (a MusicBrainz MBID, a Spotify id). */
+            external_id: string;
+            /** @description `artist`, `release_group`, `release`, `recording` or `track`. */
+            kind: string;
+            source: components["schemas"]["Source"];
+        };
         RecordingEdit: {
             /**
              * @description `true` keeps the song hidden whatever the scan finds; `false` lets the scan decide again
@@ -4236,6 +4522,14 @@ export interface components {
         RecordingUid: Brand<string, "RecordingUid">;
         /** @enum {string} */
         RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "a_cappella" | "karaoke" | "dj_mix" | "other";
+        /** @description Another record a record names. */
+        RelatedDto: {
+            credited_as?: string | null;
+            name: string;
+            record: components["schemas"]["RecordRefDto"];
+            /** @description `group`, `credited_artist`, `member` or `member_of`. */
+            relation: string;
+        };
         /** @description A relation, read from the artist asked about. */
         RelationDto: {
             artist: components["schemas"]["ArtistUid"];
@@ -4821,6 +5115,42 @@ export interface components {
              */
             total?: number | null;
         };
+        /** @enum {string} */
+        Source: "user" | "file_tag" | "file_path" | "sidecar" | "audio" | "cd" | "musicbrainz" | "discogs" | "wikidata" | "catalogue" | "spotify" | "deezer" | "itunes" | "bandcamp" | "acoustid" | "songrec" | "listenbrainz" | "lastfm" | "scrobble" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp_stream" | "mixcloud" | "soulseek" | "chorus_peer" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "coverart_archive" | "fanart" | "provider" | "inferred" | "auto";
+        /** @description A link between the entity and a source's record. */
+        SourceLinkDto: {
+            /** @description A person (or an undo) said these two are not the same: no rule links them again. */
+            blocked: boolean;
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            confidence: number;
+            /** @description Who made it: `user`, `mbid` (from the tags), `isrc`, `barcode`, `search`, … */
+            method: string;
+            record: components["schemas"]["RecordRefDto"];
+        };
+        /** @description `GET /api/metadata/sources`: every source that has said something, or is on. */
+        SourceStatus: {
+            /** Format: int64 */
+            claims: number;
+            /** Format: int64 */
+            linked: number;
+            /** @description Wired on this server now (files and people are always on). */
+            on: boolean;
+            /** Format: int64 */
+            open_reviews: number;
+            /**
+             * Format: int64
+             * @description Records kept from the source.
+             */
+            records: number;
+            /** Format: int64 */
+            refused: number;
+            source: components["schemas"]["Source"];
+            /** Format: int64 */
+            superseded_claims: number;
+        };
         /**
          * @description `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least
          *     one edition stays. Undoable while nothing new uses the new album.
@@ -4858,6 +5188,13 @@ export interface components {
             /** Format: int64 */
             count: number;
             state: components["schemas"]["DeliveryState"];
+        };
+        /** @description One field's value as a record states it. */
+        StatedDto: {
+            /** @description The entity the field is of (`release`, `release_group`, …): a release states its album's too. */
+            entity: string;
+            field: string;
+            value: string;
         };
         /** @description A preset for each network. */
         StreamQuality: {
@@ -5149,6 +5486,12 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @description `POST /api/metadata/{kind}/{id}/fields/{field}/use`: take this source's current value. */
+        UseClaimIn: {
+            source: components["schemas"]["Source"];
+            /** @description The value as the claim states it (the Sources view shows it). */
+            value: string;
+        };
         UserCodeBody: {
             user_code: string;
         };
@@ -5233,8 +5576,10 @@ export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaBaseUrl = components['schemas']['BaseUrl'];
 export type SchemaBatchDecided = components['schemas']['BatchDecided'];
 export type SchemaBatchDecision = components['schemas']['BatchDecision'];
+export type SchemaCandidateDto = components['schemas']['CandidateDto'];
 export type SchemaChangeDto = components['schemas']['ChangeDto'];
 export type SchemaChangePassword = components['schemas']['ChangePassword'];
+export type SchemaClaimDto = components['schemas']['ClaimDto'];
 export type SchemaClientMsg = components['schemas']['ClientMsg'];
 export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCodecCount = components['schemas']['CodecCount'];
@@ -5288,6 +5633,7 @@ export type SchemaEditionTrackDto = components['schemas']['EditionTrackDto'];
 export type SchemaEndReason = components['schemas']['EndReason'];
 export type SchemaEndpointId = components['schemas']['EndpointId'];
 export type SchemaEndpointView = components['schemas']['EndpointView'];
+export type SchemaEntitySources = components['schemas']['EntitySources'];
 export type SchemaEntriesAdded = components['schemas']['EntriesAdded'];
 export type SchemaEntry = components['schemas']['Entry'];
 export type SchemaEntryDto = components['schemas']['EntryDto'];
@@ -5303,8 +5649,10 @@ export type SchemaExclusionDto = components['schemas']['ExclusionDto'];
 export type SchemaExclusionOut = components['schemas']['ExclusionOut'];
 export type SchemaExclusionScope = components['schemas']['ExclusionScope'];
 export type SchemaFactSource = components['schemas']['FactSource'];
+export type SchemaFactsDto = components['schemas']['FactsDto'];
 export type SchemaFailureClass = components['schemas']['FailureClass'];
 export type SchemaFeeling = components['schemas']['Feeling'];
+export type SchemaFieldSources = components['schemas']['FieldSources'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
 export type SchemaHandoff = components['schemas']['Handoff'];
@@ -5339,6 +5687,8 @@ export type SchemaListenUid = components['schemas']['ListenUid'];
 export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
+export type SchemaLookupIn = components['schemas']['LookupIn'];
+export type SchemaLookupOut = components['schemas']['LookupOut'];
 export type SchemaLyricsContent = components['schemas']['LyricsContent'];
 export type SchemaLyricsDto = components['schemas']['LyricsDto'];
 export type SchemaLyricsFetchOutcome = components['schemas']['LyricsFetchOutcome'];
@@ -5405,6 +5755,7 @@ export type SchemaPrimaryType = components['schemas']['PrimaryType'];
 export type SchemaProvenance = components['schemas']['Provenance'];
 export type SchemaPush = components['schemas']['Push'];
 export type SchemaQuality = components['schemas']['Quality'];
+export type SchemaQueryIn = components['schemas']['QueryIn'];
 export type SchemaQueue = components['schemas']['Queue'];
 export type SchemaQueueConflict = components['schemas']['QueueConflict'];
 export type SchemaQueueDto = components['schemas']['QueueDto'];
@@ -5415,10 +5766,13 @@ export type SchemaRandomTracks = components['schemas']['RandomTracks'];
 export type SchemaRatingDto = components['schemas']['RatingDto'];
 export type SchemaRatingIn = components['schemas']['RatingIn'];
 export type SchemaRatingOut = components['schemas']['RatingOut'];
+export type SchemaRecordDto = components['schemas']['RecordDto'];
+export type SchemaRecordRefDto = components['schemas']['RecordRefDto'];
 export type SchemaRecordingEdit = components['schemas']['RecordingEdit'];
 export type SchemaRecordingPage = components['schemas']['RecordingPage'];
 export type SchemaRecordingUid = components['schemas']['RecordingUid'];
 export type SchemaRecordingVersion = components['schemas']['RecordingVersion'];
+export type SchemaRelatedDto = components['schemas']['RelatedDto'];
 export type SchemaRelationDto = components['schemas']['RelationDto'];
 export type SchemaReleaseEdit = components['schemas']['ReleaseEdit'];
 export type SchemaReleaseGroupDto = components['schemas']['ReleaseGroupDto'];
@@ -5480,6 +5834,9 @@ export type SchemaSnapshotPageCopyList = components['schemas']['SnapshotPage_Cop
 export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_EditionPage'];
 export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPage_RecordingPage'];
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
+export type SchemaSource = components['schemas']['Source'];
+export type SchemaSourceLinkDto = components['schemas']['SourceLinkDto'];
+export type SchemaSourceStatus = components['schemas']['SourceStatus'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
 export type SchemaStarDto = components['schemas']['StarDto'];
@@ -5487,6 +5844,7 @@ export type SchemaStarKind = components['schemas']['StarKind'];
 export type SchemaStarOut = components['schemas']['StarOut'];
 export type SchemaStars = components['schemas']['Stars'];
 export type SchemaStateCount = components['schemas']['StateCount'];
+export type SchemaStatedDto = components['schemas']['StatedDto'];
 export type SchemaStreamQuality = components['schemas']['StreamQuality'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
@@ -5504,6 +5862,7 @@ export type SchemaTransferPlaylist = components['schemas']['TransferPlaylist'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
+export type SchemaUseClaimIn = components['schemas']['UseClaimIn'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserDto = components['schemas']['UserDto'];
 export type SchemaUserSettingsDto = components['schemas']['UserSettingsDto'];
@@ -9782,6 +10141,378 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    metadata_lookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookupOut"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the source is off on this server */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the source could not answer now */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    metadata_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: components["schemas"]["Source"];
+                /** @description `artist`, `release_group`, `release`, `recording` or `track` */
+                kind: string;
+                /** @description the source's own id */
+                external_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the source is off on this server */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the source could not answer now */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    metadata_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceStatus"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    use_entity_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+                /** @description a field's stored name, as the sources view gives it */
+                field: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UseClaimIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitySources"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such field; it has no manual edit; the value does not fit it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no current claim of that source says that */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    link_entity_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unlink_entity_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+                source: components["schemas"]["Source"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    entity_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitySources"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

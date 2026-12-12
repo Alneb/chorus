@@ -1,0 +1,160 @@
+//! The metadata use cases (METADATA.md §6.4, §11): ask the sources, match the library's releases
+//! with theirs, and show or correct what each source says.
+//!
+//! * [`Metadata`] holds the sources chorus-server wired (shared clients, so the background sweep
+//!   and a person's request obey one rate limit) and keeps every record it fetches.
+//! * [`matching`]: which release of a source ours is; the background sweep.
+//! * [`catalogue`]: which catalogue track a song is.
+//!
+//! Sources arrive as [`AnySource`]: the port of `chorus_metadata::lookup` made object-safe, so a
+//! list can hold different ones.
+
+pub mod catalogue;
+pub use chorus_metadata::lookup::{Query, Record, Related};
+pub use chorus_metadata::model::Facts;
+pub use chorus_metadata::rules::release::Judged;
+pub use matching::LookedUp;
+pub mod explore;
+#[cfg(any(test, feature = "test-util"))]
+pub mod fixed;
+pub mod matching;
+#[cfg(test)]
+mod matching_tests;
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use chorus_domain::retry::RetryClass;
+use chorus_domain::time::UnixMs;
+use chorus_metadata::aliases::{AliasBook, Relation};
+use chorus_metadata::lookup::{Capabilities, MetadataSource, SourceError};
+use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
+use chorus_store::{Store, StoreError};
+
+/// A kept record is used again for this long before the source is asked anew.
+const FRESH_MS: i64 = 30 * 24 * 3_600_000;
+
+/// A boxed answer of a source.
+pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, SourceError>> + Send + 'a>>;
+
+/// Any [`MetadataSource`], object-safe.
+pub trait AnySource: Send + Sync {
+    fn name(&self) -> Source;
+    fn can(&self) -> Capabilities;
+    fn fetch<'a>(&'a self, reference: &'a RecordRef) -> Answer<'a, Option<Record>>;
+    fn read(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError>;
+    fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>>;
+}
+
+impl<S: MetadataSource> AnySource for S {
+    fn name(&self) -> Source {
+        self.source()
+    }
+    fn can(&self) -> Capabilities {
+        self.capabilities()
+    }
+    fn fetch<'a>(&'a self, reference: &'a RecordRef) -> Answer<'a, Option<Record>> {
+        Box::pin(self.by_id(reference))
+    }
+    fn read(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError> {
+        self.decode(reference, payload)
+    }
+    fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>> {
+        Box::pin(self.candidates(query, limit))
+    }
+}
+
+/// Why a metadata call failed.
+#[derive(Debug, thiserror::Error)]
+pub enum MetadataError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    Source(#[from] SourceError),
+    #[error("the source {0} is off on this server")]
+    Off(Source),
+    #[error("{0} not found")]
+    NotFound(&'static str),
+}
+
+impl MetadataError {
+    /// The source is down or asked us to wait: try again later, nothing was learned.
+    pub const fn is_passing(&self) -> bool {
+        match self {
+            Self::Source(e) => !matches!(e.class, RetryClass::Permanent),
+            Self::Store(_) | Self::Off(_) | Self::NotFound(_) => false,
+        }
+    }
+}
+
+/// The sources wired to this server, over its library.
+#[derive(Clone)]
+pub struct Metadata {
+    store: Store,
+    sources: Vec<Arc<dyn AnySource>>,
+}
+
+impl std::fmt::Debug for Metadata {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<Source> = self.sources.iter().map(|s| s.name()).collect();
+        f.debug_struct("Metadata").field("sources", &names).finish_non_exhaustive()
+    }
+}
+
+impl Metadata {
+    pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
+        Self { store, sources }
+    }
+
+    /// The sources that are on.
+    pub fn on(&self) -> Vec<Source> {
+        self.sources.iter().map(|s| s.name()).collect()
+    }
+
+    /// The source, if it is on.
+    fn source(&self, source: Source) -> Result<&dyn AnySource, MetadataError> {
+        self.sources.iter().find(|s| s.name() == source).map(AsRef::as_ref).ok_or(MetadataError::Off(source))
+    }
+
+    /// A source's record: the kept one while it is fresh, else asked for and kept. MusicBrainz
+    /// follows its own merges, so the record's id may differ from the one asked for.
+    pub async fn record(&self, reference: &RecordRef) -> Result<Option<Record>, MetadataError> {
+        let source = self.source(reference.source)?;
+        let now = crate::scrobble::now();
+        if let Some((payload, at)) = self.store.source_record(reference).await?
+            && is_fresh(at, now)
+        {
+            return Ok(Some(source.read(reference, &payload)?));
+        }
+        let Some(record) = source.fetch(reference).await? else { return Ok(None) };
+        if !record.payload.is_empty() {
+            let mut tx = self.store.write().await?;
+            tx.put_record(&record.reference, &record.payload).await?;
+            tx.commit().await?;
+        }
+        Ok(Some(record))
+    }
+
+    /// Other spellings and band members, from the artist records kept (METADATA.md §8.1). The
+    /// full book, with the catalogue's and the listens' names, is G-307.
+    pub async fn alias_book(&self) -> Result<AliasBook, MetadataError> {
+        let mut book = AliasBook::default();
+        for (reference, payload) in self.store.source_records(RecordKind::Artist).await? {
+            let Ok(source) = self.source(reference.source) else { continue };
+            let Ok(artist) = source.read(&reference, &payload) else { continue };
+            let Some(name) = artist.facts.title.as_deref() else { continue };
+            let aliases = artist.values(FieldId::Artist(ArtistField::Alias)).map(|a| (a, name, Relation::Same));
+            let members = artist.related(Related::Member).map(|m| (m.name.as_str(), name, Relation::BandMember));
+            for (a, b, relation) in aliases.chain(members) {
+                // Only stream sources are refused, and they have no artist records.
+                let _ = book.add(a, b, relation, reference.source);
+            }
+        }
+        Ok(book)
+    }
+}
+
+const fn is_fresh(at: UnixMs, now: UnixMs) -> bool {
+    now.0 - at.0 < FRESH_MS
+}
