@@ -111,6 +111,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     views::draw(f, app, theme, content);
     draw_player(f, app, theme, pad(bar, 2, 0));
     draw_hints(f, app, theme, pad(hints, 2, 0));
+    draw_overlay(f, app, theme);
+}
+
+/// The open popup, over everything else.
+fn draw_overlay(f: &mut Frame, app: &mut App, theme: Theme) {
     match app.overlay {
         Some(Overlay::Help) => overlay::help(f, app, theme),
         Some(Overlay::Devices) => overlay::devices(f, app, theme),
@@ -123,6 +128,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Some(Overlay::AddTo) => overlay::add_to(f, app, theme),
         Some(Overlay::Name) => overlay::name(f, app, theme),
         Some(Overlay::History) => overlay::history(f, app, theme),
+        Some(Overlay::Sharing) => overlay::sharing(f, app, theme),
         None => {}
     }
 }
@@ -444,7 +450,10 @@ fn hints(app: &App) -> Vec<Hint> {
 
 fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
     use Action as A;
-    use Scope::{Accounts as Ac, Global as G, Imports as Im, Journal as Jo, List as Li, Listens as Ls, Sources as So};
+    use Scope::{
+        Accounts as Ac, Global as G, Imports as Im, Journal as Jo, List as Li, Listens as Ls, Sharing as Sh,
+        Sources as So,
+    };
     if app.box_label().is_some() {
         return &[];
     }
@@ -461,6 +470,12 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::AddTo => &[(Li, A::Activate, "add · new"), (G, A::Home, "close")],
         Overlay::Name => &[(G, A::Home, "cancel")],
         Overlay::History => &[(Li, A::Activate, "take back"), (G, A::Home, "close")],
+        Overlay::Sharing => &[
+            (Li, A::Activate, "listen ⇄ edit · invite"),
+            (Sh, A::MemberRemove, "take off"),
+            (Sh, A::MemberOwner, "hand over"),
+            (G, A::Home, "close"),
+        ],
         Overlay::Listens => &[
             (Li, A::Activate, "candidates · link"),
             (Ls, A::ListenRemove, "delete · unlink"),
@@ -545,6 +560,7 @@ fn page_picks(app: &App) -> Picks {
             (Pl, A::MoveUp, "up"),
             (Pl, A::Remove, "remove"),
             (Pl, A::PlaylistHistory, "history"),
+            (Pl, A::PlaylistSharing, "sharing"),
             (G, A::Home, "back"),
         ],
         Some(crate::page::Kind::Song(_)) if app.page().is_some_and(|p| p.selected_copy().is_some()) => {

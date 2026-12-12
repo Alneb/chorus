@@ -6,6 +6,7 @@
 
 use chorus_client_core::library::Library;
 use chorus_domain::id::{EventUid, PlaylistUid, RecordingUid};
+use chorus_wire::playlists::MemberDto;
 use ratatui::widgets::ListState;
 
 /// One row of the picker.
@@ -58,6 +59,61 @@ impl History {
 
     pub fn selected(&self) -> Option<&Edit> {
         self.edits().get(self.rows.selected()?)
+    }
+}
+
+/// One row of the Sharing popup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareRow {
+    Member(usize),
+    /// "Invite someone…" (the owner only).
+    Invite,
+}
+
+/// The Sharing popup (`w` on a playlist page): who else may listen or edit, changed by the owner.
+#[derive(Debug, Default)]
+pub struct Sharing {
+    pub playlist: Option<(PlaylistUid, String)>,
+    pub members: Vec<MemberDto>,
+    /// The person owns it; else the popup only shows.
+    pub owned: bool,
+    pub rows: ListState,
+    /// The name being typed for an invitation.
+    pub name: Option<String>,
+    /// A hand-over waiting for its second press: to whom.
+    pub confirm: Option<String>,
+}
+
+impl Sharing {
+    pub fn open(&mut self, id: PlaylistUid, name: String, members: Vec<MemberDto>, owned: bool) {
+        *self = Self { playlist: Some((id, name)), members, owned, ..Self::default() };
+        self.rows.select(Some(0));
+    }
+
+    pub fn rows(&self) -> Vec<ShareRow> {
+        let invite = self.owned.then_some(ShareRow::Invite);
+        (0..self.members.len()).map(ShareRow::Member).chain(invite).collect()
+    }
+
+    pub fn selected(&self) -> Option<ShareRow> {
+        self.rows().get(self.rows.selected()?).copied()
+    }
+
+    pub fn member(&self, row: ShareRow) -> Option<&MemberDto> {
+        match row {
+            ShareRow::Member(i) => self.members.get(i),
+            ShareRow::Invite => None,
+        }
+    }
+
+    /// The server's new member list for this playlist (one for another is dropped).
+    pub fn arrived(&mut self, id: PlaylistUid, members: Vec<MemberDto>) {
+        if self.playlist.as_ref().is_some_and(|(p, _)| *p == id) {
+            self.members = members;
+            self.confirm = None;
+            let n = self.rows().len();
+            crate::accounts::reselect(&mut self.rows, n, 0);
+        }
     }
 }
 
@@ -117,6 +173,18 @@ mod tests {
     use super::*;
     use chorus_client_core::library::Playlist;
     use chorus_domain::id::Uid;
+
+    #[test]
+    fn only_the_owner_may_invite() {
+        let mut s = Sharing::default();
+        let friend = MemberDto { user: "friend".into(), role: chorus_domain::playlist::Role::Viewer };
+        s.open(Uid::from_u128(1), "p".into(), vec![friend.clone()], false);
+        assert_eq!(s.rows(), [ShareRow::Member(0)]);
+        s.open(Uid::from_u128(1), "p".into(), vec![friend], true);
+        assert_eq!(s.rows(), [ShareRow::Member(0), ShareRow::Invite]);
+        s.arrived(Uid::from_u128(2), vec![]);
+        assert_eq!(s.members.len(), 1, "another playlist's members are dropped");
+    }
 
     #[test]
     fn only_playlists_one_may_change_are_offered_and_new_comes_last() {

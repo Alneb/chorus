@@ -43,7 +43,7 @@ use crate::imports::{ImportRow, Imports};
 use crate::journal::{About as JournalAbout, Book, Journal};
 use crate::listens::{Item as ListenItem, Listens, Shelf};
 use crate::page::{self, Page};
-use crate::playlist_edit::{AddTo, Choice, Edits, History, Naming};
+use crate::playlist_edit::{AddTo, Choice, Edits, History, Naming, ShareRow, Sharing};
 use crate::services::Services;
 use crate::sources::{About, Line as SourceLine, Sources};
 use crate::tree::{Row, Tree};
@@ -121,6 +121,23 @@ pub enum Overlay {
     Name,
     /// A playlist's history of edits, with undo (`u` on its page) [G-133].
     History,
+    /// Who a playlist is shared with (`w` on its page) [G-133].
+    Sharing,
+}
+
+impl Overlay {
+    /// The popup's own key scope, beside List and Global (`None`: those two are enough).
+    const fn scope(self) -> Option<Scope> {
+        match self {
+            Self::Accounts => Some(Scope::Accounts),
+            Self::Imports => Some(Scope::Imports),
+            Self::Sources => Some(Scope::Sources),
+            Self::Journal => Some(Scope::Journal),
+            Self::Listens => Some(Scope::Listens),
+            Self::Sharing => Some(Scope::Sharing),
+            Self::Help | Self::Devices | Self::Deleted | Self::AddTo | Self::Name | Self::History => None,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -251,6 +268,8 @@ pub struct App {
     pub playlist_edits: Edits,
     /// The playlist History popup [G-133].
     pub playlist_history: History,
+    /// The Sharing popup [G-133].
+    pub sharing: Sharing,
     /// The Listens popup's state [G-086].
     pub listens: Listens,
     /// Copies of recordings, for the album page's format line.
@@ -372,6 +391,7 @@ impl App {
             add_to: AddTo::default(),
             playlist_edits: Edits::default(),
             playlist_history: History::default(),
+            sharing: Sharing::default(),
             listens: Listens::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
@@ -484,6 +504,7 @@ impl App {
             Event::Listens(which, got, total) => self.listens.arrived(which, got, total),
             Event::PlaylistAgain(page) => self.playlist_again(page),
             Event::PlaylistHistory(id, got) => self.playlist_history.arrived(id, got),
+            Event::Members(id, members) => self.sharing.arrived(id, members),
             Event::Candidates(key, found) => self.listens.candidates(&key, found),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
@@ -546,23 +567,25 @@ impl App {
 
     /// The binding scopes in effect, most specific first.
     pub fn scopes(&self) -> Vec<Scope> {
-        let own = match (self.overlay, self.view) {
-            (Some(Overlay::Help), _) => return vec![Scope::Global],
-            (None, View::Library) => Some(Scope::Library),
-            (None, View::Queue) => Some(Scope::Queue),
-            (None, View::Settings) => Some(Scope::Settings),
-            (Some(Overlay::Accounts), _) => Some(Scope::Accounts),
-            (Some(Overlay::Imports), _) => Some(Scope::Imports),
-            (Some(Overlay::Sources), _) => Some(Scope::Sources),
-            (Some(Overlay::Journal), _) => Some(Scope::Journal),
-            (Some(Overlay::Listens), _) => Some(Scope::Listens),
-            (None, View::Page) if self.playlist_page().is_some() => Some(Scope::Playlist),
-            (None, View::Playlists) => Some(Scope::Playlists),
-            (Some(Overlay::Devices | Overlay::Deleted | Overlay::AddTo | Overlay::Name | Overlay::History), _)
-            | (None, View::Now | View::Discover | View::Search | View::Page) => None,
+        let own = match self.overlay {
+            Some(Overlay::Help) => return vec![Scope::Global],
+            Some(o) => o.scope(),
+            None => self.view_scope(),
         };
         let list = self.overlay.is_some() || self.has_list();
         own.into_iter().chain(list.then_some(Scope::List)).chain([Scope::Global]).collect()
+    }
+
+    /// The open view's own key scope (a playlist's page has one, other pages none).
+    fn view_scope(&self) -> Option<Scope> {
+        match self.view {
+            View::Library => Some(Scope::Library),
+            View::Queue => Some(Scope::Queue),
+            View::Settings => Some(Scope::Settings),
+            View::Playlists => Some(Scope::Playlists),
+            View::Page if self.playlist_page().is_some() => Some(Scope::Playlist),
+            View::Now | View::Discover | View::Search | View::Page => None,
+        }
     }
 
     /// A key typed into the search box; `false`: not a text key, dispatch it normally.
@@ -589,6 +612,7 @@ impl App {
             Some(Overlay::Imports) => self.imports.path.as_mut(),
             Some(Overlay::AddTo) => self.add_to.name.as_mut(),
             Some(Overlay::Name) => self.playlist_edits.naming.as_mut().map(|(_, t)| t),
+            Some(Overlay::Sharing) => self.sharing.name.as_mut(),
             Some(
                 Overlay::Help
                 | Overlay::Devices
@@ -608,6 +632,7 @@ impl App {
             Some(Overlay::Accounts) if self.accounts.token.is_some() => Some("connect"),
             Some(Overlay::Imports) if self.imports.path.is_some() => Some("import"),
             Some(Overlay::AddTo) if self.add_to.name.is_some() => Some("create"),
+            Some(Overlay::Sharing) if self.sharing.name.is_some() => Some("invite"),
             Some(Overlay::Name) => match &self.playlist_edits.naming {
                 Some((n, _)) => Some(n.verb()),
                 None => None,
@@ -639,6 +664,7 @@ impl App {
             Overlay::Accounts => (self.accounts.token.take(), "token"),
             Overlay::Imports => (self.imports.path.take(), "path"),
             Overlay::AddTo => (self.add_to.name.take(), "name"),
+            Overlay::Sharing => (self.sharing.name.take(), "name"),
             Overlay::Name => (self.playlist_edits.naming.as_mut().map(|(_, t)| std::mem::take(t)), "name"),
             Overlay::Help
             | Overlay::Devices
@@ -671,6 +697,11 @@ impl App {
                 self.overlay = None;
                 self.say(format!("making {typed}…"));
                 self.services.create_playlist_with(typed, song);
+            }
+            Overlay::Sharing => {
+                let Some((id, _)) = self.sharing.playlist else { return };
+                self.say(format!("inviting {typed}…"));
+                self.services.set_member(id, typed, Some(chorus_domain::playlist::Role::Viewer));
             }
             Overlay::Name => {
                 let Some((naming, _)) = self.playlist_edits.naming.take() else { return };
@@ -977,6 +1008,9 @@ impl App {
             Action::PlaylistCopy => self.name_playlist(Naming::Copy),
             Action::PlaylistDelete => self.delete_playlist(),
             Action::PlaylistHistory => self.open_playlist_history(),
+            Action::PlaylistSharing => self.open_sharing(),
+            Action::MemberRemove => self.remove_member(),
+            Action::MemberOwner => self.hand_over(),
             Action::Listens => self.open_listens(Shelf::History),
             Action::ListensNext => self.open_listens(self.listens.shelf.step(true)),
             Action::ListensPrev => self.open_listens(self.listens.shelf.step(false)),
@@ -1551,6 +1585,10 @@ impl App {
                 let n = self.playlist_history.edits().len();
                 (&mut self.playlist_history.rows, n)
             }
+            Overlay::Sharing => {
+                let n = self.sharing.rows().len();
+                (&mut self.sharing.rows, n)
+            }
             Overlay::Help | Overlay::Name => return None,
         })
     }
@@ -1683,6 +1721,7 @@ impl App {
             Some(Overlay::AddTo) => return self.choose_playlist(),
             Some(Overlay::Name) => return,
             Some(Overlay::History) => return self.undo_playlist_edit(),
+            Some(Overlay::Sharing) => return self.activate_member(),
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1849,6 +1888,55 @@ impl App {
             Some(_) => self.say("that edit was already taken back, or is itself an undo".into()),
             None => {}
         }
+    }
+
+    fn open_sharing(&mut self) {
+        let Some(p) = self.playlist_page() else { return };
+        let (id, name, members, owned) = (p.id, p.name.clone(), p.members.clone(), p.owned);
+        self.sharing.open(id, name, members, owned);
+        self.overlay = Some(Overlay::Sharing);
+    }
+
+    /// The owner's change to the selected member, or `None` (said why) when there is none.
+    fn member_to_change(&mut self) -> Option<(chorus_domain::id::PlaylistUid, chorus_wire::playlists::MemberDto)> {
+        let (id, owner) = self.sharing.playlist.clone()?;
+        if !self.sharing.owned {
+            self.say(format!("only the owner of {owner} shares it"));
+            return None;
+        }
+        let row = self.sharing.selected()?;
+        Some((id, self.sharing.member(row)?.clone()))
+    }
+
+    /// Enter: a member switches between listening and editing; "Invite someone…" opens the box.
+    fn activate_member(&mut self) {
+        use chorus_domain::playlist::Role;
+        if self.sharing.selected() == Some(ShareRow::Invite) {
+            self.sharing.name = Some(String::new());
+            return;
+        }
+        let Some((id, m)) = self.member_to_change() else { return };
+        let role = if m.role == Role::Viewer { Role::Editor } else { Role::Viewer };
+        self.services.set_member(id, m.user, Some(role));
+    }
+
+    fn remove_member(&mut self) {
+        let Some((id, m)) = self.member_to_change() else { return };
+        self.services.set_member(id, m.user, None);
+    }
+
+    /// `T` twice: the selected member becomes the owner (the person stays on as an editor).
+    fn hand_over(&mut self) {
+        let Some((id, m)) = self.member_to_change() else { return };
+        if self.sharing.confirm.as_deref() == Some(m.user.as_str()) {
+            self.sharing.confirm = None;
+            self.overlay = None;
+            self.say(format!("handing it to {}…", m.user));
+            return self.services.transfer_playlist(id, m.user);
+        }
+        let key = self.keymap.first(Scope::Sharing, Action::MemberOwner).unwrap_or_else(|| "T".into());
+        self.say(format!("{key} again makes {} the owner (you stay on as an editor)", m.user));
+        self.sharing.confirm = Some(m.user);
     }
 
     /// The Playlists view's selected playlist.

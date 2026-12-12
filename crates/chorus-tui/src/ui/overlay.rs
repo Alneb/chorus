@@ -357,6 +357,39 @@ pub fn history(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
+/// Who a playlist is shared with [G-133]; the owner's invitation box under the rows.
+pub fn sharing(f: &mut Frame, app: &mut App, theme: Theme) {
+    let name = app.sharing.playlist.as_ref().map_or_else(String::new, |p| p.1.clone());
+    let rows = app.sharing.rows();
+    let n = u16::try_from(rows.len()).unwrap_or(u16::MAX).min(14);
+    let empty = (rows.is_empty()).then(|| "Shared with nobody.".to_owned());
+    let title = format!("Sharing {name}");
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 7), &title, empty) else { return };
+    let items: Vec<ListItem> = rows
+        .iter()
+        .map(|r| match app.sharing.member(*r) {
+            Some(m) => ListItem::new(Span::styled(format!(" {}", chorus_client_core::explore::member_line(m)), text())),
+            None => ListItem::new(Span::styled(" Invite someone\u{2026}", theme.accent())),
+        })
+        .collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.sharing.rows);
+    let lines = match (&app.sharing.name, app.sharing.owned) {
+        (Some(typed), _) => vec![
+            Line::from(Span::styled(
+                "Their user name (Enter invites them to listen; Enter on them again: edit)",
+                dim(),
+            )),
+            Line::from(Span::styled(format!("\u{203a} {typed}_"), theme.accent())),
+        ],
+        (None, true) => vec![Line::from(Span::styled(
+            "Enter switches between listening and editing. x takes them off. T twice hands it over.",
+            dim(),
+        ))],
+        (None, false) => vec![Line::from(Span::styled("Only the owner changes who it is shared with.", dim()))],
+    };
+    f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
 /// The Listens popup [G-086]: the open shelf among the three, its lines, what the keys do.
 pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
     use crate::listens::{Item, Shelf};
