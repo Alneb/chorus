@@ -9,7 +9,8 @@
 //!   [`tree`]: the Library's open/closed nodes; [`page`]: the explore pages' rows;
 //!   [`accounts`]: the scrobble-accounts popup; [`imports`]: the listen-imports popup;
 //!   [`deleted`]: the deleted-imports popup; [`sources`]: the Sources popup (where values came from);
-//!   [`journal`]: the Journal popup (my changes, library history, review inbox).
+//!   [`journal`]: the Journal popup (my changes, library history, review inbox); [`listens`]: the
+//!   Listens popup (history, unlinked texts, doubtful links).
 
 pub mod accounts;
 pub mod action;
@@ -21,6 +22,7 @@ pub mod event;
 pub mod hit;
 pub mod imports;
 pub mod journal;
+pub mod listens;
 pub mod login;
 pub mod page;
 pub mod run;

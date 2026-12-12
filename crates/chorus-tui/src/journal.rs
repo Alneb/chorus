@@ -29,9 +29,7 @@ impl Book {
     /// The next (or previous) book, wrapping.
     #[must_use]
     pub fn step(self, forward: bool) -> Self {
-        let i = Self::ALL.iter().position(|b| *b == self).unwrap_or(0);
-        let n = Self::ALL.len();
-        Self::ALL[if forward { (i + 1) % n } else { (i + n - 1) % n }]
+        chorus_client_core::arrange::cycle(&Self::ALL, self, forward)
     }
 }
 

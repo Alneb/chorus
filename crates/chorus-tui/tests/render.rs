@@ -86,6 +86,26 @@ impl SinkLinks for FakeLinks {
 }
 
 /// Two artists, an album each, two tracks per album.
+/// Two scrobbled listens for the Listens popup [G-086]: one the resolver links to Archangel,
+/// one ("Arch-Angel (live)") it can't, so it waits among the unlinked texts.
+async fn seed_listens(store: &chorus_store::Store, user: chorus_domain::id::UserId) {
+    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+    let client = store.devices().await.unwrap().into_iter().find(|d| d.name == "test TUI").unwrap().id;
+    let mut tx = store.write().await.unwrap();
+    for (i, title) in ["Archangel", "Arch-Angel (live)"].iter().enumerate() {
+        let l = NewListen {
+            user,
+            at: chorus_domain::time::UnixMs(1_765_000_000_000 + i64::try_from(i).unwrap() * 600_000),
+            text: ListenText::new("Burial", title, None).unwrap(),
+            origin: ListenOrigin::External { client },
+            recording: None,
+        };
+        let found = chorus_services::scrobble::resolve::find(store, &l.text).await.unwrap();
+        tx.insert_listen(&l, None, found.as_ref()).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+}
+
 async fn server() -> Server {
     let (store, dir) = chorus_store::testutil::store_with_lib().await;
     for (n, (who, album, title)) in [
@@ -116,6 +136,7 @@ async fn server() -> Server {
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     let device = chorus_auth::register_device(&store, user, "test TUI", DeviceKind::ChorusApp).await.unwrap();
+    seed_listens(&store, user).await;
     let links = Arc::new(FakeLinks::default());
     let state = ApiState {
         // A real index: online, search is the server's ranked search (client-core's choice).
@@ -235,6 +256,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     scrobble_accounts(&mut app, &mut inputs, &srv.links).await;
     lyrics_and_sleep(&mut app, &mut inputs).await;
     journal(&mut app, &mut inputs).await;
+    listens(&mut app, &mut inputs).await;
     // Last: the fixture's tracks have no files, so a real scan of the empty root removes them.
     upkeep(&mut app, &mut inputs).await;
     services.session.shutdown().await;
@@ -542,6 +564,60 @@ async fn journal(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the review inbox", |a| a.journal.list.is_some()).await;
     let s = show("journal: inbox", &screen(app));
     assert!(s.contains("[Review inbox]"), "{s}");
+    key(app, KeyCode::Esc);
+    assert!(app.overlay.is_none());
+}
+
+/// The Listens popup (`L`) [G-086]: the history, an unlinked text linked through the library's
+/// candidates, the doubtful links, a listen deleted with two presses.
+async fn listens(app: &mut App, inputs: &mut Inputs) {
+    use chorus_tui::listens::Item;
+    key(app, KeyCode::Char('L'));
+    pump(app, inputs, "the listen history", |a| a.listens.list.is_some()).await;
+    let s = show("listens: history", &screen(app));
+    assert!(s.contains("[History]") && s.contains("Burial \u{2014} Arch-Angel (live) · external · not linked"), "{s}");
+    assert!(
+        s.contains("Burial \u{2014} Archangel · external") && !s.contains("Archangel · external · not linked"),
+        "{s}"
+    );
+
+    key(app, KeyCode::Tab);
+    pump(app, inputs, "the unlinked texts", |a| a.listens.list.is_some()).await;
+    let s = show("listens: unlinked", &screen(app));
+    assert!(
+        s.contains("[Unlinked]") && s.contains("Arch-Angel (live) · 1 listen") && s.contains("1 unlinked in all"),
+        "{s}"
+    );
+    app.listens.rows.select(Some(0));
+    key(app, KeyCode::Enter); // "Burial Arch-Angel (live)" finds nothing; Burial's songs are offered
+    pump(app, inputs, "the candidates", |a| a.listens.lines().iter().any(|l| matches!(l.item, Item::Candidate { .. })))
+        .await;
+    let s = show("listens: candidates", &screen(app));
+    assert!(s.contains("\u{2192} link to Burial \u{2014} Archangel"), "{s}");
+    let archangel =
+        app.listens.lines().iter().position(|l| l.text.contains("link to Burial \u{2014} Archangel")).unwrap();
+    app.listens.rows.select(Some(archangel));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the link", |a| {
+        said(a, "linked 1 listen") && a.listens.list.as_ref().is_some_and(|l| l.as_ref().is_ok_and(Vec::is_empty))
+    })
+    .await;
+    assert!(screen(app).contains("Every listen is linked to a song."));
+
+    key(app, KeyCode::Tab);
+    pump(app, inputs, "the doubtful links", |a| a.listens.list.is_some()).await;
+    assert!(show("listens: suspicious", &screen(app)).contains("[Suspicious]"));
+    key(app, KeyCode::Char('r'));
+    pump(app, inputs, "the resolver", |a| said(a, "the resolver linked")).await;
+
+    key(app, KeyCode::Tab); // back to History: delete the newest listen with two presses
+    pump(app, inputs, "the listen history again", |a| a.listens.list.is_some()).await;
+    let before = app.listens.lines().len();
+    app.listens.rows.select(Some(0));
+    key(app, KeyCode::Char('x'));
+    assert!(said(app, "again deletes this listen"), "{:?}", app.notice);
+    key(app, KeyCode::Char('x'));
+    pump(app, inputs, "the deletion", |a| said(a, "listen deleted") && a.listens.lines().len() == before - 1).await;
     key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
 }
