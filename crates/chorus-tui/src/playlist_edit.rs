@@ -5,7 +5,7 @@
 //! once; moving and creating ask the server (the outbox has no op for them yet).
 
 use chorus_client_core::library::Library;
-use chorus_domain::id::{EventUid, PlaylistUid, RecordingUid};
+use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistUid, RecordingUid};
 use chorus_wire::playlists::MemberDto;
 use ratatui::widgets::ListState;
 
@@ -16,6 +16,24 @@ pub enum Choice {
     Playlist(PlaylistUid, String),
     /// "New playlist…": type a name, the track goes in it.
     New,
+}
+
+/// What a popup read from the server: `None` while reading, the error, or the rows.
+type Read<T> = Option<Result<Vec<T>, String>>;
+
+/// The rows read so far (none while reading or after an error).
+fn loaded<T>(list: Option<&Result<Vec<T>, String>>) -> &[T] {
+    match list {
+        Some(Ok(rows)) => rows,
+        Some(Err(_)) | None => &[],
+    }
+}
+
+/// Rows arrived: keep them and keep the selection on a row that exists.
+fn land<T>(list: &mut Read<T>, rows: &mut ListState, got: Result<Vec<T>, String>) {
+    let n = got.as_ref().map_or(0, Vec::len);
+    *list = Some(got);
+    crate::accounts::reselect(rows, n, 0);
 }
 
 /// One edit in a playlist's history: its line, and whether Enter may take it back.
@@ -32,7 +50,7 @@ pub struct Edit {
 pub struct History {
     pub playlist: Option<(PlaylistUid, String)>,
     /// `None` while reading.
-    pub list: Option<Result<Vec<Edit>, String>>,
+    pub list: Read<Edit>,
     pub rows: ListState,
 }
 
@@ -42,23 +60,52 @@ impl History {
     }
 
     pub fn edits(&self) -> &[Edit] {
-        match &self.list {
-            Some(Ok(e)) => e,
-            Some(Err(_)) | None => &[],
-        }
+        loaded(self.list.as_ref())
     }
 
     /// A playlist's history arrived; one for another playlist (the popup moved on) is dropped.
     pub fn arrived(&mut self, id: PlaylistUid, list: Result<Vec<Edit>, String>) {
         if self.playlist.as_ref().is_some_and(|(p, _)| *p == id) {
-            let n = list.as_ref().map_or(0, Vec::len);
-            self.list = Some(list);
-            crate::accounts::reselect(&mut self.rows, n, 0);
+            land(&mut self.list, &mut self.rows, list);
         }
     }
 
     pub fn selected(&self) -> Option<&Edit> {
         self.edits().get(self.rows.selected()?)
+    }
+}
+
+/// A library song an unmatched entry might be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub recording: RecordingUid,
+    pub line: String,
+}
+
+/// The Match popup (Enter on an unmatched entry): the library's candidates for it.
+#[derive(Debug, Default)]
+pub struct Matching {
+    /// The playlist, the entry, its place on the page, and what the file said.
+    pub entry: Option<(PlaylistUid, PlaylistEntryUid, usize, String)>,
+    /// `None` while searching.
+    pub list: Read<Candidate>,
+    pub rows: ListState,
+}
+
+impl Matching {
+    pub fn open(&mut self, playlist: PlaylistUid, entry: PlaylistEntryUid, at: usize, said: String) {
+        *self = Self { entry: Some((playlist, entry, at, said)), ..Self::default() };
+    }
+
+    pub fn candidates(&self) -> &[Candidate] {
+        loaded(self.list.as_ref())
+    }
+
+    /// The candidates for an entry; ones for another entry (the popup moved on) are dropped.
+    pub fn arrived(&mut self, entry: PlaylistEntryUid, list: Result<Vec<Candidate>, String>) {
+        if self.entry.as_ref().is_some_and(|e| e.1 == entry) {
+            land(&mut self.list, &mut self.rows, list);
+        }
     }
 }
 

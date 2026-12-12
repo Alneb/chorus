@@ -16,6 +16,38 @@ use crate::event::Event;
 use crate::page::{Kind, Page};
 
 impl Services {
+    /// The library's candidates for an unmatched entry, from what its file said.
+    pub fn find_matches(&self, entry: PlaylistEntryUid, artist: String, title: String) {
+        use crate::playlist_edit::Candidate;
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let found = super::library_candidates(&client, &artist, &title)
+                .await
+                .iter()
+                .map(|t| Candidate {
+                    recording: t.recording,
+                    line: format!("{} \u{2014} {} ({})", t.artist, t.title, t.album),
+                })
+                .collect();
+            Event::Matches(entry, Ok(found))
+        });
+    }
+
+    /// Match the entry to a library song, then sync and show the page again.
+    pub fn match_entry(&self, id: PlaylistUid, entry: PlaylistEntryUid, recording: RecordingUid, at: usize) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            if let Err(e) = client.api().match_entry(id, entry, recording).await {
+                return Event::Notice(format!("not matched: {e}"));
+            }
+            drop(events.send(Event::Notice("matched".into())));
+            if let Err(e) = client.sync().await {
+                return Event::Notice(format!("matched; the page catches up at the next sync ({e})"));
+            }
+            playlist_again(&client, id, at).await
+        });
+    }
+
     /// Invite someone, change their role, or (`None`) take them off; the popup gets the new list.
     pub fn set_member(&self, id: PlaylistUid, user: String, role: Option<chorus_domain::playlist::Role>) {
         let (client, events) = (self.session.client.clone(), self.events.clone());

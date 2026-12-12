@@ -36,11 +36,18 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui_image::picker::Picker;
 
+/// Playlist editing's steps [G-133].
+#[path = "render/playlists.rs"]
+mod playlists;
+
 struct Server {
     url: String,
     key: String,
     device: chorus_domain::id::DeviceUid,
     links: Arc<FakeLinks>,
+    /// For what only an import makes (an unmatched playlist entry).
+    store: chorus_store::Store,
+    owner: chorus_domain::id::UserId,
     _dir: tempfile::TempDir,
 }
 
@@ -178,7 +185,15 @@ async fn server() -> Server {
     tokio::spawn(async move {
         axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
     });
-    Server { url, key: device.api_key.expose().clone(), device: device.device.uid, links, _dir: dir }
+    Server {
+        url,
+        key: device.api_key.expose().clone(),
+        device: device.device.uid,
+        links,
+        store,
+        owner: user,
+        _dir: dir,
+    }
 }
 
 /// Feed the app what the event loop would until `done` holds (or fail after 10 s).
@@ -234,7 +249,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
             user: "owner".into(),
             device_name: "test TUI".into(),
             device_id: srv.device,
-            api_key: srv.key,
+            api_key: srv.key.clone(),
         },
     };
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
@@ -259,7 +274,10 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     lyrics_and_sleep(&mut app, &mut inputs).await;
     journal(&mut app, &mut inputs).await;
     listens(&mut app, &mut inputs).await;
-    playlist_edits(&mut app, &mut inputs).await;
+    playlists::edits(&mut app, &mut inputs).await;
+    playlists::seed_unmatched(&srv).await;
+    services.session.client.sync().await.unwrap();
+    playlists::matching(&mut app, &mut inputs).await;
     // Last: the fixture's tracks have no files, so a real scan of the empty root removes them.
     upkeep(&mut app, &mut inputs).await;
     services.session.shutdown().await;
@@ -623,132 +641,6 @@ async fn listens(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the deletion", |a| said(a, "listen deleted") && a.listens.lines().len() == before - 1).await;
     key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
-}
-
-/// Playlist editing [G-133]: `C` makes a playlist with the playing song in it, adds a second
-/// song, then the playlist's page moves an entry (`J`) and removes one (`x`).
-async fn playlist_edits(app: &mut App, inputs: &mut Inputs) {
-    use chorus_tui::app::Overlay;
-    let playing = app.current_track().and_then(|t| app.library.track(t)).map(|t| t.title.clone()).unwrap();
-    key(app, KeyCode::Char('C'));
-    let s = show("add to: no playlist yet", &screen(app));
-    assert!(
-        s.contains(&format!("Add \u{201c}{playing}\u{201d} to a playlist")) && s.contains("New playlist\u{2026}"),
-        "{s}"
-    );
-    key(app, KeyCode::Enter);
-    app.on_terminal(&TermEvent::Paste("Night drive".into()));
-    assert!(show("add to: naming", &screen(app)).contains("\u{203a} Night drive_"));
-    key(app, KeyCode::Enter);
-    pump(app, inputs, "the new playlist", |a| a.library.playlists.iter().any(|p| p.name == "Night drive")).await;
-    assert!(said(app, "made Night drive with"), "{:?}", app.notice);
-
-    // A second song, through the picker (the playlist is now offered first).
-    let other =
-        app.library.tracks.values().find(|t| t.title != playing).map(|t| (t.recording, t.title.clone())).unwrap();
-    app.add_to.open(other.0, other.1.clone());
-    app.overlay = Some(Overlay::AddTo);
-    assert!(show("add to: a playlist", &screen(app)).contains(" Night drive"));
-    key(app, KeyCode::Enter);
-    pump(app, inputs, "the second add", |a| said(a, &format!("added \u{201c}{}\u{201d} to Night drive", other.1)))
-        .await;
-
-    app.run(Action::ShowPlaylists);
-    let row = app.library.playlists.iter().position(|p| p.name == "Night drive");
-    app.playlist_list.select(row);
-    key(app, KeyCode::Enter);
-    pump(app, inputs, "the playlist's page", |a| a.playlist_page().is_some_and(|p| p.entries.len() == 2)).await;
-    let first = app.playlist_page().unwrap().entries[0].entry;
-    let s = show("playlist page", &screen(app));
-    assert!(s.contains(&playing) && s.contains(&other.1), "{s}");
-    app.pages.last_mut().unwrap().select(Some(0));
-    key(app, KeyCode::Char('J'));
-    pump(app, inputs, "the move", |a| {
-        a.playlist_page().is_some_and(|p| p.entries.get(1).map(|e| e.entry) == Some(first))
-    })
-    .await;
-    assert_eq!(app.page().unwrap().list.selected(), Some(1), "the selection follows the moved entry");
-    key(app, KeyCode::Char('x'));
-    pump(app, inputs, "the removal", |a| a.playlist_page().is_some_and(|p| p.entries.len() == 1)).await;
-    assert!(said(app, "removed from the playlist"));
-    assert_ne!(app.playlist_page().unwrap().entries[0].entry, first, "the moved (selected) entry went");
-
-    // The history (`u`): newest first; Enter on the removal takes it back.
-    key(app, KeyCode::Char('u'));
-    pump(app, inputs, "the playlist's history", |a| a.playlist_history.list.is_some()).await;
-    let s = show("playlist history", &screen(app));
-    assert!(
-        s.contains("History of Night drive") && s.contains("owner removed 1 song") && s.contains("owner moved 1 song"),
-        "{s}"
-    );
-    assert!(app.playlist_history.edits()[0].line.contains("removed"), "newest first");
-    app.playlist_history.rows.select(Some(0));
-    key(app, KeyCode::Enter);
-    pump(app, inputs, "the page again", |a| a.playlist_page().is_some_and(|p| p.entries.len() == 2)).await;
-    pump(app, inputs, "the history again", |a| {
-        a.playlist_history.edits().first().is_some_and(|e| e.line.contains("taking an edit back"))
-    })
-    .await;
-    key(app, KeyCode::Esc);
-    playlist_sharing(app, inputs).await;
-    key(app, KeyCode::Esc);
-    playlist_copies(app, inputs).await;
-}
-
-/// Sharing (`w` on the open Night drive page): invite friend to listen, let them edit, hand-over
-/// asks first, take them off [G-133].
-async fn playlist_sharing(app: &mut App, inputs: &mut Inputs) {
-    key(app, KeyCode::Char('w'));
-    let s = show("sharing: nobody yet", &screen(app));
-    assert!(s.contains("Sharing Night drive") && s.contains("Invite someone\u{2026}"), "{s}");
-    key(app, KeyCode::Enter);
-    app.on_terminal(&TermEvent::Paste("friend".into()));
-    key(app, KeyCode::Enter);
-    pump(app, inputs, "the invitation", |a| a.sharing.members.len() == 1).await;
-    assert!(show("sharing: friend", &screen(app)).contains("friend · may listen"));
-    app.sharing.rows.select(Some(0));
-    key(app, KeyCode::Enter);
-    pump(app, inputs, "the role change", |a| {
-        a.sharing.members.first().is_some_and(|m| m.role == chorus_domain::playlist::Role::Editor)
-    })
-    .await;
-    assert!(screen(app).contains("friend · may edit"));
-    key(app, KeyCode::Char('T'));
-    assert!(said(app, "again makes friend the owner"), "{:?}", app.notice);
-    key(app, KeyCode::Char('x'));
-    pump(app, inputs, "the removal", |a| a.sharing.members.is_empty()).await;
-    assert!(said(app, "friend no longer shares it"), "{:?}", app.notice);
-    key(app, KeyCode::Esc);
-}
-
-/// The Playlists view: save a copy (`Y`), rename it (`E`), delete it (`x` twice) [G-133].
-async fn playlist_copies(app: &mut App, inputs: &mut Inputs) {
-    let select = |app: &mut App, name: &str| {
-        app.run(Action::ShowPlaylists);
-        let row = app.library.playlists.iter().position(|p| p.name == name);
-        assert!(row.is_some(), "{name} is listed");
-        app.playlist_list.select(row);
-    };
-    let listed = |name: &'static str| move |a: &App| a.library.playlists.iter().any(|p| p.name == name);
-    select(app, "Night drive");
-    key(app, KeyCode::Char('Y'));
-    let s = show("playlists: save a copy", &screen(app));
-    assert!(s.contains("Save a copy as yours") && s.contains("\u{203a} Night drive (copy)_"), "{s}");
-    key(app, KeyCode::Enter);
-    pump(app, inputs, "the copy", listed("Night drive (copy)")).await;
-    select(app, "Night drive (copy)");
-    key(app, KeyCode::Char('E'));
-    key(app, KeyCode::Char(' ')); // typed, not pasted: a paste is trimmed
-    key(app, KeyCode::Char('2'));
-    key(app, KeyCode::Enter);
-    pump(app, inputs, "the rename", listed("Night drive (copy) 2")).await;
-    assert!(said(app, "renamed to Night drive (copy) 2") || !listed("Night drive (copy)")(app));
-    select(app, "Night drive (copy) 2");
-    key(app, KeyCode::Char('x'));
-    assert!(said(app, "again deletes Night drive (copy) 2"), "{:?}", app.notice);
-    key(app, KeyCode::Char('x'));
-    pump(app, inputs, "the delete", |a| !listed("Night drive (copy) 2")(a)).await;
-    assert!(listed("Night drive")(app), "the original stays");
 }
 
 fn said(app: &App, what: &str) -> bool {

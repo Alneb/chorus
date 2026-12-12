@@ -407,12 +407,7 @@ impl Services {
         use crate::listens::{Item, Line};
         let client = self.session.client.clone();
         self.spawn(async move {
-            let api = client.api();
-            let mut hits =
-                api.search(&format!("{artist} {title}"), Some(5)).await.map(|r| r.tracks).unwrap_or_default();
-            if hits.is_empty() {
-                hits = api.search(&artist, Some(10)).await.map(|r| r.tracks).unwrap_or_default();
-            }
+            let hits = library_candidates(&client, &artist, &title).await;
             if hits.is_empty() {
                 return Event::Notice(format!("no song in the library matches {artist} \u{2014} {title}"));
             }
@@ -683,6 +678,17 @@ async fn journal(client: &Client, book: crate::journal::Book) -> Event {
         },
     };
     Event::Journal(book, got, open)
+}
+
+/// The library's songs a scrobbled or listed text might be: the server's search for "artist
+/// title", else (a typo, a live version, a remaster) the artist's songs, so the person picks.
+async fn library_candidates(client: &Client, artist: &str, title: &str) -> Vec<chorus_wire::library::TrackDto> {
+    let api = client.api();
+    let hits = api.search(&format!("{artist} {title}"), Some(5)).await.map(|r| r.tracks).unwrap_or_default();
+    if !hits.is_empty() || artist.trim().is_empty() {
+        return hits;
+    }
+    api.search(artist, Some(10)).await.map(|r| r.tracks).unwrap_or_default()
 }
 
 async fn listens(client: &Client, which: crate::listens::Shelf) -> Event {

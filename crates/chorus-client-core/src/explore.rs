@@ -292,6 +292,8 @@ pub struct EntryRow {
     pub duration: String,
     /// `None`: unmatched, or matched with nothing that plays.
     pub track: Option<TrackUid>,
+    /// Matched to a library recording (by the import, the server's resolver or a person).
+    pub matched: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -369,6 +371,7 @@ pub fn entry_row(e: &EntryDto) -> EntryRow {
             credit: t.artist.clone(),
             duration: t.duration_ms.map(clock).unwrap_or_default(),
             track: Some(t.id),
+            matched: true,
         },
         None => EntryRow {
             entry: e.id,
@@ -381,6 +384,7 @@ pub fn entry_row(e: &EntryDto) -> EntryRow {
             credit: e.hints.artist.clone().unwrap_or_default(),
             duration: e.hints.duration_ms.map(clock).unwrap_or_default(),
             track: None,
+            matched: e.recording.is_some(),
         },
     }
 }
@@ -455,6 +459,7 @@ mod tests {
     #[test]
     fn playlists_play_from_the_next_playable_entry() {
         let row = |t: Option<u128>| EntryRow {
+            matched: t.is_some(),
             entry: chorus_domain::id::Uid::from_u128(t.unwrap_or(99)),
             title: String::new(),
             credit: String::new(),
