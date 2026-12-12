@@ -378,6 +378,22 @@ async fn sources_popup(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the edition's sources", |a| a.sources.explored.is_some()).await;
     let s = show("sources", &screen(app));
     assert!(s.contains("Sources · Rounds") && s.contains("from file_tag"), "{s}");
+    // Enter on the date's claim: use that value (a manual edit; the field is then the owner's).
+    let date = app.sources.lines().iter().position(|l| {
+        matches!(l, chorus_tui::sources::Line::Claim(f, _) if app.sources.explored.as_ref().is_some_and(|e| e.as_ref().is_ok_and(|e| e.fields[*f].field == "date")))
+    });
+    app.sources.rows.select(date);
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the value used", |a| said(a, "date is now file_tag's value")).await;
+    let owned = |a: &App| {
+        a.sources.explored.as_ref().is_some_and(|e| {
+            e.as_ref().is_ok_and(|e| {
+                e.fields.iter().any(|f| f.field == "date" && f.shown_from == Some(chorus_domain::source::Source::User))
+            })
+        })
+    };
+    pump(app, inputs, "the date shown from the owner", owned).await;
+    assert!(screen(app).contains("date  from user"));
     key(app, KeyCode::Char('m'));
     pump(app, inputs, "MusicBrainz's candidates", |a| a.sources.lookup.is_some()).await;
     let s = show("sources, a candidate", &screen(app));

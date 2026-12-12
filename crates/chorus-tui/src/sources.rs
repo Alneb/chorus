@@ -83,6 +83,16 @@ impl Sources {
         }
     }
 
+    /// The selected claim (its field's stored name and the claim), if a claim line is selected.
+    pub fn selected_claim(&self) -> Option<(&str, &chorus_wire::metadata::ClaimDto)> {
+        match (self.selected()?, &self.explored) {
+            (Line::Claim(f, c), Some(Ok(e))) => {
+                e.fields.get(f).and_then(|f| Some((f.field.as_str(), f.claims.get(c)?)))
+            }
+            _ => None,
+        }
+    }
+
     /// The selected candidate, if a candidate line is selected.
     pub fn selected_candidate(&self) -> Option<&CandidateDto> {
         match self.selected()? {

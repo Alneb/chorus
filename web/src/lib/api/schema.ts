@@ -1540,6 +1540,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/metadata/{kind}/{id}/fields/{field}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Use this value": the field takes what the source says now, as a manual edit (it holds over
+         *     rescans; undo it in the history like any edit). The answer is the entity's sources afterwards.
+         */
+        post: operations["use_entity_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/metadata/{kind}/{id}/links": {
         parameters: {
             query?: never;
@@ -3262,6 +3282,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "user";
+        } | {
+            /** @enum {string} */
+            kind: "claim";
+            source: components["schemas"]["Source"];
+            value: string;
         };
         /** @description One thing kept out of a scope (shuffle and radio never pick it; it still plays on purpose). */
         ExclusionDto: {
@@ -5461,6 +5486,12 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @description `POST /api/metadata/{kind}/{id}/fields/{field}/use`: take this source's current value. */
+        UseClaimIn: {
+            source: components["schemas"]["Source"];
+            /** @description The value as the claim states it (the Sources view shows it). */
+            value: string;
+        };
         UserCodeBody: {
             user_code: string;
         };
@@ -5831,6 +5862,7 @@ export type SchemaTransferPlaylist = components['schemas']['TransferPlaylist'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
+export type SchemaUseClaimIn = components['schemas']['UseClaimIn'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserDto = components['schemas']['UserDto'];
 export type SchemaUserSettingsDto = components['schemas']['UserSettingsDto'];
@@ -10260,6 +10292,70 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    use_entity_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+                /** @description a field's stored name, as the sources view gives it */
+                field: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UseClaimIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitySources"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such field; it has no manual edit; the value does not fit it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no current claim of that source says that */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

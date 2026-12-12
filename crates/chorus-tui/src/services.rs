@@ -346,6 +346,19 @@ impl Services {
         });
     }
 
+    /// "Use this value": the field takes the claim's value (curate); then the sources again.
+    pub fn use_claim(&self, about: crate::sources::About, field: String, claim: chorus_wire::metadata::UseClaimIn) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            let said = match client.api().use_entity_claim(about.kind, &about.id, &field, &claim).await {
+                Ok(_) => format!("{field} is now {}'s value (undo it in the history)", claim.source.as_str()),
+                Err(e) => format!("not changed: {e}"),
+            };
+            drop(events.send(Event::Notice(said)));
+            sources(&client, about).await
+        });
+    }
+
     /// The deleted imports (online only) [G-217].
     pub fn load_deleted(&self) {
         let client = self.session.client.clone();

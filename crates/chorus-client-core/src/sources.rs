@@ -7,7 +7,7 @@
 use chorus_domain::rating::TargetKind;
 use chorus_domain::source::Source;
 use chorus_wire::metadata::{
-    EntitySources, LinkIn, LinkOut, LookupIn, LookupOut, RecordDto, RecordRefDto, SourceStatus,
+    EntitySources, LinkIn, LinkOut, LookupIn, LookupOut, RecordDto, RecordRefDto, SourceStatus, UseClaimIn,
 };
 use reqwest::Method;
 
@@ -35,6 +35,19 @@ impl Api {
     pub async fn unlink_entity_source(&self, kind: TargetKind, id: &str, source: Source) -> Result<LinkOut, Failure> {
         let path = format!("api/metadata/{}/{id}/links/{}", kind.as_str(), source.as_str());
         self.send::<(), _>(Method::DELETE, &path, None).await
+    }
+
+    /// "Use this value": the field takes the source's current value as a manual edit (curate);
+    /// the entity's sources afterwards.
+    pub async fn use_entity_claim(
+        &self,
+        kind: TargetKind,
+        id: &str,
+        field: &str,
+        claim: &UseClaimIn,
+    ) -> Result<EntitySources, Failure> {
+        let path = format!("api/metadata/{}/{id}/fields/{field}/use", kind.as_str());
+        self.send(Method::POST, &path, Some(claim)).await
     }
 
     /// A source's own record, normalised for display (asked for now when the server's copy is old).

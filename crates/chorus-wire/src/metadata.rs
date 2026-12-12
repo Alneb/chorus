@@ -87,6 +87,15 @@ pub struct LinkIn {
     pub record: RecordRefDto,
 }
 
+/// `POST /api/metadata/{kind}/{id}/fields/{field}/use`: take this source's current value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UseClaimIn {
+    pub source: Source,
+    /// The value as the claim states it (the Sources view shows it).
+    pub value: String,
+}
+
 /// What a link or unlink did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
