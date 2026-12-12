@@ -154,3 +154,38 @@ async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
     assert_eq!(listens(&got), 1, "{got}");
     assert_eq!((got[0]["title"].as_str(), got[0]["origin"].as_str()), (Some("Archangel"), Some("played")));
 }
+
+/// "Play this copy" [G-213]: the next play of the track streams the chosen copy's own signed URL
+/// (`/stream/copies/{id}`); the play after that is the server's pick again.
+#[tokio::test]
+async fn a_chosen_copy_streams_once() {
+    let server = support::start().await;
+    let clock = ManualClock::new(UnixMs(SystemClock::new().wall().0 - 3_600_000));
+    let (backend, ctl, backend_events) = fake(Arc::new(clock.clone()));
+    let choice = player::CopyChoice::default();
+    let dir = tempfile::tempdir().unwrap();
+    let (player, snaps, _task) = player::spawn(PlayerParts {
+        backend: Box::new(backend),
+        backend_events,
+        source: Arc::new(ServerSource::with_choice(server.api(), choice.clone())),
+        sink: Arc::new(Outbox::new(server.mirror(dir.path()).await)),
+        clock: Arc::new(clock.clone()),
+        queue_remote: None,
+    });
+    let t1 = server.tracks[0].0;
+    let recording = server.api().track(t1).await.unwrap().recording;
+    let copy = server.api().recording_copies(recording).await.unwrap().copies[0].id;
+    let play = async |want: &str| {
+        player.send(Command::Edit(QueueOp::Replace { tracks: vec![t1], start: 0 })).await.unwrap();
+        let mut s = snaps.clone();
+        let playing = |s: &player::Snapshot| s.transport == Transport::Playing && s.queue.current_track() == Some(t1);
+        tokio::time::timeout(Duration::from_secs(5), s.wait_for(playing)).await.expect("timed out").unwrap();
+        let (_, source, _) = ctl.loaded().unwrap();
+        let Source::Url(url) = source else { panic!("{source:?}") };
+        assert!(url.starts_with(&format!("{}/{want}?", server.url)) && url.contains("sig="), "{url}");
+        player.send(Command::Stop).await.unwrap();
+    };
+    choice.choose(t1, recording, copy);
+    play(&format!("stream/copies/{copy}")).await;
+    play(&format!("stream/{t1}")).await;
+}

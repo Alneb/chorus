@@ -860,6 +860,7 @@ impl App {
             Action::SourceUnlink => self.unlink_source(),
             Action::SourceLookup => self.lookup_edition(),
             Action::Enqueue => self.add(false),
+            Action::PlayCopy => self.play_selected_copy(),
             Action::PlayNext => self.add(true),
             Action::NextArtist => self.tree.jump_artist(true),
             Action::PrevArtist => self.tree.jump_artist(false),
@@ -964,6 +965,21 @@ impl App {
         if let Some(c) = song.copies.get(index) {
             self.services.pin_copy(song.id, (!c.pinned).then_some(c.id));
         }
+    }
+
+    /// `P` on a copy of the song page: play that copy now, this once [G-213].
+    fn play_selected_copy(&mut self) {
+        let Some(page) = self.page().filter(|_| self.view == View::Page) else { return };
+        let (page::Kind::Song(song), Some(i)) = (&page.kind, page.selected_copy()) else {
+            return self.say("select a copy on a song page".into());
+        };
+        let Some(copy) = song.copies.get(i) else { return };
+        let Some(track) = copy.track else {
+            return self.say("that copy isn't on a track of the library".into());
+        };
+        self.services.session.play_copy(track, song.id, copy.id);
+        let label = copy.label.clone();
+        self.say(format!("playing this copy now: {label}"));
     }
 
     fn copy_pinned(&mut self, song: chorus_client_core::details::SongPage) {
