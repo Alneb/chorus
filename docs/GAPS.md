@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
-| C: TUI (rest of M3) | 28 | 8 | 21 | 57 |
+| C: TUI (rest of M3) | 29 | 9 | 19 | 57 |
 | D: web (M6) | 1 | 3 | 27 | 31 |
 | E: clean and complete (M4 + M5) | 4 | 4 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 74 | 31 | 147 | 252 |
+| **all** | 75 | 32 | 145 | 252 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 30 | 9 | 17 | 56 |
+| M3 | 31 | 10 | 15 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 2 | 25 | 27 |
@@ -147,7 +147,7 @@ would belong to.
 | G-061 | missing | M1 | A | `retired_uid` triggers for tracks and copies | [STORE](design/STORE.md) |
 | G-062 | missing | M5 | E | Deciding review kinds other than the three merges | [STORE](design/STORE.md) |
 | G-063 | partial | M1 | A | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) **Session 017:** the Rust comments are corrected; those inside `0001_schema.sql` wait for the next schema change, because editing that file changes the migration's checksum and every existing database would refuse to open | [STORE](design/STORE.md) |
-| G-064 | missing | M3 | C | TUI placeholders: Discover, the visualiser, the palette (cover art and synced lyrics built in session 012) | [TUI](design/TUI.md) |
+| G-064 | partial | M3 | C | TUI placeholders: Discover, the visualiser, the palette (cover art and synced lyrics built in session 012) **Session 017:** Discover is built (discovery B1–B3: search rows that play, queue and are loved); left: the visualiser and the command palette. | [TUI](design/TUI.md) |
 | G-065 | done | M3 | C | `connect::follow_sync`, unused by the TUI: keep it or fold it into `session` **Done (session 017):** removed; the session's own sync loop does its work, and the Connect tests keep a small one of their own | [TUI](design/TUI.md) |
 | G-066 | done | M3 | C | `Mirror::list` takes the kind as a string: a `DocKind` enum **Done (session 017):** `mirror::DocKind`; listing and counting take it | [TUI](design/TUI.md) |
 | G-067 | missing | M3 | C | A track id → document index in the mirror (perf at 100k) | [TUI](design/TUI.md) |
@@ -174,7 +174,7 @@ would belong to.
 | G-088 | done | M1 | A | Perf budgets: the owner decided "measure only, no gate" (2026-12-11); PERF.md keeps the proposals as targets | [ROADMAP](ROADMAP.md) |
 | G-089 | done | M1 | A | Playlist files imported server-side at scan time, as the oldest enabled admin's (session 012) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
 | G-092 | missing | M6 | D | Server settings not in the DB yet: the transcode cache budget, a scan schedule; the web admin page for settings | [SETTINGS](design/SETTINGS.md) |
-| G-090 | missing | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade | [TUI](design/TUI.md) |
+| G-090 | done | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade **Found built (registry fixed in session 017):** client-core `search::{Mode, search}` asks `/api/search` online (3 s bound, mirror fallback) since 22a6be2 (session 012); the TUI passes `Mode::Auto` unless offline and labels the answer "ranked by the server". | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); multi-select and the lyrics keys still missing | [TUI](design/TUI.md) |
 | G-093 | missing | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics | [LYRICS](design/LYRICS.md) |
 | G-094 | partial | M4 | E | Lyrics sidecars other than `.lrc`: `.txt` built (session 013, c295e60); `.elrc`, `.ttml`, `.srt` left | [LYRICS](design/LYRICS.md) |
@@ -275,7 +275,7 @@ would belong to.
 | G-206 | missing | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-210 | done | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-211 | done | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-212 | partial | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) **Session 017:** Enter on a copy of the song page pins it for every edition (again: automatic). Still missing: a pin for one edition, and the copy rules | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-212 | partial | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) **Session 017:** Enter on a copy of the song page pins it for every edition (again: automatic). Then `V` pins a copy on the edition its tags named (again: automatic there). Still missing: the copy rules (format preferences) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-213 | done | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy **Built (session 017):** `Session::play_copy` + `CopyChoice` (one play), TUI `P` on a copy. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-214 | done | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) (built in session 013: a "Library" line on Settings) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-215 | done | M3 | C | TUI: link and manage scrobble accounts (ListenBrainz token, Last.fm link, on/off, retry, remove); Settings lists them read-only (owner: every user-facing action needs a UI) **Built (session 016):** `crates/chorus-tui/src/accounts.rs` + `overlay::accounts`, client-core `account_settings::finish_lastfm`, render test `scrobble_accounts` | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -369,4 +369,4 @@ _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8a)._
 _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD1.8c)._
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
 _Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._
-_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done; G-156 done)._
+_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done; G-156 done; G-090 found built, G-064 partial; G-212: edition pins)._

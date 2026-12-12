@@ -1152,6 +1152,7 @@ impl App {
             Action::SongPage => self.open_song_page(),
             Action::Enqueue => self.add(false),
             Action::PlayCopy => self.play_selected_copy(),
+            Action::PinOnEdition => self.pin_copy_on_edition(),
             Action::PlayNext => self.add(true),
             Action::NextArtist => self.tree.jump_artist(true),
             Action::PrevArtist => self.tree.jump_artist(false),
@@ -1282,29 +1283,49 @@ impl App {
     /// back to the automatic pick [G-212].
     fn pin_selected_copy(&self, song: &chorus_client_core::details::SongPage, index: usize) {
         if let Some(c) = song.copies.get(index) {
-            self.services.pin_copy(song.id, (!c.pinned).then_some(c.id));
+            self.services.pin_copy(song.id, None, (!c.pinned).then_some(c.id));
         }
+    }
+
+    /// `V` on a copy of the song page: it plays on the edition whose tags named it (again: back
+    /// to the automatic pick there) [G-212].
+    fn pin_copy_on_edition(&mut self) {
+        let Some((song, c)) = self.selected_song_copy() else {
+            return self.say("select a copy on a song page".into());
+        };
+        let Some(edition) = c.edition else {
+            return self.say("that copy names no edition: Enter pins it on every edition".into());
+        };
+        self.services.pin_copy(song, Some(edition), (!c.pinned_on_edition).then_some(c.id));
+    }
+
+    /// The song page's selected copy, with the song's id (`None` elsewhere).
+    fn selected_song_copy(&self) -> Option<(RecordingUid, chorus_client_core::details::CopyDetail)> {
+        let page = self.page().filter(|_| self.view == View::Page)?;
+        let (page::Kind::Song(song), Some(i)) = (&page.kind, page.selected_copy()) else { return None };
+        song.copies.get(i).map(|c| (song.id, c.clone()))
     }
 
     /// `P` on a copy of the song page: play that copy now, this once [G-213].
     fn play_selected_copy(&mut self) {
-        let Some(page) = self.page().filter(|_| self.view == View::Page) else { return };
-        let (page::Kind::Song(song), Some(i)) = (&page.kind, page.selected_copy()) else {
+        let Some((song, copy)) = self.selected_song_copy() else {
             return self.say("select a copy on a song page".into());
         };
-        let Some(copy) = song.copies.get(i) else { return };
         let Some(track) = copy.track else {
             return self.say("that copy isn't on a track of the library".into());
         };
-        self.services.session.play_copy(track, song.id, copy.id);
-        let label = copy.label.clone();
-        self.say(format!("playing this copy now: {label}"));
+        self.services.session.play_copy(track, song, copy.id);
+        self.say(format!("playing this copy now: {}", copy.label));
     }
 
     fn copy_pinned(&mut self, song: chorus_client_core::details::SongPage) {
-        self.say(match song.copies.iter().find(|c| c.pinned) {
-            Some(c) => format!("this copy plays from now on: {}", c.label),
-            None => "the copy is picked automatically again".to_owned(),
+        let everywhere = song.copies.iter().find(|c| c.pinned);
+        let on_editions: Vec<&str> =
+            song.copies.iter().filter(|c| c.pinned_on_edition).map(|c| c.label.as_str()).collect();
+        self.say(match (everywhere, on_editions.as_slice()) {
+            (Some(c), _) => format!("this copy plays from now on: {}", c.label),
+            (None, []) => "the copy is picked automatically again".to_owned(),
+            (None, labels) => format!("on its edition, this copy plays: {}", labels.join(", ")),
         });
         // The album page's copies line is read again.
         self.copies.remove(&song.id);

@@ -548,10 +548,10 @@ impl Services {
 
     /// Choose which copy of a song plays (`None`: the automatic pick) [G-212]; a sync pass then
     /// brings it into the mirror.
-    pub fn pin_copy(&self, song: RecordingUid, copy: Option<CopyUid>) {
+    pub fn pin_copy(&self, song: RecordingUid, edition: Option<ReleaseUid>, copy: Option<CopyUid>) {
         let session = self.session.clone();
         self.spawn(async move {
-            let page = details::pin_copy(&session.client, song, copy).await;
+            let page = details::pin_copy(&session.client, song, edition, copy).await;
             session.sync_now();
             Event::Pinned(page.map_err(|e| e.to_string()))
         });

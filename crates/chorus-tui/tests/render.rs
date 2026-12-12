@@ -528,6 +528,14 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
     key(app, KeyCode::Enter);
     pump(app, inputs, "the unpin", |a| said(a, "picked automatically again")).await;
     assert!(!screen(app).contains("pinned by you"));
+    // `V`: the copy plays on the edition its tags named; again: automatic there [G-212].
+    key(app, KeyCode::Char('V'));
+    pump(app, inputs, "the edition pin", |a| said(a, "on its edition, this copy plays: OPUS")).await;
+    let pinned = show("song page, pinned on its edition", &screen(app));
+    assert!(pinned.contains("pinned on 1 edition"), "{pinned}");
+    key(app, KeyCode::Char('V'));
+    pump(app, inputs, "the edition unpin", |a| said(a, "picked automatically again")).await;
+    assert!(!screen(app).contains("pinned on 1 edition"));
     // `P` on the copy: that copy plays now, this once [G-213].
     key(app, KeyCode::Char('P'));
     assert!(said(app, "playing this copy now: OPUS"), "{:?}", app.notice);
