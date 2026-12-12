@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 03:48:10 CET
+Last regenerated: 2026-12-12 04:05:44 CET
 
 ## Summary
 
-- Commits: 667
+- Commits: 669
 - Branch: metadata
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 03:48:10 CET
 ## Graph
 
 ```
-* d97a799 2026-12-12 alneb  (HEAD -> metadata) feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
+* 6ab11ca 2026-12-12 alneb  (HEAD -> metadata) feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
+* c936e25 2026-12-12 alneb  docs: history
+* d97a799 2026-12-12 alneb  feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
 * db594ec 2026-12-12 alneb  docs: history
 * a5b4dab 2026-12-12 alneb  feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
 * ea560ed 2026-12-12 alneb  docs: history
@@ -1072,6 +1074,43 @@ Last regenerated: 2026-12-12 03:48:10 CET
 ```
 
 ## Commits with stats
+
+### 6ab11ca — feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/src/lib.rs                   |   1 +
+ crates/chorus-api/src/metadata.rs              |  28 ++++-
+ crates/chorus-api/tests/it/metadata.rs         |  51 +++++++++
+ crates/chorus-client-core/src/sources.rs       |  15 ++-
+ crates/chorus-client-core/tests/it/layers.rs   |   8 ++
+ crates/chorus-domain/src/identity.rs           |   5 +
+ crates/chorus-metadata/src/rules/mod.rs        |   1 +
+ crates/chorus-services/src/metadata/explore.rs | 103 ++++++++++++++++-
+ crates/chorus-store/src/edit.rs                |  13 +--
+ crates/chorus-tui/src/app.rs                   |   6 +-
+ crates/chorus-tui/src/services.rs              |  13 +++
+ crates/chorus-tui/src/sources.rs               |  10 ++
+ crates/chorus-tui/src/ui/overlay.rs            |   4 +-
+ crates/chorus-tui/tests/render.rs              |  16 +++
+ crates/chorus-wire/src/metadata.rs             |   9 ++
+ docs/GAPS.md                                   |   8 +-
+ docs/api/openapi.json                          | 147 +++++++++++++++++++++++++
+ docs/design/CAPABILITIES.md                    |   1 +
+ docs/design/CLIENT-CORE.md                     |   1 +
+ docs/design/METADATA.md                        |   2 +-
+ docs/design/TUI.md                             |   2 +-
+ web/src/lib/api/schema.ts                      |  96 ++++++++++++++++
+ 22 files changed, 520 insertions(+), 20 deletions(-)
+
+### c936e25 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++-------
+ 1 file changed, 32 insertions(+), 7 deletions(-)
 
 ### d97a799 — feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
 
