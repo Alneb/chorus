@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 09:46:28 CET
+Last regenerated: 2026-12-12 10:16:28 CET
 
 ## Summary
 
-- Commits: 743
+- Commits: 745
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 09:46:28 CET
 ## Graph
 
 ```
-* e8ea75f 2026-12-12 alneb  (HEAD -> main) feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
+* 2a3f6b6 2026-12-12 alneb  (HEAD -> main) feat(domain,server): chorusd shuffle-metrics [G-156 done]
+* e4a0599 2026-12-12 alneb  docs: history
+* e8ea75f 2026-12-12 alneb  feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
 * 70f228f 2026-12-12 alneb  docs: history
 * 7e8bf93 2026-12-12 alneb  feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
 * 156a216 2026-12-12 alneb  docs: history
@@ -1109,6 +1111,29 @@ Last regenerated: 2026-12-12 09:46:28 CET
 ```
 
 ## Commits with stats
+
+### 2a3f6b6 — feat(domain,server): chorusd shuffle-metrics [G-156 done]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-domain/src/shuffle.rs         |   2 +
+ crates/chorus-domain/src/shuffle/metrics.rs | 142 ++++++++++++++++++++++++++++
+ crates/chorus-server/src/cli_parity.rs      |   1 +
+ crates/chorus-server/src/lib.rs             |   1 +
+ crates/chorus-server/src/main.rs            |  21 +++-
+ crates/chorus-server/src/shuffle_cmd.rs     |  99 +++++++++++++++++++
+ docs/GAPS.md                                |  12 +--
+ docs/design/SHUFFLE.md                      |  33 ++++++-
+ 8 files changed, 300 insertions(+), 11 deletions(-)
+
+### e4a0599 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++++++----
+ 1 file changed, 35 insertions(+), 4 deletions(-)
 
 ### e8ea75f — feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
 
@@ -11532,6 +11557,6 @@ Last regenerated: 2026-12-12 09:46:28 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 398]
+## main...origin/main [adelante 400]
  M docs/HISTORY.md
 ```
