@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 21:15:10 CET
+Last regenerated: 2026-12-12 22:49:48 CET
 
 ## Summary
 
-- Commits: 755
+- Commits: 762
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,13 +13,17 @@ Last regenerated: 2026-12-12 21:15:10 CET
 ## Graph
 
 ```
-* da832b4 2026-12-12 alneb  (HEAD -> main) docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
-* 51a4728 2026-12-12 alneb  feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
-* 12cb00a 2026-12-12 alneb  fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
+* 46da77e 2026-12-12 alneb  (HEAD -> main) feat(web): the web UI: library, player, queue, lyrics, history, command palette
+*   1a59d64 2026-12-12 alneb  merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
+|\  
 | * ec3b97b 2026-12-12 alneb  (metadata) feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
 | * c489de7 2026-12-12 alneb  feat(scanner): audio checksums and fingerprints in the background, moved files keep their rows [G-195, G-017 part] (not compiled yet)
 | * 5e8985d 2026-12-12 alneb  feat(metadata): covers, portraits, artist and album information [G-102 done, G-247 part] (not compiled yet)
 | * c89b5d2 2026-12-12 alneb  feat(metadata): genres end to end [G-245 done, G-057 part] (not compiled yet)
+* | cf493c6 2026-12-12 alneb  docs: history
+* | da832b4 2026-12-12 alneb  docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
+* | 51a4728 2026-12-12 alneb  feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
+* | 12cb00a 2026-12-12 alneb  fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
 |/  
 * efad3c6 2026-12-12 alneb  docs: history
 * 2df7a5a 2026-12-12 alneb  feat(tui): mark several rows and act on all of them [G-091 part]
@@ -1127,6 +1131,104 @@ Last regenerated: 2026-12-12 21:15:10 CET
 
 ## Commits with stats
 
+### 46da77e — feat(web): the web UI: library, player, queue, lyrics, history, command palette
+
+- Author: alneb
+- Date: 2026-12-12
+
+ .dockerignore                         |   5 +-
+ Dockerfile                            |  10 +
+ docs/CREDITS.md                       |   8 +
+ docs/design/STYLE.md                  |  54 ++++
+ docs/design/WEB.md                    |  15 +-
+ docs/design/mockups/src/app.js        |   2 +-
+ docs/design/mockups/src/build.py      |   2 +-
+ docs/design/mockups/src/room.css      |  24 ++
+ docs/design/mockups/src/room.js       |   9 +-
+ docs/scripts/gate.sh                  |   2 +
+ docs/scripts/tui-demo.sh              |  25 +-
+ web/eslint.config.js                  |  18 ++
+ web/index.html                        |   3 +-
+ web/package-lock.json                 | 206 +++++++++++++--
+ web/package.json                      |   6 +-
+ web/scripts/check-contrast.mjs        |  48 ++++
+ web/src/App.svelte                    |  81 ++++--
+ web/src/Shell.svelte                  | 208 +++++++++++++++
+ web/src/lib/PasswordLogin.svelte      |  51 ++--
+ web/src/lib/changes.svelte.ts         |  16 ++
+ web/src/lib/data.ts                   | 148 +++++++++++
+ web/src/lib/format.ts                 |  48 ++++
+ web/src/lib/listening.ts              |  61 +++++
+ web/src/lib/live.svelte.ts            | 148 +++++++++++
+ web/src/lib/marks.svelte.ts           |  46 ++++
+ web/src/lib/notices.svelte.ts         |  24 ++
+ web/src/lib/player/browser.svelte.ts  | 483 ++++++++++++++++++++++++++++++++++
+ web/src/lib/player/deck.ts            | 149 +++++++++++
+ web/src/lib/player/index.ts           |   6 +
+ web/src/lib/player/plays.ts           |  67 +++++
+ web/src/lib/player/queue.ts           |  17 ++
+ web/src/lib/player/types.ts           |  67 +++++
+ web/src/lib/prefs.svelte.ts           |  58 ++++
+ web/src/lib/router.svelte.ts          |  89 +++++++
+ web/src/lib/ui/AlbumCard.svelte       |  66 +++++
+ web/src/lib/ui/CommandPalette.svelte  | 168 ++++++++++++
+ web/src/lib/ui/Cover.svelte           |  47 ++++
+ web/src/lib/ui/Heart.svelte           |  27 ++
+ web/src/lib/ui/Icon.svelte            |  22 ++
+ web/src/lib/ui/LibraryHead.svelte     |  58 ++++
+ web/src/lib/ui/Load.svelte            |  44 ++++
+ web/src/lib/ui/Lyrics.svelte          | 112 ++++++++
+ web/src/lib/ui/MenuHost.svelte        |  72 +++++
+ web/src/lib/ui/NowPanel.svelte        | 117 ++++++++
+ web/src/lib/ui/PageHead.svelte        |  61 +++++
+ web/src/lib/ui/PlayerBar.svelte       | 203 ++++++++++++++
+ web/src/lib/ui/PlaylistPicture.svelte |  37 +++
+ web/src/lib/ui/Position.svelte        | 129 +++++++++
+ web/src/lib/ui/Quad.svelte            |  28 ++
+ web/src/lib/ui/SearchBox.svelte       |  59 +++++
+ web/src/lib/ui/Shelf.svelte           |  54 ++++
+ web/src/lib/ui/SideBar.svelte         | 125 +++++++++
+ web/src/lib/ui/SongTable.svelte       | 247 +++++++++++++++++
+ web/src/lib/ui/Sort.svelte            |  23 ++
+ web/src/lib/ui/Streams.svelte         |  94 +++++++
+ web/src/lib/ui/Transport.svelte       | 100 +++++++
+ web/src/lib/ui/UpNext.svelte          | 106 ++++++++
+ web/src/lib/ui/actions.ts             |  54 ++++
+ web/src/lib/ui/icons.ts               |  29 ++
+ web/src/lib/ui/menu.svelte.ts         |  37 +++
+ web/src/lib/ui/palette.svelte.ts      |  70 +++++
+ web/src/lib/ui/words.svelte.ts        |  16 ++
+ web/src/main.ts                       |   6 +-
+ web/src/pages/Album.svelte            |  54 ++++
+ web/src/pages/Artist.svelte           |  42 +++
+ web/src/pages/Discover.svelte         |  17 ++
+ web/src/pages/Grid.svelte             | 105 ++++++++
+ web/src/pages/History.svelte          | 104 ++++++++
+ web/src/pages/Home.svelte             | 179 +++++++++++++
+ web/src/pages/Now.svelte              |  89 +++++++
+ web/src/pages/Playlist.svelte         |  63 +++++
+ web/src/pages/Playlists.svelte        |  31 +++
+ web/src/pages/Search.svelte           |  65 +++++
+ web/src/pages/Settings.svelte         | 119 +++++++++
+ web/src/pages/Songs.svelte            |  65 +++++
+ web/src/styles/base.css               | 207 +++++++++++++++
+ web/src/styles/tokens.css             |  79 ++++++
+ web/vite.config.ts                    |   2 +-
+ 78 files changed, 5548 insertions(+), 88 deletions(-)
+
+### 1a59d64 — merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
+
+- Author: alneb
+- Date: 2026-12-12
+
+### cf493c6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 159 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 154 insertions(+), 5 deletions(-)
+
 ### da832b4 — docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
 
 - Author: alneb
@@ -1258,6 +1360,235 @@ Last regenerated: 2026-12-12 21:15:10 CET
  crates/chorus-client-core/src/player/tests.rs | 51 +++++++++++++++-
  crates/chorus-client-core/src/queue_sync.rs   | 86 ++++++++++++++++++++-------
  2 files changed, 115 insertions(+), 22 deletions(-)
+
+### ec3b97b — feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/src/metadata.rs                  |  34 +++++-
+ crates/chorus-client-core/tests/it/layers.rs       |   1 +
+ crates/chorus-metadata-sources/Cargo.toml          |   3 +-
+ crates/chorus-metadata-sources/src/acoustid.rs     | 133 +++++++++++++++++++++
+ crates/chorus-metadata-sources/src/lib.rs          |   2 +
+ .../chorus-metadata-sources/tests/it/acoustid.rs   |  48 ++++++++
+ crates/chorus-metadata-sources/tests/it/main.rs    |   1 +
+ crates/chorus-metadata/src/hearing.rs              |  29 +++++
+ crates/chorus-metadata/src/lib.rs                  |   2 +
+ crates/chorus-server/Cargo.toml                    |   2 +-
+ crates/chorus-server/src/main.rs                   |   3 +-
+ crates/chorus-server/src/metadata.rs               |  22 ++++
+ crates/chorus-services/src/hearing.rs              |  22 ++++
+ crates/chorus-services/src/metadata/identify.rs    |  57 +++++++++
+ crates/chorus-services/src/metadata/mod.rs         |  19 ++-
+ crates/chorus-store/src/audio_facts.rs             |  31 ++++-
+ crates/chorus-tui/src/action.rs                    |   2 +-
+ crates/chorus-tui/src/app.rs                       |  16 ++-
+ crates/chorus-tui/src/services.rs                  |  26 ++--
+ crates/chorus-tui/src/sources.rs                   |  12 +-
+ crates/chorus-tui/src/ui/mod.rs                    |   2 +-
+ crates/chorus-tui/src/ui/overlay.rs                |   2 +-
+ crates/chorus-wire/src/metadata.rs                 |   3 +
+ docs/CREDITS.md                                    |   2 +
+ docs/DEPLOY.md                                     |   4 +
+ docs/GAPS.md                                       |  13 +-
+ docs/INDEX.md                                      |   2 +
+ docs/design/CAPABILITIES.md                        |   2 +
+ docs/design/FINGERPRINTS.md                        |  77 ++++++++++++
+ docs/design/IDENTITY.md                            |   5 +-
+ docs/design/METADATA.md                            |   3 +
+ docs/design/STORE.md                               |   3 +-
+ docs/design/TUI.md                                 |   4 +-
+ 33 files changed, 539 insertions(+), 48 deletions(-)
+
+### c489de7 — feat(scanner): audio checksums and fingerprints in the background, moved files keep their rows [G-195, G-017 part] (not compiled yet)
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-server/src/hearing.rs                |  65 +++++++
+ crates/chorus-server/src/lib.rs                    |   6 +-
+ crates/chorus-server/src/main.rs                   |  11 +-
+ crates/chorus-server/tests/it/read_only.rs         |   6 +-
+ crates/chorus-services/src/hearing.rs              | 161 +++++++++++++++++
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/scanner.rs              |  63 ++++++-
+ crates/chorus-services/src/scanner/lyrics_tests.rs |   6 +-
+ crates/chorus-services/src/scanner/moved.rs        |  97 ++++++++++
+ crates/chorus-services/src/scanner/moved_tests.rs  |  59 ++++++
+ crates/chorus-services/src/scans.rs                |  18 +-
+ crates/chorus-store/migrations/0001_schema.sql     |  16 +-
+ crates/chorus-store/src/audio_facts.rs             | 200 +++++++++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/library.rs                 |   2 +-
+ 15 files changed, 690 insertions(+), 23 deletions(-)
+
+### 5e8985d — feat(metadata): covers, portraits, artist and album information [G-102 done, G-247 part] (not compiled yet)
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/src/info.rs                      |  91 +++++
+ crates/chorus-api/src/lib.rs                       |   4 +
+ crates/chorus-api/src/metadata.rs                  |   1 +
+ crates/chorus-api/tests/it/library.rs              |  45 +++
+ crates/chorus-api/tests/it/openapi.rs              |   1 +
+ crates/chorus-client-core/src/cover.rs             | 109 ++++--
+ crates/chorus-client-core/src/info.rs              | 118 ++++++
+ crates/chorus-client-core/src/lib.rs               |   1 +
+ crates/chorus-client-core/src/library.rs           |  14 +-
+ crates/chorus-client-core/tests/it/explore.rs      |   8 +-
+ crates/chorus-client-core/tests/it/layers.rs       |   3 +
+ crates/chorus-client-core/tests/it/parity.rs       |   3 +
+ crates/chorus-metadata-sources/Cargo.toml          |  10 +-
+ crates/chorus-metadata-sources/src/coverart.rs     |  67 ++++
+ crates/chorus-metadata-sources/src/fanart.rs       |  75 ++++
+ crates/chorus-metadata-sources/src/lib.rs          |   8 +
+ .../src/musicbrainz/records.rs                     |  84 ++++-
+ crates/chorus-metadata-sources/src/web.rs          |  80 ++++
+ crates/chorus-metadata-sources/src/wikidata.rs     | 382 +++++++++++++++++++
+ crates/chorus-metadata-sources/tests/it/main.rs    |   1 +
+ .../tests/it/musicbrainz_source.rs                 |   7 +-
+ .../chorus-metadata-sources/tests/it/pictures.rs   |  96 +++++
+ crates/chorus-metadata/src/consensus.rs            |   8 +-
+ crates/chorus-metadata/src/lib.rs                  |   4 +
+ crates/chorus-metadata/src/model.rs                |  12 +
+ crates/chorus-metadata/src/picture.rs              |  30 ++
+ crates/chorus-metadata/src/weblink.rs              |  79 ++++
+ crates/chorus-providers/src/http.rs                |  30 +-
+ crates/chorus-server/Cargo.toml                    |   2 +-
+ crates/chorus-server/src/cli_parity.rs             |   1 +
+ crates/chorus-server/src/main.rs                   |  11 +-
+ crates/chorus-server/src/metadata.rs               | 141 ++++++-
+ crates/chorus-server/src/musicbrainz.rs            |   5 +
+ crates/chorus-services/src/art.rs                  |  72 +++-
+ crates/chorus-services/src/info.rs                 | 160 ++++++++
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/library.rs              |   7 +-
+ crates/chorus-services/src/metadata/explore.rs     |   4 +-
+ crates/chorus-services/src/metadata/matching.rs    |  28 +-
+ crates/chorus-services/src/metadata/mod.rs         |  13 +-
+ crates/chorus-services/src/metadata/pictures.rs    | 267 +++++++++++++
+ .../chorus-services/src/metadata/pictures_tests.rs | 129 +++++++
+ crates/chorus-store/migrations/0001_schema.sql     |  21 +-
+ crates/chorus-store/src/browse.rs                  |  31 +-
+ crates/chorus-store/src/claim.rs                   |   9 +-
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/merge.rs                   |   1 +
+ crates/chorus-store/src/picture.rs                 | 411 +++++++++++++++++++++
+ crates/chorus-store/src/source_link.rs             |   1 +
+ crates/chorus-subsonic/src/info.rs                 |  89 +++++
+ crates/chorus-subsonic/src/lib.rs                  |  36 +-
+ crates/chorus-subsonic/src/payload.rs              |   5 +
+ crates/chorus-subsonic/tests/it/http.rs            |  23 ++
+ crates/chorus-tui/src/action.rs                    |   4 +
+ crates/chorus-tui/src/app.rs                       |  20 +-
+ crates/chorus-tui/src/art.rs                       | 108 +++---
+ crates/chorus-tui/src/event.rs                     |   8 +-
+ crates/chorus-tui/src/info.rs                      |  34 ++
+ crates/chorus-tui/src/lib.rs                       |   1 +
+ crates/chorus-tui/src/reading.rs                   |   9 +-
+ crates/chorus-tui/src/services.rs                  |  27 +-
+ crates/chorus-tui/src/ui/mod.rs                    |   4 +-
+ crates/chorus-tui/tests/render.rs                  |   4 +
+ crates/chorus-tui/tests/render/info.rs             |  25 ++
+ crates/chorus-wire/src/info.rs                     |  52 +++
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ docs/CREDITS.md                                    |   2 +
+ docs/DEPLOY.md                                     |  11 +
+ docs/GAPS.md                                       |  15 +-
+ docs/INDEX.md                                      |   2 +
+ docs/design/API.md                                 |   3 +
+ docs/design/ARTIST-INFO.md                         |  66 ++++
+ docs/design/CAPABILITIES.md                        |   4 +-
+ docs/design/CLIENT-CORE.md                         |   3 +
+ docs/design/COVER-ART.md                           |  31 +-
+ docs/design/METADATA.md                            |   4 +-
+ docs/design/STORE.md                               |   3 +-
+ docs/design/SUBSONIC.md                            |   4 +-
+ docs/design/TUI.md                                 |   3 +
+ docs/research/18-feature-inventory.md              |   9 +-
+ docs/scripts/metadata-report.py                    |   4 +-
+ 81 files changed, 3093 insertions(+), 209 deletions(-)
+
+### c89b5d2 — feat(metadata): genres end to end [G-245 done, G-057 part] (not compiled yet)
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/src/genres.rs                    |  80 +++++
+ crates/chorus-api/src/lib.rs                       |   4 +
+ crates/chorus-api/src/library.rs                   |  14 +-
+ crates/chorus-api/tests/it/connect.rs              |   1 +
+ crates/chorus-api/tests/it/library.rs              |  23 ++
+ crates/chorus-client-core/src/api.rs               |  13 +-
+ crates/chorus-client-core/src/genres.rs            |  46 +++
+ crates/chorus-client-core/src/lib.rs               |   1 +
+ crates/chorus-client-core/tests/it/layers.rs       |   5 +-
+ crates/chorus-client-core/tests/it/parity.rs       |   3 +
+ crates/chorus-domain/src/entity.rs                 |   7 +-
+ crates/chorus-domain/src/genre.rs                  |  90 ++++++
+ crates/chorus-domain/src/id.rs                     |   1 +
+ crates/chorus-domain/src/lib.rs                    |   1 +
+ crates/chorus-domain/src/openapi.rs                |   1 +
+ crates/chorus-metadata-sources/src/catalogue.rs    |   6 +-
+ .../src/musicbrainz/records.rs                     |  41 ++-
+ .../tests/it/musicbrainz_source.rs                 |   8 +
+ crates/chorus-metadata/src/consensus.rs            |   4 +-
+ crates/chorus-metadata/src/lookup.rs               |   4 +-
+ crates/chorus-metadata/src/model.rs                |  34 +++
+ crates/chorus-perf/src/main.rs                     |   1 +
+ crates/chorus-perf/src/synth.rs                    |   1 +
+ crates/chorus-services/src/genres.rs               |  25 ++
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/library.rs              |  14 +-
+ crates/chorus-services/src/metadata/explore.rs     |   2 +-
+ crates/chorus-services/src/model.rs                |   2 +-
+ crates/chorus-services/src/scanner.rs              |  16 +
+ crates/chorus-services/src/search.rs               |   1 +
+ crates/chorus-store/migrations/0001_schema.sql     |  34 +++
+ crates/chorus-store/src/browse.rs                  |  15 +-
+ crates/chorus-store/src/claim.rs                   |  39 ++-
+ crates/chorus-store/src/genre.rs                   | 323 +++++++++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   3 +
+ crates/chorus-store/src/library.rs                 |   2 +
+ crates/chorus-store/src/queue.rs                   |  23 +-
+ crates/chorus-store/src/remote.rs                  |   1 +
+ crates/chorus-store/src/scan.rs                    |   1 +
+ crates/chorus-store/src/source_link.rs             |  30 +-
+ crates/chorus-store/src/uid.rs                     |   1 +
+ crates/chorus-subsonic/src/genres.rs               |  56 ++++
+ crates/chorus-subsonic/src/lib.rs                  |  42 ++-
+ crates/chorus-subsonic/src/payload.rs              |  23 ++
+ crates/chorus-subsonic/tests/it/http.rs            |  35 ++-
+ crates/chorus-tui/src/action.rs                    |   4 +
+ crates/chorus-tui/src/app.rs                       |  32 +-
+ crates/chorus-tui/src/event.rs                     |   4 +
+ crates/chorus-tui/src/genres.rs                    | 142 +++++++++
+ crates/chorus-tui/src/lib.rs                       |   1 +
+ crates/chorus-tui/src/services.rs                  |  23 +-
+ crates/chorus-tui/src/ui/genres.rs                 |  42 +++
+ crates/chorus-tui/src/ui/mod.rs                    |   8 +
+ crates/chorus-tui/src/ui/overlay.rs                |   4 +-
+ crates/chorus-tui/tests/render.rs                  |   5 +
+ crates/chorus-tui/tests/render/genres.rs           |  29 ++
+ crates/chorus-wire/src/genres.rs                   |  17 ++
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ docs/CREDITS.md                                    |   2 +
+ docs/GAPS.md                                       |  18 +-
+ docs/INDEX.md                                      |   2 +
+ docs/design/API.md                                 |   5 +-
+ docs/design/CAPABILITIES.md                        |   2 +
+ docs/design/CLIENT-CORE.md                         |   4 +
+ docs/design/GENRES.md                              |  73 +++++
+ docs/design/METADATA.md                            |   3 +
+ docs/design/SHUFFLE.md                             |   3 +-
+ docs/design/STORE.md                               |   3 +-
+ docs/design/SUBSONIC.md                            |   6 +-
+ docs/design/TUI.md                                 |   3 +
+ docs/research/18-feature-inventory.md              |   7 +-
+ docs/scripts/metadata-report.py                    |   4 +-
+ 72 files changed, 1428 insertions(+), 97 deletions(-)
 
 ### efad3c6 — docs: history
 
@@ -11790,6 +12121,6 @@ Last regenerated: 2026-12-12 21:15:10 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 410]
+## main...origin/main [adelante 417]
  M docs/HISTORY.md
 ```
