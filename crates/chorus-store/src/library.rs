@@ -7,8 +7,8 @@
 //! * artist: by MBID, else by any alias with the same name key (`NameKey::artist`: case, "&"/"and",
 //!   punctuation and a leading "The" don't matter), else new;
 //! * release: by MBID, else by `tag_key` = normalised (album artist credit, album title), else new.
-//!   `tag_key` is evidence, not a UNIQUE identity (REFACTOR-base-schema.md §1); today it still
-//!   decides the grouping, A3 makes it one input among others.
+//!   `tag_key` is evidence, not a UNIQUE identity (REFACTOR-base-schema.md §1); here it
+//!   decides which release a file joins; identification then groups and merges with more evidence.
 //!   Files whose tags agree on album + album artist but carry *different* release MBIDs (two
 //!   editions tagged by different tools) land in one release, which keeps the first MBID. Found on
 //!   the owner's library in the first real scan; telling editions apart is MusicBrainz matching's
@@ -72,8 +72,8 @@ pub struct TagFacts {
 }
 
 /// What a file's tags say about its release and medium (REFACTOR-base-schema.md §5.5). Read from
-/// the first file that creates a release or medium; later files don't overwrite it (A3 decides
-/// per folder by majority, M4 fills it from MusicBrainz).
+/// the first file that creates a release or medium; later files don't overwrite it (MusicBrainz
+/// fills it in M4).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EditionFacts {
     pub date: Option<PartialDate>,
@@ -695,7 +695,7 @@ impl WriteTx {
     }
 
     /// The release group a new release joins: the one with the tags' release group MBID, else a
-    /// new one with the release's credit and types (A3 groups editions; REFACTOR §5.5).
+    /// new one with the release's credit and types (identification then groups editions; REFACTOR §5.5).
     async fn resolve_group(&mut self, e: &EditionFacts, credit: i64) -> Result<i64> {
         let mbid = e.group_mbid.map(|m| m.to_string());
         if let Some(m) = &mbid {

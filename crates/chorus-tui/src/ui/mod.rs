@@ -116,6 +116,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Some(Overlay::Devices) => overlay::devices(f, app, theme),
         Some(Overlay::Accounts) => overlay::accounts(f, app, theme),
         Some(Overlay::Imports) => overlay::imports(f, app, theme),
+        Some(Overlay::Deleted) => overlay::deleted(f, app, theme),
         None => {}
     }
 }
@@ -343,10 +344,12 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         Some(a) => format!("⇄ {} · {repeat_word}", a.name()),
         None => repeat_word.to_owned(),
     };
+    let sleep = app.sleep_label();
+    let repeat = sleep.iter().cloned().chain([repeat]).collect::<Vec<_>>().join(" · ");
     let items = [(" − ", Action::VolumeDown), (" + ", Action::VolumeUp)];
     let rw = u16::try_from(repeat.chars().count()).unwrap_or(10);
     let rr = Rect { x: r2.right().saturating_sub(rw), width: rw.min(r2.width), ..r2 };
-    let quiet = app.snapshot.queue.repeat() == Repeat::Off && app.snapshot.queue.shuffle().is_none();
+    let quiet = app.snapshot.queue.repeat() == Repeat::Off && app.snapshot.queue.shuffle().is_none() && sleep.is_none();
     let repeat_style = if quiet { dim() } else { theme.accent() };
     f.render_widget(Paragraph::new(Span::styled(repeat, repeat_style)), rr);
     app.hits.push(rr, Target::Button(Action::Repeat));
@@ -442,6 +445,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
     match overlay {
         Overlay::Devices => &[(Li, A::Activate, "play there"), (G, A::Home, "close")],
         Overlay::Help => &[(G, A::Home, "close")],
+        Overlay::Deleted => &[(Li, A::Activate, "let it come back"), (G, A::Home, "close")],
         Overlay::Imports => {
             &[(Li, A::Activate, "import · re-read"), (Im, A::ImportFormatNext, "format"), (G, A::Home, "close")]
         }
@@ -458,6 +462,9 @@ fn view_picks(app: &App) -> Picks {
     use Action as A;
     use Scope::{Global as G, List as Li, Queue as Q, Settings as S};
     match app.view {
+        View::Now if app.lyrics.list.selected().is_some() => {
+            &[(Li, A::Activate, "play from this line"), (Li, A::Down, "next line"), (G, A::Home, "follow the song")]
+        }
         View::Now => &[
             (G, A::TogglePlay, "play/pause"),
             (G, A::Next, "next"),
@@ -488,6 +495,9 @@ fn view_picks(app: &App) -> Picks {
         View::Page => match app.page().map(|p| &p.kind) {
             Some(crate::page::Kind::Artist(_)) => {
                 &[(Li, A::Activate, "open album"), (Li, A::Enqueue, "enqueue"), (G, A::Home, "back")]
+            }
+            Some(crate::page::Kind::Song(_)) if app.page().is_some_and(|p| p.selected_copy().is_some()) => {
+                &[(Li, A::Activate, "play this copy · automatic"), (G, A::Home, "back")]
             }
             _ => &[
                 (Li, A::Activate, "play from here"),

@@ -80,7 +80,8 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
     let search = chorus_services::search::Search::once(store.clone()).await.unwrap();
     let scrobbles = Scrobbles::new(store.clone());
     let root = LibRoot::new(lib).unwrap();
-    let state = Arc::new(SubsonicState::new(store, search, root, auth, (transcoder, art), scrobbles.clone()));
+    let scans = chorus_services::scans::Scans::new(store.clone());
+    let state = Arc::new(SubsonicState::new(store, search, root, auth, (transcoder, art), scrobbles.clone(), scans));
     let q = |pw: &Secret<String>| format!("u=owner&p={}&v=1.16.1&c=t&f=json", pw.expose());
     (router(state), dir, q(&phone_pw), q(&pano_pw), scrobbles)
 }
@@ -190,6 +191,40 @@ async fn token_info_and_get_user_describe_the_calling_device() {
     assert_eq!(json(&app, &format!("/rest/getUser?{auth}")).await["error"]["code"], 10);
     // No credentials at all: the dispatcher's one rule for every method (exactly one auth mechanism).
     assert_eq!(json(&app, "/rest/tokenInfo?f=json&v=1.16.1&c=t").await["error"]["code"], 43);
+}
+
+/// Scans need `curate`, which no Subsonic app has by default; with it, `startScan` runs the
+/// server's scan and `getScanStatus` reports it [G-218].
+#[tokio::test]
+async fn scans_need_curate_and_report_their_state() {
+    let (app, dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    assert_eq!(json(&app, &format!("/rest/startScan?{auth}")).await["error"]["code"], 50);
+    assert_eq!(json(&app, &format!("/rest/getScanStatus?{auth}")).await["error"]["code"], 50);
+
+    let store = scrobbles.store();
+    let owner = chorus_domain::id::Id::from_raw(1);
+    let curate = [chorus_domain::scope::Scope::Curate];
+    let mut tx = store.write().await.unwrap();
+    let desk = tx.create_device(owner, "desk", DeviceKind::SubsonicApp, &curate, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
+    let password = app_password(&key, &store.device(desk).await.unwrap().unwrap());
+    let auth = format!("u=owner&p={}&v=1.16.1&c=t&f=json", password.expose());
+
+    let started = json(&app, &format!("/rest/startScan?{auth}")).await;
+    assert_eq!(started["status"], "ok", "{started}");
+    let done = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            let s = json(&app, &format!("/rest/getScanStatus?{auth}")).await["scanStatus"].clone();
+            if s["scanning"] == json!(false) && s["lastScan"].is_string() {
+                break s;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(done["count"].is_u64(), "{done}");
 }
 
 #[tokio::test]

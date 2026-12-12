@@ -20,7 +20,7 @@ use tokio::sync::watch;
 use tracing::{debug, info};
 
 use crate::api::{Admission, Api, Failure};
-use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};
+use crate::mirror::{Doc, DocKey, DocKind, Mirror, MirrorError, MirrorTx};
 
 /// Changes per `/api/sync` page.
 const PAGE: u32 = 500;
@@ -378,7 +378,7 @@ impl SyncEngine {
             want.extend(self.mirror.referrers(e).await?);
         }
         if plan.all_copies {
-            let held: Vec<chorus_wire::catalog::CopyList> = self.mirror.list("copies", 0, u32::MAX).await?;
+            let held: Vec<chorus_wire::catalog::CopyList> = self.mirror.list_all(DocKind::Copies).await?;
             want.extend(held.iter().map(|c| DocKey::Copies(c.recording)));
         }
         let mut done: BTreeSet<DocKey> = BTreeSet::new();

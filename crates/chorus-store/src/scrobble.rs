@@ -1,5 +1,5 @@
 //! Scrobbles: plays and their raw events, listens, links from text to recordings, and the
-//! outbox (tables in `migrations/0002_scrobbles.sql`; the model is docs/design/SCROBBLES.md).
+//! outbox (the model is docs/design/SCROBBLES.md).
 //!
 //! The rules live in chorus-domain (`judge`, `same_listen`, `LinkMethod::may_replace`,
 //! `Delivery::after`); this module applies them inside write transactions, where the single

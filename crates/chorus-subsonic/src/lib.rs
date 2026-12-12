@@ -18,13 +18,15 @@
 //! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
 //! unknown method is a clear error, and adding one means adding a variant and its match arm.
 //! The adapter writes only the caller's own data (likes, stars, ratings, playlists), never the
-//! library itself: no curation over Subsonic (owner, session 006).
+//! library itself: no curation over Subsonic (owner, session 006). `startScan` re-reads the files,
+//! and needs the `curate` scope no Subsonic app has by default.
 
 mod ids;
 mod lyrics;
 mod payload;
 mod playlists;
 pub mod response;
+mod scans;
 mod user;
 
 use std::sync::Arc;
@@ -63,6 +65,8 @@ pub struct SubsonicState {
     pub scrobbles: chorus_services::scrobble::Scrobbles,
     /// Each user's stars, loves and ratings, cached until one of them (or the library) changes.
     pub personal: chorus_services::per_user::PersonalCache,
+    /// The server's one scan handle, shared with the native API.
+    pub scans: chorus_services::scans::Scans,
 }
 
 impl SubsonicState {
@@ -74,10 +78,11 @@ impl SubsonicState {
         auth: Authenticator,
         media: (Transcoder, chorus_services::art::ArtCache),
         scrobbles: chorus_services::scrobble::Scrobbles,
+        scans: chorus_services::scans::Scans,
     ) -> Self {
         let (transcoder, art) = media;
         let personal = chorus_services::per_user::PersonalCache::default();
-        Self { store, search, root, auth, transcoder, art, scrobbles, personal }
+        Self { store, search, root, auth, transcoder, art, scrobbles, personal, scans }
     }
 
     /// The use cases. Every read and write goes through here: this is the only place in the
@@ -124,6 +129,8 @@ enum Method {
     GetLyricsBySongId,
     TokenInfo,
     GetUser,
+    StartScan,
+    GetScanStatus,
 }
 
 impl Method {
@@ -161,6 +168,8 @@ impl Method {
             "getLyricsBySongId" => Self::GetLyricsBySongId,
             "tokenInfo" => Self::TokenInfo,
             "getUser" => Self::GetUser,
+            "startScan" => Self::StartScan,
+            "getScanStatus" => Self::GetScanStatus,
             _ => return None,
         })
     }
@@ -189,6 +198,7 @@ impl Method {
             Self::GetPlaylist | Self::CreatePlaylist => Kind::PersonalSongs,
             Self::Stream | Self::Download | Self::GetCoverArt => Kind::Media,
             Self::Scrobble => Kind::Scrobble,
+            Self::StartScan | Self::GetScanStatus => Kind::Scans,
         }
     }
 
@@ -203,6 +213,7 @@ impl Method {
             Kind::Personal | Kind::PersonalSongs => Access::Scope(Scope::Playlists),
             Kind::Media => Access::Scope(Scope::Stream),
             Kind::Scrobble => Access::Scope(Scope::Scrobble),
+            Kind::Scans => Access::Scope(Scope::Curate),
         }
     }
 
@@ -241,6 +252,8 @@ enum Kind {
     /// Audio and pictures.
     Media,
     Scrobble,
+    /// Library scans (as on the native API, `curate`).
+    Scans,
 }
 
 /// The authorisation a method requires.
@@ -467,6 +480,8 @@ async fn dispatch(
         Method::GetLyrics => lyrics::by_name(svc, &app.search, p, f).await?,
         Method::TokenInfo => user::token_info(need_device(device, "tokenInfo needs credentials")?, f)?,
         Method::GetUser => user::get_user(need_device(device, "getUser needs credentials")?, p, f)?,
+        Method::StartScan => scans::start(app, f).await?,
+        Method::GetScanStatus => scans::status(app, f).await?,
     })
 }
 

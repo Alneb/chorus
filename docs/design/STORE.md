@@ -248,7 +248,7 @@ Known gaps: a vinyl-style number such as "A1" isn't parsed (the scanner keeps le
 - **Stale comments in the code** (to fix with the next schema edit):
   - the schema's "tables only" banner says nothing reads or writes those tables yet, but the journal, review, overrides, credit rules, settings, ratings, exclusions, copy pins and rules, playlists and `external_id` all sit under it and are in use; [G-063]
   - the `release_group` and `release.tag_key` comments still describe A3 as future work; `artist.hidden`'s comment names `WriteTx::settle` (it is `settle_library`); the file header says user data comes "in later migrations"; [G-063]
-  - several store modules still cite "migration 0002/0004/0005" (sections of `0001` now), and `scanner.rs`' stage 5 still says the sweep removes files (it marks them missing and hides); [G-063]
+  - ~~several store modules cite old migration numbers; `scanner.rs`' stage 5 says the sweep removes files~~ corrected in session 017. The two items above sit inside `0001_schema.sql`: editing it changes the migration's checksum, so they wait for the next schema change; [G-063]
 
 ## Build history
 How the store reached this shape, step by step. Kept because the "why" of several rules is in these steps.
@@ -277,3 +277,5 @@ _Updated in session-006 — 2026-12-09 (A5 playlists)._
 _Updated in session-009 — 2026-12-10 (scrobble_account replaces scrobble_sink and sink_account)._
 _Updated in session-010 — 2026-12-10 (A7: rewritten as built: table groups, keys, journal, hidden rows, library directories, settings, scrobble accounts, playlists, the one-file rule; private paths removed)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+
+_Updated in session-017 — 2026-12-12 (stale comments: G-063 partial)._

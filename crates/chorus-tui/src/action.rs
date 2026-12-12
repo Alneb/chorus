@@ -116,6 +116,7 @@ actions! {
     Palette = "palette", "command palette (later)";
     Settings = "settings", "Settings";
     Devices = "devices", "devices (Connect)";
+    SleepTimer = "sleep-timer", "sleep timer: 15–90 min, end of track, off";
     ToggleMouse = "toggle-mouse", "mouse: app ↔ terminal";
     ToggleCover = "toggle-cover", "cover: show / hide";
     Quit = "quit", "quit";
@@ -183,6 +184,7 @@ const fn group_of(a: Action) -> Group {
         | A::Shuffle
         | A::ShuffleAll
         | A::PlayMix
+        | A::SleepTimer
         | A::Devices => Group::Playback,
         A::ShowNow
         | A::ShowQueue
@@ -381,6 +383,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::Palette, &[&[c(':')]]),
     b(G, A::Settings, &[&[c('6')], &[k(KeyCode::F(7))]]),
     b(G, A::Devices, &[&[c('d')]]),
+    // `Z`: "zzz" [G-115].
+    b(G, A::SleepTimer, &[&[c('Z')]]),
     b(G, A::ToggleMouse, &[&[k(KeyCode::F(9))]]),
     b(G, A::ToggleCover, &[&[c('c')]]),
     b(G, A::Quit, &[&[c('q')]]),

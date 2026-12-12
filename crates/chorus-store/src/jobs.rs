@@ -1,4 +1,4 @@
-//! Outbox jobs other than listens (table `sink_job`, migration 0004): mirroring likes and
+//! Outbox jobs other than listens (table `sink_job`): mirroring likes and
 //! deleting listens at the services. Same state machine as the listen outbox
 //! (`chorus_domain::outbox::Delivery`), same lease and same rules: an acknowledged (`sent`) job is
 //! final, a held one waits for new credentials, a switched-off sink's jobs wait untouched.

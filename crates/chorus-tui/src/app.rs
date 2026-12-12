@@ -12,12 +12,14 @@ use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::ConnectView;
 use chorus_client_core::explore::CopyRow;
 use chorus_client_core::library::{Hit, Library, Track};
+use chorus_client_core::lyrics;
 #[cfg(feature = "media-keys")]
 use chorus_client_core::media_keys::{MediaKeys, NowPlaying};
 use chorus_client_core::player::{Command, Snapshot, Transport};
 use chorus_client_core::playing::move_one;
 use chorus_client_core::search::{Mode, Source};
 use chorus_client_core::session::{SyncStatus, SyncView};
+use chorus_client_core::sleep::{Playing, Sleep, SleepTimer};
 use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
@@ -33,6 +35,7 @@ use crate::accounts::{AccountRow, Accounts, Removal};
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};
 use crate::config::{Art as ArtChoice, Config, Theme};
+use crate::deleted::Deleted;
 use crate::event::Event;
 use crate::hit::{HitMap, Target};
 use crate::imports::{ImportRow, Imports};
@@ -99,6 +102,8 @@ pub enum Overlay {
     Accounts,
     /// The listen imports (opened from Settings) [G-158].
     Imports,
+    /// The deleted imported playlists (opened from Settings) [G-217].
+    Deleted,
 }
 
 #[derive(Debug, Default)]
@@ -125,6 +130,10 @@ pub enum SettingRow {
     Scrobbling,
     /// Opens the listen-imports popup.
     Imports,
+    /// Starts a library scan; shows its progress, then its report.
+    Scan,
+    /// Opens the deleted-imports popup.
+    DeletedImports,
     Art,
     Accent,
     Theme,
@@ -132,7 +141,7 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
@@ -140,6 +149,8 @@ impl SettingRow {
         Self::Shuffler,
         Self::Scrobbling,
         Self::Imports,
+        Self::Scan,
+        Self::DeletedImports,
         Self::Art,
         Self::Accent,
         Self::Theme,
@@ -153,6 +164,8 @@ pub struct SettingsState {
     pub user: Option<UserSettingsDto>,
     /// The library's totals, one line (online only; `None` until read) [G-214].
     pub stats: Option<Result<String, String>>,
+    /// The library scan running now and the last one (online only; `None` until read) [G-216].
+    pub scan: Option<Result<chorus_wire::curation::ScanStatus, String>>,
     /// This device's stream-quality override (online only; `None` until read).
     pub device: Option<Result<Option<chorus_domain::quality::StreamQuality>, String>>,
     pub list: ListState,
@@ -210,10 +223,13 @@ pub struct App {
     pub settings: SettingsState,
     pub accounts: Accounts,
     pub imports: Imports,
+    pub deleted: Deleted,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
     pub lyrics: LyricsView,
+    /// Pauses this device after a while, or at the track's end [G-115].
+    sleep: SleepTimer,
     /// tuna's `i`: Enter enqueues instead of replacing the queue.
     pub enqueue_mode: bool,
     /// The server's alerts, one line each (shown on Settings; a new one is also said once).
@@ -241,9 +257,33 @@ pub struct App {
 pub struct LyricsView {
     pub recording: Option<RecordingUid>,
     pub shown: Option<(Lyrics, i64)>,
+    /// The line picked by hand [G-221]: the text stays on it instead of following the song,
+    /// until it is played (Enter), let go (Esc), or the song changes.
+    pub list: ListState,
 }
 
 impl LyricsView {
+    /// How many lines there are to move through.
+    pub fn len(&self) -> usize {
+        self.shown.as_ref().map_or(0, |(l, _)| lyrics::line_count(l))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The line shown as playing at `position_ms`: the sung one; in lyrics without times, the one
+    /// as far down as the song is in.
+    fn line_at(&self, position_ms: u64, duration_ms: Option<u64>) -> usize {
+        let Some((l, offset)) = &self.shown else { return 0 };
+        if let Lyrics::Synced(_) = l {
+            return lyrics::current_line(l, *offset, Position(position_ms)).unwrap_or(0);
+        }
+        let last = self.len().saturating_sub(1);
+        let Some(d) = duration_ms.filter(|d| *d > 0) else { return 0 };
+        usize::try_from(u128::from(position_ms.min(d)) * last as u128 / u128::from(d)).unwrap_or(last)
+    }
+
     /// An answer; one for a song no longer playing is dropped. A failure is logged, not shown
     /// (offline without a cached copy is normal; the space just stays blank).
     fn arrived(&mut self, recording: RecordingUid, result: Result<Option<(Lyrics, i64)>, String>) {
@@ -297,8 +337,10 @@ impl App {
             settings: SettingsState::default(),
             accounts: Accounts::default(),
             imports: Imports::default(),
+            deleted: Deleted::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
+            sleep: SleepTimer::default(),
             enqueue_mode: false,
             sync: SyncView::default(),
             alerts: Vec::new(),
@@ -397,6 +439,10 @@ impl App {
             }
             Event::DeviceQuality(q) => self.settings.device = Some(q),
             Event::Imports(list) => self.imports.arrived(list),
+            Event::Scan(status) => self.scan_arrived(status),
+            Event::Deleted(list) => self.deleted.arrived(list),
+            Event::Pinned(Ok(song)) => self.copy_pinned(song),
+            Event::Pinned(Err(e)) => self.say(format!("not saved (needs the server): {e}")),
             Event::Mix(mix) => self.play_mix(mix),
         }
     }
@@ -430,7 +476,7 @@ impl App {
     fn follow_lyrics(&mut self) {
         let playing = self.current_track().and_then(|t| self.track(t)).map(|t| t.recording);
         if playing != self.lyrics.recording {
-            self.lyrics = LyricsView { recording: playing, shown: None };
+            self.lyrics = LyricsView { recording: playing, ..LyricsView::default() };
             if let Some(r) = playing {
                 self.services.lyrics(r);
             }
@@ -465,7 +511,7 @@ impl App {
             (None, View::Settings) => Some(Scope::Settings),
             (Some(Overlay::Accounts), _) => Some(Scope::Accounts),
             (Some(Overlay::Imports), _) => Some(Scope::Imports),
-            (Some(Overlay::Devices), _)
+            (Some(Overlay::Devices | Overlay::Deleted), _)
             | (None, View::Now | View::Playlists | View::Discover | View::Search | View::Page) => None,
         };
         let list = self.overlay.is_some() || self.has_list();
@@ -494,7 +540,7 @@ impl App {
         match self.overlay {
             Some(Overlay::Accounts) => self.accounts.token.as_mut(),
             Some(Overlay::Imports) => self.imports.path.as_mut(),
-            Some(Overlay::Help | Overlay::Devices) | None => None,
+            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted) | None => None,
         }
     }
 
@@ -528,7 +574,7 @@ impl App {
         let (typed, what) = match self.overlay {
             Some(Overlay::Accounts) => (self.accounts.token.take(), "token"),
             Some(Overlay::Imports) => (self.imports.path.take(), "path"),
-            Some(Overlay::Help | Overlay::Devices) | None => return,
+            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted) | None => return,
         };
         let typed = typed.unwrap_or_default();
         if typed.trim().is_empty() {
@@ -585,6 +631,8 @@ impl App {
             || matches!(self.sync.status, SyncStatus::Running)
             || self.notice().is_some()
             || self.art.waiting()
+            // Counts down while paused too, or it would pause what is started after it ran out.
+            || self.sleep_label().is_some()
     }
 
     // ---- mouse and touch (TUI.md §Touch and mouse) ----
@@ -627,6 +675,7 @@ impl App {
                     self.select_index(i);
                 }
             }
+            Target::Lyric(i) => self.play_from_line(i),
             Target::Seek => self.scrub = Some(Scrub { bar: rect, at: along(rect, column) }),
             Target::Button(a) => self.run(a),
             Target::Cover => self.open_subject(),
@@ -671,10 +720,6 @@ impl App {
 
     pub fn page(&self) -> Option<&Page> {
         self.pages.last()
-    }
-
-    pub fn page_mut(&mut self) -> Option<&mut Page> {
-        self.pages.last_mut()
     }
 
     /// What the selection names, for the cover column (`None`: nothing selected here).
@@ -767,6 +812,7 @@ impl App {
             Action::Search => self.start_search(),
             Action::Help => self.toggle(Overlay::Help),
             Action::Devices => self.toggle(Overlay::Devices),
+            Action::SleepTimer => self.step_sleep(),
             Action::Settings => self.open_settings(),
             Action::ToggleMouse => self.set_mouse(!self.config.mouse),
             Action::ToggleCover => self.toggle_cover(),
@@ -870,6 +916,110 @@ impl App {
         }
     }
 
+    fn open_deleted(&mut self) {
+        self.overlay = Some(Overlay::Deleted);
+        self.services.load_deleted();
+    }
+
+    /// Enter in the deleted-imports popup: let the selected playlist come back.
+    fn restore_deleted(&mut self) {
+        if let Some(d) = self.deleted.selected() {
+            self.services.restore_import(d.source.clone(), d.name.clone());
+        }
+    }
+
+    /// A scan's state; when one this client was following ends, its report is said and the new
+    /// music fetched.
+    fn scan_arrived(&mut self, status: Result<chorus_wire::curation::ScanStatus, String>) {
+        let running =
+            |s: &Result<chorus_wire::curation::ScanStatus, String>| s.as_ref().is_ok_and(|s| s.running.is_some());
+        let was_running = self.settings.scan.as_ref().is_some_and(running);
+        if let Ok(s) = &status
+            && was_running
+            && s.running.is_none()
+        {
+            self.say(chorus_client_core::upkeep::scan_line(s));
+            self.services.session.sync_now();
+            self.services.load_stats();
+        }
+        self.settings.scan = Some(status);
+    }
+
+    /// Enter on a copy of the song page: play this copy from now on, or (on the chosen one) go
+    /// back to the automatic pick [G-212].
+    fn pin_selected_copy(&self, song: &chorus_client_core::details::SongPage, index: usize) {
+        if let Some(c) = song.copies.get(index) {
+            self.services.pin_copy(song.id, (!c.pinned).then_some(c.id));
+        }
+    }
+
+    fn copy_pinned(&mut self, song: chorus_client_core::details::SongPage) {
+        self.say(match song.copies.iter().find(|c| c.pinned) {
+            Some(c) => format!("this copy plays from now on: {}", c.label),
+            None => "the copy is picked automatically again".to_owned(),
+        });
+        // The album page's copies line is read again.
+        self.copies.remove(&song.id);
+        let shown = self.pages.iter_mut().find(|p| matches!(&p.kind, page::Kind::Song(s) if s.id == song.id));
+        if let Some(p) = shown {
+            p.refresh_song(song);
+        }
+    }
+
+    // ---- the sleep timer [G-115] ----
+
+    fn now(&self) -> Duration {
+        self.services.session.clock.monotonic()
+    }
+
+    /// What plays here, for the sleep timer.
+    fn playing(&self) -> Playing {
+        let length = self.current_track().and_then(|t| self.track(t)).and_then(|t| t.duration_ms);
+        Playing {
+            entry: self.snapshot.queue.current(),
+            left: length.map(|l| Duration::from_millis(l.saturating_sub(self.position_ms()))),
+        }
+    }
+
+    /// `Z`: the next choice of the sleep timer.
+    fn step_sleep(&mut self) {
+        let (now, playing) = (self.now(), self.playing());
+        let said = match self.sleep.step(now, playing) {
+            Sleep::Off => "sleep timer off".to_owned(),
+            Sleep::Minutes(m) => format!("pausing in {m} minutes"),
+            Sleep::EndOfTrack => "pausing when this track ends".to_owned(),
+        };
+        self.say(said);
+    }
+
+    /// "sleep 14 min" while the timer runs.
+    pub fn sleep_label(&self) -> Option<String> {
+        self.sleep.label(self.now())
+    }
+
+    /// The redraw tick: the only thing that happens by time alone is the sleep timer.
+    pub fn on_tick(&mut self) {
+        let (now, playing) = (self.now(), self.playing());
+        if self.sleep.due(now, playing) {
+            self.services.player(Command::Pause);
+            self.say("sleep timer: paused".into());
+        }
+    }
+
+    // ---- lyrics [G-221] ----
+
+    /// Play from lyrics line `index`, and follow the song again.
+    fn play_from_line(&mut self, index: usize) {
+        let Some((l, offset)) = &self.lyrics.shown else { return };
+        match lyrics::line_start(l, *offset, index) {
+            Some(at) => {
+                self.services.player(Command::Seek(at));
+                self.lyrics.list.select(None);
+            }
+            None => self.say("these lyrics have no times: nothing to seek to".into()),
+        }
+    }
+
     fn step_import_format(&mut self, forward: bool) {
         let f = chorus_client_core::imports::step_format(self.imports.format, forward);
         self.imports.format = f;
@@ -897,6 +1047,8 @@ impl App {
     fn open_settings(&mut self) {
         self.show(View::Settings);
         self.services.load_settings();
+        self.services.watch_scan();
+        self.services.load_deleted();
     }
 
     fn toggle_cover(&mut self) {
@@ -1025,6 +1177,9 @@ impl App {
         }
         if self.view == View::Page {
             return self.back();
+        }
+        if self.view == View::Now {
+            self.lyrics.list.select(None);
         }
         self.view = View::Now;
     }
@@ -1194,6 +1349,8 @@ impl App {
             SettingRow::Mouse => self.set_mouse(!self.config.mouse),
             SettingRow::Scrobbling => self.open_accounts(),
             SettingRow::Imports => self.open_imports(),
+            SettingRow::Scan => self.services.start_scan(),
+            SettingRow::DeletedImports => self.open_deleted(),
         }
     }
 
@@ -1210,6 +1367,10 @@ impl App {
                 let n = self.imports.rows().len();
                 return Some((&mut self.imports.rows, n));
             }
+            Some(Overlay::Deleted) => {
+                let n = self.deleted.imports().len();
+                return Some((&mut self.deleted.rows, n));
+            }
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1222,14 +1383,19 @@ impl App {
                 let n = p.rows.len();
                 (&mut p.list, n)
             }),
-            View::Now | View::Discover => None,
+            View::Now => {
+                let n = self.lyrics.len();
+                Some((&mut self.lyrics.list, n))
+            }
+            View::Discover => None,
         }
     }
 
-    const fn has_list(&self) -> bool {
+    fn has_list(&self) -> bool {
         match self.view {
             View::Library | View::Queue | View::Playlists | View::Search | View::Settings | View::Page => true,
-            View::Now | View::Discover => false,
+            View::Now => !self.lyrics.is_empty(),
+            View::Discover => false,
         }
     }
 
@@ -1240,11 +1406,18 @@ impl App {
         {
             return p.move_by(delta);
         }
+        // The first step in the lyrics leaves from the line playing now.
+        let duration = self.current_track().and_then(|t| self.track(t)).and_then(|t| t.duration_ms);
+        let from = if self.overlay.is_none() && self.view == View::Now {
+            self.lyrics.line_at(self.position_ms(), duration)
+        } else {
+            0
+        };
         let Some((state, len)) = self.list() else { return };
         if len == 0 {
             return;
         }
-        let at = state.selected().unwrap_or(0);
+        let at = state.selected().unwrap_or(from);
         state.select(Some(at.saturating_add_signed(delta).min(len - 1)));
     }
 
@@ -1339,9 +1512,15 @@ impl App {
             }
             Some(Overlay::Accounts) => return self.activate_account(),
             Some(Overlay::Imports) => return self.activate_import(),
+            Some(Overlay::Deleted) => return self.restore_deleted(),
             Some(Overlay::Help) | None => {}
         }
         match self.view {
+            View::Now => {
+                if let Some(line) = self.lyrics.list.selected() {
+                    self.play_from_line(line);
+                }
+            }
             View::Library => {
                 let Some(row) = self.tree.selected() else { return };
                 if !self.tree.is_open(row) {
@@ -1371,8 +1550,10 @@ impl App {
                     (page::Kind::Album(a), Some(page::Row::Edition(e))) => {
                         self.services.album_page(a.id, Some(e), true);
                     }
-                    (page::Kind::Song(_), _) => {
-                        if let Some((group, edition)) = page.selected_appearance() {
+                    (page::Kind::Song(s), _) => {
+                        if let Some(copy) = page.selected_copy() {
+                            self.pin_selected_copy(s, copy);
+                        } else if let Some((group, edition)) = page.selected_appearance() {
                             self.services.album_page(group, Some(edition), false);
                         }
                     }
@@ -1380,7 +1561,7 @@ impl App {
                 }
             }
             View::Settings => self.change_setting(true),
-            View::Now | View::Discover => {}
+            View::Discover => {}
         }
     }
 

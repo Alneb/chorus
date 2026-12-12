@@ -7,13 +7,15 @@
 //! * [`ui`]: drawing; [`hit`]: what a tap lands on (built while drawing); [`art`]: covers on
 //!   the terminal; [`run`]: the event loop; [`services`]: client-core calls run in tasks;
 //!   [`tree`]: the Library's open/closed nodes; [`page`]: the explore pages' rows;
-//!   [`accounts`]: the scrobble-accounts popup; [`imports`]: the listen-imports popup.
+//!   [`accounts`]: the scrobble-accounts popup; [`imports`]: the listen-imports popup;
+//!   [`deleted`]: the deleted-imports popup.
 
 pub mod accounts;
 pub mod action;
 pub mod app;
 pub mod art;
 pub mod config;
+pub mod deleted;
 pub mod event;
 pub mod hit;
 pub mod imports;

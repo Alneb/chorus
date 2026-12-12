@@ -147,7 +147,7 @@ A tokio task owning, and alone owning:
   - **422/400 (`Refused`):** that intent is dropped and reported in `Snapshot.error`.
   - **Unreachable/5xx (`Retry`):** retried after 1 s, doubling to 60 s. Intents pile up offline and replay on reconnect.
   - **401/403:** held until restart, with "log in again".
-- **Someone else's edit** reaches the player as `Command::Adopt(QueueDto)` (from `connect::follow_sync`: a `changed` push, then a sync pass that refetched the queue). Older versions are ignored. While an intent is in flight, the newer queue is **stashed** and adopted after the answer: adopting it at once could replay an intent the server had already applied (the duplicate-append race).
+- **Someone else's edit** reaches the player as `Command::Adopt(QueueDto)` (from the session's sync loop: a `changed` push, then a sync pass that refetched the queue). Older versions are ignored. While an intent is in flight, the newer queue is **stashed** and adopted after the answer: adopting it at once could replay an intent the server had already applied (the duplicate-append race).
 - **Entry ids.** `QueueDto` has no id counter, so a client's ids are provisional. Each intent remembers the ids it created. When a re-derivation or the server's answer mints others, later intents naming them (`jump`, `remove`, `move`) are rewritten, and the actor remaps the playing and preloaded entries through the same map, so playback continues without a restart. Test: `a_stale_edit_is_replayed_on_the_servers_queue_and_playback_follows_the_ids` (one `started` event across a 409 and an id remap).
 - **An intent that no longer fits** (it removes an entry someone else already removed) is dropped with a notice; the others still apply.
 - **Following the queue.** After any re-derivation, if the queue's current entry is no longer the one playing (a remote tapped a row, or removed what played), the actor plays the new current; if nothing is current, it stops.
@@ -427,7 +427,7 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 - **Commands:** relayed remote control becomes ordinary player commands. `start{position_ms, play}` fetches the server's queue, `Adopt`s it, then `StartAt{at, play}`. `stop` stops the player; its `ended{stopped}` is the play event.
 - **`state` out:** sent on every transport or entry change, and every 10 s while this endpoint is active. From a non-active endpoint it is sent only when playing (a paused report would be refused), and that report *is* the takeover. `Loading` is never reported (it would flicker "paused").
 - **UI calls:** `ConnectHandle::{command, transfer, play_here}`. "Play here" starts the queue's current entry at the active player's position, extrapolated with its `at`.
-- **`hello`/`changed`** wake `follow_sync`, which runs a sync pass and hands a refetched queue to the player.
+- **`hello`/`changed`** wake the session's sync loop, which runs a sync pass and hands a refetched queue to the player.
 - **Test** `two_clients_hand_playback_over`: two devices of one user over real sockets to an in-process chorusd. A plays; B is a remote whose edit A follows; B's `next` skips A; B transfers to itself (A stops, B plays the same entry); A takes over with "play here" (B stops). The play events of both are checked. Run 15 times in a row without a flake.
 
 ## Session, library, playing (session 010) — built
@@ -502,3 +502,5 @@ _Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._
 _Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
 _Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._
 _Updated in session-016 — 2026-12-11 (random_tracks: G-246; imports, arrange, play_mix: G-158, G-226, G-259)._
+
+_Updated in session-017 — 2026-12-12 (`follow_sync` removed, `DocKind`, `upkeep`, `sleep`, `pin_copy`, `line_start`: G-065, G-066, G-115, G-212, G-216, G-217, G-221)._

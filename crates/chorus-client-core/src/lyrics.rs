@@ -139,11 +139,42 @@ pub fn current_line(lyrics: &Lyrics, offset_ms: i64, position: Position) -> Opti
     s.line_at(Position(u64::try_from(shifted.max(0)).unwrap_or(0)))
 }
 
+/// Where to seek so that line `index` is the one being sung (the inverse of [`current_line`])
+/// [G-221]; `None` for lyrics without times.
+pub fn line_start(lyrics: &Lyrics, offset_ms: i64, index: usize) -> Option<Position> {
+    let Lyrics::Synced(s) = lyrics else { return None };
+    let at = i64::try_from(s.lines().get(index)?.at().0).unwrap_or(i64::MAX).saturating_sub(offset_ms);
+    Some(Position(u64::try_from(at.max(0)).unwrap_or(0)))
+}
+
+/// How many lines a reader can move through (an instrumental has none).
+pub fn line_count(lyrics: &Lyrics) -> usize {
+    match lyrics {
+        Lyrics::Instrumental => 0,
+        Lyrics::Synced(s) => s.lines().len(),
+        Lyrics::Plain(p) => p.lines().len(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chorus_domain::lyrics::parse;
 
     use super::*;
+
+    #[test]
+    fn seeking_to_a_line_makes_it_the_sung_one() {
+        let l = synced();
+        for offset in [-1_500, 0, 700] {
+            for i in 0..line_count(&l) {
+                let at = line_start(&l, offset, i).unwrap();
+                assert_eq!(current_line(&l, offset, at), Some(i), "line {i}, offset {offset}");
+            }
+        }
+        assert_eq!(line_start(&l, 0, 3), None, "past the end");
+        let plain = parse("a\nb").lyrics.unwrap();
+        assert_eq!((line_count(&plain), line_start(&plain, 0, 1)), (2, None));
+    }
 
     fn synced() -> Lyrics {
         parse("[00:10.00] one\n[00:20.00] two\n[00:30.00] three").lyrics.unwrap()

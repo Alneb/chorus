@@ -221,6 +221,9 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     library_control(&mut app);
     mix_and_imports(&mut app, &mut inputs).await;
     scrobble_accounts(&mut app, &mut inputs, &srv.links).await;
+    lyrics_and_sleep(&mut app, &mut inputs).await;
+    // Last: the fixture's tracks have no files, so a real scan of the empty root removes them.
+    upkeep(&mut app, &mut inputs).await;
     services.session.shutdown().await;
 }
 
@@ -381,6 +384,17 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
     assert!(song.contains("song · Four Tet") && song.contains("About"), "{song}");
     assert!(song.contains("On") && song.contains("Rounds"), "the editions it is on: {song}");
     assert!(song.contains("1 copy") && song.contains("OPUS"), "its copy and the copy's facts: {song}");
+    // Enter on the copy pins it; again: back to the automatic pick [G-212].
+    key(app, KeyCode::Char('G'));
+    assert!(app.page().unwrap().selected_copy().is_some(), "the last row is one of the copy's facts");
+    assert!(screen(app).contains("Enter: always play this copy"));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the pin", |a| said(a, "this copy plays from now on")).await;
+    let pinned = show("song page, pinned", &screen(app));
+    assert!(pinned.contains("pinned by you"), "{pinned}");
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the unpin", |a| said(a, "picked automatically again")).await;
+    assert!(!screen(app).contains("pinned by you"));
     key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);
@@ -488,6 +502,73 @@ async fn mix_and_imports(app: &mut App, inputs: &mut Inputs) {
     assert!(s.contains("listenbrainz · failed · 1 file") && s.contains("not available on this server"), "{s}");
     key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
+}
+
+fn select_setting(app: &mut App, row: chorus_tui::app::SettingRow) {
+    app.run(Action::Settings);
+    app.settings.list.select(chorus_tui::app::SettingRow::ALL.iter().position(|r| *r == row));
+}
+
+/// Library upkeep from Settings: a scan and its report [G-216], the deleted imports [G-217].
+async fn upkeep(app: &mut App, inputs: &mut Inputs) {
+    use chorus_tui::app::SettingRow;
+    select_setting(app, SettingRow::Scan);
+    pump(app, inputs, "the last scan", |a| a.settings.scan.is_some()).await;
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "a scan started", |a| said(a, "library scan started")).await;
+    pump(app, inputs, "its report", |a| {
+        a.settings.scan.as_ref().is_some_and(|s| s.as_ref().is_ok_and(|s| s.running.is_none() && s.last.is_some()))
+    })
+    .await;
+    let s = show("settings, scanned", &screen(app));
+    assert!(s.contains("Library scan") && s.contains("last scan 20") && s.contains("Enter scans now"), "{s}");
+
+    select_setting(app, SettingRow::DeletedImports);
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the deleted imports", |a| a.deleted.list.is_some()).await;
+    assert!(show("no deleted imports", &screen(app)).contains("You deleted no imported playlist."));
+    app.deleted.arrived(Ok(vec![chorus_wire::playlists::DeletedImportDto {
+        source: "Playlists/road.m3u8".into(),
+        name: "Road trip".into(),
+        deleted_at: chorus_domain::time::UnixMs(0),
+    }]));
+    let s = show("deleted imports", &screen(app));
+    assert!(s.contains("Road trip · deleted 1970-01-01 · Playlists/road.m3u8"), "{s}");
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the answer and the list again", |a| {
+        said(a, "Road trip was already restored") && a.deleted.imports().is_empty()
+    })
+    .await;
+    key(app, KeyCode::Esc);
+}
+
+/// Lyrics lines by key and tap [G-221], and the sleep timer in the player bar [G-115].
+async fn lyrics_and_sleep(app: &mut App, inputs: &mut Inputs) {
+    let near_dark = app.library.tracks.values().find(|t| t.title == "Near Dark").unwrap().id;
+    let play = chorus_domain::queue::QueueOp::PlayNext { tracks: vec![near_dark] };
+    app.services().player(chorus_client_core::player::Command::Edit(play));
+    app.run(Action::Next);
+    pump(app, inputs, "Near Dark and its lyrics", |a| a.current_track() == Some(near_dark) && !a.lyrics.is_empty())
+        .await;
+    app.run(Action::ShowNow);
+    let _ = screen(app);
+    key(app, KeyCode::Char('j'));
+    assert_eq!(app.lyrics.list.selected(), Some(1), "one line down from the sung one");
+    app.notice = None; // an earlier step's notice would cover the hints
+    assert!(show("a picked lyrics line", &screen(app)).contains("play from this line"));
+    key(app, KeyCode::Esc);
+    assert_eq!((app.lyrics.list.selected(), app.view), (None, View::Now), "Esc follows the song again");
+    let _ = screen(app);
+    tap(app, Target::Lyric(0));
+    assert_eq!(app.lyrics.list.selected(), None);
+
+    key(app, KeyCode::Char('Z'));
+    assert!(said(app, "pausing in 15 minutes"));
+    assert!(show("sleep timer", &screen(app)).contains("sleep 15 min · "));
+    while !said(app, "sleep timer off") {
+        key(app, KeyCode::Char('Z'));
+    }
+    assert_eq!(app.sleep_label(), None);
 }
 
 /// Scrobble accounts [G-215], from Settings: connect ListenBrainz with a pasted token, switch it

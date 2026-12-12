@@ -10,6 +10,7 @@ use chorus_client_core::library::Hit;
 use chorus_client_core::lyrics::current_line;
 use chorus_client_core::search::Source;
 use chorus_client_core::sync::{SnapshotKind, SnapshotProgress};
+use chorus_client_core::upkeep::scan_line;
 use chorus_domain::id::TrackUid;
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
@@ -25,6 +26,7 @@ use ratatui::widgets::{ListItem, Paragraph, Wrap};
 use super::{Theme, bold, dim, list, text, truncate};
 use crate::app::{App, SettingRow, View};
 use crate::config::{Art, Theme as ThemeChoice};
+use crate::hit::Target;
 use crate::page::{FactAt, Kind, Row as PageRow};
 use crate::tree::Row;
 
@@ -141,19 +143,31 @@ fn now_layout(area: Rect) -> NowLayout {
 /// The lyrics area (design/LYRICS.md §9). Synced lyrics keep the sung line on the area's middle
 /// row in the accent, the lines around it dim; plain lyrics scroll with the song's progress, all
 /// dim. A song without lyrics, an instrumental, lyrics still loading or unreadable: the area
-/// stays blank (owner: blank space, never a box or a note).
-fn draw_lyrics(f: &mut Frame, app: &App, theme: Theme, area: Rect, duration_ms: Option<u64>) {
+/// stays blank (owner: blank space, never a box or a note). A line picked by hand holds the text
+/// still, as the selection; every line of synced lyrics is a tap target [G-221].
+fn draw_lyrics(f: &mut Frame, app: &mut App, theme: Theme, area: Rect, duration_ms: Option<u64>) {
+    let position = app.position_ms();
+    let picked = app.lyrics.list.selected();
     let Some((lyrics, offset_ms)) = &app.lyrics.shown else { return };
-    let rows = lyrics_rows(lyrics, *offset_ms, app.position_ms(), duration_ms, area.height);
+    let rows = lyrics_rows(lyrics, *offset_ms, position, duration_ms, picked, area.height);
+    let timed = matches!(lyrics, Lyrics::Synced(_));
     let width = usize::from(area.width);
-    let lines: Vec<Line> = rows
-        .into_iter()
-        .map(|row| match row {
-            LyricsRow::Blank => Line::default(),
-            LyricsRow::Sung(t) => Line::from(Span::styled(truncate(t, width), theme.strong())),
-            LyricsRow::Other(t) => Line::from(Span::styled(truncate(t, width), dim())),
-        })
-        .collect();
+    let mut lines = Vec::with_capacity(rows.len());
+    for (y, row) in (area.y..).zip(rows) {
+        let (index, words, style) = match row {
+            LyricsRow::Blank => {
+                lines.push(Line::default());
+                continue;
+            }
+            LyricsRow::Sung(i, t) => (i, t, theme.strong()),
+            LyricsRow::Other(i, t) => (i, t, dim()),
+        };
+        let style = if picked == Some(index) { theme.selected() } else { style };
+        lines.push(Line::from(Span::styled(truncate(words, width), style)));
+        if timed {
+            app.hits.push(Rect { y, height: 1, ..area }, Target::Lyric(index));
+        }
+    }
     f.render_widget(Paragraph::new(lines).centered(), area);
 }
 
@@ -161,37 +175,38 @@ fn draw_lyrics(f: &mut Frame, app: &App, theme: Theme, area: Rect, duration_ms: 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LyricsRow<'a> {
     Blank,
-    /// The line being sung.
-    Sung(&'a str),
-    Other(&'a str),
+    /// The line being sung, by index.
+    Sung(usize, &'a str),
+    Other(usize, &'a str),
 }
 
 /// The `height` rows the lyrics area shows at `position_ms` (pure, so the follow rules are
 /// tested without a terminal). Synced: the sung line sits on the middle row, so the text moves
 /// up one row per line and never jumps; before the first stamp the first line waits on the
 /// middle row, not yet lit. Plain: a window that slides from the top to the bottom over the
-/// song's length (no duration: the top).
+/// song's length (no duration: the top). A `picked` line takes the middle row in both.
 fn lyrics_rows(
     lyrics: &Lyrics,
     offset_ms: i64,
     position_ms: u64,
     duration_ms: Option<u64>,
+    picked: Option<usize>,
     height: u16,
 ) -> Vec<LyricsRow<'_>> {
     let h = usize::from(height);
+    let middle = h.saturating_sub(1) / 2;
     match lyrics {
         Lyrics::Instrumental => Vec::new(),
         Lyrics::Synced(s) => {
             let current = current_line(lyrics, offset_ms, Position(position_ms));
-            let middle = h.saturating_sub(1) / 2;
-            let centre = current.unwrap_or(0);
+            let centre = picked.or(current).unwrap_or(0);
             (0..h)
                 .map(|row| {
                     let Some(i) = (centre + row).checked_sub(middle) else { return LyricsRow::Blank };
                     match s.lines().get(i) {
                         None => LyricsRow::Blank,
-                        Some(l) if Some(i) == current => LyricsRow::Sung(l.text()),
-                        Some(l) => LyricsRow::Other(l.text()),
+                        Some(l) if Some(i) == current => LyricsRow::Sung(i, l.text()),
+                        Some(l) => LyricsRow::Other(i, l.text()),
                     }
                 })
                 .collect()
@@ -199,14 +214,15 @@ fn lyrics_rows(
         Lyrics::Plain(p) => {
             let lines = p.lines();
             let hidden = lines.len().saturating_sub(h);
-            let start = match duration_ms {
-                Some(d) if d > 0 && hidden > 0 => {
+            let start = match (picked, duration_ms) {
+                (Some(i), _) => i.saturating_sub(middle).min(hidden),
+                (None, Some(d)) if d > 0 && hidden > 0 => {
                     let at = u128::from(position_ms.min(d)) * hidden as u128 / u128::from(d);
                     usize::try_from(at).unwrap_or(hidden)
                 }
                 _ => 0,
             };
-            lines.iter().skip(start).take(h).map(|l| LyricsRow::Other(l)).collect()
+            lines.iter().enumerate().skip(start).take(h).map(|(i, l)| LyricsRow::Other(i, l)).collect()
         }
     }
 }
@@ -478,6 +494,8 @@ fn setting_label(row: SettingRow) -> String {
         SettingRow::Shuffler => "Shuffle with".into(),
         SettingRow::Scrobbling => "Scrobble accounts".into(),
         SettingRow::Imports => "Listen imports".into(),
+        SettingRow::Scan => "Library scan".into(),
+        SettingRow::DeletedImports => "Deleted imports".into(),
         SettingRow::Art => "Cover art".into(),
         SettingRow::Accent => "Accent from the cover".into(),
         SettingRow::Theme => "Terminal background".into(),
@@ -511,6 +529,16 @@ fn server_setting(app: &App, row: SettingRow) -> Option<String> {
             let n = app.imports.list.as_ref().map(|l| l.as_ref().map(Vec::len).map_err(Clone::clone));
             manages(n.as_ref(), "import", "Enter imports a history")
         }
+        SettingRow::Scan => match &app.settings.scan {
+            None => "…".to_owned(),
+            Some(Ok(s)) if s.running.is_some() => scan_line(s),
+            Some(Ok(s)) => format!("Enter scans now · {}", scan_line(s)),
+            Some(Err(e)) => format!("not available: {e}"),
+        },
+        SettingRow::DeletedImports => {
+            let n = app.deleted.list.as_ref().map(|l| l.as_ref().map(Vec::len).map_err(Clone::clone));
+            manages(n.as_ref(), "playlist", "… · Enter manages")
+        }
         SettingRow::Art | SettingRow::Accent | SettingRow::Theme | SettingRow::Mouse => return None,
     })
 }
@@ -541,7 +569,9 @@ fn local_setting(app: &App, row: SettingRow) -> String {
         | SettingRow::ShowHidden
         | SettingRow::Shuffler
         | SettingRow::Scrobbling
-        | SettingRow::Imports => String::new(),
+        | SettingRow::Imports
+        | SettingRow::Scan
+        | SettingRow::DeletedImports => String::new(),
     }
 }
 
@@ -666,7 +696,16 @@ fn page_lines(app: &App, p: &crate::page::Page) -> (String, Option<String>) {
             };
             (format!("{}{year}{ed}", a.credit), copies)
         }
-        Kind::Song(s) => (format!("song · {}", s.credit), None),
+        Kind::Song(s) => {
+            let copy = p.selected_copy().and_then(|i| s.copies.get(i)).map(|c| {
+                if c.pinned {
+                    "you chose this copy: Enter goes back to the automatic pick"
+                } else {
+                    "Enter: always play this copy"
+                }
+            });
+            (format!("song · {}", s.credit), copy.map(str::to_owned))
+        }
         Kind::Playlist(pl) => {
             let mut sub = format!("playlist · {} · {} entries", pl.owner, pl.entries.len());
             if pl.unresolved > 0 {
@@ -830,7 +869,7 @@ mod tests {
         rows.iter()
             .map(|r| match r {
                 LyricsRow::Blank => "",
-                LyricsRow::Sung(t) | LyricsRow::Other(t) => t,
+                LyricsRow::Sung(_, t) | LyricsRow::Other(_, t) => t,
             })
             .collect()
     }
@@ -842,18 +881,18 @@ mod tests {
         let l = chorus_domain::lyrics::parse("[00:01.00]one\n[00:02.00]two\n[00:03.00]three\n[00:04.00]four")
             .lyrics
             .unwrap();
-        let before = lyrics_rows(&l, 0, 0, None, 5);
+        let before = lyrics_rows(&l, 0, 0, None, None, 5);
         assert_eq!(texts(&before), ["", "", "one", "two", "three"]);
-        assert!(!before.iter().any(|r| matches!(r, LyricsRow::Sung(_))), "nothing lit before the first stamp");
-        let second = lyrics_rows(&l, 0, 2_000, None, 5);
+        assert!(!before.iter().any(|r| matches!(r, LyricsRow::Sung(..))), "nothing lit before the first stamp");
+        let second = lyrics_rows(&l, 0, 2_000, None, None, 5);
         assert_eq!(texts(&second), ["", "one", "two", "three", "four"]);
-        assert_eq!(second[2], LyricsRow::Sung("two"));
+        assert_eq!(second[2], LyricsRow::Sung(1, "two"));
         // client-core's lead: a line lights 200 ms before its stamp; the offset moves it too.
-        assert_eq!(lyrics_rows(&l, 0, 2_850, None, 5)[2], LyricsRow::Sung("three"));
-        assert_eq!(lyrics_rows(&l, 1_000, 2_000, None, 5)[2], LyricsRow::Sung("three"));
-        let end = lyrics_rows(&l, 0, 60_000, None, 4);
+        assert_eq!(lyrics_rows(&l, 0, 2_850, None, None, 5)[2], LyricsRow::Sung(2, "three"));
+        assert_eq!(lyrics_rows(&l, 1_000, 2_000, None, None, 5)[2], LyricsRow::Sung(2, "three"));
+        let end = lyrics_rows(&l, 0, 60_000, None, None, 4);
         assert_eq!(texts(&end), ["three", "four", "", ""], "an even height puts the line above centre");
-        assert_eq!(end[1], LyricsRow::Sung("four"));
+        assert_eq!(end[1], LyricsRow::Sung(3, "four"));
     }
 
     /// Plain lyrics slide from top to bottom over the song; no duration keeps the top;
@@ -861,13 +900,28 @@ mod tests {
     #[test]
     fn plain_lyrics_scroll_with_the_progress() {
         let l = chorus_domain::lyrics::parse("a\nb\nc\nd\ne\nf").lyrics.unwrap();
-        assert_eq!(texts(&lyrics_rows(&l, 0, 0, Some(100_000), 2)), ["a", "b"]);
-        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, Some(100_000), 2)), ["c", "d"]);
-        assert_eq!(texts(&lyrics_rows(&l, 0, 100_000, Some(100_000), 2)), ["e", "f"]);
-        assert_eq!(texts(&lyrics_rows(&l, 0, 500_000, Some(100_000), 2)), ["e", "f"], "past the end: the end");
-        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, None, 2)), ["a", "b"]);
-        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, Some(100_000), 10)).len(), 6);
-        assert_eq!(lyrics_rows(&Lyrics::Instrumental, 0, 0, None, 5), Vec::new());
-        assert!(!lyrics_rows(&l, 0, 0, None, 5).iter().any(|r| matches!(r, LyricsRow::Sung(_))));
+        assert_eq!(texts(&lyrics_rows(&l, 0, 0, Some(100_000), None, 2)), ["a", "b"]);
+        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, Some(100_000), None, 2)), ["c", "d"]);
+        assert_eq!(texts(&lyrics_rows(&l, 0, 100_000, Some(100_000), None, 2)), ["e", "f"]);
+        assert_eq!(texts(&lyrics_rows(&l, 0, 500_000, Some(100_000), None, 2)), ["e", "f"], "past the end: the end");
+        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, None, None, 2)), ["a", "b"]);
+        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, Some(100_000), None, 10)).len(), 6);
+        assert_eq!(lyrics_rows(&Lyrics::Instrumental, 0, 0, None, None, 5), Vec::new());
+        assert!(!lyrics_rows(&l, 0, 0, None, None, 5).iter().any(|r| matches!(r, LyricsRow::Sung(..))));
+    }
+
+    /// A line picked by hand sits in the middle whatever the song does; the sung one stays lit.
+    #[test]
+    fn a_picked_line_holds_the_lyrics_still() {
+        let l = chorus_domain::lyrics::parse("[00:01.00]one\n[00:02.00]two\n[00:03.00]three\n[00:04.00]four")
+            .lyrics
+            .unwrap();
+        for position in [0, 1_000, 60_000] {
+            assert_eq!(texts(&lyrics_rows(&l, 0, position, None, Some(2), 3)), ["two", "three", "four"]);
+        }
+        assert_eq!(lyrics_rows(&l, 0, 2_000, None, Some(2), 3)[0], LyricsRow::Sung(1, "two"));
+        let plain = chorus_domain::lyrics::parse("a\nb\nc\nd\ne\nf").lyrics.unwrap();
+        assert_eq!(texts(&lyrics_rows(&plain, 0, 0, Some(100_000), Some(3), 3)), ["c", "d", "e"]);
+        assert_eq!(texts(&lyrics_rows(&plain, 0, 0, Some(100_000), Some(5), 3)), ["d", "e", "f"], "the end stays full");
     }
 }

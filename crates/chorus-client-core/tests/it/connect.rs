@@ -49,7 +49,7 @@ async fn client(server: &support::Server, key: String, name: &str) -> Client {
         queue_remote: Some(Arc::new(api.clone())),
     });
     let wake = Arc::new(Notify::new());
-    connect::follow_sync(SyncEngine::new(api.clone(), mirror), player.clone(), wake.clone());
+    follow_sync(SyncEngine::new(api.clone(), mirror), player.clone(), wake.clone());
     let (connect, view, _task) = connect::spawn(ConnectParts {
         api,
         name: name.into(),
@@ -59,6 +59,30 @@ async fn client(server: &support::Server, key: String, name: &str) -> Client {
         clock: Arc::new(clock),
     });
     Client { player, snaps, _ctl: ctl, connect, view, outbox, _dir: dir }
+}
+
+/// Keep the mirror in step whenever Connect says something changed, and hand the player each
+/// newer server queue: the part of the session's sync loop these tests need.
+fn follow_sync(engine: SyncEngine, player: PlayerHandle, wake: Arc<Notify>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            wake.notified().await;
+            match engine.pass().await {
+                Ok(r) if r.queue => match engine.mirror().queue().await {
+                    Ok(Some(q)) => {
+                        if player.send(Command::Adopt(q)).await.is_err() {
+                            return;
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => eprintln!("connect: reading the mirrored queue: {e}"),
+                },
+                Ok(_) => {}
+                // The next wake retries, as the session's loop does.
+                Err(e) => eprintln!("connect: sync pass failed: {e}"),
+            }
+        }
+    })
 }
 
 async fn until<T: Clone + std::fmt::Debug>(rx: &watch::Receiver<T>, what: &str, f: impl Fn(&T) -> bool) -> T {
