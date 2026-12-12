@@ -1,0 +1,187 @@
+//! `stream::fetch` against a local server that misbehaves the way providers do: a URL that stops
+//! working, a connection cut half-way, a server that ignores ranges.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use axum::Router;
+use axum::body::{Body, Bytes};
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
+use chorus_domain::time::UnixMs;
+use chorus_providers::http::now;
+use chorus_providers::stream::fetch::{self, ByteRange, FetchError, Opened, RemoteAudio};
+use chorus_providers::stream::{
+    BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
+    StreamError, StreamProvider, Transport,
+};
+
+const LEN: usize = 100_000;
+
+fn song() -> Vec<u8> {
+    (0..LEN).map(|i| u8::try_from(i % 251).unwrap()).collect()
+}
+
+/// Requests seen, so a test knows how often the server was asked.
+type Asked = Arc<AtomicUsize>;
+
+/// The bytes asked for, but the connection dies after 30,000 of them.
+async fn cut(State(asked): State<Asked>, headers: HeaderMap) -> Response {
+    asked.fetch_add(1, Ordering::SeqCst);
+    let Some(ByteRange::From { start, end }) =
+        headers.get(header::RANGE).and_then(|r| ByteRange::parse(r.to_str().unwrap()))
+    else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let start = usize::try_from(start).unwrap();
+    if start >= LEN {
+        return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{LEN}"))])
+            .into_response();
+    }
+    let end = end.map_or(LEN, |e| usize::try_from(e).unwrap() + 1).min(LEN);
+    let sent = end.min(start + 30_000);
+    let (tx, body) = tokio::sync::mpsc::channel(2);
+    tokio::spawn(async move {
+        tx.send(Ok(Bytes::from(song()[start..sent].to_vec()))).await.unwrap();
+        if sent < end {
+            // Once the bytes are out: an error at once would drop them with the connection.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let _ = tx.send(Err(std::io::Error::other("cut"))).await;
+        }
+    });
+    let range = format!("bytes {start}-{}/{LEN}", end - 1);
+    (
+        StatusCode::PARTIAL_CONTENT,
+        [(header::CONTENT_RANGE, range)],
+        Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(body)),
+    )
+        .into_response()
+}
+
+async fn serve(asked: Asked) -> String {
+    let app = Router::new()
+        .route("/cut", get(cut))
+        .route("/gone", get(|| async { StatusCode::FORBIDDEN }))
+        .route("/whole", get(|| async { song() }))
+        .with_state(asked);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, app).await });
+    base
+}
+
+/// Answers `first` until told to forget it, then `then`.
+#[derive(Debug)]
+struct Urls {
+    first: String,
+    then: String,
+    forgotten: AtomicUsize,
+    available_at: Option<UnixMs>,
+}
+
+impl StreamProvider for Urls {
+    fn id(&self) -> ProviderId {
+        ProviderId::YtMusic
+    }
+    fn search<'a>(&'a self, _: &'a SearchQuery, _: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+        let url = if self.forgotten.load(Ordering::SeqCst) == 0 { &self.first } else { &self.then };
+        Box::pin(async move {
+            Ok(Resolved {
+                stream: r.clone(),
+                url: url.clone(),
+                format_id: None,
+                container: Some("webm".into()),
+                codec: None,
+                bitrate_kbps: None,
+                sample_rate: None,
+                size: None,
+                transport: Transport::File,
+                headers: vec![("Range".into(), "bytes=0-0".into())],
+                expires_at: None,
+                available_at: self.available_at,
+                duration_ms: None,
+                skips: Vec::new(),
+            })
+        })
+    }
+    fn forget(&self, _: &StreamRef) {
+        self.forgotten.fetch_add(1, Ordering::SeqCst);
+    }
+    fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+        Box::pin(async { Err(StreamError::NotFound) })
+    }
+    fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+        Box::pin(async { Err(StreamError::NotFound) })
+    }
+    fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+        Box::pin(async { ProviderHealth { provider: ProviderId::YtMusic, state: ProviderState::Ok, extractor: None } })
+    }
+}
+
+async fn open(first: String, then: String, range: ByteRange) -> Result<Opened, FetchError> {
+    open_at(first, then, range, None).await
+}
+
+async fn open_at(first: String, then: String, range: ByteRange, at: Option<UnixMs>) -> Result<Opened, FetchError> {
+    let p = Arc::new(Urls { first, then, forgotten: AtomicUsize::new(0), available_at: at });
+    let r: StreamRef = "ytmusic:4IJI6soiQhI".parse().unwrap();
+    RemoteAudio::resolve(p, fetch::client().unwrap(), &r).await.unwrap().open(range).await
+}
+
+async fn read(mut o: Opened) -> std::io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    while let Some(b) = o.body.recv().await {
+        out.extend_from_slice(&b?);
+    }
+    Ok(out)
+}
+
+#[tokio::test]
+async fn a_dead_url_and_cut_connections_still_give_the_whole_song() {
+    let asked = Asked::default();
+    let base = serve(asked.clone()).await;
+    let o = open(format!("{base}/gone"), format!("{base}/cut"), ByteRange::WHOLE).await.unwrap();
+    assert_eq!((o.start, o.end, o.total), (0, Some(LEN as u64), Some(LEN as u64)));
+    assert_eq!(o.content_type, "audio/webm");
+    assert_eq!(read(o).await.unwrap(), song());
+    assert_eq!(asked.load(Ordering::SeqCst), 4, "100,000 bytes at 30,000 a connection");
+
+    // A URL that is dead and stays dead is an error, not a loop.
+    let e = open(format!("{base}/gone"), format!("{base}/gone"), ByteRange::WHOLE).await.unwrap_err();
+    assert!(matches!(e, FetchError::Refused(StatusCode::FORBIDDEN)), "{e}");
+}
+
+#[tokio::test]
+async fn ranges_are_answered_also_by_a_server_that_ignores_them() {
+    let base = serve(Asked::default()).await;
+    for path in ["cut", "whole"] {
+        let url = format!("{base}/{path}");
+        let range = ByteRange::From { start: 50_000, end: Some(50_999) };
+        let o = open(url.clone(), url.clone(), range).await.unwrap();
+        assert_eq!((o.start, o.end, o.total), (50_000, Some(51_000), Some(LEN as u64)), "{path}");
+        assert_eq!(read(o).await.unwrap(), song()[50_000..51_000], "{path}");
+        let past = ByteRange::From { start: LEN as u64, end: None };
+        let e = open(url.clone(), url, past).await.unwrap_err();
+        assert!(matches!(e, FetchError::PastEnd { total: Some(t) } if t == LEN as u64), "{path}: {e}");
+    }
+    let url = format!("{base}/whole");
+    let o = open(url.clone(), url, ByteRange::Last(10)).await.unwrap();
+    assert_eq!(read(o).await.unwrap(), song()[LEN - 10..]);
+}
+
+#[tokio::test]
+async fn a_url_is_not_asked_before_it_is_available() {
+    let base = serve(Asked::default()).await;
+    let url = format!("{base}/whole");
+    let t = Instant::now();
+    let o = open_at(url.clone(), url, ByteRange::WHOLE, Some(UnixMs(now().0 + 400))).await.unwrap();
+    assert!(t.elapsed() >= Duration::from_millis(350));
+    assert_eq!(read(o).await.unwrap().len(), LEN);
+}

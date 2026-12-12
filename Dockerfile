@@ -26,18 +26,51 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && cp target/release/chorusd /usr/local/bin/chorusd \
  && strip /usr/local/bin/chorusd
 
+# uv builds the extractor's environments (here the baseline; at run time the updater's).
+FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
+
+# deno, unpacked from its release zip (checked against the release's published digest).
+FROM debian:bookworm-slim AS deno
+ARG DENO_VERSION=v2.9.9
+ARG DENO_SHA256=96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909
+ADD --checksum=sha256:${DENO_SHA256} \
+    https://github.com/denoland/deno/releases/download/${DENO_VERSION}/deno-x86_64-unknown-linux-gnu.zip /tmp/deno.zip
+RUN apt-get update && apt-get install -y --no-install-recommends unzip \
+ && unzip /tmp/deno.zip -d / && chmod 755 /deno
+
 FROM debian:bookworm-slim
+# python3: the extractor sidecar (docs/design/DISCOVERY.md §2); bubblewrap: its sandbox.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ca-certificates tini \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates tini python3 bubblewrap \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /data chorus \
  && mkdir -p /data /music \
  && chown chorus /data
+COPY --from=uv /uv /usr/local/bin/uv
+# The JS engines yt-dlp solves YouTube's challenges with (owner, 2026-12-11, after the measurement in
+# docs/research/19-stream-speed.md): deno first (p50 2.6 s per resolve), QuickJS-ng as the fallback
+# (7.6 s; static, ~2 MB). Both are checked against the digests their releases publish.
+ARG QJS_VERSION=v0.18.0
+ARG QJS_SHA256=85ded23b9fabe8c1644fc40a8d2bbdd71157affcbd807359c618cc717ee24d7d
+ADD --chmod=755 --checksum=sha256:${QJS_SHA256} \
+    https://github.com/quickjs-ng/quickjs/releases/download/${QJS_VERSION}/qjs-linux-x86_64 /usr/local/bin/qjs
+COPY --from=deno /deno /usr/local/bin/deno
+# The extractor: its code, and the baseline environment the updater falls back to (read-only; the
+# updater's own environments live under /data/extract). Installed from the hash-pinned lock.
+COPY extract/src /usr/share/chorus/extract/src
+COPY extract/pyproject.toml extract/uv.lock /tmp/extract/
+RUN cd /tmp/extract \
+ && uv export --frozen --no-dev --no-emit-project -o requirements.txt \
+ && uv venv --python /usr/bin/python3 /usr/lib/chorus/extract/env \
+ && VIRTUAL_ENV=/usr/lib/chorus/extract/env uv pip install --no-cache --require-hashes -r requirements.txt \
+ && rm -rf /tmp/extract
 COPY --from=build /usr/local/bin/chorusd /usr/local/bin/chorusd
 USER chorus
 ENV CHORUS_DB=/data/chorus.db \
     CHORUS_LIBRARY=/music \
-    CHORUS_LISTEN=0.0.0.0:4533
+    CHORUS_LISTEN=0.0.0.0:4533 \
+    CHORUS_EXTRACT_ENV=/usr/lib/chorus/extract/env \
+    CHORUS_EXTRACT_SOURCE=/usr/share/chorus/extract/src
 VOLUME ["/data"]
 EXPOSE 4533
 ENTRYPOINT ["/usr/bin/tini", "--", "chorusd"]

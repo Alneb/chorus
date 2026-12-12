@@ -24,6 +24,7 @@ use chorus_domain::listen::ListenText;
 use chorus_domain::name::SafeName;
 use chorus_domain::path::{LibPath, PathError, Tree};
 use chorus_domain::playlist::{EntryHints, EntryMatch, FileLocation};
+use chorus_domain::stream::StreamRef;
 use chorus_domain::time::DurationMs;
 use chorus_store::{Desired, NewEntry, PlaylistFileRow, Store, StoreError};
 
@@ -178,24 +179,7 @@ pub async fn sync_playlist(
             identifier: place.source_uri.clone(),
             entries: entries
                 .iter()
-                .map(|e| {
-                    let mut hints = e.hints.clone();
-                    hints.location = hints.location.as_deref().map(|l| written_location(*format, places, &abs, l));
-                    let f = e.matched.recording().and_then(|r| facts.get(&r));
-                    if let Some(f) = f {
-                        // The library's names win for a matched entry: the file shows what plays.
-                        hints.title = f.title.clone().or(hints.title);
-                        hints.artist = f.artist.clone().or(hints.artist);
-                        hints.album = f.album.clone().or(hints.album);
-                        hints.duration_ms = f.duration_ms.or(hints.duration_ms);
-                        hints.recording_mbid = hints.recording_mbid.or_else(|| f.mbid.clone());
-                        hints.isrc = hints.isrc.or_else(|| f.isrc.clone());
-                        if let Some(song) = &f.file {
-                            hints.location = Some(location_of(*format, &abs, song));
-                        }
-                    }
-                    DocEntry { hints, entry_uuid: Some(e.uid.to_string()), recording_uuid: f.map(|f| f.uuid.clone()) }
-                })
+                .map(|e| doc_entry(e, e.matched.recording().and_then(|r| facts.get(&r)), *format, places, &abs))
                 .collect(),
         };
         let text = super::write(*format, &doc);
@@ -225,6 +209,41 @@ pub async fn sync_playlist(
         tx.commit().await?;
     }
     Ok(report)
+}
+
+/// A playlist entry as the file at `abs` says it: the library's names win for a matched entry (the
+/// file shows what plays), its location is the song's file, else its stream's URL.
+fn doc_entry(
+    e: &chorus_store::EntryRow,
+    facts: Option<&chorus_store::EntryFacts>,
+    format: Format,
+    places: &Places,
+    abs: &Path,
+) -> DocEntry {
+    let mut hints = e.hints.clone();
+    hints.location = hints.location.as_deref().map(|l| written_location(format, places, abs, l));
+    // An entry nothing here matches may still be a stream's URL.
+    let mut remote = hints.location.as_deref().and_then(StreamRef::from_url);
+    if let Some(f) = facts {
+        hints.title = f.title.clone().or(hints.title);
+        hints.artist = f.artist.clone().or(hints.artist);
+        hints.album = f.album.clone().or(hints.album);
+        hints.duration_ms = f.duration_ms.or(hints.duration_ms);
+        hints.recording_mbid = hints.recording_mbid.or_else(|| f.mbid.clone());
+        hints.isrc = hints.isrc.or_else(|| f.isrc.clone());
+        match (&f.file, &f.stream) {
+            (Some(song), _) => {
+                hints.location = Some(location_of(format, abs, song));
+                remote = None;
+            }
+            (None, Some(stream)) => {
+                hints.location = Some(stream.location());
+                remote = Some(stream.clone());
+            }
+            (None, None) => {}
+        }
+    }
+    DocEntry { hints, entry_uuid: Some(e.uid.to_string()), recording_uuid: facts.map(|f| f.uuid.clone()), remote }
 }
 
 /// The paths this playlist's files go to. Two playlists may share a name (or differ only in
@@ -519,8 +538,8 @@ fn written_location(format: Format, places: &Places, file: &Path, stored: &str) 
     places.portable_file(stored).map_or_else(|| stored.to_owned(), |abs| location_of(format, file, &abs))
 }
 
-/// Match one entry of a file: our recording uuid, then the library file it names, then the
-/// scrobble resolver (MBID → a unique ISRC → text). Several recordings for an ISRC and nothing
+/// Match one entry of a file: our recording uuid, then the stream or the library file it names,
+/// then the scrobble resolver (MBID → a unique ISRC → text). Several recordings for an ISRC and nothing
 /// better is `Ambiguous`, for the owner to pick.
 pub async fn match_entry(
     store: &Store,
@@ -533,6 +552,11 @@ pub async fn match_entry(
     {
         return Ok(EntryMatch::Resolved(r));
     }
+    if let Some(stream) = &e.remote
+        && let Some(r) = store.recording_of_stream(stream).await?
+    {
+        return Ok(EntryMatch::Resolved(r));
+    }
     if let Some(loc) = &e.hints.location
         && let Some((dir, lib)) = at.library_path(loc)
         && let Some(r) = store.recording_at_path(dir, &lib).await?
@@ -542,10 +566,15 @@ pub async fn match_entry(
     match_hints(store, &e.hints, cache).await
 }
 
-/// Match by what an entry says of its song (MBID → a unique ISRC → text), without its file
-/// location: [`match_entry`]'s last steps, and the re-match sweep's whole work (a stored
+/// Match by what an entry says of its song (a stream's URL → MBID → a unique ISRC → text), without
+/// its file location: [`match_entry`]'s last steps, and the re-match sweep's whole work (a stored
 /// entry's location is relative to a playlist file the sweep doesn't have).
 pub async fn match_hints(store: &Store, h: &EntryHints, cache: &mut FindCache) -> Result<EntryMatch, SyncError> {
+    if let Some(stream) = h.location.as_deref().and_then(StreamRef::from_url)
+        && let Some(r) = store.recording_of_stream(&stream).await?
+    {
+        return Ok(EntryMatch::Resolved(r));
+    }
     let text = match (&h.artist, &h.title) {
         (Some(a), Some(t)) => ListenText::new(a, t, h.album.as_deref()).ok(),
         _ => None,

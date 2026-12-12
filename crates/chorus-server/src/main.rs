@@ -124,6 +124,13 @@ enum Cmd {
         #[command(subcommand)]
         cmd: chorus_server::metadata::MetadataCmd,
     },
+    /// The extractor's automatic updates (admin): status, hold, release, update now.
+    Extract {
+        #[command(flatten)]
+        discover: chorus_server::discover::DiscoverArgs,
+        #[command(subcommand)]
+        cmd: chorus_server::discover::ExtractCmd,
+    },
     /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
     /// listens already stored are recognised and skipped.
     Import {
@@ -201,6 +208,8 @@ struct ServeArgs {
     read_only_library: bool,
     #[command(flatten)]
     lrclib: LrclibArgs,
+    #[command(flatten)]
+    discover: chorus_server::discover::DiscoverArgs,
 }
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
@@ -313,6 +322,7 @@ async fn serve(
         playlist_sync_secs,
         read_only_library,
         lrclib,
+        discover,
     } = args;
     let public_origin = check_flags(auth_mode, &oidc, &trusted_proxies, insecure_cookies, listen)?;
     // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
@@ -343,7 +353,10 @@ async fn serve(
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
     // LRCLIB: one client for the background sweep and the API's on-demand lookups (G-220).
     let lrclib_client = lrclib.client()?;
-    let media = (transcoder.clone(), art.clone());
+    // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
+    // reason logged, when no extractor environment is found.
+    let discover = chorus_server::discover::build(&discover, db, store)?;
+    let media = (transcoder.clone(), art.clone(), discover.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
     let scans = chorus_services::scans::Scans::new(store.clone());
     let state = Arc::new(SubsonicState::new(
@@ -385,6 +398,7 @@ async fn serve(
             }))
             .with_metadata(metadata.clone()),
         server_settings: settings.clone(),
+        discover,
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
@@ -678,6 +692,7 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Stats => print_stats(&store).await?,
         Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(&store, cmd).await?,
         Cmd::Jobs => chorus_server::admin_cmd::jobs(&store).await?,
+        Cmd::Extract { discover, cmd } => chorus_server::discover::extract_cmd(&discover, &cli.db, &store, cmd).await?,
         Cmd::Dir { cmd } => chorus_server::admin_cmd::dirs(&store, cmd).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,

@@ -78,7 +78,10 @@ pub fn write(doc: &Doc) -> String {
         .map(|e| {
             let h = &e.hints;
             let mut ext = serde_json::Map::new();
-            for (k, v) in [("entry", &e.entry_uuid), ("recording", &e.recording_uuid), ("isrc", &h.isrc)] {
+            let remote = e.remote.as_ref().map(ToString::to_string);
+            for (k, v) in
+                [("entry", &e.entry_uuid), ("recording", &e.recording_uuid), ("isrc", &h.isrc), ("remote", &remote)]
+            {
                 if let Some(v) = v {
                     ext.insert(k.to_owned(), v.clone().into());
                 }
@@ -116,6 +119,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             let field = |k: &str| ours.and_then(|o| o.get(k)).and_then(|v| v.as_str()).map(str::to_owned);
             let mut e =
                 DocEntry { entry_uuid: field("entry"), recording_uuid: field("recording"), ..DocEntry::default() };
+            e.remote = field("remote").and_then(|r| r.parse().ok());
             e.hints.isrc = field("isrc");
             e.hints.recording_mbid = t.identifier.all().into_iter().find_map(mbid_from_identifier);
             e.hints.location = t.location.all().first().map(|s| (*s).to_owned());

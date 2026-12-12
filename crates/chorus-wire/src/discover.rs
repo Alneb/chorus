@@ -1,0 +1,219 @@
+//! Discovery over the native API (docs/design/DISCOVERY.md §15): searching the stream providers
+//! and their health. Phase B1: providers only (`/api/discover/search` answers YouTube Music and
+//! YouTube rows); B5 merges the library and the catalogue into the same answer. B3: a playable
+//! row has a signed id, and [`Materialise`] gives it a place in the library to play, love or
+//! playlist it.
+
+use chorus_domain::stream::{ExtractorHealth, ProviderId, RemoteKind, UpdateStage};
+use chorus_domain::time::UnixMs;
+use chorus_domain::title::RecordingVersion;
+use serde::{Deserialize, Serialize};
+
+use crate::library::TrackDto;
+
+/// One row a provider returned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RemoteHitDto {
+    /// Send it to `POST /api/discover/materialise` to play or keep the row. Opaque, good for 24 h;
+    /// absent on albums and artists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit: Option<String>,
+    pub provider: ProviderId,
+    pub kind: RemoteKind,
+    /// The provider's id for it (a video id, a browse id, a URL), as `copy.provider_ref` stores it.
+    pub provider_ref: String,
+    pub title: String,
+    /// Every credited artist, in the provider's order.
+    pub artists: Vec<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<u64>,
+    pub year: Option<i32>,
+    pub thumbnail: Option<String>,
+    pub explicit: bool,
+    /// The version words of the title, by the library's rules ("Live" → `live`).
+    pub version: RecordingVersion,
+    /// "Album", "Single", "EP" for album rows.
+    pub album_type: Option<String>,
+    /// The provider's public page for it, when the id alone builds one.
+    pub web_url: Option<String>,
+}
+
+/// `POST /api/discover/materialise`: a search row somebody wants to play or keep.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Materialise {
+    /// The row's `hit`.
+    pub hit: String,
+}
+
+/// The row's place in the library: a track like any other (queue, like, playlist it). It shows
+/// among the library's songs only once somebody loves it, stars its album or puts it in a playlist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Materialised {
+    pub track: TrackDto,
+    /// The library had the song already: the track is that song, and may play from its own file.
+    pub owned_song: bool,
+}
+
+/// How one provider did in one search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SearchOutcome {
+    /// It answered in time (possibly with no rows).
+    Ok,
+    /// It hadn't answered by the deadline; its answer is kept for a repeat of the search.
+    Late,
+    /// Its breaker is open after repeated failures (`retry_at` says when it is tried again).
+    Paused,
+    /// It failed this time.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ProviderSearchStatus {
+    pub provider: ProviderId,
+    pub outcome: SearchOutcome,
+    /// Rows it contributed.
+    pub hits: u32,
+    /// How long it took (absent when it was late or paused).
+    pub took_ms: Option<u32>,
+    /// Why it failed or is paused (no URL, no credential).
+    pub message: Option<String>,
+    pub retry_at: Option<UnixMs>,
+}
+
+/// `GET /api/discover/search`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscoverSearch {
+    pub query: String,
+    /// Rows by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube), each
+    /// provider's own order kept.
+    pub hits: Vec<RemoteHitDto>,
+    /// Every configured provider, answered or not.
+    pub providers: Vec<ProviderSearchStatus>,
+}
+
+/// A provider's state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderStateKind {
+    Ok,
+    Degraded,
+    Paused,
+    Broken,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ProviderStatusDto {
+    pub provider: ProviderId,
+    pub state: ProviderStateKind,
+    pub reason: Option<String>,
+    /// While paused: when it is tried again.
+    pub until: Option<UnixMs>,
+}
+
+/// The package versions the running extractor environment has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ExtractorVersionsDto {
+    pub python: String,
+    pub yt_dlp: Option<String>,
+    pub ytmusicapi: Option<String>,
+    pub yt_dlp_ejs: Option<String>,
+    /// The JS runtimes yt-dlp found for YouTube's challenges, in preference order.
+    pub js_runtimes: Vec<String>,
+}
+
+/// The extractor sidecar, as the supervisor sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ExtractorStatusDto {
+    pub health: ExtractorHealth,
+    /// `None` until it has started once.
+    pub versions: Option<ExtractorVersionsDto>,
+    /// `bwrap`, `systemd-run` or `none`.
+    pub sandbox: String,
+    pub answers: u64,
+    pub failures: u64,
+    pub degraded: u64,
+    pub restarts: u64,
+    pub last_error: Option<String>,
+}
+
+/// `GET /api/discover/providers`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ProvidersStatus {
+    pub providers: Vec<ProviderStatusDto>,
+    /// `None` when this server runs no extractor (no provider needs one, or none is set up).
+    pub extractor: Option<ExtractorStatusDto>,
+}
+
+impl RemoteHitDto {
+    /// A short source badge for lists (`YT`, `SC`, `BC`; DISCOVERY.md §15).
+    pub const fn badge(&self) -> &'static str {
+        match self.provider {
+            ProviderId::YtMusic => "YTM",
+            ProviderId::YouTube => "YT",
+            ProviderId::SoundCloud => "SC",
+            ProviderId::Bandcamp => "BC",
+        }
+    }
+}
+
+/// One line of the extractor's update history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UpdateStepDto {
+    pub at: UnixMs,
+    pub stage: UpdateStage,
+    /// The environment (`<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>`) the step was about.
+    pub env: Option<String>,
+    pub ok: bool,
+    pub detail: String,
+}
+
+/// An admin's pin on the active extractor environment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UpdateHoldDto {
+    pub since: UnixMs,
+    pub by: String,
+    pub reason: Option<String>,
+}
+
+/// `GET /api/admin/extractor`: the extractor, its environments and its update history [G-161].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ExtractorAdmin {
+    /// `None` when this server runs no extractor.
+    pub extractor: Option<ExtractorStatusDto>,
+    /// `false` when automatic updates are off (no `uv`, `--extract-updates false`).
+    pub updates: bool,
+    /// The updater's active and previous environments (`None`: the image's baseline).
+    pub active: Option<String>,
+    pub previous: Option<String>,
+    /// The environment being watched after a swap.
+    pub watching: Option<String>,
+    pub hold: Option<UpdateHoldDto>,
+    /// Environments that failed their canary or were rolled back.
+    pub failed: Vec<String>,
+    /// Newest first.
+    pub history: Vec<UpdateStepDto>,
+}
+
+/// `POST /api/admin/extractor/hold`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SetExtractorHold {
+    /// `true` pins the active environment; `false` lets updates run again.
+    pub hold: bool,
+    pub reason: Option<String>,
+}

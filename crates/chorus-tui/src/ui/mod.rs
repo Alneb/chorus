@@ -537,7 +537,13 @@ fn view_picks(app: &App) -> Picks {
             (Ps, A::PlaylistCopy, "copy"),
             (Ps, A::PlaylistDelete, "delete"),
         ],
-        View::Discover => &[(G, A::ShowLibrary, "library"), (G, A::Search, "search")],
+        View::Discover => &[
+            (Li, A::Activate, "play"),
+            (Li, A::Enqueue, "enqueue"),
+            (Li, A::PlayNext, "play next"),
+            (G, A::Love, "love"),
+            (G, A::Search, "search providers"),
+        ],
         View::Search if app.search.typing => &[(G, A::Home, "results")],
         View::Search => &[
             (Li, A::Activate, "play · open"),

@@ -5,7 +5,7 @@
 //! the read pool and never take the writer.
 //!
 //! A "song" in Subsonic terms is a [`TrackRow`]: a recording as it appears on a release. Which
-//! file plays is decided by [`Store::best_file`] (several files can back one track: the Spotify
+//! file plays is decided by [`Store::best_source`] (several files can back one track: the Spotify
 //! and YT copies of one album).
 
 use std::collections::HashMap;
@@ -16,6 +16,7 @@ use chorus_domain::copy_rule::{Candidate, Held, Network, Prefer, Rule, RuleLevel
 use chorus_domain::entity::{Artist, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::stream::{ProviderId, StreamRef};
 
 use crate::{Result, Store, StoreError};
 
@@ -65,9 +66,15 @@ pub struct TrackRow {
     pub year: Option<i32>,
     pub duration_ms: Option<u64>,
     pub codec: Codec,
-    pub size: u64,
     pub bitrate_kbps: Option<u32>,
-    pub path: String,
+    pub source: RowSource,
+}
+
+/// What a listed track's best copy is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowSource {
+    File { path: String, size: u64 },
+    Stream(ProviderId),
 }
 
 /// The order of an album list (Subsonic `getAlbumList2` types that chorus supports).
@@ -94,6 +101,38 @@ impl<T> Keyset<T> {
     pub(crate) fn next_of(ids: &[i64], limit: i64) -> Option<i64> {
         if i64::try_from(ids.len()).is_ok_and(|n| n >= limit) { ids.last().copied() } else { None }
     }
+}
+
+/// The copy chosen to play a track: a file here, or a provider's stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaySource {
+    File(PlayableFile),
+    Stream(PlayableStream),
+}
+
+impl PlaySource {
+    pub const fn codec(&self) -> Codec {
+        match self {
+            Self::File(f) => f.codec,
+            Self::Stream(s) => s.codec,
+        }
+    }
+
+    pub const fn bitrate_kbps(&self) -> Option<u32> {
+        match self {
+            Self::File(f) => f.bitrate_kbps,
+            Self::Stream(s) => s.bitrate_kbps,
+        }
+    }
+}
+
+/// A remote copy to play. Its codec is what the provider usually serves; the answer's own
+/// content type says what it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayableStream {
+    pub stream: StreamRef,
+    pub codec: Codec,
+    pub bitrate_kbps: Option<u32>,
 }
 
 /// The file chosen to play a track.
@@ -352,15 +391,15 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid: String",
-                      c.codec AS "codec!: String", f.size AS "size!: i64", c.bitrate_kbps, f.path AS "path!: String"
+                      c.codec AS "codec!: String", c.bitrate_kbps, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN release r ON r.id = t.release_id
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN recording rec ON rec.id = t.recording_id
-               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.kind = 'local' AND c2.status = 'present' AND c2.segment_start_ms IS NULL
+               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.playable = 1
                                       ORDER BY c2.pick_rank DESC, c2.id LIMIT 1)
-               JOIN file f ON f.id = c.file_id
+               LEFT JOIN file f ON f.id = c.file_id
                WHERE t.id IN (SELECT value FROM json_each(?1))"#,
             list
         )
@@ -385,9 +424,11 @@ impl Store {
                 year: year_of(r.year),
                 duration_ms: r.duration_ms.map(u64_of),
                 codec: codec_of(r.codec)?,
-                size: u64_of(r.size),
                 bitrate_kbps: r.bitrate_kbps.map(u32_of),
-                path: r.path,
+                source: match (r.path, r.provider) {
+                    (Some(path), _) => RowSource::File { path, size: u64_of(r.size.unwrap_or(0)) },
+                    (None, provider) => RowSource::Stream(provider_of(provider)?),
+                },
             };
             out.push((r.id, row));
         }
@@ -399,7 +440,8 @@ impl Store {
         let raw = id.raw();
         let ids = sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN medium m ON m.id = t.medium_id
-               WHERE t.release_id = ?
+               JOIN recording rec ON rec.id = t.recording_id
+               WHERE t.release_id = ? AND rec.hidden = 0
                ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id"#,
             raw
         )
@@ -408,8 +450,8 @@ impl Store {
         self.track_rows(&ids).await
     }
 
-    /// The track to play for each recording: the one with the best present local copy
-    /// (`copy.pick_rank`: lossless first, the owner's default pick; delivery may transcode it).
+    /// The track to play for each recording: the one with the best playable copy
+    /// (`copy.pick_rank`: an owned file before a stream, then lossless first, the owner's default pick; delivery may transcode it).
     /// A recording with no playable copy is absent.
     /// Playlist entries and their mirror files name recordings; this turns them into tracks.
     pub async fn playable_tracks(&self, recordings: &[Id<Recording>]) -> Result<HashMap<Id<Recording>, TrackRow>> {
@@ -419,8 +461,8 @@ impl Store {
         let raw: Vec<i64> = recordings.iter().map(|r| r.raw()).collect();
         let list = id_list(&raw)?;
         let ids = sqlx::query_scalar!(
-            r#"SELECT (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
-                       WHERE t.recording_id = r.value AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+            r#"SELECT (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id
+                       WHERE t.recording_id = r.value AND c.playable = 1
                        ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "track?: i64"
                FROM json_each(?) r"#,
             list
@@ -491,16 +533,16 @@ impl Store {
         Ok(Keyset { items: self.track_rows(&ids).await?, next })
     }
 
-    /// The file to play for a track, for `user` on `network`: the copy [`served_copy`] picks.
-    pub async fn best_file(
+    /// The file or stream to play for a track, for `user` on `network`: the copy [`served_copy`] picks.
+    pub async fn best_source(
         &self,
         id: Id<Track>,
         user: Option<UserId>,
         network: Network,
-    ) -> Result<Option<PlayableFile>> {
+    ) -> Result<Option<PlaySource>> {
         let mut conn = self.reader().acquire().await?;
         let Some(copy) = served_copy(&mut conn, id, user, network).await? else { return Ok(None) };
-        self.copy_file(Id::from_raw(copy)).await
+        self.copy_source(Id::from_raw(copy)).await
     }
 
     /// A release's present local audio files in track order, each with the pictures its latest
@@ -552,7 +594,7 @@ impl Store {
 
 /// The copy a track streams as for `user` on `network` (design/COPY-RULES.md): their song pin
 /// (`copy_preference`) when that copy can play, else their copy rules (`copy_rule`, narrowest
-/// level first), else the best copy by `copy.pick_rank`. Only present local whole files play.
+/// level first), else the best copy by `copy.pick_rank`. Only playable copies (`copy.playable`) are considered.
 /// The decision is [`chorus_domain::copy_rule::resolve`]; this gathers its inputs. Shared by the
 /// streams, plays (the copy heard) and copy lists. `None` user: the default pick.
 pub(crate) async fn served_copy(
@@ -604,7 +646,7 @@ pub(crate) async fn served_copies(
                   c.bitrate_kbps, c.provenance AS "provenance!: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
            FROM json_each(?1) j
            JOIN copy c ON (c.track_id = json_extract(j.value, '$[0]') OR c.id = json_extract(j.value, '$[1]'))
-           WHERE c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+           WHERE c.playable = 1
            ORDER BY 1, c.id"#,
         pairs
     )
@@ -634,6 +676,18 @@ pub(crate) async fn served_copies(
         }
     }
     Ok(out)
+}
+
+/// A remote copy's provider, read back.
+fn provider_of(provider: Option<String>) -> Result<ProviderId> {
+    let text = provider.unwrap_or_default();
+    ProviderId::parse(&text).ok_or_else(|| corrupt("copy", "provider", &text))
+}
+
+/// A remote copy's stream, read back.
+pub(crate) fn stream_of(provider: Option<String>, key: Option<String>) -> Result<StreamRef> {
+    let key = key.unwrap_or_default();
+    StreamRef::parse(provider_of(provider)?, &key).map_err(|_| corrupt("copy", "provider_ref", &key))
 }
 
 fn corrupt(table: &'static str, column: &'static str, value: &str) -> StoreError {
@@ -833,7 +887,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn browse_album_tracks_search_and_best_file() {
+    async fn browse_album_tracks_search_and_best_source() {
         let (store, _dir) = store().await;
         let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
@@ -851,9 +905,10 @@ mod tests {
         let tracks = store.album_tracks(album.id).await.unwrap();
         let titles: Vec<_> = tracks.iter().map(|t| t.title.as_str()).collect();
         assert_eq!(titles, ["Intro", "Black Sheep"]); // track order, not insertion order
-        assert_eq!(tracks[1].path, "Sync/b-hq.opus"); // the better copy is the one listed
+        assert_eq!(tracks[1].source, RowSource::File { path: "Sync/b-hq.opus".into(), size: 10 }); // the better copy is the one listed
 
-        let best = store.best_file(tracks[1].id, None, Network::Any).await.unwrap().unwrap();
+        let best = store.best_source(tracks[1].id, None, Network::Any).await.unwrap().unwrap();
+        let PlaySource::File(best) = best else { panic!("a file") };
         assert_eq!(best.path.as_path(), std::path::Path::new("Sync/b-hq.opus"));
 
         let idx = index(&store).await;

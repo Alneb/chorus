@@ -265,10 +265,17 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `account_device_password` | `GET /api/devices/{id}/password` | online | — (browser only, or a person's own account action) |
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) [G-033] |
+| `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server makes every provider call; remote hits are stateless, DISCOVERY.md §6) [G-162] |
+| `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) [G-165] |
+| `track_skips` | `GET /api/library/tracks/{id}/skips` | online | `track_skips` (the player asks for a `streamed` track and jumps over the parts) [G-256] |
+| `discover_providers` | `GET /api/discover/providers` | online | `discover_providers`, `discover::providers` (live provider and extractor health) [G-189] |
 | `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
 | `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
 | `admin_create_user` | `POST /api/admin/users` | online | — (browser only, or a person's own account action) |
 | `admin_devices` | `GET /api/admin/devices` | online | — (browser only, or a person's own account action) |
+| `admin_extractor` | `GET /api/admin/extractor` | online | `admin_extractor` (`chorusd extract status`) [G-161] |
+| `admin_extractor_hold` | `POST /api/admin/extractor/hold` | online | `set_extractor_hold` (`chorusd extract hold`/`release`) [G-161] |
+| `admin_extractor_check` | `POST /api/admin/extractor/check` | online | `check_extractor` (`chorusd extract update`) [G-161] |
 | `admin_import_playlist_dir` | `POST /api/admin/playlists/imports` | online | — (browser only, or a person's own account action) |
 | `admin_library_dirs` | `GET /api/admin/library-dirs` | online | `admin_library_dirs` |
 | `admin_logout_user` | `POST /api/admin/users/{user}/logout` | online | — (browser only, or a person's own account action) |
@@ -512,3 +519,6 @@ _Updated in session-016 — 2026-12-11 (random_tracks: G-246; imports, arrange, 
 
 _Updated in session-017 — 2026-12-12 (`follow_sync` removed, `DocKind`, `upkeep`, `sleep`, `pin_copy`, `line_start`: G-065, G-066, G-115, G-212, G-216, G-217, G-221)._
 _Updated in session-017 — 2026-12-12 (the sources explorer calls, MD1.8a)._
+_Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `discover_providers`, online only; the extractor's admin routes)._
+_Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
+_Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._

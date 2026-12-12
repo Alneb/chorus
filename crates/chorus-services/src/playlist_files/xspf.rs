@@ -10,6 +10,8 @@ use super::{Doc, DocEntry, mbid_from_identifier};
 const REL_ENTRY: &str = "https://chorus.invalid/ns/entry";
 const REL_RECORDING: &str = "https://chorus.invalid/ns/recording";
 const REL_ISRC: &str = "https://chorus.invalid/ns/isrc";
+/// The stream the location names (`provider:id`).
+const REL_REMOTE: &str = "https://chorus.invalid/ns/remote";
 
 /// Render a playlist (pretty-printed: people diff these files).
 pub fn write(doc: &Doc) -> String {
@@ -25,7 +27,10 @@ pub fn write(doc: &Doc) -> String {
         t.creator.clone_from(&h.artist);
         t.album.clone_from(&h.album);
         t.duration = h.duration_ms;
-        for (rel, v) in [(REL_ENTRY, &e.entry_uuid), (REL_RECORDING, &e.recording_uuid), (REL_ISRC, &h.isrc)] {
+        let remote = e.remote.as_ref().map(ToString::to_string);
+        for (rel, v) in
+            [(REL_ENTRY, &e.entry_uuid), (REL_RECORDING, &e.recording_uuid), (REL_ISRC, &h.isrc), (REL_REMOTE, &remote)]
+        {
             if let Some(v) = v {
                 t.meta.push(xspf::Meta { rel: rel.to_owned(), content: v.clone() });
             }
@@ -47,6 +52,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             e.entry_uuid = meta(REL_ENTRY);
             e.recording_uuid = meta(REL_RECORDING);
             e.hints.isrc = meta(REL_ISRC);
+            e.remote = meta(REL_REMOTE).and_then(|r| r.parse().ok());
             e.hints.location = t.location.first().cloned();
             e.hints.recording_mbid = t.identifier.iter().find_map(|i| mbid_from_identifier(i));
             e.hints.title = t.title;
@@ -83,6 +89,7 @@ mod tests {
                     },
                     entry_uuid: Some("01a25b6b-fb96-72aa-9273-b288f3ebb7f2".into()),
                     recording_uuid: Some("01a25b6b-fb96-72aa-9273-b288f3ebb7f3".into()),
+                    remote: "ytmusic:4IJI6soiQhI".parse().ok(),
                 },
                 DocEntry {
                     hints: EntryHints { title: Some("Unknown thing".into()), ..EntryHints::default() },

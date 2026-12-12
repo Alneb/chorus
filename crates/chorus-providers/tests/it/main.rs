@@ -9,6 +9,9 @@
 mod mock;
 
 mod bounded_answers;
+mod extract_sidecar;
+mod extract_update;
 mod lastfm_sink;
 mod listenbrainz_sink;
 mod lrclib_client;
+mod stream_fetch;

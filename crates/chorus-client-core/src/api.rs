@@ -26,8 +26,9 @@ use chorus_wire::curation::{
     BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef, LibraryStats,
     MergeRequest, ReviewDto, ReviewPage, ScanStatus,
 };
+use chorus_wire::discover::{ExtractorAdmin, SetExtractorHold};
 use chorus_wire::imports::{ImportId, ImportStatus};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, TrackDto};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SkipDto, TrackDto};
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
 use chorus_wire::per_user::{
     ExclusionDto, ExclusionOut, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
@@ -376,6 +377,21 @@ impl Api {
         self.send(Method::PATCH, "api/admin/settings", Some(patch)).await
     }
 
+    /// The extractor, its environments and its update history (admins) [G-161].
+    pub async fn admin_extractor(&self) -> Result<ExtractorAdmin, Failure> {
+        self.get("api/admin/extractor").await
+    }
+
+    /// Pin the active extractor environment (`hold`), or let updates run again (admins).
+    pub async fn set_extractor_hold(&self, hold: bool, reason: Option<String>) -> Result<ExtractorAdmin, Failure> {
+        self.send(Method::POST, "api/admin/extractor/hold", Some(&SetExtractorHold { hold, reason })).await
+    }
+
+    /// Ask the server to check for a newer extractor now (admins); the steps show in the history.
+    pub async fn check_extractor(&self) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::POST, "api/admin/extractor/check", None).await
+    }
+
     /// Take back one server-setting change (admins), by its history entry's `id`.
     pub async fn undo_admin_setting(&self, id: &str) -> Result<ServerSettingsPage, Failure> {
         self.send::<(), _>(Method::POST, &format!("api/admin/settings/history/{id}/undo"), None).await
@@ -456,6 +472,35 @@ impl Api {
     /// The user's own settings (shared by all their devices).
     pub async fn my_settings(&self) -> Result<UserSettingsDto, Failure> {
         self.get("api/me/settings").await
+    }
+
+    /// Search the stream providers through the server (YouTube Music, YouTube; online only).
+    /// `wait_ms` is how long the server waits for slow providers (it reports the rest `late`).
+    pub async fn discover_search(
+        &self,
+        query: &str,
+        limit: u8,
+        wait_ms: u32,
+    ) -> Result<chorus_wire::discover::DiscoverSearch, Failure> {
+        let params = [("q", query.to_owned()), ("limit", limit.to_string()), ("wait_ms", wait_ms.to_string())];
+        self.with_query::<(), _>(Method::GET, "api/discover/search", &params, None).await
+    }
+
+    /// Give a discovery row (its `hit`) a place in the library, so it plays, is loved or is
+    /// playlisted like any track [G-165]. Online only.
+    pub async fn materialise(&self, hit: &str) -> Result<chorus_wire::discover::Materialised, Failure> {
+        let body = chorus_wire::discover::Materialise { hit: hit.to_owned() };
+        self.send(Method::POST, "api/discover/materialise", Some(&body)).await
+    }
+
+    /// The parts of a streamed track that aren't the music (empty for files) [G-256].
+    pub async fn track_skips(&self, id: TrackUid) -> Result<Vec<SkipDto>, Failure> {
+        self.get(&format!("api/library/tracks/{id}/skips")).await
+    }
+
+    /// Each stream provider's state and the extractor's health (online only) [G-189].
+    pub async fn discover_providers(&self) -> Result<chorus_wire::discover::ProvidersStatus, Failure> {
+        self.get("api/discover/providers").await
     }
 
     /// What needs the user now (online only; a `Change::Alerts` says when to ask again) [G-033].

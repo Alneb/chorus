@@ -10,6 +10,9 @@
 //! ../../Sync/Burial/Untrue/02.opus
 //! ```
 //!
+//! An entry that is a provider's stream (DISCOVERY.md §14) has the stream's URL as its location,
+//! which mpv and VLC play, and `remote=<provider>:<id>` in its `#EXTCHORUS:` line.
+//!
 //! An entry with nothing to play (unresolved, no URL) has no location line and **no `#EXTINF` /
 //! `#EXTALB`** (Rhythmbox gives a dangling `#EXTINF` to the next track; research/12). What it
 //! says goes in its `#EXTCHORUS:` line instead (`title=`, `artist=`, `album=`, `ms=`), which ends
@@ -36,10 +39,15 @@ pub fn write(doc: &Doc) -> String {
             (Some(a), None) => a.clone(),
             (None, None) => String::new(),
         };
+        let remote = e.remote.as_ref().map(ToString::to_string);
         let mut ids: Vec<String> = Vec::new();
-        for (k, v) in
-            [("entry", &e.entry_uuid), ("recording", &e.recording_uuid), ("mbid", &h.recording_mbid), ("isrc", &h.isrc)]
-        {
+        for (k, v) in [
+            ("entry", &e.entry_uuid),
+            ("recording", &e.recording_uuid),
+            ("mbid", &h.recording_mbid),
+            ("isrc", &h.isrc),
+            ("remote", &remote),
+        ] {
             if let Some(v) = v {
                 ids.push(format!("{k}={}", escape(v)));
             }
@@ -148,6 +156,7 @@ pub fn read(text: &str) -> Doc {
                     "recording" => pending.recording_uuid = v,
                     "mbid" => h.recording_mbid = v,
                     "isrc" => h.isrc = v,
+                    "remote" => pending.remote = v.and_then(|v| v.parse().ok()),
                     "title" => h.title = v,
                     "artist" => h.artist = v,
                     "album" => h.album = v,
@@ -222,19 +231,27 @@ mod tests {
             },
             entry_uuid: Some("01a25b6b-fb96-72aa-9273-b288f3ebb7f2".into()),
             recording_uuid: None,
+            remote: None,
         }
     }
 
     #[test]
     fn what_we_write_reads_back_the_same() {
+        let url = "https://music.youtube.com/watch?v=4IJI6soiQhI";
+        let stream = DocEntry { remote: "ytmusic:4IJI6soiQhI".parse().ok(), ..entry("Moth", Some(url)) };
         let doc = Doc {
             title: Some("Night bus".into()),
             identifier: None,
-            entries: vec![entry("Archangel", Some("../../Sync/Burial/02.opus")), entry("Wish; list = 100%\nok", None)],
+            entries: vec![
+                entry("Archangel", Some("../../Sync/Burial/02.opus")),
+                stream,
+                entry("Wish; list = 100%\nok", None),
+            ],
         };
         let text = write(&doc);
         assert!(text.starts_with("#EXTM3U\n#PLAYLIST:Night bus\n#EXTINF:312,Burial - Archangel\n"), "{text}");
-        assert_eq!(text.matches("#EXTINF").count(), 1, "an entry with no file has no #EXTINF (Rhythmbox): {text}");
+        assert!(text.contains(&format!(";remote=ytmusic:4IJI6soiQhI\n{url}\n")), "{text}");
+        assert_eq!(text.matches("#EXTINF").count(), 2, "an entry with no file has no #EXTINF (Rhythmbox): {text}");
         assert_eq!(read(&text), doc);
     }
 

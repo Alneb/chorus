@@ -11,6 +11,7 @@ use chorus_client_core::account_settings::{self, Linked, Net};
 use chorus_client_core::api::Failure;
 use chorus_client_core::client::Client;
 use chorus_client_core::details;
+use chorus_client_core::discover;
 use chorus_client_core::explore;
 use chorus_client_core::imports;
 use chorus_client_core::library::{self, Library};
@@ -20,7 +21,7 @@ use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
 use chorus_client_core::writes::Op;
 use chorus_domain::id::{
-    ArtistUid, CopyUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid,
+    ArtistUid, CopyUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid, TrackUid,
 };
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::quality::{Quality, StreamQuality};
@@ -30,7 +31,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::art::{self, Request};
 use crate::config::{Config, Files};
-use crate::event::{Encoded, Event};
+use crate::event::{Encoded, Event, HitUse};
 use crate::page::{Kind, Page};
 
 mod playlists;
@@ -42,6 +43,8 @@ const MIX_SIZE: u32 = 60;
 
 /// A search waits this long for the next keystroke before asking (the server, mostly).
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(120);
+/// When a Discover search had a late provider, how long before asking again.
+const DISCOVER_RETRY: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone)]
 pub struct Services {
@@ -213,6 +216,54 @@ impl Services {
         self.spawn(async move {
             let result = store.load(recording).await.map(|l| lyrics::best(&l)).map_err(|e| e.to_string());
             Event::Lyrics { recording, result }
+        });
+    }
+
+    /// Search the stream providers through the server. When a provider was late, ask once more
+    /// a few seconds later: the server keeps the late answer, so the repeat has its rows.
+    pub fn discover(&self, seq: u64, query: String) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        tokio::spawn(async move {
+            let first = discover::search(client.api(), &query).await.map_err(|e| e.to_string());
+            let again = first.as_ref().is_ok_and(|a| a.incomplete);
+            let _ = events.send(Event::Discover { seq, answer: first });
+            if again {
+                tokio::time::sleep(DISCOVER_RETRY).await;
+                let second = discover::search(client.api(), &query).await.map_err(|e| e.to_string());
+                let _ = events.send(Event::Discover { seq, answer: second });
+            }
+        });
+    }
+
+    /// Give a Discover row a track, then do `then` with it.
+    pub fn use_hit(&self, hit: String, then: HitUse) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let placed = client.api().materialise(&hit).await;
+            Event::Materialised { track: placed.map(|m| Box::new(m.track)).map_err(|e| e.to_string()), then }
+        });
+    }
+
+    /// What the server calls these tracks, which the mirror lacks.
+    pub fn name_tracks(&self, ids: Vec<TrackUid>) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let mut found = Vec::new();
+            for id in ids {
+                match client.api().track(id).await {
+                    Ok(t) => found.push(t),
+                    Err(e) => tracing::warn!(error = %e, %id, "a queued track has no name"),
+                }
+            }
+            Event::Outside(found)
+        });
+    }
+
+    /// The stream providers' health line [G-189].
+    pub fn discover_providers(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::DiscoverProviders(discover::providers(client.api()).await.map_err(|e| e.to_string()))
         });
     }
 

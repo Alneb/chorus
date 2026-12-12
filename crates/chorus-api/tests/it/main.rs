@@ -17,6 +17,7 @@ mod auth;
 mod connect;
 mod copy_pins;
 mod curation;
+mod discover;
 mod edits;
 mod journal;
 mod layers;

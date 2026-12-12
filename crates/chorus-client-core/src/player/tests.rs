@@ -5,8 +5,10 @@
 use std::sync::Mutex;
 
 use chorus_domain::id::Uid;
+use chorus_domain::time::DurationMs;
 
 use super::*;
+use crate::audio::Source;
 use crate::audio::fake::{FakeControl, fake};
 use crate::clock::ManualClock;
 
@@ -22,15 +24,28 @@ impl EventSink for VecSink {
     }
 }
 
-/// Track n plays from `t<n>`; track 99 can't be played.
+/// Track n plays from `t<n>`; track 99 can't be played. Track 50 streams: a minute long, with a
+/// 10 s intro and talk from 0:40 to its end.
 #[derive(Debug)]
 struct Urls;
 
 impl TrackSource for Urls {
-    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>> {
-        let r =
-            if num(track) == 99 { Err("no such file".to_owned()) } else { Ok(Source::Url(format!("t{}", num(track)))) };
+    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
+        let n = num(track);
+        let streamed = n == 50;
+        let found = Playable {
+            source: Source::Url(format!("t{n}")),
+            streamed,
+            duration: streamed.then_some(DurationMs(60_000)),
+        };
+        let r = if n == 99 { Err("no such file".to_owned()) } else { Ok(found) };
         Box::pin(async move { r })
+    }
+
+    fn skips(&self, track: TrackUid) -> BoxFuture<'static, Vec<SkipSegment>> {
+        assert_eq!(num(track), 50, "only a streamed track is asked about");
+        let seg = |start_ms, end_ms| SkipSegment { start_ms, end_ms, kind: chorus_domain::skip::SkipKind::NonMusic };
+        Box::pin(async move { vec![seg(0, 10_000), seg(40_000, 60_000)] })
     }
 }
 
@@ -292,4 +307,32 @@ async fn shutdown_ends_the_play_as_stopped() {
     r.player.shutdown().await;
     assert_eq!(r.events().last().map(|e| e.3), Some(ended(42_000, EndReason::Stopped)));
     assert!(matches!(r.player.send(Command::Play).await, Err(PlayerError::Gone)));
+}
+
+/// G-256: a streamed track's talk is jumped over, once; going back plays it; a skip to the end
+/// lets the track end by itself, so the next one follows gaplessly.
+#[tokio::test]
+async fn parts_that_are_not_music_are_skipped_once() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[50, 2]), start: 0 })).await;
+    let seeked = |from, to| PlayEventKind::Seeked { from: Position(from), to: Position(to) };
+    r.until("the intro skipped", |s| s.position == Position(10_000)).await;
+    r.send(Command::Seek(Position(2_000))).await;
+    tokio::time::sleep(SKIP_TICK * 2).await;
+    r.clock.advance(Duration::from_secs(39));
+    r.until("the talk skipped", |s| s.position == Position(59_500)).await;
+    r.until_preloaded().await;
+    r.ctl.finish();
+    r.playing(2).await;
+    let kinds: Vec<_> = r.events().into_iter().filter(|e| e.0 == 50).map(|e| e.3).collect();
+    assert_eq!(
+        kinds,
+        [
+            started(0),
+            seeked(0, 10_000),
+            seeked(10_000, 2_000),
+            seeked(41_000, 59_500),
+            ended(59_500, EndReason::Completed)
+        ]
+    );
 }

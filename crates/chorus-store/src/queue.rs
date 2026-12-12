@@ -66,8 +66,8 @@ pub struct Years {
 }
 
 impl Store {
-    /// Every track a random mix may pick for `user` [G-246]: playable here (a present local
-    /// copy, as [`Store::track_rows`] needs), not hidden, released within `years`, and not hidden
+    /// Every track a random mix may pick for `user` [G-246]: playable (as
+    /// [`Store::track_rows`] needs), not hidden, released within `years`, and not hidden
     /// from shuffle by the user (song, album or main artist). One query over the library: the
     /// caller shuffles in memory (2,731 tracks on the owner's library).
     pub async fn mix_candidates(&self, user: Id<User>, years: Years) -> Result<Vec<MixCandidate>> {
@@ -80,8 +80,7 @@ impl Store {
              LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
              WHERE rec.hidden = 0 AND rel.hidden = 0
                AND (?1 IS NULL OR rel.date_year >= ?1) AND (?3 IS NULL OR rel.date_year <= ?3)
-               AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local'
-                           AND c.status = 'present' AND c.segment_start_ms IS NULL)
+               AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
              ORDER BY t.id"
         ))
         .bind(years.from)

@@ -11,6 +11,7 @@ use chorus_client_core::search::Answer;
 use chorus_domain::id::{RecordingUid, ReleaseUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
+use chorus_wire::library::TrackDto;
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sinks::{LastFmStarted, SinkList};
 use ratatui::layout::Size;
@@ -27,6 +28,15 @@ impl std::fmt::Debug for Encoded {
     }
 }
 
+/// What to do with a Discover row once it has a track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HitUse {
+    Play,
+    Append,
+    PlayNext,
+    Feel(Feeling),
+}
+
 #[derive(Debug)]
 pub enum Event {
     /// The library as read from the mirror.
@@ -38,6 +48,21 @@ pub enum Event {
         seq: u64,
         answer: Result<Answer, String>,
     },
+    /// Answers to Discover search number `seq` (a second one may follow when a provider was
+    /// late).
+    Discover {
+        seq: u64,
+        answer: Result<chorus_client_core::discover::Answer, String>,
+    },
+    /// A Discover row as the server placed it in the library, and what was asked of it.
+    Materialised {
+        track: Result<Box<TrackDto>, String>,
+        then: HitUse,
+    },
+    /// Tracks of the queue the mirror doesn't have (streams nobody kept).
+    Outside(Vec<TrackDto>),
+    /// The stream providers' health, one line (Discover's header before a search).
+    DiscoverProviders(Result<String, String>),
     /// One line for the status bar.
     Notice(String),
     Cover {

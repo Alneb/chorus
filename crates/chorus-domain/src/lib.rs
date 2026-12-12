@@ -28,6 +28,7 @@
 //! | [`scope`] | an API route without an authorisation requirement |
 //! | [`change`] | an entity whose changes never reach the clients' sync |
 //! | [`queue`] | a queue edit hitting the wrong entry, a dangling "now playing", two devices overwriting each other |
+//! | [`stream`] | a stream id of the wrong shape (a URL where a video id belongs); a provider spelled differently in SQL and JSON; extractor warnings reported as healthy |
 //! | [`title`] | a remaster counted as another recording; a real title suffix ("Part One") cut away as decoration |
 //! | [`identity`] | a merge without typed evidence; two MusicBrainz-split recordings merged on their names |
 //! | [`catalog`] | a default edition shown without the reason the rule picked it; a read that forgets hidden rows exist |
@@ -70,8 +71,12 @@ pub mod scope;
 pub mod secret;
 pub mod settings;
 pub mod shuffle;
+pub mod skip;
 pub mod source;
 pub mod split;
+pub mod stream;
+pub mod stream_evidence;
+pub mod stream_match;
 pub mod time;
 pub mod title;
 pub mod user;

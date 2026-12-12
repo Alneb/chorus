@@ -148,6 +148,9 @@ pub(crate) fn file_claims(f: &NewLocalFile, at: &Placed, group: Option<i64>) -> 
         let titled = match e.album_from {
             AlbumFrom::Tags => tag,
             AlbumFrom::Path => Source::FilePath,
+            // Unreached: a stream is placed by `remote.rs`, which states no file claims; were one
+            // derived, a provider row's album is no tag of ours, so it counts as a guess.
+            AlbumFrom::Provider => Source::Inferred,
         };
         say(FieldId::Release(ReleaseField::Title), release, Some(t.album.clone()), titled);
         let mut edition = |field, value| say(FieldId::Release(field), release, value, tag);

@@ -208,7 +208,7 @@ CREATE TABLE recording (
     duration_ms  INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
     -- Remasters are the same recording, so `remaster` is not a version (owner + MusicBrainz).
     -- `dj_mix`: a whole mix or concert as one recording, related to its parts by `dj_mix_of`.
-    version      TEXT CHECK (version IN ('original','live','edit','remix','demo','re_recording','acoustic','instrumental','a_cappella','karaoke','dj_mix','other')),
+    version      TEXT CHECK (version IN ('original','live','edit','remix','demo','re_recording','acoustic','instrumental','a_cappella','karaoke','dj_mix','other','cover','unknown')),
     -- Same idea as release.tag_key: normalised (artist credit, title, release key) for
     -- recordings known only from tags.
     tag_key      TEXT,
@@ -400,13 +400,19 @@ CREATE TABLE copy (
     -- The default pick's rank, higher is better (owner, session 007: lossless first, then bit
     -- depth, sample rate, bitrate; a missing tag counts 0, so a lossless file without a bitrate
     -- still beats any lossy one). Every "which copy plays" query orders by it: one definition.
-    -- Fields: lossless × 2^50 + bit depth (< 2^7) × 2^40 + sample rate (< 2^20) × 2^20 + kbps.
+    -- An owned file always beats a stream, whatever its quality (owner: streams fill gaps, 2^52).
+    -- Fields: local × 2^52 + lossless × 2^50 + bit depth (< 2^7) × 2^40 + sample rate (< 2^20) × 2^20 + kbps.
     -- DSD (2.8 MHz and up) is clamped at 2^20 − 1 Hz, so it ranks like 1 MHz PCM: acceptable.
     pick_rank         INTEGER GENERATED ALWAYS AS (
+                          (kind = 'local') * 4503599627370496 +
                           (codec IN ('flac','alac','wav','aiff','wavpack','ape','tta','pcm','truehd','dts_hd_ma','dsd','wma_lossless')) * 1125899906842624
                           + min(coalesce(bit_depth, 0), 127) * 1099511627776
                           + min(coalesce(sample_rate, 0), 1048575) * 1048576
                           + min(coalesce(bitrate_kbps, 0), 1048575)) VIRTUAL,
+    -- Whether chorus can play this copy now: a whole local file or a provider's stream (cached
+    -- copies, segments and discs join as they are built). Every "can it play" query reads this.
+    playable          INTEGER GENERATED ALWAYS AS (
+                          status = 'present' AND segment_start_ms IS NULL AND kind IN ('local','remote')) VIRTUAL,
     duration_ms       INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
     -- ReplayGain/R128 track and album gain and peak, per copy (a FLAC and its Opus differ).
     loudness          TEXT    CHECK (loudness IS NULL OR json_valid(loudness)),
@@ -427,10 +433,22 @@ CREATE TABLE copy (
 ) STRICT;
 CREATE INDEX copy_by_recording ON copy(recording_id);
 CREATE INDEX copy_by_track ON copy(track_id) WHERE track_id IS NOT NULL;
+CREATE INDEX copy_by_stream ON copy(recording_id) WHERE kind = 'remote';
 -- One copy per (file, segment, audio stream); the whole file and the default stream count as -1.
 CREATE UNIQUE INDEX copy_one_per_segment ON copy(file_id, ifnull(segment_start_ms, -1), ifnull(stream_index, -1)) WHERE file_id IS NOT NULL;
 -- One copy per stream (and segment): playing the same video twice never makes two copies.
 CREATE UNIQUE INDEX copy_one_per_stream ON copy(provider, provider_ref, ifnull(segment_start_ms, -1)) WHERE file_id IS NULL;
+-- Which recordings the library shows (`recording.hidden` follows it, `settle_library`): one with an
+-- owned copy always, one that is only a stream while somebody keeps it (loves it, has it in a
+-- playlist or starred its album; owner, session 009).
+CREATE VIEW recording_shown (id) AS
+SELECT c.recording_id FROM copy c
+WHERE c.status = 'present'
+  AND (c.kind <> 'remote'
+       OR EXISTS (SELECT 1 FROM liked k WHERE k.recording_id = c.recording_id AND k.feeling = 'love')
+       OR EXISTS (SELECT 1 FROM playlist_entry e WHERE e.recording_id = c.recording_id)
+       OR EXISTS (SELECT 1 FROM track t JOIN release r ON r.id = t.release_id
+                  JOIN star s ON s.release_group_id = r.release_group_id WHERE t.recording_id = c.recording_id));
 -- Deleting a copy sets `provenance_of` to NULL in the copies made from it.
 CREATE INDEX copy_by_source ON copy(provenance_of) WHERE provenance_of IS NOT NULL;
 
@@ -1687,3 +1705,41 @@ CREATE TABLE lookup_cache (
     check_again_at  INTEGER,
     PRIMARY KEY (source, query_key)
 ) STRICT, WITHOUT ROWID;
+
+-- The extractor's update state (DISCOVERY.md §5, G-161; owner, 2026-12-11: "in the DB, no separate
+-- update.json"). The `current`/`previous` links under `<data>/extract/` are what runs; these rows
+-- mirror them and keep what the disk can't say: which sets failed (never retried until a newer
+-- one exists), the canary's verdict, the hold and the named-stage history. `chorusd extract …`
+-- writes them without a running server, and the server reads them on every update run.
+CREATE TABLE extractor_env (
+    name          TEXT    PRIMARY KEY CHECK (length(name) BETWEEN 1 AND 130),
+    yt_dlp        TEXT,
+    ytmusicapi    TEXT,
+    yt_dlp_ejs    TEXT,
+    state         TEXT    NOT NULL CHECK (state IN ('candidate','active','previous','failed','retired')),
+    -- The last canary's one-line summary.
+    canary        TEXT,
+    installed_at  INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX extractor_env_one_active ON extractor_env(state) WHERE state = 'active';
+
+-- An admin's pin: no automatic update while the row exists (one row at most).
+CREATE TABLE extractor_hold (
+    id        INTEGER PRIMARY KEY CHECK (id = 1),
+    env       TEXT,
+    held_by   TEXT    NOT NULL,
+    reason    TEXT,
+    held_at   INTEGER NOT NULL
+) STRICT;
+
+-- Every named stage an update logged (check, download, verify, install, canary, swap, watch,
+-- rollback, prune, hold, release), oldest first; trimmed to the newest 200 on each write.
+CREATE TABLE extractor_step (
+    id      INTEGER PRIMARY KEY,
+    at      INTEGER NOT NULL,
+    stage   TEXT    NOT NULL CHECK (stage IN ('check','download','verify','install','canary','swap','watch','rollback','prune','hold','release')),
+    env     TEXT,
+    ok      INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    detail  TEXT    NOT NULL
+) STRICT;

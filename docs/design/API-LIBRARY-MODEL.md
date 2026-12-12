@@ -139,9 +139,11 @@ their first writer and applies them to these reads ([MANUAL-EDITS.md](MANUAL-EDI
 - Applying `user_override`: [MANUAL-EDITS.md](MANUAL-EDITS.md).
 
 ## Not built
-- Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for them) [G-007].
+- Streaming segments and disc copies (`/stream/copies/{id}` answers 404 for them) [G-007]. Remote
+  copies stream since session 017 (DISCOVERY.md §B3 as built).
 
 _Written in session-007 — 2026-12-09._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
 _Updated in session-012 — 2026-12-11 (owner-request audit: questions 1–3 answered in sessions 007–008, written back)._
+_Updated in session-017 — 2026-12-12 (remote copies stream: G-007)._

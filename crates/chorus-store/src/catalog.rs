@@ -27,7 +27,7 @@ use chorus_domain::path::LibPath;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType};
 use chorus_domain::title::RecordingVersion;
 
-use crate::browse::{PlayableFile, id_list, served_copies, uid_of};
+use crate::browse::{PlaySource, PlayableFile, PlayableStream, id_list, served_copies, uid_of};
 use crate::{Result, Store, StoreError};
 
 /// The catalogue entities a bulk snapshot walks ([`Store::catalog_ids_after`]).
@@ -635,8 +635,7 @@ impl Store {
                       m.position AS "disc!: i64", m.format, m.title AS mtitle,
                       t.position, t.number, t.title AS "title!: String", t.credit_id AS "credit!: i64",
                       COALESCE(t.duration_ms, rec.duration_ms) AS "duration?: i64", rec.hidden AS "hidden!: bool",
-                      EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local' AND c.status = 'present'
-                                                       AND c.segment_start_ms IS NULL) AS "playable!: bool"
+                      EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) AS "playable!: bool"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
@@ -829,7 +828,7 @@ impl Store {
             r#"SELECT c.recording_id AS "rec!: i64", c.id AS "id!: i64", c.uuid AS "uid!: String", c.kind AS "kind!: String",
                       c.media AS "media!: String", c.codec AS "codec!: String", c.lossless AS "lossless!: bool", c.bitrate_kbps,
                       c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS "provenance!: String",
-                      c.status AS "status!: String", c.segment_start_ms, c.segment_end_ms, f.path AS "path?: String", c.provider,
+                      c.status AS "status!: String", c.segment_start_ms, c.segment_end_ms, f.path AS "path?: String", c.provider, c.playable AS "playable!: bool",
                       t.uuid AS "track_uid?: String", rel.uuid AS "release_uid?: String", c.added_at AS "added!: i64"
                FROM copy c
                LEFT JOIN file f ON f.id = c.file_id
@@ -873,7 +872,7 @@ impl Store {
                 provenance: wire("copy", "provenance", r.provenance, Provenance::parse)?,
                 status,
                 segment,
-                streamable: streamable(kind, status, segment.is_some(), r.path.is_some()),
+                streamable: r.playable,
                 path: r.path,
                 provider: r.provider,
                 found_on,
@@ -902,14 +901,15 @@ impl Store {
         Ok(tracks.into_iter().filter_map(|(rec, t)| served.get(&t.id.raw()).map(|c| (rec, *c))).collect())
     }
 
-    /// The file a chosen copy plays from: a present local whole-file copy, else `None`
-    /// (segments, streams and discs aren't served this way yet).
-    pub async fn copy_file(&self, id: Id<entity::Copy>) -> Result<Option<PlayableFile>> {
+    /// What a chosen copy plays from: its whole file or its stream, else `None` (a missing file;
+    /// segments and discs aren't served yet).
+    pub async fn copy_source(&self, id: Id<entity::Copy>) -> Result<Option<PlaySource>> {
         let raw = id.raw();
         let Some(r) = sqlx::query!(
-            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String", c.codec AS "codec!: String", f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64", c.bitrate_kbps
-               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
-               WHERE c.id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL"#,
+            r#"SELECT d.path AS "dir?: String", f.path AS "path?: String", c.codec AS "codec!: String", f.size AS "size?: i64", f.mtime_ms AS "mtime?: i64", c.bitrate_kbps,
+                      c.provider, c.provider_ref
+               FROM copy c LEFT JOIN file f ON f.id = c.file_id LEFT JOIN library_dir d ON d.id = f.dir_id
+               WHERE c.id = ? AND c.playable = 1"#,
             raw
         )
         .fetch_optional(self.reader())
@@ -917,19 +917,24 @@ impl Store {
         else {
             return Ok(None);
         };
-        let path = LibPath::existing(&r.path).map_err(|_| StoreError::Corrupt {
+        let (codec, bitrate_kbps) = (wire("copy", "codec", r.codec, Codec::parse)?, r.bitrate_kbps.map(u32_of));
+        let (Some(dir), Some(path)) = (r.dir, r.path) else {
+            let stream = crate::browse::stream_of(r.provider, r.provider_ref)?;
+            return Ok(Some(PlaySource::Stream(PlayableStream { stream, codec, bitrate_kbps })));
+        };
+        let path = LibPath::existing(&path).map_err(|_| StoreError::Corrupt {
             table: "file",
             column: "path",
-            value: r.path.clone(),
+            value: path.clone(),
         })?;
-        Ok(Some(PlayableFile {
-            dir: crate::browse::lib_dir(r.dir)?,
+        Ok(Some(PlaySource::File(PlayableFile {
+            dir: crate::browse::lib_dir(dir)?,
             path,
-            codec: wire("copy", "codec", r.codec, Codec::parse)?,
-            size: u64_of(r.size),
-            mtime_ms: r.mtime,
-            bitrate_kbps: r.bitrate_kbps.map(u32_of),
-        }))
+            codec,
+            size: u64_of(r.size.unwrap_or(0)),
+            mtime_ms: r.mtime.unwrap_or(0),
+            bitrate_kbps,
+        })))
     }
 
     /// An artist's profile: names, relations (to artists the read shows), and albums.
@@ -1062,11 +1067,6 @@ fn take_in_order<K: Eq + std::hash::Hash, T>(ids: &[K], mut rows: HashMap<K, T>)
     ids.iter().filter_map(|id| rows.remove(id)).collect()
 }
 
-/// Whether `/stream/copies/{id}` can serve a copy (the same conditions as [`Store::copy_file`]).
-const fn streamable(kind: CopyKind, status: CopyStatus, segment: bool, file: bool) -> bool {
-    matches!(kind, CopyKind::Local) && matches!(status, CopyStatus::Present) && !segment && file
-}
-
 #[cfg(test)]
 mod tests {
     use chorus_domain::catalog::{DefaultReason, explain_default};
@@ -1192,8 +1192,8 @@ mod tests {
         assert_eq!(copies.iter().filter(|c| c.choice.plays).count(), 1);
         assert!(copies[0].choice.plays, "the lossless copy is the default pick, bitrate tag or not");
         assert!(copies.iter().all(|c| c.streamable && c.found_on.is_some()));
-        let flac = store.copy_file(copies[0].id).await.unwrap().unwrap();
-        assert_eq!(flac.codec, Codec::Flac);
+        let flac = store.copy_source(copies[0].id).await.unwrap().unwrap();
+        assert_eq!(flac.codec(), Codec::Flac);
     }
 
     #[tokio::test]

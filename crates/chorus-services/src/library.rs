@@ -4,16 +4,20 @@
 
 use std::path::PathBuf;
 
+use chorus_auth::ServerKey;
+use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{Artist, Copy, Release, Track};
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::shuffle::{self, Algorithm, Seed};
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, TrackRow, Years};
+use chorus_domain::stream::StreamRef;
+use chorus_domain::time::UnixMs;
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, Materialised, PlaySource, TrackRow, Years};
 
 use crate::art::{self, ArtCache};
+use crate::discover::Discover;
 use crate::error::Result;
-use crate::playback::{self, Planned, PlaybackError, StreamWish};
-use crate::services::{area, pass};
-use crate::transcode::Transcoder;
+use crate::playback::{self, Media, Planned, PlaybackError, StreamWish};
+use crate::services::{Services, area, pass};
 
 area!(
     /// Browse reads and media delivery.
@@ -43,26 +47,55 @@ impl Library<'_> {
         fn track_rows(ids: &[i64]) -> Vec<TrackRow>;
     }
 
+    /// Give a search hit a place in the library (DISCOVERY.md §6) and start resolving its stream:
+    /// it is about to be played, or at least wanted. Idempotent: the same hit is the same copy.
+    pub async fn materialise(
+        &self,
+        discover: &Discover,
+        key: &ServerKey,
+        hit: &str,
+        now: UnixMs,
+    ) -> Result<Materialised> {
+        discover.materialise(self.store, key, hit, now).await
+    }
+
+    /// What `track` plays from for `user`, on any network.
+    pub async fn source_of(&self, track: Id<Track>, user: Option<UserId>) -> Result<Option<PlaySource>> {
+        Ok(self.store.best_source(track, user, Network::Any).await?)
+    }
+
+    /// The streams among what these tracks play from (files need no preparing).
+    pub async fn streams_of(&self, tracks: &[Uid<Track>], user: UserId) -> Result<Vec<StreamRef>> {
+        let mut out = Vec::new();
+        for uid in tracks {
+            let Some(id) = Services::new(self.store).ids().live(*uid).await? else { continue };
+            if let Some(PlaySource::Stream(s)) = self.source_of(id, Some(user)).await? {
+                out.push(s.stream);
+            }
+        }
+        Ok(out)
+    }
+
     /// Plan the delivery of `track`: its best file for `user`, original or transcoded.
     pub async fn plan_stream(
         &self,
-        transcoder: &Transcoder,
+        media: Media<'_>,
         track: Id<Track>,
         user: Option<UserId>,
         wish: StreamWish<'_>,
     ) -> Result<Planned, PlaybackError> {
-        playback::plan(self.store, transcoder, track, user, wish).await
+        playback::plan(self.store, media, track, user, wish).await
     }
 
     /// Plan the delivery of one chosen copy (the format selector).
     pub async fn plan_copy(
         &self,
-        transcoder: &Transcoder,
+        media: Media<'_>,
         copy: Id<Copy>,
         user: Option<UserId>,
         wish: StreamWish<'_>,
     ) -> Result<Planned, PlaybackError> {
-        playback::plan_copy(self.store, transcoder, copy, user, wish).await
+        playback::plan_copy(self.store, media, copy, user, wish).await
     }
 
     /// A random mix of up to `size` tracks for `user` [G-246]: the shuffler the user picked

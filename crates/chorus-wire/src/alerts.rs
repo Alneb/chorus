@@ -24,6 +24,23 @@ pub enum AlertDto {
         /// When the service refused it, if known.
         since: Option<UnixMs>,
     },
+    /// Every user [G-161] (owner, 2026-12-11: "YouTube is broken right now" is everyone's
+    /// business): the extractor is broken, a new extractor environment failed its canary (the
+    /// old one keeps running), was rolled back after its swap, or automatic updates are held.
+    ExtractorUpdate { event: ExtractorUpdateEvent, env: Option<String>, detail: String, at: UnixMs },
+}
+
+/// What happened to the extractor's updates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ExtractorUpdateEvent {
+    /// The extractor can't answer now: provider search and streams are off until it recovers
+    /// (a restart, an update or a rollback).
+    Broken,
+    CanaryFailed,
+    RolledBack,
+    Held,
 }
 
 /// `GET /api/alerts`.
@@ -41,6 +58,19 @@ impl AlertDto {
                 "{} ({account_name}) refused its credential: nothing is sent until you set a new one (web UI → Settings → Scrobbling)",
                 protocol.as_str()
             ),
+            Self::ExtractorUpdate { event, env, detail, .. } => {
+                let env = env.as_deref().unwrap_or("the extractor");
+                match event {
+                    ExtractorUpdateEvent::Broken => {
+                        format!("YouTube Music and YouTube are not working right now ({env}): {detail}")
+                    }
+                    ExtractorUpdateEvent::CanaryFailed => {
+                        format!("extractor update {env} failed its canary (the old one keeps running): {detail}")
+                    }
+                    ExtractorUpdateEvent::RolledBack => format!("extractor update {env} was rolled back: {detail}"),
+                    ExtractorUpdateEvent::Held => format!("extractor updates are held: {detail}"),
+                }
+            }
         }
     }
 }
