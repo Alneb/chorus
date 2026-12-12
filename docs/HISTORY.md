@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 08:38:16 CET
+Last regenerated: 2026-12-12 08:59:50 CET
 
 ## Summary
 
-- Commits: 735
+- Commits: 737
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 08:38:16 CET
 ## Graph
 
 ```
-*   6508584 2026-12-12 alneb  (HEAD -> main) Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
+* c6227c3 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): the Queue view in sections [G-154 done]
+* 236487a 2026-12-12 alneb  docs: history
+*   6508584 2026-12-12 alneb  Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
 |\  
 | * 0bb45c6 2026-12-12 alneb  (discovery) docs: history
 | * a9bdab6 2026-12-12 alneb  feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
@@ -1101,6 +1103,30 @@ Last regenerated: 2026-12-12 08:38:16 CET
 ```
 
 ## Commits with stats
+
+### c6227c3 — feat(tui,client-core): the Queue view in sections [G-154 done]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/lib.rs        |   1 +
+ crates/chorus-client-core/src/queue_view.rs | 181 ++++++++++++++++++++++++++++
+ crates/chorus-tui/src/app.rs                |  56 +++++++--
+ crates/chorus-tui/src/page.rs               |  38 +++---
+ crates/chorus-tui/src/ui/views.rs           |  34 +++---
+ crates/chorus-tui/tests/render.rs           |   7 ++
+ docs/GAPS.md                                |   9 +-
+ docs/design/SHUFFLE.md                      |  15 ++-
+ docs/design/TUI.md                          |   8 +-
+ 9 files changed, 300 insertions(+), 49 deletions(-)
+
+### 236487a — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 1037 +++++++++++++++++++++++++++++++++++++++++++++----------
+ 1 file changed, 857 insertions(+), 180 deletions(-)
 
 ### 6508584 — Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
 
@@ -11433,6 +11459,6 @@ Last regenerated: 2026-12-12 08:38:16 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 390]
+## main...origin/main [adelante 392]
  M docs/HISTORY.md
 ```
