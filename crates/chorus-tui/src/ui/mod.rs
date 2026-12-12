@@ -121,6 +121,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Some(Overlay::Journal) => overlay::journal(f, app, theme),
         Some(Overlay::Listens) => overlay::listens(f, app, theme),
         Some(Overlay::AddTo) => overlay::add_to(f, app, theme),
+        Some(Overlay::Name) => overlay::name(f, app, theme),
         None => {}
     }
 }
@@ -457,6 +458,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
             (G, A::Home, "close"),
         ],
         Overlay::AddTo => &[(Li, A::Activate, "add · new"), (G, A::Home, "close")],
+        Overlay::Name => &[(G, A::Home, "cancel")],
         Overlay::Listens => &[
             (Li, A::Activate, "candidates · link"),
             (Ls, A::ListenRemove, "delete · unlink"),
@@ -485,7 +487,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
 
 fn view_picks(app: &App) -> Picks {
     use Action as A;
-    use Scope::{Global as G, List as Li, Queue as Q, Settings as S};
+    use Scope::{Global as G, List as Li, Playlists as Ps, Queue as Q, Settings as S};
     match app.view {
         View::Now if app.lyrics.list.selected().is_some() => {
             &[(Li, A::Activate, "play from this line"), (Li, A::Down, "next line"), (G, A::Home, "follow the song")]
@@ -507,7 +509,13 @@ fn view_picks(app: &App) -> Picks {
             (G, A::ShuffleAll, "shuffle all"),
             (G, A::Search, "search"),
         ],
-        View::Playlists => &[(Li, A::Activate, "open"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next")],
+        View::Playlists => &[
+            (Li, A::Activate, "open"),
+            (Li, A::Enqueue, "enqueue"),
+            (Ps, A::PlaylistRename, "rename"),
+            (Ps, A::PlaylistCopy, "copy"),
+            (Ps, A::PlaylistDelete, "delete"),
+        ],
         View::Discover => &[(G, A::ShowLibrary, "library"), (G, A::Search, "search")],
         View::Search if app.search.typing => &[(G, A::Home, "results")],
         View::Search => &[

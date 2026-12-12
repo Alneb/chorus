@@ -304,8 +304,16 @@ Offline: adding and removing go through client-core's write outbox (`Op::AddEntr
 `Op::RemoveEntries`), so they work offline and show at once (an added song shows from its
 recording's page until the next sync matches it to a track). Moving and making a playlist ask
 the server: the outbox has no op for them yet; a move is followed by a sync so the page shows the
-server's order. Left for part 2: rename, copy, delete, matching an unmatched entry, history and
-undo, sharing (the CAPABILITIES rows that still name G-133).
+server's order.
+
+Part 2: the Playlists view (scope "Playlists") renames the selected playlist (`E`, owner only;
+the box starts with the current name), saves a copy as the person's (`Y`, the box starts with
+"<name> (copy)") and deletes it (`x` twice: the first press says it goes for everyone it is
+shared with). All three need the server; after each, a sync and the library read again bring
+the list up to date. `E` / `Y` were free (`R` is Repeat; `y` is the review inbox's accept).
+
+Left: matching an unmatched entry, history and undo, sharing (the CAPABILITIES rows that still
+name G-133).
 
 ### Listens (session 017) [G-086, TUI part]
 `L` opens the Listens popup: three shelves, `Tab` / `→` / `l` between them. **History**: the
@@ -460,4 +468,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (playlist editing, G-133 part 1)._
+_Updated in session-017 — 2026-12-12 (playlist editing, G-133 parts 1–2)._

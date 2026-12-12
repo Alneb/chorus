@@ -320,6 +320,23 @@ pub fn add_to(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
+/// A playlist's new name, or its copy's [G-133]: the box alone.
+pub fn name(f: &mut Frame, app: &mut App, theme: Theme) {
+    use crate::playlist_edit::Naming;
+    let Some((naming, typed)) = &app.playlist_edits.naming else { return };
+    let title = match naming {
+        Naming::Rename(_) => "Rename the playlist",
+        Naming::Copy(_) => "Save a copy as yours",
+    };
+    let (naming, line) = (*naming, format!("\u{203a} {typed}_"));
+    let Some((_, note)) = list_popup(f, app, theme, (0, 6), title, None) else { return };
+    let lines = vec![
+        Line::from(Span::styled(format!("Enter: {}. Esc: leave it as it is.", naming.verb()), dim())),
+        Line::from(Span::styled(line, theme.accent())),
+    ];
+    f.render_widget(Paragraph::new(lines), note);
+}
+
 /// The Listens popup [G-086]: the open shelf among the three, its lines, what the keys do.
 pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
     use crate::listens::{Item, Shelf};

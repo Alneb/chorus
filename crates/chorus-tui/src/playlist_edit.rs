@@ -17,6 +17,32 @@ pub enum Choice {
     New,
 }
 
+/// What a name box is for, on the Playlists view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Naming {
+    Rename(PlaylistUid),
+    /// "Save a copy" (a new playlist of the person's, same entries).
+    Copy(PlaylistUid),
+}
+
+impl Naming {
+    /// What Enter does, for the box's label.
+    pub const fn verb(self) -> &'static str {
+        match self {
+            Self::Rename(_) => "rename",
+            Self::Copy(_) => "copy",
+        }
+    }
+}
+
+/// The Playlists view's edits in progress: a name being typed, a delete waiting for its
+/// second press.
+#[derive(Debug, Default)]
+pub struct Edits {
+    pub naming: Option<(Naming, String)>,
+    pub confirm: Option<PlaylistUid>,
+}
+
 /// The picker: which song goes where.
 #[derive(Debug, Default)]
 pub struct AddTo {
