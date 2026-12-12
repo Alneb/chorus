@@ -60,8 +60,19 @@ pub struct TrackDto {
     /// How loud it and its album are, once the server measured them: the player levels with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loudness: Option<Loudness>,
+    /// Its album's cover, signed; `None` without `stream` (or from a server before session 017).
+    #[serde(default)]
+    pub cover_url: Option<String>,
     /// Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`.
     pub stream_url: Option<String>,
+}
+
+/// How loud a song is along its length [G-344].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct WaveformDto {
+    /// 200 levels of 0–100, relative to the loudest part; empty when there is nothing to draw.
+    pub levels: Vec<u8>,
 }
 
 /// A part of a stream that isn't the music: players jump over it [G-256].

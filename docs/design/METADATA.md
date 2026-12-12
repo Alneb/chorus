@@ -250,7 +250,7 @@ an exhaustive `From`, so they can stay where a column needs a smaller set.
 | LRCLIB | `chorus-providers/src/lrclib.rs` | `GET /api/get` | `LyricsLookup` (`chorus-services/src/lyrics_fetch.rs:61`); sweep + on-demand route |
 | ListenBrainz | `chorus-providers/src/listenbrainz.rs` | submit, feedback, MSID lookup (text compared with `normalise`) | sinks |
 | Last.fm | `chorus-providers/src/lastfm.rs` | scrobble, love (Pro-limited since 2026-12-01, G-234) | sinks |
-| Cover art | `chorus-services/src/art.rs` | none (embedded and folder images only) | G-102 adds sources |
+| Cover art | `chorus-services/src/art.rs` | embedded and folder images, then fetched ones (Cover Art Archive, fanart.tv, Wikidata) | built (G-102) |
 | Stream providers (discovery) | `discovery:crates/chorus-providers/src/stream/{innertube,ytmusic,youtube,soundcloud,bandcamp}.rs`, the `chorus-extract` sidecar | search, resolve, album and artist pages | `StreamProvider`; `chorus-services::discover` |
 | Catalogue (catalogue) | `catalogue:docs/scripts/catalogue-prepare.py` (builds the file outside chorus), `catalogue-bench.py`, `catalogue-link-cases.py`; format reference `catalogue:docs/design/CATALOGUE.md` | no reader in chorus yet (G-173) | to build inside `chorus-metadata` (§9.2) |
 | Eval tools (discovery) | `discovery:crates/chorus-providers/examples/search_eval.rs`, `search_capture.rs`; `discovery:docs/scripts/search-eval-aliases.py`, `search-eval-sample.py` | offline evaluation | stay as tools; `search-eval-aliases.py`'s MusicBrainz alias gathering becomes the MusicBrainz source's artist call (MD1), and the eval reads aliases from chorus once that exists |
@@ -557,6 +557,7 @@ gate, its cache (`source_record`, `lookup_cache`) and its licence noted.
 - **G-173 is re-homed here** (the owner's decision): no `chorus-catalogue` crate.
 
 ### 9.3 AcoustID and Chromaprint (MD5)
+**Built (session 017, [FINGERPRINTS](FINGERPRINTS.md), not compiled yet):** checksums, `fpcalc` fingerprints, moved files, AcoustID on demand. The plan as it was:
 - `Fingerprinter` port: rusty-chromaprint (MIT, `preset_test2`) or `fpcalc` (Chromaprint,
   LGPL-2.1 as a whole), chosen by measurement (research/09 A3: bit-error rate 0.008–0.014 for
   re-encodes, 0.478 for a different track; bit identity of rusty-chromaprint with fpcalc
@@ -686,6 +687,7 @@ MD, the owner's rule), committed, with its measurement written down here or in a
 | MD1.9 | `docs/scripts/metadata-report.py`: coverage per source, disagreements per field, auto/review/none, the wrong-link audit on the labelled sample [G-308] | report committed (aggregates only; no private names). **Built (session 017):** the script (claims, coverage, disagreements between and within sources, decisions, links and confidence bands, lifted automatic links from the journal, `--labels` holdout audit with a PASS/FAIL verdict) and `test_metadata_report.py` in the gate (numbers, no names or ids in the output, the policy mirror checked against `consensus.rs`). **Left:** the report itself, on the owner's library after a rescan (no claim-era database on the laptop; `target/exp.db` predates claims) |
 
 ### MD2: covers and artist images [G-102]
+**Built (session 017, [COVER-ART](COVER-ART.md) §Fetched pictures, [ARTIST-INFO](ARTIST-INFO.md)):** the Cover Art Archive, fanart.tv and Wikidata as picture sources (`PictureSource`), texts and links as claims (the G-247 part of MD3), `LinkMethod::Record` for an item another source names.
 Cover Art Archive by release and release group; fanart.tv and Wikidata/Commons artist images;
 catalogue images last; precedence unchanged (embedded, folder, then fetched); every image with
 its source in the sources view; art cache budget shared. **Measure:** releases without any cover
@@ -700,6 +702,8 @@ own examples (GY!BE ↔ A Silver Mt. Zion through Efrim Menuck; Extremoduro ↔ 
 y Tú; the King Crimson 1999 masters vs 2014 mixes as works with two recordings).
 
 ### MD4: genres and tags [G-057, G-245]
+**Built so far (session 017, [GENRES](GENRES.md)):** file and MusicBrainz genres as claims, `entity_tag` derived from them, browsing everywhere. Left: the other sources [G-330], the tree and curation [G-331].
+
 `entity_tag` from file tags, MusicBrainz (genres and tags), ListenBrainz, the catalogue's artist
 genres, Last.fm (if Pro works), Bandcamp tags, each kept apart with its weight; MusicBrainz's genre
 list as the curated tree; tag → genre mapping by rules (beets' `lastgenre` canonicalisation idea)
@@ -708,6 +712,7 @@ plus `map_genre` reviews; genre browse (native, Subsonic `getGenres`/`getSongsBy
 genre per source; mapping coverage.
 
 ### MD5: fingerprints and audio identification [G-017, G-072, G-134 part]
+**Part built (session 017):** [FINGERPRINTS](FINGERPRINTS.md). Left: comparing fingerprints, SongRec, the measurements.
 The `Fingerprinter` (rusty-chromaprint vs fpcalc measured on the owner's files), fingerprints
 stored per copy; local matching (transcodes proven of a master, a file moved and retagged, the
 remaster-vs-original measurement); AcoustID lookups for tagless and doubtful files; SongRec on
@@ -891,3 +896,6 @@ _Written in session-016 — 2026-12-11 (MD0: the metadata brain, the code invent
 _Updated in session-016 — 2026-12-11._
 _Updated in session-017 — 2026-12-11 (MD1.2 done)._
 _Updated in session-017 — 2026-12-12 (MD1.3 done; MD1.4–MD1.7 built, real-data checks left)._
+_Updated after session-017 — 2026-12-12 (MD4 begun: genres)._
+_Updated after session-017 — 2026-12-12 (MD2 built: pictures, texts, links)._
+_Updated after session-017 — 2026-12-12 (fingerprints, moved files)._

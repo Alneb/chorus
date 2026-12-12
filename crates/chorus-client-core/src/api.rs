@@ -515,6 +515,12 @@ impl Api {
         self.get(&format!("api/library/tracks/{id}/skips")).await
     }
 
+    /// How loud the song is along its length (empty for streams) [G-344].
+    pub async fn track_waveform(&self, id: TrackUid) -> Result<Vec<u8>, Failure> {
+        let w: chorus_wire::library::WaveformDto = self.get(&format!("api/library/tracks/{id}/waveform")).await?;
+        Ok(w.levels)
+    }
+
     /// Each stream provider's state and the extractor's health (online only) [G-189].
     pub async fn discover_providers(&self) -> Result<chorus_wire::discover::ProvidersStatus, Failure> {
         self.get("api/discover/providers").await
@@ -569,10 +575,17 @@ impl Api {
     }
 
     /// `GET /api/library/random-tracks`: a random mix of `size` tracks by the user's shuffler;
-    /// `seed` repeats one (G-246; the TUI's "play a mix" is G-259).
-    pub async fn random_tracks(&self, size: u32, seed: Option<u64>) -> Result<RandomTracks, Failure> {
+    /// `genre` keeps to one genre's songs, `seed` repeats a mix (G-246; the TUI's "play a mix"
+    /// is G-259).
+    pub async fn random_tracks(
+        &self,
+        size: u32,
+        genre: Option<chorus_domain::id::GenreUid>,
+        seed: Option<u64>,
+    ) -> Result<RandomTracks, Failure> {
+        let genre = genre.map(|g| format!("&genre={g}")).unwrap_or_default();
         let seed = seed.map(|s| format!("&seed={s}")).unwrap_or_default();
-        self.get(&format!("api/library/random-tracks?size={size}{seed}")).await
+        self.get(&format!("api/library/random-tracks?size={size}{genre}{seed}")).await
     }
 
     /// `GET /api/library/stats`: library totals and files per codec.

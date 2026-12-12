@@ -13,6 +13,7 @@
 - [CONTRIBUTING.md](CONTRIBUTING.md) — the gate, generated files, conventions · [SECURITY.md](SECURITY.md) — reporting vulnerabilities
 - [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
 - [design/WEB.md](design/WEB.md) — one UI for browser, desktop and phone: two transports, the player interface, build order, the parity report, the mockups
+- [design/STYLE.md](design/STYLE.md) — the chosen look: rules, themes, type, layouts, player bar
 - [design/STORE.md](design/STORE.md) — the store as built: the one-file rule for `0001_schema.sql`, conventions, row ids vs uuids, every table by group, the single writer, `WriteTx` and the change log, the journal and its two undos, hidden-not-deleted, library directories and copies, scrobble accounts and the outbox, marks and copy choice, settings, playlists, tables only; the scanner, identity from tags, measurements, known gaps and stale code comments, build history
 - [design/SUBSONIC.md](design/SUBSONIC.md) — the OpenSubsonic adapter: methods that work, ids, XML/JSON, temporary auth, how to run it for Symfonium/Feishin, measurements
 - [design/AUTH.md](design/AUTH.md) — devices, scopes, hashed API keys, derived app passwords (and why not hashed), signed URLs, revocation by generation, log hygiene, the `chorusd user/device` commands; OIDC login, linking policy, sessions, `Authed<S>`, the Dex end-to-end test; device logins (native pairing, the IdP device flow, `chorus login`) with the prior art surveyed; the client address behind trusted proxies (`--forwarded-for-from`) and the OIDC `return_to`
@@ -29,6 +30,9 @@
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
+- [design/GENRES.md](design/GENRES.md) — genres: every source's claims kept apart, the spelling key, the curated list, which genres a song has (recording, else album, else artist), and browsing by genre in every client
+- [design/ARTIST-INFO.md](design/ARTIST-INFO.md) — artist and album information: texts, links and portraits, where they come from, their licences, and every client's way to read them
+- [design/FINGERPRINTS.md](design/FINGERPRINTS.md) — audio checksums and fingerprints, files moved outside chorus, AcoustID on demand
 - [design/COVER-ART.md](design/COVER-ART.md) — cover art on the server: embedded pictures first (the owner's rule), then the folder image; the art cache (keys, invalidation, budget), thumbnails, prior art, real-library numbers
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
@@ -149,3 +153,6 @@ _Updated in session-015 — 2026-12-11 (measurement scripts)._
 _Updated in session-016 — 2026-12-11 (design/METADATA.md)._
 _Updated in session-013 — 2026-12-11 (research/17 catalogue tiers)._
 _Updated in session-013 — 2026-12-11 (design/CATALOGUE.md)._
+_Updated after session-017 — 2026-12-12 (GENRES added)._
+_Updated after session-017 — 2026-12-12 (ARTIST-INFO added)._
+_Updated after session-017 — 2026-12-12 (FINGERPRINTS added)._

@@ -112,6 +112,19 @@ answer to SCROBBLES.md question 17): they send the artist and title to MusicBrai
 second. Turn them off with `--musicbrainz false` (`CHORUS_MUSICBRAINZ=false`). Set
 `--musicbrainz-contact` to a URL for your installation, as MusicBrainz asks.
 
+Three more sources can fill in covers, artists' portraits and texts. All are off by default, because
+they send ids of what is in your library to another service:
+
+- `--cover-art-archive` (`CHORUS_COVER_ART_ARCHIVE=true`): covers for albums without one.
+- `--wikidata` (`CHORUS_WIKIDATA=true`): biographies and descriptions from Wikipedia, portraits from
+  Wikimedia Commons. `--info-languages en,es` (`CHORUS_INFO_LANGUAGES`) sets the languages.
+- `--fanart-key-file` (`CHORUS_FANART_KEY_FILE`): a file holding a fanart.tv API key, for portraits.
+- `--audio-checks` (`CHORUS_AUDIO_CHECKS`, default on): reads every file once in the background for a checksum of its audio, so a file moved and retagged is recognised. Reads only.
+- `--fpcalc` (`CHORUS_FPCALC`): Chromaprint's `fpcalc`, to fingerprint files too.
+- `--acoustid-key-file`, `--acoustid-user-key-file` (`CHORUS_ACOUSTID_KEY_FILE`, `CHORUS_ACOUSTID_USER_KEY_FILE`): files holding AcoustID keys, to ask which recording a song sounds like. Needs `--fpcalc`; the second key is required by the service from 2027-01-01.
+
+They use the same contact. `chorusd metadata gather` runs them once by hand.
+
 ## Transcoding
 
 `ffmpeg` (in the image) transcodes when a client asks for another format or bitrate. Results are
@@ -123,3 +136,5 @@ default 2048).
 _Updated in session-012 — 2026-12-10 (read-only library mode, playlist import at scan time; MusicBrainz lookups on by default)._
 
 _Updated in session-012 — 2026-12-10 (the art cache)._
+_Updated after session-017 — 2026-12-12 (cover, portrait and text sources)._
+_Updated after session-017 — 2026-12-12 (audio checks, fpcalc and AcoustID flags)._

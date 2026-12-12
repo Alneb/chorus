@@ -3,7 +3,7 @@
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
 //! `search3` (ranked by chorus-search; the older `getAlbumList`, `search2` and `search` are the
-//! same reads in the non-ID3 shapes, albums as directories), `getRandomSongs` (the user's shuffler), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
+//! same reads in the non-ID3 shapes, albums as directories), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `getArtistInfo(2)` and `getAlbumInfo(2)` ([`info`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
 //! `getOpenSubsonicExtensions`, and `scrobble` (M2: `submission=true` stores a listen counted by
@@ -21,7 +21,9 @@
 //! library itself: no curation over Subsonic (owner, session 006). `startScan` re-reads the files,
 //! and needs the `curate` scope no Subsonic app has by default.
 
+mod genres;
 mod ids;
+mod info;
 mod lyrics;
 mod payload;
 mod playlists;
@@ -117,6 +119,11 @@ enum Method {
     /// The album lists and searches, ID3 and older forms.
     List(Listing),
     GetRandomSongs,
+    GetGenres,
+    GetSongsByGenre,
+    GetArtistInfo,
+    GetArtistInfo2,
+    GetAlbumInfo,
     Stream,
     Download,
     GetCoverArt,
@@ -163,6 +170,11 @@ impl Method {
             "search2" => Self::List(Listing::Search2),
             "search3" => Self::List(Listing::Search3),
             "getRandomSongs" => Self::GetRandomSongs,
+            "getGenres" => Self::GetGenres,
+            "getSongsByGenre" => Self::GetSongsByGenre,
+            "getArtistInfo" => Self::GetArtistInfo,
+            "getArtistInfo2" => Self::GetArtistInfo2,
+            "getAlbumInfo" | "getAlbumInfo2" => Self::GetAlbumInfo,
             "stream" => Self::Stream,
             "download" => Self::Download,
             "getCoverArt" => Self::GetCoverArt,
@@ -203,9 +215,16 @@ impl Method {
             | Self::GetSong
             | Self::List(_)
             | Self::GetRandomSongs
+            | Self::GetSongsByGenre
             | Self::GetStarred
             | Self::GetStarred2 => Kind::Browse,
-            Self::GetMusicFolders | Self::GetLyrics | Self::GetLyricsBySongId => Kind::LibraryFacts,
+            Self::GetMusicFolders
+            | Self::GetArtistInfo
+            | Self::GetArtistInfo2
+            | Self::GetAlbumInfo
+            | Self::GetGenres
+            | Self::GetLyrics
+            | Self::GetLyricsBySongId => Kind::LibraryFacts,
             Self::Star
             | Self::Unstar
             | Self::SetRating
@@ -383,12 +402,13 @@ async fn album_page(svc: Services<'_>, p: &Params, st: &Personal) -> Result<Vec<
         "alphabeticalByName" => AlbumOrder::AlphabeticalByName,
         "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
         "random" => AlbumOrder::Random,
+        "byGenre" => return genres::albums(svc, p, offset, size).await,
         other => {
-            // frequent/highest/byYear/byGenre need play counts, ratings and genres (later).
+            // frequent/highest/byYear need play counts and ratings (later).
             return Err(SubsonicError::new(
                 ErrorCode::Generic,
                 format!(
-                    "album list type `{other}` is not supported yet; use newest, random, starred or alphabeticalByName"
+                    "album list type `{other}` is not supported yet; use newest, random, starred, byGenre or alphabeticalByName"
                 ),
             ));
         }
@@ -442,36 +462,14 @@ async fn dispatch(
             let albums = svc.library().albums_by_artist(id).await.map_err(|e| internal(&e))?;
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
-        Method::GetAlbum => {
-            let Some(SubsonicId::Album(id)) =
-                SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))?
-            else {
-                return Err(SubsonicError::not_found("album"));
-            };
-            let album = svc
-                .library()
-                .album(id)
-                .await
-                .map_err(|e| internal(&e))?
-                .ok_or_else(|| SubsonicError::not_found("album"))?;
-            let tracks = svc.library().album_tracks(id).await.map_err(|e| internal(&e))?;
-            ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks, &st))?))
-        }
-        Method::GetSong => {
-            let Some(SubsonicId::Track(id)) =
-                SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))?
-            else {
-                return Err(SubsonicError::not_found("song"));
-            };
-            let t = svc
-                .library()
-                .track(id)
-                .await
-                .map_err(|e| internal(&e))?
-                .ok_or_else(|| SubsonicError::not_found("song"))?;
-            ok(f, Some("song"), Some(to_value(&payload::child(&t, &st))?))
-        }
+        Method::GetAlbum => album(svc, p, f, &st).await?,
+        Method::GetSong => song(svc, p, f, &st).await?,
         Method::List(list) => lists(app, list, p, f, &st).await?,
+        Method::GetGenres => genres::list(svc, f).await?,
+        Method::GetSongsByGenre => genres::songs(svc, p, f, &st).await?,
+        Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo").await?,
+        Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2").await?,
+        Method::GetAlbumInfo => info::album(svc, p, f).await?,
         Method::GetRandomSongs => random_songs(app, p, f, need_device(device, "a mix needs a user")?, &st).await?,
         Method::Star | Method::Unstar => {
             star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
@@ -505,6 +503,26 @@ async fn dispatch(
     })
 }
 
+/// An album with its songs.
+async fn album(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
+    let Some(SubsonicId::Album(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
+        return Err(SubsonicError::not_found("album"));
+    };
+    let album =
+        svc.library().album(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("album"))?;
+    let tracks = svc.library().album_tracks(id).await.map_err(|e| internal(&e))?;
+    Ok(ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks, st))?)))
+}
+
+/// One song.
+async fn song(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
+    let Some(SubsonicId::Track(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
+        return Err(SubsonicError::not_found("song"));
+    };
+    let t = svc.library().track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
+    Ok(ok(f, Some("song"), Some(to_value(&payload::child(&t, st))?)))
+}
+
 /// The album lists and searches, each in its ID3 form and the older one (albums as directories).
 async fn lists(
     app: &SubsonicState,
@@ -536,9 +554,9 @@ async fn lists(
 }
 
 /// `getRandomSongs` [G-246]: `size` (default 10, at most 500) songs from the user's shuffler
-/// (Settings) over the library, within `fromYear`..`toYear`. One music folder, so
-/// `musicFolderId` changes nothing; `genre` is refused until chorus has genres (G-057), rather
-/// than answering songs of any genre as if they matched (owner, 2026-12-11).
+/// (Settings) over the library, within `fromYear`..`toYear` and of `genre` (in any spelling; one
+/// the library doesn't have answers no songs, never songs of another genre). One music folder, so
+/// `musicFolderId` changes nothing.
 async fn random_songs(
     app: &SubsonicState,
     p: &Params,
@@ -546,12 +564,6 @@ async fn random_songs(
     device: &DeviceRow,
     st: &Personal,
 ) -> Result<Response, SubsonicError> {
-    if let Some(genre) = p.get("genre") {
-        return Err(SubsonicError::new(
-            ErrorCode::Generic,
-            format!("chorus has no genres yet, so it can't pick songs of genre `{genre}`; ask without `genre`"),
-        ));
-    }
     let year = |k: &str| -> Result<Option<i32>, SubsonicError> {
         p.get(k)
             .map(|v| {
@@ -561,8 +573,17 @@ async fn random_songs(
     };
     let years = Years { from: year("fromYear")?, to: year("toYear")? };
     let size = p.number("size", 10, 500) as usize;
-    let mix = app.svc().library().mix(device.user.id, years, size, None).await.map_err(|e| internal(&e))?;
-    Ok(ok(f, Some("randomSongs"), Some(serde_json::json!({ "song": to_value(&payload::songs(&mix.tracks, st))? }))))
+    let genre = match p.get("genre") {
+        Some(name) => Some(genres::named(app.svc(), name).await?),
+        None => None,
+    };
+    let songs = if genre == Some(None) {
+        Vec::new()
+    } else {
+        let among = (years, genre.flatten());
+        app.svc().library().mix(device.user.id, among, size, None).await.map_err(|e| internal(&e))?.tracks
+    };
+    Ok(ok(f, Some("randomSongs"), Some(serde_json::json!({ "song": to_value(&payload::songs(&songs, st))? }))))
 }
 
 /// `scrobble`: `id` (repeatable), `time` (ms, repeatable, matched to the ids by position),
@@ -810,10 +831,15 @@ async fn search1(
     Ok(ok(f, Some("searchResult"), Some(to_value(&payload::search_result1(offset, &songs, st))?)))
 }
 
-/// Cover art (chorus-services `art`): the embedded front cover, another embedded picture, then the
-/// folder image; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
+/// Cover art (chorus-services `art`): the embedded front cover, another embedded picture, the
+/// folder image, then a fetched one; an artist's id answers their portrait; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
 async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response, SubsonicError> {
+    let size = p.get("size").and_then(|v| v.parse().ok());
     let album = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
+        Some(SubsonicId::Artist(a)) => {
+            let path = app.svc().library().portrait(&app.art, a, size).await.map_err(|e| internal(&e))?;
+            return image(path, req).await;
+        }
         Some(SubsonicId::Album(id)) => id,
         Some(SubsonicId::Track(t)) => {
             app.svc()
@@ -826,8 +852,11 @@ async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response
         }
         _ => return Err(SubsonicError::not_found("cover art")),
     };
-    let size = p.get("size").and_then(|v| v.parse().ok());
-    match app.svc().library().cover(&app.art, album, size).await.map_err(|e| internal(&e))? {
+    image(app.svc().library().cover(&app.art, album, size).await.map_err(|e| internal(&e))?, req).await
+}
+
+async fn image(path: Option<std::path::PathBuf>, req: Request) -> Result<Response, SubsonicError> {
+    match path {
         Some(path) => Ok(playback::http::cover(path, req).await),
         None => Err(SubsonicError::not_found("cover art")),
     }

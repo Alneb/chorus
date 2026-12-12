@@ -175,6 +175,7 @@ mod tests {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                genres: Vec::new(),
             },
         }
     }

@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\", r.release_group_id AS \"group!: i64\",\n                      (SELECT l.external_id FROM source_link l WHERE l.release_id = r.id AND l.source = 'musicbrainz'\n                          AND l.kind = 'release' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"release_mbid?: String\",\n                      (SELECT l.external_id FROM source_link l WHERE l.release_group_id = r.release_group_id\n                          AND l.source = 'musicbrainz' AND l.kind = 'release_group' AND l.state = 'linked'\n                          ORDER BY l.id LIMIT 1) AS \"group_mbid?: String\"\n               FROM release r\n               WHERE r.hidden = 0\n                 AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)\n                 AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id)\n               ORDER BY r.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "group!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "release_mbid?: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "name": "group_mbid?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "external_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "37db0836344a8baf37eafe23fef41aeba36e5c73243045b2c04a3acc606ebdfd"
+}

@@ -182,6 +182,7 @@ mod tests {
             bitrate_kbps: None,
             streamed: None,
             loudness: None,
+            cover_url: None,
             stream_url: None,
         };
         let found = SearchResult {

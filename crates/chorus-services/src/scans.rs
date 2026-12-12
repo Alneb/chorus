@@ -11,6 +11,7 @@ use chorus_wire::curation::{IdentifySummary, ScanProgress};
 use tokio::sync::watch;
 use tracing::{info, warn};
 
+use crate::hearing::Ears;
 use crate::playlist_files::import::{ImportReport, import_dir};
 use crate::playlist_files::places::Places;
 use crate::scanner::{ScanError, ScanReport, Scanner};
@@ -65,6 +66,7 @@ async fn relink_if_library_moved(store: &Store, before: i64) -> Result<u32, Scan
 pub async fn scan_dirs_and_relink(
     store: &Store,
     progress: Option<&watch::Sender<Option<ScanProgress>>>,
+    ears: &Ears,
 ) -> Result<(Vec<ScanReport>, u32), ScanAndRelinkError> {
     // The scanned directories: their playlist files are imported after the scans.
     let (mut reports, mut done_dirs) = (Vec::new(), Vec::new());
@@ -83,7 +85,7 @@ pub async fn scan_dirs_and_relink(
             continue;
         }
         info!(dir = %dir.path, label = %dir.label, "scanning library directory");
-        let mut scanner = Scanner::new(store.clone(), root.clone());
+        let mut scanner = Scanner::new(store.clone(), root.clone()).with_ears(ears.clone());
         if let Some(p) = progress {
             scanner = scanner.with_progress(p.clone());
         }
@@ -162,6 +164,7 @@ pub struct Scans {
 #[derive(Debug)]
 struct Inner {
     store: Store,
+    ears: Ears,
     /// `Some` while a scan runs; every stage and batch is published here.
     progress: watch::Sender<Option<ScanProgress>>,
     /// What the last finished scan's identify stage did (this process only: not stored).
@@ -170,7 +173,12 @@ struct Inner {
 
 impl Scans {
     pub fn new(store: Store) -> Self {
-        let inner = Inner { store, progress: watch::Sender::new(None), last_identify: Mutex::new(None) };
+        Self::with_ears(store, Ears::default())
+    }
+
+    /// [`Self::new`], reading audio with the server's own programs.
+    pub fn with_ears(store: Store, ears: Ears) -> Self {
+        let inner = Inner { store, ears, progress: watch::Sender::new(None), last_identify: Mutex::new(None) };
         Self { inner: Arc::new(inner) }
     }
 
@@ -204,7 +212,7 @@ impl Scans {
 
     async fn run(&self) {
         let inner = &self.inner;
-        match scan_dirs_and_relink(&inner.store, Some(&inner.progress)).await {
+        match scan_dirs_and_relink(&inner.store, Some(&inner.progress), &inner.ears).await {
             Ok((reports, linked)) => {
                 let mut summary = IdentifySummary { listens_linked: u64::from(linked), ..IdentifySummary::default() };
                 for id in reports.iter().map(|r| &r.identify) {
@@ -308,7 +316,7 @@ mod tests {
         tx.set_library_dir(c_id, None, Some(false)).await.unwrap();
         tx.commit().await.unwrap();
 
-        let (reports, _) = scan_dirs_and_relink(&store, None).await.unwrap();
+        let (reports, _) = scan_dirs_and_relink(&store, None, &Ears::default()).await.unwrap();
         assert_eq!(reports.len(), 2, "a and b; c is disabled");
         let files = |dirs: Vec<chorus_store::LibraryDirRow>| {
             let mut v: Vec<_> = dirs.into_iter().map(|d| (d.label, d.files)).collect();
@@ -320,7 +328,7 @@ mod tests {
 
         // b goes away (an unmounted disk): the next scan skips it and its file stays present.
         std::fs::remove_dir_all(&b).unwrap();
-        let (reports, _) = scan_dirs_and_relink(&store, None).await.unwrap();
+        let (reports, _) = scan_dirs_and_relink(&store, None, &Ears::default()).await.unwrap();
         assert_eq!(reports.len(), 1);
         assert_eq!(files(store.library_dirs().await.unwrap()), expect(1, 1), "b's file is kept");
     }

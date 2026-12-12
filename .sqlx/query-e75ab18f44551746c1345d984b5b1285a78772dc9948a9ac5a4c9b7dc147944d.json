@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.id AS \"id!: i64\", f.path AS \"path!: String\", f.size AS \"size!: i64\",\n                      (SELECT c.duration_ms FROM copy c WHERE c.file_id = f.id AND c.segment_start_ms IS NULL LIMIT 1)\n                        AS \"duration?: i64\",\n                      (SELECT t.tags_hash FROM file_tags t WHERE t.file_id = f.id ORDER BY t.seen_at DESC LIMIT 1)\n                        AS \"tags_hash?: Vec<u8>\",\n                      (SELECT f.audio_hash FROM audio_check a WHERE a.file_id = f.id AND a.size = f.size\n                        AND a.mtime_ms = f.mtime_ms) AS \"audio_hash?: Vec<u8>\"\n               FROM file f WHERE f.dir_id = ? AND f.kind = 'audio' ORDER BY f.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "path!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "size!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "name": "duration?: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "tags_hash?: Vec<u8>",
+        "ordinal": 4,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "file_tags",
+            "name": "tags_hash"
+          }
+        }
+      },
+      {
+        "name": "audio_hash?: Vec<u8>",
+        "ordinal": 5,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "audio_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e75ab18f44551746c1345d984b5b1285a78772dc9948a9ac5a4c9b7dc147944d"
+}

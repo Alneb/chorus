@@ -319,8 +319,8 @@ CREATE TABLE library_root (
 
 -- Every file chorus knows. `path` is a `LibPath` (relative to the library directory); `root_id`
 -- is NULL for a file lying directly in it. size + mtime are the scanner's fast path: unchanged →
--- the tags are not re-read. `audio_hash` (a checksum of the decoded audio, unchanged by a retag)
--- and `content_hash` are filled by later steps.
+-- the tags are not re-read. `audio_hash`: SHA-256 of the first audio stream's encoded packets,
+-- unchanged by a retag (see `audio_check`). `content_hash` is filled by a later step.
 CREATE TABLE file (
     id             INTEGER PRIMARY KEY,
     -- The library directory it lies in; `path` is relative to that directory.
@@ -358,7 +358,11 @@ CREATE TABLE image (
     mime    TEXT    NOT NULL,
     width   INTEGER CHECK (width IS NULL OR width > 0),
     height  INTEGER CHECK (height IS NULL OR height > 0),
-    accent  TEXT    CHECK (accent IS NULL OR json_valid(accent))
+    accent  TEXT    CHECK (accent IS NULL OR json_valid(accent)),
+    -- A fetched picture's page, author and licence, shown with it.
+    page    TEXT,
+    credit  TEXT,
+    licence TEXT
 ) STRICT, WITHOUT ROWID;
 
 -- One playable source of a recording (`Asset`): a library file, a cached or remote stream, a CD
@@ -1152,14 +1156,14 @@ CREATE TABLE release_image (
     -- The Cover Art Archive's types.
     kind        TEXT    NOT NULL CHECK (kind IN ('front','back','booklet','medium','tray','spine','obi','liner','sticker','poster',
                                                  'track','matrix','raw','other')),
-    source      TEXT    NOT NULL CHECK (source IN ('embedded','folder','musicbrainz','provider','user')),
+    source      TEXT    NOT NULL CHECK (source IN ('embedded','folder','musicbrainz','provider','user','coverart_archive','fanart','wikidata')),
     PRIMARY KEY (release_id, image_hash)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE artist_image (
     artist_id   INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
     image_hash  BLOB    NOT NULL REFERENCES image(hash),
-    source      TEXT    NOT NULL CHECK (source IN ('folder','musicbrainz','provider','user')),
+    source      TEXT    NOT NULL CHECK (source IN ('folder','musicbrainz','provider','user','coverart_archive','fanart','wikidata')),
     PRIMARY KEY (artist_id, image_hash)
 ) STRICT, WITHOUT ROWID;
 
@@ -1526,6 +1530,9 @@ CREATE TABLE tag (
 ) STRICT;
 
 CREATE TABLE entity_tag (
+    -- AUTOINCREMENT: the rows are rebuilt from claims, and a merge's undo names them by id: a reused
+    -- one would move another song's tag.
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
     tag_id            INTEGER NOT NULL REFERENCES tag(id) ON DELETE CASCADE,
     weight            REAL    NOT NULL DEFAULT 1.0 CHECK (weight >= 0.0),
     -- Each service apart (not folded into `provider`): the curated genre mapping weighs them.
@@ -1671,7 +1678,7 @@ CREATE TABLE source_link (
     kind              TEXT    NOT NULL CHECK (kind IN ('artist','release_group','release','recording','work','track','album','file_version','stream_row')),
     external_id       TEXT    NOT NULL CHECK (length(trim(external_id)) > 0),
     state             TEXT    NOT NULL CHECK (state IN ('linked','blocked')),
-    method            TEXT    NOT NULL CHECK (method IN ('tag_id','isrc','barcode','alignment','text','user')),
+    method            TEXT    NOT NULL CHECK (method IN ('tag_id','isrc','barcode','alignment','text','record','user')),
     confidence        REAL    NOT NULL CHECK (confidence BETWEEN 0.0 AND 1.0),
     -- What was compared (`chorus_metadata::rules::Features`).
     features          TEXT    CHECK (features IS NULL OR json_valid(features)),
@@ -1742,4 +1749,56 @@ CREATE TABLE extractor_step (
     env     TEXT,
     ok      INTEGER NOT NULL CHECK (ok IN (0, 1)),
     detail  TEXT    NOT NULL
+) STRICT;
+
+-- ═════════════════════ metadata branch (session 017): genres, images, files ═════════════════════
+
+-- Songs of a genre (docs/design/GENRES.md).
+CREATE INDEX tag_genre_by_genre ON tag_genre(genre_id);
+
+-- Which genres a track has, and how strongly: what is said of its recording; only when nothing is,
+-- what is said of its album; only when that is silent too, of its main artist. A person's own tags
+-- (`user`) are theirs, not the library's. No aggregate here, so a genre or a track given by the
+-- caller reaches the indexes of each arm: several sources give one genre several rows.
+CREATE VIEW track_genre (track_id, genre_id, weight) AS
+    SELECT t.id, tg.genre_id, e.weight
+      FROM track t
+      JOIN entity_tag e ON e.recording_id = t.recording_id AND e.source <> 'user'
+      JOIN tag_genre tg ON tg.tag_id = e.tag_id
+    UNION ALL
+    SELECT t.id, tg.genre_id, e.weight
+      FROM track t
+      JOIN release r ON r.id = t.release_id
+      JOIN entity_tag e ON e.release_group_id = r.release_group_id AND e.source <> 'user'
+      JOIN tag_genre tg ON tg.tag_id = e.tag_id
+     WHERE NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.recording_id = t.recording_id AND x.source <> 'user')
+    UNION ALL
+    SELECT t.id, tg.genre_id, e.weight
+      FROM track t
+      JOIN release r ON r.id = t.release_id
+      JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
+      JOIN entity_tag e ON e.artist_id = p.artist_id AND e.source <> 'user'
+      JOIN tag_genre tg ON tg.tag_id = e.tag_id
+     WHERE NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.recording_id = t.recording_id AND x.source <> 'user')
+       AND NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.release_group_id = r.release_group_id AND x.source <> 'user');
+
+-- An album's picture, whatever the edition: it stands for editions without one of their own
+-- (docs/design/COVER-ART.md §Fetched pictures).
+CREATE TABLE release_group_image (
+    release_group_id  INTEGER NOT NULL REFERENCES release_group(id) ON DELETE CASCADE,
+    image_hash        BLOB    NOT NULL REFERENCES image(hash),
+    source            TEXT    NOT NULL CHECK (source IN ('folder','provider','user','coverart_archive','fanart','wikidata')),
+    PRIMARY KEY (release_group_id, image_hash)
+) STRICT, WITHOUT ROWID;
+
+-- The version of a file whose audio was last read (docs/design/FINGERPRINTS.md): its
+-- `file.audio_hash` and `copy.fingerprint` are about this size and mtime. A file that couldn't be
+-- read has a row too, so it isn't tried again until it changes.
+CREATE TABLE audio_check (
+    file_id        INTEGER PRIMARY KEY REFERENCES file(id) ON DELETE CASCADE,
+    size           INTEGER NOT NULL,
+    mtime_ms       INTEGER NOT NULL,
+    -- Whether a fingerprinter was there too.
+    fingerprinted  INTEGER NOT NULL CHECK (fingerprinted IN (0, 1)),
+    checked_at     INTEGER NOT NULL
 ) STRICT;

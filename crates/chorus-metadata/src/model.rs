@@ -78,6 +78,7 @@ impl RecordRef {
             (Source::MusicBrainz, RecordKind::Recording) => Some(mb("recording")),
             (Source::MusicBrainz, RecordKind::Artist) => Some(mb("artist")),
             (Source::MusicBrainz, RecordKind::Work) => Some(mb("work")),
+            (Source::Wikidata, _) => Some(format!("https://www.wikidata.org/wiki/{id}")),
             (Source::Catalogue | Source::Spotify, RecordKind::Track) => Some(spotify("track")),
             (Source::Catalogue | Source::Spotify, RecordKind::Album) => Some(spotify("album")),
             (Source::Catalogue | Source::Spotify, RecordKind::Artist) => Some(spotify("artist")),
@@ -98,6 +99,9 @@ chorus_domain::wire_enum! {
         Alignment = "alignment",
         /// Artist, title and length of one song.
         Text = "text",
+        /// Another source's record, itself linked to the entity, names this one (MusicBrainz
+        /// links an artist to its Wikidata item). It goes when that link goes.
+        Record = "record",
         User = "user",
     }
 }
@@ -131,6 +135,36 @@ pub struct Facts {
     pub disc: Option<u32>,
     pub track_position: Option<u32>,
     pub track_count: Option<u32>,
+    /// A recording's genres as the source votes them (a release's tracks carry them).
+    pub genres: Vec<(String, Share)>,
+}
+
+/// How strongly a source states a value, in thousandths: 1000 for a plain statement, less for one
+/// of several voted on (a genre three people chose where the top one has twelve: 250). A whole
+/// number, so a claim said again compares equal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Share(u16);
+
+impl Share {
+    pub const FULL: Self = Self(1000);
+
+    /// `part` of `whole`, at least one thousandth (it was said).
+    pub fn of(part: u32, whole: u32) -> Self {
+        let n = u64::from(part) * 1000 / u64::from(whole.max(1));
+        Self(u16::try_from(n.clamp(1, 1000)).unwrap_or(1000))
+    }
+
+    /// As stored (`claim.confidence`).
+    pub fn get(self) -> f64 {
+        f64::from(self.0) / 1000.0
+    }
+
+    /// A stored confidence back (rounded to a thousandth).
+    pub fn from_stored(v: f64) -> Self {
+        let n = (v.clamp(0.0, 1.0) * 1000.0).round();
+        // Within 0..=1000 by the clamp, so the search always ends at it.
+        Self((0..=1000).find(|i| f64::from(*i) >= n).unwrap_or(1000))
+    }
 }
 
 /// What one source says about one thing, at one time, before any decision (METADATA.md §5.1).
@@ -165,6 +199,12 @@ fields!(
         Mbid = "mbid",
         /// Every spelling (one claim per alias).
         Alias = "alias",
+        /// One claim per genre, each source apart.
+        Genre = "genre",
+        /// A few paragraphs about them, as plain text.
+        Biography = "biography",
+        /// One claim per page about them (`weblink::WebLink`).
+        Link = "link",
     }
 );
 
@@ -175,6 +215,12 @@ fields!(
         PrimaryType = "primary_type",
         SecondaryType = "secondary_type",
         Mbid = "mbid",
+        /// One claim per genre, each source apart.
+        Genre = "genre",
+        /// A few paragraphs about it, as plain text.
+        Description = "description",
+        /// One claim per page about it (`weblink::WebLink`).
+        Link = "link",
     }
 );
 

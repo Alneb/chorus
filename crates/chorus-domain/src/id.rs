@@ -218,6 +218,7 @@ pub type ScrobbleAccountUid = Uid<crate::entity::ScrobbleAccount>;
 pub type ImportJobUid = Uid<crate::entity::ImportJob>;
 pub type CopyRuleUid = Uid<crate::entity::CopyRule>;
 pub type LibraryDirUid = Uid<crate::entity::LibraryDir>;
+pub type GenreUid = Uid<crate::entity::Genre>;
 
 /// A MusicBrainz identifier for an entity of kind `T`.
 #[derive(Serialize, Deserialize)]

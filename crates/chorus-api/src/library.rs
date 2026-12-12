@@ -18,13 +18,13 @@ use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
 use chorus_domain::entity::{Artist, Release, Track};
-use chorus_domain::id::{ArtistUid, CopyUid, ReleaseUid, TrackUid, Uid};
+use chorus_domain::id::{ArtistUid, CopyUid, GenreUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::scope::{LibraryScope, Scope, StreamScope};
 use chorus_domain::time::UnixMs;
-use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, PlaySource, RowSource, TrackRow, Years};
+use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, PlaySource, RowSource, TrackOrder, TrackRow, Years};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_wire::library::{
-    AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, SkipDto, TrackDto,
+    AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, SkipDto, TrackDto, WaveformDto,
 };
 use serde::Deserialize;
 use tracing::warn;
@@ -124,7 +124,7 @@ fn artist_dto(a: &ArtistRow) -> ArtistDto {
     ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count }
 }
 
-fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
+pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
     AlbumDto {
         id: a.uid,
         name: a.name.clone(),
@@ -157,6 +157,7 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
             RowSource::Stream(provider) => Some(provider),
         },
         loudness: t.loudness,
+        cover_url: urls.signed(state, "cover", t.album_uid),
         stream_url: urls.signed(state, "stream", t.uid),
     }
 }
@@ -241,7 +242,17 @@ pub async fn album(
     }))
 }
 
-/// List tracks, in storage order (`order` doesn't apply). With `after`, keyset paging for full copies.
+const fn track_order(sort: AlbumSort) -> Result<TrackOrder, ApiError> {
+    match sort {
+        AlbumSort::Newest => Ok(TrackOrder::Newest),
+        AlbumSort::Name => Ok(TrackOrder::ByTitle),
+        AlbumSort::Artist => Ok(TrackOrder::ByArtist),
+        AlbumSort::Random => Err(ApiError::BadRequest("a random order has no pages; use `/api/library/random-tracks`")),
+    }
+}
+
+/// List tracks, in storage order unless `order` says otherwise (`random` is refused). With `after`,
+/// keyset paging for full copies.
 #[utoipa::path(get, path = "/api/library/tracks", tag = "library", params(Paging),
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Page<TrackDto>), (status = 400, body = ErrorBody)))]
@@ -250,15 +261,16 @@ pub async fn tracks(
     State(state): State<Arc<ApiState>>,
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<TrackDto>>, ApiError> {
-    if p.order.is_some() {
-        return Err(ApiError::BadRequest("tracks are listed in storage order; `order` doesn't apply"));
-    }
-    let (rows, next) = match p.keyset()? {
-        Some(after) => {
-            let k = state.svc().library().tracks_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
-            (k.items, k.next)
-        }
-        None => (state.svc().library().tracks_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
+    let library = state.svc().library();
+    let (rows, next) = if let Some(after) = p.keyset()? {
+        let k = library.tracks_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+        (k.items, k.next)
+    } else {
+        let rows = match p.order.map(track_order).transpose()? {
+            Some(order) => library.tracks_ordered(order, p.limit(), p.offset).await,
+            None => library.tracks_page(p.limit(), p.offset).await,
+        };
+        (rows.map_err(|e| store_err(&e))?, None)
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|t| track_dto(&state, &urls, t)).collect(), next)))
@@ -274,6 +286,8 @@ pub struct MixQuery {
     pub from_year: Option<i32>,
     /// Only releases up to this year.
     pub to_year: Option<i32>,
+    /// Only songs of this genre (an id of `GET /api/genres`).
+    pub genre: Option<GenreUid>,
     /// Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.
     pub seed: Option<u64>,
 }
@@ -283,17 +297,21 @@ pub struct MixQuery {
 /// same call.
 #[utoipa::path(get, path = "/api/library/random-tracks", tag = "library", operation_id = "random_tracks", params(MixQuery),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = RandomTracks), (status = 400, body = ErrorBody)))]
+    responses((status = 200, body = RandomTracks), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn random_tracks(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<MixQuery>,
 ) -> Result<Json<RandomTracks>, ApiError> {
     let years = Years { from: q.from_year, to: q.to_year };
+    let genre = match q.genre {
+        Some(g) => Some(live(&state, g).await?),
+        None => None,
+    };
     let size = q.size.unwrap_or(50).min(500) as usize;
     let user = auth.principal.user().id;
     let seed = q.seed.map(chorus_domain::shuffle::Seed);
-    let mix = state.svc().library().mix(user, years, size, seed).await.map_err(|e| store_err(&e))?;
+    let mix = state.svc().library().mix(user, (years, genre), size, seed).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(RandomTracks {
         algorithm: mix.algorithm,
@@ -313,6 +331,22 @@ pub async fn track(
 ) -> Result<Json<TrackDto>, ApiError> {
     let t = state.svc().library().track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
+}
+
+/// How loud a song is along its length, for a position bar: 200 levels of 0–100, relative to its
+/// loudest part [G-344]. Empty for a stream or silence. The first request for a file decodes it,
+/// which takes a few seconds.
+#[utoipa::path(get, path = "/api/library/tracks/{id}/waveform", tag = "library", operation_id = "track_waveform",
+    params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = WaveformDto), (status = 404, body = ErrorBody)))]
+pub async fn track_waveform(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Track>,
+) -> Result<Json<WaveformDto>, ApiError> {
+    let user = auth.principal.user().id;
+    let levels = state.svc().library().waveform(&state.transcoder, id, user).await.map_err(|e| store_err(&e))?;
+    Ok(Json(WaveformDto { levels }))
 }
 
 /// What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
@@ -386,7 +420,7 @@ pub struct Signed {
     network: Option<chorus_domain::copy_rule::Network>,
     /// Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
     /// 64, 128, 256, 512 or 1024; larger, or left out: the original).
-    size: Option<u32>,
+    pub(crate) size: Option<u32>,
 }
 
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one

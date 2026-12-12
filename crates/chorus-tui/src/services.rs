@@ -27,6 +27,7 @@ use chorus_domain::listen::ImportFormat;
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_wire::alerts::AlertDto;
 use chorus_wire::connect::EndpointId;
+use chorus_wire::metadata::LookupIn;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::art::{self, Request};
@@ -146,14 +147,14 @@ impl Services {
     /// at debug (`CHORUS_LOG=info,chorus_client_core::cover=debug,chorus_tui=debug`).
     pub fn art(&self, request: Request, picker: Option<ratatui_image::picker::Picker>) {
         match request {
-            Request::Load(edition) => {
+            Request::Load(of) => {
                 let covers = self.session.covers.clone();
                 self.spawn(async move {
-                    let result = covers.load(edition).await.map(|c| c.map(Arc::new)).map_err(|e| e.to_string());
-                    Event::Cover { edition, result }
+                    let result = covers.load(of).await.map(|c| c.map(Arc::new)).map_err(|e| e.to_string());
+                    Event::Cover { of, result }
                 });
             }
-            Request::Encode { edition, size, cover } => {
+            Request::Encode { of, size, cover } => {
                 let Some(picker) = picker else { return };
                 self.spawn(async move {
                     let started = std::time::Instant::now();
@@ -161,8 +162,8 @@ impl Services {
                         .await
                         .map_err(|e| e.to_string())
                         .and_then(|r| r.map(Encoded));
-                    tracing::debug!(%edition, ?size, encode_ms = started.elapsed().as_millis(), ok = result.is_ok(), "cover encoded");
-                    Event::Encoded { edition, size, result }
+                    tracing::debug!(%of, ?size, encode_ms = started.elapsed().as_millis(), ok = result.is_ok(), "cover encoded");
+                    Event::Encoded { of, size, result }
                 });
             }
         }
@@ -359,16 +360,23 @@ impl Services {
 
     /// Ask MusicBrainz about an album's edition now; nothing is linked [G-304].
     pub fn lookup_edition(&self, about: crate::sources::About, edition: chorus_domain::id::ReleaseUid) {
+        let source = chorus_domain::source::Source::MusicBrainz;
+        let ask = LookupIn { source, release: Some(edition), recording: None, query: None, limit: None };
+        self.lookup(about, ask);
+    }
+
+    /// Ask AcoustID which recordings a song sounds like; nothing is linked [G-017].
+    pub fn lookup_sound(&self, about: crate::sources::About, song: RecordingUid) {
+        let source = chorus_domain::source::Source::AcoustId;
+        let ask = LookupIn { source, release: None, recording: Some(song), query: None, limit: None };
+        self.lookup(about, ask);
+    }
+
+    fn lookup(&self, about: crate::sources::About, ask: LookupIn) {
         let client = self.session.client.clone();
-        self.spawn(async move {
-            let ask = chorus_wire::metadata::LookupIn {
-                source: chorus_domain::source::Source::MusicBrainz,
-                release: Some(edition),
-                query: None,
-                limit: None,
-            };
-            Event::Lookup(about, client.api().metadata_lookup(&ask).await.map_err(|e| e.to_string()))
-        });
+        self.spawn(
+            async move { Event::Lookup(about, client.api().metadata_lookup(&ask).await.map_err(|e| e.to_string())) },
+        );
     }
 
     /// Link (`Some(record)`, to `kind`/`id`) or unlink (`None`, from `source`), then re-read the
@@ -470,6 +478,21 @@ impl Services {
                 .await
                 .map(|ss| ss.iter().map(chorus_client_core::sources::source_status_line).collect());
             Event::Reading(Topic::Sources, got.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// What the server's sources say about an artist or album, as lines (online only) [G-247].
+    pub fn load_info(&self, topic: crate::reading::Topic) {
+        use crate::reading::Topic;
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let got = match &topic {
+                Topic::Artist(a) => client.api().artist_info(*a).await,
+                Topic::Album(g) => client.api().release_group_info(*g).await,
+                Topic::Record(_) | Topic::Sources => return Event::Notice("nothing to read there".into()),
+            };
+            let lines = got.map(|i| chorus_client_core::info::info_lines(&i, crate::reading::WIDTH));
+            Event::Reading(topic, lines.map_err(|e| e.to_string()))
         });
     }
 
@@ -581,11 +604,26 @@ impl Services {
     }
 
     /// A random mix from the server, by the user's shuffler [G-259].
-    pub fn mix(&self) {
+    pub fn mix(&self, genre: Option<chorus_domain::id::GenreUid>) {
         let client = self.session.client.clone();
-        self.spawn(
-            async move { Event::Mix(client.api().random_tracks(MIX_SIZE, None).await.map_err(|e| e.to_string())) },
-        );
+        self.spawn(async move {
+            Event::Mix(client.api().random_tracks(MIX_SIZE, genre, None).await.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// The genres (online only) [G-245].
+    pub fn load_genres(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move { Event::Genres(client.api().genres().await.map_err(|e| e.to_string())) });
+    }
+
+    /// A genre's songs, the first page of them: enough to pick one to start from.
+    pub fn load_genre_songs(&self, genre: chorus_domain::id::GenreUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let songs = client.api().genre_tracks(genre, 0, chorus_client_core::genres::PAGE).await;
+            Event::GenreSongs(genre, songs.map(|p| p.items).map_err(|e| e.to_string()))
+        });
     }
 
     /// The scrobble accounts (online only) [G-215].

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT al.artist_id AS \"id!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS \"albums!: i64\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT al.artist_id AS \"id!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS \"albums!: i64\",\n                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS \"pictured!: i64\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -41,6 +41,12 @@
         "ordinal": 3,
         "type_info": "Integer",
         "origin": "Expression"
+      },
+      {
+        "name": "pictured!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -50,8 +56,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "7dc041427e383667db5f2e7ebc58f03dd9646df08bad1f3660e1ae91d8161be6"
+  "hash": "542e1b4634e5764124b07e1afdb12fab6688cd50f0e4b2298323b36829c4a949"
 }

@@ -129,3 +129,32 @@ async fn a_play_holds_a_bounded_number_of_events() {
     let v: Value = serde_json::from_str(&b).unwrap();
     assert_eq!((s, v["plays"][0]["new_events"].clone()), (StatusCode::OK, json!(1)), "{b}");
 }
+
+#[tokio::test]
+async fn a_browser_plays_under_the_users_one_browser_device() {
+    let (store, dir) = store().await;
+    let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let track = store.uid_of(track).await.unwrap().unwrap().to_string();
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let cookie = common::session(&store, user).await;
+    let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+    let t = 1_700_000_000_000_i64;
+    // Two plays (two tabs, two days): two listens, one device.
+    for (i, play) in ["0b6b1f4e-2f0e-4d7e-b8f7-2b1f0a4f5c12", "0b6b1f4e-2f0e-4d7e-b8f7-2b1f0a4f5c13"].iter().enumerate()
+    {
+        let t = t + i64::try_from(i).unwrap() * 86_400_000;
+        let ev = |seq: u32, at: i64, event: Value| json!({ "play": play, "track": &track, "seq": seq, "at": at, "event": event });
+        let body = json!({ "events": [
+            ev(0, t, json!({ "kind": "started", "at": 0 })),
+            ev(1, t + 200_000, json!({ "kind": "ended", "at": 200_000, "reason": "completed" })),
+        ]});
+        let req = common::req("POST", "/api/plays", &cookie, Some(&body));
+        let (s, b) = common::call(&app, req).await;
+        let v: Value = serde_json::from_str(&b).unwrap();
+        assert_eq!((s, v["plays"][0]["listens_total"].clone()), (StatusCode::OK, json!(1)), "{b}");
+    }
+    let names: Vec<String> = store.devices_of(user).await.unwrap().into_iter().map(|d| d.name).collect();
+    assert_eq!(names, ["Web browser"]);
+}

@@ -744,7 +744,7 @@ instead of `ORDER BY random()` (owner, 2026-12-11: "your shuffler"):
 - **Cost:** the whole library is shuffled to take `size`. On a copy of the owner's library the
   candidates query took **41 ms** for 2,729 tracks (sqlite3, three runs, 2026-12-11). A library of hundreds of thousands would want a sampled candidate set first; the
   sample should be taken before the shuffle, so spread still applies.
-- **Genre:** a `genre` filter is refused until chorus has genres (G-057).
+- **Genre:** the candidates are only the songs of that genre, by the fallback of [GENRES](GENRES.md). A genre the library lacks answers no songs.
 
 _Updated in session-016 — 2026-12-11 (random mixes)._
 _Updated in session-017 — 2026-12-12 (Subsonic play queue built: G-153)._
@@ -832,3 +832,4 @@ no-adjacent pass) but doesn't spread them otherwise, as designed. The scratch da
 deleted after the run.
 
 _Updated in session-017 — 2026-12-12 (G-156: the metrics command and its first run)._
+_Updated after session-017 — 2026-12-12 (the genre filter)._

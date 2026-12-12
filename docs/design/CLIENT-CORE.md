@@ -274,6 +274,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) [G-033] |
 | `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server makes every provider call; remote hits are stateless, DISCOVERY.md §6) [G-162] |
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) [G-165] |
+| `track_waveform` | `GET /api/library/tracks/{id}/waveform` | online | `track_waveform` (offline, or for a stream: a plain position bar) [G-344] |
 | `track_skips` | `GET /api/library/tracks/{id}/skips` | online | `track_skips` (the player asks for a `streamed` track and jumps over the parts) [G-256] |
 | `discover_providers` | `GET /api/discover/providers` | online | `discover_providers`, `discover::providers` (live provider and extractor health) [G-189] |
 | `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
@@ -299,6 +300,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `album` | `GET /api/library/albums/{id}` | online | `album` |
 | `albums` | `GET /api/library/albums` | online | `albums_after` |
 | `artist` | `GET /api/library/artists/{id}` | online | `artist` |
+| `artist_image` | `GET /artist-image/{id}` | online | a signed URL the UI fetches |
 | `artists` | `GET /api/library/artists` | online | `artists_after` |
 | `changes` | `GET /api/sync` | online | `sync` |
 | `clear_copy_pin` | `DELETE /api/copy-pins/{recording}` | online | `set_copy_pin` |
@@ -379,6 +381,11 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
 | `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |
 | `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
+| `genres` | `GET /api/genres` | online | `genres` |
+| `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |
+| `genre_albums` | `GET /api/genres/{id}/albums` | online | `genre_albums` |
+| `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
+| `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
 | `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |
 | `metadata_record` | `GET /api/metadata/records/{source}/{kind}/{external_id}` | online | `metadata_record` |
@@ -531,3 +538,5 @@ _Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `dis
 _Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
 _Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._
 _Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._
+_Updated after session-017 — 2026-12-12 (genre reads)._
+_Updated after session-017 — 2026-12-12 (artist and album information; covers keyed by edition or artist)._

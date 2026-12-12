@@ -14,6 +14,8 @@
 //! * After each new entry the cache is trimmed to its byte budget, least recently used first
 //!   (hits refresh the file's mtime).
 
+mod waveform;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 

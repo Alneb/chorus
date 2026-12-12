@@ -40,6 +40,13 @@ use ratatui_image::picker::Picker;
 #[path = "render/marks.rs"]
 mod marks;
 
+/// The Genres popup's step [G-245].
+#[path = "render/genres.rs"]
+mod genres;
+/// The artist and album information's step [G-247].
+#[path = "render/info.rs"]
+mod info;
+
 /// Playlist editing's steps [G-133].
 #[path = "render/playlists.rs"]
 mod playlists;
@@ -291,6 +298,8 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     metadata_sources(&mut app, &mut inputs).await;
     copy_preference(&mut app, &mut inputs).await;
     marks::marks(&mut app, &mut inputs).await;
+    genres::browses(&mut app);
+    info::reads(&mut app);
     playlists::edits(&mut app, &mut inputs).await;
     playlists::seed_unmatched(&srv).await;
     services.session.client.sync().await.unwrap();

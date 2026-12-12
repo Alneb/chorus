@@ -33,8 +33,8 @@ KINDS = ["artist", "release_group", "release", "recording"]
 # Fields where several current values are not a disagreement: chorus_metadata::consensus's Union,
 # Measured and Evidence policies (test_metadata_report.py checks this against consensus.rs).
 NOT_ONE_VALUE = {
-    "artist": {"alias"},
-    "release_group": {"secondary_type"},
+    "artist": {"alias", "genre", "link"},
+    "release_group": {"secondary_type", "genre", "link"},
     "release": set(),
     "recording": {"isrc", "external_id", "genre", "duration"},
     "track": {"stream_length"},

@@ -4,6 +4,7 @@
 
 mod lookup;
 mod sort;
+mod text_box;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -13,6 +14,7 @@ use chorus_client_core::accent;
 use chorus_client_core::account_settings::{self, Net};
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::ConnectView;
+use chorus_client_core::cover::Of;
 use chorus_client_core::explore::CopyRow;
 use chorus_client_core::follow::Follow;
 use chorus_client_core::library::{Hit, Library, Track};
@@ -140,6 +142,8 @@ pub enum Overlay {
     Reading,
     /// The open list's orders (`O`) [G-320].
     Sort,
+    /// Every genre, and one genre's songs (`g e`) [G-245].
+    Genres,
 }
 
 impl Overlay {
@@ -160,6 +164,7 @@ impl Overlay {
             | Self::History
             | Self::Match
             | Self::Sort
+            | Self::Genres
             | Self::Reading => None,
         }
     }
@@ -340,6 +345,8 @@ pub struct App {
     pub reading: Reading,
     /// The Listens popup's state [G-086].
     pub listens: Listens,
+    /// The Genres popup [G-245].
+    pub genres: crate::genres::Genres,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -470,6 +477,7 @@ impl App {
             missing: HashMap::new(),
             reading: Reading::default(),
             listens: Listens::default(),
+            genres: crate::genres::Genres::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             sleep: SleepTimer::default(),
@@ -541,11 +549,11 @@ impl App {
                 self.discover.providers = Some(line.unwrap_or_else(|e| format!("providers: {e}")));
             }
             Event::Notice(n) => self.say(n),
-            Event::Cover { edition, result } => {
-                self.art.loaded(edition, result);
+            Event::Cover { of, result } => {
+                self.art.loaded(of, result);
                 self.publish_media();
             }
-            Event::Encoded { edition, size, result } => self.art.encoded(edition, size, result.map(|e| e.0)),
+            Event::Encoded { of, size, result } => self.art.encoded(of, size, result.map(|e| e.0)),
             Event::Page { page: Ok(p), replace } => self.push_page(p, replace),
             Event::Page { page: Err(e), .. } => self.say(format!("can't open that page: {e}")),
             Event::Copies { recording, rows } => drop(self.copies.insert(recording, rows)),
@@ -579,6 +587,8 @@ impl App {
             Event::Pinned(Ok(song)) => self.copy_pinned(song),
             Event::Pinned(Err(e)) => self.say(format!("not saved (needs the server): {e}")),
             Event::Mix(mix) => self.play_mix(mix),
+            Event::Genres(list) => self.genres.arrived(list),
+            Event::GenreSongs(genre, songs) => self.genres.songs_arrived(genre, songs),
             Event::Sources(about, got) => self.sources.arrived(&about, got),
             Event::Journal(book, got, open) => self.journal.arrived(book, got, open),
             Event::Listens(which, got, total) => self.listens.arrived(which, got, total),
@@ -791,130 +801,6 @@ impl App {
         true
     }
 
-    /// The popup's text box being typed in, if any: the ListenBrainz token or an import's path.
-    pub fn text_box(&mut self) -> Option<&mut String> {
-        match self.overlay {
-            Some(Overlay::Accounts) => self.accounts.token.as_mut(),
-            Some(Overlay::Imports) => self.imports.path.as_mut(),
-            Some(Overlay::AddTo) => self.add_to.name.as_mut(),
-            Some(Overlay::Name) => self.playlist_edits.naming.as_mut().map(|(_, t)| t),
-            Some(Overlay::Sharing) => self.sharing.name.as_mut(),
-            Some(
-                Overlay::Help
-                | Overlay::Devices
-                | Overlay::Deleted
-                | Overlay::Sources
-                | Overlay::Journal
-                | Overlay::Listens
-                | Overlay::History
-                | Overlay::Match
-                | Overlay::Sort
-                | Overlay::Reading,
-            )
-            | None => None,
-        }
-    }
-
-    /// What Enter does in the popup's open text box, if one is open ("connect", "import").
-    pub const fn box_label(&self) -> Option<&'static str> {
-        match self.overlay {
-            Some(Overlay::Accounts) if self.accounts.token.is_some() => Some("connect"),
-            Some(Overlay::Imports) if self.imports.path.is_some() => Some("import"),
-            Some(Overlay::AddTo) if self.add_to.name.is_some() => Some("create"),
-            Some(Overlay::Sharing) if self.sharing.name.is_some() => Some("invite"),
-            Some(Overlay::Name) => match &self.playlist_edits.naming {
-                Some((n, _)) => Some(n.verb()),
-                None => None,
-            },
-            _ => None,
-        }
-    }
-
-    /// A key typed into the open text box; `false`: not a text key, dispatch it normally.
-    fn type_in_box(&mut self, k: &KeyEvent) -> bool {
-        let Some(text) = self.text_box() else { return false };
-        match k.code {
-            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => text.push(c),
-            KeyCode::Backspace => drop(text.pop()),
-            KeyCode::Esc => {
-                self.accounts.token = None;
-                self.imports.path = None;
-            }
-            KeyCode::Enter => self.submit_box(),
-            _ => return false,
-        }
-        true
-    }
-
-    /// Enter in a text box: send what was typed (an empty box sends nothing).
-    fn submit_box(&mut self) {
-        let Some(overlay) = self.overlay else { return };
-        let (typed, what) = match overlay {
-            Overlay::Accounts => (self.accounts.token.take(), "token"),
-            Overlay::Imports => (self.imports.path.take(), "path"),
-            Overlay::AddTo => (self.add_to.name.take(), "name"),
-            Overlay::Sharing => (self.sharing.name.take(), "name"),
-            Overlay::Name => (self.playlist_edits.naming.as_mut().map(|(_, t)| std::mem::take(t)), "name"),
-            Overlay::Help
-            | Overlay::Devices
-            | Overlay::Deleted
-            | Overlay::Sources
-            | Overlay::Journal
-            | Overlay::Listens
-            | Overlay::History
-            | Overlay::Match
-            | Overlay::Sort
-            | Overlay::Reading => {
-                return;
-            }
-        };
-        let typed = typed.unwrap_or_default().trim().to_owned();
-        if typed.is_empty() {
-            if overlay == Overlay::Name {
-                self.overlay = None;
-            }
-            return self.say(format!("no {what} typed: nothing sent"));
-        }
-        match overlay {
-            Overlay::Accounts => {
-                self.say("checking the token with ListenBrainz…".into());
-                self.services.connect_listenbrainz(typed);
-            }
-            Overlay::Imports => {
-                self.say("reading the files…".into());
-                self.services.start_import(self.imports.format, typed);
-            }
-            Overlay::AddTo => {
-                let Some(songs) = self.add_to.songs.take() else { return };
-                self.marks.clear();
-                self.overlay = None;
-                self.say(format!("making {typed}…"));
-                self.services.create_playlist_with(typed, songs);
-            }
-            Overlay::Sharing => {
-                let Some((id, _)) = self.sharing.playlist else { return };
-                self.say(format!("inviting {typed}…"));
-                self.services.set_member(id, typed, Some(chorus_domain::playlist::Role::Viewer));
-            }
-            Overlay::Name => {
-                let Some((naming, _)) = self.playlist_edits.naming.take() else { return };
-                self.overlay = None;
-                self.say(format!("{}…", naming.verb()));
-                self.services.name_playlist(naming, typed);
-            }
-            Overlay::Help
-            | Overlay::Devices
-            | Overlay::Deleted
-            | Overlay::Sources
-            | Overlay::Journal
-            | Overlay::Listens
-            | Overlay::History
-            | Overlay::Match
-            | Overlay::Sort
-            | Overlay::Reading => {}
-        }
-    }
-
     /// Ask the server to search the stream providers for the Discover input.
     fn run_discover(&mut self) {
         let query = self.discover.input.trim().to_owned();
@@ -1105,10 +991,10 @@ impl App {
             .or_else(|| self.current_track().map(|t| (Subject::Hit(Hit::Track(t)), true)))
     }
 
-    pub fn cover_edition(&self, subject: Subject) -> Option<ReleaseUid> {
+    pub fn cover_of(&self, subject: Subject) -> Option<Of> {
         match subject {
             Subject::Hit(h) => self.library.cover_of(h),
-            Subject::Edition(_, e) => Some(e),
+            Subject::Edition(_, e) => Some(Of::Edition(e)),
         }
     }
 
@@ -1117,7 +1003,7 @@ impl App {
         let pick = self
             .cover_subject()
             .filter(|_| self.config.accent_from_cover)
-            .and_then(|(s, _)| self.cover_edition(s))
+            .and_then(|(s, _)| self.cover_of(s))
             .and_then(|e| self.art.cover(e))
             .and_then(|c| c.pick);
         pick.map_or(DEFAULT_ACCENT, |p| {
@@ -1212,6 +1098,8 @@ impl App {
             Action::Shuffle => self.toggle_shuffle(),
             Action::ShuffleAll => self.shuffle_all(),
             Action::PlayMix => self.ask_mix(),
+            Action::Genres => self.open_genres(),
+            Action::Info => self.open_info(),
             Action::Sources => self.open_sources(),
             Action::SourceUnlink => self.unlink_source(),
             Action::SourceLookup => self.lookup_edition(),
@@ -1516,8 +1404,10 @@ impl App {
             let key = self.keymap.first(Scope::Global, Action::ShuffleAll).unwrap_or_else(|| "shuffle all".into());
             return self.say(format!("a mix needs the server (offline); {key} shuffles this device's library"));
         }
-        self.say("asking the server for a mix…".into());
-        self.services.mix();
+        let genre = self.genres.at().filter(|_| self.overlay == Some(Overlay::Genres));
+        let (id, of) = genre.map(|(id, name)| (id, format!(" of {name}"))).unzip();
+        self.say(format!("asking the server for a mix{}…", of.unwrap_or_default()));
+        self.services.mix(id);
     }
 
     /// A mix arrived: play it as the context, in its order (songs this device's library doesn't
@@ -1596,7 +1486,7 @@ impl App {
             self.overlay = self.reading.back.take();
             return;
         }
-        if self.overlay.take().is_some() {
+        if self.close_genre() || self.overlay.take().is_some() {
             return;
         }
         if !marks::listed(self).is_empty() {
@@ -1614,6 +1504,9 @@ impl App {
 
     /// Backspace: close the Library's node, or the page.
     fn collapse(&mut self) {
+        if self.close_genre() {
+            return;
+        }
         match self.view {
             View::Library => self.tree.collapse(&self.library),
             View::Page => self.back(),
@@ -1815,8 +1708,8 @@ impl App {
 
     /// The list keys move: the open popup's rows, else the view's.
     fn list(&mut self) -> Option<(&mut ListState, usize)> {
-        if self.overlay.is_some_and(|o| !matches!(o, Overlay::Help)) {
-            return self.overlay_list();
+        if let Some(overlay) = self.overlay.filter(|o| *o != Overlay::Help) {
+            return self.overlay_list(overlay);
         }
         match self.view {
             View::Library => Some((&mut self.tree.list, self.tree.rows.len())),
@@ -1839,9 +1732,9 @@ impl App {
         }
     }
 
-    /// The open popup's rows and their count (`None`: Help, or no popup).
-    fn overlay_list(&mut self) -> Option<(&mut ListState, usize)> {
-        Some(match self.overlay? {
+    /// A popup's rows and their count (`None`: it has no list).
+    fn overlay_list(&mut self, overlay: Overlay) -> Option<(&mut ListState, usize)> {
+        Some(match overlay {
             Overlay::Devices => (&mut self.device_list, self.connect.devices.len()),
             Overlay::Accounts => {
                 let n = self.accounts.rows().len();
@@ -1888,9 +1781,10 @@ impl App {
                 (&mut self.reading.rows, n)
             }
             Overlay::Sort => {
-                let n = self.sort_menu.list.map_or(0, |l| l.orders().len());
+                let n = self.sort_menu.count();
                 (&mut self.sort_menu.rows, n)
             }
+            Overlay::Genres => self.genres.moving(),
             Overlay::Help | Overlay::Name => return None,
         })
     }
@@ -2065,29 +1959,38 @@ impl App {
         .filter(|(t, _)| !t.is_empty())
     }
 
+    fn play_on_device(&self) {
+        if let Some(d) = self.device_list.selected().and_then(|i| self.connect.devices.get(i)) {
+            self.services.transfer(d.id);
+        }
+    }
+
+    /// Enter on a popup's row.
+    fn activate_overlay(&mut self, overlay: Overlay) {
+        match overlay {
+            Overlay::Devices => self.play_on_device(),
+            Overlay::Accounts => self.activate_account(),
+            Overlay::Imports => self.activate_import(),
+            Overlay::Deleted => self.restore_deleted(),
+            Overlay::Sources => self.link_candidate(),
+            Overlay::Journal => self.journal_act(None),
+            Overlay::Listens => self.activate_listen(),
+            Overlay::AddTo => self.choose_playlist(),
+            Overlay::History => self.undo_playlist_edit(),
+            Overlay::Sharing => self.activate_member(),
+            Overlay::Match => self.choose_match(),
+            Overlay::Sort => self.choose_sort(),
+            Overlay::Genres => self.activate_genre(),
+            Overlay::Name | Overlay::Reading | Overlay::Help => {}
+        }
+    }
+
     /// Enter (and a second tap): per view (TUI.md: expand a closed node first; on an open one,
     /// play it all; pages open what the row names).
     fn activate(&mut self) {
-        match self.overlay {
-            Some(Overlay::Devices) => {
-                if let Some(d) = self.device_list.selected().and_then(|i| self.connect.devices.get(i)) {
-                    self.services.transfer(d.id);
-                }
-                return;
-            }
-            Some(Overlay::Accounts) => return self.activate_account(),
-            Some(Overlay::Imports) => return self.activate_import(),
-            Some(Overlay::Deleted) => return self.restore_deleted(),
-            Some(Overlay::Sources) => return self.link_candidate(),
-            Some(Overlay::Journal) => return self.journal_act(None),
-            Some(Overlay::Listens) => return self.activate_listen(),
-            Some(Overlay::AddTo) => return self.choose_playlist(),
-            Some(Overlay::Name | Overlay::Reading) => return,
-            Some(Overlay::History) => return self.undo_playlist_edit(),
-            Some(Overlay::Sharing) => return self.activate_member(),
-            Some(Overlay::Match) => return self.choose_match(),
-            Some(Overlay::Sort) => return self.choose_sort(),
-            Some(Overlay::Help) | None => {}
+        // Help covers the view without rows of its own: Enter still acts on what is behind it.
+        if let Some(overlay) = self.overlay.filter(|o| *o != Overlay::Help) {
+            return self.activate_overlay(overlay);
         }
         if let Some(tracks) = self.take_marked() {
             return self.play_marked(tracks);
@@ -2151,6 +2054,10 @@ impl App {
     /// `o`: the page of what the selection names (an artist's, an album's), else the playing
     /// album's.
     fn open_page(&mut self) {
+        if let Some(song) = self.genre_song() {
+            self.overlay = None;
+            return self.open(Subject::Hit(Hit::Track(song)));
+        }
         let subject = match (self.view, self.overlay) {
             (View::Library, None) => self.tree.selected().map(|r| match r {
                 Row::Artist(a) => Subject::Hit(Hit::Artist(a)),
@@ -2490,11 +2397,15 @@ impl App {
         self.services.relink(about, target, Err(link.record.source));
     }
 
-    /// `m` on an album: ask MusicBrainz about its shown edition.
+    /// `m` on an album: ask MusicBrainz about its shown edition; on a song: ask AcoustID.
     fn lookup_edition(&mut self) {
         let Some(about) = self.sources.about.clone() else { return };
         let Some(edition) = about.edition else {
-            return self.say("asking MusicBrainz works from an album's page".into());
+            let Some(song) = about.song() else {
+                return self.say("asking works for a song or an album's page".into());
+            };
+            self.say("asking AcoustID what it sounds like…".into());
+            return self.services.lookup_sound(about, song);
         };
         self.say("asking MusicBrainz (one request a second)…".into());
         self.services.lookup_edition(about, edition);
@@ -2513,9 +2424,13 @@ impl App {
             }
             return;
         };
-        let Some(edition) = about.edition else { return };
         let record = c.record.record.clone();
-        self.services.relink(about, (TargetKind::Release, edition.to_string()), Ok(record));
+        let target = match (about.edition, about.song()) {
+            (Some(edition), _) => (TargetKind::Release, edition.to_string()),
+            (None, Some(song)) => (TargetKind::Recording, song.to_string()),
+            (None, None) => return,
+        };
+        self.services.relink(about, target, Ok(record));
     }
 
     /// `I`: the song page of the selected track, else the playing one.
@@ -2573,6 +2488,9 @@ impl App {
 
     /// `e` (append) and `a` (play next). From a track row, only that track.
     fn add(&mut self, next: bool) {
+        if let Some(song) = self.genre_song() {
+            return self.queue_up(vec![song], next);
+        }
         if self.view == View::Discover {
             return self.use_selected_hit(if next { HitUse::PlayNext } else { HitUse::Append });
         }
@@ -2616,8 +2534,8 @@ impl App {
         }
     }
 
-    /// The edition whose cover is the playing track's.
-    pub fn playing_edition(&self) -> Option<ReleaseUid> {
+    /// The playing track's cover.
+    pub fn playing_cover(&self) -> Option<Of> {
         self.current_track().and_then(|t| self.library.cover_of(Hit::Track(t)))
     }
 
@@ -2626,7 +2544,7 @@ impl App {
     /// the column happened to show the playing album); its arrival (`Event::Cover`) publishes
     /// again with the art.
     fn publish_media(&mut self) {
-        let playing = self.playing_edition();
+        let playing = self.playing_cover();
         if let Some(r) = playing.and_then(|e| self.art.want(e)) {
             self.art_request(r);
         }

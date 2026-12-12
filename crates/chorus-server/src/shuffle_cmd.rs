@@ -33,7 +33,7 @@ struct Row {
 
 pub async fn run(store: &Store, args: &ShuffleMetricsArgs) -> anyhow::Result<()> {
     let user = store.user_by_name(&args.user).await?.with_context(|| format!("no user named {}", args.user))?;
-    let candidates = store.mix_candidates(user.id, Years::default()).await?;
+    let candidates = store.mix_candidates(user.id, Years::default(), None).await?;
     anyhow::ensure!(!candidates.is_empty(), "{} has no playable track to shuffle", args.user);
     let entries: Vec<Entry<i64, i64>> = candidates.iter().map(entry).collect();
     let artists = entries.iter().map(|e| e.artist).collect::<HashSet<_>>().len();

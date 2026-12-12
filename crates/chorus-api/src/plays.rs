@@ -7,8 +7,8 @@
 //!   harmless: events are keyed by (play, seq).
 //! * `GET /api/listens`: the user's listens, newest first, paged by time.
 //!
-//! Play events need a **device key**: the device is part of every event (and of the listen's
-//! origin). A browser session has no device yet; the web player (M6) will register one.
+//! The device is part of every event (and of the listen's origin): the key's device, or for a
+//! browser session the user's one "Web browser" device.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -38,19 +38,19 @@ fn internal(e: &ScrobbleError) -> ApiError {
     ApiError::Internal
 }
 
-/// The device a play event must come from.
-fn device_of(p: &Principal) -> Result<DeviceId, ApiError> {
+/// The device the events count under.
+async fn device_of(state: &ApiState, p: &Principal) -> Result<DeviceId, ApiError> {
     match p {
         Principal::Device(d) => Ok(d.id),
-        Principal::Session(_) | Principal::Proxy(_) => Err(ApiError::BadRequest(
-            "play events need a device key (`Authorization: Bearer chk_…`), not a browser session",
-        )),
+        Principal::Session(_) | Principal::Proxy(_) => {
+            state.svc().accounts().browser_device(p.user().id).await.map_err(crate::service_call::service_err)
+        }
     }
 }
 
 /// Post raw play events; chorus counts the listens.
 #[utoipa::path(post, path = "/api/plays", tag = "scrobbles", request_body = PlayEventsIn,
-    security(("device_key" = ["scrobble"])),
+    security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = PlayEventsOut), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
               (status = 409, body = ErrorBody)))]
 pub async fn post_events(
@@ -58,7 +58,7 @@ pub async fn post_events(
     State(state): State<Arc<ApiState>>,
     Json(body): Json<PlayEventsIn>,
 ) -> Result<Json<PlayEventsOut>, ApiError> {
-    let device = device_of(&auth.principal)?;
+    let device = device_of(&state, &auth.principal).await?;
     let user = auth.principal.user().id;
     if body.events.len() > MAX_EVENTS {
         return Err(ApiError::Invalid(format!("at most {MAX_EVENTS} events per request")));

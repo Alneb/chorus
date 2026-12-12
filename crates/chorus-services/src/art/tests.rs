@@ -276,7 +276,7 @@ async fn real_library_cover_counts() {
         let sources = sources(&store, a.id).await.unwrap();
         let side = sources.iter().find_map(|s| match s {
             Source::Sidecar(p) => Some(p.clone()),
-            Source::Embedded { .. } => None,
+            Source::Embedded { .. } | Source::Fetched(_) => None,
         });
         before += usize::from(side.is_some());
         let mut served = None;

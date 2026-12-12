@@ -4,6 +4,7 @@
 //! ([`crate::hit`]) and the cover requests it starts.
 
 mod details;
+mod genres;
 mod overlay;
 mod views;
 
@@ -133,6 +134,7 @@ fn draw_overlay(f: &mut Frame, app: &mut App, theme: Theme) {
         Some(Overlay::Match) => overlay::matching(f, app, theme),
         Some(Overlay::Sort) => overlay::sort(f, app, theme),
         Some(Overlay::Reading) => overlay::reading(f, app, theme),
+        Some(Overlay::Genres) => genres::genres(f, app, theme),
         None => {}
     }
 }
@@ -215,10 +217,10 @@ fn draw_cover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let box_h = square_h.min(area.height.saturating_sub(if caption_h > 0 { caption_h + 1 } else { 0 })).max(1);
     let cover_box = Rect { height: box_h, ..area };
     f.render_widget(Clear, cover_box);
-    let edition = subject.and_then(|(s, _)| app.cover_edition(s));
+    let of = subject.and_then(|(s, _)| app.cover_of(s));
     // Guard 4: no image under a popup.
     let (show, request) =
-        if app.overlay.is_some() { (Show::Placeholder, None) } else { app.art.frame(edition, Size::new(side, box_h)) };
+        if app.overlay.is_some() { (Show::Placeholder, None) } else { app.art.frame(of, Size::new(side, box_h)) };
     if let Some(r) = request {
         app.art_request(r);
     }
@@ -488,7 +490,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::Sources => &[
             (Li, A::Activate, "use · link"),
             (So, A::SourceUnlink, "unlink"),
-            (So, A::SourceLookup, "ask MusicBrainz"),
+            (So, A::SourceLookup, "ask MusicBrainz / AcoustID"),
             (G, A::Home, "close"),
         ],
         Overlay::AddTo => &[(Li, A::Activate, "add · new"), (G, A::Home, "close")],
@@ -497,6 +499,12 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::Match => &[(Li, A::Activate, "match"), (G, A::Home, "close")],
         Overlay::Sort => &[(Li, A::Activate, "sort · again: turn round"), (G, A::Home, "close")],
         Overlay::Reading => &[(G, A::Home, "back")],
+        Overlay::Genres => &[
+            (Li, A::Activate, "open · play"),
+            (Li, A::OpenPage, "album"),
+            (G, A::PlayMix, "a mix of it"),
+            (G, A::Home, "back"),
+        ],
         Overlay::Sharing => &[
             (Li, A::Activate, "listen ⇄ edit · invite"),
             (Sh, A::MemberRemove, "take off"),

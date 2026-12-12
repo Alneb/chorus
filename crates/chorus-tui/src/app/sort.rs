@@ -18,6 +18,13 @@ pub struct SortMenu {
     pub rows: ListState,
 }
 
+impl SortMenu {
+    /// How many orders the list has.
+    pub fn count(&self) -> usize {
+        self.list.map_or(0, |l| l.orders().len())
+    }
+}
+
 impl App {
     /// The list the view shows, when it can be sorted.
     fn sortable(&self) -> Option<ListKind> {

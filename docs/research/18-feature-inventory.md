@@ -36,17 +36,17 @@ as missing.
 | browsing | `getMusicFolders` | built |
 | browsing | `getIndexes` | missing [G-243] |
 | browsing | `getMusicDirectory` | missing [G-243] |
-| browsing | `getGenres` | missing [G-245] |
+| browsing | `getGenres` | built (session 017, G-245) |
 | browsing | `getArtists` | built |
 | browsing | `getArtist` | built |
 | browsing | `getAlbum` | built |
 | browsing | `getSong` | built |
 | browsing | `getVideos` | missing [G-141] |
 | browsing | `getVideoInfo` | missing [G-141] |
-| browsing | `getArtistInfo` | missing [G-247] |
-| browsing | `getArtistInfo2` | missing [G-247] |
-| browsing | `getAlbumInfo` | missing [G-247] |
-| browsing | `getAlbumInfo2` | missing [G-247] |
+| browsing | `getArtistInfo` | built (session 017, G-247) |
+| browsing | `getArtistInfo2` | built (session 017, G-247) |
+| browsing | `getAlbumInfo` | built (session 017, G-247) |
+| browsing | `getAlbumInfo2` | built (session 017, G-247) |
 | browsing | `getSimilarSongs` | missing [G-248] |
 | browsing | `getSimilarSongs2` | missing [G-248] |
 | browsing | `getTopSongs` | missing [G-248] |
@@ -62,7 +62,7 @@ as missing.
 | lists | `getAlbumList` | built [G-244] |
 | lists | `getAlbumList2` | built |
 | lists | `getRandomSongs` | built [G-246] |
-| lists | `getSongsByGenre` | missing [G-245] |
+| lists | `getSongsByGenre` | built (session 017, G-245) |
 | lists | `getNowPlaying` | missing [G-249] |
 | lists | `getStarred` | built |
 | lists | `getStarred2` | built |
@@ -129,7 +129,7 @@ and the clients' own behaviour; G-233 checks Symfonium and Feishin for real befo
 - **Needed by whole client families:**
   - `getIndexes`, `getMusicDirectory` [G-243]: folder-mode clients (DSub, Ultrasonic and others)
     browse only this way.
-  - `getGenres`, `getSongsByGenre` [G-245]: genre browsing; needs the genre data (G-057).
+  - `getGenres`, `getSongsByGenre` [G-245]: genre browsing; built in session 017.
   - `savePlayQueue`, `getPlayQueue` [G-153]: resuming on another device.
 - **Metadata the server already has, or will:**
   - `getArtistInfo2`, `getAlbumInfo2` [G-247]: biography, images, MusicBrainz links, similar artists.
@@ -195,3 +195,5 @@ _Updated in session-015 — 2026-12-11._
 _Updated in session-016 — 2026-12-11._
 
 _Updated in session-017 — 2026-12-12 (Subsonic scans built: G-218)._
+_Updated after session-017 — 2026-12-12 (genres built)._
+_Updated after session-017 — 2026-12-12 (artist and album info built)._
