@@ -56,15 +56,15 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 2 | 1 | 31 | 34 |
-| C: TUI (rest of M3) | 23 | 10 | 24 | 57 |
+| C: TUI (rest of M3) | 24 | 10 | 23 | 57 |
 | D: web (M6) | 1 | 3 | 27 | 31 |
 | E: clean and complete (M4 + M5) | 3 | 5 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 62 | 26 | 160 | 248 |
+| **all** | 63 | 26 | 159 | 248 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 13 | 3 | 24 | 40 |
+| M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
 | M3 | 25 | 12 | 19 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
@@ -220,7 +220,7 @@ would belong to.
 | G-150 | done | M3 | C | The three shuffle algorithms (pure random, spread, weighted) as pure seeded functions in chorus-domain (built in session 013: `chorus-domain/src/shuffle.rs`) | [SHUFFLE](design/SHUFFLE.md) |
 | G-151 | partial | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) **Built (session 013):** SetShuffle, the stored order + seed + cycle, the boundary rule, the wire DTO (`state`), client-core replay; left: the player sending `Advance`, the server applying with real track facts (G-152) | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | partial | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server | [SHUFFLE](design/SHUFFLE.md) |
-| G-153 | missing | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) | [SHUFFLE](design/SHUFFLE.md) |
+| G-153 | done | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) **Done (session 017):** `getPlayQueue`/`savePlayQueue` and the `indexBasedQueue` forms, flattened per SHUFFLE.md; saving the same list moves only now and the position. | [SHUFFLE](design/SHUFFLE.md) |
 | G-154 | partial | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |

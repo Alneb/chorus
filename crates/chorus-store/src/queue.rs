@@ -9,6 +9,7 @@ use chorus_domain::entity::{Track, User};
 use chorus_domain::id::{Id, Uid};
 use chorus_domain::queue::{Facts, NoFacts, Queue, QueueError, QueueOp, QueueVersion, TrackFacts};
 use chorus_domain::shuffle::Taste;
+use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -116,6 +117,8 @@ pub enum QueueRefusal {
 pub struct StoredQueue {
     pub queue: Queue,
     pub position_ms: u64,
+    /// When it was last edited or its position saved (`None`: never; Subsonic's `changed`).
+    pub updated_at: Option<UnixMs>,
 }
 
 fn parse(body: &str) -> Result<Queue> {
@@ -132,12 +135,16 @@ impl Store {
     /// The user's queue (empty if they never had one).
     pub async fn queue(&self, user: Id<User>) -> Result<StoredQueue> {
         let user = user.raw();
-        let row = sqlx::query!("SELECT body, position_ms FROM play_queue WHERE user_id = ?", user)
+        let row = sqlx::query!("SELECT body, position_ms, updated_at FROM play_queue WHERE user_id = ?", user)
             .fetch_optional(self.reader())
             .await?;
         match row {
             None => Ok(StoredQueue::default()),
-            Some(r) => Ok(StoredQueue { queue: parse(&r.body)?, position_ms: position(r.position_ms) }),
+            Some(r) => Ok(StoredQueue {
+                queue: parse(&r.body)?,
+                position_ms: position(r.position_ms),
+                updated_at: Some(UnixMs(r.updated_at)),
+            }),
         }
     }
 }
@@ -178,7 +185,7 @@ impl WriteTx {
             position_ms = 0;
         }
         self.save_queue(user, &queue, position_ms).await?;
-        Ok(Ok(StoredQueue { queue, position_ms }))
+        Ok(Ok(StoredQueue { queue, position_ms, updated_at: Some(self.now()) }))
     }
 
     /// Record where the active player is. Not an edit: no version bump, no change-log row (the

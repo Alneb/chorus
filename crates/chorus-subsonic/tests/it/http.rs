@@ -548,6 +548,42 @@ async fn playlists_are_made_read_edited_and_deleted() {
     assert_eq!(json(&app, &format!("/rest/getPlaylist?{auth}&id={id}")).await["error"]["code"], 70);
 }
 
+/// The play queue [G-153]: saved and read flat, by id and by index (OpenSubsonic
+/// `indexBasedQueue`); saving the same list moves only now and the position; no ids clears it.
+#[tokio::test]
+async fn the_play_queue_is_saved_and_read_flat() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (tr, _, _) = ids(&app, &auth).await;
+    let auth = auth.as_str();
+    let ext = json(&app, &format!("/rest/getOpenSubsonicExtensions?{auth}")).await;
+    assert!(ext["openSubsonicExtensions"].as_array().unwrap().iter().any(|e| e["name"] == "indexBasedQueue"), "{ext}");
+    assert_eq!(json(&app, &format!("/rest/getPlayQueue?{pano}")).await["error"]["code"], 50, "needs `playlists`");
+
+    let saved = json(&app, &format!("/rest/savePlayQueue?{auth}&id={tr}&id={tr}&current={tr}&position=1234")).await;
+    assert_eq!(saved["status"], "ok", "{saved}");
+    let q = json(&app, &format!("/rest/getPlayQueue?{auth}")).await;
+    let pq = &q["playQueue"];
+    assert_eq!((&pq["current"], &pq["position"], &pq["username"]), (&json!(tr), &json!(1234), &json!("owner")), "{q}");
+    assert_eq!((pq["entry"].as_array().map(Vec::len), &pq["changedBy"]), (Some(2), &json!("chorus")));
+    assert!(pq["changed"].as_str().is_some_and(|c| !c.starts_with("1970")), "{q}");
+    assert_eq!(json(&app, &format!("/rest/getPlayQueueByIndex?{auth}")).await["playQueueByIndex"]["currentIndex"], 0);
+
+    // The same list, the second copy current: only now and the position move.
+    let by_index = format!("/rest/savePlayQueueByIndex?{auth}&id={tr}&id={tr}&currentIndex=1&position=50");
+    assert_eq!(json(&app, &by_index).await["status"], "ok");
+    let q = json(&app, &format!("/rest/getPlayQueueByIndex?{auth}")).await;
+    let pq = &q["playQueueByIndex"];
+    assert_eq!((&pq["currentIndex"], &pq["position"], pq.get("current")), (&json!(1), &json!(50), None), "{q}");
+
+    let past = json(&app, &format!("/rest/savePlayQueueByIndex?{auth}&id={tr}&currentIndex=9")).await;
+    assert_eq!(past["error"]["code"], 0, "{past}");
+    let unknown = json(&app, &format!("/rest/savePlayQueue?{auth}&id={NO_TRACK}")).await;
+    assert_eq!(unknown["error"]["code"], 70, "{unknown}");
+    assert_eq!(json(&app, &format!("/rest/savePlayQueue?{auth}")).await["status"], "ok");
+    let q = json(&app, &format!("/rest/getPlayQueue?{auth}")).await;
+    assert_eq!(q["playQueue"]["entry"], json!([]), "no ids: cleared ({q})");
+}
+
 /// An entry without a playable file (an import that matched nothing) is left out of Subsonic
 /// answers and survives a `createPlaylist` replace.
 #[tokio::test]
