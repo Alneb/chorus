@@ -7,6 +7,7 @@
 pub mod admin_cmd;
 pub mod api_ports;
 pub mod discover;
+pub mod hearing;
 pub mod housekeeping;
 pub mod import;
 pub mod listens_cmd;
@@ -23,6 +24,7 @@ use std::path::Path;
 
 use anyhow::Context;
 use chorus_domain::path::LibRoot;
+use chorus_services::hearing::Ears;
 use chorus_services::scanner::Scanner;
 use chorus_store::Store;
 
@@ -46,8 +48,8 @@ pub async fn scan_and_relink(store: &Store, root: LibRoot) -> anyhow::Result<()>
 }
 
 /// `chorusd serve --scan`: every enabled library directory, then the relink.
-pub async fn scan_dirs_and_relink(store: &Store) -> anyhow::Result<()> {
-    chorus_services::scans::scan_dirs_and_relink(store, None).await?;
+pub async fn scan_dirs_and_relink(store: &Store, ears: &Ears) -> anyhow::Result<()> {
+    chorus_services::scans::scan_dirs_and_relink(store, None, ears).await?;
     Ok(())
 }
 

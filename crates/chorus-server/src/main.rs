@@ -175,6 +175,8 @@ struct ServeArgs {
     #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
     ffmpeg: PathBuf,
     #[command(flatten)]
+    hearing: chorus_server::hearing::HearingArgs,
+    #[command(flatten)]
     oidc: OidcArgs,
     /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
     #[arg(long)]
@@ -315,6 +317,7 @@ async fn serve(
         art_cache,
         art_cache_mib,
         ffmpeg,
+        hearing,
         oidc,
         insecure_cookies,
         auth_mode,
@@ -342,8 +345,9 @@ async fn serve(
             [db.to_owned(), key_path(db, server_key), cache.clone(), art_dir.clone(), beside_db(db, "import-spool")];
         chorus_server::outside_library(store, &ours).await?;
     }
+    let ears = hearing.ears(&ffmpeg);
     if scan {
-        scan_dirs_and_relink(store).await?;
+        scan_dirs_and_relink(store, &ears).await?;
     }
     let warm_ms = store.warm().await?;
     tracing::info!(warm_ms, "store warmed up");
@@ -361,7 +365,7 @@ async fn serve(
     let discover = chorus_server::discover::build(&discover, db, store)?;
     let media = (transcoder.clone(), art.clone(), discover.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
-    let scans = chorus_services::scans::Scans::new(store.clone());
+    let scans = chorus_services::scans::Scans::with_ears(store.clone(), ears.clone());
     let state = Arc::new(SubsonicState::new(
         store.clone(),
         search.clone(),
@@ -409,7 +413,8 @@ async fn serve(
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let every = secs(musicbrainz.musicbrainz_sweep_secs);
-    let sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
+    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
+    sweeps.extend(hearing.sweep(store, &ears));
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
