@@ -170,6 +170,11 @@ fn draw_tabs(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         tab(f, app, format!(" {} ", truncate(&t, 24)), true, None);
     }
     let mut right = Vec::new();
+    let marked = crate::marks::listed(app).len();
+    if marked > 0 {
+        right.push(Span::styled(format!(" {marked} MARKED "), theme.selected()));
+        right.push(Span::raw("  "));
+    }
     if app.enqueue_mode {
         right.push(Span::styled(" ENQUEUE ", theme.selected()));
         right.push(Span::raw("  "));
@@ -618,6 +623,28 @@ pub fn truncate(text: &str, max: usize) -> String {
 
 /// A list with the selection bar, recording a hit target per visible row (the offset is the
 /// one ratatui settled on while drawing, so a tap selects the row under the finger).
+/// Row `i`'s line, shown as marked when it is [G-091]: a dot in the gutter (every markable row
+/// starts with a blank) and the accent on all of it, so the cursor's bar still stands out.
+fn marked_line(app: &App, theme: Theme, i: usize, mut line: Line<'static>) -> Line<'static> {
+    if !crate::marks::is_marked(app, i) {
+        return line;
+    }
+    for span in &mut line.spans {
+        span.style = span.style.patch(theme.strong());
+    }
+    if let Some(first) = line.spans.first_mut()
+        && let Some(rest) = first.content.strip_prefix(' ')
+    {
+        first.content = format!("•{rest}").into();
+    }
+    line
+}
+
+/// A list whose every line is one row of the view, the marked ones shown so.
+fn marked_items(app: &App, theme: Theme, lines: impl Iterator<Item = Line<'static>>) -> Vec<ListItem<'static>> {
+    lines.enumerate().map(|(i, line)| ListItem::new(marked_line(app, theme, i, line))).collect()
+}
+
 fn list(
     f: &mut Frame,
     app_hits: &mut crate::hit::HitMap,

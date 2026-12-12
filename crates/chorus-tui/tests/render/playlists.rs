@@ -8,6 +8,7 @@ use super::*;
 /// song, then the playlist's page moves an entry (`J`) and removes one (`x`).
 pub async fn edits(app: &mut App, inputs: &mut Inputs) {
     use chorus_tui::app::Overlay;
+    use chorus_tui::playlist_edit::Songs;
     let playing = app.current_track().and_then(|t| app.library.track(t)).map(|t| t.title.clone()).unwrap();
     key(app, KeyCode::Char('C'));
     let s = show("add to: no playlist yet", &screen(app));
@@ -25,7 +26,8 @@ pub async fn edits(app: &mut App, inputs: &mut Inputs) {
     // A second song, through the picker (the playlist is now offered first).
     let other =
         app.library.tracks.values().find(|t| t.title != playing).map(|t| (t.recording, t.title.clone())).unwrap();
-    app.add_to.open(other.0, other.1.clone());
+    let label = format!("\u{201c}{}\u{201d}", other.1);
+    app.add_to.open(Songs { recordings: vec![other.0], label });
     app.overlay = Some(Overlay::AddTo);
     assert!(show("add to: a playlist", &screen(app)).contains(" Night drive"));
     key(app, KeyCode::Enter);
@@ -68,6 +70,23 @@ pub async fn edits(app: &mut App, inputs: &mut Inputs) {
         a.playlist_history.edits().first().is_some_and(|e| e.line.contains("taking an edit back"))
     })
     .await;
+    key(app, KeyCode::Esc);
+
+    // Marked entries [G-091] go together; the undo brings both back.
+    app.pages.last_mut().unwrap().select(Some(0));
+    marks::shift(app, KeyCode::Down);
+    assert!(show("playlist page, marked", &screen(app)).contains(" 2 MARKED "));
+    key(app, KeyCode::Char('x'));
+    pump(app, inputs, "both removed", |a| a.playlist_page().is_some_and(|p| p.entries.is_empty())).await;
+    app.playlist_history.list = None;
+    key(app, KeyCode::Char('u'));
+    pump(app, inputs, "the removal of both", |a| {
+        a.playlist_history.edits().first().is_some_and(|e| e.line.contains("removed 2 songs"))
+    })
+    .await;
+    app.playlist_history.rows.select(Some(0));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "both back", |a| a.playlist_page().is_some_and(|p| p.entries.len() == 2)).await;
     key(app, KeyCode::Esc);
     sharing(app, inputs).await;
     key(app, KeyCode::Esc);

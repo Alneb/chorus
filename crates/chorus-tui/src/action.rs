@@ -172,6 +172,8 @@ actions! {
     EnqueueMode = "enqueue-mode", "enqueue mode (Enter adds)";
     Up = "up", "up";
     Down = "down", "down";
+    MarkUp = "mark-up", "mark rows upwards (then Enter, e, a, C or x takes them all; Esc unmarks)";
+    MarkDown = "mark-down", "mark rows downwards";
     Top = "top", "top";
     Bottom = "bottom", "bottom";
     PageUp = "page-up", "page up";
@@ -273,6 +275,8 @@ const fn group_of(a: Action) -> Group {
         | A::Hide => Group::Marks,
         A::Up
         | A::Down
+        | A::MarkUp
+        | A::MarkDown
         | A::Top
         | A::Bottom
         | A::PageUp
@@ -492,6 +496,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::EnqueueMode, &[&[c('i')]]),
     b(Li, A::Up, &[&[c('k')], &[k(KeyCode::Up)]]),
     b(Li, A::Down, &[&[c('j')], &[k(KeyCode::Down)]]),
+    b(Li, A::MarkUp, &[&[Key::shift(KeyCode::Up)]]),
+    b(Li, A::MarkDown, &[&[Key::shift(KeyCode::Down)]]),
     b(Li, A::Top, &[&[c('g'), c('g')], &[k(KeyCode::Home)]]),
     b(Li, A::Bottom, &[&[c('G')], &[k(KeyCode::End)]]),
     b(Li, A::PageUp, &[&[k(KeyCode::PageUp)]]),

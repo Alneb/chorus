@@ -44,8 +44,9 @@ use crate::hit::{HitMap, Target};
 use crate::imports::{ImportRow, Imports};
 use crate::journal::{About as JournalAbout, Book, Journal};
 use crate::listens::{Item as ListenItem, Listens, Shelf};
+use crate::marks::{self, Mark, Marks};
 use crate::page::{self, Page};
-use crate::playlist_edit::{AddTo, Choice, Edits, History, Matching, Naming, ShareRow, Sharing};
+use crate::playlist_edit::{AddTo, Choice, Edits, History, Matching, Naming, ShareRow, Sharing, Songs};
 use crate::reading::{Reading, Topic};
 use crate::services::Services;
 use crate::sources::{About, Line as SourceLine, Sources};
@@ -288,6 +289,8 @@ pub struct App {
     /// The queue in sections (client-core `queue_view`), rebuilt with every snapshot; the
     /// selection is a row of these, headings skipped.
     pub queue_rows: Vec<queue_view::Row>,
+    /// Rows marked with `Shift+↑↓` in the current view [G-091].
+    pub marks: Marks,
     pub playlist_list: ListState,
     pub device_list: ListState,
     pub search: SearchState,
@@ -429,6 +432,7 @@ impl App {
             device_list: ListState::default(),
             search: SearchState::default(),
             discover: DiscoverState::default(),
+            marks: Marks::default(),
             asked_names: HashSet::new(),
             pages: Vec::new(),
             page_from: View::Library,
@@ -851,10 +855,11 @@ impl App {
                 self.services.start_import(self.imports.format, typed);
             }
             Overlay::AddTo => {
-                let Some(song) = self.add_to.song.take() else { return };
+                let Some(songs) = self.add_to.songs.take() else { return };
+                self.marks.clear();
                 self.overlay = None;
                 self.say(format!("making {typed}…"));
-                self.services.create_playlist_with(typed, song);
+                self.services.create_playlist_with(typed, songs);
             }
             Overlay::Sharing => {
                 let Some((id, _)) = self.sharing.playlist else { return };
@@ -1150,6 +1155,8 @@ impl App {
             Action::EnqueueMode => self.toggle_enqueue_mode(),
             Action::Up => self.move_by(-1),
             Action::Down => self.move_by(1),
+            Action::MarkUp => self.mark_by(-1),
+            Action::MarkDown => self.mark_by(1),
             Action::PageUp => self.move_by(-isize::try_from(PAGE).unwrap_or(1)),
             Action::PageDown => self.move_by(isize::try_from(PAGE).unwrap_or(1)),
             Action::Top => self.move_by(isize::MIN),
@@ -1165,11 +1172,7 @@ impl App {
             Action::PrevArtist => self.tree.jump_artist(false),
             Action::LibraryFilter => self.arrange(true),
             Action::LibrarySort => self.arrange(false),
-            Action::Collapse => match self.view {
-                View::Library => self.tree.collapse(&self.library),
-                View::Page => self.back(),
-                _ => {}
-            },
+            Action::Collapse => self.collapse(),
             Action::MoveDown => self.move_entry(true),
             Action::MoveUp => self.move_entry(false),
             Action::Remove => self.remove_selected(),
@@ -1532,8 +1535,14 @@ impl App {
         if self.view == View::Page {
             return self.remove_from_playlist();
         }
-        if let Some(e) = self.selected_entry() {
-            self.services.player(Command::Edit(QueueOp::Remove { entries: vec![e] }));
+        let marked: Vec<EntryId> = marks::listed(self)
+            .into_iter()
+            .filter_map(|m| if let Mark::Queue(e) = m { Some(e) } else { None })
+            .collect();
+        let entries = if marked.is_empty() { self.selected_entry().into_iter().collect() } else { marked };
+        if !entries.is_empty() {
+            self.marks.clear();
+            self.services.player(Command::Edit(QueueOp::Remove { entries }));
         }
     }
 
@@ -1544,6 +1553,9 @@ impl App {
             // Discover opens ready to type while it has nothing to show.
             self.discover.typing = view == View::Discover && (self.discover.typing || self.discover.answer.is_none());
         }
+        if view != self.view {
+            self.marks.clear();
+        }
         self.view = view;
     }
 
@@ -1551,7 +1563,7 @@ impl App {
         self.overlay = if self.overlay == Some(overlay) { None } else { Some(overlay) };
     }
 
-    /// `Esc`: close a popup, else go back a page, else home (tuna).
+    /// `Esc`: close a popup, else unmark the marked rows, else go back a page, else home (tuna).
     fn home(&mut self) {
         if self.overlay == Some(Overlay::Reading) && self.reading.back.is_some() {
             self.overlay = self.reading.back.take();
@@ -1560,16 +1572,30 @@ impl App {
         if self.overlay.take().is_some() {
             return;
         }
+        if !marks::listed(self).is_empty() {
+            return self.marks.clear();
+        }
         if self.view == View::Page {
             return self.back();
         }
         if self.view == View::Now {
             self.lyrics.list.select(None);
         }
+        self.marks.clear();
         self.view = View::Now;
     }
 
+    /// Backspace: close the Library's node, or the page.
+    fn collapse(&mut self) {
+        match self.view {
+            View::Library => self.tree.collapse(&self.library),
+            View::Page => self.back(),
+            _ => {}
+        }
+    }
+
     fn back(&mut self) {
+        self.marks.clear();
         self.pages.pop();
         if self.pages.is_empty() {
             self.view = self.page_from;
@@ -1577,6 +1603,7 @@ impl App {
     }
 
     fn push_page(&mut self, page: Page, replace: bool) {
+        self.marks.clear();
         if self.view != View::Page {
             self.page_from = self.view;
             self.pages.clear();
@@ -1875,6 +1902,32 @@ impl App {
         state.select(Some(at.saturating_add_signed(delta).min(len - 1)));
     }
 
+    /// `Shift+↑↓`: mark the selected row, move, and mark the row moved to [G-091].
+    fn mark_by(&mut self, delta: isize) {
+        let markable = self.overlay.is_none();
+        if let Some(m) = marks::at_cursor(self).filter(|_| markable) {
+            self.marks.add(m);
+        }
+        self.move_by(delta);
+        if let Some(m) = marks::at_cursor(self).filter(|_| markable) {
+            self.marks.add(m);
+        }
+    }
+
+    /// The marked rows' tracks, unmarking them: the action about to use them is their end.
+    /// `None` when nothing is marked; a notice when no marked row has a track.
+    fn take_marked(&mut self) -> Option<Vec<TrackUid>> {
+        if marks::listed(self).is_empty() {
+            return None;
+        }
+        let tracks = marks::tracks(self);
+        if tracks.is_empty() {
+            self.say("none of the marked rows has a track in the library".into());
+        }
+        self.marks.clear();
+        Some(tracks)
+    }
+
     fn selected_index(&mut self) -> Option<usize> {
         self.list().and_then(|(s, _)| s.selected())
     }
@@ -1997,6 +2050,9 @@ impl App {
             Some(Overlay::Sharing) => return self.activate_member(),
             Some(Overlay::Match) => return self.choose_match(),
             Some(Overlay::Help) | None => {}
+        }
+        if let Some(tracks) = self.take_marked() {
+            return self.play_marked(tracks);
         }
         match self.view {
             View::Now => {
@@ -2126,8 +2182,16 @@ impl App {
 
     fn remove_from_playlist(&mut self) {
         let Some((id, at)) = self.editable_entry() else { return };
-        if let Some(e) = self.playlist_page().and_then(|p| p.entries.get(at)) {
-            self.services.remove_entry(id, e.entry, at);
+        let marked: Vec<usize> = marks::listed(self)
+            .into_iter()
+            .filter_map(|m| if let Mark::Page(page::Row::Entry(i)) = m { Some(i) } else { None })
+            .collect();
+        let at = if marked.is_empty() { vec![at] } else { marked };
+        let Some(p) = self.playlist_page() else { return };
+        let entries: Vec<_> = at.iter().filter_map(|i| p.entries.get(*i)).map(|e| e.entry).collect();
+        if !entries.is_empty() {
+            self.marks.clear();
+            self.services.remove_entries(id, entries, at[0]);
         }
     }
 
@@ -2145,6 +2209,7 @@ impl App {
             && matches!(&top.kind, page::Kind::Playlist(old) if old.id == new.id)
         {
             *top = page;
+            self.marks.clear();
         }
     }
 
@@ -2268,9 +2333,15 @@ impl App {
     }
 
     fn open_add_to(&mut self) {
-        let Some(track) = self.mark_target("add to a playlist") else { return };
-        let Some(t) = self.library.track(track) else { return };
-        self.add_to.open(t.recording, t.title.clone());
+        // The marks go once the songs are added: leaving the picker keeps them.
+        let songs = if marks::listed(self).is_empty() {
+            let Some(track) = self.mark_target("add to a playlist") else { return };
+            Songs::of(self.library.track(track))
+        } else {
+            Songs::of(marks::tracks(self).iter().filter_map(|t| self.library.track(*t)))
+        };
+        let Some(songs) = songs else { return };
+        self.add_to.open(songs);
         self.overlay = Some(Overlay::AddTo);
     }
 
@@ -2279,9 +2350,10 @@ impl App {
         let Some(i) = self.add_to.rows.selected() else { return };
         match AddTo::choices(&self.library).get(i).cloned() {
             Some(Choice::Playlist(id, name)) => {
-                let Some(song) = self.add_to.song.take() else { return };
+                let Some(songs) = self.add_to.songs.take() else { return };
+                self.marks.clear();
                 self.overlay = None;
-                self.services.add_to_playlist(id, name, song);
+                self.services.add_to_playlist(id, name, songs);
             }
             Some(Choice::New) => self.add_to.name = Some(String::new()),
             None => {}
@@ -2453,6 +2525,17 @@ impl App {
         }
     }
 
+    /// Enter with rows marked: they become the queue (or join it in enqueue mode).
+    fn play_marked(&mut self, tracks: Vec<TrackUid>) {
+        if tracks.is_empty() {
+            return;
+        }
+        if self.enqueue_mode {
+            return self.queue_up(tracks, false);
+        }
+        self.services.player(Command::Edit(QueueOp::Replace { tracks, start: 0 }));
+    }
+
     /// Replace the queue with the selection (or append it in enqueue mode).
     fn play_selection(&mut self) {
         if self.enqueue_mode {
@@ -2467,6 +2550,14 @@ impl App {
     fn add(&mut self, next: bool) {
         if self.view == View::Discover {
             return self.use_selected_hit(if next { HitUse::PlayNext } else { HitUse::Append });
+        }
+        if self.view != View::Queue
+            && let Some(tracks) = self.take_marked()
+        {
+            if !tracks.is_empty() {
+                self.queue_up(tracks, next);
+            }
+            return;
         }
         let tracks = match self.selected_track() {
             Some(t) if self.view != View::Queue => vec![t],

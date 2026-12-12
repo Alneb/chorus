@@ -14,6 +14,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::Services;
 use crate::event::Event;
 use crate::page::{Kind, Page};
+use crate::playlist_edit::Songs;
 
 impl Services {
     /// The library's candidates for an unmatched entry, from what its file said.
@@ -84,12 +85,12 @@ impl Services {
         });
     }
 
-    /// Take an entry out of a playlist (the outbox: works offline), then show the page again
-    /// with the selection where the entry was [G-133].
-    pub fn remove_entry(&self, playlist: PlaylistUid, entry: PlaylistEntryUid, at: usize) {
+    /// Take entries out of a playlist (the outbox: works offline), then show the page again
+    /// with the selection at `at`, where the first one was [G-133].
+    pub fn remove_entries(&self, playlist: PlaylistUid, entries: Vec<PlaylistEntryUid>, at: usize) {
         let (client, events) = (self.session.client.clone(), self.events.clone());
         self.spawn(async move {
-            match client.write(Op::RemoveEntries { playlist, entries: vec![entry] }).await {
+            match client.write(Op::RemoveEntries { playlist, entries }).await {
                 Ok(_) => drop(events.send(Event::Notice("removed from the playlist".into()))),
                 Err(e) => return Event::Notice(format!("couldn't remove: {e}")),
             }
@@ -119,19 +120,19 @@ impl Services {
     }
 
     /// Add a song at the end of a playlist (the outbox: works offline).
-    pub fn add_to_playlist(&self, playlist: PlaylistUid, name: String, song: (RecordingUid, String)) {
+    pub fn add_to_playlist(&self, playlist: PlaylistUid, name: String, songs: Songs) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            match client.write(Op::add_entries(playlist, vec![song.0])).await {
-                Ok(_) => Event::Notice(format!("added \u{201c}{}\u{201d} to {name}", song.1)),
+            match client.write(Op::add_entries(playlist, songs.recordings)).await {
+                Ok(_) => Event::Notice(format!("added {} to {name}", songs.label)),
                 Err(e) => Event::Notice(format!("couldn't add: {e}")),
             }
         });
     }
 
-    /// Make a playlist named `name` with the song in it (making one needs the server), then read
+    /// Make a playlist named `name` with the songs in it (making one needs the server), then read
     /// the library again so the new playlist is listed.
-    pub fn create_playlist_with(&self, name: String, song: (RecordingUid, String)) {
+    pub fn create_playlist_with(&self, name: String, songs: Songs) {
         let (client, events) = (self.session.client.clone(), self.events.clone());
         self.spawn(async move {
             let made = match client.api().create_playlist(&name, None).await {
@@ -141,11 +142,11 @@ impl Services {
             // The sync brings the new playlist into the mirror, so the add shows there at once.
             let added = async {
                 client.sync().await.map_err(|e| e.to_string())?;
-                client.write(Op::add_entries(made.id, vec![song.0])).await.map_err(|e| e.to_string())
+                client.write(Op::add_entries(made.id, songs.recordings)).await.map_err(|e| e.to_string())
             };
             let said = match added.await {
-                Ok(_) => format!("made {name} with \u{201c}{}\u{201d} in it", song.1),
-                Err(e) => format!("made {name}; adding \u{201c}{}\u{201d} failed: {e}", song.1),
+                Ok(_) => format!("made {name} with {} in it", songs.label),
+                Err(e) => format!("made {name}; adding {} failed: {e}", songs.label),
             };
             drop(events.send(Event::Notice(said)));
             Event::Library(Library::load(client.reads()).await.map(Arc::new).map_err(|e| e.to_string()))
