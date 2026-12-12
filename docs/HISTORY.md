@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 03:25:21 CET
+Last regenerated: 2026-12-12 03:40:46 CET
 
 ## Summary
 
-- Commits: 663
+- Commits: 665
 - Branch: metadata
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 03:25:21 CET
 ## Graph
 
 ```
-* b8f97e8 2026-12-12 alneb  (HEAD -> metadata) feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
+* a5b4dab 2026-12-12 alneb  (HEAD -> metadata) feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
+* ea560ed 2026-12-12 alneb  docs: history
+* b8f97e8 2026-12-12 alneb  feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
 * 42f9735 2026-12-12 alneb  docs: history
 * d96d322 2026-12-12 alneb  feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
 * ac84616 2026-12-12 alneb  docs: history
@@ -1065,6 +1067,35 @@ Last regenerated: 2026-12-12 03:25:21 CET
 ```
 
 ## Commits with stats
+
+### a5b4dab — feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-tui/Cargo.toml        |   2 +-
+ crates/chorus-tui/src/action.rs     |  31 +++++++-
+ crates/chorus-tui/src/app.rs        |  87 +++++++++++++++++++++-
+ crates/chorus-tui/src/event.rs      |   4 +
+ crates/chorus-tui/src/lib.rs        |   3 +-
+ crates/chorus-tui/src/services.rs   |  55 ++++++++++++++
+ crates/chorus-tui/src/sources.rs    | 142 ++++++++++++++++++++++++++++++++++++
+ crates/chorus-tui/src/ui/mod.rs     |   9 ++-
+ crates/chorus-tui/src/ui/overlay.rs |  99 +++++++++++++++++++++++++
+ crates/chorus-tui/tests/render.rs   |  46 +++++++++++-
+ docs/GAPS.md                        |   9 ++-
+ docs/design/CAPABILITIES.md         |   8 +-
+ docs/design/METADATA.md             |   2 +-
+ docs/design/TUI.md                  |   3 +
+ 14 files changed, 481 insertions(+), 19 deletions(-)
+
+### ea560ed — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 43 ++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 40 insertions(+), 3 deletions(-)
 
 ### b8f97e8 — feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
 
