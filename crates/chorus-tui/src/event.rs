@@ -100,6 +100,8 @@ pub enum Event {
     Alerts(Result<Vec<String>, String>),
     /// This device's stream-quality override (`Ok(None)`: it follows the account's setting).
     DeviceQuality(Result<Option<chorus_domain::quality::StreamQuality>, String>),
+    /// The user's copy rules, read or just changed [G-212].
+    CopyRules(Result<Vec<chorus_wire::per_user::CopyRuleDto>, String>),
     /// The user's listen imports, newest first [G-158] (online only).
     Imports(Result<Vec<chorus_wire::imports::ImportStatus>, String>),
     /// The library scan running now and the last one [G-216] (online only).

@@ -285,6 +285,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     journal(&mut app, &mut inputs).await;
     listens(&mut app, &mut inputs).await;
     metadata_sources(&mut app, &mut inputs).await;
+    copy_preference(&mut app, &mut inputs).await;
     playlists::edits(&mut app, &mut inputs).await;
     playlists::seed_unmatched(&srv).await;
     services.session.client.sync().await.unwrap();
@@ -780,6 +781,25 @@ async fn metadata_sources(app: &mut App, inputs: &mut Inputs) {
     assert!(s.contains("Metadata sources") && s.contains("musicbrainz · on") && s.contains("file_tag · on"), "{s}");
     key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
+}
+
+/// Settings → Prefer copies: the general copy rule, stepped with Enter [G-212].
+async fn copy_preference(app: &mut App, inputs: &mut Inputs) {
+    select_setting(app, chorus_tui::app::SettingRow::CopyPreference);
+    pump(app, inputs, "the copy rules", |a| a.settings.copy_rules.is_some()).await;
+    assert!(show("settings: copy preference", &screen(app)).contains("automatic (lossless first)"));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the rule set", |a| {
+        a.settings.copy_rules.as_ref().is_some_and(|r| r.as_ref().is_ok_and(|r| r.len() == 1))
+    })
+    .await;
+    assert!(screen(app).contains("lossless first"));
+    key(app, KeyCode::Left);
+    pump(app, inputs, "the rule removed", |a| {
+        a.settings.copy_rules.as_ref().is_some_and(|r| r.as_ref().is_ok_and(Vec::is_empty))
+    })
+    .await;
+    assert!(screen(app).contains("automatic (lossless first)"));
 }
 
 fn select_setting(app: &mut App, row: chorus_tui::app::SettingRow) {

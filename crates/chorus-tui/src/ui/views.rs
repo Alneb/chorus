@@ -539,6 +539,7 @@ fn setting_label(row: SettingRow) -> String {
         SettingRow::DeviceQuality => "This device's quality".into(),
         SettingRow::ShowHidden => "Show hidden songs".into(),
         SettingRow::Shuffler => "Shuffle with".into(),
+        SettingRow::CopyPreference => "Prefer copies".into(),
         SettingRow::Scrobbling => "Scrobble accounts".into(),
         SettingRow::Imports => "Listen imports".into(),
         SettingRow::Scan => "Library scan".into(),
@@ -569,6 +570,11 @@ fn server_setting(app: &App, row: SettingRow) -> Option<String> {
         },
         SettingRow::ShowHidden => of(&|u| on(u.show_hidden)),
         SettingRow::Shuffler => of(&|u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned()),
+        SettingRow::CopyPreference => match &app.settings.copy_rules {
+            None => "…".to_owned(),
+            Some(Ok(rules)) => chorus_client_core::copy_rules::rules_line(rules),
+            Some(Err(_)) => "needs the server".to_owned(),
+        },
         SettingRow::Scrobbling => {
             let n = app.accounts.list.as_ref().map(|l| l.as_ref().map(|l| l.accounts.len()).map_err(Clone::clone));
             manages(n.as_ref(), "account", "… · Enter manages")
@@ -617,6 +623,7 @@ fn local_setting(app: &App, row: SettingRow) -> String {
         | SettingRow::DeviceQuality
         | SettingRow::ShowHidden
         | SettingRow::Shuffler
+        | SettingRow::CopyPreference
         | SettingRow::Scrobbling
         | SettingRow::Imports
         | SettingRow::Scan
