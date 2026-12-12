@@ -92,6 +92,8 @@ pub enum Event {
     /// A playlist page read again after an edit: it replaces the open page of that playlist
     /// (if it is still open) [G-133].
     PlaylistAgain(crate::page::Page),
+    /// Lines for the read-only popup [G-304].
+    Reading(crate::reading::Topic, Result<Vec<String>, String>),
     /// The library's candidates for an unmatched playlist entry [G-133].
     Matches(chorus_domain::id::PlaylistEntryUid, Result<Vec<crate::playlist_edit::Candidate>, String>),
     /// A playlist's members as the server now has them [G-133].

@@ -11,7 +11,8 @@
 //!   [`deleted`]: the deleted-imports popup; [`sources`]: the Sources popup (where values came from);
 //!   [`journal`]: the Journal popup (my changes, library history, review inbox); [`listens`]: the
 //!   Listens popup (history, unlinked texts, doubtful links); [`playlist_edit`]: the "Add to a
-//!   playlist" picker [G-133].
+//!   playlist" picker [G-133]; [`reading`]: a read-only popup (a source's record, the sources'
+//!   status) [G-304].
 
 pub mod accounts;
 pub mod action;
@@ -27,6 +28,7 @@ pub mod listens;
 pub mod login;
 pub mod page;
 pub mod playlist_edit;
+pub mod reading;
 pub mod run;
 pub mod services;
 pub mod sources;

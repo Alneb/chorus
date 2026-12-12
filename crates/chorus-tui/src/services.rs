@@ -395,6 +395,31 @@ impl Services {
         });
     }
 
+    /// A metadata source's own record, as lines (online only) [G-304].
+    pub fn load_record(&self, record: chorus_wire::metadata::RecordRefDto) {
+        use crate::reading::Topic;
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let got =
+                client.api().metadata_record(&record).await.map(|r| chorus_client_core::sources::record_lines(&r));
+            Event::Reading(Topic::Record(record), got.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// Every metadata source's status, one line each (online only) [G-304].
+    pub fn load_source_statuses(&self) {
+        use crate::reading::Topic;
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let got = client
+                .api()
+                .metadata_sources()
+                .await
+                .map(|ss| ss.iter().map(chorus_client_core::sources::source_status_line).collect());
+            Event::Reading(Topic::Sources, got.map_err(|e| e.to_string()))
+        });
+    }
+
     /// A shelf of the Listens popup [G-086] (online only).
     pub fn load_listens(&self, which: crate::listens::Shelf) {
         let client = self.session.client.clone();

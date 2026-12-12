@@ -44,6 +44,7 @@ use crate::journal::{About as JournalAbout, Book, Journal};
 use crate::listens::{Item as ListenItem, Listens, Shelf};
 use crate::page::{self, Page};
 use crate::playlist_edit::{AddTo, Choice, Edits, History, Matching, Naming, ShareRow, Sharing};
+use crate::reading::{Reading, Topic};
 use crate::services::Services;
 use crate::sources::{About, Line as SourceLine, Sources};
 use crate::tree::{Row, Tree};
@@ -125,6 +126,8 @@ pub enum Overlay {
     Sharing,
     /// The library's candidates for an unmatched entry (Enter on it) [G-133].
     Match,
+    /// Read-only lines: a source's record, the sources' status [G-304].
+    Reading,
 }
 
 impl Overlay {
@@ -137,7 +140,14 @@ impl Overlay {
             Self::Journal => Some(Scope::Journal),
             Self::Listens => Some(Scope::Listens),
             Self::Sharing => Some(Scope::Sharing),
-            Self::Help | Self::Devices | Self::Deleted | Self::AddTo | Self::Name | Self::History | Self::Match => None,
+            Self::Help
+            | Self::Devices
+            | Self::Deleted
+            | Self::AddTo
+            | Self::Name
+            | Self::History
+            | Self::Match
+            | Self::Reading => None,
         }
     }
 }
@@ -170,6 +180,8 @@ pub enum SettingRow {
     Scan,
     /// Opens the deleted-imports popup.
     DeletedImports,
+    /// Opens every metadata source's status [G-304].
+    MetadataSources,
     Art,
     Accent,
     Theme,
@@ -177,7 +189,7 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
@@ -187,6 +199,7 @@ impl SettingRow {
         Self::Imports,
         Self::Scan,
         Self::DeletedImports,
+        Self::MetadataSources,
         Self::Art,
         Self::Accent,
         Self::Theme,
@@ -274,6 +287,8 @@ pub struct App {
     pub sharing: Sharing,
     /// The Match popup [G-133].
     pub matching: Matching,
+    /// The read-only popup [G-304].
+    pub reading: Reading,
     /// The Listens popup's state [G-086].
     pub listens: Listens,
     /// Copies of recordings, for the album page's format line.
@@ -397,6 +412,7 @@ impl App {
             playlist_history: History::default(),
             sharing: Sharing::default(),
             matching: Matching::default(),
+            reading: Reading::default(),
             listens: Listens::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
@@ -485,6 +501,7 @@ impl App {
             Event::PlaylistHistory(id, got) => self.playlist_history.arrived(id, got),
             Event::Members(id, members) => self.sharing.arrived(id, members),
             Event::Matches(entry, found) => self.matching.arrived(entry, found),
+            Event::Reading(topic, lines) => self.reading.arrived(&topic, lines),
             Event::Candidates(key, found) => self.listens.candidates(&key, found),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
@@ -633,7 +650,8 @@ impl App {
                 | Overlay::Journal
                 | Overlay::Listens
                 | Overlay::History
-                | Overlay::Match,
+                | Overlay::Match
+                | Overlay::Reading,
             )
             | None => None,
         }
@@ -686,7 +704,8 @@ impl App {
             | Overlay::Journal
             | Overlay::Listens
             | Overlay::History
-            | Overlay::Match => {
+            | Overlay::Match
+            | Overlay::Reading => {
                 return;
             }
         };
@@ -730,7 +749,8 @@ impl App {
             | Overlay::Journal
             | Overlay::Listens
             | Overlay::History
-            | Overlay::Match => {}
+            | Overlay::Match
+            | Overlay::Reading => {}
         }
     }
 
@@ -1023,6 +1043,7 @@ impl App {
             Action::PlaylistCopy => self.name_playlist(Naming::Copy),
             Action::PlaylistDelete => self.delete_playlist(),
             Action::PlaylistHistory => self.open_playlist_history(),
+            Action::SourceRecord => self.open_source_record(),
             Action::PlaylistSharing => self.open_sharing(),
             Action::MemberRemove => self.remove_member(),
             Action::MemberOwner => self.hand_over(),
@@ -1357,6 +1378,10 @@ impl App {
 
     /// `Esc`: close a popup, else go back a page, else home (tuna).
     fn home(&mut self) {
+        if self.overlay == Some(Overlay::Reading) && self.reading.back.is_some() {
+            self.overlay = self.reading.back.take();
+            return;
+        }
         if self.overlay.take().is_some() {
             return;
         }
@@ -1536,6 +1561,7 @@ impl App {
             SettingRow::Imports => self.open_imports(),
             SettingRow::Scan => self.services.start_scan(),
             SettingRow::DeletedImports => self.open_deleted(),
+            SettingRow::MetadataSources => self.open_reading(Topic::Sources, "Metadata sources".into()),
         }
     }
 
@@ -1607,6 +1633,10 @@ impl App {
             Overlay::Match => {
                 let n = self.matching.candidates().len();
                 (&mut self.matching.rows, n)
+            }
+            Overlay::Reading => {
+                let n = self.reading.lines().len();
+                (&mut self.reading.rows, n)
             }
             Overlay::Help | Overlay::Name => return None,
         })
@@ -1738,7 +1768,7 @@ impl App {
             Some(Overlay::Journal) => return self.journal_act(None),
             Some(Overlay::Listens) => return self.activate_listen(),
             Some(Overlay::AddTo) => return self.choose_playlist(),
-            Some(Overlay::Name) => return,
+            Some(Overlay::Name | Overlay::Reading) => return,
             Some(Overlay::History) => return self.undo_playlist_edit(),
             Some(Overlay::Sharing) => return self.activate_member(),
             Some(Overlay::Match) => return self.choose_match(),
@@ -2032,6 +2062,36 @@ impl App {
             Some(Choice::New) => self.add_to.name = Some(String::new()),
             None => {}
         }
+    }
+
+    // ---- read-only lines [G-304] ----
+
+    /// The read-only popup, from Settings (Esc closes it).
+    fn open_reading(&mut self, topic: Topic, title: String) {
+        if topic == Topic::Sources {
+            self.services.load_source_statuses();
+        }
+        self.reading.open(topic, title, None);
+        self.overlay = Some(Overlay::Reading);
+    }
+
+    /// `o` in the Sources popup: the selected link's record (read from the source's copy), or a
+    /// candidate's (already here). Esc comes back to Sources.
+    fn open_source_record(&mut self) {
+        if let Some(c) = self.sources.selected_candidate() {
+            let (r, lines) = (c.record.record.clone(), chorus_client_core::sources::record_lines(&c.record));
+            let title = format!("{} record (a candidate)", r.source.as_str());
+            self.reading.open(Topic::Record(r.clone()), title, Some(Overlay::Sources));
+            self.reading.arrived(&Topic::Record(r), Ok(lines));
+        } else if let Some(l) = self.sources.selected_link() {
+            let r = l.record.clone();
+            let title = format!("{} {} record", r.source.as_str(), r.kind.replace('_', " "));
+            self.reading.open(Topic::Record(r.clone()), title, Some(Overlay::Sources));
+            self.services.load_record(r);
+        } else {
+            return self.say("o opens a link's or a candidate's record: select one".into());
+        }
+        self.overlay = Some(Overlay::Reading);
     }
 
     // ---- the Listens popup [G-086] ----

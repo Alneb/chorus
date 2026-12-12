@@ -63,8 +63,8 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Link a song, album, edition or artist to a source's record by hand | `link_entity_source` | n/a (no such concept) | `link_entity_source` | `Activate` | — | G-305 |
 | "This match is wrong": unlink from a source for good | `unlink_entity_source` | n/a (no such concept) | `unlink_entity_source` | `SourceUnlink` | — | G-305 |
 | "Use this value": a source's claim becomes the field's manual edit | `use_entity_claim` | n/a (no such concept) | `use_entity_claim` | `Activate` | — | G-305 |
-| The metadata sources: on/off and what each has said | `metadata_sources` | n/a (no such concept) | `metadata_sources` | — | — | G-304, G-305 |
-| Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | `metadata_record` | n/a (no such concept) | `metadata_record` | — | — | G-304, G-305 |
+| The metadata sources: on/off and what each has said | `metadata_sources` | n/a (no such concept) | `metadata_sources`, `source_status_line` | `view:Settings` | — | G-305 |
+| Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | `metadata_record` | n/a (no such concept) | `metadata_record`, `record_lines` | `SourceRecord` | — | G-305 |
 | Find the right release: ask a source now, candidates judged against ours | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` | — | G-305 |
 | Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | — | G-201 |
 | Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | `Listens`, `ListenRemove` | — | G-086 |
@@ -168,3 +168,4 @@ _Updated in session-017 — 2026-12-12 (the sources explorer rows, MD1.8a)._
 _Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TUI, G-213)._
 _Updated in session-017 — 2026-12-12 (the TUI Journal: my changes, library history, review inbox, G-132)._
 _Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 parts 1–5; the Subsonic play queue, G-153)._
+_Updated in session-017 — 2026-12-12 (the TUI's source records and sources' status, G-304)._

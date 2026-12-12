@@ -288,6 +288,20 @@ inbox** lists the rules' open questions ("same song? “A” — Burial ⇄ “A
 from client-core's `journal` module, names read from the mirror, so the web will show the same
 words. Online only; a page of 100 per book. Batch decisions (`decide_reviews`) stay for the web.
 
+### A source's record, the sources' status (session 017) [G-304]
+In the Sources popup, `o` on a link opens that source's record as MusicBrainz's (or another
+source's) kept copy says it: the facts (title, credit, date, length), the ids (MBID, barcode,
+ISRC), the tracks, the records it names, its page on the source's site. On a candidate the
+record is already in the lookup's answer, so it opens at once. Esc comes back to Sources.
+Settings → Metadata sources lists every source that is on or has said something: on/off, its
+claims (and superseded ones), links, refusals, kept records and open reviews. Both are one
+read-only popup ("Reading"); the lines are client-core's `sources::{record_lines,
+source_status_line}`. A source is switched on or off in the server's configuration, not here.
+
+Popup sizing (fixed on the way): `list_popup` now takes the number of lines the rows and the
+note need and adds the frame (border and padding, 4 lines) and the gap itself. It used to take a
+total "extra" that had to include them, which cut the last rows or hints of several popups.
+
 ### Playlist editing (session 017) [G-133, part 1]
 `C` (anywhere) adds the selected song, else the playing one, to a playlist: a picker lists the
 playlists the person may change (owner or editor; view-only ones aren't offered) and, last,
@@ -487,4 +501,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (playlist editing, G-133 parts 1–5)._
+_Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing)._
