@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 10:50:57 CET
+Last regenerated: 2026-12-12 11:40:46 CET
 
 ## Summary
 
-- Commits: 749
+- Commits: 751
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 10:50:57 CET
 ## Graph
 
 ```
-* bf94627 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): the general copy preference in Settings [G-212 done]
+* 2df7a5a 2026-12-12 alneb  (HEAD -> main) feat(tui): mark several rows and act on all of them [G-091 part]
+* 6fad5f1 2026-12-12 alneb  docs: history
+* bf94627 2026-12-12 alneb  feat(tui,client-core): the general copy preference in Settings [G-212 done]
 * 48e727c 2026-12-12 alneb  docs: history
 * 9c8109a 2026-12-12 alneb  feat(tui,client-core): pin a copy on its own edition [G-212 part]
 * 1ec93f8 2026-12-12 alneb  docs: history
@@ -1115,6 +1117,36 @@ Last regenerated: 2026-12-12 10:50:57 CET
 ```
 
 ## Commits with stats
+
+### 2df7a5a — feat(tui): mark several rows and act on all of them [G-091 part]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-tui/src/action.rs             |   6 ++
+ crates/chorus-tui/src/app.rs                | 127 ++++++++++++++++++++++++----
+ crates/chorus-tui/src/lib.rs                |   3 +-
+ crates/chorus-tui/src/marks.rs              | 124 +++++++++++++++++++++++++++
+ crates/chorus-tui/src/page.rs               |   7 +-
+ crates/chorus-tui/src/playlist_edit.rs      |  31 +++++--
+ crates/chorus-tui/src/services/playlists.rs |  25 +++---
+ crates/chorus-tui/src/ui/mod.rs             |  27 ++++++
+ crates/chorus-tui/src/ui/overlay.rs         |   8 +-
+ crates/chorus-tui/src/ui/views.rs           |  12 +--
+ crates/chorus-tui/tests/render.rs           |   5 ++
+ crates/chorus-tui/tests/render/marks.rs     |  89 +++++++++++++++++++
+ crates/chorus-tui/tests/render/playlists.rs |  21 ++++-
+ docs/GAPS.md                                |   2 +-
+ docs/design/TUI.md                          |  17 +++-
+ 15 files changed, 453 insertions(+), 51 deletions(-)
+
+### 6fad5f1 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 35 +++++++++++++++++++++++++++++++----
+ 1 file changed, 31 insertions(+), 4 deletions(-)
 
 ### bf94627 — feat(tui,client-core): the general copy preference in Settings [G-212 done]
 
@@ -11609,6 +11641,6 @@ Last regenerated: 2026-12-12 10:50:57 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 404]
+## main...origin/main [adelante 406]
  M docs/HISTORY.md
 ```
