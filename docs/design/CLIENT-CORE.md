@@ -366,6 +366,8 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
 | `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |
+| `metadata_record` | `GET /api/metadata/records/{source}/{kind}/{external_id}` | online | `metadata_record` |
+| `metadata_lookup` | `POST /api/metadata/lookup` | online | `metadata_lookup` (asks the source now) |
 | `link_entity_source` | `POST /api/metadata/{kind}/{id}/links` | online | `link_entity_source` (curate) |
 | `unlink_entity_source` | `DELETE /api/metadata/{kind}/{id}/links/{source}` | online | `unlink_entity_source` (curate) |
 | `rate` | `PUT /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |

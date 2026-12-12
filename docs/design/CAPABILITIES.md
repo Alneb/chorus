@@ -63,6 +63,8 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Link a song, album, edition or artist to a source's record by hand | `link_entity_source` | n/a (no such concept) | `link_entity_source` | — | — | G-304, G-305 |
 | "This match is wrong": unlink from a source for good | `unlink_entity_source` | n/a (no such concept) | `unlink_entity_source` | — | — | G-304, G-305 |
 | The metadata sources: on/off and what each has said | `metadata_sources` | n/a (no such concept) | `metadata_sources` | — | — | G-304, G-305 |
+| Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | `metadata_record` | n/a (no such concept) | `metadata_record` | — | — | G-304, G-305 |
+| Find the right release: ask a source now, candidates judged against ours | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | — | — | G-304, G-305 |
 | Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | — | G-201 |
 | Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | — | — | G-086 |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens` | — | — | G-086 |

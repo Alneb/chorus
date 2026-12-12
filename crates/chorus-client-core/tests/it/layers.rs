@@ -173,6 +173,19 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let rec_id = rec.to_string();
     seen.note(&api.entity_sources(chorus_domain::rating::TargetKind::Recording, &rec_id).await);
     seen.note(&api.metadata_sources().await);
+    let mb = chorus_wire::metadata::RecordRefDto {
+        source: chorus_domain::source::Source::MusicBrainz,
+        kind: "release".into(),
+        external_id: "5b11f4ce-a62d-471e-81fc-a69a8278c7da".into(),
+    };
+    seen.note(&api.metadata_record(&mb).await);
+    let ask = chorus_wire::metadata::LookupIn {
+        source: chorus_domain::source::Source::MusicBrainz,
+        release: Some(release),
+        query: None,
+        limit: None,
+    };
+    seen.note(&api.metadata_lookup(&ask).await);
     let record = chorus_wire::metadata::RecordRefDto {
         source: chorus_domain::source::Source::MusicBrainz,
         kind: "recording".into(),

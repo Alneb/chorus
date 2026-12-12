@@ -125,3 +125,62 @@ async fn refusals_name_what_is_wrong() {
     let (status, body) = w.call("POST", &links, &w.owner, Some(blank)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
+
+#[tokio::test]
+async fn records_and_lookups_ask_the_wired_source() {
+    let (store, dir) = store().await;
+    let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let release = store.track(track).await.unwrap().unwrap().album_id;
+    let release = store.uid_of::<chorus_domain::entity::Release>(release).await.unwrap().unwrap().to_string();
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
+    let bare = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let mb =
+        chorus_services::metadata::fixed::FixedSource::release(MBID, "Untrue", "Burial", &[("Archangel", 200_000)])
+            .unwrap();
+    let metadata = chorus_services::metadata::Metadata::new(store.clone(), vec![Arc::new(mb)]);
+    state.ports = chorus_api::ports::Ports::none().with_metadata(metadata);
+    let app = router(Arc::new(state));
+    let call = async |app: &Router, method: &str, uri: &str, body: Option<Value>| {
+        let (status, text) = common::call(app, req(method, uri, &key, body.as_ref())).await;
+        (status, serde_json::from_str::<Value>(&text).unwrap_or(Value::String(text)))
+    };
+
+    // A source's record, normalised, with a link to its page.
+    let uri = format!("/api/metadata/records/musicbrainz/release/{MBID}");
+    let (status, rec) = call(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{rec}");
+    assert_eq!(rec["facts"]["title"], json!("Untrue"));
+    assert_eq!(rec["tracks"][0]["length_ms"], json!(200_000));
+    assert_eq!(rec["url"], json!(format!("https://musicbrainz.org/release/{MBID}")));
+    let (status, _) = call(&app, "GET", "/api/metadata/records/musicbrainz/release/nothing-here", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(&app, "GET", &uri.replace("musicbrainz", "discogs"), None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "a source that is off");
+    let (status, _) = call(&bare, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "no source wired at all");
+
+    // About one of our editions: judged, track by track.
+    let ask = json!({"source": "musicbrainz", "release": release});
+    let (status, found) = call(&app, "POST", "/api/metadata/lookup", Some(ask)).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert!(["sure", "review", "none"].contains(&found["decision"].as_str().unwrap()), "{found}");
+    let first = &found["candidates"][0];
+    assert_eq!((first["tracks_agreeing"].clone(), first["tracks_compared"].clone()), (json!(1), json!(1)), "{found}");
+    assert!(first["verdict"].is_string() && first["why"].is_string(), "{found}");
+
+    // A typed query: candidates, not judged.
+    let typed = json!({"source": "musicbrainz", "query": {"kind": "release", "title": "Untrue", "artist": "Burial"}});
+    let (status, found) = call(&app, "POST", "/api/metadata/lookup", Some(typed)).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!((found["decision"].clone(), found["candidates"][0]["verdict"].clone()), (Value::Null, Value::Null));
+
+    // Refusals: both or neither, an empty query.
+    let both = json!({"source": "musicbrainz", "release": release, "query": {"kind": "release", "title": "x"}});
+    assert_eq!(call(&app, "POST", "/api/metadata/lookup", Some(both)).await.0, StatusCode::BAD_REQUEST);
+    let empty = json!({"source": "musicbrainz", "query": {"kind": "release"}});
+    assert_eq!(call(&app, "POST", "/api/metadata/lookup", Some(empty)).await.0, StatusCode::BAD_REQUEST);
+}

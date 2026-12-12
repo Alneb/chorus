@@ -44,6 +44,19 @@ pub struct MatchReport {
     pub stopped: Option<String>,
 }
 
+/// What an on-demand lookup found.
+#[derive(Debug, Clone)]
+pub struct LookedUp {
+    /// Best first; judged when the lookup was about one of our releases.
+    pub candidates: Vec<(Record, Option<Judged>)>,
+    /// For a release: `sure`, `review` or `none`.
+    pub decision: Option<&'static str>,
+}
+
+fn confidence(j: Option<&Judged>) -> f64 {
+    j.map_or(0.0, |j| j.judgement.confidence())
+}
+
 /// The records looked at for one release, with their judgements.
 struct Looked {
     records: Vec<Record>,
@@ -191,6 +204,30 @@ impl Metadata {
 
     /// One pass: up to `limit` releases never asked about or due again, then the records of newly
     /// linked artists. Stops at the first passing failure; the next pass continues.
+    /// On demand: ask `source` about one of our editions as the sweep does (its ids first, then
+    /// text) and judge every record against it, changing nothing (METADATA.md §6.4, §11).
+    pub async fn lookup_release(&self, release: i64, source: Source) -> Result<LookedUp, MetadataError> {
+        let asked = self.source(source)?;
+        let mut ours = self.store.release_facts(release).await?.ok_or(MetadataError::NotFound("release"))?;
+        let book = self.alias_book().await?;
+        let looked = self.look(asked, &mut ours, &book).await?;
+        let decision = match looked.decision {
+            Decision::Sure(_) => "sure",
+            Decision::Review(_) => "review",
+            Decision::NoMatch => "none",
+        };
+        let mut candidates: Vec<(Record, Option<Judged>)> =
+            looked.records.into_iter().zip(looked.judged.into_iter().map(Some)).collect();
+        candidates.sort_by(|a, b| confidence(b.1.as_ref()).total_cmp(&confidence(a.1.as_ref())));
+        Ok(LookedUp { candidates, decision: Some(decision) })
+    }
+
+    /// On demand: what `source` finds for a query a person typed, best first, not judged.
+    pub async fn lookup_query(&self, source: Source, query: &Query, limit: usize) -> Result<LookedUp, MetadataError> {
+        let found = self.source(source)?.find(query, limit).await?;
+        Ok(LookedUp { candidates: found.into_iter().map(|r| (r, None)).collect(), decision: None })
+    }
+
     pub async fn match_pass(&self, source: Source, limit: u32) -> Result<MatchReport, MetadataError> {
         let mut report = MatchReport::default();
         let due = self.store.releases_to_ask(source, crate::scrobble::now(), limit).await?;

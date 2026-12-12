@@ -3,6 +3,9 @@
 //! person's corrections. Reading is scope `library`; linking and unlinking change library-wide
 //! facts, so they need `curate`.
 //!
+//! A source's own record and the on-demand lookup need the sources `chorusd` wired
+//! ([`crate::ports::Ports::metadata`]); without them they answer 409.
+//!
 //! Paths are `/api/metadata/{kind}/{id}/…` with the ratings' kinds (`recording`, `release_group`,
 //! `release`, `artist`) rather than §11's `/api/library/{kind}/…`, whose segment would overlap
 //! the library's own routes.
@@ -17,9 +20,11 @@ use chorus_domain::rating::TargetKind;
 use chorus_domain::scope::{CurateScope, LibraryScope};
 use chorus_domain::source::Source;
 use chorus_services::metadata::explore::{EntityKind, Explored, RecordKind, RecordRef};
-use chorus_services::model::Actor;
+use chorus_services::metadata::{Facts, Judged, LookedUp, Metadata, MetadataError, Query, Record};
+use chorus_services::model::{Actor, Resolved};
 use chorus_wire::metadata::{
-    ClaimDto, EntitySources, FieldSources, LinkIn, LinkOut, RecordRefDto, SourceLinkDto, SourceStatus,
+    CandidateDto, ClaimDto, EntitySources, FactsDto, FieldSources, LinkIn, LinkOut, LookupIn, LookupOut, QueryIn,
+    RecordDto, RecordRefDto, RelatedDto, SourceLinkDto, SourceStatus, StatedDto,
 };
 
 use crate::extract::Json;
@@ -120,6 +125,174 @@ pub async fn metadata_sources(
     let mut list: Vec<SourceStatus> = by.into_values().collect();
     list.sort_by_key(|s| s.source);
     Ok(Json(list))
+}
+
+/// A source's own record, normalised for display: the kept copy while it is fresh (30 days),
+/// else asked for now (MusicBrainz follows its merges: the answer may name another id).
+#[utoipa::path(get, path = "/api/metadata/records/{source}/{kind}/{external_id}", tag = "library", operation_id = "metadata_record",
+    params(("source" = Source, Path), ("kind" = String, Path, description = "`artist`, `release_group`, `release`, `recording` or `track`"),
+        ("external_id" = String, Path, description = "the source's own id")),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = RecordDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "the source is off on this server"),
+        (status = 502, body = ErrorBody, description = "the source could not answer now")))]
+pub async fn metadata_record(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Path((source, kind, external_id)): Path<(Source, String, String)>,
+) -> Result<Json<RecordDto>, ApiError> {
+    let record = record_of(&RecordRefDto { source, kind, external_id })?;
+    let found = metadata(&state)?.record(&record).await.map_err(metadata_err)?;
+    found.map(|r| Json(record_view(&r))).ok_or(ApiError::NotFound("record"))
+}
+
+/// Ask one source now, about one of our editions (asked as the background matching asks, every
+/// candidate judged against it) or about what a person typed. Nothing is linked: link a candidate
+/// with `link_entity_source`. The question goes out to the source (MusicBrainz: titles, artists,
+/// barcodes, ISRCs), at its rate limit.
+#[utoipa::path(post, path = "/api/metadata/lookup", tag = "library", operation_id = "metadata_lookup", request_body = LookupIn,
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = LookupOut), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "the source is off on this server"),
+        (status = 502, body = ErrorBody, description = "the source could not answer now")))]
+pub async fn metadata_lookup(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<LookupIn>,
+) -> Result<Json<LookupOut>, ApiError> {
+    let metadata = metadata(&state)?;
+    let looked = match (body.release, &body.query) {
+        (Some(uid), None) => {
+            let release = match crate::found::resolve(&state, uid).await? {
+                Resolved::Live(id) | Resolved::Moved { id, .. } => id.raw(),
+                Resolved::Unknown => return Err(ApiError::NotFound("release")),
+            };
+            metadata.lookup_release(release, body.source).await
+        }
+        (None, Some(q)) => {
+            let limit = body.limit.map_or(10, |l| l.clamp(1, 25)) as usize;
+            metadata.lookup_query(body.source, &query_of(q)?, limit).await
+        }
+        _ => return Err(ApiError::BadRequest("name either a release or a query")),
+    };
+    Ok(Json(lookup_view(body.source, &looked.map_err(metadata_err)?)))
+}
+
+fn metadata(state: &ApiState) -> Result<&Metadata, ApiError> {
+    state.ports.metadata.as_ref().ok_or_else(|| ApiError::Conflict("no metadata source is on on this server".into()))
+}
+
+fn metadata_err(e: MetadataError) -> ApiError {
+    match e {
+        MetadataError::Off(source) => ApiError::Conflict(format!("the source {source} is off on this server")),
+        MetadataError::NotFound(what) => ApiError::NotFound(what),
+        MetadataError::Source(e) => ApiError::Upstream(e.message),
+        MetadataError::Store(e) => crate::service_call::internal("a metadata read")(&e),
+    }
+}
+
+fn query_of(q: &QueryIn) -> Result<Query, ApiError> {
+    let kind = RecordKind::parse(&q.kind).ok_or(ApiError::BadRequest("unknown record kind"))?;
+    let some = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
+    let artist = some(&q.artist);
+    let facts = Facts {
+        title: some(&q.title),
+        credit: artist.clone(),
+        artists: artist.into_iter().collect(),
+        barcode: some(&q.barcode),
+        isrcs: some(&q.isrc).map(|i| i.to_uppercase()).into_iter().collect(),
+        ..Facts::default()
+    };
+    if facts.title.is_none() && facts.barcode.is_none() && facts.isrcs.is_empty() {
+        return Err(ApiError::BadRequest("a query needs a title, a barcode or an ISRC"));
+    }
+    Ok(Query { kind, facts, tracks: Vec::new() })
+}
+
+fn lookup_view(source: Source, looked: &LookedUp) -> LookupOut {
+    let candidates = looked.candidates.iter().map(|(r, j)| candidate_view(r, j.as_ref())).collect();
+    LookupOut { source, decision: looked.decision.map(str::to_owned), candidates }
+}
+
+fn candidate_view(record: &Record, judged: Option<&Judged>) -> CandidateDto {
+    let verdict = judged.map(|j| match j.judgement.verdict {
+        chorus_domain::identity::Verdict::Merge { .. } => "merge",
+        chorus_domain::identity::Verdict::Review { .. } => "review",
+        chorus_domain::identity::Verdict::Distinct => "distinct",
+    });
+    CandidateDto {
+        record: record_view(record),
+        verdict: verdict.map(str::to_owned),
+        confidence: judged.map(|j| j.judgement.confidence()),
+        why: judged.map(|j| j.judgement.why.text().to_owned()),
+        tracks_agreeing: judged.map(|j| count(j.alignment.agreeing())),
+        tracks_compared: judged.map(|j| count(j.alignment.ours)),
+    }
+}
+
+fn record_view(r: &Record) -> RecordDto {
+    RecordDto {
+        record: record_dto(&r.reference),
+        facts: facts_view(&r.facts),
+        tracks: r.tracks.iter().map(facts_view).collect(),
+        stated: r
+            .stated
+            .iter()
+            .map(|s| StatedDto {
+                entity: s.field.entity().as_str().to_owned(),
+                field: s.field.name().to_owned(),
+                value: s.value.clone(),
+            })
+            .collect(),
+        related: r
+            .related
+            .iter()
+            .map(|x| RelatedDto {
+                relation: x.relation.as_str().to_owned(),
+                record: record_dto(&x.reference),
+                name: x.name.clone(),
+                credited_as: x.credited_as.clone(),
+            })
+            .collect(),
+        url: url_of(&r.reference),
+    }
+}
+
+fn facts_view(f: &Facts) -> FactsDto {
+    FactsDto {
+        title: f.title.clone(),
+        credit: f.credit.clone(),
+        artists: f.artists.clone(),
+        release_title: f.release_title.clone(),
+        mbid: f.mbid.clone(),
+        isrcs: f.isrcs.clone(),
+        barcode: f.barcode.clone(),
+        length_ms: f.length.map(|l| l.ms),
+        date: f.date.map(|d| d.to_string()),
+        disc: f.disc,
+        track_position: f.track_position,
+        track_count: f.track_count,
+    }
+}
+
+/// The record on the source's own site.
+fn url_of(r: &RecordRef) -> Option<String> {
+    let id = r.external_id();
+    match (r.source, r.kind) {
+        (Source::MusicBrainz, kind) => {
+            Some(format!("https://musicbrainz.org/{}/{id}", kind.as_str().replace('_', "-")))
+        }
+        (Source::Catalogue | Source::Spotify, RecordKind::Release | RecordKind::Album) => {
+            Some(format!("https://open.spotify.com/album/{id}"))
+        }
+        (Source::Catalogue | Source::Spotify, RecordKind::Recording | RecordKind::Track) => {
+            Some(format!("https://open.spotify.com/track/{id}"))
+        }
+        (Source::Catalogue | Source::Spotify, RecordKind::Artist) => {
+            Some(format!("https://open.spotify.com/artist/{id}"))
+        }
+        _ => None,
+    }
 }
 
 fn actor(auth: &Authed<CurateScope>) -> Actor {
