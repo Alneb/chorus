@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 09:28:59 CET
+Last regenerated: 2026-12-12 09:46:28 CET
 
 ## Summary
 
-- Commits: 741
+- Commits: 743
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 09:28:59 CET
 ## Graph
 
 ```
-* 7e8bf93 2026-12-12 alneb  (HEAD -> main) feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
+* e8ea75f 2026-12-12 alneb  (HEAD -> main) feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
+* 70f228f 2026-12-12 alneb  docs: history
+* 7e8bf93 2026-12-12 alneb  feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
 * 156a216 2026-12-12 alneb  docs: history
 * 029a0b5 2026-12-12 alneb  feat(client-core): the player moves on with the queue's Advance [G-151 done]
 * a81817a 2026-12-12 alneb  docs: history
@@ -1107,6 +1109,35 @@ Last regenerated: 2026-12-12 09:28:59 CET
 ```
 
 ## Commits with stats
+
+### e8ea75f — feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ .../migrations/0007_queue_pending.sql              |  8 +++
+ crates/chorus-client-core/src/mirror.rs            | 17 ++++++
+ crates/chorus-client-core/src/mirror/pending.rs    | 59 ++++++++++++++++++++
+ crates/chorus-client-core/src/player.rs            | 45 ++++++++++++++-
+ crates/chorus-client-core/src/player/edits.rs      |  2 +-
+ crates/chorus-client-core/src/player/pending.rs    | 52 +++++++++++++++++
+ crates/chorus-client-core/src/player/tests.rs      | 65 ++++++++++++++++++++++
+ crates/chorus-client-core/src/queue_sync.rs        | 43 +++++++++++++-
+ crates/chorus-client-core/src/session.rs           |  3 +-
+ crates/chorus-client-core/tests/it/connect.rs      |  1 +
+ crates/chorus-client-core/tests/it/plays.rs        |  2 +
+ docs/GAPS.md                                       | 10 ++--
+ docs/design/CLIENT-CORE.md                         | 10 +++-
+ docs/design/SHUFFLE.md                             |  4 +-
+ 14 files changed, 308 insertions(+), 13 deletions(-)
+
+### 70f228f — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 29 +++++++++++++++++++++++++----
+ 1 file changed, 25 insertions(+), 4 deletions(-)
 
 ### 7e8bf93 — feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
 
@@ -11501,6 +11532,6 @@ Last regenerated: 2026-12-12 09:28:59 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 396]
+## main...origin/main [adelante 398]
  M docs/HISTORY.md
 ```
