@@ -86,7 +86,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Star an album or artist | `stars`, `star`, `unstar` | `star`, `unstar`, `getStarred`, `getStarred2` | `stars`, `set_star`, `toggle_album_star` | `StarAlbum` | — | G-203 |
 | Hide a song, album or artist (exclusions) | `exclusions`, `exclude`, `include` | n/a (hidden songs never reach Subsonic apps) | `exclusions`, `set_exclusion`, `toggle_hidden` | `Hide` | — | G-203 |
 | My journal of likes, ratings, stars and hides, with undo | `my_journal`, `undo_my_change` | n/a | `my_journal`, `undo_my_change` | `Journal`, `Activate` | — | G-203 |
-| Choose which copy plays (copy pins and copy rules) | `copy_pins`, `set_copy_pin`, `clear_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | n/a (one file per song in Subsonic) | `copy_pins`, `set_copy_pin`, `pin_copy`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | `SongPage`, `Activate` | — | G-212, G-203 |
+| Choose which copy plays (copy pins and copy rules) | `copy_pins`, `set_copy_pin`, `clear_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | n/a (one file per song in Subsonic) | `copy_pins`, `set_copy_pin`, `pin_copy`, `copy_rules`, `set_copy_rule`, `delete_copy_rule`, `set_general` | `SongPage`, `Activate`, `PinOnEdition`, `view:Settings` | — | G-203 |
 | My settings (stream quality per network, show hidden) | `my_settings`, `set_my_settings` | n/a | `my_settings`, `set_my_settings`, `current`, `set_quality`, `set_show_hidden` | `Settings`, `SettingNext`, `SettingPrev`, `view:Settings` | — | G-205 |
 | My scrobble accounts: see them | `sink_list` | n/a | `sinks`, `account_line`, `account_detail` | `view:Settings` | — | G-050 |
 | My scrobble accounts: link, switch on or off, retry, remove | `sink_set_listenbrainz`, `sink_lastfm_start`, `sink_lastfm_finish`, `sink_enable`, `sink_disable`, `sink_retry`, `sink_remove` | n/a | `set_listenbrainz_token`, `lastfm_start`, `lastfm_finish`, `set_sink_enabled`, `retry_sink`, `remove_sink`, `connect_listenbrainz`, `start_lastfm`, `finish_lastfm` | `view:Settings`, `AccountRetry`, `AccountRemove` | — | G-215, G-050 |
@@ -177,3 +177,4 @@ _Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 parts 1–5;
 _Updated in session-017 — 2026-12-12 (the TUI's source records and sources' status, G-304)._
 _Updated in session-016 — 2026-12-11._
 _Updated in session-017 — 2026-12-12 (discover_materialise, track_skips)._
+_Updated in session-017 — 2026-12-12 (copy pins per edition and the copy preference in the TUI, G-212)._

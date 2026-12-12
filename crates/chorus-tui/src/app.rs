@@ -189,6 +189,8 @@ pub enum SettingRow {
     DeviceQuality,
     ShowHidden,
     Shuffler,
+    /// The general copy preference (which copy plays) [G-212].
+    CopyPreference,
     /// Opens the scrobble-accounts popup.
     Scrobbling,
     /// Opens the listen-imports popup.
@@ -206,12 +208,13 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
         Self::ShowHidden,
         Self::Shuffler,
+        Self::CopyPreference,
         Self::Scrobbling,
         Self::Imports,
         Self::Scan,
@@ -234,6 +237,8 @@ pub struct SettingsState {
     pub scan: Option<Result<chorus_wire::curation::ScanStatus, String>>,
     /// This device's stream-quality override (online only; `None` until read).
     pub device: Option<Result<Option<chorus_domain::quality::StreamQuality>, String>>,
+    /// The user's copy rules (online only; `None` until read) [G-212].
+    pub copy_rules: Option<Result<Vec<chorus_wire::per_user::CopyRuleDto>, String>>,
     pub list: ListState,
 }
 
@@ -538,6 +543,8 @@ impl App {
                 self.settings.device = Some(Err(e));
             }
             Event::DeviceQuality(q) => self.settings.device = Some(q),
+            Event::CopyRules(Err(e)) => self.say(format!("copy rules: {e}")),
+            Event::CopyRules(Ok(rules)) => self.settings.copy_rules = Some(Ok(rules)),
             Event::Imports(list) => self.imports.arrived(list),
             Event::Scan(status) => self.scan_arrived(status),
             Event::Deleted(list) => self.deleted.arrived(list),
@@ -1704,6 +1711,10 @@ impl App {
                 let a = user.shuffle_algorithm;
                 // Shuffle already on keeps its order; the next `r` uses the new shuffler.
                 self.services.set_shuffle_algorithm(a);
+            }
+            SettingRow::CopyPreference => {
+                let Some(Ok(rules)) = &self.settings.copy_rules else { return };
+                self.services.set_copy_preference(chorus_client_core::copy_rules::step(rules, forward));
             }
             SettingRow::Art => {
                 let all = [

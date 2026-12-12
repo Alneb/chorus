@@ -281,6 +281,8 @@ impl Services {
         self.spawn(async move { Event::Settings(account_settings::current(&client).await.map_err(|e| e.to_string())) });
         self.load_sinks();
         self.load_stats();
+        let client = self.session.client.clone();
+        self.spawn(async move { Event::CopyRules(client.api().copy_rules().await.map_err(|e| e.to_string())) });
         let (client, device) = (self.session.client.clone(), self.session.device_id);
         self.spawn(async move {
             Event::DeviceQuality(account_settings::device_quality(&client, device).await.map_err(|e| e.to_string()))
@@ -693,6 +695,15 @@ impl Services {
             let r = account_settings::set_shuffle_algorithm(&session.client, algorithm).await;
             session.sync_now();
             Event::Settings(r.map_err(|e| format!("not saved (needs the server): {e}")))
+        });
+    }
+
+    /// Set (or remove) the general copy preference [G-212].
+    pub fn set_copy_preference(&self, prefer: Option<chorus_wire::per_user::PreferDto>) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let r = chorus_client_core::copy_rules::set_general(&client, prefer).await;
+            Event::CopyRules(r.map_err(|e| format!("not saved (needs the server): {e}")))
         });
     }
 

@@ -33,6 +33,7 @@ pub mod catalog;
 pub mod client;
 pub mod clock;
 pub mod connect;
+pub mod copy_rules;
 pub mod cover;
 pub mod credentials;
 pub mod details;

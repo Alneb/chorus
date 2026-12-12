@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
-| C: TUI (rest of M3) | 29 | 9 | 19 | 57 |
+| C: TUI (rest of M3) | 30 | 8 | 19 | 57 |
 | D: web (M6) | 1 | 3 | 27 | 31 |
 | E: clean and complete (M4 + M5) | 4 | 4 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 75 | 32 | 145 | 252 |
+| **all** | 76 | 31 | 145 | 252 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 31 | 10 | 15 | 56 |
+| M3 | 32 | 9 | 15 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 2 | 25 | 27 |
@@ -275,7 +275,7 @@ would belong to.
 | G-206 | missing | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-210 | done | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-211 | done | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-212 | partial | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) **Session 017:** Enter on a copy of the song page pins it for every edition (again: automatic). Then `V` pins a copy on the edition its tags named (again: automatic there). Still missing: the copy rules (format preferences) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-212 | done | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) **Session 017:** Enter on a copy of the song page pins it for every edition (again: automatic). Then `V` pins a copy on the edition its tags named (again: automatic there). **Done (session 017):** `V` and Settings → Prefer copies (client-core `copy_rules`): the general copy rule (everything, any network), stepped through automatic / lossless / the smallest / Opus / FLAC / MP3 / CD rips; narrower rules are counted beside it. Default chosen overnight: narrower rules (an album, an artist, a network) are made in the web (G-203), the TUI's per-copy choices being the pins | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-213 | done | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy **Built (session 017):** `Session::play_copy` + `CopyChoice` (one play), TUI `P` on a copy. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-214 | done | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) (built in session 013: a "Library" line on Settings) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-215 | done | M3 | C | TUI: link and manage scrobble accounts (ListenBrainz token, Last.fm link, on/off, retry, remove); Settings lists them read-only (owner: every user-facing action needs a UI) **Built (session 016):** `crates/chorus-tui/src/accounts.rs` + `overlay::accounts`, client-core `account_settings::finish_lastfm`, render test `scrobble_accounts` | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -369,4 +369,4 @@ _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8a)._
 _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD1.8c)._
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
 _Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._
-_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done; G-156 done; G-090 found built, G-064 partial; G-212: edition pins)._
+_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done; G-156 done; G-090 found built, G-064 partial; G-212 done: edition pins, copy preference)._
