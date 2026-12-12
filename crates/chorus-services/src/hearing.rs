@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
+use chorus_metadata::hearing::AudioPrint;
 use chorus_store::{AudioFacts, Store, StoreError};
 use serde::Deserialize;
 use tokio::process::Command;
@@ -42,6 +43,13 @@ struct Fpcalc {
     fingerprint: Vec<u32>,
 }
 
+/// Its compressed form.
+#[derive(Debug, Deserialize)]
+struct FpcalcText {
+    duration: f64,
+    fingerprint: String,
+}
+
 impl Ears {
     pub fn new(ffmpeg: impl Into<PathBuf>, fpcalc: Option<PathBuf>) -> Self {
         Self { ffmpeg: ffmpeg.into(), fpcalc }
@@ -69,6 +77,20 @@ impl Ears {
         let read: Fpcalc = serde_json::from_str(&output(cmd, fpcalc).await?)
             .map_err(|e| HearingError::File(format!("unreadable fpcalc output: {e}")))?;
         Ok(Some(read.fingerprint.iter().flat_map(|n| n.to_le_bytes()).collect()))
+    }
+
+    /// The compressed fingerprint and the length, as lookups want them.
+    pub async fn print(&self, file: &Path) -> Result<AudioPrint, HearingError> {
+        let fpcalc = self.fpcalc.as_ref().ok_or_else(|| HearingError::File("no fingerprinter is configured".into()))?;
+        let mut cmd = Command::new(fpcalc);
+        cmd.arg("-json").arg(file);
+        let read: FpcalcText = serde_json::from_str(&output(cmd, fpcalc).await?)
+            .map_err(|e| HearingError::File(format!("unreadable fpcalc output: {e}")))?;
+        let seconds = std::time::Duration::try_from_secs_f64(read.duration)
+            .ok()
+            .and_then(|d| u32::try_from(d.as_secs()).ok())
+            .ok_or_else(|| HearingError::File("fpcalc gave no usable length".into()))?;
+        Ok(AudioPrint { seconds, fingerprint: read.fingerprint })
     }
 
     /// Both facts. Only a missing program is an error: a file that can't be read has none.

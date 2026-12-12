@@ -557,6 +557,7 @@ gate, its cache (`source_record`, `lookup_cache`) and its licence noted.
 - **G-173 is re-homed here** (the owner's decision): no `chorus-catalogue` crate.
 
 ### 9.3 AcoustID and Chromaprint (MD5)
+**Built (session 017, [FINGERPRINTS](FINGERPRINTS.md), not compiled yet):** checksums, `fpcalc` fingerprints, moved files, AcoustID on demand. The plan as it was:
 - `Fingerprinter` port: rusty-chromaprint (MIT, `preset_test2`) or `fpcalc` (Chromaprint,
   LGPL-2.1 as a whole), chosen by measurement (research/09 A3: bit-error rate 0.008–0.014 for
   re-encodes, 0.478 for a different track; bit identity of rusty-chromaprint with fpcalc
@@ -711,6 +712,7 @@ plus `map_genre` reviews; genre browse (native, Subsonic `getGenres`/`getSongsBy
 genre per source; mapping coverage.
 
 ### MD5: fingerprints and audio identification [G-017, G-072, G-134 part]
+**Part built (session 017):** [FINGERPRINTS](FINGERPRINTS.md). Left: comparing fingerprints, SongRec, the measurements.
 The `Fingerprinter` (rusty-chromaprint vs fpcalc measured on the owner's files), fingerprints
 stored per copy; local matching (transcodes proven of a master, a file moved and retagged, the
 remaster-vs-original measurement); AcoustID lookups for tagless and doubtful files; SongRec on
@@ -896,3 +898,4 @@ _Updated in session-017 — 2026-12-11 (MD1.2 done)._
 _Updated in session-017 — 2026-12-12 (MD1.3 done; MD1.4–MD1.7 built, real-data checks left)._
 _Updated after session-017 — 2026-12-12 (MD4 begun: genres)._
 _Updated after session-017 — 2026-12-12 (MD2 built: pictures, texts, links)._
+_Updated after session-017 — 2026-12-12 (fingerprints, moved files)._

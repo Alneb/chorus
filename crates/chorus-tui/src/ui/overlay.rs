@@ -601,7 +601,7 @@ fn source_line(sources: &crate::sources::Sources, line: crate::sources::Line, th
                         "  {}{} · {}",
                         facts.date.as_deref().unwrap_or("no date"),
                         tracks,
-                        cand.verdict.as_deref().unwrap_or("")
+                        cand.verdict.as_deref().or(cand.why.as_deref()).unwrap_or("")
                     ),
                     dim(),
                 ),

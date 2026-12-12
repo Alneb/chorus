@@ -58,17 +58,17 @@ would belong to.
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
 | C: TUI (rest of M3) | 30 | 8 | 19 | 57 |
 | D: web (M6) | 1 | 3 | 28 | 32 |
-| E: clean and complete (M4 + M5) | 5 | 6 | 34 | 45 |
+| E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 29 | 30 |
-| **all** | 78 | 33 | 147 | 258 |
+| **all** | 80 | 33 | 146 | 259 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
 | M3 | 32 | 9 | 15 | 56 |
-| M4 | 5 | 6 | 15 | 26 |
-| M5 | 0 | 0 | 17 | 17 |
+| M4 | 6 | 6 | 14 | 26 |
+| M5 | 1 | 0 | 17 | 18 |
 | M6 | 0 | 2 | 26 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 9 | 9 | 17 | 35 |
@@ -100,7 +100,7 @@ would belong to.
 | G-014 | missing | M6 | D | Track details embedded in the queue DTO, if the web UI wants them | [CONNECT](design/CONNECT.md) |
 | G-015 | partial | M3 | C | Shuffle: its own design pass first (the shared queue, exclusions, ratings, smart orders, prior art), then built | [CONNECT](design/CONNECT.md), [TUI](design/TUI.md), [research/07](research/07-m3-clients.md), [ROADMAP](ROADMAP.md) |
 | G-016 | missing | M3 | C | Volume as part of Connect's `PlayerView` | [CONNECT](design/CONNECT.md) |
-| G-017 | missing | M4 | E | Audio hashes and fingerprints (`Fingerprinter`: fpcalc; AcoustID key from 2027-01-01); finding a file moved and retagged at once | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
+| G-017 | done | M4 | E | Audio hashes and fingerprints (`Fingerprinter`: fpcalc; AcoustID key from 2027-01-01); finding a file moved and retagged at once Written in session 017, not compiled yet: `hearing.rs` (`Ears`, `hear_pass`), `audio_facts.rs`, AcoustID on demand (`acoustid.rs`, `Metadata::identify`), FINGERPRINTS.md. Comparing fingerprints is G-072 | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-018 | missing | M4 | E | Artist relations filled (MusicBrainz, curation) and artist families | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-019 | missing | M4 | E | Versions and works filled (`recording_relation`, `work`) and the "same song" view | [IDENTITY](design/IDENTITY.md) |
 | G-020 | missing | M5 | E | Edition facts decided per folder by majority vote (the first file decides today) | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
@@ -231,7 +231,7 @@ would belong to.
 | G-192 | missing | M5 | E | The library-op intent log (`library_op`, `library_op_item`), start-up crash recovery, `tag_write` journal events and their undo (all-or-nothing check, `?files=` for a part) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-193 | missing | M5 | E | Path templates: the typed grammar (rules, fields, filters, optional groups), sanitiser profiles, saved named templates, the default that reproduces the owner's layout, and its regression test (≥ 2,336 of 2,738 files) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-194 | missing | M5 | E | Renamer/reorganiser: move planner and dry-run preview with typed refusals, ordering, sidecars (`.lrc`, covers), chorus' playlist rewrites, apply as `file_move` events with file rows updated in place, cross-device moves, undo, the per-directory scan lock (only chorus' own playlist files are rewritten; imported ones never, owner 2026-12-11) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-195 | missing | M5 | E | The scanner recognises files moved outside chorus by content (size + tags hash, or audio hash) and keeps their file row instead of missing + new | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-195 | done | M5 | E | The scanner recognises files moved outside chorus by content (size + tags hash, or audio hash) and keeps their file row instead of missing + new Written in session 017, not compiled yet: `scanner/moved.rs`, `file_moved`, `scanner/moved_tests.rs`. Within one library directory; between two is G-336 | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-196 | missing | M1 | A | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no longer meaning "paused" (owner, 2026-12-11) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-197 | missing | M5 | E | Tag-write and move routes, wire DTOs, OpenAPI, `chorusd tags`, `moves` and `templates` commands and client-core methods | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | TUI: tag editor (library / file / new columns, several files), write preview and reorganise screens | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -342,6 +342,7 @@ would belong to.
 | G-333 | missing | M4 | E | Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)` without image URLs: they need a signed address an app can fetch without credentials | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |
+| G-336 | missing | M5 | E | The scanner recognises a file moved outside chorus from one library directory to another (today a missing file plus a new one) | [FINGERPRINTS](design/FINGERPRINTS.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

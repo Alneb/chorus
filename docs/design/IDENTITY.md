@@ -10,7 +10,7 @@
 |---|---|---|
 | One recording, many copies, with provenance and quality | built | `copy`, `Provenance::infer`, `copy.pick_rank` |
 | Same-song evidence: MBID, ISRC, position, text + duration | built | `chorus_domain::identity::judge_recordings`, `identify.rs` |
-| Same-song evidence: audio fingerprints | tables only (M4/M5) | `copy.fingerprint`, `file.audio_hash` [G-017] |
+| Same-song evidence: audio fingerprints | stored, not compared yet ([FINGERPRINTS](FINGERPRINTS.md)) | `copy.fingerprint`, `file.audio_hash` [G-017] |
 | Versions (live, edit, remix…) as separate recordings; remasters merged | built (parsing and the column); grouping under a work: design only | `chorus_domain::title`, `recording.version` |
 | Format selector: default order, per-song pins, rules per network | built | `copy_preference`, `copy_rule`, COPY-RULES.md |
 | How a stream is delivered, per person and per device | in progress (uncommitted) | `stream_quality`, `device_setting` |
@@ -45,7 +45,7 @@ What was missing when this proposal was written, and how it was solved:
 - **Quality** (built): lossless or lossy (a generated column from the codec), codec, bitrate, sample rate, bit depth, channels. A measured "true quality" (spectral cutoff detection catches a "FLAC" that is really an upsampled MP3) has its column (`copy.quality`) and is design only.
 - **Same-song evidence**, strongest first:
   1. **same MBID or a shared ISRC: built.** ISRC is **positive-only, and a recording can have many** (§13 correction): all of them are `external_id` rows; `recording.isrc` is only a lookup cache of the first one. Two different ISRCs prove nothing: they merge only within 2 s when a title says remaster, otherwise review.
-  2. **same audio fingerprint** (AcoustID/Chromaprint; also proves a transcode is of *this* master): **tables only.** `copy.fingerprint` and `file.audio_hash` exist; the `Fingerprinter` adapter (`fpcalc`, later rusty-chromaprint) comes with M4/M5. AcoustID lookups need a **user key from 2027-01-01** (§13): a config field, for M4. [G-017]
+  2. **same audio fingerprint** (AcoustID/Chromaprint; also proves a transcode is of *this* master): **stored, not compared yet.** `copy.fingerprint` and `file.audio_hash` are filled in the background, and AcoustID answers on demand ([FINGERPRINTS](FINGERPRINTS.md)); no merge uses them. [G-017, G-072]
   3. **same release + disc/number:** built as part of the tag key (the track position is in the recording's key, so "Untitled" tracks on one album don't merge).
   4. **normalised artists + title core + version, duration within 2 s:** built (`judge_recordings`); within 5 s, or a length unknown, goes to review.
 
@@ -130,3 +130,4 @@ already carry, and the MusicBrainz client only looks up listens the library can'
 (SCROBBLES.md). Matching releases, recordings and artists of the library itself is [G-235].
 
 _Updated in session-013 — 2026-12-11 (G-235)._
+_Updated after session-017 — 2026-12-12 (fingerprints, moved files)._

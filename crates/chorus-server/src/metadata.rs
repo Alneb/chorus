@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use chorus_metadata::model::Source;
+use chorus_metadata_sources::acoustid::{self, AcoustId};
 use chorus_metadata_sources::catalogue::Catalogue;
 use chorus_metadata_sources::coverart::{self, CoverArtArchive};
 use chorus_metadata_sources::fanart::{self, Fanart};
@@ -14,6 +15,7 @@ use chorus_metadata_sources::musicbrainz::MusicBrainz;
 use chorus_metadata_sources::web;
 use chorus_metadata_sources::wikidata::{Sites, Wikidata};
 use chorus_services::art::ArtCache;
+use chorus_services::hearing::Ears;
 use chorus_services::metadata::pictures::AnyPictures;
 use chorus_services::metadata::{AnySource, Metadata};
 use chorus_store::Store;
@@ -78,9 +80,29 @@ pub struct SourceArgs {
     /// Wikidata's. Off without it.
     #[arg(long, global = true, env = "CHORUS_FANART_KEY_FILE")]
     pub fanart_key_file: Option<PathBuf>,
+    /// File holding an AcoustID application key: a person can then ask which recording a song
+    /// sounds like (needs `--fpcalc`). Off without it.
+    #[arg(long, global = true, env = "CHORUS_ACOUSTID_KEY_FILE")]
+    pub acoustid_key_file: Option<PathBuf>,
+    /// File holding an AcoustID user key: the service asks for one too from 2027-01-01.
+    #[arg(long, global = true, env = "CHORUS_ACOUSTID_USER_KEY_FILE", requires = "acoustid_key_file")]
+    pub acoustid_user_key_file: Option<PathBuf>,
 }
 
 impl SourceArgs {
+    /// Identification by sound, when AcoustID's key is given.
+    pub fn identifying(&self, metadata: Metadata, agent: &str, ears: &Ears) -> anyhow::Result<Metadata> {
+        let Some(path) = &self.acoustid_key_file else { return Ok(metadata) };
+        if !ears.fingerprints() {
+            warn!("an AcoustID key is set but no --fpcalc: songs can't be identified by their sound");
+            return Ok(metadata);
+        }
+        let key = crate::read_secret(path)?;
+        let user = self.acoustid_user_key_file.as_deref().map(crate::read_secret).transpose()?;
+        let client = AcoustId::new(acoustid::DEFAULT_BASE_URL, key, user, agent, acoustid::INTERVAL)?;
+        Ok(metadata.with_identifier(ears.clone(), Arc::new(client)))
+    }
+
     fn wikidata(&self, agent: &str) -> anyhow::Result<Option<Arc<Wikidata>>> {
         if !self.wikidata {
             return Ok(None);

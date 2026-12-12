@@ -27,6 +27,7 @@ use chorus_domain::listen::ImportFormat;
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_wire::alerts::AlertDto;
 use chorus_wire::connect::EndpointId;
+use chorus_wire::metadata::LookupIn;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::art::{self, Request};
@@ -359,16 +360,23 @@ impl Services {
 
     /// Ask MusicBrainz about an album's edition now; nothing is linked [G-304].
     pub fn lookup_edition(&self, about: crate::sources::About, edition: chorus_domain::id::ReleaseUid) {
+        let source = chorus_domain::source::Source::MusicBrainz;
+        let ask = LookupIn { source, release: Some(edition), recording: None, query: None, limit: None };
+        self.lookup(about, ask);
+    }
+
+    /// Ask AcoustID which recordings a song sounds like; nothing is linked [G-017].
+    pub fn lookup_sound(&self, about: crate::sources::About, song: RecordingUid) {
+        let source = chorus_domain::source::Source::AcoustId;
+        let ask = LookupIn { source, release: None, recording: Some(song), query: None, limit: None };
+        self.lookup(about, ask);
+    }
+
+    fn lookup(&self, about: crate::sources::About, ask: LookupIn) {
         let client = self.session.client.clone();
-        self.spawn(async move {
-            let ask = chorus_wire::metadata::LookupIn {
-                source: chorus_domain::source::Source::MusicBrainz,
-                release: Some(edition),
-                query: None,
-                limit: None,
-            };
-            Event::Lookup(about, client.api().metadata_lookup(&ask).await.map_err(|e| e.to_string()))
-        });
+        self.spawn(
+            async move { Event::Lookup(about, client.api().metadata_lookup(&ask).await.map_err(|e| e.to_string())) },
+        );
     }
 
     /// Link (`Some(record)`, to `kind`/`id`) or unlink (`None`, from `source`), then re-read the

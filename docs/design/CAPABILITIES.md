@@ -72,6 +72,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | The metadata sources: on/off and what each has said | `metadata_sources` | n/a (no such concept) | `metadata_sources`, `source_status_line` | `view:Settings` | — | G-305 |
 | Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | `metadata_record` | n/a (no such concept) | `metadata_record`, `record_lines` | `SourceRecord` | — | G-305 |
 | Find the right release: ask a source now, candidates judged against ours | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` | — | G-305 |
+| Which recording does a song sound like (AcoustID, on demand) | `metadata_lookup` with `recording` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` on a song | — | G-305 |
 | Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | — | G-201 |
 | Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | `Listens`, `ListenRemove` | — | G-086 |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens` | `Listens`, `Activate`, `ListenRemove`, `ListensResolve` | — | G-086 |
@@ -182,3 +183,4 @@ _Updated in session-017 — 2026-12-12 (discover_materialise, track_skips)._
 _Updated in session-017 — 2026-12-12 (copy pins per edition and the copy preference in the TUI, G-212)._
 _Updated after session-017 — 2026-12-12 (genre browsing)._
 _Updated after session-017 — 2026-12-12 (artist and album information)._
+_Updated after session-017 — 2026-12-12 (AcoustID lookups)._

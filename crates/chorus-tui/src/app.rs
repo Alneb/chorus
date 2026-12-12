@@ -2492,11 +2492,15 @@ impl App {
         self.services.relink(about, target, Err(link.record.source));
     }
 
-    /// `m` on an album: ask MusicBrainz about its shown edition.
+    /// `m` on an album: ask MusicBrainz about its shown edition; on a song: ask AcoustID.
     fn lookup_edition(&mut self) {
         let Some(about) = self.sources.about.clone() else { return };
         let Some(edition) = about.edition else {
-            return self.say("asking MusicBrainz works from an album's page".into());
+            let Some(song) = about.song() else {
+                return self.say("asking works for a song or an album's page".into());
+            };
+            self.say("asking AcoustID what it sounds like…".into());
+            return self.services.lookup_sound(about, song);
         };
         self.say("asking MusicBrainz (one request a second)…".into());
         self.services.lookup_edition(about, edition);
@@ -2515,9 +2519,13 @@ impl App {
             }
             return;
         };
-        let Some(edition) = about.edition else { return };
         let record = c.record.record.clone();
-        self.services.relink(about, (TargetKind::Release, edition.to_string()), Ok(record));
+        let target = match (about.edition, about.song()) {
+            (Some(edition), _) => (TargetKind::Release, edition.to_string()),
+            (None, Some(song)) => (TargetKind::Recording, song.to_string()),
+            (None, None) => return,
+        };
+        self.services.relink(about, target, Ok(record));
     }
 
     /// `I`: the song page of the selected track, else the playing one.
