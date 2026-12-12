@@ -1,0 +1,93 @@
+# One UI for the browser, the desktop and the phone
+
+_Approved by the owner on 2026-12-12. Replaces the parts of [DESIGN-UI](DESIGN-UI.md) it contradicts, and the Android part of [ADR 0007](../adr/0007-client-core.md) for the first phone app. Status per part: [GAPS](../GAPS.md)._
+
+## 1. What was decided
+
+| Topic | Decision |
+|---|---|
+| Look | Chosen on clickable mockups (`docs/design/mockups/`), not in words. Not Material, not Atlas's styles. Nothing visual is built before the choice |
+| Layout | Several layouts, independent of the style. References: Spotify desktop (three panes), Apple Music (wide) |
+| First page | Home with shelves, discovery included (G-314) |
+| Sound | The browser plays in the page. Desktop and phone always play through `chorus-client-core` |
+| Phone | A Tauri app with a native Android service first; a fully native Android app later |
+| Kept offline | Options per device, with a size limit: chosen playlists and albums, recently played, loved songs, everything |
+| Client parity | A report; it never fails the build |
+| Order | Daily listening first, then scrobbles, curation, administration |
+
+## 2. Shape
+
+```
+            Svelte screens (one codebase, web/)
+                 |  typed API      |  Player interface
+      browser ---+--- desktop / phone
+         |                  |
+   HTTP to chorusd    Tauri commands + channels
+   <audio> in page    chorus-client-core: mirror, outbox,
+                      offline files, player, Connect
+```
+
+### 2.1 One typed API, two transports
+Screens call the generated client (`web/src/lib/api/client.ts`). In the browser it sends HTTP. In the Tauri apps the same call becomes `(operationId, parameters, body)` for the crate `chorus-client-bridge` [G-337], so a screen never knows where it runs.
+
+The bridge holds one exhaustive table over the OpenAPI operations. A new operation without a row fails a test, like the mirror's parity test does today.
+
+| Kind | Answered by | Offline |
+|---|---|---|
+| local | the mirror, through `Reads` (the `MIRRORED` list of `tests/it/parity.rs`) | yes |
+| queued | the outbox: shown at once, sent later | yes |
+| forwarded | the server | says it needs the server |
+| browser only | nothing; the reason is in the table (administration, account pages) | no |
+
+### 2.2 The Player interface
+Commands in, snapshots out; screens draw snapshots and never keep a queue.
+
+- **Tauri:** the existing `Session`, its `Command`s and `Streams`, over Tauri channels.
+- **Browser** [G-338]: the server's queue is the only queue. Two `<audio>` elements (the second preloads), Web Audio for levelling, Media Session for media keys, plays sent as play events.
+
+### 2.3 Shared rules, not copies
+Pure code the screens need (sorting, formats, queue sections, the current lyric line, the cover's accent) moves from client-core to a crate `chorus-view`, also compiled to WebAssembly [G-339]. Tried first on its own: above 300 kB compressed, or with a visible start-up cost, only the small helpers are rewritten in TypeScript and tested with the same examples.
+
+### 2.4 Covers and serving
+- In the apps, covers come from the core's cache through a Tauri protocol, so they work offline (G-026).
+- `chorusd` serves the built UI (G-231) with a strict content security policy.
+
+## 3. Build order
+
+| Part | Contents | Gaps |
+|---|---|---|
+| W1 Base | tokens, layouts, routes, transports, virtual lists, keyboard, command palette, served by chorusd | G-231, G-101, G-342 |
+| W2 Listening | Home, player, queue, library, album, artist and song pages, search, playlists, Discover, lyrics, loves, ratings, sorting | G-200 to G-203, G-155, G-140, G-187 |
+| W3 Desktop | Tauri on Linux: the bridge, offline options, tray, media keys, sign-in | G-337, G-340, G-026, G-071 |
+| W4 Phone | Tauri on Android: phone layout, foreground service, lock screen, downloads on Wi-Fi | G-341, G-073 |
+| W5 Scrobbles | history, link fixing, accounts, statistics | G-086, G-050 |
+| W6 Curation | inbox, edits, merges, sources, tag editor | G-204, G-199, G-305 |
+| W7 Administration (browser) | users, folders, jobs, settings | G-206, G-092, G-096, G-131, G-205 |
+
+**Main risk, tested before W2:** Android suspends a Tauri app's web view in the background (why ADR 0007 rejected Tauri mobile). The sound must not depend on the web view: a foreground service holds the process and the core plays. The test is a minimal app that plays for an hour with the screen off. If Android stops it, the phone decision goes back to the owner.
+
+## 4. The client parity report [G-343]
+- The matrix in [CAPABILITIES](CAPABILITIES.md) gets the columns Browser, Desktop and Phone instead of Web.
+- A feature has one scenario ("love a song", "reorder a playlist offline"), tagged with its row and run on every client that can: Playwright (browser), `tauri-driver` (desktop), the emulator (phone), render tests (TUI).
+- It writes `docs/PARITY.md`: per feature and client, *tested*, *built but untested*, *missing* or *not applicable (why)*, and what changed since the last run.
+- It never fails the build. The existing checks still do: names in the matrix exist, API and mirror agree.
+
+## 5. The look: the mockups so far
+`python3 docs/design/mockups/src/build.py` builds one page per style from a shared app with invented records.
+
+| Mockup | Owner's answer |
+|---|---|
+| Record sleeve, grown-up terminal | "the ones I hate the least" |
+| Hi-fi equipment, gig poster | not chosen |
+| all four | "why are they so square?" |
+| Soft sleeve, first version (sleeve + terminal, soft corners) | "getting better"; not the colours; the style can still improve |
+| Soft sleeve, second version (six palettes, waveform position bar, the record leaving its sleeve) | "citrus and ink are nice, but it needs something more than a change of colour" |
+| Record crate (spines, the queue as a tape, gatefold albums, home in sentences, menu on top) | rejected: too big and loud, and none of its four ideas |
+| Listening room, first version (Soft sleeve's three panes; light from the cover, thin lines, serif titles, play counts, charts, song details, a small drawing; themes Lamplight, Rosewood, Moss, Citrus, Ink) | "too light now"; the layout "is not bad"; the side bar's options are confusing; the drawing needs work and the phone something completely different; not sure they really like it |
+| Listening room, second version (darker, heavier, plain or book titles, a side bar of real places, the phone designed on its own) | waiting |
+
+**What the owner asked for after the crate:** the calm layout of Soft sleeve with atmosphere, finer detail and more information; illustration only with care; a warm and cosy mood; several themes. "The drawing can be polarising": illustration is an option, off by default, and every screen must look finished without it.
+
+The waveform needs data no client has yet: peaks per song, measured on the server beside loudness [G-344].
+
+_Updated after session-017 — 2026-12-12 (new)._
