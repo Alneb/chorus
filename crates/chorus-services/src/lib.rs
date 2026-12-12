@@ -16,6 +16,7 @@ mod disk_cache;
 pub mod edits;
 pub mod error;
 pub mod genres;
+pub mod hearing;
 pub mod ids;
 pub mod imports;
 pub mod info;

@@ -14,7 +14,7 @@ use lofty::tag::TagExt;
 use super::Scanner;
 
 /// A short silent mono WAV (untagged: its facts come from the path).
-fn wav(path: &Path) {
+pub(super) fn wav(path: &Path) {
     let (rate, data) = (8_000_u32, 1_600_u32);
     let mut w = Vec::with_capacity(44 + data as usize);
     w.extend_from_slice(b"RIFF");
@@ -35,7 +35,7 @@ fn wav(path: &Path) {
 }
 
 /// A WAV whose ID3v2 tag holds unsynchronised lyrics (`USLT`), as taggers write them.
-fn wav_with_uslt(path: &Path, lyrics: &str) {
+pub(super) fn wav_with_uslt(path: &Path, lyrics: &str) {
     wav(path);
     let mut tag = Id3v2Tag::new();
     tag.insert(Frame::UnsynchronizedText(UnsynchronizedTextFrame::new(
@@ -47,7 +47,7 @@ fn wav_with_uslt(path: &Path, lyrics: &str) {
     tag.save_to_path(path, WriteOptions::default()).unwrap();
 }
 
-async fn scan(store: &Store, lib: &Path) {
+pub(super) async fn scan(store: &Store, lib: &Path) {
     Scanner::new(store.clone(), LibRoot::new(lib).unwrap()).scan().await.unwrap();
 }
 

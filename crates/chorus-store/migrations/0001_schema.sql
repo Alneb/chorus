@@ -319,8 +319,8 @@ CREATE TABLE library_root (
 
 -- Every file chorus knows. `path` is a `LibPath` (relative to the library directory); `root_id`
 -- is NULL for a file lying directly in it. size + mtime are the scanner's fast path: unchanged →
--- the tags are not re-read. `audio_hash` (a checksum of the decoded audio, unchanged by a retag)
--- and `content_hash` are filled by later steps.
+-- the tags are not re-read. `audio_hash`: SHA-256 of the first audio stream's encoded packets,
+-- unchanged by a retag (see `audio_check`). `content_hash` is filled by a later step.
 CREATE TABLE file (
     id             INTEGER PRIMARY KEY,
     -- The library directory it lies in; `path` is relative to that directory.
@@ -1790,3 +1790,15 @@ CREATE TABLE release_group_image (
     source            TEXT    NOT NULL CHECK (source IN ('folder','provider','user','coverart_archive','fanart','wikidata')),
     PRIMARY KEY (release_group_id, image_hash)
 ) STRICT, WITHOUT ROWID;
+
+-- The version of a file whose audio was last read (docs/design/FINGERPRINTS.md): its
+-- `file.audio_hash` and `copy.fingerprint` are about this size and mtime. A file that couldn't be
+-- read has a row too, so it isn't tried again until it changes.
+CREATE TABLE audio_check (
+    file_id        INTEGER PRIMARY KEY REFERENCES file(id) ON DELETE CASCADE,
+    size           INTEGER NOT NULL,
+    mtime_ms       INTEGER NOT NULL,
+    -- Whether a fingerprinter was there too.
+    fingerprinted  INTEGER NOT NULL CHECK (fingerprinted IN (0, 1)),
+    checked_at     INTEGER NOT NULL
+) STRICT;

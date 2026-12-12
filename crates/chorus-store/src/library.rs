@@ -232,7 +232,7 @@ fn u64_to_i64(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
 
-fn path_str(p: &LibPath) -> Result<&str> {
+pub(crate) fn path_str(p: &LibPath) -> Result<&str> {
     p.as_path().to_str().ok_or_else(|| StoreError::Corrupt {
         table: "file",
         column: "path",

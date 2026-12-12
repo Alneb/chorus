@@ -9,7 +9,8 @@
 //! 3. **read**: read tags and audio properties of new/changed files with lofty, in parallel on
 //!    the blocking pool, and write them in batched transactions (one commit per batch, so the
 //!    change log gets one row per touched entity per batch, not per file). Embedded lyrics are
-//!    read here too, from the same native tag read.
+//!    read here too, from the same native tag read. A new file that is a lost one at another path
+//!    takes over its row (`moved`).
 //!    **3b, lyrics**: sidecar `.lrc` (and plain `.txt`) files that are new or changed, or whose song was re-read,
 //!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
 //! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
@@ -28,7 +29,7 @@ use std::time::{Instant, UNIX_EPOCH};
 
 use chorus_domain::audio::Codec;
 use chorus_domain::curation::ScanStage;
-use chorus_domain::id::{Isrc, Mbid};
+use chorus_domain::id::{Isrc, LibraryDirId, Mbid};
 use chorus_domain::key::NameKey;
 use chorus_domain::lyrics::{self as lyrics, Language, LyricsKind, LyricsSource, SidecarMatch, Version};
 use chorus_domain::path::{LibPath, LibRoot};
@@ -48,6 +49,9 @@ use thiserror::Error;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tracing::{info, warn};
+
+use crate::hearing::Ears;
+use moved::Lost;
 
 /// Files per write transaction. Big enough to amortise commits, small enough that progress shows.
 const BATCH: usize = 256;
@@ -104,12 +108,21 @@ pub struct Scanner {
     /// Where the stage and file counts are published while scanning (the curation API's
     /// progress); `None` for the command line, which only logs.
     progress: Option<watch::Sender<Option<ScanProgress>>>,
+    /// Reads the audio of a file that may be one moved and retagged.
+    ears: Ears,
 }
 
 impl Scanner {
     pub fn new(store: Store, root: LibRoot) -> Self {
         let workers = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
-        Self { store, root: Arc::new(root), workers, progress: None }
+        Self { store, root: Arc::new(root), workers, progress: None, ears: Ears::default() }
+    }
+
+    /// Read audio with `ears` (default: `ffmpeg` from the path).
+    #[must_use]
+    pub fn with_ears(mut self, ears: Ears) -> Self {
+        self.ears = ears;
+        self
     }
 
     /// Publish progress on `to` while scanning (cleared by the caller when the scan ends).
@@ -160,6 +173,7 @@ impl Scanner {
         self.report(started_at, ScanStage::Diff, 0, Some(counts.seen));
         info!(stage = "diff", "comparing with the index (size + mtime)");
         let known = self.store.fingerprints(dir).await?;
+        let mut lost = self.lost(dir, &found, &known, walk_errors.is_empty()).await?;
         let (unchanged, to_read) = diff(found, &known);
         let mut reread: HashSet<String> = HashSet::new();
         info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
@@ -175,6 +189,7 @@ impl Scanner {
         for (i, batch) in to_read.chunks(BATCH).enumerate() {
             let read_started = Instant::now();
             let read = self.read_batch(batch).await;
+            let moved = self.moved(&read, &known, &mut lost).await;
             let read_ms = read_started.elapsed().as_millis();
             let write_started = Instant::now();
             let mut tx = self.store.write().await?;
@@ -182,7 +197,9 @@ impl Scanner {
                 match item {
                     Ok(ReadFile { file, lyrics }) => {
                         let key = path_key(&file.path);
-                        if !known.contains_key(&key) {
+                        if let Some(id) = moved.get(&key) {
+                            tx.file_moved(dir, *id, &file.path).await?;
+                        } else if !known.contains_key(&key) {
                             counts.new += 1;
                         }
                         tx.upsert_local_file(&file, scan).await?;
@@ -225,6 +242,41 @@ impl Scanner {
             "scan finished"
         );
         Ok(ScanReport { counts, identify, millis })
+    }
+
+    /// The indexed files the walk didn't find, when some found file is new (else nothing can have
+    /// moved). After an incomplete walk they may only be unreadable: none counts as moved.
+    async fn lost(
+        &self,
+        dir: LibraryDirId,
+        found: &[Found],
+        known: &HashMap<String, FileFingerprint>,
+        walk_complete: bool,
+    ) -> Result<Lost, ScanError> {
+        if !walk_complete || found.iter().all(|f| known.contains_key(&f.key)) {
+            return Ok(Lost::default());
+        }
+        let there: HashSet<String> = found.iter().map(|f| f.key.clone()).collect();
+        Ok(Lost::new(self.store.vanished_files(dir, &there).await?))
+    }
+
+    /// Of the files read, those that are lost ones at a new path: path key → file row.
+    async fn moved(
+        &self,
+        read: &[Result<ReadFile, String>],
+        known: &HashMap<String, FileFingerprint>,
+        lost: &mut Lost,
+    ) -> HashMap<String, i64> {
+        let mut out = HashMap::new();
+        for f in read.iter().flatten() {
+            let key = path_key(&f.file.path);
+            if !known.contains_key(&key)
+                && let Some(was) = lost.find(&f.file, &self.root.join(&f.file.path), &self.ears).await
+            {
+                out.insert(key, was.file);
+            }
+        }
+        out
     }
 
     /// Stages 4 and 5: identify, then sweep (only after a complete walk).
@@ -731,6 +783,9 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
 
 #[cfg(test)]
 mod lyrics_tests;
+mod moved;
+#[cfg(test)]
+mod moved_tests;
 
 #[cfg(test)]
 mod tests {
