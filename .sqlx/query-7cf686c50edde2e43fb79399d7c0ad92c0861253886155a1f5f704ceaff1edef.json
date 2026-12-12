@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT q.id AS \"id!: i64\", q.key AS \"key!: String\" FROM (\n                 SELECT r.id, r.mbid, 'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key\n                 FROM release r JOIN track t ON t.release_id = r.id WHERE r.hidden = 0 GROUP BY r.id) q\n               LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key\n               WHERE c.query_key IS NULL OR c.check_again_at <= ?2\n               ORDER BY q.mbid IS NULL, q.id LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "key!: String",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "7cf686c50edde2e43fb79399d7c0ad92c0861253886155a1f5f704ceaff1edef"
+}

@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use chorus_domain::id::Mbid;
 use chorus_domain::listen::ListenText;
 use chorus_domain::outbox::Outcome;
 use chorus_domain::retry::RetryClass;
@@ -17,7 +16,6 @@ use chorus_domain::time::UnixMs;
 use chorus_providers::http::Answer;
 use chorus_providers::lastfm::{ApiAccount, LastFm};
 use chorus_providers::listenbrainz::ListenBrainz;
-use chorus_providers::musicbrainz::MusicBrainz;
 use chorus_providers::scrobble::SinkListen;
 use mock::{Mock, ok};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -66,15 +64,6 @@ async fn an_oversized_page_is_permanent() {
     assert_eq!(e.class, RetryClass::Permanent, "{e}");
     let e = lastfm(&m).recent_tracks_page("u", 1, None, None).await.unwrap_err();
     assert_eq!(e.class, RetryClass::Permanent, "{e}");
-}
-
-#[tokio::test]
-async fn an_oversized_musicbrainz_answer_is_permanent() {
-    let m = Mock::start(|_| ok(&huge(Answer::Catalogue.limit() + 1))).await;
-    let c = MusicBrainz::new(&m.base, None, Duration::ZERO).unwrap();
-    let e = c.recording(Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap()).await.unwrap_err();
-    assert_eq!(e.class, RetryClass::Permanent, "{e}");
-    assert!(e.message.contains("larger than 16384 KiB"), "{e}");
 }
 
 #[tokio::test]

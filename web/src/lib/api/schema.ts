@@ -3046,7 +3046,7 @@ export interface components {
             undone_by?: components["schemas"]["EventUid"] | null;
         };
         /** @enum {string} */
-        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "copy_add" | "credit_rule" | "mark" | "setting" | "library_dir" | "file_move" | "acquire" | "playlist" | "separate";
+        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "copy_add" | "credit_rule" | "mark" | "setting" | "library_dir" | "file_move" | "acquire" | "playlist" | "separate" | "link_source";
         /** @description A page of the journal, newest first. */
         EventPage: {
             items: components["schemas"]["EventDto"][];
@@ -3086,6 +3086,15 @@ export interface components {
             folder: string;
             /** @enum {string} */
             kind: "same_folder";
+        } | {
+            agreeing: number;
+            /** @enum {string} */
+            kind: "tracks";
+            of: number;
+        } | {
+            /** @enum {string} */
+            kind: "barcode";
+            value: string;
         } | {
             /** @enum {string} */
             kind: "user";

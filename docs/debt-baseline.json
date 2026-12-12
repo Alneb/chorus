@@ -1,16 +1,16 @@
 {
   "capability_gaps": 0,
-  "clippy_allows": 55,
+  "clippy_allows": 57,
   "complex_functions": 42,
   "duplicate_blocks": 76,
   "ignored_tests": 6,
   "layer_exemptions": 57,
   "long_files": 7,
   "long_functions": 25,
-  "split_candidates": 9,
-  "test_binaries": 10,
-  "test_only_pub_fns": 25,
+  "split_candidates": 8,
+  "test_binaries": 11,
+  "test_only_pub_fns": 22,
   "todos": 0,
-  "unused_pub_fns": 5,
+  "unused_pub_fns": 0,
   "unwraps_in_src": 0
 }

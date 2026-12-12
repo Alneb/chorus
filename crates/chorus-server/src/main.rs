@@ -28,10 +28,11 @@ use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
 use chorus_server::listens_cmd::ListensCmd;
 use chorus_server::lyrics::{FetchingLyrics, LrclibArgs};
-use chorus_server::musicbrainz::{MusicBrainzArgs, Resolving};
+use chorus_server::musicbrainz::{MbLookup, MusicBrainzArgs};
 use chorus_server::playlists::Mirroring;
 use chorus_server::sink_cmd::SinkCmd;
 use chorus_server::sinks::{self, SinkArgs};
+use chorus_server::sweeping::Sweeping;
 use chorus_server::{import, read_secret, scan_and_relink, scan_dirs_and_relink, seed_root};
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
@@ -54,6 +55,8 @@ struct Cli {
     sinks: SinkArgs,
     #[command(flatten)]
     musicbrainz: MusicBrainzArgs,
+    #[command(flatten)]
+    metadata: chorus_server::metadata::SourceArgs,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -115,6 +118,11 @@ enum Cmd {
         root: Option<PathBuf>,
         #[command(subcommand)]
         cmd: chorus_server::playlists::PlaylistCmd,
+    },
+    /// What outside sources say about the library: match it with MusicBrainz, show the counts.
+    Metadata {
+        #[command(subcommand)]
+        cmd: chorus_server::metadata::MetadataCmd,
     },
     /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
     /// listens already stored are recognised and skipped.
@@ -283,6 +291,7 @@ async fn serve(
     server_key: Option<&std::path::Path>,
     sink_config: Arc<sinks::SinkConfig>,
     musicbrainz: &MusicBrainzArgs,
+    sources: &chorus_server::metadata::SourceArgs,
     args: ServeArgs,
 ) -> anyhow::Result<()> {
     let ServeArgs {
@@ -380,7 +389,8 @@ async fn serve(
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
-    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, lrclib_sweep)?;
+    let sweeps = metadata_sweeps(store, &scrobbles, musicbrainz, sources).await?;
+    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
@@ -389,6 +399,29 @@ async fn serve(
     // Whatever ended the server, stop the background tasks too.
     background.stop().await;
     served
+}
+
+/// The sweeps that ask the metadata sources, each only when its source is on.
+async fn metadata_sweeps(
+    store: &Store,
+    scrobbles: &chorus_services::scrobble::Scrobbles,
+    musicbrainz: &MusicBrainzArgs,
+    sources: &chorus_server::metadata::SourceArgs,
+) -> anyhow::Result<Vec<Sweeping>> {
+    let mb_client = musicbrainz.client()?;
+    let metadata = chorus_server::metadata::sources(store, mb_client.clone(), sources).await?;
+    let every = secs(musicbrainz.musicbrainz_sweep_secs);
+    let mut sweeps = Vec::new();
+    if let Some(client) = mb_client {
+        // The listen resolver and the release matching, both on MusicBrainz's one client: they
+        // send listen texts and album titles out (off with --musicbrainz false).
+        sweeps.push(chorus_server::musicbrainz::resolving(scrobbles, MbLookup(client), every));
+        sweeps.push(chorus_server::metadata::matching(metadata.clone(), every));
+    }
+    if sources.catalogue.is_some() {
+        sweeps.push(chorus_server::metadata::linking(metadata, every));
+    }
+    Ok(sweeps)
 }
 
 /// Answer HTTP on `listen` until a shutdown signal.
@@ -466,7 +499,7 @@ struct Background {
     housekeeping: chorus_server::housekeeping::Housekeeping,
     forwarding: sinks::Forwarding,
     mirroring: Mirroring,
-    resolving: Option<Resolving>,
+    metadata: Vec<Sweeping>,
     lyrics: Option<FetchingLyrics>,
 }
 
@@ -477,11 +510,12 @@ impl Background {
         sealer: chorus_auth::seal::Sealer,
         sink_config: &Arc<sinks::SinkConfig>,
         settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
-        musicbrainz: &MusicBrainzArgs,
+        // The metadata sweeps that are on.
+        metadata: Vec<Sweeping>,
         // LRCLIB's client (shared with on-demand lookups) and the sweep's period; `None`: off.
         lrclib_sweep: Option<(Arc<chorus_server::lyrics::LrclibLookup>, std::time::Duration)>,
-    ) -> anyhow::Result<Self> {
-        Ok(Self {
+    ) -> Self {
+        Self {
             // Expired sessions and the playlist-entry re-match, hourly.
             housekeeping: chorus_server::housekeeping::Housekeeping::start(store.clone()),
             // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
@@ -489,22 +523,19 @@ impl Background {
             // The playlist file mirror (after the startup scan, so new library files are matched
             // first); paused while its period is 0.
             mirroring: Mirroring::start(store.clone(), settings.subscribe()),
-            // The resolver's MusicBrainz step: on unless --musicbrainz false (it sends listen texts out).
-            resolving: musicbrainz
-                .client()?
-                .map(|c| Resolving::start(scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),
+            metadata,
             // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
             // The same client as on-demand lookups, so both share its pacing.
             lyrics: lrclib_sweep.map(|(c, every)| FetchingLyrics::start(store.clone(), c, every)),
-        })
+        }
     }
 
     async fn stop(self) {
         self.housekeeping.stop().await;
         self.forwarding.stop().await;
         self.mirroring.stop().await;
-        if let Some(r) = self.resolving {
-            r.stop().await;
+        for sweep in self.metadata {
+            sweep.stop().await;
         }
         if let Some(l) = self.lyrics {
             l.stop().await;
@@ -640,14 +671,17 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
+        Cmd::Metadata { cmd } => {
+            chorus_server::metadata::run(&store, cli.musicbrainz.client()?, &cli.metadata, cmd).await?;
+        }
         Cmd::Playlist { root, cmd } => {
             let root = root.context("--root (or CHORUS_LIBRARY) is required")?;
             let root = LibRoot::new(root).context("the library root must be an absolute path")?;
             chorus_server::playlists::run(&store, root.as_path(), cmd).await?;
         }
         Cmd::Serve(args) => {
-            serve(&store, &cli.db, cli.server_key.as_deref(), Arc::new(cli.sinks.resolve()?), &cli.musicbrainz, *args)
-                .await?;
+            let sinks = Arc::new(cli.sinks.resolve()?);
+            serve(&store, &cli.db, cli.server_key.as_deref(), sinks, &cli.musicbrainz, &cli.metadata, *args).await?;
         }
     }
     store.close().await;

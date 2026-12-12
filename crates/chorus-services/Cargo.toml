@@ -10,6 +10,8 @@ license.workspace = true
 chorus-domain.workspace = true
 # Chorus Connect's messages (`connect`) are wire types.
 chorus-wire.workspace = true
+# The metadata brain's rules and ports; its sources are wired by chorus-server.
+chorus-metadata.workspace = true
 chorus-store.workspace = true
 # The credential checks that read the store (`accounts`), so adapters reach them through here.
 chorus-auth.workspace = true

@@ -11,7 +11,7 @@
 
 use chorus_domain::retry::RetryClass;
 
-use crate::model::{Facts, RecordKind, RecordRef, Source};
+use crate::model::{Facts, FieldId, RecordKind, RecordRef, Source};
 
 /// What is known when asking: built from an entity, an observation, or typed by a person.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,18 +24,68 @@ pub struct Query {
     pub tracks: Vec<Facts>,
 }
 
+/// One field's value as a record states it. A MusicBrainz release states its own fields and its
+/// release group's: the field names the entity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stated {
+    pub field: FieldId,
+    /// In the field's canonical form (`model::Claim`).
+    pub value: String,
+}
+
+chorus_domain::wire_enum! {
+    /// What a record another one names is to it.
+    pub enum Related {
+        /// A release's release group.
+        Group = "group",
+        /// An artist of the credit.
+        CreditedArtist = "credited_artist",
+        /// A member of this band.
+        Member = "member",
+        /// A band this person is in.
+        MemberOf = "member_of",
+    }
+}
+
+/// A record named by another one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelatedRecord {
+    pub relation: Related,
+    pub reference: RecordRef,
+    /// The record's own name.
+    pub name: String,
+    /// The name as printed in the credit, when it differs from `name`.
+    pub credited_as: Option<String>,
+}
+
 /// A source's record, normalised.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
     pub reference: RecordRef,
     pub facts: Facts,
-    /// A release's tracks in order (medium by medium), each with its own record reference in
-    /// `mbid` when the source has one.
+    /// A release's tracks in order (medium by medium); `mbid` holds the recording's id in the source.
     pub tracks: Vec<Facts>,
-    /// Other records this one names (a release's release group, a recording's artists).
-    pub related: Vec<RecordRef>,
-    /// The source's own answer, kept verbatim (JSON) for the cache and the sources view.
-    pub payload: serde_json::Value,
+    pub stated: Vec<Stated>,
+    pub related: Vec<RelatedRecord>,
+    /// The source's own answer, verbatim, for the cache and the sources view. Empty for a search
+    /// hit (only a full record is kept).
+    pub payload: String,
+}
+
+impl Record {
+    /// The record's release group, if it names one.
+    pub fn group(&self) -> Option<&RelatedRecord> {
+        self.related(Related::Group).next()
+    }
+
+    pub fn related(&self, relation: Related) -> impl Iterator<Item = &RelatedRecord> {
+        self.related.iter().filter(move |r| r.relation == relation)
+    }
+
+    /// The values it states for one field.
+    pub fn values(&self, field: FieldId) -> impl Iterator<Item = &str> {
+        self.stated.iter().filter(move |s| s.field == field).map(|s| s.value.as_str())
+    }
 }
 
 /// Which questions a source can answer.
@@ -63,6 +113,10 @@ pub trait MetadataSource: Send + Sync {
     fn capabilities(&self) -> Capabilities;
     /// The record with this reference (following the source's own redirects), if it exists.
     fn by_id(&self, reference: &RecordRef) -> impl Future<Output = Result<Option<Record>, SourceError>> + Send;
-    /// Candidates for a query, the source's relevance order, at most `limit`.
+    /// Read a record's kept payload again (no request): what the cache and changed rules need.
+    fn decode(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError>;
+    /// Candidates for a query, best first, at most `limit`. Only the most exact question the query
+    /// allows is asked (barcode, then the tracks' ids, then text); a caller that wants a weaker
+    /// one asks again without those facts. Candidates may be partial (no tracks).
     fn candidates(&self, query: &Query, limit: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send;
 }

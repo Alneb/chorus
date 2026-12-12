@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT l.external_id, l.artist_id, l.release_group_id, l.release_id, l.recording_id\n               FROM json_each(?) j JOIN source_link l\n                 ON l.source = ? AND l.kind = j.value ->> 0 AND l.external_id = j.value ->> 1\n               WHERE l.state = 'linked'",
+  "describe": {
+    "columns": [
+      {
+        "name": "external_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "name": "artist_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "release_group_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "release_id",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "release_id"
+          }
+        }
+      },
+      {
+        "name": "recording_id",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "cf1206461b158550ee8fd36b1068f8abfcd4ba0e1b5c8f60cd3efd4b5c4fb380"
+}

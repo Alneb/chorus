@@ -1,5 +1,5 @@
-//! The MusicBrainz step of the resolver, wired: flags, the adapter from chorus-providers' client
-//! to the core's `RecordingLookup` seam, and the background sweep `chorusd serve` runs
+//! The MusicBrainz step of the resolver, wired: flags, the adapter from the client
+//! (chorus-metadata-sources) to the core's `RecordingLookup` seam, and the background sweep `chorusd serve` runs
 //! (docs/design/SCROBBLES.md §Matching).
 //!
 //! **On by default** (owner, SCROBBLES.md open question 17): it sends the texts of listens the
@@ -12,20 +12,19 @@ use std::time::Duration;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::matching::MbRecording;
+use chorus_metadata_sources::musicbrainz::{self, MusicBrainz};
 use chorus_providers::http::ProviderError;
-use chorus_providers::musicbrainz::{self, MusicBrainz};
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::scrobble::musicbrainz::{LookupError, NETWORK_PER_PASS, RecordingLookup, sweep};
-use chorus_store::Store;
-use tokio::sync::{Notify, watch};
-use tokio::task::JoinHandle;
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
+
+use crate::sweeping::Sweeping;
 
 /// MusicBrainz flags. Global, so `chorusd listens resolve` sees them too.
 #[derive(Debug, Clone, clap::Args)]
 pub struct MusicBrainzArgs {
-    /// Look up listen texts the library can't link at MusicBrainz (sends their artist and title to
-    /// the MusicBrainz server; one request a second). On by default; `--musicbrainz false` turns
+    /// Ask MusicBrainz about listen texts the library can't link and about the library's albums
+    /// (sends artists, titles and ISRCs to the MusicBrainz server; one request a second). On by default; `--musicbrainz false` turns
     /// it off (a bare `--musicbrainz` still means on).
     #[arg(
         long,
@@ -56,7 +55,7 @@ pub struct MusicBrainzArgs {
 
 impl MusicBrainzArgs {
     /// The client, unless `--musicbrainz false`.
-    pub fn client(&self) -> anyhow::Result<Option<MbLookup>> {
+    pub fn client(&self) -> anyhow::Result<Option<Arc<MusicBrainz>>> {
         if !self.musicbrainz {
             return Ok(None);
         }
@@ -66,13 +65,14 @@ impl MusicBrainzArgs {
         }
         let c = MusicBrainz::new(&self.musicbrainz_url, self.musicbrainz_contact.as_deref(), interval)?;
         info!(url = %self.musicbrainz_url, interval_ms = interval.as_millis(), "MusicBrainz lookups are on");
-        Ok(Some(MbLookup(c)))
+        Ok(Some(Arc::new(c)))
     }
 }
 
-/// chorus-providers' client as the core's seam.
+/// The client as the resolver's seam. Shared with release matching (`metadata.rs`): MusicBrainz
+/// allows one request a second per installation, so there is one gate.
 #[derive(Debug)]
-pub struct MbLookup(pub MusicBrainz);
+pub struct MbLookup(pub Arc<MusicBrainz>);
 
 fn lookup_error(e: ProviderError) -> LookupError {
     LookupError { class: e.class, message: e.message }
@@ -90,58 +90,20 @@ impl RecordingLookup for MbLookup {
     }
 }
 
-/// The background sweep of `chorusd serve`.
-#[derive(Debug)]
-pub struct Resolving {
-    stop: watch::Sender<bool>,
-    task: JoinHandle<()>,
-}
-
-impl Resolving {
-    /// Sweep at start, every `every`, and whenever `scrobbles`' MusicBrainz wake is notified.
-    pub fn start(scrobbles: &Scrobbles, lookup: MbLookup, every: Duration) -> Self {
-        scrobbles.enable_musicbrainz();
-        let (stop, stopped) = watch::channel(false);
-        let task = tokio::spawn(run(
-            scrobbles.store().clone(),
-            Arc::new(lookup),
-            scrobbles.musicbrainz_wake(),
-            every,
-            stopped,
-        ));
-        Self { stop, task }
-    }
-
-    /// Stop (a lookup cut off mid-way is simply asked again next time: nothing half-done is kept).
-    pub async fn stop(self) {
-        let _ = self.stop.send(true);
-        if tokio::time::timeout(Duration::from_secs(10), self.task).await.is_err() {
-            warn!("the MusicBrainz sweep did not stop within 10 s; leaving it");
-        }
-    }
-}
-
-async fn run(store: Store, lookup: Arc<MbLookup>, wake: Arc<Notify>, every: Duration, mut stop: watch::Receiver<bool>) {
-    info!(every_s = every.as_secs(), "MusicBrainz sweep started");
-    loop {
-        tokio::select! {
-            r = sweep(&store, lookup.as_ref(), NETWORK_PER_PASS) => {
-                if let Err(e) = r {
-                    warn!(error = %e, "MusicBrainz sweep failed; trying again next time");
-                }
+/// The background sweep of `chorusd serve`: at start, every `every`, and whenever `scrobbles`'
+/// MusicBrainz wake is notified.
+pub fn resolving(scrobbles: &Scrobbles, lookup: MbLookup, every: Duration) -> Sweeping {
+    scrobbles.enable_musicbrainz();
+    let (store, lookup) = (scrobbles.store().clone(), Arc::new(lookup));
+    Sweeping::start("MusicBrainz listen resolver", every, scrobbles.musicbrainz_wake(), move || {
+        let (store, lookup) = (store.clone(), lookup.clone());
+        async move {
+            if let Err(e) = sweep(&store, lookup.as_ref(), NETWORK_PER_PASS).await {
+                warn!(error = %e, "MusicBrainz sweep failed; trying again next time");
             }
-            _ = stop.changed() => break,
+            false
         }
-        tokio::select! {
-            () = tokio::time::sleep(every) => {}
-            () = wake.notified() => debug!("MusicBrainz sweep woken"),
-            _ = stop.changed() => break,
-        }
-        if *stop.borrow() {
-            break;
-        }
-    }
-    info!("MusicBrainz sweep stopped");
+    })
 }
 
 #[cfg(test)]

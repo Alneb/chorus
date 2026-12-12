@@ -65,6 +65,15 @@ pub enum Evidence {
     SameFolder {
         folder: String,
     },
+    /// Two track lists compared: this many of our tracks agree (title and length, or a shared id).
+    Tracks {
+        agreeing: usize,
+        of: usize,
+    },
+    /// The same barcode on both releases.
+    Barcode {
+        value: String,
+    },
     User,
 }
 

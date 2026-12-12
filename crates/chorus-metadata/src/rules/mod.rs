@@ -12,6 +12,8 @@
 //! one [`Features`] when the files move (G-306), with their constants unchanged.
 
 mod length;
+pub mod recording;
+pub mod release;
 
 use chorus_domain::why::{Why, WhySource};
 use serde::{Deserialize, Serialize};
@@ -150,7 +152,8 @@ impl Judgement {
 
 /// The human sentence for a verdict and its evidence.
 fn explain(verdict: Verdict, evidence: &[Evidence]) -> Why {
-    let exact = evidence.iter().any(|e| matches!(e, Evidence::Mbid { .. } | Evidence::Isrc { .. }));
+    let exact =
+        evidence.iter().any(|e| matches!(e, Evidence::Mbid { .. } | Evidence::Isrc { .. } | Evidence::Barcode { .. }));
     let source = if exact { WhySource::ExactId } else { WhySource::TagMatch };
     let head = match verdict {
         Verdict::Merge { .. } => "the same",
@@ -174,6 +177,8 @@ fn describe(e: &Evidence) -> String {
         Evidence::SharedRecordings { count } => format!("{count} shared recordings"),
         Evidence::EditionWord => "an edition word".to_owned(),
         Evidence::SameFolder { folder } => format!("same folder \u{201c}{folder}\u{201d}"),
+        Evidence::Tracks { agreeing, of } => format!("{agreeing} of {of} tracks agree"),
+        Evidence::Barcode { value } => format!("barcode {value}"),
         Evidence::User => "a person decided".to_owned(),
     }
 }

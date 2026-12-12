@@ -12730,7 +12730,8 @@
           "file_move",
           "acquire",
           "playlist",
-          "separate"
+          "separate",
+          "link_source"
         ]
       },
       "EventPage": {
@@ -12892,6 +12893,50 @@
                 "enum": [
                   "same_folder"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Two track lists compared: this many of our tracks agree (title and length, or a shared id).",
+            "required": [
+              "agreeing",
+              "of",
+              "kind"
+            ],
+            "properties": {
+              "agreeing": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tracks"
+                ]
+              },
+              "of": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The same barcode on both releases.",
+            "required": [
+              "value",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "barcode"
+                ]
+              },
+              "value": {
+                "type": "string"
               }
             }
           },

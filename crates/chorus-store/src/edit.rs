@@ -303,8 +303,7 @@ impl WriteTx {
             (_, _, Some(place)) => self.set_field(&place, event, &mut steps).await?,
             _ => self.rename(edit, &mut steps).await?,
         }
-        let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        self.save_steps(event, &steps).await?;
         if matches!(
             edit,
             Edit::HideRecording(..) | Edit::PinDefaultEdition(..) | Edit::MoveTrack { .. } | Edit::CreditRule { .. }

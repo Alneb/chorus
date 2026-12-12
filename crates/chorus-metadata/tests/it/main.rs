@@ -4,6 +4,8 @@
 //! The modules are `#[cfg(test)]` so clippy's `allow-expect-in-tests` covers their helpers too.
 
 #[cfg(test)]
+mod catalogue_cases;
+#[cfg(test)]
 mod layers;
 #[cfg(test)]
 mod normal_forms;
