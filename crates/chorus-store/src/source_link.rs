@@ -155,7 +155,7 @@ impl WriteTx {
         record: &RecordRef,
         actor: &Actor,
     ) -> Result<i64> {
-        let why = by_hand(actor);
+        let why = Decision::by_hand(actor);
         let named = json!([[entity.as_str(), id, record.kind.as_str(), record.external_id()]]);
         let payload = json!({"entity": entity.as_str(), "id": id, "action": UNLINK, "source": record.source.as_str(),
                              "links": named, "at": self.now().0});
@@ -595,10 +595,6 @@ chorus_domain::wire_enum! {
         Review = "review",
         NotFound = "not_found",
     }
-}
-
-fn by_hand(actor: &Actor) -> Decision {
-    Decision { actor: actor.clone(), evidence: vec![Evidence::User], confidence: None, scorer: None, features: None }
 }
 
 fn mbid_step(table: &str, id: i64, before: Value) -> Step {

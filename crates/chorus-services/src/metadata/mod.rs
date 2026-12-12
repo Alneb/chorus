@@ -10,6 +10,7 @@
 //! list can hold different ones.
 
 pub mod catalogue;
+pub mod explore;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
@@ -98,6 +99,11 @@ impl std::fmt::Debug for Metadata {
 impl Metadata {
     pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
         Self { store, sources }
+    }
+
+    /// The sources that are on.
+    pub fn on(&self) -> Vec<Source> {
+        self.sources.iter().map(|s| s.name()).collect()
     }
 
     /// The source, if it is on.

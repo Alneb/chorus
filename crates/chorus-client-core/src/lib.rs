@@ -56,6 +56,7 @@ pub mod reads;
 pub mod search;
 pub mod session;
 pub mod sleep;
+pub mod sources;
 pub mod sync;
 pub mod upkeep;
 pub mod writes;

@@ -14,7 +14,7 @@
 //! and credits, names, identities) have their own tables and rules, and their claims are read by
 //! the sources view.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Id;
@@ -471,6 +471,17 @@ impl Store {
     /// Every claim about one entity, oldest first (superseded ones included: "said X until June").
     pub async fn claims(&self, entity: EntityKind, id: i64) -> Result<Vec<Claim>> {
         read_claims(&mut *self.reader().acquire().await?, entity, id, None).await
+    }
+
+    /// Which source each shown value came from (the `sources` column). Artists, albums and
+    /// editions have one; a recording's shown values are its tracks', so it has none.
+    pub async fn shown_sources(&self, entity: EntityKind, id: i64) -> Result<HashMap<String, Source>> {
+        if !matches!(entity, EntityKind::Artist | EntityKind::ReleaseGroup | EntityKind::Release) {
+            return Ok(HashMap::new());
+        }
+        let sql = format!("SELECT sources FROM {} WHERE id = ?", entity.as_str());
+        let json: Option<String> = sqlx::query_scalar(audited(sql)).bind(id).fetch_optional(self.reader()).await?;
+        json.map_or_else(|| Ok(HashMap::new()), |j| serde_json::from_str(&j).map_err(|_| corrupt("sources", j)))
     }
 
     /// Claims per source.

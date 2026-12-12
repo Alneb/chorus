@@ -161,6 +161,9 @@ pub struct Ports {
     /// Where uploaded export files wait while they are imported (`chorusd` puts it next to the
     /// database; not `/tmp`, which may be RAM).
     pub spool: PathBuf,
+    /// The metadata sources `chorusd` wired (MusicBrainz, the catalogue file): none until
+    /// [`Ports::with_metadata`].
+    pub metadata: Option<chorus_services::metadata::Metadata>,
     /// Last.fm web-auths started, by request token.
     lastfm_pending: Mutex<HashMap<String, PendingLastFm>>,
 }
@@ -177,6 +180,7 @@ impl Ports {
             imports,
             lyrics: Arc::new(Unwired),
             spool: std::env::temp_dir().join("chorus-imports"),
+            metadata: None,
             lastfm_pending: Mutex::default(),
         }
     }
@@ -185,6 +189,13 @@ impl Ports {
     #[must_use]
     pub fn with_lyrics(mut self, lyrics: Arc<dyn LyricsFetch>) -> Self {
         self.lyrics = lyrics;
+        self
+    }
+
+    /// Ask these metadata sources (shared with the background sweeps: one rate limit).
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: chorus_services::metadata::Metadata) -> Self {
+        self.metadata = Some(metadata);
         self
     }
 

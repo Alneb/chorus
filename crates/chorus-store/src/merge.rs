@@ -244,6 +244,13 @@ pub struct Decision {
     pub features: Option<Value>,
 }
 
+impl Decision {
+    /// A person's decision, made by hand: no score, the person is the evidence.
+    pub fn by_hand(actor: &Actor) -> Self {
+        Self { actor: actor.clone(), evidence: vec![Evidence::User], confidence: None, scorer: None, features: None }
+    }
+}
+
 #[path = "edit.rs"]
 mod edit;
 pub use edit::Edit;

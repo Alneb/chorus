@@ -27,6 +27,7 @@ pub mod likes;
 pub mod links;
 pub mod login;
 pub mod lyrics;
+pub mod metadata;
 pub mod mode;
 pub mod openapi;
 pub mod pairing;
@@ -167,6 +168,11 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(catalog::recording_copies))
         .routes(routes!(lyrics::recording_lyrics))
         .routes(routes!(lyrics::fetch_recording_lyrics))
+        // the sources explorer (METADATA.md §11)
+        .routes(routes!(metadata::entity_sources))
+        .routes(routes!(metadata::link_entity_source))
+        .routes(routes!(metadata::unlink_entity_source))
+        .routes(routes!(metadata::metadata_sources))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))

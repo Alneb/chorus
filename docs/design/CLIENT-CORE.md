@@ -364,6 +364,10 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
 | `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |
 | `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
+| `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
+| `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |
+| `link_entity_source` | `POST /api/metadata/{kind}/{id}/links` | online | `link_entity_source` (curate) |
+| `unlink_entity_source` | `DELETE /api/metadata/{kind}/{id}/links/{source}` | online | `unlink_entity_source` (curate) |
 | `rate` | `PUT /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
 | `ratings` | `GET /api/ratings` | mirror | `ratings` online; `Reads` answers from the mirror offline |
 | `remove_entries` | `POST /api/playlists/{id}/entries/remove` | queued | Op::RemoveEntries (`remove_entries` sends it) |
@@ -504,3 +508,4 @@ _Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` 
 _Updated in session-016 — 2026-12-11 (random_tracks: G-246; imports, arrange, play_mix: G-158, G-226, G-259)._
 
 _Updated in session-017 — 2026-12-12 (`follow_sync` removed, `DocKind`, `upkeep`, `sleep`, `pin_copy`, `line_start`: G-065, G-066, G-115, G-212, G-216, G-217, G-221)._
+_Updated in session-017 — 2026-12-12 (the sources explorer calls, MD1.8a)._

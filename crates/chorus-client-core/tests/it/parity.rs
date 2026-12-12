@@ -83,6 +83,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("get_review", "curation inbox: online-only"),
     ("library_stats", "curation dashboard: online-only"),
     ("random_tracks", "a random mix is drawn from the whole library by the server: online-only"),
+    ("entity_sources", "the sources explorer: claim lists are large, online-only (METADATA.md §17 Q7)"),
+    ("metadata_sources", "the sources explorer: live server state"),
     ("listens", "listens and link management: online-only"),
     ("suspicious", "listens and link management: online-only"),
     ("unlinked", "listens and link management: online-only"),
