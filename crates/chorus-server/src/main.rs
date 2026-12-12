@@ -131,6 +131,9 @@ enum Cmd {
         #[command(subcommand)]
         cmd: chorus_server::discover::ExtractCmd,
     },
+    /// How well the shufflers keep artists and albums apart on this library (read-only; a
+    /// developer's measurement, SHUFFLE.md §Measured).
+    ShuffleMetrics(chorus_server::shuffle_cmd::ShuffleMetricsArgs),
     /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
     /// listens already stored are recognised and skipped.
     Import {
@@ -689,9 +692,9 @@ async fn main() -> anyhow::Result<()> {
             scan_and_relink(&store, root).await?;
             print_stats(&store).await?;
         }
-        Cmd::Stats => print_stats(&store).await?,
-        Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(&store, cmd).await?,
-        Cmd::Jobs => chorus_server::admin_cmd::jobs(&store).await?,
+        cmd @ (Cmd::Stats | Cmd::Settings { .. } | Cmd::Jobs | Cmd::ShuffleMetrics(_)) => {
+            report_cmd(&store, cmd).await?;
+        }
         Cmd::Extract { discover, cmd } => chorus_server::discover::extract_cmd(&discover, &cli.db, &store, cmd).await?,
         Cmd::Dir { cmd } => chorus_server::admin_cmd::dirs(&store, cmd).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
@@ -717,6 +720,18 @@ async fn main() -> anyhow::Result<()> {
     }
     store.close().await;
     Ok(())
+}
+
+/// The commands that read the server's state and print it (the settings' changes are journaled
+/// edits of the same table), kept out of `main`'s dispatch.
+async fn report_cmd(store: &Store, cmd: Cmd) -> anyhow::Result<()> {
+    match cmd {
+        Cmd::Stats => print_stats(store).await,
+        Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(store, cmd).await,
+        Cmd::Jobs => chorus_server::admin_cmd::jobs(store).await,
+        Cmd::ShuffleMetrics(args) => chorus_server::shuffle_cmd::run(store, &args).await,
+        _ => anyhow::bail!("not a report command"),
+    }
 }
 
 async fn import_cmd(store: &Store, format: ImportFormat, user: &str, paths: &[PathBuf]) -> anyhow::Result<()> {

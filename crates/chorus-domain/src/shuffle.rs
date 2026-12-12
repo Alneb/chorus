@@ -14,6 +14,8 @@
 //! and every grouping keeps first-appearance order (never a `HashMap`'s iteration order).
 //! `seeded_orders_are_reproducible` pins the stream.
 
+pub mod metrics;
+
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 

@@ -56,6 +56,7 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
     ),
     ("metadata link-catalogue", &[], "runs the server's own background pass once; the file is on the server"),
     ("metadata stats", &[], "the API's counterpart comes with the sources routes (MD1.8)"),
+    ("shuffle-metrics", &[], "a developer's measurement over a real database (SHUFFLE.md §Measured)"),
     ("playlist import", &["admin_import_playlist_dir"], ""),
     ("playlist sync", &["admin_sync_playlist_files"], ""),
     ("playlist deleted", &["deleted_imports"], ""),
