@@ -300,8 +300,8 @@ pub fn deleted(f: &mut Frame, app: &mut App, theme: Theme) {
 pub fn add_to(f: &mut Frame, app: &mut App, theme: Theme) {
     use crate::playlist_edit::{AddTo, Choice};
     let choices = AddTo::choices(&app.library);
-    let song = app.add_to.song.as_ref().map_or_else(String::new, |s| s.1.clone());
-    let title = format!("Add \u{201c}{song}\u{201d} to a playlist");
+    let songs = app.add_to.songs.as_ref().map_or("", |s| s.label.as_str());
+    let title = format!("Add {songs} to a playlist");
     let rows = u16::try_from(choices.len()).unwrap_or(u16::MAX).min(14);
     let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 2), &title, None) else { return };
     let items: Vec<ListItem> = choices
@@ -314,11 +314,11 @@ pub fn add_to(f: &mut Frame, app: &mut App, theme: Theme) {
     list(f, &mut app.hits, theme, rows_area, items, &mut app.add_to.rows);
     let lines = match &app.add_to.name {
         Some(name) => vec![
-            Line::from(Span::styled("The new playlist's name (Enter makes it, with the song in it)", dim())),
+            Line::from(Span::styled("The new playlist's name (Enter makes it, with what you add in it)", dim())),
             Line::from(Span::styled(format!("\u{203a} {name}_"), theme.accent())),
         ],
         None => vec![Line::from(Span::styled(
-            "Enter adds the song at the end (offline too). Playlists you may only view aren't listed.",
+            "Enter adds at the end (offline too). Playlists you may only view aren't listed.",
             dim(),
         ))],
     };

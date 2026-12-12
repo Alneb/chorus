@@ -24,7 +24,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{ListItem, Paragraph, Wrap};
 
-use super::{Theme, bold, dim, list, text, truncate};
+use super::{Theme, bold, dim, list, marked_items, marked_line, text, truncate};
 use crate::app::{App, SettingRow, View};
 use crate::config::{Art, Theme as ThemeChoice};
 use crate::hit::Target;
@@ -255,7 +255,8 @@ fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let items: Vec<ListItem> = app
         .queue_rows
         .iter()
-        .map(|r| match *r {
+        .enumerate()
+        .map(|(i, r)| match *r {
             queue_view::Row::Heading { section, count } => ListItem::new(Line::from(Span::styled(
                 queue_view::heading_line(section, count, &context, q.shuffle()),
                 dim(),
@@ -263,6 +264,7 @@ fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             queue_view::Row::Entry { section, flat, entry } => {
                 let mark = if section == queue_view::Section::Now { " ▶ " } else { "   " };
                 let line = track_line(app, entry.track, &format!("{mark}{:>3}  ", flat + 1));
+                let line = marked_line(app, theme, i, line);
                 ListItem::new(match section {
                     queue_view::Section::Now => line.style(theme.strong()),
                     queue_view::Section::Played => line.style(dim()),
@@ -340,7 +342,7 @@ fn library(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         }
     };
     let rest = header(f, theme, area, "Library", &sub);
-    let items: Vec<ListItem> = app.tree.rows.iter().map(|r| ListItem::new(library_row(app, theme, *r))).collect();
+    let items: Vec<ListItem> = marked_items(app, theme, app.tree.rows.iter().map(|r| library_row(app, theme, *r)));
     if items.is_empty() && app.sync.progress.is_some() {
         return empty(f, rest, "Copying the library: albums appear here as they arrive.");
     }
@@ -476,7 +478,7 @@ fn search(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         ])),
         input,
     );
-    let items: Vec<ListItem> = app.search.hits.iter().map(|h| ListItem::new(hit_line(app, theme, h))).collect();
+    let items: Vec<ListItem> = marked_items(app, theme, app.search.hits.iter().map(|h| hit_line(app, theme, h)));
     if items.is_empty() {
         let why = if app.search.input.trim().is_empty() {
             "Type to search."
@@ -703,7 +705,7 @@ fn page(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         (Kind::Album(a), Some(PageRow::Track(i))) => a.tracks.get(i).map(|t| t.recording),
         _ => None,
     };
-    let items: Vec<ListItem> = p.rows.iter().map(|r| ListItem::new(page_row(app, p, theme, *r))).collect();
+    let items: Vec<ListItem> = marked_items(app, theme, p.rows.iter().map(|r| page_row(app, p, theme, *r)));
     if let Some(r) = wanted {
         app.want_copies(r);
     }

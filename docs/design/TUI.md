@@ -2,7 +2,7 @@
 
 _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chorus`). All logic is in client-core ([CLIENT-CORE.md](CLIENT-CORE.md)); this crate draws and maps keys. Prior art: [research/07](../research/07-m3-clients.md) (tuna's UX table, ncspot, rmpc, spotify-player, jellyfin-tui)._
 
-**Status:** first usable slice built (session 010, 2026-12-10): the frame, Library / Queue / Now playing / Search / Playlists / Settings, help and device overlays, transport through the player actor, offline browsing from the mirror. Placeholders that say "later": Discover, synced lyrics, cover art, visualiser, palette. Try it: `bash docs/scripts/tui-demo.sh` (§As built). Not yet: MPRIS, `keys.toml`, multi-select, mouse, the accent from the server. [G-064]
+**Status:** first usable slice built (session 010, 2026-12-10): the frame, Library / Queue / Now playing / Search / Playlists / Settings, help and device overlays, transport through the player actor, offline browsing from the mirror. Placeholders that say "later": Discover, synced lyrics, cover art, visualiser, palette. Try it: `bash docs/scripts/tui-demo.sh` (§As built). Not yet: MPRIS, `keys.toml`, mouse, the accent from the server. [G-064]
 
 ## Goals
 1. **tuna's look and muscle memory** (PLAN §7.2): numbered views, the same keys, art, the visualiser, synced lyrics.
@@ -35,7 +35,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 |---|---|---|
 | `1`–`5`, `Tab`/`Shift+Tab`, `Esc` | switch view / home | |
 | `j k ↑ ↓`, `gg G`, `J K` | move, top/bottom, previous/next artist | |
-| `Shift+↑↓` | extend selection | |
+| `Shift+↑↓` | mark rows (§Marked rows) | |
 | `Enter` | play; on a collapsed album/artist expand, `Enter` again plays all (replaces the queue) | `QueueOp::Replace` |
 | `e` / `a` (`A`) | enqueue / play next | `Append` / `PlayNext` |
 | `i` | enqueue mode (Enter enqueues instead of replacing) | |
@@ -446,11 +446,21 @@ No code was copied from any of these.
 
 ### What's left
 - The visualiser (an FFT tap on the cpal output): the last of the owner's four "switch from tuna" features (synced lyrics: session 012; their keys: G-091).
-- Shuffle (its own design pass), the palette (`:`), multi-select.
+- Shuffle (its own design pass), the palette (`:`).
 - Artist images (the column uses an album cover until the server has them); the accent computed once on the server (DESIGN-UI §6) instead of per client.
 - Per-device quality from the TUI needs a server change (below).
 - Real-terminal check on Konsole and foot (sixel) by the owner: the render tests use half-blocks on `TestBackend`, which can't show pixel leftovers. Konsole now gets sixel by our own rule (§Cover art); if its sixel bugs show anyway, `art = "halfblocks"` is the way back.
 - Covers embedded in the audio files (92 of the owner's 837 album folders have no cover file) need the server to serve them.
+
+### Marked rows (multi-select) [G-091]
+tuna's behaviour (its `queue_sel`/`search_sel`/`lib_sel` sets), in `marks.rs`:
+- `Shift+↑↓` marks the selected row and the one moved to. Plain moves keep the marks, so several separate ranges can be marked. The tab line says `3 MARKED`; a marked row has a `•` in its gutter and the accent.
+- Where: the Library, Search, the Queue, and the tracks, albums and entries of pages. Elsewhere (and in popups) `Shift+↑↓` just moves.
+- Enter plays them as the new queue (appends in enqueue mode; songs queued by hand stay, as with any replace), `e`/`a` queue them, `C` adds them to a playlist, `x` removes them from the queue or the playlist. Acting ends the marks; leaving the `C` picker keeps them. `Esc` unmarks before it goes back.
+- An artist or album stands for all its tracks; a song marked twice that way (album and track) counts once. A song twice in a playlist or the queue stays twice.
+- A mark names what the row shows (track, entry id), not its index: unlike tuna, the queue can advance, or an artist open, without marks sliding to other rows. A mark whose row isn't listed (a closed album's track) doesn't count.
+- Changing the view or page drops the marks, and so does an edited playlist being read again.
+- Still for one row only: love/hate, ratings, hide, and `J`/`K` moves.
 
 ## Open questions for the owner
 1. ~~**Day one.**~~ **Answered (2026-12-09): all four before switching:** library + queue + transport + MPRIS, cover art + accent, synced lyrics (pulls M4 lyrics forward), visualiser. Was: Which tuna features must the first usable chorus TUI have before you switch? Recommended order: (1) library + queue + transport + MPRIS, (2) cover art + accent, (3) synced lyrics (needs the server's lyrics, M4), (4) visualiser. Is anything else a blocker (mouse, multi-select, enqueue mode)?
@@ -525,3 +535,4 @@ _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
 _Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing; the Queue view's sections, G-154; edition pins and the copy preference, G-212)._
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
 _Updated in session-017 — 2026-12-12 (Discover rows play)._
+_Updated after session-017 — 2026-12-12 (marked rows, G-091)._

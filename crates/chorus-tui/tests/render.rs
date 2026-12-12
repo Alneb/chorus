@@ -36,6 +36,10 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui_image::picker::Picker;
 
+/// Multi-select's step [G-091].
+#[path = "render/marks.rs"]
+mod marks;
+
 /// Playlist editing's steps [G-133].
 #[path = "render/playlists.rs"]
 mod playlists;
@@ -286,6 +290,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     listens(&mut app, &mut inputs).await;
     metadata_sources(&mut app, &mut inputs).await;
     copy_preference(&mut app, &mut inputs).await;
+    marks::marks(&mut app, &mut inputs).await;
     playlists::edits(&mut app, &mut inputs).await;
     playlists::seed_unmatched(&srv).await;
     services.session.client.sync().await.unwrap();

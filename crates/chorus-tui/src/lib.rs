@@ -12,7 +12,7 @@
 //!   [`journal`]: the Journal popup (my changes, library history, review inbox); [`listens`]: the
 //!   Listens popup (history, unlinked texts, doubtful links); [`playlist_edit`]: the "Add to a
 //!   playlist" picker [G-133]; [`reading`]: a read-only popup (a source's record, the sources'
-//!   status) [G-304].
+//!   status) [G-304]; [`marks`]: the rows marked with `Shift+↑↓` [G-091].
 
 pub mod accounts;
 pub mod action;
@@ -26,6 +26,7 @@ pub mod imports;
 pub mod journal;
 pub mod listens;
 pub mod login;
+pub mod marks;
 pub mod page;
 pub mod playlist_edit;
 pub mod reading;

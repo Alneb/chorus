@@ -138,7 +138,12 @@ impl Page {
 
     /// The track the selection names (album tracks, playlist entries).
     pub fn selected_track(&self) -> Option<TrackUid> {
-        match (&self.kind, self.selected()?) {
+        self.track_of(self.selected()?)
+    }
+
+    /// The track a row names (album tracks, playlist entries that are matched).
+    pub fn track_of(&self, row: Row) -> Option<TrackUid> {
+        match (&self.kind, row) {
             (Kind::Album(a), Row::Track(i)) => a.tracks.get(i).map(|t| t.id),
             (Kind::Playlist(p), Row::Entry(i)) => p.entries.get(i)?.track,
             _ => None,

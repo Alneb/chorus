@@ -4,10 +4,32 @@
 //! Adding and removing go through client-core's write outbox, so they work offline and show at
 //! once; moving and creating ask the server (the outbox has no op for them yet).
 
-use chorus_client_core::library::Library;
+use chorus_client_core::format::plural;
+use chorus_client_core::library::{Library, Track};
 use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistUid, RecordingUid};
 use chorus_wire::playlists::MemberDto;
 use ratatui::widgets::ListState;
+
+/// The songs the picker adds, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Songs {
+    pub recordings: Vec<RecordingUid>,
+    /// How the popup and the notices name them: the one song's title in quotes, else how many.
+    pub label: String,
+}
+
+impl Songs {
+    /// `None` when there are none.
+    pub fn of<'a>(tracks: impl IntoIterator<Item = &'a Track>) -> Option<Self> {
+        let tracks: Vec<&Track> = tracks.into_iter().collect();
+        let label = match tracks.as_slice() {
+            [] => return None,
+            [one] => format!("\u{201c}{}\u{201d}", one.title),
+            many => plural(many.len(), "song"),
+        };
+        Some(Self { recordings: tracks.iter().map(|t| t.recording).collect(), label })
+    }
+}
 
 /// One row of the picker.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,16 +215,15 @@ pub struct Edits {
 /// The picker: which song goes where.
 #[derive(Debug, Default)]
 pub struct AddTo {
-    /// The song to add and its title (for the popup's title and the notice).
-    pub song: Option<(RecordingUid, String)>,
+    pub songs: Option<Songs>,
     pub rows: ListState,
     /// The new playlist's name while it is typed.
     pub name: Option<String>,
 }
 
 impl AddTo {
-    pub fn open(&mut self, recording: RecordingUid, title: String) {
-        *self = Self { song: Some((recording, title)), ..Self::default() };
+    pub fn open(&mut self, songs: Songs) {
+        *self = Self { songs: Some(songs), ..Self::default() };
         self.rows.select(Some(0));
     }
 
