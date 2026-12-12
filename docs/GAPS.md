@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
-| C: TUI (rest of M3) | 25 | 9 | 23 | 57 |
+| C: TUI (rest of M3) | 26 | 8 | 23 | 57 |
 | D: web (M6) | 1 | 3 | 27 | 31 |
 | E: clean and complete (M4 + M5) | 4 | 4 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 71 | 32 | 149 | 252 |
+| **all** | 72 | 31 | 149 | 252 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 27 | 10 | 19 | 56 |
+| M3 | 28 | 9 | 19 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 2 | 25 | 27 |
@@ -218,7 +218,7 @@ would belong to.
 | G-142 | done | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey ([research/13](research/13-discovery.md)) and the design ([DISCOVERY](design/DISCOVERY.md)) are written (session 013); the build is G-160–G-189 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md), [DISCOVERY](design/DISCOVERY.md) |
 | G-143 | done | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; built in session 013: `Scrobbles::rate_recording`, used by the native API and Subsonic `setRating` | [SCROBBLES](design/SCROBBLES.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-150 | done | M3 | C | The three shuffle algorithms (pure random, spread, weighted) as pure seeded functions in chorus-domain (built in session 013: `chorus-domain/src/shuffle.rs`) | [SHUFFLE](design/SHUFFLE.md) |
-| G-151 | partial | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) **Built (session 013):** SetShuffle, the stored order + seed + cycle, the boundary rule, the wire DTO (`state`), client-core replay; left: the player sending `Advance`, the server applying with real track facts (G-152) | [SHUFFLE](design/SHUFFLE.md) |
+| G-151 | done | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) **Built (session 013):** SetShuffle, the stored order + seed + cycle, the boundary rule, the wire DTO (`state`), client-core replay; left: the player sending `Advance`, the server applying with real track facts (G-152) **Done (session 017):** the player moves on with `Advance` (on completion, a skip and a gapless hand-over), so the user queue goes first and a repeat-all wrap draws the next pass with the boundary rule; at the end it sends nothing (the last track stays current), Previous keeps its flat rule. Real track facts on the server stay G-152. | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | partial | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server | [SHUFFLE](design/SHUFFLE.md) |
 | G-153 | done | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) **Done (session 017):** `getPlayQueue`/`savePlayQueue` and the `indexBasedQueue` forms, flattened per SHUFFLE.md; saving the same list moves only now and the position. | [SHUFFLE](design/SHUFFLE.md) |
 | G-154 | done | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" **Done (session 017):** the Queue view in sections (client-core `queue_view`: Played, Now playing, "Next in queue (n)", "Next from: <album/playlist/artist> · ⇄ spread (n)"), the selection skipping headings and staying on its entry across edits; `r` toggles shuffle (G-224), the player bar shows `⇄ <algorithm>`, `x` removes from either layer (the algorithm picker became a Settings row, G-224). | [SHUFFLE](design/SHUFFLE.md) |
@@ -369,4 +369,4 @@ _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8a)._
 _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD1.8c)._
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
 _Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._
-_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections)._
+_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances)._

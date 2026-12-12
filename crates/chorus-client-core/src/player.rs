@@ -413,6 +413,25 @@ impl Actor {
         }
     }
 
+    /// Move on from `from` (it `completed`, or was skipped): an `Advance` the queue applies itself,
+    /// so the user queue goes first and a repeat-all wrap draws the next pass's shuffle with the
+    /// boundary rule (G-151). `None` at the end: then no edit is sent and `from` stays current, so
+    /// Play starts it again. Repeat-one replays `from`; an advance the queue refuses (`from` is
+    /// no longer what it plays) falls back to the flat view's next entry, made current by a `Jump`.
+    fn advance_from(&mut self, from: EntryId, completed: bool) -> Option<EntryId> {
+        let next = self.after(from, completed)?;
+        if next == from {
+            return Some(from);
+        }
+        if self.queue.current() == Some(from)
+            && self.local_edit(QueueOp::Advance { from: Some(from) }).is_ok()
+            && let Some(now) = self.queue.current()
+        {
+            return Some(now);
+        }
+        Some(next)
+    }
+
     /// Make `entry` the queue's current entry (a `Jump`, sent to the server like any edit).
     fn mark_current(&mut self, entry: EntryId) {
         if self.queue.current() != Some(entry)
@@ -649,6 +668,11 @@ impl Actor {
                     self.transport = Transport::Stopped;
                     return;
                 };
+                // The queue advances itself; should it pick another entry than the preloaded one
+                // (a new pass reshuffled), what already plays is made current instead.
+                if let Some(ended) = self.current.as_ref().map(|c| c.entry) {
+                    let _ = self.advance_from(ended, true);
+                }
                 self.mark_current(p.entry);
                 self.current = Some(Current {
                     load,
@@ -667,7 +691,7 @@ impl Actor {
             BackendEvent::Ended { load, at } if Some(load) == current => {
                 self.end_play_at(at, EndReason::Completed).await;
                 let entry = self.current.as_ref().map(|c| c.entry);
-                let next = entry.and_then(|e| self.after(e, true));
+                let next = entry.and_then(|e| self.advance_from(e, true));
                 self.start_or(next, true, EndReason::Completed, Transport::Stopped).await;
             }
             BackendEvent::Failed { load, at, error } if Some(load) == current => {
@@ -700,8 +724,8 @@ impl Actor {
                 _ => self.play().await,
             },
             Command::Next => {
-                if let Some(c) = &self.current {
-                    let (play, next) = (c.want_play, self.after(c.entry, false));
+                if let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) {
+                    let next = self.advance_from(entry, false);
                     self.start_or(next, play, EndReason::Skipped, Transport::Stopped).await;
                 }
             }

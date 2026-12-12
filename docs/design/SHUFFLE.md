@@ -1,6 +1,6 @@
 # Shuffle and the two-layer queue
 
-Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); **and the two-layer queue in `chorus-domain/src/queue.rs`** (context + user queue, `PlayContext`/`Advance`/`Previous`/`SetShuffle`/`ClearUserQueue`, promotion by `Move`, the v1 read path, `QueueDto.state` carrying the whole document so clients replay edits exactly; 16 tests incl. a proptest over every op). **Not yet:** the server's track facts for spread and weighted (it applies with `NoFacts` today: each track its own artist, neutral weights) [G-152], the player sending `Advance` instead of `Jump`, the web [G-155] (Subsonic's play queue: built in session 017, G-153); the
+Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); **and the two-layer queue in `chorus-domain/src/queue.rs`** (context + user queue, `PlayContext`/`Advance`/`Previous`/`SetShuffle`/`ClearUserQueue`, promotion by `Move`, the v1 read path, `QueueDto.state` carrying the whole document so clients replay edits exactly; 16 tests incl. a proptest over every op). **Not yet:** the server's track facts for spread and weighted (it applies with `NoFacts` today: each track its own artist, neutral weights) [G-152], the web [G-155] (Subsonic's play queue: built in session 017, G-153); the
 work is registered in [GAPS.md](../GAPS.md) under G-015, G-113 and G-150 to G-156
 (§Registered gaps). The prior-art survey is
 [research/14-shuffle.md](../research/14-shuffle.md).
@@ -761,3 +761,21 @@ reader yet. The TUI selects over these rows and never lands on a heading (`page:
 shared with the album and song pages); after an edit the selection stays on its entry.
 
 _Updated in session-017 — 2026-12-12 (G-154: the Queue view's sections)._
+
+## The player advances (session 017) [G-151]
+client-core's player moves on with `QueueOp::Advance { from }` when a track completes, on Next
+and on a gapless hand-over (`advance_from`), and then plays what the queue made current. So the
+user queue's front plays first and a repeat-all wrap draws the next pass's order (the boundary
+rule) instead of jumping back to the old first entry. Choices made (overnight, no owner input):
+- **At the end** (repeat off, nothing after) no edit is sent: the last track stays current, so
+  Play starts it again, as before. (`Advance` there would leave nothing current.)
+- **Repeat one** replays the track without an edit.
+- **A refused advance** (`from` is no longer current, e.g. an edit from another device crossed
+  it) falls back to the flat view's next entry, made current by a `Jump`.
+- **Gapless:** the preload is still the flat view's next entry; if the queue's advance picks
+  another (a reshuffled new pass), what already plays is made current by a `Jump`.
+- **Previous** keeps the flat rule (restart after 3 s, else the entry before in the flat view);
+  the queue's history-based `Previous` is not used yet.
+Test: `player::tests::a_repeat_all_wrap_draws_the_next_shuffled_pass`.
+
+_Updated in session-017 — 2026-12-12 (G-151: the player advances)._
