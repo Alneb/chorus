@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 04:14:42 CET
+Last regenerated: 2026-12-12 04:45:06 CET
 
 ## Summary
 
-- Commits: 673
+- Commits: 675
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,9 +13,11 @@ Last regenerated: 2026-12-12 04:14:42 CET
 ## Graph
 
 ```
-*   d422d56 2026-12-12 alneb  (HEAD -> main) merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
+* 5085c9f 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): play one chosen copy, this once [G-213]
+* 3a1a5f2 2026-12-12 alneb  (metadata) docs: history
+*   d422d56 2026-12-12 alneb  merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
 |\  
-| * 489713b 2026-12-12 alneb  (metadata) docs: history
+| * 489713b 2026-12-12 alneb  docs: history
 | * 6ab11ca 2026-12-12 alneb  feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
 | * c936e25 2026-12-12 alneb  docs: history
 | * d97a799 2026-12-12 alneb  feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
@@ -1077,6 +1079,32 @@ Last regenerated: 2026-12-12 04:14:42 CET
 ```
 
 ## Commits with stats
+
+### 5085c9f — feat(tui,client-core): play one chosen copy, this once [G-213]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/details.rs           | 10 +++-
+ crates/chorus-client-core/src/player.rs            | 26 ++-------
+ .../chorus-client-core/src/player/server_source.rs | 62 ++++++++++++++++++++++
+ crates/chorus-client-core/src/session.rs           | 15 +++++-
+ crates/chorus-client-core/tests/it/plays.rs        | 35 ++++++++++++
+ crates/chorus-tui/src/action.rs                    |  3 ++
+ crates/chorus-tui/src/app.rs                       | 16 ++++++
+ crates/chorus-tui/tests/render.rs                  | 11 ++++
+ docs/GAPS.md                                       |  8 +--
+ docs/design/CAPABILITIES.md                        |  3 +-
+ docs/design/TUI.md                                 |  7 +++
+ 11 files changed, 166 insertions(+), 30 deletions(-)
+
+### 3a1a5f2 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 662 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 620 insertions(+), 42 deletions(-)
 
 ### d422d56 — merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
 
@@ -10451,6 +10479,6 @@ Last regenerated: 2026-12-12 04:14:42 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 328]
+## main...origin/main [adelante 330]
  M docs/HISTORY.md
 ```
