@@ -1,6 +1,6 @@
 # Shuffle and the two-layer queue
 
-Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); **and the two-layer queue in `chorus-domain/src/queue.rs`** (context + user queue, `PlayContext`/`Advance`/`Previous`/`SetShuffle`/`ClearUserQueue`, promotion by `Move`, the v1 read path, `QueueDto.state` carrying the whole document so clients replay edits exactly; 16 tests incl. a proptest over every op). **Not yet:** the server's track facts for spread and weighted (it applies with `NoFacts` today: each track its own artist, neutral weights) [G-152], the player sending `Advance` instead of `Jump`, the TUI's two sections and `r`/`R` [G-154], Subsonic's play queue [G-153], the web [G-155]; the
+Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); **and the two-layer queue in `chorus-domain/src/queue.rs`** (context + user queue, `PlayContext`/`Advance`/`Previous`/`SetShuffle`/`ClearUserQueue`, promotion by `Move`, the v1 read path, `QueueDto.state` carrying the whole document so clients replay edits exactly; 16 tests incl. a proptest over every op). **Not yet:** the server's track facts for spread and weighted (it applies with `NoFacts` today: each track its own artist, neutral weights) [G-152], the player sending `Advance` instead of `Jump`, the TUI's two sections and `r`/`R` [G-154], the web [G-155] (Subsonic's play queue: built in session 017, G-153); the
 work is registered in [GAPS.md](../GAPS.md) under G-015, G-113 and G-150 to G-156
 (§Registered gaps). The prior-art survey is
 [research/14-shuffle.md](../research/14-shuffle.md).
@@ -547,7 +547,7 @@ pub struct Played { entry: Entry, from: Layer }
   toggle.
 
 ### Subsonic play queue (savePlayQueue / getPlayQueue)
-chorus doesn't implement them yet (G-153). The mapping:
+**Built (session 017, G-153):** `chorus-subsonic/src/queue.rs` (`plan` is the pure mapping below, unit-tested as `subsonic_flatten_round_trip` and two more). The mapping:
 - **getPlayQueue** flattens the two layers into Subsonic's one list:
   `context tracks already played (in play order) + now + user queue + rest of the context (in play order)`.
   - `current` = the now track's id; `position` = the saved position in milliseconds.
@@ -747,3 +747,4 @@ instead of `ORDER BY random()` (owner, 2026-12-11: "your shuffler"):
 - **Genre:** a `genre` filter is refused until chorus has genres (G-057).
 
 _Updated in session-016 — 2026-12-11 (random mixes)._
+_Updated in session-017 — 2026-12-12 (Subsonic play queue built: G-153)._

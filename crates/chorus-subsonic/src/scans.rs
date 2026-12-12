@@ -19,15 +19,20 @@ struct ScanStatus {
     last_scan: Option<String>,
 }
 
+/// `startScan` (`start`) or `getScanStatus`.
+pub async fn answer(app: &SubsonicState, start: bool, f: Format) -> Result<Response, SubsonicError> {
+    if start { self::start(app, f).await } else { status(app, f).await }
+}
+
 /// Start a scan; one already running is the scan asked for (clients press the button twice).
-pub async fn start(app: &SubsonicState, f: Format) -> Result<Response, SubsonicError> {
+async fn start(app: &SubsonicState, f: Format) -> Result<Response, SubsonicError> {
     if let Err(running) = app.scans.start() {
         tracing::info!("startScan: {running}");
     }
     status(app, f).await
 }
 
-pub async fn status(app: &SubsonicState, f: Format) -> Result<Response, SubsonicError> {
+async fn status(app: &SubsonicState, f: Format) -> Result<Response, SubsonicError> {
     let running = app.scans.progress();
     let last = app.svc().curation().last_scan().await.map_err(|e| internal(&e))?;
     let status = ScanStatus {

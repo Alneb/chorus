@@ -25,6 +25,7 @@ mod ids;
 mod lyrics;
 mod payload;
 mod playlists;
+mod queue;
 pub mod response;
 mod scans;
 mod user;
@@ -131,6 +132,13 @@ enum Method {
     GetUser,
     StartScan,
     GetScanStatus,
+    /// The play queue, flattened (`by_index`: OpenSubsonic's `indexBasedQueue` forms) [G-153].
+    GetPlayQueue {
+        by_index: bool,
+    },
+    SavePlayQueue {
+        by_index: bool,
+    },
 }
 
 impl Method {
@@ -170,6 +178,10 @@ impl Method {
             "getUser" => Self::GetUser,
             "startScan" => Self::StartScan,
             "getScanStatus" => Self::GetScanStatus,
+            "getPlayQueue" => Self::GetPlayQueue { by_index: false },
+            "getPlayQueueByIndex" => Self::GetPlayQueue { by_index: true },
+            "savePlayQueue" => Self::SavePlayQueue { by_index: false },
+            "savePlayQueueByIndex" => Self::SavePlayQueue { by_index: true },
             _ => return None,
         })
     }
@@ -194,8 +206,9 @@ impl Method {
             | Self::SetRating
             | Self::GetPlaylists
             | Self::UpdatePlaylist
-            | Self::DeletePlaylist => Kind::Personal,
-            Self::GetPlaylist | Self::CreatePlaylist => Kind::PersonalSongs,
+            | Self::DeletePlaylist
+            | Self::SavePlayQueue { .. } => Kind::Personal,
+            Self::GetPlaylist | Self::CreatePlaylist | Self::GetPlayQueue { .. } => Kind::PersonalSongs,
             Self::Stream | Self::Download | Self::GetCoverArt => Kind::Media,
             Self::Scrobble => Kind::Scrobble,
             Self::StartScan | Self::GetScanStatus => Kind::Scans,
@@ -480,8 +493,10 @@ async fn dispatch(
         Method::GetLyrics => lyrics::by_name(svc, &app.search, p, f).await?,
         Method::TokenInfo => user::token_info(need_device(device, "tokenInfo needs credentials")?, f)?,
         Method::GetUser => user::get_user(need_device(device, "getUser needs credentials")?, p, f)?,
-        Method::StartScan => scans::start(app, f).await?,
-        Method::GetScanStatus => scans::status(app, f).await?,
+        Method::StartScan | Method::GetScanStatus => scans::answer(app, method == Method::StartScan, f).await?,
+        Method::GetPlayQueue { .. } | Method::SavePlayQueue { .. } => {
+            queue::answer(svc, method, p, f, need_device(device, "the play queue is a user's")?, &st).await?
+        }
     })
 }
 
