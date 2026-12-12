@@ -205,8 +205,7 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         }
-        let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        self.save_steps(event, &steps).await?;
         Ok((next, Some(event)))
     }
 }

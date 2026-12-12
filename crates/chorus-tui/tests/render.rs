@@ -134,7 +134,19 @@ async fn server() -> Server {
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
-        ports: Ports::new(links.clone(), Arc::new(Unwired)),
+        // MusicBrainz as one fixed release: Rounds by Four Tet, for the Sources popup [G-304].
+        ports: Ports::new(links.clone(), Arc::new(Unwired)).with_metadata(chorus_services::metadata::Metadata::new(
+            store.clone(),
+            vec![Arc::new(
+                chorus_services::metadata::fixed::FixedSource::release(
+                    MBID,
+                    "Rounds",
+                    "Four Tet",
+                    &[("Hands", 200_000), ("She Moves She", 200_000)],
+                )
+                .unwrap(),
+            )],
+        )),
         server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
     };
     let app = chorus_api::router(Arc::new(state));
@@ -357,6 +369,53 @@ async fn taps(app: &mut App, inputs: &mut Inputs) {
 
 /// The cover column opens the selected artist's page; Enter walks into an album; `I` opens the
 /// selected track's song page; Esc back.
+const MBID: &str = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
+
+/// `M` on an album page: where the edition's values came from; `m` asks MusicBrainz, Enter links
+/// the candidate, `x` on the link refuses it for good [G-304].
+async fn sources_popup(app: &mut App, inputs: &mut Inputs) {
+    key(app, KeyCode::Char('M'));
+    pump(app, inputs, "the edition's sources", |a| a.sources.explored.is_some()).await;
+    let s = show("sources", &screen(app));
+    assert!(s.contains("Sources · Rounds") && s.contains("from file_tag"), "{s}");
+    // Enter on the date's claim: use that value (a manual edit; the field is then the owner's).
+    let date = app.sources.lines().iter().position(|l| {
+        matches!(l, chorus_tui::sources::Line::Claim(f, _) if app.sources.explored.as_ref().is_some_and(|e| e.as_ref().is_ok_and(|e| e.fields[*f].field == "date")))
+    });
+    app.sources.rows.select(date);
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the value used", |a| said(a, "date is now file_tag's value")).await;
+    let owned = |a: &App| {
+        a.sources.explored.as_ref().is_some_and(|e| {
+            e.as_ref().is_ok_and(|e| {
+                e.fields.iter().any(|f| f.field == "date" && f.shown_from == Some(chorus_domain::source::Source::User))
+            })
+        })
+    };
+    pump(app, inputs, "the date shown from the owner", owned).await;
+    assert!(screen(app).contains("date  from user"));
+    key(app, KeyCode::Char('m'));
+    pump(app, inputs, "MusicBrainz's candidates", |a| a.sources.lookup.is_some()).await;
+    let s = show("sources, a candidate", &screen(app));
+    assert!(s.contains("? Rounds · Four Tet") && s.contains("2/2 tracks"), "{s}");
+    key(app, KeyCode::Char('G')); // the last line: the candidate
+    key(app, KeyCode::Enter);
+    let linked = |a: &App| a.sources.explored.as_ref().is_some_and(|e| e.as_ref().is_ok_and(|e| !e.links.is_empty()));
+    pump(app, inputs, "the link", |a| said(a, "linked") && linked(a)).await;
+    let s = show("sources, linked", &screen(app));
+    assert!(s.contains(&format!("↗ musicbrainz release {MBID}")) && s.contains("linked · user"), "{s}");
+    let link = app.sources.lines().iter().position(|l| matches!(l, chorus_tui::sources::Line::Link(_))).unwrap();
+    app.sources.rows.select(Some(link));
+    key(app, KeyCode::Char('x'));
+    let refused = |a: &App| {
+        a.sources.explored.as_ref().is_some_and(|e| e.as_ref().is_ok_and(|e| e.links.iter().all(|l| l.blocked)))
+    };
+    pump(app, inputs, "the unlink", |a| said(a, "unlinked from musicbrainz") && refused(a)).await;
+    assert!(screen(app).contains("refused · user"));
+    key(app, KeyCode::Esc);
+    assert!(app.overlay.is_none());
+}
+
 async fn explore(app: &mut App, inputs: &mut Inputs) {
     // The cover column opens the page of what it shows: select Four Tet (one tap), tap the cover.
     let _ = screen(app);
@@ -377,6 +436,7 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the copies line", |a| a.copies.values().any(|c| !c.is_empty())).await;
     let album = show("album page, copies", &screen(app));
     assert!(album.contains("copies: OPUS"), "{album}");
+    sources_popup(app, inputs).await;
     // `I`: the selected track's song page (TUI.md §Details), read from the mirror.
     key(app, KeyCode::Char('I'));
     pump(app, inputs, "the song page", |a| a.pages.len() == 3).await;

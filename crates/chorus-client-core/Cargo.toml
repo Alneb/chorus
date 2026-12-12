@@ -64,7 +64,7 @@ tempfile = "3"
 # A real chorusd in process for the integration tests (never a dependency of the client itself).
 chorus-api.workspace = true
 chorus-auth = { workspace = true, features = ["test-util"] }
-chorus-services.workspace = true
+chorus-services = { workspace = true, features = ["test-util"] }
 chorus-store = { workspace = true, features = ["test-util"] }
 axum.workspace = true
 

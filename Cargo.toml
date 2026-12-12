@@ -69,6 +69,9 @@ chorus-domain = { path = "crates/chorus-domain" }
 chorus-wire = { path = "crates/chorus-wire" }
 chorus-store = { path = "crates/chorus-store" }
 chorus-search = { path = "crates/chorus-search" }
+# The metadata brain (rules, pure) and its source adapters, wired by chorus-server alone (METADATA.md §4, owner session 016: two crates).
+chorus-metadata = { path = "crates/chorus-metadata" }
+chorus-metadata-sources = { path = "crates/chorus-metadata-sources" }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "time", "net", "signal", "process", "io-util"] }
 serde_json = "1"

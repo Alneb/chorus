@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT features AS \"f!: String\" FROM review_item WHERE kind = 'match_mb' AND subjects = ? AND state = 'open'",
+  "describe": {
+    "columns": [
+      {
+        "name": "f!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "features"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "5c167344907a85ffca200e496a9fb313e73f3f40356693be4e08ca335e115220"
+}

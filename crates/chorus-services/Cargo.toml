@@ -10,6 +10,8 @@ license.workspace = true
 chorus-domain.workspace = true
 # Chorus Connect's messages (`connect`) are wire types.
 chorus-wire.workspace = true
+# The metadata brain's rules and ports; its sources are wired by chorus-server.
+chorus-metadata.workspace = true
 chorus-store.workspace = true
 # The credential checks that read the store (`accounts`), so adapters reach them through here.
 chorus-auth.workspace = true
@@ -34,6 +36,8 @@ tokio-stream = { workspace = true, optional = true }
 # The shared HTTP conversion for adapters (`playback::http::respond`). Off by default: the
 # services themselves stay HTTP-free.
 http = ["dep:axum", "dep:tower", "dep:tower-http", "dep:tokio-stream"]
+# Test doubles for the adapters' tests (`metadata::fixed`).
+test-util = []
 
 [dev-dependencies]
 chorus-store = { workspace = true, features = ["test-util"] }

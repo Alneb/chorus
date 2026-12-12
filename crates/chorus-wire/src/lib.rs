@@ -24,6 +24,7 @@ pub mod likes;
 pub mod links;
 pub mod login;
 pub mod lyrics;
+pub mod metadata;
 pub mod pairing;
 pub mod per_user;
 pub mod playlists;

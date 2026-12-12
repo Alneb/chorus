@@ -815,6 +815,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "chorus-metadata"
+version = "0.0.1"
+dependencies = [
+ "chorus-domain",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "chorus-metadata-sources"
+version = "0.0.1"
+dependencies = [
+ "axum",
+ "chorus-domain",
+ "chorus-metadata",
+ "chorus-providers",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "chorus-perf"
 version = "0.0.1"
 dependencies = [
@@ -870,6 +899,8 @@ dependencies = [
  "chorus-auth",
  "chorus-domain",
  "chorus-lb",
+ "chorus-metadata",
+ "chorus-metadata-sources",
  "chorus-providers",
  "chorus-services",
  "chorus-store",
@@ -896,6 +927,7 @@ dependencies = [
  "blake3",
  "chorus-auth",
  "chorus-domain",
+ "chorus-metadata",
  "chorus-search",
  "chorus-store",
  "chorus-wire",
@@ -919,7 +951,9 @@ name = "chorus-store"
 version = "0.0.1"
 dependencies = [
  "chorus-domain",
+ "chorus-metadata",
  "chorus-search",
+ "flate2",
  "serde",
  "serde_json",
  "sqlx",

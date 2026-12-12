@@ -56,7 +56,9 @@ This file says how it fits together and why. Decisions are recorded one per file
 | Crate | Layer | Owns | Depends on (chorus crates) |
 |---|---|---|---|
 | `chorus-domain` | core | ids (`Id<T>`, `Uid<T>`, `Mbid<T>`), names and keys, credits and the splitter, titles and identity rules, assets and provenance, listens and the listen rule, likes, ratings, playlists, the outbox state machine, `Change`, scopes, settings, copy rules, `wire_enum!`. No IO, no async | — |
-| `chorus-store` | store | the SQLite schema (`migrations/0001_schema.sql`), the single writer, `WriteTx` and the change log, merges and the journal, every query ([design/STORE.md](design/STORE.md)) | domain, search |
+| `chorus-metadata` | core | the metadata brain's rules: observations, claims, field policies and consensus, purposes, length profiles, the alias book, the lookup ports; re-exports the domain's rule files until they move here ([design/METADATA.md](design/METADATA.md)). Pure; its adapters are `chorus-metadata-sources` | domain |
+| `chorus-metadata-sources` | adapters | the brain's sources, one Cargo feature each: MusicBrainz (the gated client, moved from chorus-providers; release/recording/artist records) and the Spotify catalogue file (read-only SQLite). Wired by chorus-server alone (the layer test) | domain, metadata, providers (the shared HTTP stack) |
+| `chorus-store` | store | the SQLite schema (`migrations/0001_schema.sql`), the single writer, `WriteTx` and the change log, merges and the journal, every query ([design/STORE.md](design/STORE.md)) | domain, metadata, search |
 | `chorus-search` | core | the in-memory search index and its ranking model ([design/SEARCH.md](design/SEARCH.md)). Pure | — |
 | `chorus-auth` | services | the server key, API keys, derived Subsonic app passwords, signed URLs, argon2id passwords, OIDC, device pairing and the IdP device flow, sealed service credentials ([design/AUTH.md](design/AUTH.md)) | domain, store |
 | `chorus-services` | services | the scanner and background scans (lyrics sidecars and tags included), lyrics reads and the provider sweep ([design/LYRICS.md](design/LYRICS.md)), playback and the transcode cache, scrobbles (the rule, the resolver, the outbox pass, likes and links), Chorus Connect, the search index's life cycle, the playlist file mirror and imports | domain, wire, store, search |
@@ -159,3 +161,6 @@ _Updated in session-010 — 2026-12-10 (A7: crate map and data flows as built; t
 _Updated in session-012 — 2026-12-10 (services refactor: chorus-api and chorus-subsonic go through chorus-services, enforced by the dependency graph and tests/layers.rs)._
 _Updated in session-012 — 2026-12-10 (synced lyrics: scanner, services, LRCLIB client and sweep)._
 _Updated in session-012 — 2026-12-10 (the art cache: embedded cover art and thumbnails)._
+_Updated in session-017 — 2026-12-11 (G-300 built: chorus-metadata)._
+
+_Updated in session-017 — 2026-12-12 (chorus-metadata-sources)._

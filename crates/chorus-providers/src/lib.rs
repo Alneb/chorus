@@ -8,7 +8,6 @@
 //! Built so far (M2, docs/design/SINKS-IMPORTS.md):
 //! * [`scrobble::ScrobbleSink`] with [`listenbrainz::ListenBrainz`] and [`lastfm::LastFm`];
 //! * [`import`]: streaming parsers for ListenBrainz, Last.fm, Maloja and Spotify histories;
-//! * [`musicbrainz::MusicBrainz`]: recording search and lookups for the resolver (on by default);
 //! * [`lrclib::Lrclib`]: synced and plain lyrics for songs the files have none for (LYRICS.md §8).
 
 pub mod http;
@@ -16,5 +15,4 @@ pub mod import;
 pub mod lastfm;
 pub mod listenbrainz;
 pub mod lrclib;
-pub mod musicbrainz;
 pub mod scrobble;

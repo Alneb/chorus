@@ -52,9 +52,10 @@ import io
 import json
 import re
 import sys
-import unicodedata
 import zipfile
 from pathlib import Path
+
+import normal
 
 
 def log(stage: str, msg: str) -> None:
@@ -94,9 +95,9 @@ class Listen:
 
 
 def norm(s: str | None) -> str:
-    """Case-, accent- and punctuation-free key; keeps non-Latin letters (凛として時雨 stays itself)."""
-    s = unicodedata.normalize("NFKD", s or "").casefold()
-    return "".join(c for c in s if c.isalnum())
+    """Case-, accent- and punctuation-free key; keeps non-Latin letters (凛として時雨 stays itself). Chorus's own
+    `fold` without spaces (normal.py, checked against the Rust rules), so "A & B" and "A and B" are one name."""
+    return normal.compact(s)
 
 
 # ---------------------------------------------------------------- readers

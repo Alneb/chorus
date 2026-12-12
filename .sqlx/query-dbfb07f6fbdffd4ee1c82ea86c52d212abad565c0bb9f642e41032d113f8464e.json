@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT misses AS \"n!: i64\" FROM lookup_cache WHERE source = ? AND query_key = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lookup_cache",
+            "name": "misses"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dbfb07f6fbdffd4ee1c82ea86c52d212abad565c0bb9f642e41032d113f8464e"
+}

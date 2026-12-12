@@ -20,6 +20,7 @@ pub mod library;
 pub mod library_writes;
 pub mod lyrics;
 pub mod lyrics_fetch;
+pub mod metadata;
 pub mod model;
 pub mod per_user;
 pub mod playback;

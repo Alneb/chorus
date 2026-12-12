@@ -76,7 +76,19 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
-        ports: chorus_api::ports::Ports::none(),
+        // One fixed MusicBrainz release, so the metadata calls answer 2xx (the layers sweep).
+        ports: chorus_api::ports::Ports::none().with_metadata(chorus_services::metadata::Metadata::new(
+            store.clone(),
+            vec![std::sync::Arc::new(
+                chorus_services::metadata::fixed::FixedSource::release(
+                    "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                    "Untrue",
+                    "Burial",
+                    &[("Archangel", 200_000)],
+                )
+                .unwrap(),
+            )],
+        )),
         server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
     };
     let mut app = chorus_api::router(Arc::new(state));

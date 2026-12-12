@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE review_item SET state = ?, decided_at = ? WHERE kind = 'match_mb' AND subjects = ? AND state = 'open'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "747a18463b157c9bca1323fa820a9eaf7fac0f04b460d979f3c410e06c223dc7"
+}

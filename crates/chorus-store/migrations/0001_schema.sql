@@ -68,6 +68,9 @@ CREATE TABLE artist (
     -- (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data points at it).
     -- Clients see a hidden row as deleted until they learn the "show hidden" setting.
     hidden      INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    -- Which source each shown value came from: {"date": "file_tag", …}, written with the value by
+    -- the consensus (`claim.rs`); `user` when an override holds it. Clients mirror it (METADATA.md §11).
+    sources     TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(sources)),
     created_at  INTEGER NOT NULL
 ) STRICT;
 
@@ -129,6 +132,8 @@ CREATE TABLE release_group (
     -- on read from its releases, not stored.
     default_release_id  INTEGER REFERENCES release(id) ON DELETE SET NULL,
     default_pinned      INTEGER NOT NULL DEFAULT 0 CHECK (default_pinned IN (0, 1)),
+    -- As `artist.sources`.
+    sources TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(sources)),
     created_at          INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX release_group_by_credit ON release_group(credit_id);
@@ -160,6 +165,8 @@ CREATE TABLE release (
     -- recordings is visible (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data
     -- points at it). Clients see a hidden row as deleted until they learn the "show hidden" setting.
     hidden            INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    -- As `artist.sources`.
+    sources TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(sources)),
     created_at        INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX release_by_tag_key ON release(tag_key) WHERE tag_key IS NOT NULL;
@@ -1158,7 +1165,7 @@ CREATE TABLE event (
     actor       TEXT    NOT NULL CHECK (actor IN ('scan','auto') OR actor LIKE 'user:%' OR actor LIKE 'provider:%'),
     kind        TEXT    NOT NULL CHECK (kind IN ('merge','split','rename','relink','tag_write','set_override','relation_add',
                                                  'relation_remove','copy_retire','copy_add','credit_rule','mark','setting',
-                                                 'library_dir','file_move','acquire','playlist','separate')),
+                                                 'library_dir','file_move','acquire','playlist','separate','link_source')),
     payload     TEXT    NOT NULL CHECK (json_valid(payload)),
     evidence    TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(evidence)),
     -- The learned scorer's hooks (decisions_owner.md, Organiser AI).
@@ -1570,4 +1577,113 @@ CREATE TABLE lyrics_lookup (
     outcome       TEXT    NOT NULL CHECK (outcome IN ('found','instrumental','not_found')),
     looked_up_at  INTEGER NOT NULL,
     PRIMARY KEY (recording_id, source)
+) STRICT, WITHOUT ROWID;
+
+-- ═════════════════════ metadata: who says what (docs/design/METADATA.md §5, §10) ═════════════════════
+
+-- A source's own record, kept as the source sent it (deflated JSON): claims are derived again when
+-- the rules change without asking the source twice, and the sources view can open it.
+CREATE TABLE source_record (
+    id           INTEGER PRIMARY KEY,
+    source       TEXT    NOT NULL CHECK (source IN ('user','file_tag','file_path','sidecar','audio','cd','musicbrainz','discogs',
+                                                 'wikidata','catalogue','spotify','deezer','itunes','bandcamp','acoustid','songrec',
+                                                 'listenbrainz','lastfm','scrobble','ytmusic','youtube','soundcloud',
+                                                 'bandcamp_stream','mixcloud','soulseek','chorus_peer','lrclib','musixmatch','genius',
+                                                 'netease','qq','coverart_archive','fanart','provider','inferred','auto')),
+    kind         TEXT    NOT NULL CHECK (kind IN ('artist','release_group','release','recording','work','track','album','file_version','stream_row')),
+    -- The source's stable id (an MBID, a Spotify id), never a snapshot's rowid.
+    external_id  TEXT    NOT NULL CHECK (length(trim(external_id)) > 0),
+    payload      BLOB    NOT NULL,
+    fetched_at   INTEGER NOT NULL,
+    UNIQUE (source, kind, external_id)
+) STRICT;
+
+-- One field's value as one source states it about one of our entities. The shown value is the
+-- consensus of the current claims by the field's policy (`chorus_metadata::consensus`), written into
+-- the entity's column when the transaction commits; `user_override` beats it. An index, not a primary
+-- fact: rebuilt from the files' tags and `source_record`. Fields and entity names are typed in
+-- `chorus_metadata::model::FieldId`, checked by the program.
+CREATE TABLE claim (
+    id                INTEGER PRIMARY KEY,
+    artist_id         INTEGER REFERENCES artist(id) ON DELETE CASCADE,
+    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE CASCADE,
+    release_id        INTEGER REFERENCES release(id) ON DELETE CASCADE,
+    recording_id      INTEGER REFERENCES recording(id) ON DELETE CASCADE,
+    track_id          INTEGER REFERENCES track(id) ON DELETE CASCADE,
+    field             TEXT    NOT NULL CHECK (length(field) > 0),
+    value             TEXT    NOT NULL CHECK (length(value) > 0),
+    source            TEXT    NOT NULL CHECK (source IN ('user','file_tag','file_path','sidecar','audio','cd','musicbrainz','discogs',
+                                                       'wikidata','catalogue','spotify','deezer','itunes','bandcamp','acoustid','songrec',
+                                                       'listenbrainz','lastfm','scrobble','ytmusic','youtube','soundcloud',
+                                                       'bandcamp_stream','mixcloud','soulseek','chorus_peer','lrclib','musixmatch','genius',
+                                                       'netease','qq','coverart_archive','fanart','provider','inferred','auto')),
+    -- Where it was read: a library file (its latest tags at `observed_at`), or a source's record.
+    file_id           INTEGER REFERENCES file(id) ON DELETE CASCADE,
+    record_id         INTEGER REFERENCES source_record(id) ON DELETE CASCADE,
+    confidence        REAL    NOT NULL DEFAULT 1.0 CHECK (confidence BETWEEN 0.0 AND 1.0),
+    observed_at       INTEGER NOT NULL,
+    -- Set when the same file or record later said something else ("MusicBrainz said X until June").
+    superseded_at     INTEGER,
+    CHECK ((artist_id IS NOT NULL) + (release_group_id IS NOT NULL) + (release_id IS NOT NULL) + (recording_id IS NOT NULL)
+           + (track_id IS NOT NULL) = 1),
+    CHECK ((file_id IS NOT NULL) + (record_id IS NOT NULL) = 1)
+) STRICT;
+CREATE INDEX claim_by_artist ON claim(artist_id, field) WHERE artist_id IS NOT NULL;
+CREATE INDEX claim_by_group ON claim(release_group_id, field) WHERE release_group_id IS NOT NULL;
+CREATE INDEX claim_by_release ON claim(release_id, field) WHERE release_id IS NOT NULL;
+CREATE INDEX claim_by_recording ON claim(recording_id, field) WHERE recording_id IS NOT NULL;
+CREATE INDEX claim_by_track ON claim(track_id, field) WHERE track_id IS NOT NULL;
+CREATE INDEX claim_by_file ON claim(file_id) WHERE file_id IS NOT NULL;
+CREATE INDEX claim_by_record ON claim(record_id) WHERE record_id IS NOT NULL;
+
+-- Which of a source's records is one of our entities (MusicBrainz releases, catalogue tracks…), how
+-- sure, and by whom. `blocked`: a person said it is not (or undid the link): no rule links the pair
+-- again. One source may hold several records of one recording (Spotify has a track per album).
+CREATE TABLE source_link (
+    id                INTEGER PRIMARY KEY,
+    artist_id         INTEGER REFERENCES artist(id) ON DELETE CASCADE,
+    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE CASCADE,
+    release_id        INTEGER REFERENCES release(id) ON DELETE CASCADE,
+    recording_id      INTEGER REFERENCES recording(id) ON DELETE CASCADE,
+    source            TEXT    NOT NULL CHECK (source IN ('user','file_tag','file_path','sidecar','audio','cd','musicbrainz','discogs',
+                                                       'wikidata','catalogue','spotify','deezer','itunes','bandcamp','acoustid','songrec',
+                                                       'listenbrainz','lastfm','scrobble','ytmusic','youtube','soundcloud',
+                                                       'bandcamp_stream','mixcloud','soulseek','chorus_peer','lrclib','musixmatch','genius',
+                                                       'netease','qq','coverart_archive','fanart','provider','inferred','auto')),
+    kind              TEXT    NOT NULL CHECK (kind IN ('artist','release_group','release','recording','work','track','album','file_version','stream_row')),
+    external_id       TEXT    NOT NULL CHECK (length(trim(external_id)) > 0),
+    state             TEXT    NOT NULL CHECK (state IN ('linked','blocked')),
+    method            TEXT    NOT NULL CHECK (method IN ('tag_id','isrc','barcode','alignment','text','user')),
+    confidence        REAL    NOT NULL CHECK (confidence BETWEEN 0.0 AND 1.0),
+    -- What was compared (`chorus_metadata::rules::Features`).
+    features          TEXT    CHECK (features IS NULL OR json_valid(features)),
+    -- The journaled decision; NULL for the catalogue's bulk links (a rebuild makes them again).
+    event_id          INTEGER REFERENCES event(id),
+    decided_at        INTEGER NOT NULL,
+    CHECK ((artist_id IS NOT NULL) + (release_group_id IS NOT NULL) + (release_id IS NOT NULL) + (recording_id IS NOT NULL) = 1)
+) STRICT;
+CREATE UNIQUE INDEX source_link_once ON source_link(source, kind, external_id, ifnull(artist_id, 0),
+    ifnull(release_group_id, 0), ifnull(release_id, 0), ifnull(recording_id, 0));
+CREATE INDEX source_link_by_artist ON source_link(artist_id) WHERE artist_id IS NOT NULL;
+CREATE INDEX source_link_by_group ON source_link(release_group_id) WHERE release_group_id IS NOT NULL;
+CREATE INDEX source_link_by_release ON source_link(release_id) WHERE release_id IS NOT NULL;
+CREATE INDEX source_link_by_recording ON source_link(recording_id) WHERE recording_id IS NOT NULL;
+
+-- What a source answered to a question, so it isn't asked again until `check_again_at`. `query_key`
+-- is a hash of the question, so a changed question (an album that gained tracks) is a new one.
+-- Failures are never stored: a transient error is not an answer. `mb_lookup` and `lyrics_lookup`
+-- move in here on C-day (METADATA.md §10).
+CREATE TABLE lookup_cache (
+    source          TEXT    NOT NULL CHECK (source IN ('user','file_tag','file_path','sidecar','audio','cd','musicbrainz','discogs',
+                                                    'wikidata','catalogue','spotify','deezer','itunes','bandcamp','acoustid','songrec',
+                                                    'listenbrainz','lastfm','scrobble','ytmusic','youtube','soundcloud',
+                                                    'bandcamp_stream','mixcloud','soulseek','chorus_peer','lrclib','musixmatch','genius',
+                                                    'netease','qq','coverart_archive','fanart','provider','inferred','auto')),
+    query_key       TEXT    NOT NULL CHECK (length(query_key) > 0),
+    outcome         TEXT    NOT NULL CHECK (outcome IN ('linked','review','not_found')),
+    -- How many times in a row nothing was found (the wait doubles with each).
+    misses          INTEGER NOT NULL DEFAULT 0 CHECK (misses >= 0),
+    looked_up_at    INTEGER NOT NULL,
+    check_again_at  INTEGER,
+    PRIMARY KEY (source, query_key)
 ) STRICT, WITHOUT ROWID;
