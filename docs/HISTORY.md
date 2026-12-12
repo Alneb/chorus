@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 05:44:40 CET
+Last regenerated: 2026-12-12 06:08:06 CET
 
 ## Summary
 
-- Commits: 679
+- Commits: 681
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 05:44:40 CET
 ## Graph
 
 ```
-* 54e0d34 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
+* f40f446 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
+* 4d7b2a9 2026-12-12 alneb  docs: history
+* 54e0d34 2026-12-12 alneb  feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
 * 370edb0 2026-12-12 alneb  docs: history
 * 9771904 2026-12-12 alneb  feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
 * cbb7307 2026-12-12 alneb  docs: history
@@ -1083,6 +1085,36 @@ Last regenerated: 2026-12-12 05:44:40 CET
 ```
 
 ## Commits with stats
+
+### f40f446 — feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/explore.rs | 30 +++++++++-
+ crates/chorus-client-core/src/library.rs |  5 +-
+ crates/chorus-tui/src/action.rs          | 19 +++++--
+ crates/chorus-tui/src/app.rs             | 97 +++++++++++++++++++++++++++++++-
+ crates/chorus-tui/src/event.rs           |  3 +
+ crates/chorus-tui/src/lib.rs             |  4 +-
+ crates/chorus-tui/src/page.rs            |  2 +
+ crates/chorus-tui/src/playlist_edit.rs   | 64 +++++++++++++++++++++
+ crates/chorus-tui/src/services.rs        | 83 ++++++++++++++++++++++++++-
+ crates/chorus-tui/src/ui/mod.rs          | 44 ++++++++++-----
+ crates/chorus-tui/src/ui/overlay.rs      | 30 ++++++++++
+ crates/chorus-tui/tests/render.rs        | 51 +++++++++++++++++
+ docs/GAPS.md                             |  8 +--
+ docs/design/CAPABILITIES.md              |  6 +-
+ docs/design/TUI.md                       | 21 ++++++-
+ 15 files changed, 436 insertions(+), 31 deletions(-)
+
+### 4d7b2a9 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++++++----
+ 1 file changed, 35 insertions(+), 4 deletions(-)
 
 ### 54e0d34 — feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
 
@@ -10543,6 +10575,6 @@ Last regenerated: 2026-12-12 05:44:40 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 334]
+## main...origin/main [adelante 336]
  M docs/HISTORY.md
 ```
