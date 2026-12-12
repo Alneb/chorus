@@ -23,6 +23,8 @@ if [[ "$only" == all || "$only" == docs ]]; then
   stage "normaliser: the Python ports agree with the Rust rules (METADATA.md §6.1)"
   python3 "$here/normal.py" --self-test
   python3 "$here/normal.py" --check
+  stage "metadata report: its numbers, its aggregates-only output, its policy mirror (MD1.9)"
+  python3 "$here/test_metadata_report.py" -q
   stage "debt ratchet: no debt number may rise above docs/debt-baseline.json (docs/DEBT.md)"
   python3 "$here/cohesion.py" --self-test
   [[ -x "$here/jscpd/node_modules/.bin/jscpd" ]] || npm --prefix "$here/jscpd" ci --no-audit --no-fund
