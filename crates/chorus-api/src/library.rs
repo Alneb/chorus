@@ -18,7 +18,7 @@ use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
 use chorus_domain::entity::{Artist, Release, Track};
-use chorus_domain::id::{ArtistUid, CopyUid, ReleaseUid, TrackUid, Uid};
+use chorus_domain::id::{ArtistUid, CopyUid, GenreUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::scope::{LibraryScope, Scope, StreamScope};
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, PlaySource, RowSource, TrackRow, Years};
@@ -124,7 +124,7 @@ fn artist_dto(a: &ArtistRow) -> ArtistDto {
     ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count }
 }
 
-fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
+pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
     AlbumDto {
         id: a.uid,
         name: a.name.clone(),
@@ -273,6 +273,8 @@ pub struct MixQuery {
     pub from_year: Option<i32>,
     /// Only releases up to this year.
     pub to_year: Option<i32>,
+    /// Only songs of this genre (an id of `GET /api/genres`).
+    pub genre: Option<GenreUid>,
     /// Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.
     pub seed: Option<u64>,
 }
@@ -282,17 +284,21 @@ pub struct MixQuery {
 /// same call.
 #[utoipa::path(get, path = "/api/library/random-tracks", tag = "library", operation_id = "random_tracks", params(MixQuery),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = RandomTracks), (status = 400, body = ErrorBody)))]
+    responses((status = 200, body = RandomTracks), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn random_tracks(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<MixQuery>,
 ) -> Result<Json<RandomTracks>, ApiError> {
     let years = Years { from: q.from_year, to: q.to_year };
+    let genre = match q.genre {
+        Some(g) => Some(live(&state, g).await?),
+        None => None,
+    };
     let size = q.size.unwrap_or(50).min(500) as usize;
     let user = auth.principal.user().id;
     let seed = q.seed.map(chorus_domain::shuffle::Seed);
-    let mix = state.svc().library().mix(user, years, size, seed).await.map_err(|e| store_err(&e))?;
+    let mix = state.svc().library().mix(user, (years, genre), size, seed).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(RandomTracks {
         algorithm: mix.algorithm,

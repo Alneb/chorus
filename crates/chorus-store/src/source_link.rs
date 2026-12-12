@@ -12,7 +12,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Id;
 use chorus_metadata::lookup::Record;
-use chorus_metadata::model::{EntityKind, FieldId, LinkMethod, RecordKind, RecordRef, RecordingField, Source};
+use chorus_metadata::model::{EntityKind, FieldId, LinkMethod, RecordKind, RecordRef, RecordingField, Share, Source};
 use serde_json::{Value, json};
 
 use super::edit::obj;
@@ -230,13 +230,18 @@ impl WriteTx {
             let track =
                 record.tracks.iter().find(|t| entity == EntityKind::Recording && t.mbid.as_ref() == Some(&external));
             claims.extend(
-                stated
-                    .map(|s| (s.field, s.value.clone()))
-                    .chain(track.into_iter().flat_map(track_says))
-                    .map(|(field, value)| NewClaim { field, entity: id, value, source: record.reference.source }),
+                stated.map(|s| (s.field, s.value.clone(), s.share)).chain(track.into_iter().flat_map(track_says)).map(
+                    |(field, value, share)| NewClaim {
+                        field,
+                        entity: id,
+                        value,
+                        source: record.reference.source,
+                        share,
+                    },
+                ),
             );
         }
-        self.put_claims(Origin::Record(row), &claims, 1.0).await
+        self.put_claims(Origin::Record(row), &claims).await
     }
 
     /// Keep a source's record; a newer answer replaces the older one. Returns its row id.
@@ -629,9 +634,9 @@ pub(crate) fn candidate_ref(c: &Value) -> Result<RecordRef> {
 }
 
 /// What a release's track says about its recording.
-fn track_says(t: &chorus_metadata::model::Facts) -> Vec<(FieldId, String)> {
+fn track_says(t: &chorus_metadata::model::Facts) -> Vec<(FieldId, String, Share)> {
     let mut out = Vec::new();
-    let mut say = |f, v: Option<String>| out.extend(v.map(|v| (FieldId::Recording(f), v)));
+    let mut say = |f, v: Option<String>| out.extend(v.map(|v| (FieldId::Recording(f), v, Share::FULL)));
     say(RecordingField::Title, t.title.clone());
     say(RecordingField::Credit, t.credit.clone());
     say(RecordingField::Length, t.length.map(|l| l.ms.to_string()));
@@ -639,6 +644,7 @@ fn track_says(t: &chorus_metadata::model::Facts) -> Vec<(FieldId, String)> {
     for i in &t.isrcs {
         say(RecordingField::Isrc, Some(i.clone()));
     }
+    out.extend(t.genres.iter().map(|(name, share)| (FieldId::Recording(RecordingField::Genre), name.clone(), *share)));
     out
 }
 
@@ -755,7 +761,7 @@ impl Store {
 mod tests {
     use chorus_domain::audio::Codec;
     use chorus_metadata::lookup::{Related, RelatedRecord, Stated};
-    use chorus_metadata::model::{Facts, ReleaseField};
+    use chorus_metadata::model::{Facts, ReleaseField, Share};
 
     use super::*;
     use crate::testutil::{add_file, file, store};
@@ -779,7 +785,11 @@ mod tests {
                 mbid: Some(SONG.into()),
                 ..Facts::default()
             }],
-            stated: vec![Stated { field: FieldId::Release(ReleaseField::Country), value: "BE".into() }],
+            stated: vec![Stated {
+                field: FieldId::Release(ReleaseField::Country),
+                value: "BE".into(),
+                share: Share::FULL,
+            }],
             related: vec![RelatedRecord {
                 relation: Related::Group,
                 reference: mb(RecordKind::ReleaseGroup, GROUP),

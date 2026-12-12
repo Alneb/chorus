@@ -19,6 +19,7 @@ pub mod curation;
 pub mod discover;
 pub mod edits;
 pub mod error;
+pub mod genres;
 pub mod imports;
 pub mod library;
 pub mod likes;

@@ -44,6 +44,8 @@ pub struct AlbumRow {
     pub song_count: u32,
     pub duration_ms: u64,
     pub created_ms: i64,
+    /// What most of its tracks are, first (at most five).
+    pub genres: Vec<String>,
 }
 
 /// A track ("song") as listed, with its best file's technical facts.
@@ -68,6 +70,8 @@ pub struct TrackRow {
     pub codec: Codec,
     pub bitrate_kbps: Option<u32>,
     pub source: RowSource,
+    /// The strongest first (at most five).
+    pub genres: Vec<String>,
 }
 
 /// What a listed track's best copy is.
@@ -352,7 +356,9 @@ impl Store {
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid: String",
                       (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "songs!: i64",
-                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "duration!: i64"
+                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "duration!: i64",
+                      (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+                        JOIN track t ON t.id = tg.track_id WHERE t.release_id = r.id GROUP BY g.id ORDER BY SUM(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
                FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                WHERE r.hidden = 0 AND r.id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -372,6 +378,7 @@ impl Store {
                 song_count: u32_of(r.songs),
                 duration_ms: u64_of(r.duration),
                 created_ms: r.created,
+                genres: crate::genre::names(&r.genres)?,
             };
             out.push((r.id, row));
         }
@@ -391,7 +398,9 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid: String",
-                      c.codec AS "codec!: String", c.bitrate_kbps, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String"
+                      c.codec AS "codec!: String", c.bitrate_kbps, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String",
+                      (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+                        WHERE tg.track_id = t.id GROUP BY g.id ORDER BY MAX(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN release r ON r.id = t.release_id
@@ -429,6 +438,7 @@ impl Store {
                     (Some(path), _) => RowSource::File { path, size: u64_of(r.size.unwrap_or(0)) },
                     (None, provider) => RowSource::Stream(provider_of(provider)?),
                 },
+                genres: crate::genre::names(&r.genres)?,
             };
             out.push((r.id, row));
         }
@@ -882,6 +892,7 @@ mod tests {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                genres: Vec::new(),
             },
         }
     }

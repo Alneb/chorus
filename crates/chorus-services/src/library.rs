@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use chorus_auth::ServerKey;
 use chorus_domain::copy_rule::Network;
-use chorus_domain::entity::{Artist, Copy, Release, Track};
+use chorus_domain::entity::{Artist, Copy, Genre, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::shuffle::{self, Algorithm, Seed};
 use chorus_domain::stream::StreamRef;
@@ -99,15 +99,21 @@ impl Library<'_> {
     }
 
     /// A random mix of up to `size` tracks for `user` [G-246]: the shuffler the user picked
-    /// (Settings) over the library within `years`, first `size` of its order. Songs hidden from
+    /// (Settings) over the library within `years` and `genre`, first `size` of its order. Songs hidden from
     /// shuffle never appear; weighted never picks a hated one. `seed` repeats a mix; without one,
     /// a fresh one is drawn (and answered, so the client can repeat it).
-    pub async fn mix(&self, user: UserId, years: Years, size: usize, seed: Option<Seed>) -> Result<Mix> {
+    pub async fn mix(
+        &self,
+        user: UserId,
+        (years, genre): (Years, Option<Id<Genre>>),
+        size: usize,
+        seed: Option<Seed>,
+    ) -> Result<Mix> {
         let algorithm = self.store.user_settings(user).await?.shuffle_algorithm;
         let seed = seed.unwrap_or_else(fresh_seed);
         let entries: Vec<shuffle::Entry<i64, i64>> = self
             .store
-            .mix_candidates(user, years)
+            .mix_candidates(user, years, genre)
             .await?
             .into_iter()
             .map(|c| shuffle::Entry {

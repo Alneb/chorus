@@ -173,7 +173,7 @@ pub fn devices(f: &mut Frame, app: &mut App, theme: Theme) {
 
 /// What a popup over a server list says instead of rows: `reading` until the list arrives,
 /// `needs` and the error when it couldn't be read; `None` once it is there.
-fn waiting<T>(list: Option<&Result<T, String>>, reading: &str, needs: &str) -> Option<String> {
+pub(super) fn waiting<T>(list: Option<&Result<T, String>>, reading: &str, needs: &str) -> Option<String> {
     match list {
         None => Some(reading.to_owned()),
         Some(Err(e)) => Some(format!("{needs}: {e}")),
@@ -183,7 +183,7 @@ fn waiting<T>(list: Option<&Result<T, String>>, reading: &str, needs: &str) -> O
 
 /// A 110-wide popup of `rows` list rows and `extra` rows of notes under them: answers the rows'
 /// and the notes' areas, or draws `waiting` instead and answers `None`.
-fn list_popup(
+pub(super) fn list_popup(
     f: &mut Frame,
     app: &mut App,
     theme: Theme,

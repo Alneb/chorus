@@ -1526,6 +1526,9 @@ CREATE TABLE tag (
 ) STRICT;
 
 CREATE TABLE entity_tag (
+    -- AUTOINCREMENT: the rows are rebuilt from claims, and a merge's undo names them by id: a reused
+    -- one would move another song's tag.
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
     tag_id            INTEGER NOT NULL REFERENCES tag(id) ON DELETE CASCADE,
     weight            REAL    NOT NULL DEFAULT 1.0 CHECK (weight >= 0.0),
     -- Each service apart (not folded into `provider`): the curated genre mapping weighs them.
@@ -1743,3 +1746,34 @@ CREATE TABLE extractor_step (
     ok      INTEGER NOT NULL CHECK (ok IN (0, 1)),
     detail  TEXT    NOT NULL
 ) STRICT;
+
+-- ═════════════════════ metadata branch (session 017): genres, images, files ═════════════════════
+
+-- Songs of a genre (docs/design/GENRES.md).
+CREATE INDEX tag_genre_by_genre ON tag_genre(genre_id);
+
+-- Which genres a track has, and how strongly: what is said of its recording; only when nothing is,
+-- what is said of its album; only when that is silent too, of its main artist. A person's own tags
+-- (`user`) are theirs, not the library's. No aggregate here, so a genre or a track given by the
+-- caller reaches the indexes of each arm: several sources give one genre several rows.
+CREATE VIEW track_genre (track_id, genre_id, weight) AS
+    SELECT t.id, tg.genre_id, e.weight
+      FROM track t
+      JOIN entity_tag e ON e.recording_id = t.recording_id AND e.source <> 'user'
+      JOIN tag_genre tg ON tg.tag_id = e.tag_id
+    UNION ALL
+    SELECT t.id, tg.genre_id, e.weight
+      FROM track t
+      JOIN release r ON r.id = t.release_id
+      JOIN entity_tag e ON e.release_group_id = r.release_group_id AND e.source <> 'user'
+      JOIN tag_genre tg ON tg.tag_id = e.tag_id
+     WHERE NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.recording_id = t.recording_id AND x.source <> 'user')
+    UNION ALL
+    SELECT t.id, tg.genre_id, e.weight
+      FROM track t
+      JOIN release r ON r.id = t.release_id
+      JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
+      JOIN entity_tag e ON e.artist_id = p.artist_id AND e.source <> 'user'
+      JOIN tag_genre tg ON tg.tag_id = e.tag_id
+     WHERE NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.recording_id = t.recording_id AND x.source <> 'user')
+       AND NOT EXISTS (SELECT 1 FROM entity_tag x WHERE x.release_group_id = r.release_group_id AND x.source <> 'user');

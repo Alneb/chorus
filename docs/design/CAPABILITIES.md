@@ -53,6 +53,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Library totals (files per codec) | `library_stats` | n/a (no such call) | `library_stats` | `view:Settings` | — | G-200 |
 | The old album, artist and track lists (the model routes replace them) | `albums`, `album`, `artists`, `artist`, `tracks`, `track` | n/a (Subsonic keeps its own album view) | `albums_after`, `album`, `artists_after`, `artist`, `tracks_after`, `track` | n/a (the TUI browses the model documents in the mirror; `track` serves the player, see the play row) | n/a (the web is to use the model routes) | |
 | A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | `random_tracks`, `play_mix` | `PlayMix` | — | G-259, G-200 |
+| Browse by genre | `genres`, `genre_tracks`, `genre_albums` | `getGenres`, `getSongsByGenre`, `getAlbumList2` | `genres`, `genre_tracks`, `genre_albums`, `genre_line` | `Genres`, `PlayMix` | — | G-200 |
 | Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | — | G-200 |
 | Search the stream providers (YouTube Music, YouTube) through the server | `discover_search` | — | `discover_search`, `search` | `ShowDiscover`, `Search`, `view:Discover` | — | G-179, G-187 |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `discover_materialise` | n/a (kept streams are ordinary songs) | `materialise`, `note` | `Activate`, `Enqueue`, `PlayNext`, `Love`, `Hate`, `view:Discover` | — | G-187 |
@@ -178,3 +179,4 @@ _Updated in session-017 — 2026-12-12 (the TUI's source records and sources' st
 _Updated in session-016 — 2026-12-11._
 _Updated in session-017 — 2026-12-12 (discover_materialise, track_skips)._
 _Updated in session-017 — 2026-12-12 (copy pins per edition and the copy preference in the TUI, G-212)._
+_Updated after session-017 — 2026-12-12 (genre browsing)._

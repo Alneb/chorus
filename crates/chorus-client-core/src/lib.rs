@@ -40,6 +40,7 @@ pub mod details;
 pub mod discover;
 pub mod explore;
 pub mod format;
+pub mod genres;
 pub mod imports;
 pub mod journal;
 pub mod library;

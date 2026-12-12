@@ -7,7 +7,7 @@
 
 // ids and browse
 pub use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, HasUid, Keyset, PlaySource, Resolved, RowSource, TrackRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, GenreRow, HasUid, Keyset, PlaySource, Resolved, RowSource, TrackRow, Years,
 };
 // accounts
 pub use chorus_store::{DeviceRow, Disabled, PasswordRow, SessionMethod, SessionRow, UserRow, UserSummary};

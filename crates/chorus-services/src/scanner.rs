@@ -721,6 +721,11 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
                 }
                 all
             }),
+        genres: texts(tag, ItemKey::Genre)
+            .iter()
+            .flat_map(|v| chorus_domain::genre::split_genres(v))
+            .map(str::to_owned)
+            .collect(),
     }
 }
 
@@ -829,6 +834,17 @@ mod tests {
                 f.disc
             );
         }
+    }
+
+    /// G-245: several genre fields, and several genres in one field.
+    #[test]
+    fn genres_are_split_and_codes_dropped() {
+        let mut tag = Tag::new(TagType::VorbisComments);
+        for v in ["Dubstep; Ambient", "Pop/Rock", "17"] {
+            tag.push(lofty::tag::TagItem::new(ItemKey::Genre, lofty::tag::ItemValue::Text(v.into())));
+        }
+        let f = facts_from_tag(Some(&tag), &LibPath::existing("Sync/x.ogg").unwrap());
+        assert_eq!(f.genres, ["Dubstep", "Ambient", "Pop/Rock"]);
     }
 
     /// Slice 5: the release's facts as taggers write them (Picard's field names).

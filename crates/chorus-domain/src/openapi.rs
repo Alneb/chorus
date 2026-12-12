@@ -90,6 +90,7 @@ wire_enum_schema!(
     crate::listen::OriginKind,
     crate::link::LinkMethod,
     crate::source::Source,
+    crate::genre::TagSource,
     crate::matching::Quality,
     crate::like::Feeling,
     crate::outbox::Sink,

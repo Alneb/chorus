@@ -581,11 +581,26 @@ impl Services {
     }
 
     /// A random mix from the server, by the user's shuffler [G-259].
-    pub fn mix(&self) {
+    pub fn mix(&self, genre: Option<chorus_domain::id::GenreUid>) {
         let client = self.session.client.clone();
-        self.spawn(
-            async move { Event::Mix(client.api().random_tracks(MIX_SIZE, None).await.map_err(|e| e.to_string())) },
-        );
+        self.spawn(async move {
+            Event::Mix(client.api().random_tracks(MIX_SIZE, genre, None).await.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// The genres (online only) [G-245].
+    pub fn load_genres(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move { Event::Genres(client.api().genres().await.map_err(|e| e.to_string())) });
+    }
+
+    /// A genre's songs, the first page of them: enough to pick one to start from.
+    pub fn load_genre_songs(&self, genre: chorus_domain::id::GenreUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let songs = client.api().genre_tracks(genre, 0, chorus_client_core::genres::PAGE).await;
+            Event::GenreSongs(genre, songs.map(|p| p.items).map_err(|e| e.to_string()))
+        });
     }
 
     /// The scrobble accounts (online only) [G-215].
