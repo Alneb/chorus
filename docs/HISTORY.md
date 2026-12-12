@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 11:40:46 CET
+Last regenerated: 2026-12-12 21:15:10 CET
 
 ## Summary
 
-- Commits: 751
+- Commits: 755
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,16 @@ Last regenerated: 2026-12-12 11:40:46 CET
 ## Graph
 
 ```
-* 2df7a5a 2026-12-12 alneb  (HEAD -> main) feat(tui): mark several rows and act on all of them [G-091 part]
+* da832b4 2026-12-12 alneb  (HEAD -> main) docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
+* 51a4728 2026-12-12 alneb  feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
+* 12cb00a 2026-12-12 alneb  fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
+| * ec3b97b 2026-12-12 alneb  (metadata) feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
+| * c489de7 2026-12-12 alneb  feat(scanner): audio checksums and fingerprints in the background, moved files keep their rows [G-195, G-017 part] (not compiled yet)
+| * 5e8985d 2026-12-12 alneb  feat(metadata): covers, portraits, artist and album information [G-102 done, G-247 part] (not compiled yet)
+| * c89b5d2 2026-12-12 alneb  feat(metadata): genres end to end [G-245 done, G-057 part] (not compiled yet)
+|/  
+* efad3c6 2026-12-12 alneb  docs: history
+* 2df7a5a 2026-12-12 alneb  feat(tui): mark several rows and act on all of them [G-091 part]
 * 6fad5f1 2026-12-12 alneb  docs: history
 * bf94627 2026-12-12 alneb  feat(tui,client-core): the general copy preference in Settings [G-212 done]
 * 48e727c 2026-12-12 alneb  docs: history
@@ -92,7 +101,7 @@ Last regenerated: 2026-12-12 11:40:46 CET
 * | | 9771904 2026-12-12 alneb  feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
 * | | cbb7307 2026-12-12 alneb  docs: history
 * | | 5085c9f 2026-12-12 alneb  feat(tui,client-core): play one chosen copy, this once [G-213]
-* | | 3a1a5f2 2026-12-12 alneb  (metadata) docs: history
+* | | 3a1a5f2 2026-12-12 alneb  docs: history
 * | |   d422d56 2026-12-12 alneb  merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
 |\ \ \  
 | * | | 489713b 2026-12-12 alneb  docs: history
@@ -1117,6 +1126,146 @@ Last regenerated: 2026-12-12 11:40:46 CET
 ```
 
 ## Commits with stats
+
+### da832b4 — docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/INDEX.md                      |   1 +
+ docs/adr/0007-client-core.md       |   2 +-
+ docs/design/DESIGN-UI.md           |   3 ++
+ docs/design/WEB.md                 |  93 +++++++++++++++++++++++++++++++++
+ docs/design/mockups/.gitignore     |   2 +
+ docs/design/mockups/src/app.js     | 103 +++++++++++++++++++++++++++++++++++++
+ docs/design/mockups/src/base.css   |  40 ++++++++++++++
+ docs/design/mockups/src/blend.css  |  35 +++++++++++++
+ docs/design/mockups/src/build.py   |  36 +++++++++++++
+ docs/design/mockups/src/crate.css  |  34 ++++++++++++
+ docs/design/mockups/src/crate.js   |  41 +++++++++++++++
+ docs/design/mockups/src/hifi.css   |  15 ++++++
+ docs/design/mockups/src/poster.css |  10 ++++
+ docs/design/mockups/src/room.css   |  65 +++++++++++++++++++++++
+ docs/design/mockups/src/room.js    |  71 +++++++++++++++++++++++++
+ docs/design/mockups/src/sleeve.css |   8 +++
+ docs/design/mockups/src/term.css   |  15 ++++++
+ 17 files changed, 573 insertions(+), 1 deletion(-)
+
+### 51a4728 — feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
+
+- Author: alneb
+- Date: 2026-12-12
+
+ ...5b814c2e003372750553e77dea42f5b2463b3a6396.json |  38 ++
+ ...cecc8ca2b252bce3068e386cba6cf0227459c8dba.json} |  22 +-
+ ...abfbefcaa04970557d61684202969feeaa812db7b9.json |  74 +++
+ ...31f34a159c2ad7b619330054c9f05ce47857244aa7.json |  12 +
+ ...6f1cc479b22e74fd0508d29f1f783b88830b1f94be.json |  12 -
+ ...6693220006a7d5459c9f3a9cf7d255d211cf6a2863.json |  12 +
+ ...54cc9d9fcaa971db9e001b3610e15c03aa1a3683a7.json |  50 ++
+ Cargo.lock                                         |   1 +
+ crates/chorus-api/src/discover.rs                  |   2 +-
+ crates/chorus-api/src/imports.rs                   |   1 +
+ crates/chorus-api/src/lib.rs                       |  37 +-
+ crates/chorus-api/src/library.rs                   |   1 +
+ crates/chorus-api/src/playlists.rs                 |  45 +-
+ crates/chorus-api/tests/it/ownership.rs            |   1 +
+ crates/chorus-client-core/Cargo.toml               |   2 +
+ .../chorus-client-core/migrations/0008_offline.sql |  34 ++
+ crates/chorus-client-core/src/accent.rs            |   5 +-
+ crates/chorus-client-core/src/api.rs               |  35 +-
+ crates/chorus-client-core/src/arrange.rs           |  12 +-
+ crates/chorus-client-core/src/audio/convert.rs     |  10 +-
+ crates/chorus-client-core/src/audio/engine.rs      | 319 ++----------
+ .../chorus-client-core/src/audio/engine/tests.rs   | 265 ++++++++++
+ crates/chorus-client-core/src/audio/mod.rs         |   5 +
+ crates/chorus-client-core/src/audio/sound.rs       | 567 +++++++++++++++++++++
+ crates/chorus-client-core/src/audio/spectrum.rs    | 103 ++++
+ crates/chorus-client-core/src/discover.rs          |   2 +
+ crates/chorus-client-core/src/explore.rs           |   9 +-
+ crates/chorus-client-core/src/follow.rs            | 126 +++++
+ crates/chorus-client-core/src/lib.rs               |   5 +-
+ crates/chorus-client-core/src/library.rs           |  24 +
+ crates/chorus-client-core/src/mirror.rs            |   1 +
+ crates/chorus-client-core/src/mirror/offline.rs    | 157 ++++++
+ crates/chorus-client-core/src/offline.rs           | 361 +++++++++++++
+ crates/chorus-client-core/src/offline/worker.rs    | 415 +++++++++++++++
+ crates/chorus-client-core/src/player.rs            |   6 +-
+ crates/chorus-client-core/src/player/source.rs     |  16 +
+ crates/chorus-client-core/src/player/tests.rs      |   1 +
+ crates/chorus-client-core/src/playlists.rs         |  21 +-
+ crates/chorus-client-core/src/queue_sync.rs        |   1 +
+ crates/chorus-client-core/src/search.rs            |  38 +-
+ crates/chorus-client-core/src/session.rs           |  28 +-
+ crates/chorus-client-core/src/sorting.rs           | 256 ++++++++++
+ crates/chorus-client-core/tests/it/layers.rs       |   1 +
+ crates/chorus-domain/src/lib.rs                    |   2 +
+ crates/chorus-domain/src/loudness.rs               |  81 +++
+ crates/chorus-domain/src/num.rs                    |  37 ++
+ crates/chorus-domain/src/queue.rs                  |  40 ++
+ crates/chorus-domain/src/queue/tests.rs            |  25 +
+ crates/chorus-server/src/lib.rs                    |   1 +
+ crates/chorus-server/src/loudness.rs               |  44 ++
+ crates/chorus-server/src/main.rs                   |  38 +-
+ crates/chorus-server/src/playlists.rs              |  12 +-
+ crates/chorus-services/src/discover/identify.rs    | 135 +++++
+ crates/chorus-services/src/discover/mod.rs         |   1 +
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/loudness.rs             | 100 ++++
+ .../chorus-services/src/playlist_files/import.rs   |  72 ++-
+ crates/chorus-services/src/playlist_files/links.rs |  79 +++
+ crates/chorus-services/src/playlist_files/mod.rs   |   1 +
+ crates/chorus-services/src/playlists.rs            |  60 ++-
+ crates/chorus-store/src/browse.rs                  |   5 +-
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/library.rs                 |   6 +-
+ crates/chorus-store/src/loudness.rs                | 115 +++++
+ crates/chorus-store/src/queue.rs                   |   3 +-
+ crates/chorus-tui/src/action.rs                    |  10 +-
+ crates/chorus-tui/src/app.rs                       | 107 ++--
+ crates/chorus-tui/src/app/lookup.rs                | 148 ++++++
+ crates/chorus-tui/src/app/sort.rs                  | 238 +++++++++
+ crates/chorus-tui/src/config.rs                    |  12 +-
+ crates/chorus-tui/src/event.rs                     |   2 +
+ crates/chorus-tui/src/marks.rs                     |   7 +-
+ crates/chorus-tui/src/page.rs                      |  20 +-
+ crates/chorus-tui/src/playlist_edit.rs             |  14 +-
+ crates/chorus-tui/src/services/playlists.rs        |  36 +-
+ crates/chorus-tui/src/ui/details.rs                | 114 +++++
+ crates/chorus-tui/src/ui/mod.rs                    |  18 +
+ crates/chorus-tui/src/ui/overlay.rs                |  27 +-
+ crates/chorus-tui/src/ui/views.rs                  |  29 +-
+ crates/chorus-tui/tests/render.rs                  |  25 +-
+ crates/chorus-wire/src/imports.rs                  |   3 +
+ crates/chorus-wire/src/library.rs                  |   4 +
+ crates/chorus-wire/src/playlists.rs                |  37 ++
+ docs/DEBT.md                                       | 248 ++++-----
+ docs/GAPS.md                                       |  46 +-
+ docs/api/openapi.json                              | 214 ++++++++
+ docs/debt-baseline.json                            |   8 +-
+ docs/design/CAPABILITIES.md                        |   4 +-
+ docs/design/CLIENT-CORE.md                         |   1 +
+ docs/design/TUI.md                                 |  12 +
+ docs/scripts/tui-demo.sh                           |  32 +-
+ web/src/lib/api/schema.ts                          | 112 ++++
+ 92 files changed, 4931 insertions(+), 590 deletions(-)
+
+### 12cb00a — fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/player/tests.rs | 51 +++++++++++++++-
+ crates/chorus-client-core/src/queue_sync.rs   | 86 ++++++++++++++++++++-------
+ 2 files changed, 115 insertions(+), 22 deletions(-)
+
+### efad3c6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 36 insertions(+), 4 deletions(-)
 
 ### 2df7a5a — feat(tui): mark several rows and act on all of them [G-091 part]
 
@@ -11641,6 +11790,6 @@ Last regenerated: 2026-12-12 11:40:46 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 406]
+## main...origin/main [adelante 410]
  M docs/HISTORY.md
 ```
