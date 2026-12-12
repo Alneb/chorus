@@ -17,6 +17,7 @@ use chorus_client_core::lyrics;
 use chorus_client_core::media_keys::{MediaKeys, NowPlaying};
 use chorus_client_core::player::{Command, Snapshot, Transport};
 use chorus_client_core::playing::move_one;
+use chorus_client_core::queue_view;
 use chorus_client_core::search::{Mode, Source};
 use chorus_client_core::session::{SyncStatus, SyncView};
 use chorus_client_core::sleep::{Playing, Sleep, SleepTimer};
@@ -279,6 +280,9 @@ pub struct App {
     pub connect: ConnectView,
     pub tree: Tree,
     pub queue_list: ListState,
+    /// The queue in sections (client-core `queue_view`), rebuilt with every snapshot; the
+    /// selection is a row of these, headings skipped.
+    pub queue_rows: Vec<queue_view::Row>,
     pub playlist_list: ListState,
     pub device_list: ListState,
     pub search: SearchState,
@@ -415,6 +419,7 @@ impl App {
             connect: ConnectView::default(),
             tree: Tree::default(),
             queue_list: ListState::default(),
+            queue_rows: Vec::new(),
             playlist_list: ListState::default(),
             device_list: ListState::default(),
             search: SearchState::default(),
@@ -607,8 +612,10 @@ impl App {
         if let Some(e) = snap.error.as_ref().filter(|e| self.snapshot.error.as_ref() != Some(*e)) {
             self.say(e.clone());
         }
-        clamp(&mut self.queue_list, snap.queue.entries().len());
+        let kept = self.selected_entry();
+        self.queue_rows = queue_view::rows(&snap.queue);
         self.snapshot = snap;
+        self.reselect_queue(kept);
         self.name_queue();
         self.publish_media();
         self.follow_lyrics();
@@ -1721,7 +1728,7 @@ impl App {
         }
         match self.view {
             View::Library => Some((&mut self.tree.list, self.tree.rows.len())),
-            View::Queue => Some((&mut self.queue_list, self.snapshot.queue.entries().len())),
+            View::Queue => Some((&mut self.queue_list, self.queue_rows.len())),
             View::Playlists => Some((&mut self.playlist_list, self.library.playlists.len())),
             View::Search => Some((&mut self.search.list, self.search.hits.len())),
             View::Discover => {
@@ -1812,6 +1819,15 @@ impl App {
         {
             return p.move_by(delta);
         }
+        if self.overlay.is_none() && self.view == View::Queue {
+            let rows = &self.queue_rows;
+            // Nothing selected yet: the first step leaves from what plays now.
+            let now =
+                |r: &queue_view::Row| matches!(r, queue_view::Row::Entry { section: queue_view::Section::Now, .. });
+            let from = self.queue_list.selected().or_else(|| rows.iter().position(now));
+            let at = crate::page::step_selectable(rows.len(), from, delta, |i| rows[i].entry().is_some());
+            return self.queue_list.select(at);
+        }
         // The first step in the lyrics leaves from the line playing now.
         let duration = self.current_track().and_then(|t| self.track(t)).and_then(|t| t.duration_ms);
         let from = if self.overlay.is_none() && self.view == View::Now {
@@ -1841,6 +1857,12 @@ impl App {
             }
             return;
         }
+        if self.overlay.is_none() && self.view == View::Queue {
+            if self.queue_rows.get(i).is_some_and(|r| r.entry().is_some()) {
+                self.queue_list.select(Some(i));
+            }
+            return;
+        }
         if let Some((state, len)) = self.list()
             && i < len
         {
@@ -1848,8 +1870,25 @@ impl App {
         }
     }
 
+    /// The selected queue row's entry: its flat index and the entry (`None` on a heading).
+    fn selected_queue_entry(&self) -> Option<(usize, chorus_domain::queue::Entry)> {
+        self.queue_list.selected().and_then(|i| self.queue_rows.get(i)).and_then(|r| r.entry())
+    }
+
     fn selected_entry(&self) -> Option<EntryId> {
-        self.queue_list.selected().and_then(|i| self.snapshot.queue.entries().get(i).copied()).map(|e| e.id)
+        self.selected_queue_entry().map(|(_, e)| e.id)
+    }
+
+    /// After the queue changed: the same entry stays selected while it is there, else the
+    /// nearest entry row to where the selection was.
+    fn reselect_queue(&mut self, kept: Option<EntryId>) {
+        let rows = &self.queue_rows;
+        let same = kept.and_then(|id| rows.iter().position(|r| r.entry().is_some_and(|(_, e)| e.id == id)));
+        let at = same.or_else(|| {
+            let was = self.queue_list.selected()?;
+            crate::page::step_selectable(rows.len(), Some(was), 0, |i| rows[i].entry().is_some())
+        });
+        self.queue_list.select(at);
     }
 
     /// The single track the selection names, in views whose rows can be tracks.
@@ -1863,9 +1902,7 @@ impl App {
                 Hit::Track(t) => Some(*t),
                 Hit::Artist(_) | Hit::Album(_) => None,
             },
-            View::Queue => {
-                self.queue_list.selected().and_then(|i| self.snapshot.queue.entries().get(i).copied()).map(|e| e.track)
-            }
+            View::Queue => self.selected_queue_entry().map(|(_, e)| e.track),
             View::Page => self.page()?.selected_track(),
             View::Now | View::Playlists | View::Discover | View::Settings => None,
         }
@@ -2423,10 +2460,11 @@ impl App {
         if self.view == View::Page {
             return self.move_in_playlist(down);
         }
-        let Some(i) = self.queue_list.selected() else { return };
-        if let Some((op, to)) = move_one(&self.snapshot.queue, i, down) {
+        let (Some(row), Some((flat, _))) = (self.queue_list.selected(), self.selected_queue_entry()) else { return };
+        // A move stays inside "Next in queue", so the row moves as the flat index does.
+        if let Some((op, to)) = move_one(&self.snapshot.queue, flat, down) {
             self.services.player(Command::Edit(op));
-            self.queue_list.select(Some(to));
+            self.queue_list.select(Some(if to > flat { row + 1 } else { row - 1 }));
         }
     }
 

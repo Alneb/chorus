@@ -54,6 +54,7 @@ pub mod playing;
 pub mod playlists;
 pub mod prefs;
 pub mod queue_sync;
+pub mod queue_view;
 pub mod reads;
 pub mod search;
 pub mod session;

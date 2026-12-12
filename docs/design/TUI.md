@@ -288,6 +288,12 @@ inbox** lists the rules' open questions ("same song? “A” — Burial ⇄ “A
 from client-core's `journal` module, names read from the mirror, so the web will show the same
 words. Online only; a page of 100 per book. Batch decisions (`decide_reviews`) stay for the web.
 
+### The Queue view in sections (session 017) [G-154]
+The Queue view (`2`) shows headings from client-core's `queue_view`: "Played (n)" (dimmed),
+"Now playing", "Next in queue (n)", "Next from: <album> · ⇄ spread (n)". Headings are never
+selected: moving, Home/End and taps skip them; after a remove or a move the selection stays on
+its entry (or the nearest one). Numbers stay the flat position (the player bar's "track 3 of 12").
+
 ### A source's record, the sources' status (session 017) [G-304]
 In the Sources popup, `o` on a link opens that source's record as MusicBrainz's (or another
 source's) kept copy says it: the facts (title, credit, date, length), the ids (MBID, barcode,
@@ -501,6 +507,6 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing)._
+_Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing; the Queue view's sections, G-154)._
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
 _Updated in session-017 — 2026-12-12 (Discover rows play)._

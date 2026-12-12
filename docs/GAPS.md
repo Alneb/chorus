@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
-| C: TUI (rest of M3) | 24 | 10 | 23 | 57 |
+| C: TUI (rest of M3) | 25 | 9 | 23 | 57 |
 | D: web (M6) | 1 | 3 | 27 | 31 |
 | E: clean and complete (M4 + M5) | 4 | 4 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 70 | 33 | 149 | 252 |
+| **all** | 71 | 32 | 149 | 252 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 26 | 11 | 19 | 56 |
+| M3 | 27 | 10 | 19 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 2 | 25 | 27 |
@@ -221,7 +221,7 @@ would belong to.
 | G-151 | partial | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) **Built (session 013):** SetShuffle, the stored order + seed + cycle, the boundary rule, the wire DTO (`state`), client-core replay; left: the player sending `Advance`, the server applying with real track facts (G-152) | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | partial | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server | [SHUFFLE](design/SHUFFLE.md) |
 | G-153 | done | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) **Done (session 017):** `getPlayQueue`/`savePlayQueue` and the `indexBasedQueue` forms, flattened per SHUFFLE.md; saving the same list moves only now and the position. | [SHUFFLE](design/SHUFFLE.md) |
-| G-154 | partial | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
+| G-154 | done | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" **Done (session 017):** the Queue view in sections (client-core `queue_view`: Played, Now playing, "Next in queue (n)", "Next from: <album/playlist/artist> · ⇄ spread (n)"), the selection skipping headings and staying on its entry across edits; `r` toggles shuffle (G-224), the player bar shows `⇄ <algorithm>`, `x` removes from either layer (the algorithm picker became a Settings row, G-224). | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
 | G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -369,3 +369,4 @@ _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8a)._
 _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD1.8c)._
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
 _Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._
+_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections)._

@@ -8,6 +8,7 @@ use chorus_client_core::account_settings::{self, quality_label};
 use chorus_client_core::format::{clock, plural};
 use chorus_client_core::library::Hit;
 use chorus_client_core::lyrics::current_line;
+use chorus_client_core::queue_view;
 use chorus_client_core::search::Source;
 use chorus_client_core::sync::{SnapshotKind, SnapshotProgress};
 use chorus_client_core::upkeep::scan_line;
@@ -250,25 +251,24 @@ fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         sub.push_str(" · syncing…");
     }
     let rest = header(f, theme, area, "Queue", &sub);
-    let items: Vec<ListItem> = q
-        .entries()
+    let context = queue_view::context_label(q.source(), &app.library);
+    let items: Vec<ListItem> = app
+        .queue_rows
         .iter()
-        .enumerate()
-        .map(|(n, e)| {
-            let playing = q.current() == Some(e.id);
-            // `+`: in the user queue ("next in queue": plays before the rest of the context).
-            let mark = if playing {
-                " ▶ "
-            } else if q.user().iter().any(|u| u.id == e.id) {
-                " + "
-            } else {
-                "   "
-            };
-            let mut line = track_line(app, e.track, &format!("{mark}{:>3}  ", n + 1));
-            if playing {
-                line = line.style(theme.strong());
+        .map(|r| match *r {
+            queue_view::Row::Heading { section, count } => ListItem::new(Line::from(Span::styled(
+                queue_view::heading_line(section, count, &context, q.shuffle()),
+                dim(),
+            ))),
+            queue_view::Row::Entry { section, flat, entry } => {
+                let mark = if section == queue_view::Section::Now { " ▶ " } else { "   " };
+                let line = track_line(app, entry.track, &format!("{mark}{:>3}  ", flat + 1));
+                ListItem::new(match section {
+                    queue_view::Section::Now => line.style(theme.strong()),
+                    queue_view::Section::Played => line.style(dim()),
+                    queue_view::Section::Next | queue_view::Section::From => line,
+                })
             }
-            ListItem::new(line)
         })
         .collect();
     if items.is_empty() {

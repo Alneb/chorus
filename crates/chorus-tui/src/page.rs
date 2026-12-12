@@ -131,23 +131,9 @@ impl Page {
 
     /// Move by `delta` rows, skipping headings (in the direction of travel).
     pub fn move_by(&mut self, delta: isize) {
-        if self.rows.is_empty() {
-            return;
-        }
-        let last = self.rows.len() - 1;
-        let at = self.list.selected().unwrap_or(0).saturating_add_signed(delta).min(last);
-        let forward = delta >= 0;
-        let found = if forward {
-            (at..=last)
-                .find(|i| self.rows[*i].selectable())
-                .or_else(|| (0..at).rev().find(|i| self.rows[*i].selectable()))
-        } else {
-            (0..=at)
-                .rev()
-                .find(|i| self.rows[*i].selectable())
-                .or_else(|| (at..=last).find(|i| self.rows[*i].selectable()))
-        };
-        self.list.select(found);
+        let rows = &self.rows;
+        let at = step_selectable(rows.len(), Some(self.list.selected().unwrap_or(0)), delta, |i| rows[i].selectable());
+        self.list.select(at);
     }
 
     /// The track the selection names (album tracks, playlist entries).
@@ -245,6 +231,24 @@ fn song_rows(s: &SongPage, heading: &mut impl FnMut(String, &mut Vec<Row>), rows
     for (i, c) in s.copies.iter().enumerate() {
         rows.push(Row::Copy(i));
         rows.extend((0..c.facts.len()).map(|j| Row::Fact(FactAt::Copy(i, j))));
+    }
+}
+
+/// Where a selection lands moving `delta` rows from `from` (the first row when none) over `len`
+/// rows of which only `selectable` ones may be selected: the nearest one in the direction of
+/// travel, else the nearest the other way; `None` when there is none.
+pub fn step_selectable(
+    len: usize,
+    from: Option<usize>,
+    delta: isize,
+    selectable: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    let at = from.unwrap_or(0).saturating_add_signed(delta).min(last);
+    if delta >= 0 {
+        (at..=last).find(|i| selectable(*i)).or_else(|| (0..at).rev().find(|i| selectable(*i)))
+    } else {
+        (0..=at).rev().find(|i| selectable(*i)).or_else(|| (at..=last).find(|i| selectable(*i)))
     }
 }
 
