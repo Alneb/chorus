@@ -121,6 +121,8 @@ pub enum Event {
     PlaylistAgain(crate::page::Page),
     /// Lines for the read-only popup [G-304].
     Reading(crate::reading::Topic, Result<Vec<String>, String>),
+    /// The stream lookup of an unmatched playlist entry ended [G-318].
+    EntryFound(crate::app::Lookup, Result<Box<chorus_wire::playlists::EntryFound>, String>),
     /// The library's candidates for an unmatched playlist entry [G-133].
     Matches(chorus_domain::id::PlaylistEntryUid, Result<Vec<crate::playlist_edit::Candidate>, String>),
     /// A playlist's members as the server now has them [G-133].

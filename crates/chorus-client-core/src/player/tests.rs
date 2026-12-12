@@ -37,6 +37,7 @@ impl TrackSource for Urls {
             source: Source::Url(format!("t{n}")),
             streamed,
             duration: streamed.then_some(DurationMs(60_000)),
+            sound: crate::audio::sound::TrackSound::default(),
         };
         let r = if n == 99 { Err("no such file".to_owned()) } else { Ok(found) };
         Box::pin(async move { r })

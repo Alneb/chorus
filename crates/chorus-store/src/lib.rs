@@ -30,6 +30,7 @@ mod library;
 mod library_dir;
 mod like;
 mod links;
+mod loudness;
 mod lyrics;
 mod merge;
 mod packed;
@@ -82,6 +83,7 @@ pub use library::{
 pub use library_dir::{LibraryDirRow, Removed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
+pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,

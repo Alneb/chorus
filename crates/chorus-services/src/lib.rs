@@ -19,6 +19,7 @@ pub mod ids;
 pub mod imports;
 pub mod library;
 pub mod library_writes;
+pub mod loudness;
 pub mod lyrics;
 pub mod lyrics_fetch;
 pub mod metadata;

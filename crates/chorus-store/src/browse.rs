@@ -15,6 +15,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::copy_rule::{Candidate, Held, Network, Prefer, Rule, RuleLevel, resolve};
 use chorus_domain::entity::{Artist, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
+use chorus_domain::loudness::Loudness;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::stream::{ProviderId, StreamRef};
 
@@ -67,6 +68,7 @@ pub struct TrackRow {
     pub duration_ms: Option<u64>,
     pub codec: Codec,
     pub bitrate_kbps: Option<u32>,
+    pub loudness: Option<Loudness>,
     pub source: RowSource,
 }
 
@@ -391,7 +393,7 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid: String",
-                      c.codec AS "codec!: String", c.bitrate_kbps, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String"
+                      c.codec AS "codec!: String", c.bitrate_kbps, c.loudness, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN release r ON r.id = t.release_id
@@ -425,6 +427,7 @@ impl Store {
                 duration_ms: r.duration_ms.map(u64_of),
                 codec: codec_of(r.codec)?,
                 bitrate_kbps: r.bitrate_kbps.map(u32_of),
+                loudness: crate::loudness::loudness_of(r.loudness)?,
                 source: match (r.path, r.provider) {
                     (Some(path), _) => RowSource::File { path, size: u64_of(r.size.unwrap_or(0)) },
                     (None, provider) => RowSource::Stream(provider_of(provider)?),

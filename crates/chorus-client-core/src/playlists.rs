@@ -5,9 +5,9 @@
 use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{FolderContents, Role};
 use chorus_wire::playlists::{
-    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, FolderDto, FolderPatch, MatchEntry, Members, MoveEntry,
-    NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries,
-    RestoreImport, Restored, SetMember, TransferPlaylist,
+    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryFound, FindEntry, FolderDto, FolderPatch,
+    MatchEntry, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList,
+    PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, TransferPlaylist,
 };
 use reqwest::Method;
 
@@ -99,6 +99,11 @@ impl Api {
         self.send(Method::POST, &format!("api/playlists/{id}/entries/match"), Some(&body)).await
     }
 
+    /// Find the stream an unmatched entry names (up to 8 s: the server searches the providers).
+    pub async fn find_entry(&self, id: PlaylistUid, entry: PlaylistEntryUid) -> Result<EntryFound, Failure> {
+        self.send(Method::POST, &format!("api/playlists/{id}/entries/find"), Some(&FindEntry { entry })).await
+    }
+
     /// The playlist's history of entry edits, newest first (`before`: the previous page's `next`).
     pub async fn playlist_history(
         &self,
@@ -106,15 +111,7 @@ impl Api {
         before: Option<EventUid>,
         limit: Option<u32>,
     ) -> Result<PlaylistHistory, Failure> {
-        let mut q: Vec<String> = Vec::new();
-        if let Some(b) = before {
-            q.push(format!("before={b}"));
-        }
-        if let Some(l) = limit {
-            q.push(format!("limit={l}"));
-        }
-        let sep = if q.is_empty() { "" } else { "?" };
-        self.get(&format!("api/playlists/{id}/history{sep}{}", q.join("&"))).await
+        self.get(&format!("api/playlists/{id}/history{}", crate::api::page_query(before, limit))).await
     }
 
     /// Take back one edit of the playlist (refused once undone or when its entries changed since).

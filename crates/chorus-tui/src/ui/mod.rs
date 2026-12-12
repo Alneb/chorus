@@ -3,6 +3,7 @@
 //! reads [`App`]; drawing changes only list scroll offsets, the per-frame hit map
 //! ([`crate::hit`]) and the cover requests it starts.
 
+mod details;
 mod overlay;
 mod views;
 
@@ -130,6 +131,7 @@ fn draw_overlay(f: &mut Frame, app: &mut App, theme: Theme) {
         Some(Overlay::History) => overlay::history(f, app, theme),
         Some(Overlay::Sharing) => overlay::sharing(f, app, theme),
         Some(Overlay::Match) => overlay::matching(f, app, theme),
+        Some(Overlay::Sort) => overlay::sort(f, app, theme),
         Some(Overlay::Reading) => overlay::reading(f, app, theme),
         None => {}
     }
@@ -253,6 +255,12 @@ fn draw_cover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         }
         f.render_widget(Paragraph::new(lines), caption);
     }
+    // Below: what it is (format, copies, year…), as far as there is room.
+    let below = cover_box.bottom() + 1 + if caption_h > 0 { caption_h + 1 } else { 0 };
+    if let Some((s, _)) = subject.filter(|_| below < area.bottom()) {
+        let lines = details::lines(app, theme, s, usize::from(side));
+        f.render_widget(Paragraph::new(lines), Rect { y: below, height: area.bottom() - below, ..area });
+    }
     app.hits.push(Rect { height: cover_box.height + 1 + caption.height, ..area }, Target::Cover);
 }
 
@@ -269,6 +277,10 @@ fn describe(app: &App, subject: Subject) -> (String, String) {
         Subject::Hit(Hit::Album(g)) | Subject::Edition(g, _) => {
             lib.album(g).map(|a| (a.title.clone(), format!("{}{}", a.credit, year(a.year)))).unwrap_or_default()
         }
+        Subject::Hit(Hit::Playlist(p)) => lib
+            .playlist(p)
+            .map(|p| (p.name.clone(), format!("playlist · {} tracks · {}", p.entries, p.owner)))
+            .unwrap_or_default(),
         Subject::Hit(Hit::Track(t)) => {
             lib.track(t).map(|t| (t.title.clone(), format!("{} · {}", t.credit, t.album_title))).unwrap_or_default()
         }
@@ -297,6 +309,11 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     };
     let sub = match other_player(app) {
         Some(d) => format!("{sub} · on {d}"),
+        None => sub,
+    };
+    let sub = match details::playing_format(app) {
+        Some(format) if app.view == View::Now => format,
+        Some(format) => format!("{format} · {sub}"),
         None => sub,
     };
     let w = usize::from(l1.width.saturating_sub(3));
@@ -478,6 +495,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::Name => &[(G, A::Home, "cancel")],
         Overlay::History => &[(Li, A::Activate, "take back"), (G, A::Home, "close")],
         Overlay::Match => &[(Li, A::Activate, "match"), (G, A::Home, "close")],
+        Overlay::Sort => &[(Li, A::Activate, "sort · again: turn round"), (G, A::Home, "close")],
         Overlay::Reading => &[(G, A::Home, "back")],
         Overlay::Sharing => &[
             (Li, A::Activate, "listen ⇄ edit · invite"),

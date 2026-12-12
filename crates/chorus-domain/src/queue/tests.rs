@@ -298,3 +298,28 @@ proptest! {
         prop_assert_eq!(back, q);
     }
 }
+
+#[test]
+fn songs_found_while_a_context_plays_go_after_their_entry_and_never_into_the_past() {
+    for shuffle in [None, Some(Algorithm::Pure)] {
+        let t = |n: u128| Uid::from_u128(n);
+        let mut q = Queue::default();
+        q.apply(QueueOp::SetShuffle { shuffle, seed: 7 }).unwrap();
+        let tracks: Vec<TrackUid> = (1..=5).map(t).collect();
+        q.apply(QueueOp::PlayContext { source: ContextRef::Library, tracks, start: Some(1), seed: 7 }).unwrap();
+        let current = q.current();
+        let before = q.entries();
+        let last = before.last().unwrap().id;
+        q.apply(QueueOp::Insert { after: last, tracks: vec![t(9)] }).unwrap();
+        assert_eq!(q.entries().last().unwrap().track, t(9), "{shuffle:?}");
+        // After an entry that has played: next, not behind the playing one.
+        q.apply(QueueOp::Advance { from: current }).unwrap();
+        let playing = q.current();
+        q.apply(QueueOp::Insert { after: current.unwrap(), tracks: vec![t(10), t(11)] }).unwrap();
+        assert_eq!(q.current(), playing, "{shuffle:?}");
+        assert_eq!(q.upcoming(3)[1..], [t(10), t(11)], "{shuffle:?}");
+        let q = q.validate().unwrap();
+        assert_eq!(q.entries().len(), 8);
+        assert!(q.clone().apply(QueueOp::Insert { after: EntryId(99), tracks: vec![t(1)] }).is_err());
+    }
+}

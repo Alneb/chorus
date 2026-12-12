@@ -303,6 +303,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let entry = added.entries[0];
     seen.note(&api.move_entry(pl, entry, None).await);
     seen.note(&api.match_entry(pl, entry, rec).await);
+    seen.note(&api.find_entry(pl, entry).await);
     seen.note(&api.remove_entries(pl, vec![entry]).await);
     seen.note(&api.playlist_history(pl, None, Some(5)).await);
     seen.note(&api.undo_playlist_edit(pl, fake.cast()).await);

@@ -48,8 +48,16 @@ pub async fn run(store: &Store, root: &Path, cmd: PlaylistCmd) -> anyhow::Result
             let places = Places::configured(store).await?.context("no library directory yet")?;
             let r = import_dir(store, &places, owner, &dir).await?;
             println!(
-                "{user}: {} files ({} same-name siblings set aside), {} playlists created, {} refreshed, {} unchanged, {} unreadable; {} entries, {} unmatched",
-                r.files, r.siblings_skipped, r.created, r.refreshed, r.unchanged, r.unreadable, r.entries, r.unresolved
+                "{user}: {} files ({} same-name siblings set aside), {} playlists created, {} refreshed, {} unchanged, {} unreadable; {} entries, {} unmatched, {} now play a link",
+                r.files,
+                r.siblings_skipped,
+                r.created,
+                r.refreshed,
+                r.unchanged,
+                r.unreadable,
+                r.entries,
+                r.unresolved,
+                r.linked
             );
         }
         PlaylistCmd::Deleted { user } => {

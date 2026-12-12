@@ -31,6 +31,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
 
+mod offline;
 mod pending;
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");

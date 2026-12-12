@@ -156,6 +156,7 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
             RowSource::File { .. } => None,
             RowSource::Stream(provider) => Some(provider),
         },
+        loudness: t.loudness,
         stream_url: urls.signed(state, "stream", t.uid),
     }
 }

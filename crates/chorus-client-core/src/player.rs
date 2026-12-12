@@ -44,6 +44,7 @@ mod pending;
 mod source;
 pub use pending::{PendingQueue, PendingStore};
 use source::Skips;
+pub(crate) use source::sound_of;
 pub use source::{CopyChoice, Playable, ServerSource, TrackSource};
 
 /// `Previous` restarts the track when more than this was played (Spotify's and ncspot's rule).
@@ -634,6 +635,7 @@ impl Actor {
                 Ok(found) => {
                     cur.skips.duration = found.duration;
                     let ask = found.streamed.then_some(cur.track);
+                    self.backend.describe(load, found.sound);
                     self.backend.load(load, found.source, cur.start_at, cur.want_play);
                     if !cur.want_play {
                         cur.loaded = true;
@@ -653,6 +655,7 @@ impl Actor {
         } else if let Some(p) = self.preload.as_mut().filter(|p| p.load == load) {
             match res {
                 Ok(found) => {
+                    self.backend.describe(load, found.sound);
                     self.backend.preload(load, found.source);
                     p.handed = true;
                     p.skips.duration = found.duration;
@@ -859,7 +862,8 @@ impl Actor {
     async fn edit(&mut self, op: QueueOp) -> Result<(), PlayerError> {
         // A remote (another endpoint plays, nothing here) only edits: the player follows.
         let remote = self.other_active && self.current.is_none();
-        let starts = matches!(op, QueueOp::Replace { .. } | QueueOp::Jump { .. }) && !remote;
+        let starts =
+            matches!(op, QueueOp::Replace { .. } | QueueOp::PlayContext { .. } | QueueOp::Jump { .. }) && !remote;
         let clears = matches!(op, QueueOp::Clear);
         self.local_edit(op)?;
         if clears {

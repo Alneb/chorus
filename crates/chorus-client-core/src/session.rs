@@ -25,6 +25,7 @@ use tracing::{info, warn};
 
 use crate::api::{Admission, Api, Failure};
 use crate::audio::output::{self, Output};
+use crate::audio::sound::Sound;
 use crate::audio::{AudioBackend, BackendEvent, fake};
 use crate::client::{Client, Freshness};
 use crate::clock::{Clock, SystemClock};
@@ -33,6 +34,7 @@ use crate::cover::{self, Covers};
 use crate::credentials::Stored;
 use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
+use crate::offline::{self, LocalFirst, Offline};
 use crate::outbox::Outbox;
 use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
 use crate::sync::SnapshotProgress;
@@ -146,11 +148,15 @@ pub struct Session {
     pub device_id: chorus_domain::id::DeviceUid,
     pub mirror_path: PathBuf,
     pub audio: String,
+    /// ReplayGain, crossfade, the equaliser, and what the visualiser draws.
+    pub sound: Sound,
     player: PlayerHandle,
     commands: UnboundedSender<Command>,
     connect: Option<ConnectHandle>,
     sync_wake: Arc<Notify>,
     copy_choice: player::CopyChoice,
+    /// Music kept on this device (`<mirror dir>/files`).
+    pub offline: Offline,
 }
 
 /// What a UI's event loop listens to.
@@ -194,19 +200,22 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let outbox = Outbox::new(mirror.clone());
     outbox.spawn_flusher(api.clone());
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
-    let (backend, backend_events, audio) = open_audio(opts.audio, &clock);
+    let (backend, backend_events, audio, sound) = open_audio(opts.audio, &clock);
     let copy_choice = player::CopyChoice::default();
+    let files = offline::Files::new(path.parent().map_or_else(|| path.clone(), |d| d.join("files")));
+    let server_source = ServerSource::with_choice(api.clone(), copy_choice.clone());
     info!(%audio, server = %account.server, %user, "session starting");
     let (player, snapshots, _actor) = player::spawn(PlayerParts {
         backend,
         backend_events,
-        source: Arc::new(ServerSource::with_choice(api.clone(), copy_choice.clone())),
+        source: Arc::new(LocalFirst::new(mirror.clone(), files.clone(), copy_choice.clone(), server_source)),
         sink: Arc::new(outbox),
         clock: clock.clone(),
         queue_remote: Some(Arc::new(api.clone())),
         pending: Some(Arc::new(mirror.clone())),
     });
     let sync_wake = Arc::new(Notify::new());
+    let offline_parts = offline::Parts { api: api.clone(), mirror: mirror.clone(), files };
     let (connect, connect_rx, connect_off) = if opts.connect {
         let (handle, view, _task) = connect::spawn(ConnectParts {
             api,
@@ -223,6 +232,8 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     };
     let (sync_tx, sync) = watch::channel(SyncView::default());
     tokio::spawn(sync_loop(client.clone(), player.clone(), snapshots.clone(), sync_wake.clone(), sync_tx));
+    let feeds = offline::Feeds { snapshots: snapshots.clone(), sync: sync.clone() };
+    let offline = offline::spawn(offline_parts, feeds);
     let (problems_tx, problems) = unbounded_channel();
     let commands = command_port(player.clone(), problems_tx);
     let session = Session {
@@ -236,27 +247,32 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         device_id: account.stored.device_id,
         mirror_path: path,
         audio,
+        sound,
         player,
         commands,
         connect,
         sync_wake,
         copy_choice,
+        offline,
     };
     Ok((session, Streams { snapshots, connect: connect_rx, sync, problems, _connect_off: connect_off }))
 }
 
-type Backend = (Box<dyn AudioBackend>, UnboundedReceiver<BackendEvent>, String);
+type Backend = (Box<dyn AudioBackend>, UnboundedReceiver<BackendEvent>, String, Sound);
 
 /// The chosen output, and its label. A device that can't be opened falls back to silent
 /// playback, said in the label and the log: the client still works as a browser and a remote.
 fn open_audio(choice: Audio, clock: &Arc<dyn Clock>) -> Backend {
     let engine = |out: Output, label: &str| {
-        output::open(out).map(|(e, ev)| (Box::new(e) as Box<dyn AudioBackend>, ev, label.to_owned()))
+        output::open(out).map(|(e, ev)| {
+            let sound = e.sound();
+            (Box::new(e) as Box<dyn AudioBackend>, ev, label.to_owned(), sound)
+        })
     };
     let silent = || engine(Output::Silent, "silent");
     let fake = |why: String| {
         let (backend, _control, ev) = fake::fake(clock.clone());
-        (Box::new(backend) as Box<dyn AudioBackend>, ev, why)
+        (Box::new(backend) as Box<dyn AudioBackend>, ev, why, Sound::default())
     };
     match choice {
         #[cfg(feature = "cpal")]
@@ -264,7 +280,7 @@ fn open_audio(choice: Audio, clock: &Arc<dyn Clock>) -> Backend {
             warn!(error = %e, "no audio device; playing silently");
             silent().map_or_else(
                 |e2| fake(format!("none (device: {e}; silent: {e2})")),
-                |(b, ev, _)| (b, ev, format!("silent (device failed: {e})")),
+                |(b, ev, _, sound)| (b, ev, format!("silent (device failed: {e})"), sound),
             )
         }),
         #[cfg(not(feature = "cpal"))]

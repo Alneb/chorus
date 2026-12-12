@@ -10,6 +10,7 @@ pub mod discover;
 pub mod housekeeping;
 pub mod import;
 pub mod listens_cmd;
+pub mod loudness;
 pub mod lyrics;
 pub mod metadata;
 pub mod musicbrainz;

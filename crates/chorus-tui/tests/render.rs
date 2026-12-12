@@ -372,8 +372,9 @@ async fn browse_and_play(app: &mut App, inputs: &mut Inputs) {
     assert!(now.contains("Near Dark") && !now.contains("lyrics · soon") && now.contains("visualiser · soon"), "{now}");
     assert!(now.contains("vol 95%") && now.contains("repeat off"), "{now}");
     // The track is named once, by the view: no cover caption, and the bar says the queue place
+    // and the format (G-321)
     // (owner, 2026-12-11: the title was shown three times).
-    assert!(!now.contains("now playing") && now.contains("of 2") && now.contains("in the queue"), "{now}");
+    assert!(!now.contains("now playing") && now.contains("of 2") && now.contains("OPUS 160 kbps"), "{now}");
     assert_eq!(now.matches("Untrue").count(), 1, "the album line once: {now}");
     assert_eq!(now.matches("0:00").count(), 1, "the progress shows once (the player bar): {now}");
     assert!(!now.contains('┌') && !now.contains('╭'), "no boxes for unbuilt features: {now}");
@@ -512,7 +513,7 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
     assert!(album.contains("Tracks") && album.contains("Hands") && album.contains("She Moves She"), "{album}");
     // The shown edition's facts close the page (client-core `details::edition_facts`).
     assert!(album.contains("About") && album.contains("In the library"), "{album}");
-    pump(app, inputs, "the copies line", |a| a.copies.values().any(|c| !c.is_empty())).await;
+    pump(app, inputs, "the copies line", |a| a.copies.values().all(|c| !c.is_empty())).await;
     let album = show("album page, copies", &screen(app));
     assert!(album.contains("copies: OPUS"), "{album}");
     sources_popup(app, inputs).await;
@@ -570,10 +571,12 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
     let search = show("search", &screen(app));
     assert!(search.contains("artist   Four Tet") && search.contains("ranked by the server"), "{search}");
 
-    // Discover: opens ready to type, Enter asks the server, which asks the (canned) provider.
+    // Discover: opens with the keys still navigating [G-316]; `/` types, Enter asks the server, which asks the (canned) provider.
     app.run(Action::ShowDiscover);
     pump(app, inputs, "the providers' health", |a| a.discover.providers.is_some()).await;
     assert!(show("discover", &screen(app)).contains("YouTube Music ok"));
+    assert!(!app.discover.typing, "opening Discover doesn't take the keyboard");
+    key(app, KeyCode::Char('/'));
     for c in "four".chars() {
         key(app, KeyCode::Char(c));
     }
@@ -727,11 +730,23 @@ fn library_control(app: &mut App) {
         key(app, KeyCode::Char('v')); // added lately (both, just scanned), then all
     }
     assert_eq!(app.tree.arrangement.filter, chorus_client_core::arrange::Filter::All);
+    // The sort menu [G-320]: the next order, then the same one again turns round, then back.
     key(app, KeyCode::Char('O'));
+    let s = show("library: sort menu", &screen(app));
+    assert!(s.contains("Sort the library") && s.contains("● artist") && s.contains("newest first"), "{s}");
+    key(app, KeyCode::Down);
+    key(app, KeyCode::Enter);
     let s = show("library: by added", &screen(app));
-    assert!(s.contains("· by recently added") && s.contains("Burial"), "{s}");
+    assert!(app.overlay.is_none() && s.contains("Burial") && said(app, "newest first"), "{s}");
+    for _ in 0..2 {
+        key(app, KeyCode::Char('O'));
+        key(app, KeyCode::Enter);
+        key(app, KeyCode::Esc);
+    }
+    assert!(!app.tree.arrangement.reversed, "turned round twice");
     key(app, KeyCode::Char('O'));
-    key(app, KeyCode::Char('O'));
+    key(app, KeyCode::Up);
+    key(app, KeyCode::Enter);
     assert_eq!(app.tree.arrangement.label(), None, "back to the default");
 }
 

@@ -5,6 +5,7 @@
 
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid};
+use chorus_domain::loudness::Loudness;
 use chorus_domain::shuffle::{Algorithm, Seed};
 use chorus_domain::skip::{SkipKind, SkipSegment};
 use chorus_domain::stream::ProviderId;
@@ -56,6 +57,9 @@ pub struct TrackDto {
     /// parts to skip (`GET /api/library/tracks/{id}/skips`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub streamed: Option<ProviderId>,
+    /// How loud it and its album are, once the server measured them: the player levels with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness: Option<Loudness>,
     /// Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`.
     pub stream_url: Option<String>,
 }

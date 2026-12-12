@@ -2,6 +2,9 @@
 //! mirror reads and writes go through [`Services`] and come back as [`Event`]s or snapshots.
 //! The queue and transport shown are always the player actor's [`Snapshot`] (TUI.md goal 2).
 
+mod lookup;
+mod sort;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,6 +14,7 @@ use chorus_client_core::account_settings::{self, Net};
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::ConnectView;
 use chorus_client_core::explore::CopyRow;
+use chorus_client_core::follow::Follow;
 use chorus_client_core::library::{Hit, Library, Track};
 use chorus_client_core::lyrics;
 #[cfg(feature = "media-keys")]
@@ -21,7 +25,8 @@ use chorus_client_core::queue_view;
 use chorus_client_core::search::{Mode, Source};
 use chorus_client_core::session::{SyncStatus, SyncView};
 use chorus_client_core::sleep::{Playing, Sleep, SleepTimer};
-use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_client_core::sorting::ListKind;
+use chorus_domain::id::{PlaylistEntryUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::queue::{EntryId, QueueOp, Repeat};
@@ -34,6 +39,8 @@ use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::widgets::ListState;
 
+pub use self::lookup::Lookup;
+pub use self::sort::SortMenu;
 use crate::accounts::{AccountRow, Accounts, Removal};
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};
@@ -131,6 +138,8 @@ pub enum Overlay {
     Match,
     /// Read-only lines: a source's record, the sources' status [G-304].
     Reading,
+    /// The open list's orders (`O`) [G-320].
+    Sort,
 }
 
 impl Overlay {
@@ -150,6 +159,7 @@ impl Overlay {
             | Self::Name
             | Self::History
             | Self::Match
+            | Self::Sort
             | Self::Reading => None,
         }
     }
@@ -162,7 +172,9 @@ pub struct SearchState {
     pub typing: bool,
     seq: u64,
     pub busy: bool,
+    /// In the order chosen; `ranked` is the answer's own.
     pub hits: Vec<Hit>,
+    pub ranked: Vec<Hit>,
     /// Who answered the last search (the server's ranking, or the mirror offline).
     pub source: Option<Source>,
     pub list: ListState,
@@ -178,6 +190,8 @@ pub struct DiscoverState {
     seq: u64,
     pub busy: bool,
     pub answer: Option<chorus_client_core::discover::Answer>,
+    /// The answer's rows as the sources ranked them (`answer` holds them in the order chosen).
+    pub ranked: Vec<chorus_client_core::discover::Row>,
     /// The providers' health line, shown until the first search answers.
     pub providers: Option<String>,
     pub list: ListState,
@@ -292,6 +306,7 @@ pub struct App {
     /// Rows marked with `Shift+↑↓` in the current view [G-091].
     pub marks: Marks,
     pub playlist_list: ListState,
+    pub sort_menu: SortMenu,
     pub device_list: ListState,
     pub search: SearchState,
     pub discover: DiscoverState,
@@ -318,6 +333,9 @@ pub struct App {
     pub sharing: Sharing,
     /// The Match popup [G-133].
     pub matching: Matching,
+    /// The playing playlist's songs still to find, and why entries weren't found [G-318].
+    follow: Option<Follow>,
+    pub missing: HashMap<PlaylistEntryUid, &'static str>,
     /// The read-only popup [G-304].
     pub reading: Reading,
     /// The Listens popup's state [G-086].
@@ -429,6 +447,7 @@ impl App {
             queue_list: ListState::default(),
             queue_rows: Vec::new(),
             playlist_list: ListState::default(),
+            sort_menu: SortMenu::default(),
             device_list: ListState::default(),
             search: SearchState::default(),
             discover: DiscoverState::default(),
@@ -447,6 +466,8 @@ impl App {
             playlist_history: History::default(),
             sharing: Sharing::default(),
             matching: Matching::default(),
+            follow: None,
+            missing: HashMap::new(),
             reading: Reading::default(),
             listens: Listens::default(),
             copies: HashMap::new(),
@@ -467,6 +488,7 @@ impl App {
             media: setup.media,
         };
         app.settings.list.select(Some(0));
+        app.apply_sort(ListKind::Library);
         if !setup.problems.is_empty() {
             app.say(setup.problems.join(" · "));
         }
@@ -496,7 +518,9 @@ impl App {
                 match answer {
                     Ok(a) => {
                         clamp(&mut self.discover.list, a.rows.len());
+                        self.discover.ranked.clone_from(&a.rows);
                         self.discover.answer = Some(a);
+                        self.apply_sort(ListKind::Discover);
                     }
                     Err(e) => self.say(format!("discover search failed: {e}")),
                 }
@@ -562,6 +586,7 @@ impl App {
             Event::PlaylistHistory(id, got) => self.playlist_history.arrived(id, got),
             Event::Members(id, members) => self.sharing.arrived(id, members),
             Event::Matches(entry, found) => self.matching.arrived(entry, found),
+            Event::EntryFound(lookup, got) => self.entry_found(lookup, got),
             Event::Reading(topic, lines) => self.reading.arrived(&topic, lines),
             Event::Candidates(key, found) => self.listens.candidates(&key, found),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
@@ -577,6 +602,7 @@ impl App {
         self.loaded = Some(Instant::now());
         self.tree.rebuild(&self.library);
         clamp(&mut self.playlist_list, self.library.playlists.len());
+        self.apply_sort(ListKind::Playlists);
         self.rerun_search();
         self.name_queue();
         self.publish_media();
@@ -587,8 +613,9 @@ impl App {
         self.search.busy = false;
         match answer {
             Ok(a) => {
-                self.search.hits = a.hits;
+                self.search.ranked = a.hits;
                 self.search.source = Some(a.source);
+                self.apply_sort(ListKind::Search);
                 clamp(&mut self.search.list, self.search.hits.len());
             }
             Err(e) => self.say(format!("search failed: {e}")),
@@ -630,6 +657,7 @@ impl App {
         self.name_queue();
         self.publish_media();
         self.follow_lyrics();
+        self.look_ahead();
     }
 
     /// Ask the server to name queued tracks the mirror lacks (streams nobody kept), once each.
@@ -780,6 +808,7 @@ impl App {
                 | Overlay::Listens
                 | Overlay::History
                 | Overlay::Match
+                | Overlay::Sort
                 | Overlay::Reading,
             )
             | None => None,
@@ -834,6 +863,7 @@ impl App {
             | Overlay::Listens
             | Overlay::History
             | Overlay::Match
+            | Overlay::Sort
             | Overlay::Reading => {
                 return;
             }
@@ -880,6 +910,7 @@ impl App {
             | Overlay::Listens
             | Overlay::History
             | Overlay::Match
+            | Overlay::Sort
             | Overlay::Reading => {}
         }
     }
@@ -915,6 +946,7 @@ impl App {
         self.search.seq += 1;
         if self.search.input.trim().is_empty() {
             self.search.hits.clear();
+            self.search.ranked.clear();
             self.search.busy = false;
             self.search.source = None;
             return;
@@ -1170,8 +1202,8 @@ impl App {
             Action::PlayNext => self.add(true),
             Action::NextArtist => self.tree.jump_artist(true),
             Action::PrevArtist => self.tree.jump_artist(false),
-            Action::LibraryFilter => self.arrange(true),
-            Action::LibrarySort => self.arrange(false),
+            Action::LibraryFilter => self.filter_library(),
+            Action::Sort => self.open_sort(),
             Action::Collapse => self.collapse(),
             Action::MoveDown => self.move_entry(true),
             Action::MoveUp => self.move_entry(false),
@@ -1465,17 +1497,12 @@ impl App {
         self.say(format!("shuffling the whole library ({n} songs, {})", algorithm.name()));
     }
 
-    /// `v` (filter) or `O` (sort) on the Library: the next choice, said and applied.
-    fn arrange(&mut self, filter: bool) {
-        use chorus_client_core::arrange::{Filter, Sort, cycle};
+    /// `v` on the Library: the next filter, said and applied.
+    fn filter_library(&mut self) {
+        use chorus_client_core::arrange::{Filter, cycle};
         let a = &mut self.tree.arrangement;
-        let said = if filter {
-            a.filter = cycle(&Filter::ALL, a.filter, true);
-            format!("showing {} albums", a.filter.label())
-        } else {
-            a.sort = cycle(&Sort::ALL, a.sort, true);
-            format!("sorted by {}", a.sort.label())
-        };
+        a.filter = cycle(&Filter::ALL, a.filter, true);
+        let said = format!("showing {} albums", a.filter.label());
         self.tree.rebuild(&self.library);
         if self.tree.rows.is_empty() {
             return self.say(format!("{said}: none match"));
@@ -1550,8 +1577,8 @@ impl App {
         self.overlay = None;
         if view != View::Page {
             self.search.typing = view == View::Search && self.search.typing;
-            // Discover opens ready to type while it has nothing to show.
-            self.discover.typing = view == View::Discover && (self.discover.typing || self.discover.answer.is_none());
+            // Opening a view never takes the keyboard: only `/` or a click starts typing [G-316].
+            self.discover.typing = view == View::Discover && self.discover.typing;
         }
         if view != self.view {
             self.marks.clear();
@@ -1614,6 +1641,12 @@ impl App {
         self.pages.push(page);
         self.overlay = None;
         self.view = View::Page;
+        self.sort_open_page();
+    }
+
+    fn sort_open_page(&mut self) {
+        self.apply_sort(ListKind::Playlist);
+        self.apply_sort(ListKind::Artist);
     }
 
     pub fn set_mouse(&mut self, on: bool) {
@@ -1854,6 +1887,10 @@ impl App {
                 let n = self.reading.lines().len();
                 (&mut self.reading.rows, n)
             }
+            Overlay::Sort => {
+                let n = self.sort_menu.list.map_or(0, |l| l.orders().len());
+                (&mut self.sort_menu.rows, n)
+            }
             Overlay::Help | Overlay::Name => return None,
         })
     }
@@ -1985,7 +2022,7 @@ impl App {
             },
             View::Search => match self.search.list.selected().and_then(|i| self.search.hits.get(i))? {
                 Hit::Track(t) => Some(*t),
-                Hit::Artist(_) | Hit::Album(_) => None,
+                Hit::Artist(_) | Hit::Album(_) | Hit::Playlist(_) => None,
             },
             View::Queue => self.selected_queue_entry().map(|(_, e)| e.track),
             View::Page => self.page()?.selected_track(),
@@ -2005,7 +2042,7 @@ impl App {
             },
             View::Search => match *self.search.list.selected().and_then(|i| self.search.hits.get(i))? {
                 Hit::Track(t) => lib.album_from(t),
-                hit @ (Hit::Artist(_) | Hit::Album(_)) => Some((lib.hit_tracks(hit), 0)),
+                hit @ (Hit::Artist(_) | Hit::Album(_) | Hit::Playlist(_)) => Some((lib.hit_tracks(hit), 0)),
             },
             View::Playlists => {
                 let p = self.playlist_list.selected().and_then(|i| self.library.playlists.get(i))?;
@@ -2049,6 +2086,7 @@ impl App {
             Some(Overlay::History) => return self.undo_playlist_edit(),
             Some(Overlay::Sharing) => return self.activate_member(),
             Some(Overlay::Match) => return self.choose_match(),
+            Some(Overlay::Sort) => return self.choose_sort(),
             Some(Overlay::Help) | None => {}
         }
         if let Some(tracks) = self.take_marked() {
@@ -2074,6 +2112,7 @@ impl App {
             }
             View::Search => match self.search.list.selected().and_then(|i| self.search.hits.get(i)).copied() {
                 Some(Hit::Artist(a)) => self.services.artist_page(a),
+                Some(Hit::Playlist(p)) => self.services.playlist_page(p),
                 Some(Hit::Album(_) | Hit::Track(_)) => self.play_selection(),
                 None => {}
             },
@@ -2090,9 +2129,9 @@ impl App {
                         self.services.album_page(a.id, Some(e), true);
                     }
                     (page::Kind::Playlist(p), Some(page::Row::Entry(i)))
-                        if p.editable && p.entries.get(i).is_some_and(|e| !e.matched) =>
+                        if p.entries.get(i).is_some_and(|e| !e.matched && e.track.is_none()) =>
                     {
-                        self.open_matching(i);
+                        self.find_entry(i);
                     }
                     (page::Kind::Song(s), _) => {
                         if let Some(copy) = page.selected_copy() {
@@ -2196,6 +2235,9 @@ impl App {
     }
 
     fn move_in_playlist(&mut self, down: bool) {
+        if self.page().is_some_and(|p| !p.own_order) {
+            return self.say("songs move in the playlist's own order: choose it with O first".into());
+        }
         let Some((id, at)) = self.editable_entry() else { return };
         if let Some((entry, before, to)) = self.playlist_page().and_then(|p| p.one_place(at, down)) {
             self.services.move_entry(id, entry, before, to);
@@ -2210,6 +2252,7 @@ impl App {
         {
             *top = page;
             self.marks.clear();
+            self.sort_open_page();
         }
     }
 
@@ -2232,26 +2275,6 @@ impl App {
             Some(_) => self.say("that edit was already taken back, or is itself an undo".into()),
             None => {}
         }
-    }
-
-    /// Enter on an unmatched entry: search the library for what its file said.
-    fn open_matching(&mut self, at: usize) {
-        let Some(p) = self.playlist_page() else { return };
-        let Some(e) = p.entries.get(at) else { return };
-        let (id, entry, artist, title) = (p.id, e.entry, e.credit.clone(), e.title.clone());
-        let said = if artist.is_empty() { title.clone() } else { format!("{artist} \u{2014} {title}") };
-        self.matching.open(id, entry, at, said);
-        self.overlay = Some(Overlay::Match);
-        self.services.find_matches(entry, artist, title);
-    }
-
-    fn choose_match(&mut self) {
-        let Some((id, entry, at, _)) = self.matching.entry.clone() else { return };
-        let Some(c) = self.matching.rows.selected().and_then(|i| self.matching.candidates().get(i)) else { return };
-        let recording = c.recording;
-        self.overlay = None;
-        self.say("matching…".into());
-        self.services.match_entry(id, entry, recording, at);
     }
 
     fn open_sharing(&mut self) {
@@ -2515,6 +2538,7 @@ impl App {
         match subject {
             Subject::Hit(Hit::Artist(a)) => self.services.artist_page(a),
             Subject::Hit(Hit::Album(g)) => self.services.album_page(g, None, false),
+            Subject::Hit(Hit::Playlist(p)) => self.services.playlist_page(p),
             Subject::Hit(Hit::Track(t)) => {
                 if let Some(album) = self.track(t).and_then(|t| t.album) {
                     self.services.album_page(album, None, false);
@@ -2542,7 +2566,8 @@ impl App {
             return self.add(false);
         }
         if let Some((tracks, start)) = self.selection() {
-            self.services.player(Command::Edit(QueueOp::Replace { tracks, start }));
+            let op = self.play_op(tracks, start);
+            self.services.player(Command::Edit(op));
         }
     }
 

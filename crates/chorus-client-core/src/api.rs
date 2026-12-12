@@ -45,6 +45,8 @@ use thiserror::Error;
 
 /// Requests that take longer are treated as unreachable (and retried later).
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// A download's ceiling (an hour-long lossless mix over a thin connection).
+const LONG: Duration = Duration::from_secs(6 * 3600);
 
 /// Why a request failed.
 #[derive(Debug, Error)]
@@ -101,6 +103,13 @@ pub struct Api {
     base: Url,
     http: reqwest::Client,
     key: std::sync::Arc<Secret<String>>,
+}
+
+/// `?before=…&limit=…`, with only what is given.
+pub(crate) fn page_query(before: Option<EventUid>, limit: Option<u32>) -> String {
+    let parts = [before.map(|b| format!("before={b}")), limit.map(|l| format!("limit={l}"))];
+    let given: Vec<String> = parts.into_iter().flatten().collect();
+    if given.is_empty() { String::new() } else { format!("?{}", given.join("&")) }
 }
 
 impl Api {
@@ -222,6 +231,22 @@ impl Api {
         }
     }
 
+    /// The body behind a signed URL, from byte `from`, to be read as it arrives (a download). No
+    /// overall timeout: the caller gives up when the bytes stop coming.
+    pub async fn open_signed(&self, url: &str, from: u64) -> Result<reqwest::Response, Failure> {
+        let mut req = self.http.get(self.resolve(url)?).timeout(LONG);
+        if from > 0 {
+            req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
+        }
+        let resp = req.send().await.map_err(Failure::Unreachable)?;
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(resp);
+        }
+        let bytes = resp.bytes().await.map_err(Failure::Unreachable)?;
+        Err(Failure::Status { status, message: error_message(&bytes) })
+    }
+
     /// The event socket's URL (`ws`/`wss` for `http`/`https`) and the `Authorization` value.
     pub fn events(&self) -> Result<(Url, String), Failure> {
         let mut url = self.at("api/events")?;
@@ -314,15 +339,7 @@ impl Api {
 
     /// The user's own journal of mark changes (likes, stars, ratings, exclusions), newest first.
     pub async fn my_journal(&self, before: Option<EventUid>, limit: Option<u32>) -> Result<MarkPage, Failure> {
-        let mut q: Vec<String> = Vec::new();
-        if let Some(b) = before {
-            q.push(format!("before={b}"));
-        }
-        if let Some(l) = limit {
-            q.push(format!("limit={l}"));
-        }
-        let sep = if q.is_empty() { "" } else { "?" };
-        self.get(&format!("api/me/journal{sep}{}", q.join("&"))).await
+        self.get(&format!("api/me/journal{}", page_query(before, limit))).await
     }
 
     /// Take back one of the user's own mark changes (refused once undone or changed since).

@@ -77,6 +77,8 @@ impl Sort {
 pub struct Arrangement {
     pub filter: Filter,
     pub sort: Sort,
+    /// The artists the other way round; each artist's albums keep their order.
+    pub reversed: bool,
 }
 
 impl Arrangement {
@@ -84,7 +86,8 @@ impl Arrangement {
     pub fn label(self) -> Option<String> {
         let parts: Vec<String> = [
             (self.filter != Filter::All).then(|| self.filter.label().to_owned()),
-            (self.sort != Sort::Name).then(|| format!("by {}", self.sort.label())),
+            (self.sort != Sort::Name || self.reversed)
+                .then(|| format!("by {}{}", self.sort.label(), if self.reversed { ", reversed" } else { "" })),
         ]
         .into_iter()
         .flatten()
@@ -132,6 +135,9 @@ impl Library {
             Sort::Year => {
                 out.sort_by_cached_key(|(_, g)| std::cmp::Reverse(newest(g, &|al| al.year.map(i64::from))));
             }
+        }
+        if a.reversed {
+            out.reverse();
         }
         out
     }
@@ -208,7 +214,7 @@ mod tests {
     }
 
     fn shown(lib: &Library, filter: Filter, sort: Sort) -> Vec<(u128, Vec<u128>)> {
-        lib.arranged(Arrangement { filter, sort }, NOW)
+        lib.arranged(Arrangement { filter, sort, reversed: false }, NOW)
             .into_iter()
             .map(|(a, gs)| (a.uuid().as_u128(), gs.into_iter().map(|g| g.uuid().as_u128()).collect()))
             .collect()
@@ -245,7 +251,7 @@ mod tests {
         assert_eq!(shown(&lib, Filter::Starred, Sort::Name), [(10, vec![1])]);
         lib.marks.ratings.insert(TargetRef::Recording(RecordingUid::from_u128(2)), Stars::new(4).unwrap());
         assert_eq!(shown(&lib, Filter::Rated, Sort::Name), [(10, vec![2])]);
-        let a = Arrangement { filter: Filter::Lossless, sort: Sort::Added };
+        let a = Arrangement { filter: Filter::Lossless, sort: Sort::Added, reversed: false };
         assert_eq!(a.label().as_deref(), Some("lossless · by recently added"));
     }
 

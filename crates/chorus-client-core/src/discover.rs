@@ -36,6 +36,7 @@ pub struct Row {
     pub album: Option<String>,
     /// `m:ss`, when known.
     pub duration: Option<String>,
+    pub duration_ms: Option<u64>,
     /// The version word when it isn't the original ("live", "remix"…).
     pub version: Option<&'static str>,
     pub provider: ProviderId,
@@ -52,6 +53,7 @@ impl Row {
             artists: h.artists.join(", "),
             album: h.album.clone(),
             duration: h.duration_ms.map(clock),
+            duration_ms: h.duration_ms,
             version: (!matches!(h.version, RecordingVersion::Original | RecordingVersion::Unknown))
                 .then(|| h.version.as_str()),
             provider: h.provider,

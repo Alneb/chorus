@@ -1908,6 +1908,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playlists/{id}/entries/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find the stream an unmatched entry names: search the stream providers and compare title,
+         *     artist and length. A sure match is kept when the caller may edit the playlist; an unsure one
+         *     comes back as `offers` to choose from. Takes up to 8 s.
+         */
+        post: operations["find_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlists/{id}/entries/match": {
         parameters: {
             query?: never;
@@ -3339,6 +3360,17 @@ export interface components {
             resolution: components["schemas"]["Resolution"];
             track?: components["schemas"]["TrackDto"] | null;
         };
+        EntryFound: {
+            /** @description The entry keeps the match (the caller may edit the playlist); else it only plays now. */
+            kept: boolean;
+            /**
+             * @description `unsure` only, the likeliest first. Choosing one: give it a track
+             *     (`/api/discover/materialise`), then match the entry to its recording.
+             */
+            offers: components["schemas"]["RemoteHitDto"][];
+            outcome: components["schemas"]["EntryLookup"];
+            track?: components["schemas"]["TrackDto"] | null;
+        };
         /**
          * @description What an entry said about its song, kept forever so it can be matched again (and exported
          *     even while unresolved). Every field is optional: an M3U line may give only a path.
@@ -3359,6 +3391,11 @@ export interface components {
          * @description A queue entry's own id (see the module docs).
          */
         EntryId: Brand<number, "EntryId">;
+        /**
+         * @description How a lookup ended.
+         * @enum {string}
+         */
+        EntryLookup: "found" | "unsure" | "no_name" | "no_result" | "no_provider";
         /** @description Every error body: what went wrong and, where it can, how to fix it. */
         ErrorBody: {
             error: string;
@@ -3565,6 +3602,10 @@ export interface components {
             policy: string;
             shown_from?: components["schemas"]["Source"] | null;
         };
+        /** @description Find the stream an unmatched entry names. */
+        FindEntry: {
+            entry: components["schemas"]["PlaylistEntryUid"];
+        };
         FolderDto: {
             id: components["schemas"]["PlaylistFolderUid"];
             name: string;
@@ -3721,6 +3762,19 @@ export interface components {
          */
         LbToken: components["schemas"]["AccountTarget"] & {
             token: string;
+        };
+        /** @description Hundredths of a unit: whole numbers compare and round-trip exactly. */
+        Level: {
+            /**
+             * Format: int32
+             * @description Integrated loudness, LUFS × 100.
+             */
+            lufs_x100: number;
+            /**
+             * Format: int32
+             * @description True peak, dBTP × 100 (above 0 clips).
+             */
+            peak_x100: number;
         };
         /** @description A library directory (REFACTOR-library-dirs.md): a folder on the server chorus scans. */
         LibraryDirDto: {
@@ -3885,6 +3939,14 @@ export interface components {
             /** @description For a release: `sure`, `review` (a person must choose) or `none`. Absent for a typed query. */
             decision?: string | null;
             source: components["schemas"]["Source"];
+        };
+        /**
+         * @description A track's levels: its own, and its album's (one gain for the whole album keeps quiet songs
+         *     quiet next to loud ones).
+         */
+        Loudness: {
+            album?: components["schemas"]["Level"] | null;
+            track: components["schemas"]["Level"];
         };
         /** @description The words, by how finely they are timed. */
         LyricsContent: {
@@ -4249,6 +4311,7 @@ export interface components {
                 /** Format: int64 */
                 duration_ms?: number | null;
                 id: components["schemas"]["TrackUid"];
+                loudness?: components["schemas"]["Loudness"] | null;
                 /** Format: int32 */
                 number?: number | null;
                 /**
@@ -4409,6 +4472,11 @@ export interface components {
              * @description Playlist files found.
              */
             files: number;
+            /**
+             * Format: int32
+             * @description Entries that now play a stream their playlist links to.
+             */
+            linked?: number;
             /** Format: int32 */
             refreshed: number;
             /**
@@ -4659,6 +4727,11 @@ export interface components {
         } | {
             /** @enum {string} */
             op: "play_next";
+            tracks: components["schemas"]["TrackUid"][];
+        } | {
+            after: components["schemas"]["EntryId"];
+            /** @enum {string} */
+            op: "insert";
             tracks: components["schemas"]["TrackUid"][];
         } | {
             entries: components["schemas"]["EntryId"][];
@@ -5741,6 +5814,7 @@ export interface components {
             /** Format: int64 */
             duration_ms?: number | null;
             id: components["schemas"]["TrackUid"];
+            loudness?: components["schemas"]["Loudness"] | null;
             /** Format: int32 */
             number?: number | null;
             /**
@@ -5974,8 +6048,10 @@ export type SchemaEntitySources = components['schemas']['EntitySources'];
 export type SchemaEntriesAdded = components['schemas']['EntriesAdded'];
 export type SchemaEntry = components['schemas']['Entry'];
 export type SchemaEntryDto = components['schemas']['EntryDto'];
+export type SchemaEntryFound = components['schemas']['EntryFound'];
 export type SchemaEntryHints = components['schemas']['EntryHints'];
 export type SchemaEntryId = components['schemas']['EntryId'];
+export type SchemaEntryLookup = components['schemas']['EntryLookup'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaEventDto = components['schemas']['EventDto'];
 export type SchemaEventKind = components['schemas']['EventKind'];
@@ -5995,6 +6071,7 @@ export type SchemaFactsDto = components['schemas']['FactsDto'];
 export type SchemaFailureClass = components['schemas']['FailureClass'];
 export type SchemaFeeling = components['schemas']['Feeling'];
 export type SchemaFieldSources = components['schemas']['FieldSources'];
+export type SchemaFindEntry = components['schemas']['FindEntry'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
 export type SchemaHandoff = components['schemas']['Handoff'];
@@ -6011,6 +6088,7 @@ export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
 export type SchemaLayer = components['schemas']['Layer'];
 export type SchemaLbToken = components['schemas']['LbToken'];
+export type SchemaLevel = components['schemas']['Level'];
 export type SchemaLibraryDirDto = components['schemas']['LibraryDirDto'];
 export type SchemaLibraryDirPatch = components['schemas']['LibraryDirPatch'];
 export type SchemaLibraryDirUid = components['schemas']['LibraryDirUid'];
@@ -6031,6 +6109,7 @@ export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaLookupIn = components['schemas']['LookupIn'];
 export type SchemaLookupOut = components['schemas']['LookupOut'];
+export type SchemaLoudness = components['schemas']['Loudness'];
 export type SchemaLyricsContent = components['schemas']['LyricsContent'];
 export type SchemaLyricsDto = components['schemas']['LyricsDto'];
 export type SchemaLyricsFetchOutcome = components['schemas']['LyricsFetchOutcome'];
@@ -11564,6 +11643,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    find_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindEntry"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryFound"];
                 };
             };
             404: {

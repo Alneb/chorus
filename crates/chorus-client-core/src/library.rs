@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
+use chorus_domain::stream_match::text_key;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
@@ -275,6 +276,9 @@ impl Library {
             Hit::Album(g) => of(&g),
             Hit::Track(t) => of(&self.track(t)?.album?),
             Hit::Artist(a) => self.artist(a)?.albums.iter().find_map(of),
+            Hit::Playlist(p) => {
+                self.playlist(p)?.tracks.iter().filter_map(|t| self.track(*t)?.album).find_map(|g| of(&g))
+            }
         }
     }
 
@@ -284,7 +288,26 @@ impl Library {
             Hit::Artist(a) => self.artist(a).map(|a| self.artist_tracks(a)).unwrap_or_default(),
             Hit::Album(g) => self.album(g).map(|a| a.tracks.clone()).unwrap_or_default(),
             Hit::Track(t) => vec![t],
+            Hit::Playlist(p) => self.playlist(p).map(|p| p.tracks.clone()).unwrap_or_default(),
         }
+    }
+
+    pub fn playlist(&self, id: PlaylistUid) -> Option<&Playlist> {
+        self.playlists.iter().find(|p| p.id == id)
+    }
+
+    /// The playlists a query names [G-319]: every word of it starts a word of the name (accents
+    /// and case folded, as the mirror's search does). In the library's order, by name.
+    pub fn playlists_named(&self, query: &str) -> Vec<Hit> {
+        let query = text_key(query);
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let named = |p: &&Playlist| {
+            let name = text_key(&p.name);
+            query.split(' ').all(|q| name.split(' ').any(|w| w.starts_with(q)))
+        };
+        self.playlists.iter().filter(named).map(|p| Hit::Playlist(p.id)).collect()
     }
 
     /// The mirror's full-text search (accents folded, word prefixes; MIRROR.md §As built) as
@@ -327,6 +350,7 @@ impl Library {
 pub enum Hit {
     Artist(ArtistUid),
     Album(ReleaseGroupUid),
+    Playlist(PlaylistUid),
     Track(TrackUid),
 }
 

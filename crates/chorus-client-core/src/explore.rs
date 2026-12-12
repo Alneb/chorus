@@ -4,7 +4,7 @@
 //! format selector) and a **playlist page** (every entry, matched or not). All read the mirror,
 //! so they work offline; the grouping and labels are pure functions with tests.
 
-use chorus_domain::asset::CopyStatus;
+use chorus_domain::asset::{CopyStatus, Provenance};
 use chorus_domain::id::{
     ArtistUid, PlaylistEntryUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid,
 };
@@ -254,6 +254,8 @@ pub struct CopyRow {
     pub label: String,
     /// "local", "missing", … (only when it isn't simply present).
     pub status: Option<String>,
+    /// How it came to be, or the provider it streams from: "rip verified", "ytmusic".
+    pub origin: Option<String>,
     pub plays_by_default: bool,
     pub pinned: bool,
 }
@@ -276,6 +278,11 @@ pub async fn copies(mirror: &Mirror, recording: RecordingUid) -> Result<Vec<Copy
         .map(|c| CopyRow {
             label: copy_label(c),
             status: (c.status != CopyStatus::Present).then(|| c.status.as_str().replace('_', " ")),
+            origin: c.provider.clone().or_else(|| match c.provenance {
+                // Says nothing a listener can use.
+                Provenance::Unknown => None,
+                known => Some(known.as_str().replace('_', " ")),
+            }),
             plays_by_default: c.plays_by_default,
             pinned: c.pinned,
         })

@@ -485,7 +485,9 @@ impl WriteTx {
         let channels = f.channels.map(i64::from);
         let updated = sqlx::query!(
             "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,
-                             sample_rate = ?, channels = ?, has_lrc = ?, status = 'present'
+                             sample_rate = ?, channels = ?, has_lrc = ?, status = 'present',
+                             -- Other audio, so measure it again; a retag keeps the level.
+                             loudness = CASE WHEN codec = ? AND duration_ms IS ? THEN loudness END
              WHERE file_id = ? AND segment_start_ms IS NULL",
             recording,
             track,
@@ -495,6 +497,8 @@ impl WriteTx {
             rate,
             channels,
             f.has_lrc,
+            codec,
+            duration,
             file
         )
         .execute(self.conn())

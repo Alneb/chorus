@@ -97,11 +97,18 @@ impl History {
     }
 }
 
-/// A library song an unmatched entry might be.
+/// What an unmatched entry might be: a library song, or a stream.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
-    pub recording: RecordingUid,
+    pub what: Match,
     pub line: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Match {
+    Song(RecordingUid),
+    /// A search hit's id [G-318].
+    Stream(String),
 }
 
 /// The Match popup (Enter on an unmatched entry): the library's candidates for it.
@@ -111,6 +118,8 @@ pub struct Matching {
     pub entry: Option<(PlaylistUid, PlaylistEntryUid, usize, String)>,
     /// `None` while searching.
     pub list: Read<Candidate>,
+    /// The providers' rows, listed after the library's.
+    pub streams: Vec<Candidate>,
     pub rows: ListState,
 }
 
@@ -126,6 +135,7 @@ impl Matching {
     /// The candidates for an entry; ones for another entry (the popup moved on) are dropped.
     pub fn arrived(&mut self, entry: PlaylistEntryUid, list: Result<Vec<Candidate>, String>) {
         if self.entry.as_ref().is_some_and(|e| e.1 == entry) {
+            let list = list.map(|l| l.into_iter().chain(std::mem::take(&mut self.streams)).collect());
             land(&mut self.list, &mut self.rows, list);
         }
     }
