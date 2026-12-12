@@ -24,6 +24,7 @@ use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::queue::{EntryId, QueueOp, Repeat};
+use chorus_domain::rating::TargetKind;
 use chorus_domain::time::Position;
 use chorus_wire::settings::UserSettingsDto;
 use crossterm::event::{Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind};
@@ -41,6 +42,7 @@ use crate::hit::{HitMap, Target};
 use crate::imports::{ImportRow, Imports};
 use crate::page::{self, Page};
 use crate::services::Services;
+use crate::sources::{About, Line as SourceLine, Sources};
 use crate::tree::{Row, Tree};
 
 const SEEK_STEP: u64 = 5_000;
@@ -104,6 +106,8 @@ pub enum Overlay {
     Imports,
     /// The deleted imported playlists (opened from Settings) [G-217].
     Deleted,
+    /// Where a page's values came from (`M`) [G-304].
+    Sources,
 }
 
 #[derive(Debug, Default)]
@@ -224,6 +228,8 @@ pub struct App {
     pub accounts: Accounts,
     pub imports: Imports,
     pub deleted: Deleted,
+    /// The Sources popup's state [G-304].
+    pub sources: Sources,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -338,6 +344,7 @@ impl App {
             accounts: Accounts::default(),
             imports: Imports::default(),
             deleted: Deleted::default(),
+            sources: Sources::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             sleep: SleepTimer::default(),
@@ -444,6 +451,8 @@ impl App {
             Event::Pinned(Ok(song)) => self.copy_pinned(song),
             Event::Pinned(Err(e)) => self.say(format!("not saved (needs the server): {e}")),
             Event::Mix(mix) => self.play_mix(mix),
+            Event::Sources(about, got) => self.sources.arrived(&about, got),
+            Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
     }
 
@@ -511,6 +520,7 @@ impl App {
             (None, View::Settings) => Some(Scope::Settings),
             (Some(Overlay::Accounts), _) => Some(Scope::Accounts),
             (Some(Overlay::Imports), _) => Some(Scope::Imports),
+            (Some(Overlay::Sources), _) => Some(Scope::Sources),
             (Some(Overlay::Devices | Overlay::Deleted), _)
             | (None, View::Now | View::Playlists | View::Discover | View::Search | View::Page) => None,
         };
@@ -540,7 +550,7 @@ impl App {
         match self.overlay {
             Some(Overlay::Accounts) => self.accounts.token.as_mut(),
             Some(Overlay::Imports) => self.imports.path.as_mut(),
-            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted) | None => None,
+            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted | Overlay::Sources) | None => None,
         }
     }
 
@@ -574,7 +584,7 @@ impl App {
         let (typed, what) = match self.overlay {
             Some(Overlay::Accounts) => (self.accounts.token.take(), "token"),
             Some(Overlay::Imports) => (self.imports.path.take(), "path"),
-            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted) | None => return,
+            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted | Overlay::Sources) | None => return,
         };
         let typed = typed.unwrap_or_default();
         if typed.trim().is_empty() {
@@ -846,6 +856,9 @@ impl App {
             Action::Activate => self.activate(),
             Action::OpenPage => self.open_page(),
             Action::SongPage => self.open_song_page(),
+            Action::Sources => self.open_sources(),
+            Action::SourceUnlink => self.unlink_source(),
+            Action::SourceLookup => self.lookup_edition(),
             Action::Enqueue => self.add(false),
             Action::PlayNext => self.add(true),
             Action::NextArtist => self.tree.jump_artist(true),
@@ -1371,6 +1384,10 @@ impl App {
                 let n = self.deleted.imports().len();
                 return Some((&mut self.deleted.rows, n));
             }
+            Some(Overlay::Sources) => {
+                let n = self.sources.lines().len();
+                return Some((&mut self.sources.rows, n));
+            }
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1513,6 +1530,7 @@ impl App {
             Some(Overlay::Accounts) => return self.activate_account(),
             Some(Overlay::Imports) => return self.activate_import(),
             Some(Overlay::Deleted) => return self.restore_deleted(),
+            Some(Overlay::Sources) => return self.link_candidate(),
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1585,6 +1603,66 @@ impl App {
         if let Some(s) = subject {
             self.open(s);
         }
+    }
+
+    // ---- the Sources popup [G-304] ----
+
+    /// `M`: the open page's sources (song, album edition, artist), else the selected or playing song's.
+    fn open_sources(&mut self) {
+        let about = match (self.view, self.page().map(|p| &p.kind)) {
+            (View::Page, Some(crate::page::Kind::Song(s))) => {
+                Some(about(TargetKind::Recording, s.id.to_string(), &s.title, None))
+            }
+            // The shown edition: its date, country, barcode, and what a MusicBrainz release links to.
+            (View::Page, Some(crate::page::Kind::Album(a))) => Some(match a.shown {
+                Some(e) => about(TargetKind::Release, e.to_string(), &a.title, Some(e)),
+                None => about(TargetKind::ReleaseGroup, a.id.to_string(), &a.title, None),
+            }),
+            (View::Page, Some(crate::page::Kind::Artist(a))) => {
+                Some(about(TargetKind::Artist, a.id.to_string(), &a.name, None))
+            }
+            _ => self
+                .mark_target("show the sources of")
+                .and_then(|t| self.track(t))
+                .map(|t| about(TargetKind::Recording, t.recording.to_string(), &t.title, None)),
+        };
+        let Some(about) = about else { return };
+        self.sources.open(about.clone());
+        self.overlay = Some(Overlay::Sources);
+        self.services.load_sources(about);
+    }
+
+    /// `x` on a link: "this match is wrong".
+    fn unlink_source(&mut self) {
+        let (Some(about), Some(link)) = (self.sources.about.clone(), self.sources.selected_link()) else {
+            return self.say("select a link to unlink".into());
+        };
+        let target = (about.kind, about.id.clone());
+        self.services.relink(about, target, Err(link.record.source));
+    }
+
+    /// `m` on an album: ask MusicBrainz about its shown edition.
+    fn lookup_edition(&mut self) {
+        let Some(about) = self.sources.about.clone() else { return };
+        let Some(edition) = about.edition else {
+            return self.say("asking MusicBrainz works from an album's page".into());
+        };
+        self.say("asking MusicBrainz (one request a second)…".into());
+        self.services.lookup_edition(about, edition);
+    }
+
+    /// Enter on a candidate: link the album's edition to it.
+    fn link_candidate(&mut self) {
+        let (Some(about), Some(c)) = (self.sources.about.clone(), self.sources.selected_candidate()) else {
+            if matches!(self.sources.selected(), Some(SourceLine::Link(_))) {
+                let key = self.keymap.first(Scope::Sources, Action::SourceUnlink).unwrap_or_else(|| "x".into());
+                self.say(format!("{key} unlinks; Enter links a candidate"));
+            }
+            return;
+        };
+        let Some(edition) = about.edition else { return };
+        let record = c.record.record.clone();
+        self.services.relink(about, (TargetKind::Release, edition.to_string()), Ok(record));
     }
 
     /// `I`: the song page of the selected track, else the playing one.
@@ -1694,4 +1772,9 @@ fn clamp(state: &mut ListState, len: usize) {
 /// "★★★☆☆".
 fn stars_line(n: u8) -> String {
     (1..=5).map(|i| if i <= n { '★' } else { '☆' }).collect()
+}
+
+/// What the Sources popup is about.
+fn about(kind: TargetKind, id: String, name: &str, edition: Option<ReleaseUid>) -> About {
+    About { kind, id, name: name.to_owned(), edition }
 }

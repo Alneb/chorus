@@ -296,6 +296,56 @@ impl Services {
         });
     }
 
+    /// An entity's sources [G-304] (online only).
+    pub fn load_sources(&self, about: crate::sources::About) {
+        let client = self.session.client.clone();
+        self.spawn(async move { sources(&client, about).await });
+    }
+
+    /// Ask MusicBrainz about an album's edition now; nothing is linked [G-304].
+    pub fn lookup_edition(&self, about: crate::sources::About, edition: chorus_domain::id::ReleaseUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let ask = chorus_wire::metadata::LookupIn {
+                source: chorus_domain::source::Source::MusicBrainz,
+                release: Some(edition),
+                query: None,
+                limit: None,
+            };
+            Event::Lookup(about, client.api().metadata_lookup(&ask).await.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// Link (`Some(record)`, to `kind`/`id`) or unlink (`None`, from `source`), then re-read the
+    /// popup's sources. Needs `curate`: the server's refusal is the notice.
+    pub fn relink(
+        &self,
+        about: crate::sources::About,
+        target: (chorus_domain::rating::TargetKind, String),
+        change: Result<chorus_wire::metadata::RecordRefDto, chorus_domain::source::Source>,
+    ) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            let (kind, id) = target;
+            let said = match change {
+                Ok(record) => match client.api().link_entity_source(kind, &id, record).await {
+                    Ok(o) if o.taken > 0 => {
+                        "linked; another album already has that MusicBrainz id (a duplicate)".to_owned()
+                    }
+                    Ok(o) if o.changed == 0 => "already linked".to_owned(),
+                    Ok(_) => "linked".to_owned(),
+                    Err(e) => format!("not linked: {e}"),
+                },
+                Err(source) => match client.api().unlink_entity_source(kind, &id, source).await {
+                    Ok(_) => format!("unlinked from {source}: it won't be linked again by itself"),
+                    Err(e) => format!("not unlinked: {e}"),
+                },
+            };
+            drop(events.send(Event::Notice(said)));
+            sources(&client, about).await
+        });
+    }
+
     /// The deleted imports (online only) [G-217].
     pub fn load_deleted(&self) {
         let client = self.session.client.clone();
@@ -476,6 +526,11 @@ impl Services {
             }
         });
     }
+}
+
+async fn sources(client: &Client, about: crate::sources::About) -> Event {
+    let got = client.api().entity_sources(about.kind, &about.id).await.map_err(|e| e.to_string());
+    Event::Sources(about, got)
 }
 
 async fn deleted(client: &Client) -> Event {
