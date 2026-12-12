@@ -83,6 +83,10 @@ pub enum Event {
     Deleted(Result<Vec<chorus_wire::playlists::DeletedImportDto>, String>),
     /// A song's page after its copy was pinned or unpinned [G-212].
     Pinned(Result<chorus_client_core::details::SongPage, String>),
+    /// An entity's sources, for the Sources popup [G-304] (online only).
+    Sources(crate::sources::About, Result<chorus_wire::metadata::EntitySources, String>),
+    /// MusicBrainz's candidates for an album's edition [G-304].
+    Lookup(crate::sources::About, Result<chorus_wire::metadata::LookupOut, String>),
     /// A random mix the server picked [G-259] (online only).
     Mix(Result<chorus_wire::library::RandomTracks, String>),
 }

@@ -21,11 +21,21 @@ pub enum Scope {
     Accounts,
     /// The listen-imports popup.
     Imports,
+    /// The Sources popup.
+    Sources,
 }
 
 impl Scope {
-    pub const ALL: [Self; 7] =
-        [Self::Global, Self::List, Self::Library, Self::Queue, Self::Settings, Self::Accounts, Self::Imports];
+    pub const ALL: [Self; 8] = [
+        Self::Global,
+        Self::List,
+        Self::Library,
+        Self::Queue,
+        Self::Settings,
+        Self::Accounts,
+        Self::Imports,
+        Self::Sources,
+    ];
 
     pub const fn title(self) -> &'static str {
         match self {
@@ -36,6 +46,7 @@ impl Scope {
             Self::Settings => "Settings",
             Self::Accounts => "Scrobble accounts",
             Self::Imports => "Listen imports",
+            Self::Sources => "Sources",
         }
     }
 }
@@ -148,6 +159,9 @@ actions! {
     Activate = "activate", "play · open";
     OpenPage = "open-page", "artist / album page";
     SongPage = "song-page", "song page: facts, credits, copies (the selected, else playing)";
+    Sources = "sources", "sources: where the page's (else the playing song's) values came from";
+    SourceUnlink = "source-unlink", "sources: this link is wrong (unlink for good)";
+    SourceLookup = "source-lookup", "sources: ask MusicBrainz for the album's edition";
     Enqueue = "enqueue", "enqueue";
     PlayNext = "play-next", "play next";
     NextArtist = "next-artist", "next artist";
@@ -217,6 +231,7 @@ const fn group_of(a: Action) -> Group {
         | A::Activate
         | A::OpenPage
         | A::SongPage
+        | A::Sources
         | A::Enqueue
         | A::PlayNext
         | A::Collapse
@@ -228,7 +243,9 @@ const fn group_of(a: Action) -> Group {
         | A::AccountRetry
         | A::AccountRemove
         | A::ImportFormatNext
-        | A::ImportFormatPrev => Group::Settings,
+        | A::ImportFormatPrev
+        | A::SourceUnlink
+        | A::SourceLookup => Group::Settings,
         A::ToggleMouse | A::ToggleCover | A::Quit => Group::App,
     }
 }
@@ -365,7 +382,9 @@ const fn k(code: KeyCode) -> Key {
 }
 
 use Action as A;
-use Scope::{Accounts as Ac, Global as G, Imports as Im, Library as L, List as Li, Queue as Q, Settings as S};
+use Scope::{
+    Accounts as Ac, Global as G, Imports as Im, Library as L, List as Li, Queue as Q, Settings as S, Sources as So,
+};
 
 /// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
 /// `R` repeat.
@@ -418,6 +437,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Li, A::OpenPage, &[&[c('o')]]),
     // `I`: "info" (session 015); `i` is enqueue mode.
     b(G, A::SongPage, &[&[c('I')]]),
+    // `M`: "metadata" [G-304].
+    b(G, A::Sources, &[&[c('M')]]),
     b(Li, A::Enqueue, &[&[c('e')]]),
     b(Li, A::PlayNext, &[&[c('a')], &[c('A')]]),
     b(Li, A::Collapse, &[&[k(KeyCode::Backspace)]]),
@@ -441,6 +462,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Ac, A::AccountRemove, &[&[c('x')], &[k(KeyCode::Delete)]]),
     b(Im, A::ImportFormatNext, &[&[k(KeyCode::Right)], &[c('l')]]),
     b(Im, A::ImportFormatPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
+    b(So, A::SourceUnlink, &[&[c('x')], &[k(KeyCode::Delete)]]),
+    b(So, A::SourceLookup, &[&[c('m')]]),
 ];
 
 /// One binding in effect.

@@ -117,6 +117,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Some(Overlay::Accounts) => overlay::accounts(f, app, theme),
         Some(Overlay::Imports) => overlay::imports(f, app, theme),
         Some(Overlay::Deleted) => overlay::deleted(f, app, theme),
+        Some(Overlay::Sources) => overlay::sources(f, app, theme),
         None => {}
     }
 }
@@ -438,7 +439,7 @@ fn hints(app: &App) -> Vec<Hint> {
 
 fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
     use Action as A;
-    use Scope::{Accounts as Ac, Global as G, Imports as Im, List as Li};
+    use Scope::{Accounts as Ac, Global as G, Imports as Im, List as Li, Sources as So};
     if app.box_label().is_some() {
         return &[];
     }
@@ -446,6 +447,12 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::Devices => &[(Li, A::Activate, "play there"), (G, A::Home, "close")],
         Overlay::Help => &[(G, A::Home, "close")],
         Overlay::Deleted => &[(Li, A::Activate, "let it come back"), (G, A::Home, "close")],
+        Overlay::Sources => &[
+            (So, A::SourceUnlink, "unlink"),
+            (So, A::SourceLookup, "ask MusicBrainz"),
+            (Li, A::Activate, "link"),
+            (G, A::Home, "close"),
+        ],
         Overlay::Imports => {
             &[(Li, A::Activate, "import · re-read"), (Im, A::ImportFormatNext, "format"), (G, A::Home, "close")]
         }
