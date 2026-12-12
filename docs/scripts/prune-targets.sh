@@ -106,11 +106,14 @@ prune_profile() { # one target/<profile> dir
   # still used but untouched for weeks is the newest of its key, so it stays.
   if [[ -d "$prof/build" ]]; then
     mapfile -t stale < <(
-      find "$prof/build" -mindepth 4 -maxdepth 4 -path '*/fingerprint/*.json' -printf '%h %f\n' 2>/dev/null |
-      while read -r fp json; do
+      # The unit's name file: "lib-chorus_api" (cargo 1.100; older cargos wrote "<unit>.json").
+      # Session 017: matching only *.json found nothing, and /home filled up three times in one night.
+      find "$prof/build" -mindepth 4 -maxdepth 4 -path '*/fingerprint/*' -type f \
+        -not -name 'dep-*' -not -name 'invoked.timestamp' -printf '%h %f\n' 2>/dev/null |
+      while read -r fp unit; do
         unitdir="${fp%/fingerprint}"
         pkg="$(basename "$(dirname "$unitdir")")"
-        printf '%s %s/%s %s\n' "$(stat -c %Y "$fp")" "$pkg" "${json%.json}" "$unitdir"
+        printf '%s %s/%s %s\n' "$(stat -c %Y "$fp")" "$pkg" "${unit%.json}" "$unitdir"
       done | sort -k2,2 -k1,1nr |
       awk -v keep="$keep" -v cut="$(($(date +%s) - max_age * 86400))" '
         $2 != key { key = $2; n = 0 }
