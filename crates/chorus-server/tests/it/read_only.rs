@@ -88,7 +88,7 @@ async fn a_read_only_library_is_byte_identical_after_scan_import_and_edits() {
     let before = tree(&lib);
 
     // A scan imports the playlist file for the admin, reading only.
-    chorus_server::scan_dirs_and_relink(&store).await.unwrap();
+    chorus_server::scan_dirs_and_relink(&store, &chorus_services::hearing::Ears::default()).await.unwrap();
     let lists = store.playlists(admin).await.unwrap();
     let night = lists.iter().find(|p| p.name == "Night").expect("the .m3u8 was imported at scan time");
     let entries = store.playlist_entries(admin, night.id).await.unwrap();
@@ -109,7 +109,7 @@ async fn a_read_only_library_is_byte_identical_after_scan_import_and_edits() {
         .await;
     mirror_pass(&store).await;
     // A second scan: the import finds the same file unchanged.
-    chorus_server::scan_dirs_and_relink(&store).await.unwrap();
+    chorus_server::scan_dirs_and_relink(&store, &chorus_services::hearing::Ears::default()).await.unwrap();
     assert_eq!(store.playlists(admin).await.unwrap().iter().filter(|p| p.name == "Night").count(), 1);
 
     let after = tree(&lib);
@@ -144,6 +144,6 @@ async fn scan_time_import_can_be_turned_off() {
     let admin = tx.create_user(&UserName::parse("admin").unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     set(&store, ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(false)).await;
-    chorus_server::scan_dirs_and_relink(&store).await.unwrap();
+    chorus_server::scan_dirs_and_relink(&store, &chorus_services::hearing::Ears::default()).await.unwrap();
     assert_eq!(store.playlists(admin).await.unwrap().len(), 0, "nothing imported");
 }

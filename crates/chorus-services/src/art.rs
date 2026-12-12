@@ -4,8 +4,9 @@
 //! **Precedence (the owner's rule):** the cover embedded in the tracks' tags wins over an image
 //! file beside them. In order: an embedded front cover (picture type 3) of the release's tracks in
 //! track order → any other embedded picture → `cover|folder|front.(jpg|jpeg|png|webp)` in the
-//! release's folder → no cover. Which tracks carry which pictures is known from the scan (the raw
-//! tags' `pictures`, stored per file version), so choosing opens no audio file.
+//! release's folder → a picture fetched for the edition, then for its album → no cover. Which tracks
+//! carry which pictures is known from the scan (the raw tags' `pictures`, stored per file version),
+//! so choosing opens no audio file.
 //!
 //! **Cache:** every cover served (embedded or sidecar) is copied once into [`ArtCache`]'s
 //! directory, in chorus's own data directory, never the library, and clients get that copy. An
@@ -19,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use chorus_domain::entity::Release;
+use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::Id;
 use chorus_domain::path::LibPath;
 use chorus_store::{ArtFile, Store, StoreError};
@@ -65,6 +66,16 @@ pub enum Source {
     Embedded { file: PathBuf, hash: String, front: bool },
     /// An image file beside the music.
     Sidecar(PathBuf),
+    /// A picture fetched from outside ([`ArtCache::keep`]), by its hash in hex.
+    Fetched(String),
+}
+
+/// A fetched picture as kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    pub hash: [u8; 32],
+    pub mime: &'static str,
+    pub size: Option<(u32, u32)>,
 }
 
 /// One picture as the scan recorded it (`rawtags`: `{"kind","mime","hash","size"}`).
@@ -130,7 +141,7 @@ pub async fn sidecar(store: &Store, album: Id<Release>) -> Result<Option<PathBuf
     Ok(None)
 }
 
-/// Every source of `album`'s cover, in precedence order.
+/// The covers the library itself has for `album` (in its files, beside them), in precedence order.
 pub async fn sources(store: &Store, album: Id<Release>) -> Result<Vec<Source>, StoreError> {
     let mut out = embedded_candidates(&store.release_art_files(album).await?);
     out.extend(sidecar(store, album).await?.map(Source::Sidecar));
@@ -145,12 +156,26 @@ pub async fn cover(
     album: Id<Release>,
     size: Option<u32>,
 ) -> Result<Option<PathBuf>, StoreError> {
-    for source in sources(store, album).await? {
+    let mut all = sources(store, album).await?;
+    all.extend(store.release_pictures(album).await?.into_iter().map(|p| Source::Fetched(p.hash)));
+    for source in all {
         if let Some(original) = art.original(&source).await {
             return Ok(Some(art.sized(original, thumb_edge(size)).await));
         }
     }
     Ok(None)
+}
+
+/// `artist`'s portrait as a file in the art cache, or `None` when none was fetched.
+pub async fn portrait(
+    store: &Store,
+    art: &ArtCache,
+    artist: Id<Artist>,
+    size: Option<u32>,
+) -> Result<Option<PathBuf>, StoreError> {
+    let kept = store.pictures(chorus_store::PictureOf::Artist(artist)).await?;
+    let Some(original) = kept.iter().find_map(|p| art.kept(&p.hash)) else { return Ok(None) };
+    Ok(Some(art.sized(original, thumb_edge(size)).await))
 }
 
 impl ArtCache {
@@ -164,6 +189,42 @@ impl ArtCache {
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// Where fetched originals stay: beside the entries, outside the byte budget. Trimming one would
+    /// mean asking its source for it again, so they go only with their rows.
+    fn kept_dir(&self) -> PathBuf {
+        self.dir.join("fetched")
+    }
+
+    /// The file of a fetched picture (`hash` in hex), if it is there.
+    pub fn kept(&self, hash: &str) -> Option<PathBuf> {
+        let dir = self.kept_dir();
+        ENTRY_EXTS.iter().map(|ext| dir.join(format!("f-{hash}.{ext}"))).find(|p| p.is_file())
+    }
+
+    /// Keep a fetched picture. `None`: the bytes are no image a browser shows (an error page), or
+    /// they can't be written (logged).
+    pub async fn keep(&self, bytes: &[u8]) -> Option<Kept> {
+        let format = image::guess_format(bytes).ok()?;
+        let ext = sniff(bytes)?;
+        let hash = blake3::hash(bytes);
+        let entry = self.kept_dir().join(format!("f-{}.{ext}", hash.to_hex()));
+        let owned = bytes.to_vec();
+        let written = tokio::task::spawn_blocking(move || {
+            let size = image::ImageReader::with_format(Cursor::new(&owned), format).into_dimensions().ok();
+            let dir = entry.parent().map_or(Ok(()), std::fs::create_dir_all);
+            dir.and_then(|()| disk_cache::write_entry(&entry, &owned)).map(|()| size)
+        })
+        .await
+        .ok()?;
+        match written {
+            Ok(size) => Some(Kept { hash: *hash.as_bytes(), mime: format.to_mime_type(), size }),
+            Err(e) => {
+                warn!(error = %e, "a fetched picture can't be kept");
+                None
+            }
+        }
     }
 
     /// The entry named `stem` (any image extension), marked as used.
@@ -206,6 +267,7 @@ impl ArtCache {
                     }
                 }
             }
+            Source::Fetched(hash) => self.kept(hash),
             Source::Sidecar(path) => {
                 let meta = tokio::fs::metadata(path).await.ok()?;
                 let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).unwrap_or_default();

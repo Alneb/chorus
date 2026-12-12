@@ -177,6 +177,10 @@ struct ServeArgs {
     #[command(flatten)]
     loudness: chorus_server::loudness::LoudnessArgs,
     #[command(flatten)]
+    hearing: chorus_server::hearing::HearingArgs,
+    #[command(flatten)]
+    web: chorus_server::web_ui::WebArgs,
+    #[command(flatten)]
     oidc: OidcArgs,
     /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
     #[arg(long)]
@@ -331,6 +335,8 @@ async fn serve(
         art_cache_mib,
         ffmpeg,
         loudness,
+        hearing,
+        web,
         oidc,
         insecure_cookies,
         auth_mode,
@@ -355,8 +361,9 @@ async fn serve(
     let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
     let key_file = key_path(db, server_key);
     check_read_only(store, &settings, &[db, &key_file, &cache, &art_dir, &beside_db(db, "import-spool")]).await?;
+    let ears = hearing.ears(&ffmpeg);
     if scan {
-        scan_dirs_and_relink(store).await?;
+        scan_dirs_and_relink(store, &ears).await?;
     }
     let warm_ms = store.warm().await?;
     tracing::info!(warm_ms, "store warmed up");
@@ -374,7 +381,7 @@ async fn serve(
     let discover = chorus_server::discover::build(&discover, db, store)?;
     let media = (transcoder.clone(), art.clone(), discover.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
-    let scans = chorus_services::scans::Scans::new(store.clone());
+    let scans = chorus_services::scans::Scans::with_ears(store.clone(), ears.clone());
     let state = Arc::new(SubsonicState::new(
         store.clone(),
         search.clone(),
@@ -386,10 +393,11 @@ async fn serve(
     ));
     // One set of sources for the sweeps and the API's on-demand reads: one rate limit.
     let mb_client = musicbrainz.client()?;
-    let metadata = chorus_server::metadata::sources(store, mb_client.clone(), sources).await?;
+    let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
+    let lyrics = chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() };
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
@@ -408,10 +416,7 @@ async fn serve(
         scrobbles: scrobbles.clone(),
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool"))
-            .with_lyrics(Arc::new(chorus_server::lyrics::OnDemand {
-                store: store.clone(),
-                lookup: lrclib_client.clone(),
-            }))
+            .with_lyrics(Arc::new(lyrics))
             .with_metadata(metadata.clone()),
         server_settings: settings.clone(),
         discover,
@@ -420,13 +425,13 @@ async fn serve(
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let every = secs(musicbrainz.musicbrainz_sweep_secs);
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
-    sweeps.extend(measuring);
+    sweeps.extend(measuring.into_iter().chain(hearing.sweep(store, &ears)));
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
-    let served = listen_until_stopped(app, listen).await;
+    let served = listen_until_stopped(web.over(app)?, listen).await;
     // Whatever ended the server, stop the background tasks too.
     background.stop().await;
     served
@@ -464,6 +469,9 @@ fn metadata_sweeps(
         // send listen texts and album titles out (off with --musicbrainz false).
         sweeps.push(chorus_server::musicbrainz::resolving(scrobbles, MbLookup(client), every));
         sweeps.push(chorus_server::metadata::matching(metadata.clone(), every));
+    }
+    if metadata.gathers() {
+        sweeps.push(chorus_server::metadata::gathering(metadata.clone(), every));
     }
     if catalogue {
         sweeps.push(chorus_server::metadata::linking(metadata, every));
@@ -720,7 +728,8 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
         Cmd::Metadata { cmd } => {
-            chorus_server::metadata::run(&store, cli.musicbrainz.client()?, &cli.metadata, cmd).await?;
+            let art = beside_db(&cli.db, "art-cache");
+            chorus_server::metadata::run(&store, &cli.musicbrainz, &cli.metadata, &art, cmd).await?;
         }
         Cmd::Playlist { root, cmd } => {
             let root = root.context("--root (or CHORUS_LIBRARY) is required")?;

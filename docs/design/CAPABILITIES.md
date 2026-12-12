@@ -18,7 +18,7 @@ and fails when the table and the code disagree:
 | every TUI cell names an `Action` variant in `crates/chorus-tui/src/action.rs` (or a view: `view:Settings`) | the TUI never got it |
 | every Subsonic cell names a method the Subsonic dispatcher knows (`chorus-subsonic`'s method enum), or is `n/a` | a Subsonic method went missing |
 | an empty layer (`—`) has a gap id `G-nnn` in the Gaps column, and that id is registered in GAPS.md | a layer is silently missing |
-| the Web column is a gap id (until phase D) or a route under `web/src/routes` | — |
+| the Web column is a gap id (until phase D) or a page of `web/src/pages` (`Album`) | — |
 
 So a feature missing from a layer is either a failing check or a registered gap, never silent.
 
@@ -30,7 +30,7 @@ So a feature missing from a layer is either a failing check or a registered gap,
   listen, the session syncs), so there is no action to name.
 - `n/a (present outside …)`: the layer has it where the check can't name it: the TUI signs in at
   start-up (`chorus-tui/src/login.rs`, not an `Action`), and the bare M1 web pages live in
-  `web/src/*.svelte`, not under `web/src/routes`. The cell says where, so a reader can check by hand.
+  `web/src/*.svelte`, not under `web/src/pages`. The cell says where, so a reader can check by hand.
 - One Web gap per area: G-200 browsing and search, G-201 the player, G-202 playlists, G-203 a
   person's marks, G-204 curation, G-205 the account page, G-206 the admin pages (plus older ids
   where one already named the page: G-050, G-086, G-092, G-131, G-155).
@@ -53,14 +53,17 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Library totals (files per codec) | `library_stats` | n/a (no such call) | `library_stats` | `view:Settings` | — | G-200 |
 | The old album, artist and track lists (the model routes replace them) | `albums`, `album`, `artists`, `artist`, `tracks`, `track` | n/a (Subsonic keeps its own album view) | `albums_after`, `album`, `artists_after`, `artist`, `tracks_after`, `track` | n/a (the TUI browses the model documents in the mirror; `track` serves the player, see the play row) | n/a (the web is to use the model routes) | |
 | A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | `random_tracks`, `play_mix` | `PlayMix` | — | G-259, G-200 |
+| Browse by genre | `genres`, `genre_tracks`, `genre_albums` | `getGenres`, `getSongsByGenre`, `getAlbumList2` | `genres`, `genre_tracks`, `genre_albums`, `genre_line` | `Genres`, `PlayMix` | — | G-200 |
 | Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | — | G-200 |
 | Search the stream providers (YouTube Music, YouTube) through the server | `discover_search` | — | `discover_search`, `search` | `ShowDiscover`, `Search`, `view:Discover` | — | G-179, G-187 |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `discover_materialise` | n/a (kept streams are ordinary songs) | `materialise`, `note` | `Activate`, `Enqueue`, `PlayNext`, `Love`, `Hate`, `view:Discover` | — | G-187 |
+| Waveform in the position bar | `track_waveform` | n/a (no such call) | `track_waveform` | — | `Now` | G-344 |
 | Skip the parts of a stream that aren't music (SponsorBlock) | `track_skips` | n/a (no such call) | `track_skips` | — | — | G-187 |
 | Stream provider and extractor health | `discover_providers` | n/a (no such call) | `discover_providers`, `providers`, `providers_line` | `ShowDiscover`, `view:Discover` | — | G-187 |
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | — | G-201 |
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | — | G-201 |
-| Cover art | `cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | — | G-200 |
+| Cover art | `cover`, `artist_image` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | — | G-200 |
+| Artist and album information | `artist_info`, `release_group_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `info_lines` | `Info` | — | G-200, G-333 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | — | G-201 |
 | Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | — | G-201 |
 | Where each value came from: every source's claims and the links (sources explorer) | `entity_sources` | n/a (no such concept) | `entity_sources` | `Sources` | — | G-305 |
@@ -70,6 +73,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | The metadata sources: on/off and what each has said | `metadata_sources` | n/a (no such concept) | `metadata_sources`, `source_status_line` | `view:Settings` | — | G-305 |
 | Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | `metadata_record` | n/a (no such concept) | `metadata_record`, `record_lines` | `SourceRecord` | — | G-305 |
 | Find the right release: ask a source now, candidates judged against ours | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` | — | G-305 |
+| Which recording does a song sound like (AcoustID, on demand) | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` on a song | — | G-305 |
 | Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | — | G-201 |
 | Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | `Listens`, `ListenRemove` | — | G-086 |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens` | `Listens`, `Activate`, `ListenRemove`, `ListensResolve` | — | G-086 |
@@ -178,3 +182,6 @@ _Updated in session-017 — 2026-12-12 (the TUI's source records and sources' st
 _Updated in session-016 — 2026-12-11._
 _Updated in session-017 — 2026-12-12 (discover_materialise, track_skips)._
 _Updated in session-017 — 2026-12-12 (copy pins per edition and the copy preference in the TUI, G-212)._
+_Updated after session-017 — 2026-12-12 (genre browsing)._
+_Updated after session-017 — 2026-12-12 (artist and album information)._
+_Updated after session-017 — 2026-12-12 (AcoustID lookups)._

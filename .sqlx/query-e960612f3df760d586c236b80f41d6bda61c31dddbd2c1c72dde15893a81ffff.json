@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM lookup_cache\n               WHERE source = ? AND query_key = ? AND outcome = 'not_found' AND check_again_at > ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e960612f3df760d586c236b80f41d6bda61c31dddbd2c1c72dde15893a81ffff"
+}

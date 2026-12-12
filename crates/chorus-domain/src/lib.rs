@@ -45,6 +45,7 @@ pub mod credit;
 pub mod curation;
 pub mod device;
 pub mod entity;
+pub mod genre;
 pub mod id;
 pub mod identity;
 pub mod key;

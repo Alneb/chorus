@@ -20,7 +20,7 @@ use chorus_domain::rating::TargetKind;
 use chorus_domain::scope::{CurateScope, LibraryScope};
 use chorus_domain::source::Source;
 use chorus_services::metadata::explore::{EntityKind, Explored, RecordKind, RecordRef, field_of};
-use chorus_services::metadata::{Facts, Judged, LookedUp, Metadata, MetadataError, Query, Record};
+use chorus_services::metadata::{Facts, Heard, Judged, LookedUp, Metadata, MetadataError, Query, Record};
 use chorus_services::model::{Actor, Resolved};
 use chorus_wire::metadata::{
     CandidateDto, ClaimDto, EntitySources, FactsDto, FieldSources, LinkIn, LinkOut, LookupIn, LookupOut, QueryIn,
@@ -173,7 +173,7 @@ pub async fn metadata_record(
 /// Ask one source now, about one of our editions (asked as the background matching asks, every
 /// candidate judged against it) or about what a person typed. Nothing is linked: link a candidate
 /// with `link_entity_source`. The question goes out to the source (MusicBrainz: titles, artists,
-/// barcodes, ISRCs), at its rate limit.
+/// barcodes, ISRCs; AcoustID: one song's audio fingerprint), at its rate limit.
 #[utoipa::path(post, path = "/api/metadata/lookup", tag = "library", operation_id = "metadata_lookup", request_body = LookupIn,
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = LookupOut), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
@@ -185,19 +185,28 @@ pub async fn metadata_lookup(
     Json(body): Json<LookupIn>,
 ) -> Result<Json<LookupOut>, ApiError> {
     let metadata = metadata(&state)?;
-    let looked = match (body.release, &body.query) {
-        (Some(uid), None) => {
+    let looked = match (body.release, body.recording, &body.query) {
+        (None, Some(uid), None) => {
+            let recording = match crate::found::resolve(&state, uid).await? {
+                Resolved::Live(id) | Resolved::Moved { id, .. } => id,
+                Resolved::Unknown => return Err(ApiError::NotFound("recording")),
+            };
+            let heard = metadata.identify(recording, body.source).await.map_err(metadata_err)?;
+            let candidates = heard.iter().map(heard_view).collect();
+            return Ok(Json(LookupOut { source: body.source, decision: None, candidates }));
+        }
+        (Some(uid), None, None) => {
             let release = match crate::found::resolve(&state, uid).await? {
                 Resolved::Live(id) | Resolved::Moved { id, .. } => id.raw(),
                 Resolved::Unknown => return Err(ApiError::NotFound("release")),
             };
             metadata.lookup_release(release, body.source).await
         }
-        (None, Some(q)) => {
+        (None, None, Some(q)) => {
             let limit = body.limit.map_or(10, |l| l.clamp(1, 25)) as usize;
             metadata.lookup_query(body.source, &query_of(q)?, limit).await
         }
-        _ => return Err(ApiError::BadRequest("name either a release or a query")),
+        _ => return Err(ApiError::BadRequest("name one of a release, a recording and a query")),
     };
     Ok(Json(lookup_view(body.source, &looked.map_err(metadata_err)?)))
 }
@@ -211,6 +220,7 @@ fn metadata_err(e: MetadataError) -> ApiError {
         MetadataError::Off(source) => ApiError::Conflict(format!("the source {source} is off on this server")),
         MetadataError::NotFound(what) => ApiError::NotFound(what),
         MetadataError::Source(e) => ApiError::Upstream(e.message),
+        MetadataError::Hearing(e) => ApiError::Conflict(e.to_string()),
         MetadataError::Store(e) => crate::service_call::internal("a metadata read")(&e),
     }
 }
@@ -251,6 +261,18 @@ fn candidate_view(record: &Record, judged: Option<&Judged>) -> CandidateDto {
         why: judged.map(|j| j.judgement.why.text().to_owned()),
         tracks_agreeing: judged.map(|j| count(j.alignment.agreeing())),
         tracks_compared: judged.map(|j| count(j.alignment.ours)),
+    }
+}
+
+/// A recording that sounds like ours. No verdict: a score isn't identity, a person decides.
+fn heard_view(h: &Heard) -> CandidateDto {
+    CandidateDto {
+        record: record_view(&h.record),
+        verdict: None,
+        confidence: Some(h.score),
+        why: Some(format!("the audio matches {:.0} %", h.score * 100.0)),
+        tracks_agreeing: None,
+        tracks_compared: None,
     }
 }
 
@@ -306,6 +328,7 @@ fn url_of(r: &RecordRef) -> Option<String> {
         (Source::MusicBrainz, kind) => {
             Some(format!("https://musicbrainz.org/{}/{id}", kind.as_str().replace('_', "-")))
         }
+        (Source::Wikidata, _) => Some(format!("https://www.wikidata.org/wiki/{id}")),
         (Source::Catalogue | Source::Spotify, RecordKind::Release | RecordKind::Album) => {
             Some(format!("https://open.spotify.com/album/{id}"))
         }

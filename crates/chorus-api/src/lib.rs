@@ -21,7 +21,9 @@ pub mod discover;
 pub mod edits;
 pub mod extract;
 pub mod found;
+mod genres;
 pub mod imports;
+mod info;
 pub mod library;
 mod library_dirs;
 pub mod likes;
@@ -168,7 +170,13 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::tracks))
         .routes(routes!(library::track))
         .routes(routes!(library::track_skips))
+        .routes(routes!(library::track_waveform))
         .routes(routes!(library::random_tracks))
+        .routes(routes!(genres::genres))
+        .routes(routes!(genres::genre_tracks))
+        .routes(routes!(genres::genre_albums))
+        .routes(routes!(info::artist_info))
+        .routes(routes!(info::release_group_info))
         .routes(routes!(library::search))
         // library model (A6): release groups, editions, recordings, copies, artist profiles
         .routes(routes!(catalog::release_groups))
@@ -231,6 +239,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::stream))
         .routes(routes!(library::stream_copy))
         .routes(routes!(library::cover))
+        .routes(routes!(info::artist_image))
         .merge(curation_routes())
         .routes(routes!(discover::search))
         .routes(routes!(discover::materialise))

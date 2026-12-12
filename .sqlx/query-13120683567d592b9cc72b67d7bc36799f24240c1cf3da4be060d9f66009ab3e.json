@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE entity_tag SET weight = ?1 WHERE id = ?2 AND weight <> ?1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "13120683567d592b9cc72b67d7bc36799f24240c1cf3da4be060d9f66009ab3e"
+}

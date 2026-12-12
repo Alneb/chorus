@@ -255,6 +255,10 @@ On the Library, **`v`** cycles the filter: all → with a loved song → rated (
 - Not kept between runs yet (it starts at all / by name). Sort options on the other lists are G-118.
 
 ### Play a mix (session 016) [G-259]
+**`g e`** ("gEnres", `genres.rs`) [G-245] opens every genre with its counts; Enter lists one's songs, Enter again plays from there, `e` queues a song, `o` opens its album, `g m` plays a mix of the genre, Esc goes back one step. Online only ([GENRES](GENRES.md)).
+
+**`g i`** ("info", `info.rs`) [G-247] reads about the open page's or the selection's artist or album (a song's is its album) in the read-only popup: the text with its source, licence and page, the links, the portrait's author. The cover column shows an artist's portrait when the server has one. Online only ([ARTIST-INFO](ARTIST-INFO.md)).
+
 **`g m`** ("go mix", beside `g r`) asks the server for 60 songs picked by the user's shuffler (`GET /api/library/random-tracks`, SHUFFLE.md §Random mixes) and plays them as the context, in the server's order: client-core's `play_mix` turns shuffle off first (the queue would otherwise reshuffle the mix) and starts a `ContextRef::Mix` context with the mix's seed. Songs this device's mirror doesn't hold yet are left out. Offline it says that a mix needs the server and that `g r` shuffles this device's library.
 
 ### Library upkeep (session 017) [G-216, G-217]
@@ -313,7 +317,8 @@ its entry (or the nearest one). Numbers stay the flat position (the player bar's
 In the Sources popup, `o` on a link opens that source's record as MusicBrainz's (or another
 source's) kept copy says it: the facts (title, credit, date, length), the ids (MBID, barcode,
 ISRC), the tracks, the records it names, its page on the source's site. On a candidate the
-record is already in the lookup's answer, so it opens at once. Esc comes back to Sources.
+record is already in the lookup's answer, so it opens at once. Esc comes back to Sources. On a
+song's Sources, `m` asks AcoustID which recordings it sounds like ([FINGERPRINTS](FINGERPRINTS.md)).
 Settings → Metadata sources lists every source that is on or has said something: on/off, its
 claims (and superseded ones), links, refusals, kept records and open reviews. Both are one
 read-only popup ("Reading"); the lines are client-core's `sources::{record_lines,
@@ -548,3 +553,6 @@ _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
 _Updated in session-017 — 2026-12-12 (Discover rows play)._
 _Updated after session-017 — 2026-12-12 (marked rows, G-091)._
 _Updated after session-017 — 2026-12-12 (owner requests, G-314–G-320)._
+_Updated after session-017 — 2026-12-12 (the Genres popup)._
+_Updated after session-017 — 2026-12-12 (the information popup)._
+_Updated after session-017 — 2026-12-12 (AcoustID in the Sources popup)._

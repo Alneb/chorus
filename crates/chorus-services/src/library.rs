@@ -6,18 +6,20 @@ use std::path::PathBuf;
 
 use chorus_auth::ServerKey;
 use chorus_domain::copy_rule::Network;
-use chorus_domain::entity::{Artist, Copy, Release, Track};
+use chorus_domain::entity::{Artist, Copy, Genre, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::shuffle::{self, Algorithm, Seed};
 use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, Materialised, PlaySource, TrackRow, Years};
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, Materialised, PlaySource, TrackOrder, TrackRow, Years};
+use tracing::warn;
 
 use crate::art::{self, ArtCache};
 use crate::discover::Discover;
 use crate::error::Result;
 use crate::playback::{self, Media, Planned, PlaybackError, StreamWish};
 use crate::services::{Services, area, pass};
+use crate::transcode::{SourceKey, Transcoder};
 
 area!(
     /// Browse reads and media delivery.
@@ -38,6 +40,7 @@ impl Library<'_> {
         fn album_tracks(id: Id<Release>) -> Vec<TrackRow>;
         fn track(id: Id<Track>) -> Option<TrackRow>;
         fn tracks_page(limit: u32, offset: u32) -> Vec<TrackRow>;
+        fn tracks_ordered(order: TrackOrder, limit: u32, offset: u32) -> Vec<TrackRow>;
         fn tracks_after(after: i64, limit: u32) -> Keyset<TrackRow>;
         /// Every artist (Subsonic's index).
         fn artists() -> Vec<ArtistRow>;
@@ -99,15 +102,21 @@ impl Library<'_> {
     }
 
     /// A random mix of up to `size` tracks for `user` [G-246]: the shuffler the user picked
-    /// (Settings) over the library within `years`, first `size` of its order. Songs hidden from
+    /// (Settings) over the library within `years` and `genre`, first `size` of its order. Songs hidden from
     /// shuffle never appear; weighted never picks a hated one. `seed` repeats a mix; without one,
     /// a fresh one is drawn (and answered, so the client can repeat it).
-    pub async fn mix(&self, user: UserId, years: Years, size: usize, seed: Option<Seed>) -> Result<Mix> {
+    pub async fn mix(
+        &self,
+        user: UserId,
+        (years, genre): (Years, Option<Id<Genre>>),
+        size: usize,
+        seed: Option<Seed>,
+    ) -> Result<Mix> {
         let algorithm = self.store.user_settings(user).await?.shuffle_algorithm;
         let seed = seed.unwrap_or_else(fresh_seed);
         let entries: Vec<shuffle::Entry<i64, i64>> = self
             .store
-            .mix_candidates(user, years)
+            .mix_candidates(user, years, genre)
             .await?
             .into_iter()
             .map(|c| shuffle::Entry {
@@ -123,10 +132,26 @@ impl Library<'_> {
         Ok(Mix { algorithm, seed, tracks: self.store.track_rows(&ids).await? })
     }
 
+    /// `track`'s waveform (`transcode::waveform`); empty for a stream, and for a file ffmpeg can't read.
+    pub async fn waveform(&self, transcoder: &Transcoder, track: Id<Track>, user: UserId) -> Result<Vec<u8>> {
+        let Some(PlaySource::File(file)) = self.source_of(track, Some(user)).await? else { return Ok(Vec::new()) };
+        let abs = file.abs();
+        let key = SourceKey { path: &abs.to_string_lossy(), size: file.size, mtime_ms: file.mtime_ms };
+        Ok(transcoder.waveform(&abs, key).await.unwrap_or_else(|e| {
+            warn!(track = track.raw(), error = %e, "no waveform");
+            Vec::new()
+        }))
+    }
+
     /// `album`'s cover as a file in the art cache, if it has one: the embedded front cover, another
-    /// embedded picture, then the folder image (`art`). `size`: a thumbnail's longest edge.
+    /// embedded picture, the folder image, then a fetched one (`art`). `size`: a thumbnail's longest edge.
     pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
         Ok(art::cover(self.store, art, album, size).await?)
+    }
+
+    /// `artist`'s portrait as a file in the art cache, if one was fetched (METADATA.md MD2).
+    pub async fn portrait(&self, art: &ArtCache, artist: Id<Artist>, size: Option<u32>) -> Result<Option<PathBuf>> {
+        Ok(art::portrait(self.store, art, artist, size).await?)
     }
 }
 

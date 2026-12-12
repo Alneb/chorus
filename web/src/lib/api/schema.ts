@@ -818,6 +818,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every genre some song in the library has, by name, with how many songs and albums have it. */
+        get: operations["genres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genres/{id}/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The albums with at least one song of a genre, by title. */
+        get: operations["genre_albums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genres/{id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A genre's songs, album by album in track order. */
+        get: operations["genre_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/history": {
         parameters: {
             query?: never;
@@ -963,6 +1014,26 @@ export interface paths {
         head?: never;
         /** Rename an artist, or correct its kind, sort name or disambiguation. */
         patch: operations["edit_artist"];
+        trace?: never;
+    };
+    "/api/library/artists/{id}/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An artist's biography, links and portrait, each with its source. Empty parts when no source
+         *     says anything (or none is on).
+         */
+        get: operations["artist_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/library/artists/{id}/profile": {
@@ -1180,6 +1251,23 @@ export interface paths {
         patch: operations["edit_release_group"];
         trace?: never;
     };
+    "/api/library/release-groups/{id}/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An album's description and links, each with its source. */
+        get: operations["release_group_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/release-groups/{id}/split": {
         parameters: {
             query?: never;
@@ -1262,7 +1350,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List tracks, in storage order (`order` doesn't apply). With `after`, keyset paging for full copies. */
+        /**
+         * List tracks, in storage order unless `order` says otherwise (`random` is refused). With `after`,
+         *     keyset paging for full copies.
+         */
         get: operations["tracks"];
         put?: never;
         post?: never;
@@ -1319,6 +1410,27 @@ export interface paths {
          *     the stream; ask while it plays.
          */
         get: operations["track_skips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/tracks/{id}/waveform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How loud a song is along its length, for a position bar: 200 levels of 0–100, relative to its
+         *     loudest part [G-344]. Empty for a stream or silence. The first request for a file decodes it,
+         *     which takes a few seconds.
+         */
+        get: operations["track_waveform"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1634,7 +1746,7 @@ export interface paths {
          * Ask one source now, about one of our editions (asked as the background matching asks, every
          *     candidate judged against it) or about what a person typed. Nothing is linked: link a candidate
          *     with `link_entity_source`. The question goes out to the source (MusicBrainz: titles, artists,
-         *     barcodes, ISRCs), at its rate limit.
+         *     barcodes, ISRCs; AcoustID: one song's audio fingerprint), at its rate limit.
          */
         post: operations["metadata_lookup"];
         delete?: never;
@@ -2486,6 +2598,23 @@ export interface paths {
         };
         /** Every edition page, in keyset pages. */
         get: operations["snapshot_releases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artist-image/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /artist-image/{artist}?s&exp&sig`: the portrait `artist_info` gives the URL of. */
+        get: operations["artist_image"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3616,6 +3745,24 @@ export interface components {
             name?: string | null;
             parent?: components["schemas"]["PlaylistFolderUid"] | null;
         };
+        /** @description A genre of the library's list. */
+        GenreDto: {
+            /**
+             * Format: int32
+             * @description Editions with at least one song of it.
+             */
+            albums: number;
+            id: components["schemas"]["GenreUid"];
+            /** @description MusicBrainz's spelling when it names the genre, else the first one a file used. */
+            name: string;
+            /** Format: int32 */
+            songs: number;
+        };
+        /**
+         * Format: uuid
+         * @description A Genre's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        GenreUid: Brand<string, "GenreUid">;
         /** @description The server moving playback between endpoints (see [`Command`]). */
         Handoff: {
             /** @enum {string} */
@@ -3734,6 +3881,28 @@ export interface components {
              *     `Streaming_History_Audio_*.json`), each in a part named `file`.
              */
             file: string[];
+        };
+        /**
+         * @description What the metadata sources say about an artist or album beyond its facts. Every part may be
+         *     missing.
+         */
+        InfoDto: {
+            /** @description The home page first, then Wikipedia, then the rest by kind. */
+            links: components["schemas"]["WebLinkDto"][];
+            /** @description Its MusicBrainz id (an album's: the release group's). */
+            mbid?: string | null;
+            picture?: components["schemas"]["PictureDto"] | null;
+            text?: components["schemas"]["InfoTextDto"] | null;
+        };
+        /** @description A text to show with its source, page and licence. */
+        InfoTextDto: {
+            /** @description "en", "es"… */
+            language?: string | null;
+            licence?: string | null;
+            page?: string | null;
+            source: components["schemas"]["Source"];
+            /** @description Plain text; paragraphs are separated by newlines. */
+            text: string;
         };
         /** @description `GET /api/admin/jobs`: the background jobs' state, read-only. */
         JobsStatus: {
@@ -3929,6 +4098,7 @@ export interface components {
              */
             limit?: number | null;
             query?: components["schemas"]["QueryIn"] | null;
+            recording?: components["schemas"]["RecordingUid"] | null;
             release?: components["schemas"]["ReleaseUid"] | null;
             source: components["schemas"]["Source"];
         };
@@ -4306,6 +4476,8 @@ export interface components {
                 bitrate_kbps?: number | null;
                 /** @description Codec of the file that plays by default. */
                 codec: components["schemas"]["Codec"];
+                /** @description Its album's cover, signed; `None` without `stream` (or from a server before session 017). */
+                cover_url?: string | null;
                 /** Format: int32 */
                 disc?: number | null;
                 /** Format: int64 */
@@ -4357,6 +4529,16 @@ export interface components {
             /** @description The address the device asked from (the proxy's, behind a reverse proxy). Check it is yours. */
             requested_from?: string | null;
             user_code: string;
+        };
+        /** @description A fetched picture, to show with its author and licence. */
+        PictureDto: {
+            credit?: string | null;
+            licence?: string | null;
+            /** @description Where it was found. */
+            page?: string | null;
+            source: components["schemas"]["Source"];
+            /** @description Signed like a cover's; `None` without scope `stream`. */
+            url?: string | null;
         };
         /** @description One raw event of one play. */
         PlayEventIn: {
@@ -5809,6 +5991,8 @@ export interface components {
             bitrate_kbps?: number | null;
             /** @description Codec of the file that plays by default. */
             codec: components["schemas"]["Codec"];
+            /** @description Its album's cover, signed; `None` without `stream` (or from a server before session 017). */
+            cover_url?: string | null;
             /** Format: int32 */
             disc?: number | null;
             /** Format: int64 */
@@ -5951,6 +6135,16 @@ export interface components {
          * @enum {string}
          */
         Via: "session" | "device" | "proxy";
+        /** @description How loud a song is along its length [G-344]. */
+        WaveformDto: {
+            /** @description 200 levels of 0–100, relative to the loudest part; empty when there is nothing to draw. */
+            levels: number[];
+        };
+        WebLinkDto: {
+            /** @description The relation as its source names it ("official homepage", "discogs", "wikipedia"). */
+            kind: string;
+            url: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -6074,6 +6268,8 @@ export type SchemaFieldSources = components['schemas']['FieldSources'];
 export type SchemaFindEntry = components['schemas']['FindEntry'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
+export type SchemaGenreDto = components['schemas']['GenreDto'];
+export type SchemaGenreUid = components['schemas']['GenreUid'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaIdentifySummary = components['schemas']['IdentifySummary'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
@@ -6083,6 +6279,8 @@ export type SchemaImportJobUid = components['schemas']['ImportJobUid'];
 export type SchemaImportState = components['schemas']['ImportState'];
 export type SchemaImportStatus = components['schemas']['ImportStatus'];
 export type SchemaImportUpload = components['schemas']['ImportUpload'];
+export type SchemaInfoDto = components['schemas']['InfoDto'];
+export type SchemaInfoTextDto = components['schemas']['InfoTextDto'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
@@ -6151,6 +6349,7 @@ export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroup
 export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
+export type SchemaPictureDto = components['schemas']['PictureDto'];
 export type SchemaPlayEventIn = components['schemas']['PlayEventIn'];
 export type SchemaPlayEventKind = components['schemas']['PlayEventKind'];
 export type SchemaPlayEventsIn = components['schemas']['PlayEventsIn'];
@@ -6307,6 +6506,8 @@ export type SchemaUserSettingsPatch = components['schemas']['UserSettingsPatch']
 export type SchemaUserUid = components['schemas']['UserUid'];
 export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVia = components['schemas']['Via'];
+export type SchemaWaveformDto = components['schemas']['WaveformDto'];
+export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type $defs = Record<string, never>;
 export interface operations {
     admin_devices: {
@@ -8662,6 +8863,91 @@ export interface operations {
             };
         };
     };
+    genres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreDto"][];
+                };
+            };
+        };
+    };
+    genre_albums: {
+        parameters: {
+            query?: {
+                offset?: number;
+                /** @description Default 50, capped at 500. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["GenreUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AlbumDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    genre_tracks: {
+        parameters: {
+            query?: {
+                offset?: number;
+                /** @description Default 50, capped at 500. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["GenreUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TrackDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_history: {
         parameters: {
             query?: {
@@ -9110,6 +9396,35 @@ export interface operations {
             };
         };
     };
+    artist_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_artist_profile: {
         parameters: {
             query?: never;
@@ -9274,6 +9589,8 @@ export interface operations {
                 from_year?: number;
                 /** @description Only releases up to this year. */
                 to_year?: number;
+                /** @description Only songs of this genre (an id of `GET /api/genres`). */
+                genre?: components["schemas"]["GenreUid"];
                 /** @description Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn. */
                 seed?: number;
             };
@@ -9292,6 +9609,14 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9694,6 +10019,35 @@ export interface operations {
             };
         };
     };
+    release_group_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseGroupUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     split_release_group: {
         parameters: {
             query?: never;
@@ -10063,6 +10417,35 @@ export interface operations {
             };
             /** @description the provider didn't answer */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    track_waveform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["TrackUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaveformDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13265,6 +13648,65 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    artist_image: {
+        parameters: {
+            query: {
+                /** @description Signer (`d<device>` or `u<user>`). */
+                s: string;
+                /** @description Expiry, Unix ms. */
+                exp: number;
+                sig: string;
+                /** @description Transcode to this format (`opus` default when transcoding, `mp3` on request). */
+                format?: string;
+                max_kbps?: number;
+                /** @description Start this many seconds in (transcodes only). */
+                offset?: number;
+                /**
+                 * @description The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.
+                 *     Left out: `any`, only the rules for every network.
+                 */
+                network?: components["schemas"]["Network"];
+                /**
+                 * @description Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+                 *     64, 128, 256, 512 or 1024; larger, or left out: the original).
+                 */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the artist's picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

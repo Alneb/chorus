@@ -2,7 +2,17 @@
 //! `chorus_metadata::lookup` records, behind one cargo feature. Rules never live here, and only
 //! chorus-server compiles this crate.
 
+#[cfg(feature = "acoustid")]
+pub mod acoustid;
 #[cfg(feature = "catalogue")]
 pub mod catalogue;
+#[cfg(feature = "coverart")]
+pub mod coverart;
+#[cfg(feature = "fanart")]
+pub mod fanart;
 #[cfg(feature = "musicbrainz")]
 pub mod musicbrainz;
+#[cfg(feature = "web")]
+pub mod web;
+#[cfg(feature = "wikidata")]
+pub mod wikidata;

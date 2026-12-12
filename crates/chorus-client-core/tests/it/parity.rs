@@ -52,6 +52,7 @@ const MIRRORED: &[&str] = &[
 const ONLINE_ONLY: &[(&str, &str)] = &[
     ("alerts", "alerts are what needs the user NOW; a sync change says when to ask again"),
     ("discover_search", "the server makes every provider call; remote hits are stateless (DISCOVERY.md §6)"),
+    ("track_waveform", "the server measures the file; offline the bar is plain"),
     ("track_skips", "asked while a stream plays, and streams need the server"),
     ("discover_providers", "live provider and extractor health"),
     ("admin_devices", "admin is browser-only"),
@@ -86,6 +87,11 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("list_reviews", "curation inbox: online-only"),
     ("get_review", "curation inbox: online-only"),
     ("library_stats", "curation dashboard: online-only"),
+    ("genres", "every source keeps changing them: counts and songs come from the server (GENRES.md)"),
+    ("genre_tracks", "see genres"),
+    ("genre_albums", "see genres"),
+    ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
+    ("release_group_info", "see artist_info"),
     ("random_tracks", "a random mix is drawn from the whole library by the server: online-only"),
     ("entity_sources", "the sources explorer: claim lists are large, online-only (METADATA.md §17 Q7)"),
     ("metadata_sources", "the sources explorer: live server state"),
@@ -108,6 +114,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("oidc_login", "browser login"),
     ("oidc_callback", "browser login"),
     ("cover", "media bytes, not data"),
+    ("artist_image", "media bytes, not data"),
     ("stream", "media bytes, not data"),
     ("stream_copy", "media bytes, not data"),
 ];

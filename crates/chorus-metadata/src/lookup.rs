@@ -11,7 +11,7 @@
 
 use chorus_domain::retry::RetryClass;
 
-use crate::model::{Facts, FieldId, RecordKind, RecordRef, Source};
+use crate::model::{Facts, FieldId, RecordKind, RecordRef, Share, Source};
 
 /// What is known when asking: built from an entity, an observation, or typed by a person.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +31,8 @@ pub struct Stated {
     pub field: FieldId,
     /// In the field's canonical form (`model::Claim`).
     pub value: String,
+    /// How strongly, among several values of one field.
+    pub share: Share,
 }
 
 chorus_domain::wire_enum! {

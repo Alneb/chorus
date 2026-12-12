@@ -3330,6 +3330,179 @@
         ]
       }
     },
+    "/api/genres": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Every genre some song in the library has, by name, with how many songs and albums have it.",
+        "operationId": "genres",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GenreDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/genres/{id}/albums": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The albums with at least one song of a genre, by title.",
+        "operationId": "genre_albums",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GenreUid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AlbumDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/genres/{id}/tracks": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A genre's songs, album by album in track order.",
+        "operationId": "genre_tracks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GenreUid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TrackDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/history": {
       "get": {
         "tags": [
@@ -4076,6 +4249,55 @@
         ]
       }
     },
+    "/api/library/artists/{id}/info": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "An artist's biography, links and portrait, each with its source. Empty parts when no source\nsays anything (or none is on).",
+        "operationId": "artist_info",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/artists/{id}/profile": {
       "get": {
         "tags": [
@@ -4352,6 +4574,15 @@
             }
           },
           {
+            "name": "genre",
+            "in": "query",
+            "description": "Only songs of this genre (an id of `GET /api/genres`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GenreUid"
+            }
+          },
+          {
             "name": "seed",
             "in": "query",
             "description": "Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.",
@@ -4374,6 +4605,15 @@
             }
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -5025,6 +5265,55 @@
         ]
       }
     },
+    "/api/library/release-groups/{id}/info": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "An album's description and links, each with its source.",
+        "operationId": "release_group_info",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/release-groups/{id}/split": {
       "post": {
         "tags": [
@@ -5359,7 +5648,7 @@
         "tags": [
           "library"
         ],
-        "summary": "List tracks, in storage order (`order` doesn't apply). With `after`, keyset paging for full copies.",
+        "summary": "List tracks, in storage order unless `order` says otherwise (`random` is refused). With `after`,\nkeyset paging for full copies.",
         "operationId": "tracks",
         "parameters": [
           {
@@ -5620,6 +5909,55 @@
           },
           "502": {
             "description": "the provider didn't answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/tracks/{id}/waveform": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "How loud a song is along its length, for a position bar: 200 levels of 0–100, relative to its\nloudest part [G-344]. Empty for a stream or silence. The first request for a file decodes it,\nwhich takes a few seconds.",
+        "operationId": "track_waveform",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaveformDto"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -6878,7 +7216,7 @@
         "tags": [
           "library"
         ],
-        "summary": "Ask one source now, about one of our editions (asked as the background matching asks, every\ncandidate judged against it) or about what a person typed. Nothing is linked: link a candidate\nwith `link_entity_source`. The question goes out to the source (MusicBrainz: titles, artists,\nbarcodes, ISRCs), at its rate limit.",
+        "summary": "Ask one source now, about one of our editions (asked as the background matching asks, every\ncandidate judged against it) or about what a person typed. Nothing is linked: link a candidate\nwith `link_entity_source`. The question goes out to the source (MusicBrainz: titles, artists,\nbarcodes, ISRCs; AcoustID: one song's audio fingerprint), at its rate limit.",
         "operationId": "metadata_lookup",
         "requestBody": {
           "content": {
@@ -8769,6 +9107,9 @@
             "device_key": [
               "scrobble"
             ]
+          },
+          {
+            "session": []
           }
         ]
       }
@@ -10669,6 +11010,131 @@
           {
             "session": []
           }
+        ]
+      }
+    },
+    "/artist-image/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`GET /artist-image/{artist}?s&exp&sig`: the portrait `artist_info` gives the URL of.",
+        "operationId": "artist_image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          {
+            "name": "s",
+            "in": "query",
+            "description": "Signer (`d<device>` or `u<user>`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "description": "Expiry, Unix ms.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Transcode to this format (`opus` default when transcoding, `mp3` on request).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_kbps",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Start this many seconds in (transcodes only).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "description": "The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.\nLeft out: `any`, only the rules for every network.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to\n64, 128, 256, 512 or 1024; larger, or left out: the original).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the artist's picture",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
         ]
       }
     },
@@ -14777,6 +15243,41 @@
           }
         }
       },
+      "GenreDto": {
+        "type": "object",
+        "description": "A genre of the library's list.",
+        "required": [
+          "id",
+          "name",
+          "songs",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Editions with at least one song of it.",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/GenreUid"
+          },
+          "name": {
+            "type": "string",
+            "description": "MusicBrainz's spelling when it names the genre, else the first one a file used."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "GenreUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Genre's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
       "Handoff": {
         "oneOf": [
           {
@@ -15056,6 +15557,86 @@
               "format": "binary"
             },
             "description": "One or more export files (a ListenBrainz zip or JSON, a Last.fm/Maloja export, Spotify's\n`Streaming_History_Audio_*.json`), each in a part named `file`."
+          }
+        }
+      },
+      "InfoDto": {
+        "type": "object",
+        "description": "What the metadata sources say about an artist or album beyond its facts. Every part may be\nmissing.",
+        "required": [
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebLinkDto"
+            },
+            "description": "The home page first, then Wikipedia, then the rest by kind."
+          },
+          "mbid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its MusicBrainz id (an album's: the release group's)."
+          },
+          "picture": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PictureDto",
+                "description": "An artist's portrait (an album has its cover)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InfoTextDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "InfoTextDto": {
+        "type": "object",
+        "description": "A text to show with its source, page and licence.",
+        "required": [
+          "text",
+          "source"
+        ],
+        "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"en\", \"es\"…"
+          },
+          "licence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "text": {
+            "type": "string",
+            "description": "Plain text; paragraphs are separated by newlines."
           }
         }
       },
@@ -15666,6 +16247,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/QueryIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recording": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingUid",
+                "description": "One of our songs, asked about by its sound (source `acoustid`): its fingerprint goes out."
               },
               {
                 "type": "null"
@@ -17008,6 +17600,13 @@
                   "$ref": "#/components/schemas/Codec",
                   "description": "Codec of the file that plays by default."
                 },
+                "cover_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its album's cover, signed; `None` without `stream` (or from a server before session 017)."
+                },
                 "disc": {
                   "type": [
                     "integer",
@@ -17154,6 +17753,44 @@
           },
           "user_code": {
             "type": "string"
+          }
+        }
+      },
+      "PictureDto": {
+        "type": "object",
+        "description": "A fetched picture, to show with its author and licence.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "credit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "licence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it was found."
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signed like a cover's; `None` without scope `stream`."
           }
         }
       },
@@ -21970,6 +22607,13 @@
             "$ref": "#/components/schemas/Codec",
             "description": "Codec of the file that plays by default."
           },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its album's cover, signed; `None` without `stream` (or from a server before session 017)."
+          },
           "disc": {
             "type": [
               "integer",
@@ -22368,6 +23012,40 @@
           "device",
           "proxy"
         ]
+      },
+      "WaveformDto": {
+        "type": "object",
+        "description": "How loud a song is along its length [G-344].",
+        "required": [
+          "levels"
+        ],
+        "properties": {
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "200 levels of 0–100, relative to the loudest part; empty when there is nothing to draw."
+          }
+        }
+      },
+      "WebLinkDto": {
+        "type": "object",
+        "required": [
+          "kind",
+          "url"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "The relation as its source names it (\"official homepage\", \"discogs\", \"wikipedia\")."
+          },
+          "url": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {

@@ -58,6 +58,7 @@ const EXEMPT: &[(&str, &str)] = &[
     ("stream", "a signed media URL the player fetches"),
     ("stream_copy", "a signed media URL the player fetches"),
     ("cover", "a signed image URL the UI fetches"),
+    ("artist_image", "a signed image URL the UI fetches"),
     // A WebSocket: chorus_client_core::connect holds it (tests/connect.rs).
     ("events", "the event socket, opened by the Connect client"),
 ];
@@ -182,6 +183,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let ask = chorus_wire::metadata::LookupIn {
         source: chorus_domain::source::Source::MusicBrainz,
         release: Some(release),
+        recording: None,
         query: None,
         limit: None,
     };
@@ -210,13 +212,22 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.snapshot_recording_copies(0, 10).await);
     seen.note(&api.artists_after(0, 10).await);
     seen.note(&api.artist(artist).await);
+    seen.note(&api.artist_info(artist).await);
+    let group = api.snapshot_release_groups(0, 10).await.unwrap().items[0].group.id;
+    seen.note(&api.release_group_info(group).await);
     seen.note(&api.albums_after(0, 10).await);
     seen.note(&api.album(release).await);
     seen.note(&api.tracks_after(0, 10).await);
     seen.note(&api.track(track).await);
     seen.note(&api.track_skips(track).await);
+    seen.note(&api.track_waveform(track).await);
     seen.note(&api.library_stats().await);
-    seen.note(&api.random_tracks(5, Some(1)).await);
+    seen.note(&api.random_tracks(5, None, Some(1)).await);
+    seen.note(&api.genres().await);
+    seen.note(&api.genre_tracks(fake.cast(), 0, 10).await);
+    seen.note(&api.genre_albums(fake.cast(), 0, 10).await);
+    seen.note(&api.artist_info(fake.cast()).await);
+    seen.note(&api.release_group_info(fake.cast()).await);
     seen.note(&api.search("archangel", Some(5)).await);
     seen.note(&api.sync(0, 10).await);
 
@@ -451,6 +462,8 @@ const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     ("token", "a password login needs the account password (session.rs logs in another way)"),
     ("oidc_device_exchange", "needs an identity provider"),
     // The fixture holds none of what these act on.
+    ("genre_tracks", "the fixture has no genres"),
+    ("genre_albums", "the fixture has no genres"),
     ("get_review", "the fixture's inbox is empty"),
     ("decide_review", "the fixture's inbox is empty"),
     ("delete_listen", "the sweep's play makes no listen (too short)"),

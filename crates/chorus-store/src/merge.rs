@@ -85,6 +85,7 @@ pub(crate) const GROUP_REFS: &[Ref] = &[
     r("external_id", "release_group_id"),
     r("rating", "release_group_id"),
     r("release", "release_group_id"),
+    r("release_group_image", "release_group_id"),
     r("release_group_series", "release_group_id"),
     r("source_link", "release_group_id"),
     r("star", "release_group_id"),

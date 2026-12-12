@@ -10,9 +10,10 @@ use chorus_metadata::lookup::{
     Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
 };
 use chorus_metadata::model::{
-    ArtistField, Facts, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, ReleaseGroupField, Source,
+    ArtistField, Facts, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, ReleaseGroupField, Share, Source,
 };
 use chorus_metadata::normal::{Length, Title};
+use chorus_metadata::weblink::WebLink;
 use chorus_providers::http::ProviderError;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -22,7 +23,8 @@ use super::{MusicBrainz, WsIsrc, phrase};
 /// Genres come along (CC BY-NC-SA, used by this server only) so MD4 needn't ask again.
 const RELEASE_INC: &str = "recordings+artist-credits+isrcs+labels+release-groups+media+genres";
 const RECORDING_INC: &str = "artist-credits+isrcs+releases+release-groups+genres";
-const ARTIST_INC: &str = "aliases+artist-rels+genres";
+const ARTIST_INC: &str = "aliases+artist-rels+url-rels+genres";
+const GROUP_INC: &str = "url-rels+genres";
 /// Tracks asked about in one search: enough to name an album, short enough for a URL.
 const IDS_PER_QUERY: usize = 25;
 /// The search server's page limit.
@@ -35,7 +37,7 @@ impl MetadataSource for MusicBrainz {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities {
-            kinds: &[RecordKind::Release, RecordKind::Recording, RecordKind::Artist],
+            kinds: &[RecordKind::Release, RecordKind::ReleaseGroup, RecordKind::Recording, RecordKind::Artist],
             by_isrc: true,
             by_barcode: true,
             text_search: true,
@@ -47,6 +49,7 @@ impl MetadataSource for MusicBrainz {
             RecordKind::Release => ("release", RELEASE_INC),
             RecordKind::Recording => ("recording", RECORDING_INC),
             RecordKind::Artist => ("artist", ARTIST_INC),
+            RecordKind::ReleaseGroup => ("release-group", GROUP_INC),
             other => return Err(unsupported(other)),
         };
         let id = reference.external_id();
@@ -66,6 +69,7 @@ impl MetadataSource for MusicBrainz {
             RecordKind::Release => serde_json::from_str::<Release>(payload).map_err(read)?.record(),
             RecordKind::Recording => serde_json::from_str::<Recording>(payload).map_err(read)?.record(),
             RecordKind::Artist => serde_json::from_str::<Artist>(payload).map_err(read)?.record(),
+            RecordKind::ReleaseGroup => serde_json::from_str::<Group>(payload).map_err(read)?.record(),
             other => return Err(unsupported(other)),
         }
         .ok_or_else(|| failed(ProviderError::permanent("an answer without an id")))?;
@@ -193,6 +197,19 @@ struct Group {
     primary_type: Option<String>,
     #[serde(default)]
     secondary_types: Vec<String>,
+    #[serde(default)]
+    genres: Vec<Voted>,
+    /// Only in a release group's own document.
+    #[serde(default)]
+    relations: Vec<Relation>,
+}
+
+/// A genre of MusicBrainz's curated list, with how many editors chose it.
+#[derive(Debug, Deserialize)]
+struct Voted {
+    name: String,
+    #[serde(default)]
+    count: i64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -242,6 +259,8 @@ struct Recording {
     isrcs: Vec<WsIsrc>,
     #[serde(default)]
     releases: Vec<Release>,
+    #[serde(default)]
+    genres: Vec<Voted>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -271,6 +290,8 @@ struct Artist {
     aliases: Vec<Named>,
     #[serde(default)]
     relations: Vec<Relation>,
+    #[serde(default)]
+    genres: Vec<Voted>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -279,6 +300,15 @@ struct Relation {
     kind: String,
     direction: Option<String>,
     artist: Option<ArtistStub>,
+    url: Option<Page>,
+    /// The page is gone or the membership over.
+    #[serde(default)]
+    ended: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct Page {
+    resource: String,
 }
 
 fn mb(kind: RecordKind, id: &str) -> Option<RecordRef> {
@@ -295,13 +325,39 @@ struct Statements(Vec<Stated>);
 
 impl Statements {
     fn add(&mut self, field: FieldId, value: Option<String>) {
+        self.add_share(field, value, Share::FULL);
+    }
+
+    fn add_share(&mut self, field: FieldId, value: Option<String>, share: Share) {
         if let Some(value) = some(value) {
-            let s = Stated { field, value };
+            let s = Stated { field, value, share };
             if !self.0.contains(&s) {
                 self.0.push(s);
             }
         }
     }
+
+    /// The pages a record links to, except ones that are gone.
+    fn links(&mut self, field: FieldId, relations: &[Relation]) {
+        for r in relations.iter().filter(|r| !r.ended) {
+            let link = r.url.as_ref().and_then(|u| WebLink::new(&r.kind, &u.resource));
+            self.add(field, link.map(|l| l.to_string()));
+        }
+    }
+
+    fn genres(&mut self, field: FieldId, genres: &[Voted]) {
+        for (name, share) in shares(genres) {
+            self.add_share(field, Some(name), share);
+        }
+    }
+}
+
+/// Each genre with its votes as a share of the most voted one's. A genre voted down (a count of
+/// zero or less) is not said.
+fn shares(genres: &[Voted]) -> Vec<(String, Share)> {
+    let votes = |v: &Voted| u32::try_from(v.count).ok().filter(|n| *n > 0);
+    let top = genres.iter().filter_map(votes).max().unwrap_or(1);
+    genres.iter().filter_map(|g| Some((g.name.clone(), Share::of(votes(g)?, top)))).collect()
 }
 
 /// A credit as printed, its names, and the artists it names.
@@ -367,21 +423,7 @@ impl Release {
             );
         }
         if let Some(g) = self.group {
-            let mut say = |f, v| stated.add(FieldId::ReleaseGroup(f), v);
-            // "Mixtape/Street" is our `mixtape`; its "/" would split the list.
-            let words: Vec<&str> = g
-                .primary_type
-                .iter()
-                .chain(&g.secondary_types)
-                .map(|t| if t == "Mixtape/Street" { "Mixtape" } else { t.as_str() })
-                .collect();
-            let (primary, secondary) = parse_release_types(&words);
-            say(ReleaseGroupField::Title, Some(g.title.clone()));
-            say(ReleaseGroupField::Mbid, Some(g.id.clone()));
-            say(ReleaseGroupField::PrimaryType, primary.map(|p| p.as_str().to_owned()));
-            for s in secondary {
-                say(ReleaseGroupField::SecondaryType, Some(s.as_str().to_owned()));
-            }
+            g.say(&mut stated);
             related.extend(mb(RecordKind::ReleaseGroup, &g.id).map(|reference| RelatedRecord {
                 relation: Related::Group,
                 reference,
@@ -412,6 +454,44 @@ impl Release {
     }
 }
 
+impl Group {
+    /// What both documents that carry a release group (its own and its releases') say of it.
+    fn say(&self, stated: &mut Statements) {
+        let mut say = |f, v| stated.add(FieldId::ReleaseGroup(f), v);
+        // "Mixtape/Street" is our `mixtape`; its "/" would split the list.
+        let words: Vec<&str> = self
+            .primary_type
+            .iter()
+            .chain(&self.secondary_types)
+            .map(|t| if t == "Mixtape/Street" { "Mixtape" } else { t.as_str() })
+            .collect();
+        let (primary, secondary) = parse_release_types(&words);
+        say(ReleaseGroupField::Title, Some(self.title.clone()));
+        say(ReleaseGroupField::Mbid, Some(self.id.clone()));
+        say(ReleaseGroupField::PrimaryType, primary.map(|p| p.as_str().to_owned()));
+        for s in secondary {
+            say(ReleaseGroupField::SecondaryType, Some(s.as_str().to_owned()));
+        }
+        stated.genres(FieldId::ReleaseGroup(ReleaseGroupField::Genre), &self.genres);
+        stated.links(FieldId::ReleaseGroup(ReleaseGroupField::Link), &self.relations);
+    }
+
+    fn record(self) -> Option<Record> {
+        let reference = mb(RecordKind::ReleaseGroup, &self.id)?;
+        let mut stated = Statements::default();
+        self.say(&mut stated);
+        let facts = Facts { title: Some(self.title), ..Facts::default() };
+        Some(Record {
+            reference,
+            facts,
+            tracks: Vec::new(),
+            stated: stated.0,
+            related: Vec::new(),
+            payload: String::new(),
+        })
+    }
+}
+
 impl Track {
     fn facts(self, disc: Option<u32>) -> Facts {
         let recording = self.recording;
@@ -420,6 +500,7 @@ impl Track {
             recording.as_ref().map(|r| (credit(&r.artist_credit), r.length)).unwrap_or_default();
         let own = credit(&self.artist_credit);
         let (printed, artists, _) = if own.0.is_some() { own } else { credit_of_recording };
+        let genres = recording.as_ref().map(|r| shares(&r.genres)).unwrap_or_default();
         let (mbid, isrcs) = recording.map(|r| (Some(r.id), isrcs(r.isrcs))).unwrap_or_default();
         Facts {
             title: Some(self.title),
@@ -430,6 +511,7 @@ impl Track {
             length: self.length.or(length).map(Length::millis),
             disc,
             track_position: self.position,
+            genres,
             ..Facts::default()
         }
     }
@@ -449,6 +531,7 @@ impl Recording {
         for i in &isrcs {
             say(RecordingField::Isrc, Some(i.clone()));
         }
+        stated.genres(FieldId::Recording(RecordingField::Genre), &self.genres);
         related.extend(self.releases.iter().filter_map(|r| r.group.as_ref()).filter_map(|g| {
             let reference = mb(RecordKind::ReleaseGroup, &g.id)?;
             Some(RelatedRecord { relation: Related::Group, reference, name: g.title.clone(), credited_as: None })
@@ -480,6 +563,8 @@ impl Artist {
         for a in self.aliases {
             say(ArtistField::Alias, Some(a.name));
         }
+        stated.genres(FieldId::Artist(ArtistField::Genre), &self.genres);
+        stated.links(FieldId::Artist(ArtistField::Link), &self.relations);
         let related = self
             .relations
             .into_iter()

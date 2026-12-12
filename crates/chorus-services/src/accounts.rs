@@ -106,6 +106,14 @@ impl Accounts<'_> {
         write(self.store, async |tx| tx.set_disabled(user, disabled).await).await
     }
 
+    /// The device `user`'s browser plays count under, made with the first one.
+    pub async fn browser_device(&self, user: Id<User>) -> Result<Id<Device>> {
+        match self.store.browser_device(user).await? {
+            Some(id) => Ok(id),
+            None => write(self.store, async |tx| tx.ensure_browser_device(user).await).await,
+        }
+    }
+
     pub async fn revoke_device(&self, device: Id<Device>) -> Result<bool> {
         write(self.store, async |tx| tx.revoke_device(device).await).await
     }

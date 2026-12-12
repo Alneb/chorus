@@ -27,8 +27,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chorus_client_core::cover::{Cover, NEGATIVE_FOR};
-use chorus_domain::id::ReleaseUid;
+use chorus_client_core::cover::{Cover, NEGATIVE_FOR, Of};
 use image::DynamicImage;
 use ratatui::layout::Size;
 use ratatui_image::picker::{Capability, Picker, ProtocolType};
@@ -63,11 +62,11 @@ pub enum Show {
 /// Work the art state wants done (run by `Services`, answered with events).
 #[derive(Clone)]
 pub enum Request {
-    Load(ReleaseUid),
-    Encode { edition: ReleaseUid, size: Size, cover: Arc<Cover> },
+    Load(Of),
+    Encode { of: Of, size: Size, cover: Arc<Cover> },
 }
 
-/// Where an edition's load stands (absent: never asked, or evicted).
+/// Where a cover's load stands (absent: never asked, or evicted).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Load {
     Loading,
@@ -316,14 +315,14 @@ pub struct Art {
     picker: Option<Picker>,
     reason: Option<Reason>,
     decoded: Vec<Arc<Cover>>,
-    loads: HashMap<ReleaseUid, Load>,
-    encoded: Vec<((ReleaseUid, Size), Arc<Protocol>)>,
-    encoding: HashSet<(ReleaseUid, Size)>,
+    loads: HashMap<Of, Load>,
+    encoded: Vec<((Of, Size), Arc<Protocol>)>,
+    encoding: HashSet<(Of, Size)>,
     /// Encodes that failed (the same image at the same size would fail again).
-    unencodable: HashSet<(ReleaseUid, Size)>,
-    last: Option<((ReleaseUid, Size), Arc<Protocol>)>,
-    /// The edition the last frame wanted to show.
-    shown: Option<ReleaseUid>,
+    unencodable: HashSet<(Of, Size)>,
+    last: Option<((Of, Size), Arc<Protocol>)>,
+    /// What the last frame wanted to show.
+    shown: Option<Of>,
 }
 
 // ratatui-image's `Protocol` has no `Debug`.
@@ -340,7 +339,7 @@ impl fmt::Debug for Request {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Load(e) => write!(f, "Load({e})"),
-            Self::Encode { edition, size, .. } => write!(f, "Encode({edition}, {size:?})"),
+            Self::Encode { of, size, .. } => write!(f, "Encode({of}, {size:?})"),
         }
     }
 }
@@ -379,19 +378,19 @@ impl Art {
         self.picker.is_some()
     }
 
-    /// The decoded cover of `edition`, if loaded.
-    pub fn cover(&self, edition: ReleaseUid) -> Option<&Arc<Cover>> {
-        self.decoded.iter().find(|c| c.edition == edition)
+    /// The decoded cover of `of`, if loaded.
+    pub fn cover(&self, of: Of) -> Option<&Arc<Cover>> {
+        self.decoded.iter().find(|c| c.of == of)
     }
 
-    /// A load of `edition` if it is needed and allowed now (not loaded, not loading, not a
+    /// A load of `of` if it is needed and allowed now (not loaded, not loading, not a
     /// known miss, not cooling down after a failure, under [`MAX_LOADS`]). Works with art off
     /// too: MPRIS wants the playing cover whatever the terminal draws.
-    pub fn want(&mut self, edition: ReleaseUid) -> Option<Request> {
-        if self.cover(edition).is_some() {
+    pub fn want(&mut self, of: Of) -> Option<Request> {
+        if self.cover(of).is_some() {
             return None;
         }
-        match self.loads.get(&edition) {
+        match self.loads.get(&of) {
             Some(Load::Loading) => return None,
             Some(Load::Missing(t)) if t.elapsed() < NEGATIVE_FOR => return None,
             Some(Load::Failed(t)) if t.elapsed() < RETRY_AFTER => return None,
@@ -400,8 +399,8 @@ impl Art {
         if self.in_flight_loads() >= MAX_LOADS {
             return None;
         }
-        self.loads.insert(edition, Load::Loading);
-        Some(Request::Load(edition))
+        self.loads.insert(of, Load::Loading);
+        Some(Request::Load(of))
     }
 
     fn in_flight_loads(&self) -> usize {
@@ -414,32 +413,32 @@ impl Art {
         self.shown.is_some_and(|e| matches!(self.loads.get(&e), Some(Load::Failed(_))))
     }
 
-    /// What to draw for `edition` in a box of `size` cells, and the work that would make it
+    /// What to draw for `of` in a box of `size` cells, and the work that would make it
     /// drawable (to run now).
-    pub fn frame(&mut self, edition: Option<ReleaseUid>, size: Size) -> (Show, Option<Request>) {
-        let Some(edition) = edition.filter(|_| self.picker.is_some() && size.width > 1 && size.height > 1) else {
+    pub fn frame(&mut self, of: Option<Of>, size: Size) -> (Show, Option<Request>) {
+        let Some(of) = of.filter(|_| self.picker.is_some() && size.width > 1 && size.height > 1) else {
             self.shown = None;
             return (Show::Placeholder, None);
         };
-        self.shown = Some(edition);
-        let key = (edition, size);
+        self.shown = Some(of);
+        let key = (of, size);
         if let Some((_, p)) = self.encoded.iter().find(|(k, _)| *k == key) {
             let p = p.clone();
             self.last = Some((key, p.clone()));
             return (Show::Image(p), None);
         }
-        let request = match self.cover(edition).cloned() {
+        let request = match self.cover(of).cloned() {
             Some(_) if self.unencodable.contains(&key) => return (Show::Placeholder, None),
             Some(cover) if !self.encoding.contains(&key) && self.encoding.len() < MAX_ENCODES => {
                 self.encoding.insert(key);
-                Some(Request::Encode { edition, size, cover })
+                Some(Request::Encode { of, size, cover })
             }
             // Encoding already, or the encoder is busy: the finished one's event redraws.
             Some(_) => None,
-            None if matches!(self.loads.get(&edition), Some(Load::Missing(t)) if t.elapsed() < NEGATIVE_FOR) => {
+            None if matches!(self.loads.get(&of), Some(Load::Missing(t)) if t.elapsed() < NEGATIVE_FOR) => {
                 return (Show::Placeholder, None);
             }
-            None => self.want(edition),
+            None => self.want(of),
         };
         // Guard 3: keep the last image while loading only at the same size.
         let keep = self.last.as_ref().filter(|((_, s), _)| *s == size).map(|(_, p)| Show::Image(p.clone()));
@@ -447,37 +446,37 @@ impl Art {
     }
 
     /// A load finished.
-    pub fn loaded(&mut self, edition: ReleaseUid, result: Result<Option<Arc<Cover>>, String>) {
+    pub fn loaded(&mut self, of: Of, result: Result<Option<Arc<Cover>>, String>) {
         match result {
             Ok(Some(c)) => {
-                self.loads.remove(&edition);
-                self.decoded.retain(|d| d.edition != edition);
+                self.loads.remove(&of);
+                self.decoded.retain(|d| d.of != of);
                 self.decoded.push(c);
                 if self.decoded.len() > KEEP_DECODED {
                     self.decoded.remove(0);
                 }
             }
-            Ok(None) => drop(self.loads.insert(edition, Load::Missing(Instant::now()))),
+            Ok(None) => drop(self.loads.insert(of, Load::Missing(Instant::now()))),
             Err(e) => {
-                tracing::warn!(%edition, error = %e, "cover not loaded (asked again in {} s)", RETRY_AFTER.as_secs());
-                self.loads.insert(edition, Load::Failed(Instant::now()));
+                tracing::warn!(%of, error = %e, "cover not loaded (asked again in {} s)", RETRY_AFTER.as_secs());
+                self.loads.insert(of, Load::Failed(Instant::now()));
             }
         }
     }
 
     /// An encode finished.
-    pub fn encoded(&mut self, edition: ReleaseUid, size: Size, result: Result<Protocol, String>) {
-        self.encoding.remove(&(edition, size));
+    pub fn encoded(&mut self, of: Of, size: Size, result: Result<Protocol, String>) {
+        self.encoding.remove(&(of, size));
         match result {
             Ok(p) => {
-                self.encoded.push(((edition, size), Arc::new(p)));
+                self.encoded.push(((of, size), Arc::new(p)));
                 if self.encoded.len() > KEEP_ENCODED {
                     self.encoded.remove(0);
                 }
             }
             Err(e) => {
-                tracing::warn!(%edition, ?size, error = %e, "cover not encoded");
-                self.unencodable.insert((edition, size));
+                tracing::warn!(%of, ?size, error = %e, "cover not encoded");
+                self.unencodable.insert((of, size));
             }
         }
     }
@@ -505,11 +504,16 @@ pub fn encode(picker: &Picker, image: &DynamicImage, size: Size) -> Result<Proto
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chorus_domain::id::ReleaseUid;
     use config::Art as Choice;
+
+    fn of(n: u128) -> Of {
+        Of::Edition(ReleaseUid::from_u128(n))
+    }
 
     fn cover(n: u128) -> Arc<Cover> {
         Arc::new(Cover {
-            edition: ReleaseUid::from_u128(n),
+            of: of(n),
             image: DynamicImage::new_rgb8(40, 40),
             path: format!("/covers/{n}.jpg").into(),
             pick: None,
@@ -523,9 +527,9 @@ mod tests {
     const BOX: Size = Size { width: 10, height: 5 };
 
     /// Back-date a failure or a miss, as if `by` had passed.
-    fn age(art: &mut Art, edition: ReleaseUid, by: Duration) {
+    fn age(art: &mut Art, of: Of, by: Duration) {
         let then = Instant::now().checked_sub(by).unwrap();
-        if let Some(l @ (Load::Failed(_) | Load::Missing(_))) = art.loads.get_mut(&edition) {
+        if let Some(l @ (Load::Failed(_) | Load::Missing(_))) = art.loads.get_mut(&of) {
             *l = match *l {
                 Load::Failed(_) => Load::Failed(then),
                 _ => Load::Missing(then),
@@ -538,7 +542,7 @@ mod tests {
     #[test]
     fn a_failed_load_is_retried_after_the_cooldown() {
         let mut a = art();
-        let e = ReleaseUid::from_u128(1);
+        let e = of(1);
         assert!(matches!(a.frame(Some(e), BOX), (Show::Placeholder, Some(Request::Load(x))) if x == e));
         assert!(a.frame(Some(e), BOX).1.is_none(), "one load at a time per edition");
         a.loaded(e, Err("connection refused".into()));
@@ -552,7 +556,7 @@ mod tests {
     #[test]
     fn a_missing_cover_is_asked_again_later() {
         let mut a = art();
-        let e = ReleaseUid::from_u128(1);
+        let e = of(1);
         a.frame(Some(e), BOX);
         a.loaded(e, Ok(None));
         assert!(matches!(a.frame(Some(e), BOX), (Show::Placeholder, None)));
@@ -566,11 +570,11 @@ mod tests {
     #[test]
     fn loads_are_bounded_and_follow_the_selection() {
         let mut a = art();
-        let asked: Vec<_> = (1..=6).filter_map(|n| a.frame(Some(ReleaseUid::from_u128(n)), BOX).1).collect();
+        let asked: Vec<_> = (1..=6).filter_map(|n| a.frame(Some(of(n)), BOX).1).collect();
         assert_eq!(asked.len(), MAX_LOADS);
-        let stop = ReleaseUid::from_u128(9);
+        let stop = of(9);
         assert!(a.frame(Some(stop), BOX).1.is_none(), "over the limit: nothing asked yet");
-        a.loaded(ReleaseUid::from_u128(1), Ok(Some(cover(1))));
+        a.loaded(of(1), Ok(Some(cover(1))));
         assert!(
             matches!(a.frame(Some(stop), BOX).1, Some(Request::Load(x)) if x == stop),
             "the redraw after the event asks"
@@ -583,7 +587,7 @@ mod tests {
     fn an_encoded_image_is_drawn_next_frame() {
         let mut a = art();
         let c = cover(1);
-        let e = c.edition;
+        let e = c.of;
         a.frame(Some(e), BOX);
         a.loaded(e, Ok(Some(c.clone())));
         let Some(Request::Encode { size, cover, .. }) = a.frame(Some(e), BOX).1 else { panic!("an encode") };
@@ -600,7 +604,7 @@ mod tests {
     #[test]
     fn want_works_without_a_picker() {
         let mut a = Art::new(Detection::default());
-        let e = ReleaseUid::from_u128(1);
+        let e = of(1);
         assert!(matches!(a.want(e), Some(Request::Load(_))));
         a.loaded(e, Ok(Some(cover(1))));
         assert!(a.want(e).is_none());

@@ -108,7 +108,9 @@ fn every_name_in_the_capability_matrix_exists_and_every_missing_layer_is_a_regis
             n.iter().filter(|o| !ops.contains(*o)).for_each(|o| bad("API operation", o));
         }
         if let Cell::Names(n) = &r.subsonic {
-            n.iter().filter(|m| !subsonic.contains(&format!("\"{m}\" =>"))).for_each(|m| bad("Subsonic method", m));
+            n.iter()
+                .filter(|m| ![" =>", " |"].iter().any(|after| subsonic.contains(&format!("\"{m}\"{after}"))))
+                .for_each(|m| bad("Subsonic method", m));
         }
         if let Cell::Names(n) = &r.core {
             n.iter().filter(|f| !core.contains(&format!("fn {f}("))).for_each(|f| bad("client-core fn", f));
@@ -126,8 +128,8 @@ fn every_name_in_the_capability_matrix_exists_and_every_missing_layer_is_a_regis
         }
         if let Cell::Names(n) = &r.web {
             for route in n {
-                if !Path::new(ROOT).join("web/src/routes").join(route.trim_start_matches('/')).exists() {
-                    bad("web route", route);
+                if !Path::new(ROOT).join(format!("web/src/pages/{route}.svelte")).exists() {
+                    bad("web page", route);
                 }
             }
         }

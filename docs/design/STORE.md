@@ -166,8 +166,8 @@ These exist so that later milestones add rows instead of reshaping tables. What 
 - `artist_relation` (member_of, subgroup_of, renamed_to, founder_of, supporting_musician_of, tribute_to, collaboration, is_person, spin_off; unique per (from, to, kind)): read into artist profiles (`catalog.rs`) and moved by merges; nothing writes them yet outside tests (MusicBrainz in M4, curation later). Families are computed from shared members, never stored. [G-018]
 - `recording_relation`, `recording_work`, `work`, `work_alias`, `credit_role`, `series`, `release_group_series`, `label`, `release_label`: moved by merges, and `credit_role` read by the recording page; filled from MusicBrainz in M4.
 - `external_id` is **in use** for ISRCs (namespace `isrc`, many per recording, positive evidence only) and merged-away MBIDs; the other namespaces (Discogs, Spotify, setlist.fm…) wait for their providers. `mb_redirect`: M4.
-- `image`, `release_image`, `artist_image`, `release_video`: covers are still served from the album folder; video playback is planned for the very end.
-- `tag`, `entity_tag`, `genre`, `tag_genre`: M4's genres (every source kept apart, one curated tree).
+- `image`, `release_image`, `release_group_image`, `artist_image`: **in use** (G-102) for pictures fetched from outside ([COVER-ART](COVER-ART.md) §Fetched pictures); covers in the files or folder need no row. `release_video`: video playback is planned for the very end.
+- `tag`, `entity_tag`, `genre`, `tag_genre`: **in use** (G-245): every source kept apart, one curated list, read through the view `track_genre` ([GENRES](GENRES.md)); the tree is G-331.
 - `lyrics` (several per song: original, translation, romanised; plain, line- or word-synced): synced lyrics come in phase C; the `.lrc` sidecar is still a flag on the copy (`has_lrc`).
 - Each feature that fills one adds its chorus-domain enum and extends the enum-value tests.
 
@@ -244,7 +244,7 @@ Known gaps: a vinyl-style number such as "A1" isn't parsed (the scanner keeps le
 
 ## Known gaps and stale comments
 - **Designed but built differently:** [REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md) §Code planned `FileLoc { dir, path }` and `LibDirs` so that forgetting a file's directory would be a compile error. Neither exists; the directory travels as a `LibRoot` in `PlayableFile.dir`, and scans are scoped by `scan.dir_id` in SQL. Its §Schema also lists `library_dir.playlists` and `event_id` (not built: the playlist folder became the `playlist_dir` server setting, and directory changes are journaled as `library_dir` events) and omits the `role` column the audit added. [G-058]
-- **Not built:** CUE parsing (the library has no CUE sheet; segments are ready for one); edition facts decided by folder majority (the first file still decides); audio hashes and fingerprints; change-log compaction; `retired_uid` triggers for tracks and copies; deciding review kinds other than the three merges. [G-060, G-020, G-017, G-043, G-061, G-062]
+- **Not built:** CUE parsing (the library has no CUE sheet; segments are ready for one); edition facts decided by folder majority (the first file still decides); change-log compaction; `retired_uid` triggers for tracks and copies; deciding review kinds other than the three merges. [G-060, G-020, G-043, G-061, G-062]
 - **Stale comments in the code** (to fix with the next schema edit):
   - the schema's "tables only" banner says nothing reads or writes those tables yet, but the journal, review, overrides, credit rules, settings, ratings, exclusions, copy pins and rules, playlists and `external_id` all sit under it and are in use; [G-063]
   - the `release_group` and `release.tag_key` comments still describe A3 as future work; `artist.hidden`'s comment names `WriteTx::settle` (it is `settle_library`); the file header says user data comes "in later migrations"; [G-063]
@@ -279,3 +279,6 @@ _Updated in session-010 — 2026-12-10 (A7: rewritten as built: table groups, ke
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
 _Updated in session-017 — 2026-12-12 (stale comments: G-063 partial)._
+_Updated after session-017 — 2026-12-12 (genres in use)._
+_Updated after session-017 — 2026-12-12 (fetched pictures in use)._
+_Updated after session-017 — 2026-12-12 (fingerprints, moved files)._

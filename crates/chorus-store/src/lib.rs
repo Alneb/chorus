@@ -15,13 +15,16 @@
 //!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
 //!   [`StoreError::Corrupt`], never a silent default.
 
+mod audio_facts;
 mod auth;
 mod browse;
+mod browser_device;
 mod catalog;
 mod claim;
 mod copy_pin;
 mod copy_rule;
 mod extractor;
+mod genre;
 mod identify;
 mod import_job;
 mod jobs;
@@ -34,6 +37,7 @@ mod loudness;
 mod lyrics;
 mod merge;
 mod packed;
+mod picture;
 mod playlist;
 mod playlist_mirror;
 mod queue;
@@ -47,6 +51,7 @@ mod search;
 mod settings;
 mod sink;
 mod sync;
+mod track_order;
 mod uid;
 mod write;
 
@@ -59,6 +64,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
+pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
@@ -73,6 +79,7 @@ pub use claim::{ClaimCount, NewClaim};
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
+pub use genre::GenreRow;
 pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
@@ -89,6 +96,7 @@ pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
     PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
 };
+pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture};
 pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
@@ -104,6 +112,7 @@ pub use scrobble::{
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use sync::{ChangeEntry, SyncWindow};
+pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use write::WriteTx;
 
@@ -294,6 +303,7 @@ pub mod testutil {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                genres: Vec::new(),
             },
         }
     }

@@ -24,7 +24,7 @@ use chorus_domain::why::Confidence;
 use chorus_metadata::consensus::{Consensus, consensus};
 use chorus_metadata::model::{
     ArtistField, Claim, EntityKind, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, ReleaseGroupField,
-    Source, TrackField,
+    Share, Source, TrackField,
 };
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection};
@@ -49,6 +49,8 @@ pub struct NewClaim {
     pub entity: i64,
     pub value: String,
     pub source: Source,
+    /// How strongly (`claim.confidence`): a genre's share of the votes, else all of it.
+    pub share: Share,
 }
 
 /// Where a scanned file's facts belong.
@@ -79,6 +81,8 @@ enum Shown {
     Date,
     /// Every value, as a JSON array.
     Array(&'static str),
+    /// Every value, as tags with each source apart (`entity_tag`, genre.rs).
+    Tags,
     /// Nowhere here: printed or named elsewhere (alias tables, credits, tracks), an identity
     /// (linking decides it, `source_link`), or a fact only the sources view shows.
     Elsewhere,
@@ -91,15 +95,23 @@ const fn shown_in(field: FieldId) -> Shown {
         FieldId::ReleaseGroup(f) => match f {
             ReleaseGroupField::PrimaryType => Shown::Column("primary_type"),
             ReleaseGroupField::SecondaryType => Shown::Array("secondary_types"),
-            ReleaseGroupField::Title | ReleaseGroupField::Mbid => Shown::Elsewhere,
+            ReleaseGroupField::Genre => Shown::Tags,
+            ReleaseGroupField::Title
+            | ReleaseGroupField::Mbid
+            | ReleaseGroupField::Description
+            | ReleaseGroupField::Link => Shown::Elsewhere,
         },
         FieldId::Artist(f) => match f {
             ArtistField::SortName => Shown::Column("sort_name"),
             ArtistField::Kind => Shown::Column("kind"),
             ArtistField::Disambiguation => Shown::Column("disambiguation"),
-            ArtistField::Name | ArtistField::Mbid | ArtistField::Alias => Shown::Elsewhere,
+            ArtistField::Genre => Shown::Tags,
+            ArtistField::Name | ArtistField::Mbid | ArtistField::Alias | ArtistField::Biography | ArtistField::Link => {
+                Shown::Elsewhere
+            }
         },
         // A recording's version is read from its title, its length measured: see `library.rs`.
+        FieldId::Recording(RecordingField::Genre) => Shown::Tags,
         FieldId::Recording(_) | FieldId::Track(_) => Shown::Elsewhere,
     }
 }
@@ -127,7 +139,7 @@ pub(crate) fn file_claims(f: &NewLocalFile, at: &Placed, group: Option<i64>) -> 
     let mut out = Vec::with_capacity(12);
     let mut say = |field: FieldId, entity: i64, value: Option<String>, source: Source| {
         if let Some(value) = value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()) {
-            out.push(NewClaim { field, entity, value, source });
+            out.push(NewClaim { field, entity, value, source, share: Share::FULL });
         }
     };
     let tag = Source::FileTag;
@@ -142,6 +154,9 @@ pub(crate) fn file_claims(f: &NewLocalFile, at: &Placed, group: Option<i64>) -> 
     recording(RecordingField::Mbid, t.recording_mbid.map(|m| m.to_string()), tag);
     for isrc in &t.isrcs {
         recording(RecordingField::Isrc, Some(isrc.as_str().to_owned()), tag);
+    }
+    for genre in &t.genres {
+        recording(RecordingField::Genre, Some(genre.clone()), tag);
     }
 
     if let Some(release) = at.release {
@@ -215,7 +230,7 @@ pub(crate) fn record_ref(source: &str, kind: &str, id: String) -> Result<RecordR
 }
 
 /// One entity's claims, oldest first; `current_of` narrows to one field's current ones.
-async fn read_claims(
+pub(crate) async fn read_claims(
     conn: &mut SqliteConnection,
     entity: EntityKind,
     id: i64,
@@ -244,11 +259,11 @@ impl WriteTx {
             }
             None => None,
         };
-        self.put_claims(Origin::File(file), &file_claims(f, at, group), 1.0).await
+        self.put_claims(Origin::File(file), &file_claims(f, at, group)).await
     }
 
     /// Everything `origin` says now (module docs). Claims it no longer makes are superseded.
-    pub(crate) async fn put_claims(&mut self, origin: Origin, claims: &[NewClaim], confidence: f64) -> Result<()> {
+    pub(crate) async fn put_claims(&mut self, origin: Origin, claims: &[NewClaim]) -> Result<()> {
         let mut new: Vec<&NewClaim> = Vec::with_capacity(claims.len());
         let mut wanted = HashSet::new();
         new.extend(claims.iter().filter(|c| wanted.insert(*c)));
@@ -273,7 +288,9 @@ impl WriteTx {
         }
         let rows: Vec<Value> = new
             .iter()
-            .map(|c| json!([c.field.entity().as_str(), c.entity, c.field.name(), c.value, c.source.as_str()]))
+            .map(|c| {
+                json!([c.field.entity().as_str(), c.entity, c.field.name(), c.value, c.source.as_str(), c.share.get()])
+            })
             .collect();
         let rows = Value::Array(rows).to_string();
         let (file, record) = match origin {
@@ -289,10 +306,9 @@ impl WriteTx {
                     CASE WHEN value ->> 0 = 'release' THEN value ->> 1 END,
                     CASE WHEN value ->> 0 = 'recording' THEN value ->> 1 END,
                     CASE WHEN value ->> 0 = 'track' THEN value ->> 1 END,
-                    value ->> 2, value ->> 3, value ->> 4, ?, ?, ?, ? FROM json_each(?)",
+                    value ->> 2, value ->> 3, value ->> 4, ?, ?, value ->> 5, ? FROM json_each(?)",
             file,
             record,
-            confidence,
             now,
             rows
         )
@@ -311,7 +327,7 @@ impl WriteTx {
             Origin::Record(r) => ("record_id", r),
         };
         let sql = format!(
-            "SELECT id, artist_id, release_group_id, release_id, recording_id, track_id, field, value, source
+            "SELECT id, artist_id, release_group_id, release_id, recording_id, track_id, field, value, source, confidence
              FROM claim WHERE {column} = ? AND superseded_at IS NULL"
         );
         let rows = sqlx::query(audited(sql)).bind(id).fetch_all(self.conn()).await?;
@@ -332,6 +348,7 @@ impl WriteTx {
                     entity,
                     value: row.try_get("value")?,
                     source: Source::parse(&source).ok_or_else(|| corrupt("source", source))?,
+                    share: Share::from_stored(row.try_get("confidence")?),
                 },
             ));
         }
@@ -384,8 +401,11 @@ impl WriteTx {
     /// the entity changed.
     async fn settle_field(&mut self, field: FieldId, id: i64) -> Result<bool> {
         let shown = shown_in(field);
-        if shown == Shown::Elsewhere {
-            return Ok(false);
+        match shown {
+            Shown::Elsewhere => return Ok(false),
+            // No document a client mirrors holds genres: nothing it knows changed.
+            Shown::Tags => return self.settle_tags(field, id).await.map(|()| false),
+            Shown::Column(_) | Shown::Date | Shown::Array(_) => {}
         }
         let (entity, name) = (field.entity().as_str(), field.name());
         let held = sqlx::query_scalar!(
@@ -411,7 +431,7 @@ impl WriteTx {
         let table = field.entity().as_str();
         let value = won.shown.first().map(|c| c.value.as_str());
         let done = match shown {
-            Shown::Elsewhere => return Ok(false),
+            Shown::Elsewhere | Shown::Tags => return Ok(false),
             Shown::Date => {
                 let d = value.and_then(PartialDate::parse);
                 let (y, m, day) = (

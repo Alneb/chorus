@@ -4,11 +4,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chorus_client_core::cover::Cover;
+use chorus_client_core::cover::{Cover, Of};
 use chorus_client_core::explore::CopyRow;
 use chorus_client_core::library::Library;
 use chorus_client_core::search::Answer;
-use chorus_domain::id::{RecordingUid, ReleaseUid};
+use chorus_domain::id::RecordingUid;
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
 use chorus_wire::library::TrackDto;
@@ -66,11 +66,11 @@ pub enum Event {
     /// One line for the status bar.
     Notice(String),
     Cover {
-        edition: ReleaseUid,
+        of: Of,
         result: Result<Option<Arc<Cover>>, String>,
     },
     Encoded {
-        edition: ReleaseUid,
+        of: Of,
         size: Size,
         result: Result<Encoded, String>,
     },
@@ -133,6 +133,10 @@ pub enum Event {
     Listens(crate::listens::Shelf, Result<Vec<crate::listens::Line>, String>, Option<u64>),
     /// The library's candidates for an unlinked text (its key) [G-086].
     Candidates(String, Vec<crate::listens::Line>),
+    /// The library's genres [G-245] (online only).
+    Genres(Result<Vec<chorus_wire::genres::GenreDto>, String>),
+    /// A genre's songs.
+    GenreSongs(chorus_domain::id::GenreUid, Result<Vec<TrackDto>, String>),
     /// A random mix the server picked [G-259] (online only).
     Mix(Result<chorus_wire::library::RandomTracks, String>),
 }

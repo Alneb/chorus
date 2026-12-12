@@ -59,6 +59,7 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
             recording_mbid: None,
             release_mbid: None,
             isrcs: Vec::new(),
+            genres: vec!["Indietronica".into(), "House".into()],
         },
     };
     let mut tx = store.write().await.unwrap();
@@ -305,10 +306,62 @@ async fn random_songs_come_from_the_library_within_the_years_asked() {
     assert_eq!(songs("&fromYear=2010&toYear=2010").await["randomSongs"]["song"].as_array().map(Vec::len), Some(1));
     let later = songs("&fromYear=2011").await;
     assert!(later["randomSongs"]["song"].as_array().is_none_or(Vec::is_empty), "Swim is from 2010: {later}");
-    let genre = songs("&genre=Rock").await;
-    assert!(genre["error"]["message"].as_str().is_some_and(|m| m.contains("no genres")), "{genre}");
+    assert_eq!(songs("&genre=house").await["randomSongs"]["song"].as_array().map(Vec::len), Some(1));
+    let none = songs("&genre=Rock").await;
+    assert_eq!(none["status"], "ok");
+    assert!(none["randomSongs"]["song"].as_array().is_none_or(Vec::is_empty), "never another genre's: {none}");
     assert_eq!(songs("&fromYear=soon").await["status"], "failed");
     assert_eq!(json(&app, &format!("/rest/getRandomSongs?{pano}")).await["error"]["code"], 50);
+}
+
+/// G-247: an artist and album no source spoke about still answer, in both encodings.
+#[tokio::test]
+async fn artist_and_album_info_answer_for_any_id() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, album, artist) = ids(&app, &auth).await;
+    for id in [&artist, &album, &song] {
+        let info = json(&app, &format!("/rest/getArtistInfo2?{auth}&id={id}")).await;
+        assert!(info["status"] == "ok" && info["artistInfo2"].is_object(), "{info}");
+    }
+    assert!(json(&app, &format!("/rest/getArtistInfo?{auth}&id={artist}")).await["artistInfo"].is_object());
+    for method in ["getAlbumInfo", "getAlbumInfo2"] {
+        let info = json(&app, &format!("/rest/{method}?{auth}&id={album}")).await;
+        assert!(info["albumInfo"].is_object(), "{info}");
+    }
+    assert_eq!(json(&app, &format!("/rest/getArtistInfo2?{auth}&id=ar-nobody")).await["error"]["code"], 70);
+    assert_eq!(json(&app, &format!("/rest/getArtistInfo2?{pano}&id={artist}")).await["error"]["code"], 50);
+    assert_eq!(
+        get(&app, &format!("/rest/getCoverArt?{auth}&id={artist}"), None).await.0,
+        StatusCode::OK,
+        "an error envelope"
+    );
+}
+
+/// G-245: genres come from the files' tags, under any spelling an app sends.
+#[tokio::test]
+async fn genres_list_their_songs_and_albums() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, album, _) = ids(&app, &auth).await;
+    let genres = json(&app, &format!("/rest/getGenres?{auth}")).await;
+    assert_eq!(
+        genres["genres"]["genre"],
+        serde_json::json!([
+            { "value": "House", "songCount": 1, "albumCount": 1 },
+            { "value": "Indietronica", "songCount": 1, "albumCount": 1 },
+        ])
+    );
+    let of = json(&app, &format!("/rest/getSongsByGenre?{auth}&genre=HOUSE")).await;
+    assert_eq!(of["songsByGenre"]["song"][0]["id"], song.as_str(), "{of}");
+    assert_eq!(of["songsByGenre"]["song"][0]["genres"][0]["name"], "House", "{of}");
+    let albums = json(&app, &format!("/rest/getAlbumList2?{auth}&type=byGenre&genre=house")).await;
+    assert_eq!(albums["albumList2"]["album"][0]["id"], album.as_str(), "{albums}");
+    let none = json(&app, &format!("/rest/getSongsByGenre?{auth}&genre=Polka")).await;
+    assert_eq!(none["status"], "ok", "a genre nobody has is an empty list");
+    assert_eq!(json(&app, &format!("/rest/getSongsByGenre?{auth}")).await["error"]["code"], 10);
+    assert_eq!(json(&app, &format!("/rest/getGenres?{pano}")).await["error"]["code"], 50);
+    let (_, xml) = get(&app, &format!("/rest/getGenres?{}", auth.replace("&f=json", "")), None).await;
+    let xml = String::from_utf8(xml).unwrap();
+    assert!(xml.contains(">House</genre>"), "{xml}");
 }
 
 #[tokio::test]
@@ -456,6 +509,7 @@ async fn a_merged_away_id_is_followed_to_the_survivor() {
             recording_mbid: None,
             release_mbid: None,
             isrcs: Vec::new(),
+            genres: Vec::new(),
         },
     };
     let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();

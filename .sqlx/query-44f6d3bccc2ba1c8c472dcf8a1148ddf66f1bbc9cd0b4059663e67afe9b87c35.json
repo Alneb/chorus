@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM image WHERE lower(hex(hash)) IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "44f6d3bccc2ba1c8c472dcf8a1148ddf66f1bbc9cd0b4059663e67afe9b87c35"
+}
