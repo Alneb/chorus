@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 06:08:06 CET
+Last regenerated: 2026-12-12 06:25:44 CET
 
 ## Summary
 
-- Commits: 681
+- Commits: 683
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 06:08:06 CET
 ## Graph
 
 ```
-* f40f446 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
+* 934efb7 2026-12-12 alneb  (HEAD -> main) feat(tui): playlist editing, part 2: rename, save a copy, delete [G-133]
+* 7b11a1b 2026-12-12 alneb  docs: history
+* f40f446 2026-12-12 alneb  feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
 * 4d7b2a9 2026-12-12 alneb  docs: history
 * 54e0d34 2026-12-12 alneb  feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
 * 370edb0 2026-12-12 alneb  docs: history
@@ -1085,6 +1087,31 @@ Last regenerated: 2026-12-12 06:08:06 CET
 ```
 
 ## Commits with stats
+
+### 934efb7 — feat(tui): playlist editing, part 2: rename, save a copy, delete [G-133]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-tui/src/action.rs        |  17 ++++-
+ crates/chorus-tui/src/app.rs           | 122 +++++++++++++++++++++++++--------
+ crates/chorus-tui/src/playlist_edit.rs |  26 +++++++
+ crates/chorus-tui/src/services.rs      |  42 ++++++++++++
+ crates/chorus-tui/src/ui/mod.rs        |  12 +++-
+ crates/chorus-tui/src/ui/overlay.rs    |  17 +++++
+ crates/chorus-tui/tests/render.rs      |  28 ++++++++
+ docs/GAPS.md                           |   2 +-
+ docs/design/CAPABILITIES.md            |   4 +-
+ docs/design/TUI.md                     |  14 +++-
+ 10 files changed, 244 insertions(+), 40 deletions(-)
+
+### 7b11a1b — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 36 insertions(+), 4 deletions(-)
 
 ### f40f446 — feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
 
@@ -10575,6 +10602,6 @@ Last regenerated: 2026-12-12 06:08:06 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 336]
+## main...origin/main [adelante 338]
  M docs/HISTORY.md
 ```
