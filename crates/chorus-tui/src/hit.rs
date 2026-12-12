@@ -13,6 +13,8 @@ pub enum Target {
     Tab(View),
     /// Row `index` of the list in focus (the screen's, or the open popup's).
     Row(usize),
+    /// A line of the lyrics on Now playing: a tap plays from it.
+    Lyric(usize),
     /// The progress bar: a tap seeks to where it lands, a drag scrubs.
     Seek,
     /// A button that runs an action (play/pause, next, volume, repeat…).

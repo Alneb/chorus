@@ -12,8 +12,8 @@
 //!
 //! Maloja keeps artists as a list (it credits every artist in its charts), so `artists` is
 //! filled and `artist` is the list joined with ", " for the text key. Some Maloja databases hold
-//! combined names like `"Main • Feature"`; Koito splits them on `" • "`. That is a
-//! normalisation decision, left to the core: the raw names are kept as they are.
+//! combined names like `"Main • Feature"`: they are split on `" • "` into the main artist and
+//! the featured ones, as Koito does (owner delegated; G-138).
 
 use std::io::Read;
 
@@ -36,19 +36,30 @@ pub fn parse_reader<R: Read>(r: R, emit: &mut dyn FnMut(ExternalListen)) -> Resu
     Ok(report)
 }
 
+/// An artist list, combined names split, each name once.
+fn names(list: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for entry in list.as_array().into_iter().flatten().filter_map(text) {
+        for name in entry.split(" • ").map(str::trim).filter(|n| !matches!(*n, "" | "•")) {
+            if !out.iter().any(|seen| seen == name) {
+                out.push(name.to_owned());
+            }
+        }
+    }
+    out
+}
+
 fn row(json: &str) -> RowResult {
     let v: Value = serde_json::from_str(json).map_err(|e| (SkipReason::Unreadable, e.to_string()))?;
     let track = &v["track"];
-    let artists: Vec<String> =
-        track["artists"].as_array().map(|a| a.iter().filter_map(text).collect()).unwrap_or_default();
+    let artists = names(&track["artists"]);
     let artist = (!artists.is_empty()).then(|| artists.join(", "));
     let (artist, title) = require_text(artist, text(&track["title"]))?;
     let at = unix_seconds_ms(&v["time"])?;
     let mut l = base(ImportSource::Maloja, ListenTime::Recorded(at), artist, title, json.to_owned());
     l.artists = artists;
     l.release = text(&track["album"]["albumtitle"]);
-    let album_artists: Vec<String> =
-        track["album"]["artists"].as_array().map(|a| a.iter().filter_map(text).collect()).unwrap_or_default();
+    let album_artists = names(&track["album"]["artists"]);
     l.release_artist = (!album_artists.is_empty()).then(|| album_artists.join(", "));
     l.duration = seconds(&track["length"]);
     l.played = seconds(&v["duration"]);
@@ -80,6 +91,13 @@ mod tests {
         assert_eq!(a.release_artist.as_deref(), Some("Synthetic Artist"));
         assert_eq!(a.client.as_deref(), Some("client:synthetic"));
         assert_eq!(ls[1].release, None, "album null");
+    }
+
+    #[test]
+    fn combined_names_are_split_and_listed_once() {
+        let list = serde_json::json!(["Main • Feature", "Feature", " • ", "Bullet•Inside"]);
+        assert_eq!(names(&list), ["Main", "Feature", "Bullet•Inside"]);
+        assert_eq!(names(&Value::Null), Vec::<String>::new());
     }
 
     #[test]

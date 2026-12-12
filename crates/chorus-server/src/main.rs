@@ -342,15 +342,24 @@ async fn serve(
     // LRCLIB: one client for the background sweep and the API's on-demand lookups (G-220).
     let lrclib_client = lrclib.client()?;
     let media = (transcoder.clone(), art.clone());
-    let state =
-        Arc::new(SubsonicState::new(store.clone(), search.clone(), root.clone(), auth, media, scrobbles.clone()));
+    // One scan at a time, whoever asks: the native API and Subsonic share the handle.
+    let scans = chorus_services::scans::Scans::new(store.clone());
+    let state = Arc::new(SubsonicState::new(
+        store.clone(),
+        search.clone(),
+        root.clone(),
+        auth,
+        media,
+        scrobbles.clone(),
+        scans.clone(),
+    ));
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
-        scans: chorus_services::scans::Scans::new(store.clone()),
+        scans,
         root,
         transcoder,
         art,
@@ -375,23 +384,28 @@ async fn serve(
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
+    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
+    let served = listen_until_stopped(app, listen).await;
+    // Whatever ended the server, stop the background tasks too.
+    background.stop().await;
+    served
+}
+
+/// Answer HTTP on `listen` until a shutdown signal.
+async fn listen_until_stopped(app: axum::Router, listen: std::net::SocketAddr) -> anyhow::Result<()> {
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
     let trace = TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<axum::body::Body>| {
         tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
     });
-    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb)).layer(trace);
     let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
     tracing::info!(
         %listen,
         "serving OpenSubsonic on /rest, the native API on /api, logins on /auth, ListenBrainz on /1 and Last.fm on /2.0"
     );
     // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
-    let svc = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
-    let served = axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await;
-    // Whatever ended the server, stop the background tasks too.
-    background.stop().await;
-    served?;
+    let svc = app.layer(trace).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }
 

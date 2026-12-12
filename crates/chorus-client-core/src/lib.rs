@@ -19,13 +19,15 @@
 //!   cached on disk) with [`accent`] (a readable accent from a cover), [`search`] (the server's
 //!   ranked search online, the mirror's offline), [`explore`] (artist, album and playlist
 //!   pages), [`account_settings`] (playback quality, show hidden), [`prefs`] (a client's TOML
-//!   files) and [`media_keys`] (MPRIS / media keys, feature `media-keys`).
+//!   files), [`upkeep`] (library scans, deleted imports), [`sleep`] (the sleep timer) and
+//!   [`media_keys`] (MPRIS / media keys, feature `media-keys`).
 //!
 //! Designed, not built yet: the offline manager.
 
 pub mod accent;
 pub mod account_settings;
 pub mod api;
+pub mod arrange;
 pub mod audio;
 pub mod catalog;
 pub mod client;
@@ -36,6 +38,7 @@ pub mod credentials;
 pub mod details;
 pub mod explore;
 pub mod format;
+pub mod imports;
 pub mod library;
 pub mod listens;
 pub mod login;
@@ -52,5 +55,7 @@ pub mod queue_sync;
 pub mod reads;
 pub mod search;
 pub mod session;
+pub mod sleep;
 pub mod sync;
+pub mod upkeep;
 pub mod writes;

@@ -395,7 +395,7 @@ pub fn playlist(row: &PlaylistRow, tracks: &[TrackRow], st: &Personal, entries: 
 }
 
 /// Unix milliseconds → `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC).
-fn iso8601(ms: i64) -> String {
+pub(crate) fn iso8601(ms: i64) -> String {
     UnixMs(ms).iso8601()
 }
 

@@ -73,6 +73,7 @@ fn group_dto(state: &ApiState, urls: &Urls, g: &GroupRow) -> ReleaseGroupDto {
         default_edition: g.default_release_uid,
         cover_url: g.default_release_uid.and_then(|r| urls.signed(state, "cover", r)),
         hidden: g.hidden,
+        added_at: Some(g.added),
     }
 }
 

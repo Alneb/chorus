@@ -72,12 +72,7 @@ impl Accounts {
         self.list = Some(list);
         self.confirm = None;
         let n = self.rows().len();
-        match self.rows.selected() {
-            _ if n == 0 => self.rows.select(None),
-            Some(i) if i >= n => self.rows.select(Some(n - 1)),
-            None => self.rows.select(Some(0)),
-            Some(_) => {}
-        }
+        reselect(&mut self.rows, n, 0);
     }
 
     /// `x`: the first press arms, a second on the same account answers it (and disarms).
@@ -89,6 +84,17 @@ impl Accounts {
         self.confirm = Some(id);
         Removal::Armed
     }
+}
+
+/// After a popup's list changed to `n` rows: keep the selection in range, start at `first`
+/// when nothing was selected, select nothing when empty.
+pub fn reselect(rows: &mut ListState, n: usize, first: usize) {
+    let pick = match rows.selected() {
+        _ if n == 0 => None,
+        Some(i) => Some(i.min(n - 1)),
+        None => Some(first.min(n - 1)),
+    };
+    rows.select(pick);
 }
 
 /// What a press of `x` means.

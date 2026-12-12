@@ -1,4 +1,4 @@
-//! Link management and the MusicBrainz lookup cache (migration 0005; the model is
+//! Link management and the MusicBrainz lookup cache (the model is
 //! docs/design/SCROBBLES.md §Link management and §Matching).
 //!
 //! * Reports: unlinked keys grouped with their listen counts (Alistral's `unlinked`), and every
@@ -254,20 +254,6 @@ impl Store {
             })
         })
         .transpose()
-    }
-
-    /// Whether `user` has listens or likes with this key (a key a person may link).
-    pub async fn key_in_use(&self, user: UserId, key: &MessyKey) -> Result<bool> {
-        let (u, k) = (user.raw(), key.as_str());
-        let n = sqlx::query_scalar!(
-            r#"SELECT (EXISTS (SELECT 1 FROM listen WHERE user_id = ?1 AND messy_key = ?2)
-                    OR EXISTS (SELECT 1 FROM liked WHERE user_id = ?1 AND messy_key = ?2)) AS "used!: bool""#,
-            u,
-            k
-        )
-        .fetch_one(self.reader())
-        .await?;
-        Ok(n)
     }
 
     /// MusicBrainz's cached answer about this text.

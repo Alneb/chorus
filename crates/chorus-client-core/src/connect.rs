@@ -4,7 +4,7 @@
 //! - **In:** `command`s become ordinary player commands; a `start` handoff fetches the server's
 //!   queue, hands it to the player and starts its current entry at the given position; `stop`
 //!   stops. `player` messages tell the player whether another endpoint is active (so edits on a
-//!   remote don't start local playback). `hello`/`changed` wake the sync loop ([`follow_sync`]),
+//!   remote don't start local playback). `hello`/`changed` wake the session's sync loop (`session`),
 //!   which hands newer server queues to the player.
 //! - **Out:** `announce` on connect; `state` from the player's snapshots while this endpoint is
 //!   the active player (every transport or entry change, and every [`STATE_EVERY`]), or when it
@@ -31,7 +31,6 @@ use crate::api::Api;
 use crate::audio::Volume;
 use crate::clock::Clock;
 use crate::player::{Command, PlayerHandle, Snapshot, Transport};
-use crate::sync::SyncEngine;
 
 /// The active player reports its state at least this often (CONNECT.md: every 10 s).
 pub const STATE_EVERY: Duration = Duration::from_secs(10);
@@ -102,7 +101,7 @@ pub struct ConnectParts {
     pub name: String,
     pub player: PlayerHandle,
     pub snapshots: watch::Receiver<Snapshot>,
-    /// Notified on `hello`/`changed` (give the same one to [`follow_sync`]).
+    /// Notified on `hello`/`changed` (the session's sync loop waits on it).
     pub wake_sync: Arc<Notify>,
     pub clock: Arc<dyn Clock>,
 }
@@ -113,29 +112,6 @@ pub fn spawn(parts: ConnectParts) -> (ConnectHandle, watch::Receiver<ConnectView
     let (view_tx, view_rx) = watch::channel(ConnectView::default());
     let task = tokio::spawn(run(parts, asks, view_tx));
     (ConnectHandle { tx }, view_rx, task)
-}
-
-/// Keep the mirror in step whenever Connect says something changed, and hand the player each
-/// newer server queue (the player ignores versions it has).
-pub fn follow_sync(engine: SyncEngine, player: PlayerHandle, wake: Arc<Notify>) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        loop {
-            wake.notified().await;
-            match engine.pass().await {
-                Ok(r) if r.queue => match engine.mirror().queue().await {
-                    Ok(Some(q)) => {
-                        if player.send(Command::Adopt(q)).await.is_err() {
-                            return;
-                        }
-                    }
-                    Ok(None) => {}
-                    Err(e) => warn!(error = %e, "connect: reading the mirrored queue"),
-                },
-                Ok(_) => {}
-                Err(e) => warn!(error = %e, admission = ?e.admission(), "connect: sync pass failed"),
-            }
-        }
-    })
 }
 
 async fn run(mut parts: ConnectParts, mut asks: mpsc::Receiver<Ask>, view: watch::Sender<ConnectView>) {

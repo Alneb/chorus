@@ -366,6 +366,7 @@ mod tests {
             default_edition: None,
             cover_url: None,
             hidden: false,
+            added_at: None,
         }
     }
 

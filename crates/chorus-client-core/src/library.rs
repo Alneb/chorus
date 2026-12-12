@@ -15,10 +15,9 @@ use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
 use chorus_wire::per_user::TargetRef;
-use serde::de::DeserializeOwned;
 
 use crate::format::{credit, sort_key};
-use crate::mirror::{DocKey, Mirror, MirrorError};
+use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, Reads};
 
 /// Search hits asked of the mirror per query.
@@ -44,6 +43,10 @@ pub struct Album {
     pub has_cover: bool,
     /// The default edition's tracks, in disc and track order.
     pub tracks: Vec<TrackUid>,
+    /// When the library first held it (`None` in a mirror synced from an older server).
+    pub added: Option<chorus_domain::time::UnixMs>,
+    /// Some edition has a lossless copy present (the edition rank's `owned_lossless`).
+    pub lossless: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,9 +102,9 @@ pub struct Marks {
 impl Library {
     /// Read every album, edition and artist from the mirror (offline-capable).
     pub async fn load(mirror: &Mirror) -> Result<Self, MirrorError> {
-        let groups: Vec<ReleaseGroupPage> = all(mirror, "group").await?;
-        let editions: Vec<EditionPage> = all(mirror, "edition").await?;
-        let artists: Vec<ArtistProfile> = all(mirror, "artist").await?;
+        let groups: Vec<ReleaseGroupPage> = mirror.list_all(DocKind::Group).await?;
+        let editions: Vec<EditionPage> = mirror.list_all(DocKind::Edition).await?;
+        let artists: Vec<ArtistProfile> = mirror.list_all(DocKind::Artist).await?;
         let mut c = Self::build(&groups, &editions, &artists);
         c.likes = likes(mirror).await?;
         c.marks = marks(mirror).await?;
@@ -163,6 +166,8 @@ impl Library {
                     // The group's URL is its default edition's (null until a scan settles one).
                     has_cover: g.group.cover_url.is_some() || g.editions.iter().any(|e| e.cover_url.is_some()),
                     tracks,
+                    added: g.group.added_at,
+                    lossless: g.editions.iter().any(|e| e.rank.owned_lossless),
                 },
             );
         }
@@ -337,11 +342,6 @@ fn artists_of(
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out.into_iter().map(|(_, a)| a).collect()
-}
-
-/// Every mirrored document of `kind`, in sort order.
-async fn all<T: DeserializeOwned>(mirror: &Mirror, kind: &str) -> Result<Vec<T>, MirrorError> {
-    mirror.list_all(kind).await
 }
 
 /// A missing per-user document (not synced yet) is an empty list, not an error.

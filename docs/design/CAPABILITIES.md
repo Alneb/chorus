@@ -45,14 +45,14 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Rate a song, album or artist (a song's rating wins over love/hate) | `rate`, `unrate`, `ratings` | `setRating` | `set_rating`, `ratings`, `rate`, `rating` | `Rate1`, `Rate2`, `Rate3`, `Rate4`, `Rate5`, `Unrate` | — | G-203 |
 | This device's stream quality | `device_stream_quality`, `set_device_stream_quality` | n/a (a Subsonic app is a device; its key's override applies) | `device_stream_quality`, `set_device_stream_quality` | `view:Settings` | — | G-205 |
 | Alerts (an account needing credentials) | `alerts` | n/a | `alerts` | `view:Settings` | — | G-033 |
-| Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import` | — | — | G-158, G-131 |
+| Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import`, `files_at`, `import_line` | `view:Settings` | — | G-131 |
 | Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | — | — | G-133, G-131, G-202 |
-| Browse albums and their editions | `list_release_groups`, `get_release_group`, `get_release` | `getAlbumList2`, `getAlbumList`, `getAlbum` | `release_groups`, `release_groups_after`, `release_group`, `release`, `album_page` | `ShowLibrary`, `OpenPage`, `view:Library`, `view:Page` | — | G-200 |
+| Browse albums and their editions | `list_release_groups`, `get_release_group`, `get_release` | `getAlbumList2`, `getAlbumList`, `getAlbum` | `release_groups`, `release_groups_after`, `release_group`, `release`, `album_page`, `arranged` | `ShowLibrary`, `OpenPage`, `LibraryFilter`, `LibrarySort`, `view:Library`, `view:Page` | — | G-200 |
 | Artist pages (discography, credits) | `get_artist_profile` | `getArtists`, `getArtist` | `artist_profile`, `artist_page` | `OpenPage`, `NextArtist`, `PrevArtist`, `view:Page` | — | G-200 |
 | A song's details and its copies | `get_recording`, `list_recording_copies` | `getSong` | `recording`, `recording_copies`, `copies`, `song_page` | `view:Page` | — | G-200 |
 | Library totals (files per codec) | `library_stats` | n/a (no such call) | `library_stats` | `view:Settings` | — | G-200 |
 | The old album, artist and track lists (the model routes replace them) | `albums`, `album`, `artists`, `artist`, `tracks`, `track` | n/a (Subsonic keeps its own album view) | `albums_after`, `album`, `artists_after`, `artist`, `tracks_after`, `track` | n/a (the TUI browses the model documents in the mirror; `track` serves the player, see the play row) | n/a (the web is to use the model routes) | |
-| A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | — | — | — | G-259, G-200 |
+| A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | `random_tracks`, `play_mix` | `PlayMix` | — | G-259, G-200 |
 | Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | — | G-200 |
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | — | G-201 |
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | — | — | — | G-213, G-201 |
@@ -70,12 +70,12 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | A playlist's history and undo | `playlist_history`, `undo_playlist_edit` | n/a (no history in Subsonic) | `playlist_history`, `undo_playlist_edit` | — | — | G-133, G-202 |
 | Share a playlist (members by user name) | `set_member` | n/a (Subsonic has only a public flag) | `set_member` | — | — | G-133, G-202 |
 | Playlist folders | `create_folder`, `patch_folder`, `delete_folder` | n/a (no folders in Subsonic) | `create_folder`, `patch_folder`, `delete_folder` | — | — | G-133, G-202 |
-| Restore a deleted imported playlist | `deleted_imports`, `restore_import` | n/a | `deleted_imports`, `restore_import` | — | — | G-217, G-202 |
+| Restore a deleted imported playlist | `deleted_imports`, `restore_import` | n/a | `deleted_imports`, `restore_import`, `deleted_import_line` | `view:Settings` | — | G-202 |
 | Import a folder of playlist files; write playlist files now (admin) | `admin_import_playlist_dir`, `admin_sync_playlist_files` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
 | Star an album or artist | `stars`, `star`, `unstar` | `star`, `unstar`, `getStarred`, `getStarred2` | `stars`, `set_star`, `toggle_album_star` | `StarAlbum` | — | G-203 |
 | Hide a song, album or artist (exclusions) | `exclusions`, `exclude`, `include` | n/a (hidden songs never reach Subsonic apps) | `exclusions`, `set_exclusion`, `toggle_hidden` | `Hide` | — | G-203 |
 | My journal of likes, ratings, stars and hides, with undo | `my_journal`, `undo_my_change` | n/a | `my_journal`, `undo_my_change` | — | — | G-132, G-203 |
-| Choose which copy plays (copy pins and copy rules) | `copy_pins`, `set_copy_pin`, `clear_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | n/a (one file per song in Subsonic) | `copy_pins`, `set_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | — | — | G-212, G-203 |
+| Choose which copy plays (copy pins and copy rules) | `copy_pins`, `set_copy_pin`, `clear_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | n/a (one file per song in Subsonic) | `copy_pins`, `set_copy_pin`, `pin_copy`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | `SongPage`, `Activate` | — | G-212, G-203 |
 | My settings (stream quality per network, show hidden) | `my_settings`, `set_my_settings` | n/a | `my_settings`, `set_my_settings`, `current`, `set_quality`, `set_show_hidden` | `Settings`, `SettingNext`, `SettingPrev`, `view:Settings` | — | G-205 |
 | My scrobble accounts: see them | `sink_list` | n/a | `sinks`, `account_line`, `account_detail` | `view:Settings` | — | G-050 |
 | My scrobble accounts: link, switch on or off, retry, remove | `sink_set_listenbrainz`, `sink_lastfm_start`, `sink_lastfm_finish`, `sink_enable`, `sink_disable`, `sink_retry`, `sink_remove` | n/a | `set_listenbrainz_token`, `lastfm_start`, `lastfm_finish`, `set_sink_enabled`, `retry_sink`, `remove_sink`, `connect_listenbrainz`, `start_lastfm`, `finish_lastfm` | `view:Settings`, `AccountRetry`, `AccountRemove` | — | G-215, G-050 |
@@ -88,7 +88,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Edit the library (artist, album, edition, song, copy; move a track) | `edit_artist`, `edit_release_group`, `edit_release`, `edit_recording`, `edit_copy`, `move_track` | n/a | `edit_artist`, `edit_release_group`, `edit_release`, `edit_recording`, `edit_copy`, `move_track` | — | — | G-133, G-204 |
 | Merge and split (songs, editions, albums) | `merge_entities`, `split_recording`, `split_release`, `split_release_group` | n/a | `merge`, `split_recording`, `split_release`, `split_release_group` | — | — | G-133, G-204 |
 | Credit rules (how artist credits are split) | `list_credit_rules`, `put_credit_rule` | n/a | `credit_rules`, `put_credit_rule` | — | — | G-133, G-204 |
-| Library scans (start one, see its progress) | `start_scan`, `scan_status` | — | `start_scan`, `scan_status` | — | — | G-218, G-216, G-204 |
+| Library scans (start one, see its progress) | `start_scan`, `scan_status` | `startScan`, `getScanStatus` | `start_scan`, `scan_status`, `scan_line` | `view:Settings` | — | G-204 |
 | Users (create, admin, curator, disable, password, log out) | `admin_users`, `admin_create_user`, `admin_set_admin`, `set_curator`, `admin_set_disabled`, `admin_set_password`, `admin_logout_user` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
 | Every user's devices (admin) | `admin_devices`, `admin_revoke_device` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
 | Background jobs and every user's scrobble accounts (admin) | `jobs_status`, `admin_sinks` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
@@ -128,7 +128,7 @@ All 150 API operations sit in 51 rows (`capability_gaps` 137 → 0). Cells marke
 2. A person's marks beyond love/hate in the TUI: rate (G-157), star (G-210), hide (G-211), the
    journal with undo (G-132). client-core's `writes::Op` already carries `Rate`, `Star` and
    `Exclude` with their offline mirror updates, so these are keys and a popup, not plumbing.
-3. Scrobbling in the TUI: listen history and link fixing (G-086), listen imports (G-158). The owner's rule
+3. Scrobbling in the TUI: listen history and link fixing (G-086); listen imports are built (G-158). The owner's rule
    that every user-facing action needs a UI makes these more than polish.
 4. Curation in the TUI: the review inbox and library history (G-132), scans (G-216), edits,
    merges, splits and credit rules (G-133; the owner put editing last in the TUI).
@@ -138,7 +138,7 @@ All 150 API operations sit in 51 rows (`capability_gaps` 137 → 0). Cells marke
 **Recommended order to close them** (the owner's TUI order is Settings → Exploring → review
 inbox + journal, with editing last):
 1. Rate, star, hide in the TUI (G-157, G-210, G-211): the smallest change for three rows.
-2. Settings-area rows: listen imports (G-158) (scrobble accounts G-215 and library totals G-214 are built).
+2. Settings-area rows: built (listen imports G-158, scrobble accounts G-215, library totals G-214).
 3. Exploring: copy pins and rules (G-212) with chosen-copy playback in client-core and the TUI
    (G-213).
 4. Review inbox, journal and library history (G-132), then scans (G-216) and the two small
@@ -154,4 +154,6 @@ _Updated in session-013 — 2026-12-11 (on-demand lyrics lookup row, G-220)._
 _Updated in session-015 — 2026-12-11 (the TUI song page)._
 
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
-_Updated in session-016 — 2026-12-11._
+_Updated in session-016 — 2026-12-11 (G-244, G-246; TUI imports, library control and mixes)._
+
+_Updated in session-017 — 2026-12-12 (scans, deleted imports and copy pins reach the TUI; scans reach Subsonic. The counts above are session 013's)._

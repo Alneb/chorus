@@ -14,9 +14,9 @@
 //!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
 //! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
 //!    pairs become review items (chorus-store's `identify`, rules in `chorus_domain::identity`).
-//! 5. **sweep**: only when the walk completed, remove files the scan did not see (sidecars are
-//!    deleted, audio files marked missing), then entities left without files. A walk that failed
-//!    part-way never deletes anything.
+//! 5. **sweep**: only when the walk completed, mark audio files the scan did not see as missing, delete
+//!    the sidecars it did not see, then settle entities left without files. A walk that failed
+//!    part-way changes nothing.
 //!
 //! The scanner only *reads* the library. It never writes tags or moves files (that is the
 //! organiser's job, behind the review typestate in chorus-domain's `pipeline`).

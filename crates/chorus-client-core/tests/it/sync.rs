@@ -3,7 +3,7 @@
 //! The mirror is read through `Reads`, as a UI would.
 
 use crate::support;
-use chorus_client_core::mirror::Mirror;
+use chorus_client_core::mirror::{DocKind, Mirror};
 use chorus_client_core::reads::{ReadError, Reads};
 use chorus_client_core::sync::{SnapshotKind, SnapshotProgress, SyncEngine};
 use chorus_domain::audio::Codec;
@@ -19,7 +19,7 @@ async fn edition_tracks(m: &Mirror, id: ReleaseUid) -> Vec<(TrackUid, chorus_dom
     p.media.iter().flat_map(|m| &m.tracks).map(|t| (t.id, t.recording, t.title.clone())).collect()
 }
 
-async fn n(m: &Mirror, kind: &str) -> u64 {
+async fn n(m: &Mirror, kind: DocKind) -> u64 {
     m.count(kind).await.unwrap()
 }
 
@@ -65,9 +65,10 @@ async fn the_mirror_follows_the_server() {
     assert!(r.snapshot, "{r:?}");
     tokio::task::yield_now().await; // let the watcher see the last state
     check_progress(&seen.lock().unwrap());
-    let counts: Vec<u64> =
-        futures_util::future::join_all(["artist", "group", "edition", "recording", "copies"].map(|k| n(&mirror, k)))
-            .await;
+    let counts: Vec<u64> = futures_util::future::join_all(
+        [DocKind::Artist, DocKind::Group, DocKind::Edition, DocKind::Recording, DocKind::Copies].map(|k| n(&mirror, k)),
+    )
+    .await;
     assert_eq!(counts, [1, 1, 1, 2, 2]);
     assert_eq!(mirror.likes(10).await.unwrap(), []);
     let albums = mirror.release_groups(0, None).await.unwrap();
@@ -103,7 +104,7 @@ async fn the_mirror_follows_the_server() {
     other.tags.album = "Rival Dealer".into();
     add_file(&server.store, &other).await;
     engine.pass().await.unwrap();
-    assert_eq!(n(&mirror, "group").await, 2);
+    assert_eq!(n(&mirror, DocKind::Group).await, 2);
     assert_eq!(mirror.release_groups(0, None).await.unwrap().items.len(), 2);
 
     // 4. A like and a queue edit made by another client.
@@ -167,7 +168,7 @@ async fn an_interrupted_first_snapshot_resumes() {
     add_file(&server.store, &other).await;
     let r = SyncEngine::new(server.api(), mirror.clone()).pass().await.unwrap();
     assert!(r.snapshot);
-    assert_eq!((n(&mirror, "group").await, n(&mirror, "recording").await), (2, 3));
+    assert_eq!((n(&mirror, DocKind::Group).await, n(&mirror, DocKind::Recording).await), (2, 3));
     assert_eq!(mirror.state().await.unwrap().snapshot_from, None);
 }
 
@@ -237,5 +238,5 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
         mirrored.push(mirror.recording(r.id).await.unwrap());
     }
     assert_eq!(mirrored, on_server);
-    assert_eq!(n(&mirror, "recording").await, 4, "the deleted recording is gone too");
+    assert_eq!(n(&mirror, DocKind::Recording).await, 4, "the deleted recording is gone too");
 }

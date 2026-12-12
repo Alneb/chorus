@@ -179,6 +179,24 @@ impl Page {
         }
     }
 
+    /// The copy the selection is about on a song page (its line or one of its facts), by index.
+    pub fn selected_copy(&self) -> Option<usize> {
+        match (&self.kind, self.selected()?) {
+            (Kind::Song(_), Row::Copy(i) | Row::Fact(FactAt::Copy(i, _))) => Some(i),
+            _ => None,
+        }
+    }
+
+    /// The same song re-read (a copy was pinned): the selection stays on its copy, whose line
+    /// may have moved as the copies' facts changed.
+    pub fn refresh_song(&mut self, song: SongPage) {
+        let copy = self.selected_copy();
+        *self = Self::new(Kind::Song(song));
+        if let Some(i) = copy {
+            self.select(self.rows.iter().position(|r| *r == Row::Copy(i)));
+        }
+    }
+
     /// The album the selection names: an artist page's album, a song page's edition.
     pub fn selected_album(&self) -> Option<ReleaseGroupUid> {
         match self.selected()? {
