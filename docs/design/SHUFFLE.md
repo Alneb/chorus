@@ -311,8 +311,8 @@ used: 2,729 tracks, 484 primary artists, 812 release groups. The largest artist 
   - 15 % rated (1–5 stars, weighted toward 3–4);
   - exclusions by shape: every track under 45 s (11 intros and skits) and one 10-track artist;
   - 400 plays over 30 days, 70 % from 40 favourite artists.
-- The scripts are throwaway and not in the repo. G-156 turns them into a `chorusd` dev command
-  against a real database.
+- The scripts were throwaway; `chorusd shuffle-metrics` (G-156, session 017) is their permanent
+  form, over a real database with the Rust shufflers (§The metrics command).
 - Unless stated otherwise, each row averages 100–200 seeded runs.
 - **Columns:**
   - **adj:** adjacent same-key pairs, as mean / worst.
@@ -803,3 +803,32 @@ figure was deleted; a fresh scan has no listens). The three sub-selects use `pla
 and `listen_link_by_recording`.
 
 _Updated in session-017 — 2026-12-12 (G-152: R and P built)._
+
+## The metrics command (session 017) [G-156]
+`chorusd --db <db> shuffle-metrics --user <name> [--runs 100] [--seed 1]` is read-only. It shuffles
+the user's mix candidates: playable, not hidden, not excluded from shuffle, with the user's taste
+as weights. Each algorithm runs `runs` times from consecutive seeds, and the output is §Measured's
+columns per key: adjacent (mean / worst), the longest run (mean / worst), the gap ratio, the share
+of 10-track windows with a repeat, and ms per order. The measures are pure functions in
+`chorus_domain::shuffle::metrics` (unit-tested).
+
+**First run** (2026-12-12): a fresh scan of the owner's `~/Music` (2,729 tracks, 484 main artists,
+812 albums), no taste (so weighted orders are spread-like races of equal weights), 100 orders per
+algorithm, release build:
+
+| algorithm | key | adjacent | run | gap | 10-windows | ms/order |
+|---|---|---|---|---|---|---|
+| random | artist | 30.3 / 43 | 2.50 / 4 | 0.30 | 38.2 % | 0.09 |
+| random | album | 10.7 / 19 | 2.13 / 4 | 0.27 | 15.8 % | 0.09 |
+| spread | artist | 0.0 / 0 | 1.00 / 1 | 0.90 | 0.1 % | 2.97 |
+| spread | album | 0.4 / 2 | 1.33 / 2 | 0.80 | 0.6 % | 2.97 |
+| weighted | artist | 0.0 / 0 | 1.00 / 1 | 0.30 | 38.0 % | 2.16 |
+| weighted | album | 0.4 / 2 | 1.30 / 2 | 0.27 | 15.6 % | 2.16 |
+
+These match the Python simulation above to the first decimal (random 30.3 adjacent and 38 % of
+windows; spread 0.0 adjacent, gap 0.90 and 0.1 % of windows; album key 0.4 adjacent). The Rust
+shufflers behave as designed on real data. Weighted keeps artists from playing back to back (the
+no-adjacent pass) but doesn't spread them otherwise, as designed. The scratch database was
+deleted after the run.
+
+_Updated in session-017 — 2026-12-12 (G-156: the metrics command and its first run)._

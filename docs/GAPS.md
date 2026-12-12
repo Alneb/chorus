@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
-| C: TUI (rest of M3) | 27 | 8 | 22 | 57 |
+| C: TUI (rest of M3) | 28 | 8 | 21 | 57 |
 | D: web (M6) | 1 | 3 | 27 | 31 |
 | E: clean and complete (M4 + M5) | 4 | 4 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 73 | 31 | 148 | 252 |
+| **all** | 74 | 31 | 147 | 252 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 29 | 9 | 18 | 56 |
+| M3 | 30 | 9 | 17 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 2 | 25 | 27 |
@@ -186,7 +186,7 @@ would belong to.
 | G-110 | partial | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-111 | partial | — | A | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test binaries 55 → 8, unwrap allows gone, `App::run` split | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; left: TUI sections (G-154), Subsonic (G-153), web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; then the TUI sections (G-154, session 017) and Subsonic (G-153, session 017); left: the web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-114 | missing | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-115 | done | M3 | C | Vanilla parity: a sleep timer **Done (session 017):** client-core `sleep::SleepTimer`; `Z` in the TUI (15–90 minutes, end of track, off) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-116 | missing | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -223,7 +223,7 @@ would belong to.
 | G-153 | done | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) **Done (session 017):** `getPlayQueue`/`savePlayQueue` and the `indexBasedQueue` forms, flattened per SHUFFLE.md; saving the same list moves only now and the position. | [SHUFFLE](design/SHUFFLE.md) |
 | G-154 | done | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" **Done (session 017):** the Queue view in sections (client-core `queue_view`: Played, Now playing, "Next in queue (n)", "Next from: <album/playlist/artist> · ⇄ spread (n)"), the selection skipping headings and staying on its entry across edits; `r` toggles shuffle (G-224), the player bar shows `⇄ <algorithm>`, `x` removes from either layer (the algorithm picker became a Settings row, G-224). | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
-| G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
+| G-156 | done | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) **Done (session 017):** `chorusd shuffle-metrics --user NAME [--runs N] [--seed S]` (read-only) over `chorus_domain::shuffle::metrics`; on a scan of the owner's library it reproduces the Python simulation's numbers (SHUFFLE.md §Measured). | [SHUFFLE](design/SHUFFLE.md) |
 | G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-158 | done | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) **Built (session 016):** client-core `imports` (`files_at`: a file or a folder's visible files, the 1 GiB limit checked first; `import_line`/`import_detail`; `step_format`), TUI `imports.rs` + `overlay::imports` from Settings (← → format, path box with paste, re-read every 2 s while running), render test `mix_and_imports` | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-190 | missing | M5 | E | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write over lofty that keeps every unplanned item | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -369,4 +369,4 @@ _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8a)._
 _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD1.8c)._
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
 _Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._
-_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done)._
+_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done; G-156 done)._
