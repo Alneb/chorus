@@ -1,0 +1,64 @@
+//! Playlist editing [G-133]: the "Add to a playlist" picker's state. A playlist page's own
+//! edits (remove, move) need no state here: they name the page's selected entry.
+//!
+//! Adding and removing go through client-core's write outbox, so they work offline and show at
+//! once; moving and creating ask the server (the outbox has no op for them yet).
+
+use chorus_client_core::library::Library;
+use chorus_domain::id::{PlaylistUid, RecordingUid};
+use ratatui::widgets::ListState;
+
+/// One row of the picker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Choice {
+    /// A playlist the person may add to.
+    Playlist(PlaylistUid, String),
+    /// "New playlist…": type a name, the track goes in it.
+    New,
+}
+
+/// The picker: which song goes where.
+#[derive(Debug, Default)]
+pub struct AddTo {
+    /// The song to add and its title (for the popup's title and the notice).
+    pub song: Option<(RecordingUid, String)>,
+    pub rows: ListState,
+    /// The new playlist's name while it is typed.
+    pub name: Option<String>,
+}
+
+impl AddTo {
+    pub fn open(&mut self, recording: RecordingUid, title: String) {
+        *self = Self { song: Some((recording, title)), ..Self::default() };
+        self.rows.select(Some(0));
+    }
+
+    /// The editable playlists, by name, then "New playlist…".
+    pub fn choices(library: &Library) -> Vec<Choice> {
+        let mut out: Vec<Choice> =
+            library.playlists.iter().filter(|p| p.editable).map(|p| Choice::Playlist(p.id, p.name.clone())).collect();
+        out.push(Choice::New);
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chorus_client_core::library::Playlist;
+    use chorus_domain::id::Uid;
+
+    #[test]
+    fn only_playlists_one_may_change_are_offered_and_new_comes_last() {
+        let pl = |n: u128, name: &str, editable: bool| Playlist {
+            id: Uid::from_u128(n),
+            name: name.into(),
+            owner: "o".into(),
+            tracks: vec![],
+            entries: 0,
+            editable,
+        };
+        let library = Library { playlists: vec![pl(1, "Mine", true), pl(2, "Theirs", false)], ..Library::default() };
+        assert_eq!(AddTo::choices(&library), [Choice::Playlist(Uid::from_u128(1), "Mine".into()), Choice::New]);
+    }
+}

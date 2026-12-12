@@ -290,6 +290,36 @@ pub fn deleted(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
+/// The "Add to a playlist" picker [G-133]: the playlists one may change, then "New playlist…";
+/// the name box while a new one is named.
+pub fn add_to(f: &mut Frame, app: &mut App, theme: Theme) {
+    use crate::playlist_edit::{AddTo, Choice};
+    let choices = AddTo::choices(&app.library);
+    let song = app.add_to.song.as_ref().map_or_else(String::new, |s| s.1.clone());
+    let title = format!("Add \u{201c}{song}\u{201d} to a playlist");
+    let rows = u16::try_from(choices.len()).unwrap_or(u16::MAX).min(14);
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), &title, None) else { return };
+    let items: Vec<ListItem> = choices
+        .iter()
+        .map(|c| match c {
+            Choice::Playlist(_, name) => ListItem::new(Span::styled(format!(" {name}"), text())),
+            Choice::New => ListItem::new(Span::styled(" New playlist\u{2026}", theme.accent())),
+        })
+        .collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.add_to.rows);
+    let lines = match &app.add_to.name {
+        Some(name) => vec![
+            Line::from(Span::styled("The new playlist's name (Enter makes it, with the song in it)", dim())),
+            Line::from(Span::styled(format!("\u{203a} {name}_"), theme.accent())),
+        ],
+        None => vec![Line::from(Span::styled(
+            "Enter adds the song at the end (offline too). Playlists you may only view aren't listed.",
+            dim(),
+        ))],
+    };
+    f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
 /// The Listens popup [G-086]: the open shelf among the three, its lines, what the keys do.
 pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
     use crate::listens::{Item, Shelf};

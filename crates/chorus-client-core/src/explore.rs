@@ -5,7 +5,9 @@
 //! so they work offline; the grouping and labels are pure functions with tests.
 
 use chorus_domain::asset::CopyStatus;
-use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_domain::id::{
+    ArtistUid, PlaylistEntryUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid,
+};
 use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_wire::catalog::{CopyDto, EditionDto, ReleaseGroupDto};
 use chorus_wire::playlists::EntryDto;
@@ -283,6 +285,8 @@ pub async fn copies(mirror: &Mirror, recording: RecordingUid) -> Result<Vec<Copy
 /// One playlist entry: matched to a track, or only what the file said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryRow {
+    /// The entry itself: what a remove or a move names.
+    pub entry: PlaylistEntryUid,
     pub title: String,
     pub credit: String,
     pub duration: String,
@@ -297,6 +301,8 @@ pub struct PlaylistPage {
     pub owner: String,
     pub entries: Vec<EntryRow>,
     pub unresolved: u32,
+    /// The person may change the entries (owner or editor), else they only see them.
+    pub editable: bool,
 }
 
 impl PlaylistPage {
@@ -315,17 +321,29 @@ impl PlaylistPage {
         }
         Some((tracks, start?))
     }
+
+    /// Moving entry `at` one place down (or up): the entry it moves, the entry it then stands
+    /// before (`None`: the end), and where it lands. `None` at the edge.
+    pub fn one_place(&self, at: usize, down: bool) -> Option<(PlaylistEntryUid, Option<PlaylistEntryUid>, usize)> {
+        let entry = self.entries.get(at)?.entry;
+        let to = if down { at.checked_add(1).filter(|t| *t < self.entries.len())? } else { at.checked_sub(1)? };
+        // Down: before the entry after the next one; up: before the one above.
+        let before = if down { self.entries.get(at + 2).map(|e| e.entry) } else { Some(self.entries[to].entry) };
+        Some((entry, before, to))
+    }
 }
 
 pub fn entry_row(e: &EntryDto) -> EntryRow {
     match &e.track {
         Some(t) => EntryRow {
+            entry: e.id,
             title: t.title.clone(),
             credit: t.artist.clone(),
             duration: t.duration_ms.map(clock).unwrap_or_default(),
             track: Some(t.id),
         },
         None => EntryRow {
+            entry: e.id,
             title: e
                 .hints
                 .title
@@ -346,6 +364,7 @@ pub async fn playlist_page(mirror: &Mirror, id: PlaylistUid) -> Result<PlaylistP
         name: d.playlist.name,
         owner: d.playlist.owner,
         unresolved: d.playlist.unresolved,
+        editable: d.playlist.access != chorus_domain::playlist::Access::Viewer,
         entries: d.entries.iter().map(entry_row).collect(),
     })
 }
@@ -390,6 +409,7 @@ mod tests {
     #[test]
     fn playlists_play_from_the_next_playable_entry() {
         let row = |t: Option<u128>| EntryRow {
+            entry: chorus_domain::id::Uid::from_u128(t.unwrap_or(99)),
             title: String::new(),
             credit: String::new(),
             duration: String::new(),
@@ -400,11 +420,19 @@ mod tests {
             name: "p".into(),
             owner: "o".into(),
             unresolved: 1,
+            editable: true,
             entries: vec![row(Some(10)), row(None), row(Some(11)), row(Some(12))],
         };
         let (tracks, start) = page.play_from(1).unwrap();
         assert_eq!((tracks.len(), start), (3, 1), "the unmatched entry is skipped; play starts at 11");
         assert_eq!(page.play_from(0).unwrap().1, 0);
         assert_eq!(page.play_from(4), None);
+
+        let id = chorus_domain::id::Uid::from_u128;
+        assert_eq!(page.one_place(0, true), Some((id(10), Some(id(11)), 1)), "down: before the one after next");
+        assert_eq!(page.one_place(2, true), Some((id(11), None, 3)), "down to the end");
+        assert_eq!(page.one_place(3, true), None, "the last can't go down");
+        assert_eq!(page.one_place(2, false), Some((id(11), Some(id(99)), 1)), "up: before the one above");
+        assert_eq!(page.one_place(0, false), None, "the first can't go up");
     }
 }

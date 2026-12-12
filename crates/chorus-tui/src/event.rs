@@ -89,6 +89,9 @@ pub enum Event {
     Lookup(crate::sources::About, Result<chorus_wire::metadata::LookupOut, String>),
     /// A book of the Journal popup and, for the inbox, its open items in all [G-132].
     Journal(crate::journal::Book, Result<Vec<crate::journal::Entry>, String>, Option<u64>),
+    /// A playlist page read again after an edit: it replaces the open page of that playlist
+    /// (if it is still open) [G-133].
+    PlaylistAgain(crate::page::Page),
     /// A shelf of the Listens popup and, for Unlinked, the texts in all [G-086].
     Listens(crate::listens::Shelf, Result<Vec<crate::listens::Line>, String>, Option<u64>),
     /// The library's candidates for an unlinked text (its key) [G-086].

@@ -10,7 +10,8 @@
 //!   [`accounts`]: the scrobble-accounts popup; [`imports`]: the listen-imports popup;
 //!   [`deleted`]: the deleted-imports popup; [`sources`]: the Sources popup (where values came from);
 //!   [`journal`]: the Journal popup (my changes, library history, review inbox); [`listens`]: the
-//!   Listens popup (history, unlinked texts, doubtful links).
+//!   Listens popup (history, unlinked texts, doubtful links); [`playlist_edit`]: the "Add to a
+//!   playlist" picker [G-133].
 
 pub mod accounts;
 pub mod action;
@@ -25,6 +26,7 @@ pub mod journal;
 pub mod listens;
 pub mod login;
 pub mod page;
+pub mod playlist_edit;
 pub mod run;
 pub mod services;
 pub mod sources;

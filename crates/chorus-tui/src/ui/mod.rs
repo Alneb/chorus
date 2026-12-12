@@ -120,6 +120,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Some(Overlay::Sources) => overlay::sources(f, app, theme),
         Some(Overlay::Journal) => overlay::journal(f, app, theme),
         Some(Overlay::Listens) => overlay::listens(f, app, theme),
+        Some(Overlay::AddTo) => overlay::add_to(f, app, theme),
         None => {}
     }
 }
@@ -455,6 +456,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
             (So, A::SourceLookup, "ask MusicBrainz"),
             (G, A::Home, "close"),
         ],
+        Overlay::AddTo => &[(Li, A::Activate, "add · new"), (G, A::Home, "close")],
         Overlay::Listens => &[
             (Li, A::Activate, "candidates · link"),
             (Ls, A::ListenRemove, "delete · unlink"),
@@ -515,20 +517,34 @@ fn view_picks(app: &App) -> Picks {
             (G, A::Search, "type"),
         ],
         View::Settings => &[(S, A::SettingNext, "change"), (S, A::SettingPrev, "back"), (G, A::Home, "home")],
-        View::Page => match app.page().map(|p| &p.kind) {
-            Some(crate::page::Kind::Artist(_)) => {
-                &[(Li, A::Activate, "open album"), (Li, A::Enqueue, "enqueue"), (G, A::Home, "back")]
-            }
-            Some(crate::page::Kind::Song(_)) if app.page().is_some_and(|p| p.selected_copy().is_some()) => {
-                &[(Li, A::Activate, "play this copy · automatic"), (G, A::Home, "back")]
-            }
-            _ => &[
-                (Li, A::Activate, "play from here"),
-                (Li, A::Enqueue, "enqueue"),
-                (Li, A::PlayNext, "play next"),
-                (G, A::Home, "back"),
-            ],
-        },
+        View::Page => page_picks(app),
+    }
+}
+
+/// The page view's hints: what Enter and the keys do on this kind of page.
+fn page_picks(app: &App) -> Picks {
+    use Action as A;
+    use Scope::{Global as G, List as Li, Playlist as Pl};
+    match app.page().map(|p| &p.kind) {
+        Some(crate::page::Kind::Artist(_)) => {
+            &[(Li, A::Activate, "open album"), (Li, A::Enqueue, "enqueue"), (G, A::Home, "back")]
+        }
+        Some(crate::page::Kind::Playlist(p)) if p.editable => &[
+            (Li, A::Activate, "play from here"),
+            (Pl, A::MoveDown, "move down"),
+            (Pl, A::MoveUp, "up"),
+            (Pl, A::Remove, "remove"),
+            (G, A::Home, "back"),
+        ],
+        Some(crate::page::Kind::Song(_)) if app.page().is_some_and(|p| p.selected_copy().is_some()) => {
+            &[(Li, A::Activate, "play this copy · automatic"), (G, A::Home, "back")]
+        }
+        _ => &[
+            (Li, A::Activate, "play from here"),
+            (Li, A::Enqueue, "enqueue"),
+            (Li, A::PlayNext, "play next"),
+            (G, A::Home, "back"),
+        ],
     }
 }
 

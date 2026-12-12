@@ -20,7 +20,7 @@ use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
 use chorus_client_core::writes::Op;
 use chorus_domain::id::{
-    ArtistUid, CopyUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid,
+    ArtistUid, CopyUid, PlaylistEntryUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid,
 };
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::quality::{Quality, StreamQuality};
@@ -393,6 +393,74 @@ impl Services {
         });
     }
 
+    /// Take an entry out of a playlist (the outbox: works offline), then show the page again
+    /// with the selection where the entry was [G-133].
+    pub fn remove_entry(&self, playlist: PlaylistUid, entry: PlaylistEntryUid, at: usize) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            match client.write(Op::RemoveEntries { playlist, entries: vec![entry] }).await {
+                Ok(_) => drop(events.send(Event::Notice("removed from the playlist".into()))),
+                Err(e) => return Event::Notice(format!("couldn't remove: {e}")),
+            }
+            playlist_again(&client, playlist, at).await
+        });
+    }
+
+    /// Move an entry to stand before `before` (`None`: the end): online, then a sync brings the
+    /// new order into the mirror and the page is read again with the entry at `to`.
+    pub fn move_entry(
+        &self,
+        playlist: PlaylistUid,
+        entry: PlaylistEntryUid,
+        before: Option<PlaylistEntryUid>,
+        to: usize,
+    ) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            if let Err(e) = client.api().move_entry(playlist, entry, before).await {
+                return Event::Notice(format!("couldn't move it (moving needs the server): {e}"));
+            }
+            if let Err(e) = client.sync().await {
+                return Event::Notice(format!("moved; the page shows the new order after a sync ({e})"));
+            }
+            playlist_again(&client, playlist, to).await
+        });
+    }
+
+    /// Add a song at the end of a playlist (the outbox: works offline).
+    pub fn add_to_playlist(&self, playlist: PlaylistUid, name: String, song: (RecordingUid, String)) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            match client.write(Op::add_entries(playlist, vec![song.0])).await {
+                Ok(_) => Event::Notice(format!("added \u{201c}{}\u{201d} to {name}", song.1)),
+                Err(e) => Event::Notice(format!("couldn't add: {e}")),
+            }
+        });
+    }
+
+    /// Make a playlist named `name` with the song in it (making one needs the server), then read
+    /// the library again so the new playlist is listed.
+    pub fn create_playlist_with(&self, name: String, song: (RecordingUid, String)) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            let made = match client.api().create_playlist(&name, None).await {
+                Ok(p) => p,
+                Err(e) => return Event::Notice(format!("couldn't make the playlist (that needs the server): {e}")),
+            };
+            // The sync brings the new playlist into the mirror, so the add shows there at once.
+            let added = async {
+                client.sync().await.map_err(|e| e.to_string())?;
+                client.write(Op::add_entries(made.id, vec![song.0])).await.map_err(|e| e.to_string())
+            };
+            let said = match added.await {
+                Ok(_) => format!("made {name} with \u{201c}{}\u{201d} in it", song.1),
+                Err(e) => format!("made {name}; adding \u{201c}{}\u{201d} failed: {e}", song.1),
+            };
+            drop(events.send(Event::Notice(said)));
+            Event::Library(Library::load(client.reads()).await.map(Arc::new).map_err(|e| e.to_string()))
+        });
+    }
+
     /// A shelf of the Listens popup [G-086] (online only).
     pub fn load_listens(&self, which: crate::listens::Shelf) {
         let client = self.session.client.clone();
@@ -681,6 +749,19 @@ async fn journal(client: &Client, book: crate::journal::Book) -> Event {
         },
     };
     Event::Journal(book, got, open)
+}
+
+/// A playlist's page read again from the mirror, the selection on entry `at` (or the last).
+async fn playlist_again(client: &Client, id: PlaylistUid, at: usize) -> Event {
+    match explore::playlist_page(client.reads(), id).await {
+        Ok(p) => {
+            let last = p.entries.len().checked_sub(1);
+            let mut page = Page::new(Kind::Playlist(p));
+            page.select(last.map(|l| at.min(l)));
+            Event::PlaylistAgain(page)
+        }
+        Err(e) => Event::Notice(format!("can't read the playlist again: {e}")),
+    }
 }
 
 async fn listens(client: &Client, which: crate::listens::Shelf) -> Event {
