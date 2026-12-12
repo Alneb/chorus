@@ -184,3 +184,54 @@ async fn records_and_lookups_ask_the_wired_source() {
     let empty = json!({"source": "musicbrainz", "query": {"kind": "release"}});
     assert_eq!(call(&app, "POST", "/api/metadata/lookup", Some(empty)).await.0, StatusCode::BAD_REQUEST);
 }
+
+/// "Use this value": a source's claim becomes the field's manual edit (shown from `user`, the
+/// journal names the claim), undone like any edit; claims that aren't there, fields without an
+/// edit and callers without curate are refused.
+#[tokio::test]
+async fn a_claims_value_is_used_and_undone() {
+    let w = World::new().await;
+    let groups = w.ok("GET", "/api/library/release-groups", &w.guest, None).await;
+    let group = groups["items"][0]["id"].as_str().unwrap().to_owned();
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{group}"), &w.guest, None).await;
+    let edition = gp["default"]["rule_pick"].as_str().unwrap().to_owned();
+    let sources = format!("/api/metadata/release/{edition}/sources");
+    let date =
+        |v: &Value| v["fields"].as_array().unwrap().iter().find(|f| f["field"] == json!("date")).cloned().unwrap();
+
+    let before = date(&w.ok("GET", &sources, &w.guest, None).await);
+    let claim = before["claims"][0].clone();
+    let (source, value) = (claim["source"].as_str().unwrap().to_owned(), claim["value"].as_str().unwrap().to_owned());
+    let use_ = format!("/api/metadata/release/{edition}/fields/date/use");
+    let body = json!({"source": source, "value": value});
+
+    let (status, _) = w.call("POST", &use_, &w.guest, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "using a value is curation");
+    let after = w.ok("POST", &use_, &w.owner, Some(body.clone())).await;
+    assert_eq!(date(&after)["shown_from"], json!("user"), "{after}");
+    let history = w.ok("GET", "/api/history?limit=1", &w.owner, None).await;
+    let event = &history["items"][0];
+    assert!(
+        event["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e == &json!({"kind": "claim", "source": source, "value": value})),
+        "the journal names the claim: {event}"
+    );
+    w.ok("POST", &format!("/api/history/{}/undo", event["id"].as_str().unwrap()), &w.owner, None).await;
+    let undone = date(&w.ok("GET", &sources, &w.guest, None).await);
+    assert_eq!(undone["shown_from"], before["shown_from"], "undo brings the consensus back");
+
+    let refused = [
+        ("date", json!({"source": source, "value": "1999"}), StatusCode::NOT_FOUND),
+        // A claim the release has, on a field the edit can't take: the claim check comes first.
+        ("credit", json!({"source": source, "value": "Burial"}), StatusCode::BAD_REQUEST),
+        ("nonsense", body.clone(), StatusCode::BAD_REQUEST),
+    ];
+    for (field, body, want) in refused {
+        let (status, v) =
+            w.call("POST", &format!("/api/metadata/release/{edition}/fields/{field}/use"), &w.owner, Some(body)).await;
+        assert_eq!(status, want, "{field}: {v}");
+    }
+}

@@ -172,6 +172,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(metadata::entity_sources))
         .routes(routes!(metadata::link_entity_source))
         .routes(routes!(metadata::unlink_entity_source))
+        .routes(routes!(metadata::use_entity_claim))
         .routes(routes!(metadata::metadata_sources))
         .routes(routes!(metadata::metadata_record))
         .routes(routes!(metadata::metadata_lookup))

@@ -198,6 +198,14 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.artist_profile(artist).await);
     seen.note(&api.snapshot_release_groups(0, 10).await);
     seen.note(&api.snapshot_releases(0, 10).await);
+    // "Use this value" on an edition's title, as its file states it.
+    let edition = api.snapshot_releases(0, 10).await.unwrap().items[0].edition.id.to_string();
+    let on_release = chorus_domain::rating::TargetKind::Release;
+    let explored = api.entity_sources(on_release, &edition).await.unwrap();
+    let title = explored.fields.iter().find(|f| f.field == "title").expect("a file states the title");
+    let claim =
+        chorus_wire::metadata::UseClaimIn { source: title.claims[0].source, value: title.claims[0].value.clone() };
+    seen.note(&api.use_entity_claim(on_release, &edition, "title", &claim).await);
     seen.note(&api.snapshot_recordings(0, 10).await);
     seen.note(&api.snapshot_recording_copies(0, 10).await);
     seen.note(&api.artists_after(0, 10).await);

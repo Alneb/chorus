@@ -6698,6 +6698,113 @@
         ]
       }
     },
+    "/api/metadata/{kind}/{id}/fields/{field}/use": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "\"Use this value\": the field takes what the source says now, as a manual edit (it holds over\nrescans; undo it in the history like any edit). The answer is the entity's sources afterwards.",
+        "operationId": "use_entity_claim",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TargetKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a recording, release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "field",
+            "in": "path",
+            "description": "a field's stored name, as the sources view gives it",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseClaimIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntitySources"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no such field; it has no manual edit; the value does not fit it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no current claim of that source says that",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/metadata/{kind}/{id}/links": {
       "post": {
         "tags": [
@@ -13566,6 +13673,29 @@
                 "enum": [
                   "user"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A person took this source's value for the field (\"use this value\", METADATA.md §11).",
+            "required": [
+              "source",
+              "value",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "claim"
+                ]
+              },
+              "source": {
+                "$ref": "#/components/schemas/Source"
+              },
+              "value": {
+                "type": "string"
               }
             }
           }
@@ -20767,6 +20897,23 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "UseClaimIn": {
+        "type": "object",
+        "description": "`POST /api/metadata/{kind}/{id}/fields/{field}/use`: take this source's current value.",
+        "required": [
+          "source",
+          "value"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "value": {
+            "type": "string",
+            "description": "The value as the claim states it (the Sources view shows it)."
           }
         }
       },

@@ -19,12 +19,12 @@ use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::rating::TargetKind;
 use chorus_domain::scope::{CurateScope, LibraryScope};
 use chorus_domain::source::Source;
-use chorus_services::metadata::explore::{EntityKind, Explored, RecordKind, RecordRef};
+use chorus_services::metadata::explore::{EntityKind, Explored, RecordKind, RecordRef, field_of};
 use chorus_services::metadata::{Facts, Judged, LookedUp, Metadata, MetadataError, Query, Record};
 use chorus_services::model::{Actor, Resolved};
 use chorus_wire::metadata::{
     CandidateDto, ClaimDto, EntitySources, FactsDto, FieldSources, LinkIn, LinkOut, LookupIn, LookupOut, QueryIn,
-    RecordDto, RecordRefDto, RelatedDto, SourceLinkDto, SourceStatus, StatedDto,
+    RecordDto, RecordRefDto, RelatedDto, SourceLinkDto, SourceStatus, StatedDto, UseClaimIn,
 };
 
 use crate::extract::Json;
@@ -88,6 +88,30 @@ pub async fn unlink_entity_source(
     let (entity, row) = entity_of(&state, &uri, kind, &id).await?;
     let events = state.svc().sources().unlink(entity, row, source, &actor(&auth)).await.map_err(service_err)?;
     Ok(Json(LinkOut { changed: count(events.len()), taken: 0 }))
+}
+
+/// "Use this value": the field takes what the source says now, as a manual edit (it holds over
+/// rescans; undo it in the history like any edit). The answer is the entity's sources afterwards.
+#[utoipa::path(post, path = "/api/metadata/{kind}/{id}/fields/{field}/use", tag = "curation", operation_id = "use_entity_claim",
+    request_body = UseClaimIn,
+    params(("kind" = TargetKind, Path), ("id" = String, Path, description = "the uuid of a recording, release group, release or artist"),
+        ("field" = String, Path, description = "a field's stored name, as the sources view gives it")),
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = EntitySources), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
+        (status = 400, body = ErrorBody, description = "no such field; it has no manual edit; the value does not fit it"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no current claim of that source says that")))]
+pub async fn use_entity_claim(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    uri: Uri,
+    Path((kind, id, field)): Path<(TargetKind, String, String)>,
+    Json(body): Json<UseClaimIn>,
+) -> Result<Json<EntitySources>, ApiError> {
+    let (entity, row) = entity_of(&state, &uri, kind, &id).await?;
+    let field = field_of(entity, &field).ok_or(ApiError::BadRequest("no such field on this kind"))?;
+    let sources = state.svc().sources();
+    sources.use_claim((entity, row), field, body.source, &body.value, &actor(&auth)).await.map_err(service_err)?;
+    Ok(Json(sources_dto(kind, id, sources.of(entity, row).await.map_err(service_err)?)))
 }
 
 /// Every source that has said something or is on: claims, links, kept records, open reviews.

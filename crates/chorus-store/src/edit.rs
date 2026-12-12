@@ -243,13 +243,12 @@ impl WriteTx {
     /// Apply one manual edit as one journal event (its id is returned). The entity must exist;
     /// a value the schema refuses is a `Refused`, not a database error.
     pub async fn edit(&mut self, edit: &Edit, actor: &Actor) -> Result<i64> {
-        let why = Decision {
-            actor: actor.clone(),
-            evidence: vec![Evidence::User],
-            confidence: None,
-            scorer: None,
-            features: None,
-        };
+        self.edit_because(edit, actor, vec![Evidence::User]).await
+    }
+
+    /// [`Self::edit`], journaled with this evidence (a source's claim the person took).
+    pub async fn edit_because(&mut self, edit: &Edit, actor: &Actor, evidence: Vec<Evidence>) -> Result<i64> {
+        let why = Decision { actor: actor.clone(), evidence, confidence: None, scorer: None, features: None };
         let (entity, field) = edit.label();
         let mut steps = Vec::new();
         let moving = match edit {

@@ -370,6 +370,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `metadata_lookup` | `POST /api/metadata/lookup` | online | `metadata_lookup` (asks the source now) |
 | `link_entity_source` | `POST /api/metadata/{kind}/{id}/links` | online | `link_entity_source` (curate) |
 | `unlink_entity_source` | `DELETE /api/metadata/{kind}/{id}/links/{source}` | online | `unlink_entity_source` (curate) |
+| `use_entity_claim` | `POST /api/metadata/{kind}/{id}/fields/{field}/use` | online | `use_entity_claim` (curate) |
 | `rate` | `PUT /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
 | `ratings` | `GET /api/ratings` | mirror | `ratings` online; `Reads` answers from the mirror offline |
 | `remove_entries` | `POST /api/playlists/{id}/entries/remove` | queued | Op::RemoveEntries (`remove_entries` sends it) |

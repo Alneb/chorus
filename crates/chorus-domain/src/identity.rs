@@ -75,6 +75,11 @@ pub enum Evidence {
         value: String,
     },
     User,
+    /// A person took this source's value for the field ("use this value", METADATA.md §11).
+    Claim {
+        source: crate::source::Source,
+        value: String,
+    },
 }
 
 /// The outcome of a judgement.

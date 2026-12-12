@@ -62,6 +62,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Where each value came from: every source's claims and the links (sources explorer) | `entity_sources` | n/a (no such concept) | `entity_sources` | `Sources` | — | G-305 |
 | Link a song, album, edition or artist to a source's record by hand | `link_entity_source` | n/a (no such concept) | `link_entity_source` | `Activate` | — | G-305 |
 | "This match is wrong": unlink from a source for good | `unlink_entity_source` | n/a (no such concept) | `unlink_entity_source` | `SourceUnlink` | — | G-305 |
+| "Use this value": a source's claim becomes the field's manual edit | `use_entity_claim` | n/a (no such concept) | `use_entity_claim` | `Activate` | — | G-305 |
 | The metadata sources: on/off and what each has said | `metadata_sources` | n/a (no such concept) | `metadata_sources` | — | — | G-304, G-305 |
 | Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | `metadata_record` | n/a (no such concept) | `metadata_record` | — | — | G-304, G-305 |
 | Find the right release: ask a source now, candidates judged against ours | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` | — | G-305 |

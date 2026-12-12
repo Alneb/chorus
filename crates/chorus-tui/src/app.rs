@@ -1651,8 +1651,12 @@ impl App {
         self.services.lookup_edition(about, edition);
     }
 
-    /// Enter on a candidate: link the album's edition to it.
+    /// Enter on a claim: use its value; on a candidate: link the album's edition to it.
     fn link_candidate(&mut self) {
+        if let (Some(about), Some((field, claim))) = (self.sources.about.clone(), self.sources.selected_claim()) {
+            let ask = chorus_wire::metadata::UseClaimIn { source: claim.source, value: claim.value.clone() };
+            return self.services.use_claim(about, field.to_owned(), ask);
+        }
         let (Some(about), Some(c)) = (self.sources.about.clone(), self.sources.selected_candidate()) else {
             if matches!(self.sources.selected(), Some(SourceLine::Link(_))) {
                 let key = self.keymap.first(Scope::Sources, Action::SourceUnlink).unwrap_or_else(|| "x".into());

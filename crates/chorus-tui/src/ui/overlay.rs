@@ -314,7 +314,9 @@ pub fn sources(f: &mut Frame, app: &mut App, theme: Theme) {
         Some(Err(e)) => format!(" MusicBrainz: {e}."),
         None => String::new(),
     };
-    let hint = format!("x on a link: it is wrong (unlinked for good; needs curate).{ask}{lookup}");
+    let hint = format!(
+        "Enter on a value: use it (a manual edit). x on a link: it is wrong (unlinked for good). Both need curate.{ask}{lookup}"
+    );
     f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
