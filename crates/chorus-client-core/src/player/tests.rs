@@ -336,3 +336,34 @@ async fn parts_that_are_not_music_are_skipped_once() {
         ]
     );
 }
+
+/// Skipping off the end with repeat all and shuffle on is the queue's own `Advance`: the next
+/// pass is drawn again (G-151), where a `Jump` to the old first entry kept the old order.
+#[tokio::test]
+async fn a_repeat_all_wrap_draws_the_next_shuffled_pass() {
+    let mut r = rig();
+    let ids: Vec<i64> = (1..=8).collect();
+    let source = chorus_domain::queue::ContextRef::Tracks;
+    r.send(Command::Edit(QueueOp::PlayContext { source, tracks: tracks(&ids), start: None, seed: 42 })).await;
+    r.send(Command::Edit(QueueOp::SetShuffle { shuffle: Some(chorus_domain::shuffle::Algorithm::Pure), seed: 42 }))
+        .await;
+    r.send(Command::Edit(QueueOp::SetRepeat { repeat: Repeat::All })).await;
+    let order = |s: &Snapshot| s.queue.entries().iter().map(|e| num(e.track)).collect::<Vec<_>>();
+    let set =
+        r.until("shuffle and repeat set", |s| s.queue.shuffle().is_some() && s.queue.repeat() == Repeat::All).await;
+    let first = order(&set);
+    r.send(Command::Play).await;
+    r.playing(first[0]).await;
+    for want in &first[1..] {
+        r.send(Command::Next).await;
+        r.playing(*want).await;
+    }
+    r.send(Command::Next).await;
+    let s = r.until("the next pass", |s| s.queue.current() == s.queue.entries().first().map(|e| e.id)).await;
+    let second = order(&s);
+    assert_ne!(second, first, "a new pass is a new order");
+    let mut sorted = second.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, ids, "the same tracks");
+    r.playing(second[0]).await;
+}
