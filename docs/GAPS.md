@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 2 | 1 | 31 | 34 |
 | C: TUI (rest of M3) | 23 | 9 | 25 | 57 |
-| D: web (M6) | 1 | 2 | 28 | 31 |
+| D: web (M6) | 1 | 3 | 27 | 31 |
 | E: clean and complete (M4 + M5) | 3 | 5 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 62 | 24 | 162 | 248 |
+| **all** | 62 | 25 | 161 | 248 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 25 | 11 | 20 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
-| M6 | 0 | 1 | 26 | 27 |
+| M6 | 0 | 2 | 25 | 27 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 3 | 1 | 27 | 31 |
 | M9 | 0 | 0 | 6 | 6 |
@@ -169,7 +169,7 @@ would belong to.
 | G-083 | missing | M2 | A | Q27: the normalised-title index for the resolver's text step | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-084 | partial | M2 | A | Q28: a later listen's MBID upgrades an earlier text link (built session 012; the real-data run the owner asked for is still to do) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-085 | missing | M2 | A | Resolver misses: `feat.` credits against the main artist; Ghost's "Hunter’s Moon" | [research/11](research/11-playlist-libraries.md), [ROADMAP](ROADMAP.md) |
-| G-086 | missing | M6 | D | The scrobble UI: history, stats, link fixing (web, and the TUI where it fits) | [ROADMAP](ROADMAP.md) |
+| G-086 | partial | M6 | D | The scrobble UI: history, stats, link fixing (web, and the TUI where it fits) **Built (session 017):** the TUI part: the Listens popup (`L`): history with delete, unlinked texts linked through library candidates, doubtful links unlinked, resolve now. Left: the web, and stats. | [ROADMAP](ROADMAP.md) |
 | G-087 | missing | M2 | D | The installation's Last.fm API key (the owner creates it; mocked until then) | [ROADMAP](ROADMAP.md) |
 | G-088 | done | M1 | A | Perf budgets: the owner decided "measure only, no gate" (2026-12-11); PERF.md keeps the proposals as targets | [ROADMAP](ROADMAP.md) |
 | G-089 | done | M1 | A | Playlist files imported server-side at scan time, as the oldest enabled admin's (session 012) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |

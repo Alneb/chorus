@@ -288,6 +288,18 @@ inbox** lists the rules' open questions ("same song? “A” — Burial ⇄ “A
 from client-core's `journal` module, names read from the mirror, so the web will show the same
 words. Online only; a page of 100 per book. Batch decisions (`decide_reviews`) stay for the web.
 
+### Listens (session 017) [G-086, TUI part]
+`L` opens the Listens popup: three shelves, `Tab` / `→` / `l` between them. **History**: the
+person's listens, newest first ("2026-12-11 · Burial — Archangel · external", "· not linked"
+when no song is linked); `x` twice deletes the selected one (the first press says what the second
+does: the listen goes here and, when the account allows, where it was scrobbled). **Unlinked**:
+the texts no song is linked to, with their listen counts; Enter searches the library for
+"artist title" and, when that finds nothing (a typo, a live version), lists the artist's songs;
+Enter on a candidate links every listen of that text. **Suspicious**: the links the resolver is
+least sure of, with its score and why; `x` says the link is wrong (unlinked, and kept unlinked).
+`r` runs the resolver now. Lines are client-core's `listens::{listen_line, unlinked_line,
+suspect_line}`. Dates are UTC (as the server keeps them). Online only; stats stay for the web.
+
 ### Lyrics by hand (session 017) [G-221]
 On Now playing the list keys and the wheel pick a lyrics line and hold the text there; Enter or a
 tap plays from it; Esc follows the song again. Details: [LYRICS](LYRICS.md).
@@ -429,3 +441,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
+_Updated in session-017 — 2026-12-12 (the Listens popup, G-086)._

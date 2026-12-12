@@ -67,8 +67,8 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | `metadata_record` | n/a (no such concept) | `metadata_record` | — | — | G-304, G-305 |
 | Find the right release: ask a source now, candidates judged against ours | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` | — | G-305 |
 | Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | — | G-201 |
-| Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | — | — | G-086 |
-| Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens` | — | — | G-086 |
+| Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | `Listens`, `ListenRemove` | — | G-086 |
+| Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens` | `Listens`, `Activate`, `ListenRemove`, `ListensResolve` | — | G-086 |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `get`, `edit`, `events` | — | `queue`, `edit_queue`, `events`, `command`, `transfer`, `play_here` | `Enqueue`, `PlayNext`, `MoveUp`, `MoveDown`, `Remove`, `ClearQueue`, `Devices`, `view:Queue` | — | G-153, G-155, G-201 |
 | Sync the library and per-user data into the mirror | `changes`, `snapshot_artists`, `snapshot_release_groups`, `snapshot_releases`, `snapshot_recordings`, `snapshot_recording_copies` | n/a (Subsonic apps keep their own cache) | `sync`, `snapshot_artists`, `snapshot_release_groups`, `snapshot_releases`, `snapshot_recordings`, `snapshot_recording_copies`, `pass` | n/a (automatic: the session syncs at start and on every change push) | n/a (the browser reads the server; the desktop web UI goes through client-core) | |
 | Browse playlists | `list_playlists`, `get_playlist` | `getPlaylists`, `getPlaylist` | `playlists`, `playlist`, `playlist_page` | `ShowPlaylists`, `view:Playlists` | — | G-202 |
@@ -167,3 +167,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports and copy pins rea
 _Updated in session-017 — 2026-12-12 (the sources explorer rows, MD1.8a)._
 _Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TUI, G-213)._
 _Updated in session-017 — 2026-12-12 (the TUI Journal: my changes, library history, review inbox, G-132)._
+_Updated in session-017 — 2026-12-12 (the TUI Listens popup, G-086 TUI part)._

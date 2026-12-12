@@ -89,6 +89,10 @@ pub enum Event {
     Lookup(crate::sources::About, Result<chorus_wire::metadata::LookupOut, String>),
     /// A book of the Journal popup and, for the inbox, its open items in all [G-132].
     Journal(crate::journal::Book, Result<Vec<crate::journal::Entry>, String>, Option<u64>),
+    /// A shelf of the Listens popup and, for Unlinked, the texts in all [G-086].
+    Listens(crate::listens::Shelf, Result<Vec<crate::listens::Line>, String>, Option<u64>),
+    /// The library's candidates for an unlinked text (its key) [G-086].
+    Candidates(String, Vec<crate::listens::Line>),
     /// A random mix the server picked [G-259] (online only).
     Mix(Result<chorus_wire::library::RandomTracks, String>),
 }

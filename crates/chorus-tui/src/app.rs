@@ -41,6 +41,7 @@ use crate::event::Event;
 use crate::hit::{HitMap, Target};
 use crate::imports::{ImportRow, Imports};
 use crate::journal::{About as JournalAbout, Book, Journal};
+use crate::listens::{Item as ListenItem, Listens, Shelf};
 use crate::page::{self, Page};
 use crate::services::Services;
 use crate::sources::{About, Line as SourceLine, Sources};
@@ -111,6 +112,8 @@ pub enum Overlay {
     Sources,
     /// My changes, the library's history, the review inbox (`U`) [G-132].
     Journal,
+    /// Listen history, unlinked texts, doubtful links (`L`) [G-086].
+    Listens,
 }
 
 #[derive(Debug, Default)]
@@ -235,6 +238,8 @@ pub struct App {
     pub sources: Sources,
     /// The Journal popup's state [G-132].
     pub journal: Journal,
+    /// The Listens popup's state [G-086].
+    pub listens: Listens,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -351,6 +356,7 @@ impl App {
             deleted: Deleted::default(),
             sources: Sources::default(),
             journal: Journal::default(),
+            listens: Listens::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             sleep: SleepTimer::default(),
@@ -459,6 +465,8 @@ impl App {
             Event::Mix(mix) => self.play_mix(mix),
             Event::Sources(about, got) => self.sources.arrived(&about, got),
             Event::Journal(book, got, open) => self.journal.arrived(book, got, open),
+            Event::Listens(which, got, total) => self.listens.arrived(which, got, total),
+            Event::Candidates(key, found) => self.listens.candidates(&key, found),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
     }
@@ -529,6 +537,7 @@ impl App {
             (Some(Overlay::Imports), _) => Some(Scope::Imports),
             (Some(Overlay::Sources), _) => Some(Scope::Sources),
             (Some(Overlay::Journal), _) => Some(Scope::Journal),
+            (Some(Overlay::Listens), _) => Some(Scope::Listens),
             (Some(Overlay::Devices | Overlay::Deleted), _)
             | (None, View::Now | View::Playlists | View::Discover | View::Search | View::Page) => None,
         };
@@ -558,9 +567,15 @@ impl App {
         match self.overlay {
             Some(Overlay::Accounts) => self.accounts.token.as_mut(),
             Some(Overlay::Imports) => self.imports.path.as_mut(),
-            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted | Overlay::Sources | Overlay::Journal) | None => {
-                None
-            }
+            Some(
+                Overlay::Help
+                | Overlay::Devices
+                | Overlay::Deleted
+                | Overlay::Sources
+                | Overlay::Journal
+                | Overlay::Listens,
+            )
+            | None => None,
         }
     }
 
@@ -594,7 +609,15 @@ impl App {
         let (typed, what) = match self.overlay {
             Some(Overlay::Accounts) => (self.accounts.token.take(), "token"),
             Some(Overlay::Imports) => (self.imports.path.take(), "path"),
-            Some(Overlay::Help | Overlay::Devices | Overlay::Deleted | Overlay::Sources | Overlay::Journal) | None => {
+            Some(
+                Overlay::Help
+                | Overlay::Devices
+                | Overlay::Deleted
+                | Overlay::Sources
+                | Overlay::Journal
+                | Overlay::Listens,
+            )
+            | None => {
                 return;
             }
         };
@@ -895,6 +918,11 @@ impl App {
             Action::JournalPrev => self.open_journal(self.journal.book.step(false)),
             Action::ReviewAccept => self.journal_act(Some(chorus_domain::curation::Verdict::Accept)),
             Action::ReviewReject => self.journal_act(Some(chorus_domain::curation::Verdict::Reject)),
+            Action::Listens => self.open_listens(Shelf::History),
+            Action::ListensNext => self.open_listens(self.listens.shelf.step(true)),
+            Action::ListensPrev => self.open_listens(self.listens.shelf.step(false)),
+            Action::ListenRemove => self.remove_listen(),
+            Action::ListensResolve => self.services.listens_act(self.listens.shelf, None),
             Action::SettingNext => self.change_setting(true),
             Action::SettingPrev => self.change_setting(false),
             Action::AccountRetry => self.retry_account(),
@@ -1449,6 +1477,10 @@ impl App {
                 let n = self.journal.entries().len();
                 (&mut self.journal.rows, n)
             }
+            Overlay::Listens => {
+                let n = self.listens.lines().len();
+                (&mut self.listens.rows, n)
+            }
             Overlay::Help => return None,
         })
     }
@@ -1577,6 +1609,7 @@ impl App {
             Some(Overlay::Deleted) => return self.restore_deleted(),
             Some(Overlay::Sources) => return self.link_candidate(),
             Some(Overlay::Journal) => return self.journal_act(None),
+            Some(Overlay::Listens) => return self.activate_listen(),
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1676,6 +1709,47 @@ impl App {
             return self.say(why.into());
         }
         self.services.journal_act(self.journal.book, about, verdict);
+    }
+
+    // ---- the Listens popup [G-086] ----
+
+    fn open_listens(&mut self, which: Shelf) {
+        self.listens.open(which);
+        self.overlay = Some(Overlay::Listens);
+        self.services.load_listens(which);
+    }
+
+    /// Enter: on an unlinked text, list the library's candidates; on a candidate, link it.
+    fn activate_listen(&mut self) {
+        let Some(line) = self.listens.selected() else { return };
+        match line.item.clone() {
+            ListenItem::Text { key, artist, title } => {
+                self.say(format!("searching the library for {artist} \u{2014} {title}…"));
+                self.services.find_candidates(key, artist, title);
+            }
+            item @ ListenItem::Candidate { .. } => self.services.listens_act(self.listens.shelf, Some(item)),
+            ListenItem::Listen(_) | ListenItem::Suspect { .. } => {
+                let key = self.keymap.first(Scope::Listens, Action::ListenRemove).unwrap_or_else(|| "x".into());
+                self.say(format!("{key} deletes a listen (twice) or unlinks a doubtful link"));
+            }
+        }
+    }
+
+    /// `x`: a listen is deleted on the second press; a doubtful link is unlinked for good.
+    fn remove_listen(&mut self) {
+        let Some(line) = self.listens.selected() else { return };
+        match line.item.clone() {
+            ListenItem::Listen(id) if self.listens.confirm != Some(id) => {
+                self.listens.confirm = Some(id);
+                let key = self.keymap.first(Scope::Listens, Action::ListenRemove).unwrap_or_else(|| "x".into());
+                self.say(format!("{key} again deletes this listen (and where it was scrobbled, when allowed)"));
+            }
+            item @ (ListenItem::Listen(_) | ListenItem::Suspect { .. }) => {
+                self.listens.confirm = None;
+                self.services.listens_act(self.listens.shelf, Some(item));
+            }
+            ListenItem::Text { .. } | ListenItem::Candidate { .. } => {}
+        }
     }
 
     // ---- the Sources popup [G-304] ----

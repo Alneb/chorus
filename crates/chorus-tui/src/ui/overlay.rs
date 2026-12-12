@@ -290,6 +290,47 @@ pub fn deleted(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
+/// The Listens popup [G-086]: the open shelf among the three, its lines, what the keys do.
+pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
+    use crate::listens::{Item, Shelf};
+    let n = app.listens.lines().len();
+    let title = Shelf::ALL
+        .iter()
+        .map(|s| if *s == app.listens.shelf { format!("[{}]", s.title()) } else { s.title().to_owned() })
+        .collect::<Vec<_>>()
+        .join("  ");
+    let empty = match app.listens.shelf {
+        Shelf::History => "No listens yet.",
+        Shelf::Unlinked => "Every listen is linked to a song.",
+        Shelf::Suspicious => "No doubtful links.",
+    };
+    let waiting = waiting(app.listens.list.as_ref(), "Reading…", "Listens need the server")
+        .or_else(|| (n == 0).then(|| empty.to_owned()));
+    let rows = u16::try_from(n).unwrap_or(u16::MAX).min(16);
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), &title, waiting) else { return };
+    let items: Vec<ListItem> = app
+        .listens
+        .lines()
+        .iter()
+        .map(|l| {
+            let style = if matches!(l.item, Item::Candidate { .. }) { theme.accent() } else { text() };
+            ListItem::new(Span::styled(format!(" {}", l.text), style))
+        })
+        .collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.listens.rows);
+    let hint = match app.listens.shelf {
+        Shelf::History => {
+            "x twice deletes the selected listen. Tab: the next shelf. r: link what can be linked now.".to_owned()
+        }
+        Shelf::Unlinked => format!(
+            "Enter lists the library's songs for the text; Enter on one links its listens. {} unlinked in all.",
+            app.listens.total.unwrap_or(0)
+        ),
+        Shelf::Suspicious => "x: this link is wrong (unlinked for good). Tab: the next shelf.".to_owned(),
+    };
+    f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
 /// The Journal [G-132]: the open book's title among the three, its lines, and what the keys do
 /// on the selected one.
 pub fn journal(f: &mut Frame, app: &mut App, theme: Theme) {

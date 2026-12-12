@@ -5,7 +5,7 @@
 use chorus_domain::id::{ListenUid, RecordingUid};
 use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
-use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedPage};
+use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
 use chorus_wire::plays::ListenDto;
 use reqwest::Method;
 
@@ -62,5 +62,58 @@ impl Api {
     /// Run the library resolver over one's unlinked texts now (and MusicBrainz, when on).
     pub async fn resolve_listens(&self) -> Result<ResolveOut, Failure> {
         self.send::<(), _>(Method::POST, "api/listens/resolve", None).await
+    }
+}
+
+/// "2026-12-11 · Burial — Archangel · imported · not linked" (dates are UTC, as the server keeps them).
+pub fn listen_line(l: &ListenDto) -> String {
+    let linked = if l.recording.is_some() { "" } else { " · not linked" };
+    format!("{} · {} \u{2014} {} · {}{linked}", l.at.date(), l.artist, l.title, l.origin.as_str())
+}
+
+/// "Burial — Archangel · 3 listens · last 2026-12-11", "(kept unlinked)" when a person said so.
+pub fn unlinked_line(u: &UnlinkedDto) -> String {
+    let kept = if u.kept_unlinked { " · kept unlinked" } else { "" };
+    format!(
+        "{} \u{2014} {} · {} · last {}{kept}",
+        u.text.artist,
+        u.text.title,
+        crate::format::plural(usize::try_from(u.listens).unwrap_or(usize::MAX), "listen"),
+        u.last_at.date()
+    )
+}
+
+/// "Burial — Archangel → Burial — Archangel (Live) · 62 % · <why>".
+pub fn suspect_line(s: &SuspectDto) -> String {
+    format!(
+        "{} \u{2014} {} \u{2192} {} \u{2014} {} · {:.0} % · {}",
+        s.text.artist,
+        s.text.title,
+        s.recording_artist,
+        s.recording_title,
+        s.score * 100.0,
+        s.why
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chorus_domain::listen::OriginKind;
+    use chorus_domain::time::UnixMs;
+
+    #[test]
+    fn a_listen_reads_as_when_what_and_whether_linked() {
+        let l = ListenDto {
+            id: "00000000-0000-7000-8000-000000000001".parse().unwrap(),
+            at: UnixMs(1_765_000_000_000),
+            artist: "Burial".into(),
+            title: "Archangel".into(),
+            release: None,
+            origin: OriginKind::Imported,
+            recording: None,
+            key: "k".into(),
+        };
+        assert_eq!(listen_line(&l), "2025-12-06 · Burial \u{2014} Archangel · imported · not linked");
     }
 }
