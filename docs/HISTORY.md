@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 07:44:34 CET
+Last regenerated: 2026-12-12 08:09:19 CET
 
 ## Summary
 
-- Commits: 691
+- Commits: 693
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 07:44:34 CET
 ## Graph
 
 ```
-* 924b006 2026-12-12 alneb  (HEAD -> main) feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
+* 196bc8c 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): a source's record and the sources' status in the TUI [G-304 done]
+* 00b4bee 2026-12-12 alneb  docs: history
+* 924b006 2026-12-12 alneb  feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
 * 3e1bb23 2026-12-12 alneb  docs: history
 * 01766ce 2026-12-12 alneb  feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
 * ab8b7dd 2026-12-12 alneb  docs: history
@@ -1095,6 +1097,37 @@ Last regenerated: 2026-12-12 07:44:34 CET
 ```
 
 ## Commits with stats
+
+### 196bc8c — feat(tui,client-core): a source's record and the sources' status in the TUI [G-304 done]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/sources.rs | 123 +++++++++++++++++++++++++++++++
+ crates/chorus-tui/src/action.rs          |   3 +
+ crates/chorus-tui/src/app.rs             |  72 ++++++++++++++++--
+ crates/chorus-tui/src/event.rs           |   2 +
+ crates/chorus-tui/src/lib.rs             |   4 +-
+ crates/chorus-tui/src/reading.rs         |  47 ++++++++++++
+ crates/chorus-tui/src/services.rs        |  25 +++++++
+ crates/chorus-tui/src/ui/mod.rs          |   2 +
+ crates/chorus-tui/src/ui/overlay.rs      |  46 ++++++++----
+ crates/chorus-tui/src/ui/views.rs        |   5 +-
+ crates/chorus-tui/tests/render.rs        |  24 ++++++
+ docs/DEBT.md                             |  49 ++++++------
+ docs/GAPS.md                             |   8 +-
+ docs/debt-baseline.json                  |   2 +-
+ docs/design/CAPABILITIES.md              |   5 +-
+ docs/design/TUI.md                       |  16 +++-
+ 16 files changed, 381 insertions(+), 52 deletions(-)
+
+### 00b4bee — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 36 ++++++++++++++++++++++++++++++++----
+ 1 file changed, 32 insertions(+), 4 deletions(-)
 
 ### 924b006 — feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
 
@@ -10723,6 +10756,6 @@ Last regenerated: 2026-12-12 07:44:34 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 346]
+## main...origin/main [adelante 348]
  M docs/HISTORY.md
 ```
