@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 03:44:48 CET
+Last regenerated: 2026-12-12 04:14:42 CET
 
 ## Summary
 
-- Commits: 628
+- Commits: 673
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,8 +13,13 @@ Last regenerated: 2026-12-12 03:44:48 CET
 ## Graph
 
 ```
-* 88dc224 2026-12-12 alneb  (HEAD -> main) fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
-| * db594ec 2026-12-12 alneb  (metadata) docs: history
+*   d422d56 2026-12-12 alneb  (HEAD -> main) merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
+|\  
+| * 489713b 2026-12-12 alneb  (metadata) docs: history
+| * 6ab11ca 2026-12-12 alneb  feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
+| * c936e25 2026-12-12 alneb  docs: history
+| * d97a799 2026-12-12 alneb  feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
+| * db594ec 2026-12-12 alneb  docs: history
 | * a5b4dab 2026-12-12 alneb  feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
 | * ea560ed 2026-12-12 alneb  docs: history
 | * b8f97e8 2026-12-12 alneb  feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
@@ -24,43 +29,45 @@ Last regenerated: 2026-12-12 03:44:48 CET
 | * ba83657 2026-12-12 alneb  feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
 | *   e257023 2026-12-12 alneb  Merge branch 'main' into metadata
 | |\  
-| |/  
-|/|   
-* | 27df4d5 2026-12-12 alneb  docs: history
-* | 63ac413 2026-12-12 alneb  feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
-* | 37bf3a6 2026-12-11 alneb  docs: history
-* | c0946f5 2026-12-11 alneb  feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
-| * c54fdc7 2026-12-12 alneb  feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
-| * 4a791cf 2026-12-11 alneb  feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
-| * fbf2d31 2026-12-11 alneb  docs: history
-| * d1ad6c4 2026-12-11 alneb  feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
-| * a66ca53 2026-12-11 alneb  docs: history
-| *   a6c31be 2026-12-11 alneb  merge: catalogue into metadata (MD1.1, owner session 016)
-| |\  
-| | * f9c3840 2026-12-11 alneb  (catalogue) docs: history
-| | * c2432a6 2026-12-11 alneb  docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
-| | * 8b1a302 2026-12-11 alneb  docs: history
-| | * 784b410 2026-12-11 alneb  docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
-| | * e66969a 2026-12-11 alneb  docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
-| | * 23ed3dc 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
-| | * c32eaca 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
-| | * 3c81e16 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
-| | * 4fe26d1 2026-12-11 alneb  feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
-| | * 2b7c0fa 2026-12-11 alneb  feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
-| | * 0a97276 2026-12-11 alneb  docs: history
-| | * a3caf31 2026-12-11 alneb  wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
-| | * 98d4e5f 2026-12-11 alneb  docs: history
-| | * a039bcc 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
-| | * d9169d4 2026-12-11 alneb  docs: history
-| | * 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
-| | * aafc229 2026-12-11 alneb  docs: history
-| | * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
-| | * 2720fbb 2026-12-11 alneb  docs: history
-| | * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
-| * | 6987b22 2026-12-11 alneb  docs: history
-| * | 905e928 2026-12-11 alneb  docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
-| * | f5f8e4a 2026-12-11 alneb  docs: history
-| * | 2d96453 2026-12-11 alneb  docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+| * | c54fdc7 2026-12-12 alneb  feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
+| * | 4a791cf 2026-12-11 alneb  feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
+| * | fbf2d31 2026-12-11 alneb  docs: history
+| * | d1ad6c4 2026-12-11 alneb  feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
+| * | a66ca53 2026-12-11 alneb  docs: history
+| * |   a6c31be 2026-12-11 alneb  merge: catalogue into metadata (MD1.1, owner session 016)
+| |\ \  
+| | * | f9c3840 2026-12-11 alneb  (catalogue) docs: history
+| | * | c2432a6 2026-12-11 alneb  docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
+| | * | 8b1a302 2026-12-11 alneb  docs: history
+| | * | 784b410 2026-12-11 alneb  docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
+| | * | e66969a 2026-12-11 alneb  docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
+| | * | 23ed3dc 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
+| | * | c32eaca 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
+| | * | 3c81e16 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
+| | * | 4fe26d1 2026-12-11 alneb  feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
+| | * | 2b7c0fa 2026-12-11 alneb  feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
+| | * | 0a97276 2026-12-11 alneb  docs: history
+| | * | a3caf31 2026-12-11 alneb  wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
+| | * | 98d4e5f 2026-12-11 alneb  docs: history
+| | * | a039bcc 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+| | * | d9169d4 2026-12-11 alneb  docs: history
+| | * | 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
+| | * | aafc229 2026-12-11 alneb  docs: history
+| | * | 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+| | * | 2720fbb 2026-12-11 alneb  docs: history
+| | * | 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+| * | | 6987b22 2026-12-11 alneb  docs: history
+| * | | 905e928 2026-12-11 alneb  docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
+| * | | f5f8e4a 2026-12-11 alneb  docs: history
+| * | | 2d96453 2026-12-11 alneb  docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+* | | | 41a8886 2026-12-12 alneb  docs: history
+* | | | 88dc224 2026-12-12 alneb  fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
+| |_|/  
+|/| |   
+* | | 27df4d5 2026-12-12 alneb  docs: history
+* | | 63ac413 2026-12-12 alneb  feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
+* | | 37bf3a6 2026-12-11 alneb  docs: history
+* | | c0946f5 2026-12-11 alneb  feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
 |/ /  
 | | * 0bb45c6 2026-12-12 alneb  (discovery) docs: history
 | | * a9bdab6 2026-12-12 alneb  feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
@@ -1071,6 +1078,76 @@ Last regenerated: 2026-12-12 03:44:48 CET
 
 ## Commits with stats
 
+### d422d56 — merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
+
+- Author: alneb
+- Date: 2026-12-12
+
+### 489713b — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 45 ++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 42 insertions(+), 3 deletions(-)
+
+### 6ab11ca — feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/src/lib.rs                   |   1 +
+ crates/chorus-api/src/metadata.rs              |  28 ++++-
+ crates/chorus-api/tests/it/metadata.rs         |  51 +++++++++
+ crates/chorus-client-core/src/sources.rs       |  15 ++-
+ crates/chorus-client-core/tests/it/layers.rs   |   8 ++
+ crates/chorus-domain/src/identity.rs           |   5 +
+ crates/chorus-metadata/src/rules/mod.rs        |   1 +
+ crates/chorus-services/src/metadata/explore.rs | 103 ++++++++++++++++-
+ crates/chorus-store/src/edit.rs                |  13 +--
+ crates/chorus-tui/src/app.rs                   |   6 +-
+ crates/chorus-tui/src/services.rs              |  13 +++
+ crates/chorus-tui/src/sources.rs               |  10 ++
+ crates/chorus-tui/src/ui/overlay.rs            |   4 +-
+ crates/chorus-tui/tests/render.rs              |  16 +++
+ crates/chorus-wire/src/metadata.rs             |   9 ++
+ docs/GAPS.md                                   |   8 +-
+ docs/api/openapi.json                          | 147 +++++++++++++++++++++++++
+ docs/design/CAPABILITIES.md                    |   1 +
+ docs/design/CLIENT-CORE.md                     |   1 +
+ docs/design/METADATA.md                        |   2 +-
+ docs/design/TUI.md                             |   2 +-
+ web/src/lib/api/schema.ts                      |  96 ++++++++++++++++
+ 22 files changed, 520 insertions(+), 20 deletions(-)
+
+### c936e25 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++-------
+ 1 file changed, 32 insertions(+), 7 deletions(-)
+
+### d97a799 — feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/GAPS.md                         |   8 +-
+ docs/design/METADATA.md              |   2 +-
+ docs/scripts/gate.sh                 |   2 +
+ docs/scripts/metadata-report.py      | 203 +++++++++++++++++++++++++++++++++++
+ docs/scripts/test_metadata_report.py | 161 +++++++++++++++++++++++++++
+ 5 files changed, 371 insertions(+), 5 deletions(-)
+
+### 41a8886 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 262 +++++++++++++++++++++++++++++++-------------------------
+ 1 file changed, 145 insertions(+), 117 deletions(-)
+
 ### 88dc224 — fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
 
 - Author: alneb
@@ -1078,6 +1155,204 @@ Last regenerated: 2026-12-12 03:44:48 CET
 
  docs/scripts/prune-targets.sh | 9 ++++++---
  1 file changed, 6 insertions(+), 3 deletions(-)
+
+### db594ec — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
+ 1 file changed, 34 insertions(+), 3 deletions(-)
+
+### a5b4dab — feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-tui/Cargo.toml        |   2 +-
+ crates/chorus-tui/src/action.rs     |  31 +++++++-
+ crates/chorus-tui/src/app.rs        |  87 +++++++++++++++++++++-
+ crates/chorus-tui/src/event.rs      |   4 +
+ crates/chorus-tui/src/lib.rs        |   3 +-
+ crates/chorus-tui/src/services.rs   |  55 ++++++++++++++
+ crates/chorus-tui/src/sources.rs    | 142 ++++++++++++++++++++++++++++++++++++
+ crates/chorus-tui/src/ui/mod.rs     |   9 ++-
+ crates/chorus-tui/src/ui/overlay.rs |  99 +++++++++++++++++++++++++
+ crates/chorus-tui/tests/render.rs   |  46 +++++++++++-
+ docs/GAPS.md                        |   9 ++-
+ docs/design/CAPABILITIES.md         |   8 +-
+ docs/design/METADATA.md             |   2 +-
+ docs/design/TUI.md                  |   3 +
+ 14 files changed, 481 insertions(+), 19 deletions(-)
+
+### ea560ed — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 43 ++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 40 insertions(+), 3 deletions(-)
+
+### b8f97e8 — feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/Cargo.toml                      |   2 +-
+ crates/chorus-api/src/lib.rs                      |   2 +
+ crates/chorus-api/src/metadata.rs                 | 177 +++++++-
+ crates/chorus-api/tests/it/metadata.rs            |  59 +++
+ crates/chorus-client-core/Cargo.toml              |   2 +-
+ crates/chorus-client-core/src/sources.rs          |  16 +-
+ crates/chorus-client-core/tests/it/layers.rs      |  13 +
+ crates/chorus-client-core/tests/it/parity.rs      |   1 +
+ crates/chorus-client-core/tests/it/support/mod.rs |  14 +-
+ crates/chorus-services/Cargo.toml                 |   2 +
+ crates/chorus-services/src/metadata/fixed.rs      |  58 +++
+ crates/chorus-services/src/metadata/matching.rs   |  37 ++
+ crates/chorus-services/src/metadata/mod.rs        |   8 +-
+ crates/chorus-wire/src/metadata.rs                | 110 +++++
+ docs/GAPS.md                                      |   2 +-
+ docs/api/openapi.json                             | 518 ++++++++++++++++++++++
+ docs/design/CAPABILITIES.md                       |   2 +
+ docs/design/CLIENT-CORE.md                        |   2 +
+ docs/design/METADATA.md                           |   2 +-
+ web/src/lib/api/schema.ts                         | 266 +++++++++++
+ 20 files changed, 1284 insertions(+), 9 deletions(-)
+
+### 42f9735 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 44 insertions(+), 3 deletions(-)
+
+### d96d322 — feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/src/lib.rs                   |   6 +
+ crates/chorus-api/src/metadata.rs              | 192 ++++++++
+ crates/chorus-api/src/ports.rs                 |  11 +
+ crates/chorus-api/tests/it/main.rs             |   1 +
+ crates/chorus-api/tests/it/metadata.rs         | 127 ++++++
+ crates/chorus-client-core/src/lib.rs           |   1 +
+ crates/chorus-client-core/src/sources.rs       |  42 ++
+ crates/chorus-client-core/tests/it/layers.rs   |  11 +
+ crates/chorus-client-core/tests/it/parity.rs   |   2 +
+ crates/chorus-domain/src/openapi.rs            |   1 +
+ crates/chorus-server/src/main.rs               |  60 ++-
+ crates/chorus-services/src/metadata/explore.rs |  94 ++++
+ crates/chorus-services/src/metadata/mod.rs     |   6 +
+ crates/chorus-store/src/claim.rs               |  13 +-
+ crates/chorus-store/src/merge.rs               |   7 +
+ crates/chorus-store/src/source_link.rs         |   6 +-
+ crates/chorus-wire/src/lib.rs                  |   1 +
+ crates/chorus-wire/src/metadata.rs             | 114 +++++
+ docs/GAPS.md                                   |   9 +-
+ docs/api/openapi.json                          | 577 +++++++++++++++++++++++++
+ docs/design/CAPABILITIES.md                    |   5 +
+ docs/design/CLIENT-CORE.md                     |   5 +
+ docs/design/METADATA.md                        |   2 +-
+ web/src/lib/api/schema.ts                      | 360 +++++++++++++++
+ 24 files changed, 1620 insertions(+), 33 deletions(-)
+
+### ac84616 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 639 +++++++++++++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 520 insertions(+), 119 deletions(-)
+
+### ba83657 — feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ ...b7b1e961a1355ccb0ea725791251a36ae5f55a711e.json |  21 -
+ ...84f68cbf920d6088908f80f9dad939ca44cb526d5c.json |  50 ++
+ ...13b85a27620b8d9b99396f1bee65b4782240559319.json |  26 +
+ ...0d04f7818bae0c52ba6797eb990c76fa1e2dcd623f.json |  26 +
+ ...e27081ffb59f08c4ad99fb758c730ba3a2ffda6a6f.json |  54 ++
+ ...496a9fb313e73f3f40356693be4e08ca335e115220.json |  26 +
+ ...37815a07c22c96a5480646ac1f2064da7e9b10ee35.json | 112 +++
+ ...fa820a9eaf7fac0f04b460d979f3c410e06c223dc7.json |  12 +
+ ...99d7c0ad92c0861253886155a1f5f704ceaff1edef.json |  33 +
+ ...9c662ac4b8f385ea037f347654be1ce82a4cf716c1.json |  12 +
+ ...0cc80170abe447b73bb270e8ccef7bb9641f390f0c.json |  33 +
+ ...6223b66ad8e17e85e12ed8a2cc56ac7132d41e137b.json |  12 +
+ ...06f7114e93d2a96fbf9b219196410e8bb14fad34df.json |  21 +
+ ...6b1068f8abfcd4ba0e1b5c8f60cd3efd4b5c4fb380.json |  74 ++
+ ...e0dec70504dde96d2c69e0ea0b23e6d38b9ee92512.json |  38 +
+ ...a86c52d212abad565c0bb9f642e41032d113f8464e.json |  26 +
+ ...f51eff3449fce37ee90fc6c30e3c3880f407ba2768.json |  12 +
+ ...37957274e5a01388490815d71db3bffba5432d0072.json | 105 +++
+ ...7f983a36eae57585d825620e934c759366860e98d2.json |  26 +
+ ...0891f7a6262b3f46ff966604a078ab92e574bb2cdb.json |  26 +
+ Cargo.lock                                         |  22 +
+ Cargo.toml                                         |   3 +-
+ crates/chorus-domain/src/identity.rs               |   9 +
+ crates/chorus-metadata-sources/Cargo.toml          |  38 +
+ crates/chorus-metadata-sources/src/catalogue.rs    | 395 +++++++++
+ crates/chorus-metadata-sources/src/lib.rs          |   8 +
+ .../src/musicbrainz/mod.rs}                        |  43 +-
+ .../src/musicbrainz/records.rs                     | 503 +++++++++++
+ .../chorus-metadata-sources/tests/it/catalogue.rs  | 154 ++++
+ crates/chorus-metadata-sources/tests/it/main.rs    |  11 +
+ .../tests/it/musicbrainz_client.rs                 |  12 +-
+ .../tests/it/musicbrainz_source.rs                 | 118 +++
+ crates/chorus-metadata/Cargo.toml                  |   2 +-
+ crates/chorus-metadata/src/lookup.rs               |  70 +-
+ crates/chorus-metadata/src/model.rs                |  36 +
+ crates/chorus-metadata/src/rules/mod.rs            |   7 +-
+ crates/chorus-metadata/src/rules/recording.rs      |  66 ++
+ crates/chorus-metadata/src/rules/release.rs        | 491 +++++++++++
+ crates/chorus-metadata/tests/it/catalogue_cases.rs |  86 ++
+ crates/chorus-metadata/tests/it/main.rs            |   2 +
+ crates/chorus-metadata/tests/it/normal_forms.rs    |   2 +-
+ crates/chorus-providers/Cargo.toml                 |   2 +-
+ crates/chorus-providers/src/lib.rs                 |   2 -
+ .../chorus-providers/tests/it/bounded_answers.rs   |  11 -
+ crates/chorus-providers/tests/it/main.rs           |   1 -
+ crates/chorus-server/Cargo.toml                    |   3 +
+ crates/chorus-server/src/cli_parity.rs             |   7 +
+ crates/chorus-server/src/lib.rs                    |   2 +
+ crates/chorus-server/src/listens_cmd.rs            |  48 +-
+ crates/chorus-server/src/main.rs                   |  64 +-
+ crates/chorus-server/src/metadata.rs               | 156 ++++
+ crates/chorus-server/src/musicbrainz.rs            |  88 +-
+ crates/chorus-server/src/sweeping.rs               |  56 ++
+ crates/chorus-services/Cargo.toml                  |   2 +
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/metadata/catalogue.rs   | 100 +++
+ crates/chorus-services/src/metadata/matching.rs    | 341 ++++++++
+ .../chorus-services/src/metadata/matching_tests.rs | 164 ++++
+ crates/chorus-services/src/metadata/mod.rs         | 148 ++++
+ crates/chorus-store/Cargo.toml                     |   2 +
+ crates/chorus-store/src/claim.rs                   |  67 +-
+ crates/chorus-store/src/edit.rs                    |   3 +-
+ crates/chorus-store/src/lib.rs                     |   7 +-
+ crates/chorus-store/src/merge.rs                   |  17 +-
+ crates/chorus-store/src/packed.rs                  |  23 +
+ crates/chorus-store/src/release_facts.rs           | 193 +++++
+ crates/chorus-store/src/server_settings.rs         |   3 +-
+ crates/chorus-store/src/source_link.rs             | 936 +++++++++++++++++++++
+ docs/ARCHITECTURE.md                               |   5 +-
+ docs/DEBT.md                                       | 179 ++--
+ docs/GAPS.md                                       |  19 +-
+ docs/api/openapi.json                              |  47 +-
+ docs/debt-baseline.json                            |  10 +-
+ docs/design/METADATA.md                            |  11 +-
+ web/src/lib/api/schema.ts                          |  11 +-
+ 75 files changed, 5230 insertions(+), 322 deletions(-)
+
+### e257023 — Merge branch 'main' into metadata
+
+- Author: alneb
+- Date: 2026-12-12
 
 ### 27df4d5 — docs: history
 
@@ -1143,6 +1418,110 @@ Last regenerated: 2026-12-12 03:44:48 CET
  docs/research/18-feature-inventory.md         |   8 +-
  49 files changed, 1205 insertions(+), 298 deletions(-)
 
+### c54fdc7 — feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ ...e29281bd1d17d8720a8bb9fc7cedc9ec9ca0477435.json |  12 +
+ ...5b1480ed6eca6b99b8553a732e58ea857c4393e6c1.json |  12 +
+ ...acc8dd505341d7cff4463c7c83c20a4555426b6a25.json |  21 +
+ ...e852740bf6d723bd575c8c0944bfd9bcd8001304ef.json |  12 +
+ ...383bb377b408baacefcf09ecb0f153332b8a747e3f.json |  21 +
+ ...f900efb1644ea66b76f034dacd3f5b0e3aeec30dfb.json |  40 ++
+ crates/chorus-domain/src/curation.rs               |   2 +
+ crates/chorus-metadata/src/consensus.rs            |  26 +-
+ crates/chorus-store/migrations/0001_schema.sql     | 118 +++-
+ crates/chorus-store/src/claim.rs                   | 635 +++++++++++++++++++++
+ crates/chorus-store/src/edit.rs                    |  11 +
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/library.rs                 |  20 +-
+ crates/chorus-store/src/merge.rs                   |  30 +-
+ crates/chorus-store/src/write.rs                   |  15 +-
+ 15 files changed, 969 insertions(+), 8 deletions(-)
+
+### 4a791cf — feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
+
+- Author: alneb
+- Date: 2026-12-11
+
+ .github/workflows/ci.yml                           |   3 +
+ .../tests/fixtures/normal-forms.jsonl              | 326 +++++++++++++++++++++
+ crates/chorus-metadata/tests/it/main.rs            |   2 +
+ crates/chorus-metadata/tests/it/normal_forms.rs    |  74 +++++
+ docs/scripts/gate.sh                               |   3 +
+ docs/scripts/identity-report.py                    | 161 +++++-----
+ docs/scripts/listen-merge.py                       |   9 +-
+ docs/scripts/normal.py                             | 180 ++++++++++++
+ 8 files changed, 677 insertions(+), 81 deletions(-)
+
+### fbf2d31 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 259 ++++++++++++++++++++++++++++++++------------------------
+ 1 file changed, 150 insertions(+), 109 deletions(-)
+
+### d1ad6c4 — feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Cargo.lock                                 |  12 ++
+ Cargo.toml                                 |   2 +
+ crates/chorus-domain/src/lib.rs            |   2 +
+ crates/chorus-domain/src/source.rs         | 296 +++++++++++++++++++++++++++++
+ crates/chorus-metadata/Cargo.toml          |  22 +++
+ crates/chorus-metadata/src/aliases.rs      | 139 ++++++++++++++
+ crates/chorus-metadata/src/consensus.rs    | 242 +++++++++++++++++++++++
+ crates/chorus-metadata/src/lib.rs          |  25 +++
+ crates/chorus-metadata/src/lookup.rs       |  68 +++++++
+ crates/chorus-metadata/src/model.rs        | 273 ++++++++++++++++++++++++++
+ crates/chorus-metadata/src/normal.rs       |  94 +++++++++
+ crates/chorus-metadata/src/rules/length.rs | 111 +++++++++++
+ crates/chorus-metadata/src/rules/mod.rs    | 214 +++++++++++++++++++++
+ crates/chorus-metadata/tests/it/layers.rs  |  69 +++++++
+ crates/chorus-metadata/tests/it/main.rs    |   7 +
+ crates/chorus-store/Cargo.toml             |   2 +
+ crates/chorus-store/src/identify.rs        |  10 +-
+ docs/ARCHITECTURE.md                       |   4 +-
+ docs/DEBT.md                               |   9 +-
+ docs/GAPS.md                               |   9 +-
+ docs/debt-baseline.json                    |   2 +-
+ docs/design/METADATA.md                    |   3 +-
+ 22 files changed, 1599 insertions(+), 16 deletions(-)
+
+### a66ca53 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 396 ++++++++++++++++++++++++++++++++++++++++++--------------
+ 1 file changed, 296 insertions(+), 100 deletions(-)
+
+### a6c31be — merge: catalogue into metadata (MD1.1, owner session 016)
+
+- Author: alneb
+- Date: 2026-12-11
+
+### 6987b22 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 171 ++++++++++++++++++++++++++++++++------------------------
+ 1 file changed, 99 insertions(+), 72 deletions(-)
+
+### 905e928 — docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md            |  2 +-
+ docs/design/METADATA.md | 31 ++++++++++++++++++++++++++++---
+ 2 files changed, 29 insertions(+), 4 deletions(-)
+
 ### 37bf3a6 — docs: history
 
 - Author: alneb
@@ -1188,6 +1567,26 @@ Last regenerated: 2026-12-12 03:44:48 CET
  docs/design/TUI.md                                 |  16 +-
  web/src/lib/api/schema.ts                          |   5 +
  31 files changed, 1310 insertions(+), 177 deletions(-)
+
+### f5f8e4a — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 32 +++++++++++++++++++++++++++-----
+ 1 file changed, 27 insertions(+), 5 deletions(-)
+
+### 2d96453 — docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md         |   2 +
+ docs/GAPS.md            |  29 +-
+ docs/INDEX.md           |   2 +
+ docs/ROADMAP.md         |  17 +
+ docs/design/METADATA.md | 866 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 907 insertions(+), 9 deletions(-)
 
 ### f86e23e — docs: history
 
@@ -1415,6 +1814,24 @@ Last regenerated: 2026-12-12 03:44:48 CET
  docs/research/18-feature-inventory.md        |  6 +--
  17 files changed, 160 insertions(+), 36 deletions(-)
 
+### f9c3840 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 94 +++++++++++++++++++++++++++++++++++++++++++--------------
+ 1 file changed, 71 insertions(+), 23 deletions(-)
+
+### c2432a6 — docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/INDEX.md                       |  2 +-
+ docs/design/CATALOGUE.md            | 39 ++++++++++++++--------------
+ docs/research/17-catalogue-tiers.md | 52 +++++++++++++++++++++++++++++++++----
+ 3 files changed, 67 insertions(+), 26 deletions(-)
+
 ### 27f0e5c — docs: history
 
 - Author: alneb
@@ -1640,6 +2057,22 @@ Last regenerated: 2026-12-12 03:44:48 CET
  docs/scripts/gate.sh        |   1 +
  10 files changed, 582 insertions(+), 16 deletions(-)
 
+### 8b1a302 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 133 +++++++++++++++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 118 insertions(+), 15 deletions(-)
+
+### 784b410 — docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/research/17-catalogue-tiers.md | 23 ++++++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
+
 ### b071b58 — docs: history
 
 - Author: alneb
@@ -1715,6 +2148,14 @@ Last regenerated: 2026-12-12 03:44:48 CET
  docs/scripts/layers.py                   | 279 +++++++++++++++++++++++++++
  8 files changed, 839 insertions(+), 17 deletions(-)
 
+### e66969a — docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/research/17-catalogue-tiers.md | 97 ++++++++++++++++++++++++++++++++-----
+ 1 file changed, 85 insertions(+), 12 deletions(-)
+
 ### 182a22e — docs: history
 
 - Author: alneb
@@ -1730,6 +2171,16 @@ Last regenerated: 2026-12-12 03:44:48 CET
 
  docs/ROADMAP.md | 10 ++++++++++
  1 file changed, 10 insertions(+)
+
+### 23ed3dc — docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/INDEX.md            |   2 +
+ docs/design/CATALOGUE.md | 173 +++++++++++++++++++++++++++++++++++++++++++++++
+ docs/design/DISCOVERY.md |   4 +-
+ 3 files changed, 178 insertions(+), 1 deletion(-)
 
 ### 4e446b7 — docs: history
 
@@ -1747,6 +2198,22 @@ Last regenerated: 2026-12-12 03:44:48 CET
  docs/design/LISTEN-MERGE.md  |  43 ++++++++++---
  docs/scripts/listen-merge.py | 143 +++++++++++++++++++++++++++++++++++++++++--
  2 files changed, 174 insertions(+), 12 deletions(-)
+
+### c32eaca — feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/scripts/catalogue-bench.py | 163 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 163 insertions(+)
+
+### 3c81e16 — docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/DISCOVERY.md | 67 ++++++++++++++++++++++++++++++++++++++----------
+ 1 file changed, 53 insertions(+), 14 deletions(-)
 
 ### 3bb0db7 — docs: history
 
@@ -1766,6 +2233,27 @@ Last regenerated: 2026-12-12 03:44:48 CET
  docs/scripts/spotify-playlists-to-jspf.py | 258 ++++++++++++++++++++++++++++++
  3 files changed, 359 insertions(+)
 
+### 4fe26d1 — feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/scripts/catalogue-prepare.py      | 349 ++++++++++++++++++++++++++-------
+ docs/scripts/test_catalogue_prepare.py | 109 ++++++++--
+ 2 files changed, 372 insertions(+), 86 deletions(-)
+
+### 2b7c0fa — feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-domain/src/identity.rs               |  78 ++++++++++++++-
+ crates/chorus-domain/tests/catalogue_link_cases.rs | 105 +++++++++++++++++++++
+ .../tests/fixtures/catalogue-link-cases.jsonl      |  25 +++++
+ crates/chorus-domain/tests/name_key_fixture.rs     |   5 +-
+ docs/scripts/catalogue-link-cases.py               |  82 ++++++++++++++++
+ 5 files changed, 288 insertions(+), 7 deletions(-)
+
 ### db3bb67 — docs: history
 
 - Author: alneb
@@ -1783,6 +2271,60 @@ Last regenerated: 2026-12-12 03:44:48 CET
  docs/design/LISTEN-MERGE.md  |  52 ++++++
  docs/scripts/listen-merge.py | 371 +++++++++++++++++++++++++++++++++++++++++++
  3 files changed, 424 insertions(+)
+
+### 0a97276 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
+ 1 file changed, 27 insertions(+), 4 deletions(-)
+
+### a3caf31 — wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/scripts/catalogue-prepare.py      | 265 +++++++++++++++++++++++++++------
+ docs/scripts/test_catalogue_prepare.py |  87 +++++++++--
+ 2 files changed, 295 insertions(+), 57 deletions(-)
+
+### 98d4e5f — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++--------
+ 1 file changed, 32 insertions(+), 8 deletions(-)
+
+### a039bcc — docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md          | 2 ++
+ docs/GAPS.md             | 9 +++++----
+ docs/INDEX.md            | 2 ++
+ docs/ROADMAP.md          | 5 +++--
+ docs/design/DISCOVERY.md | 1 +
+ 5 files changed, 13 insertions(+), 6 deletions(-)
+
+### d9169d4 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++-----
+ 1 file changed, 32 insertions(+), 5 deletions(-)
+
+### 7de5ba7 — wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/DISCOVERY.md            |  61 ++++++++-----
+ docs/research/17-catalogue-tiers.md | 177 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 216 insertions(+), 22 deletions(-)
 
 ### 45fd86e — docs: history
 
@@ -1848,6 +2390,23 @@ Last regenerated: 2026-12-12 03:44:48 CET
  crates/chorus-wire/src/lyrics.rs                   | 33 ++++++++
  10 files changed, 312 insertions(+), 35 deletions(-)
 
+### aafc229 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 34 +++++++++++++++++++++++++++++-----
+ 1 file changed, 29 insertions(+), 5 deletions(-)
+
+### 785095b — wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/scripts/catalogue-prepare.py      | 383 +++++++++++++++++++++++++++++++++
+ docs/scripts/test_catalogue_prepare.py |  93 ++++++++
+ 2 files changed, 476 insertions(+)
+
 ### 0d4d619 — docs: history
 
 - Author: alneb
@@ -1898,6 +2457,25 @@ Last regenerated: 2026-12-12 03:44:48 CET
  crates/chorus-tui/src/ui/views.rs                 |  4 ++
  crates/chorus-wire/src/settings.rs                |  5 ++
  11 files changed, 191 insertions(+), 24 deletions(-)
+
+### 2720fbb — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++-----
+ 1 file changed, 31 insertions(+), 5 deletions(-)
+
+### 39ffbb1 — wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ .../chorus-domain/tests/fixtures/name-keys.jsonl   | 220 +++++
+ crates/chorus-domain/tests/name_key_fixture.rs     |  59 ++
+ docs/scripts/catalogue-prepare.py                  | 915 +++++++++++++++++++++
+ docs/scripts/test_catalogue_prepare.py             | 232 ++++++
+ 4 files changed, 1426 insertions(+)
 
 ### c9ae3e6 — docs: history
 
@@ -9873,6 +10451,6 @@ Last regenerated: 2026-12-12 03:44:48 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 283]
+## main...origin/main [adelante 328]
  M docs/HISTORY.md
 ```
