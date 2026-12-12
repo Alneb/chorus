@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 09:14:52 CET
+Last regenerated: 2026-12-12 09:28:59 CET
 
 ## Summary
 
-- Commits: 739
+- Commits: 741
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 09:14:52 CET
 ## Graph
 
 ```
-* 029a0b5 2026-12-12 alneb  (HEAD -> main) feat(client-core): the player moves on with the queue's Advance [G-151 done]
+* 7e8bf93 2026-12-12 alneb  (HEAD -> main) feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
+* 156a216 2026-12-12 alneb  docs: history
+* 029a0b5 2026-12-12 alneb  feat(client-core): the player moves on with the queue's Advance [G-151 done]
 * a81817a 2026-12-12 alneb  docs: history
 * c6227c3 2026-12-12 alneb  feat(tui,client-core): the Queue view in sections [G-154 done]
 * 236487a 2026-12-12 alneb  docs: history
@@ -1105,6 +1107,25 @@ Last regenerated: 2026-12-12 09:14:52 CET
 ```
 
 ## Commits with stats
+
+### 7e8bf93 — feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-domain/src/shuffle.rs |  49 +++++++++++-
+ crates/chorus-store/src/queue.rs    | 146 ++++++++++++++++++++++++++++++++++--
+ docs/GAPS.md                        |   4 +-
+ docs/design/SHUFFLE.md              |  24 ++++++
+ 4 files changed, 210 insertions(+), 13 deletions(-)
+
+### 156a216 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 29 +++++++++++++++++++++++++----
+ 1 file changed, 25 insertions(+), 4 deletions(-)
 
 ### 029a0b5 — feat(client-core): the player moves on with the queue's Advance [G-151 done]
 
@@ -11480,6 +11501,6 @@ Last regenerated: 2026-12-12 09:14:52 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 394]
+## main...origin/main [adelante 396]
  M docs/HISTORY.md
 ```
