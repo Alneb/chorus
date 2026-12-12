@@ -3,6 +3,7 @@
 //! reads [`App`]; drawing changes only list scroll offsets, the per-frame hit map
 //! ([`crate::hit`]) and the cover requests it starts.
 
+mod genres;
 mod overlay;
 mod views;
 
@@ -131,6 +132,7 @@ fn draw_overlay(f: &mut Frame, app: &mut App, theme: Theme) {
         Some(Overlay::Sharing) => overlay::sharing(f, app, theme),
         Some(Overlay::Match) => overlay::matching(f, app, theme),
         Some(Overlay::Reading) => overlay::reading(f, app, theme),
+        Some(Overlay::Genres) => genres::genres(f, app, theme),
         None => {}
     }
 }
@@ -479,6 +481,12 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::History => &[(Li, A::Activate, "take back"), (G, A::Home, "close")],
         Overlay::Match => &[(Li, A::Activate, "match"), (G, A::Home, "close")],
         Overlay::Reading => &[(G, A::Home, "back")],
+        Overlay::Genres => &[
+            (Li, A::Activate, "open · play"),
+            (Li, A::OpenPage, "album"),
+            (G, A::PlayMix, "a mix of it"),
+            (G, A::Home, "back"),
+        ],
         Overlay::Sharing => &[
             (Li, A::Activate, "listen ⇄ edit · invite"),
             (Sh, A::MemberRemove, "take off"),

@@ -72,6 +72,7 @@ async fn an_artist_document_has_aliases_and_members() {
     let body = format!(
         r#"{{"id":"{ID}","name":"Camel","sort-name":"Camel","type":"Group","disambiguation":"English prog band",
         "aliases":[{{"name":"キャメル","locale":"ja"}}],
+        "genres":[{{"name":"progressive rock","count":10}},{{"name":"rock","count":5}},{{"name":"polka","count":-1}}],
         "relations":[{{"type":"member of band","direction":"backward","artist":{{"id":"a","name":"Andrew Latimer"}}}},
                      {{"type":"tribute","direction":"backward","artist":{{"id":"b","name":"Not Camel"}}}}]}}"#
     );
@@ -79,6 +80,13 @@ async fn an_artist_document_has_aliases_and_members() {
     let r = source(&m).by_id(&reference(RecordKind::Artist)).await.unwrap().unwrap();
     assert_eq!(r.values(FieldId::Artist(ArtistField::Alias)).collect::<Vec<_>>(), ["キャメル"]);
     assert_eq!(r.values(FieldId::Artist(ArtistField::Kind)).collect::<Vec<_>>(), ["group"]);
+    let genres: Vec<_> = r
+        .stated
+        .iter()
+        .filter(|s| s.field == FieldId::Artist(ArtistField::Genre))
+        .map(|s| (s.value.as_str(), s.share.get()))
+        .collect();
+    assert_eq!(genres, [("progressive rock", 1.0), ("rock", 0.5)], "votes are shares; a genre voted down is none");
     assert_eq!(r.related(Related::Member).map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Andrew Latimer"]);
 }
 

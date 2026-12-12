@@ -5,7 +5,7 @@
 //! once are serialised and the second one gets [`QueueRefusal::Stale`] instead of overwriting.
 
 use chorus_domain::change::Change;
-use chorus_domain::entity::{Track, User};
+use chorus_domain::entity::{Genre, Track, User};
 use chorus_domain::id::{Id, Uid};
 use chorus_domain::queue::{Facts, NoFacts, Queue, QueueError, QueueOp, QueueVersion, TrackFacts};
 use chorus_domain::shuffle::{self, Taste};
@@ -105,10 +105,15 @@ pub struct Years {
 
 impl Store {
     /// Every track a random mix may pick for `user` [G-246]: playable (as
-    /// [`Store::track_rows`] needs), not hidden, released within `years`, and not hidden
+    /// [`Store::track_rows`] needs), not hidden, released within `years`, of `genre`, and not hidden
     /// from shuffle by the user (song, album or main artist). One query over the library: the
     /// caller shuffles in memory (2,731 tracks on the owner's library).
-    pub async fn mix_candidates(&self, user: Id<User>, years: Years) -> Result<Vec<MixCandidate>> {
+    pub async fn mix_candidates(
+        &self,
+        user: Id<User>,
+        years: Years,
+        genre: Option<Id<Genre>>,
+    ) -> Result<Vec<MixCandidate>> {
         let binds = TasteBinds::at(crate::now());
         let rows = sqlx::query(concat!(
             "SELECT t.id, p.artist_id, rel.release_group_id, ",
@@ -119,6 +124,7 @@ impl Store {
              LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
              WHERE rec.hidden = 0 AND rel.hidden = 0
                AND (?1 IS NULL OR rel.date_year >= ?1) AND (?3 IS NULL OR rel.date_year <= ?3)
+               AND (?6 IS NULL OR EXISTS (SELECT 1 FROM track_genre g WHERE g.track_id = t.id AND g.genre_id = ?6))
                AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
              ORDER BY t.id"
         ))
@@ -127,6 +133,7 @@ impl Store {
         .bind(years.to)
         .bind(binds.window_start)
         .bind(binds.early_ms)
+        .bind(genre.map(Id::raw))
         .fetch_all(self.reader())
         .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -475,7 +482,7 @@ mod tests {
         tx.commit().await.unwrap();
 
         // Candidates come in track order: a, then b.
-        let tastes = store.mix_candidates(user, Years::default()).await.unwrap();
+        let tastes = store.mix_candidates(user, Years::default(), None).await.unwrap();
         let (ta, tb) = (tastes[0].taste, tastes[1].taste);
         assert_eq!((ta.done, ta.skips, ta.heard_ago_ms), (3, 1, None), "the year-old play is out of the window");
         assert_eq!((tb.done, tb.skips), (0, 0));
@@ -490,15 +497,15 @@ mod tests {
         let (store, _dir) = store().await;
         let (user, _, b) = two_tracks(&store).await;
         let ids = |c: Vec<MixCandidate>| c.into_iter().map(|c| c.track).collect::<Vec<_>>();
-        let all = ids(store.mix_candidates(user, Years::default()).await.unwrap());
+        let all = ids(store.mix_candidates(user, Years::default(), None).await.unwrap());
         assert_eq!(all.len(), 2);
         let year: Option<i64> =
             sqlx::query_scalar("SELECT date_year FROM release").fetch_one(store.reader()).await.unwrap();
         let year = i32::try_from(year.expect("the fixture's album is dated")).unwrap();
         let within = Years { from: Some(year), to: Some(year) };
-        assert_eq!(ids(store.mix_candidates(user, within).await.unwrap()), all);
+        assert_eq!(ids(store.mix_candidates(user, within, None).await.unwrap()), all);
         let after = Years { from: Some(year + 1), to: None };
-        assert_eq!(store.mix_candidates(user, after).await.unwrap(), Vec::new());
+        assert_eq!(store.mix_candidates(user, after, None).await.unwrap(), Vec::new());
 
         let rec: i64 = sqlx::query_scalar("SELECT recording_id FROM track WHERE uuid = ?")
             .bind(b.to_string())
@@ -510,7 +517,7 @@ mod tests {
         tx.set_exclusion(user, scope, chorus_domain::rating::Target::Recording(Id::from_raw(rec)), true).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(
-            ids(store.mix_candidates(user, Years::default()).await.unwrap()),
+            ids(store.mix_candidates(user, Years::default(), None).await.unwrap()),
             all[..1],
             "the hidden song is left out"
         );

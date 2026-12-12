@@ -57,19 +57,19 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
 | C: TUI (rest of M3) | 30 | 8 | 19 | 57 |
-| D: web (M6) | 1 | 3 | 27 | 31 |
-| E: clean and complete (M4 + M5) | 4 | 4 | 34 | 42 |
+| D: web (M6) | 1 | 3 | 28 | 32 |
+| E: clean and complete (M4 + M5) | 5 | 5 | 34 | 44 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 76 | 31 | 145 | 252 |
+| **all** | 77 | 32 | 146 | 255 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
 | M3 | 32 | 9 | 15 | 56 |
-| M4 | 3 | 4 | 14 | 21 |
+| M4 | 4 | 5 | 14 | 23 |
 | M5 | 0 | 0 | 17 | 17 |
-| M6 | 0 | 2 | 25 | 27 |
+| M6 | 0 | 2 | 26 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 9 | 9 | 17 | 35 |
 | M9 | 0 | 0 | 6 | 6 |
@@ -140,7 +140,7 @@ would belong to.
 | G-054 | done | M2 | A | Q17: MusicBrainz lookups on by default, with an off switch (`--musicbrainz false`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-055 | missing | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-056 | missing | M6 | D | Skip statistics from short plays | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
-| G-057 | missing | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres…; `lyrics` filled in session 012) | [STORE](design/STORE.md) |
+| G-057 | partial | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres…; `lyrics` filled in session 012). Tags and genres are filled (session 017, G-245); left: works, series, labels and the other groups (images: G-102) | [STORE](design/STORE.md) |
 | G-058 | missing | M1 | A | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error | [STORE](design/STORE.md) |
 | G-059 | missing | M1 | E | Tag reading: vinyl-style track numbers ("A1"); ffmpeg's `TXXX:RELEASETYPE`/`TXXX:MEDIA` and APEv2 `DATE` | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets parsed into segments | [STORE](design/STORE.md) |
@@ -308,7 +308,7 @@ would belong to.
 | G-242 | done | M1 | A | Subsonic `tokenInfo` (the API-key extension's check: whose key this is); `apiKey` is accepted, the endpoint is missing (owner's inventory request, 2026-12-11) **Built (session 015):** `crates/chorus-subsonic/src/user.rs`, tested in http.rs `token_info_and_get_user_describe_the_calling_device` | [18-inventory](research/18-feature-inventory.md) |
 | G-243 | missing | M1 | E | Subsonic folder browsing: `getIndexes`, `getMusicDirectory` over the library folders (folder-mode clients such as DSub and Ultrasonic browse only this way) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-244 | done | M1 | A | Subsonic non-ID3 forms: `getAlbumList`, `search`, `search2`, served by the ID3 handlers (owner's inventory request, 2026-12-11) (built in session 016: albums as directories, `search` over songs; `tests/it/http.rs` the_non_id3_forms_list_albums_as_directories) | [18-inventory](research/18-feature-inventory.md) |
-| G-245 | missing | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-245 | done | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) **Built (session 017):** `crates/chorus-store/src/genre.rs`, `/api/genres*`, Subsonic `getGenres`/`getSongsByGenre`/`byGenre` and the `getRandomSongs` genre, client-core `genres.rs`, TUI `g e`; tests `genres_list_their_songs_and_albums`, `a_genre_lists_its_songs_and_albums` | [18-inventory](research/18-feature-inventory.md) |
 | G-246 | done | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) **Built (session 016):** `chorus_domain::shuffle::mix`, `Store::mix_candidates`, `Library::mix` (the user's shuffler; owner: genre is a clear error until G-057), `getRandomSongs` and `GET /api/library/random-tracks`; client-core/TUI/web are G-259/G-200 | [18-inventory](research/18-feature-inventory.md) |
 | G-247 | missing | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-248 | missing | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
@@ -336,6 +336,9 @@ would belong to.
 | G-311 | missing | M8 | B | Cover art for streams: the provider's thumbnail is dropped when a hit is materialised, so a kept stream has no cover | [DISCOVERY](design/DISCOVERY.md) |
 | G-312 | missing | M8 | B | Streams nobody kept: their rows stay (hidden) after a play; clear those without a listen, like or playlist entry in housekeeping | [DISCOVERY](design/DISCOVERY.md) |
 | G-313 | missing | M8 | B | A materialised video keeps "(Official Video)" and the like in its title; strip them by the title rules when the metadata branch's rules are in | [DISCOVERY](design/DISCOVERY.md) |
+| G-330 | missing | M4 | E | Genres from the other sources: the catalogue's artist genres, ListenBrainz, Last.fm, Discogs and Bandcamp tags as `genre` claims, each kept apart | [GENRES](design/GENRES.md) |
+| G-331 | missing | M4 | E | Curating genres: rename, hide and merge genres, MusicBrainz's genre tree with its ids, `map_genre` reviews, and a person's own tags | [GENRES](design/GENRES.md) |
+| G-332 | missing | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre | [GENRES](design/GENRES.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -370,3 +373,4 @@ _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
 _Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._
 _Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done; G-156 done; G-090 found built, G-064 partial; G-212 done: edition pins, copy preference)._
+_Updated after session-017 — 2026-12-12 (G-245 done, G-057 partial, G-330–G-332 registered)._

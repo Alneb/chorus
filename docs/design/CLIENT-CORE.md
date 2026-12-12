@@ -378,6 +378,9 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
 | `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |
 | `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
+| `genres` | `GET /api/genres` | online | `genres` |
+| `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |
+| `genre_albums` | `GET /api/genres/{id}/albums` | online | `genre_albums` |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
 | `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |
 | `metadata_record` | `GET /api/metadata/records/{source}/{kind}/{external_id}` | online | `metadata_record` |
@@ -530,3 +533,4 @@ _Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `dis
 _Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
 _Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._
 _Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._
+_Updated after session-017 — 2026-12-12 (genre reads)._

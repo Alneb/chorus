@@ -21,6 +21,7 @@ pub mod art;
 pub mod config;
 pub mod deleted;
 pub mod event;
+pub mod genres;
 pub mod hit;
 pub mod imports;
 pub mod journal;

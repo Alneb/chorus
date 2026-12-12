@@ -55,6 +55,7 @@ fn odessa() -> NewLocalFile {
             recording_mbid: None,
             release_mbid: None,
             isrcs: Vec::new(),
+            genres: vec!["Indietronica".into()],
         },
     }
 }
@@ -151,6 +152,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
 
     a_random_mix_names_its_shuffler_and_seed(&app, &key).await;
 
+    a_genre_lists_its_songs_and_albums(&app, &key).await;
+
     a_merged_album_answers_308_to_the_survivor(&app, &store, &key, &f, &album_id).await;
 
     // Search finds it; revoking the device kills its signed URLs immediately.
@@ -240,6 +243,26 @@ async fn keyset_pages_walk_by_id(app: &axum::Router, key: &str) {
     let (_, body) = get(app, "/api/library/tracks?offset=0", Some(key), None).await;
     let page: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((page["items"][0]["title"].as_str(), page.get("next")), (Some("Odessa"), None), "offset mode");
+}
+
+/// G-245: the genre list, a genre's songs and albums, and a mix of one genre.
+async fn a_genre_lists_its_songs_and_albums(app: &axum::Router, key: &str) {
+    let read = |uri: String| async move {
+        let (st, body) = get(app, &uri, Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{uri}");
+        serde_json::from_slice::<Value>(&body).unwrap()
+    };
+    let genres = read("/api/genres".into()).await;
+    assert_eq!((genres[0]["name"].as_str(), genres[0]["songs"].as_u64()), (Some("Indietronica"), Some(1)));
+    let id = genres[0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(read(format!("/api/genres/{id}/tracks")).await["items"][0]["title"], "Odessa");
+    assert_eq!(read(format!("/api/genres/{id}/albums?limit=1")).await["items"][0]["name"], "Swim");
+    let mix = read(format!("/api/library/random-tracks?genre={id}")).await;
+    assert_eq!(mix["items"].as_array().map(Vec::len), Some(1));
+    let unknown = chorus_domain::id::GenreUid::from_u128(0x7e57_0009);
+    for path in [format!("/api/genres/{unknown}/tracks"), format!("/api/library/random-tracks?genre={unknown}")] {
+        assert_eq!(get(app, &path, Some(key), None).await.0, StatusCode::NOT_FOUND, "{path}");
+    }
 }
 
 /// G-246: a random mix says which shuffler picked it and with what seed; the seed repeats it.

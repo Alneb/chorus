@@ -15,6 +15,7 @@ pub mod discover;
 mod disk_cache;
 pub mod edits;
 pub mod error;
+pub mod genres;
 pub mod ids;
 pub mod imports;
 pub mod library;

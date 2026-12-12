@@ -700,6 +700,8 @@ own examples (GY!BE ↔ A Silver Mt. Zion through Efrim Menuck; Extremoduro ↔ 
 y Tú; the King Crimson 1999 masters vs 2014 mixes as works with two recordings).
 
 ### MD4: genres and tags [G-057, G-245]
+**Built so far (session 017, [GENRES](GENRES.md)):** file and MusicBrainz genres as claims, `entity_tag` derived from them, browsing everywhere. Left: the other sources [G-330], the tree and curation [G-331].
+
 `entity_tag` from file tags, MusicBrainz (genres and tags), ListenBrainz, the catalogue's artist
 genres, Last.fm (if Pro works), Bandcamp tags, each kept apart with its weight; MusicBrainz's genre
 list as the curated tree; tag → genre mapping by rules (beets' `lastgenre` canonicalisation idea)
@@ -891,3 +893,4 @@ _Written in session-016 — 2026-12-11 (MD0: the metadata brain, the code invent
 _Updated in session-016 — 2026-12-11._
 _Updated in session-017 — 2026-12-11 (MD1.2 done)._
 _Updated in session-017 — 2026-12-12 (MD1.3 done; MD1.4–MD1.7 built, real-data checks left)._
+_Updated after session-017 — 2026-12-12 (MD4 begun: genres)._

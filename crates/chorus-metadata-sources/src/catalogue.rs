@@ -16,7 +16,7 @@ use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::{
     Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
 };
-use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, Source};
+use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, Share, Source};
 use chorus_metadata::normal::{Length, NameKey, Title};
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
@@ -301,7 +301,9 @@ impl Document {
         let names: Vec<String> = self.artists.iter().map(|(_, n)| n.clone()).collect();
         let credit = (!names.is_empty()).then(|| names.join(", "));
         let mut stated = Vec::new();
-        let mut say = |field, value: Option<String>| stated.extend(value.map(|value| Stated { field, value }));
+        let mut say = |field, value: Option<String>| {
+            stated.extend(value.map(|value| Stated { field, value, share: Share::FULL }))
+        };
         say(FieldId::Recording(RecordingField::Title), Some(self.name.clone()));
         say(FieldId::Recording(RecordingField::Credit), credit.clone());
         say(FieldId::Recording(RecordingField::Length), Some(self.duration_ms.to_string()));

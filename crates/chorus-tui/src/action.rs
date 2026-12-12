@@ -219,6 +219,7 @@ actions! {
     Shuffle = "shuffle", "shuffle on / off";
     ShuffleAll = "shuffle-all", "shuffle all the library";
     PlayMix = "play-mix", "play a mix: random songs by your shuffler (needs the server)";
+    Genres = "genres", "genres: browse them, play one or a mix of it (needs the server)";
     SettingNext = "setting-next", "next value";
     SettingPrev = "setting-previous", "previous value";
     AccountRetry = "account-retry", "scrobble account: send what waits now";
@@ -253,6 +254,7 @@ const fn group_of(a: Action) -> Group {
         | A::PrevView
         | A::Home
         | A::Search
+        | A::Genres
         | A::Help
         | A::Palette => Group::Views,
         A::AddToPlaylist
@@ -528,6 +530,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::ShuffleAll, &[&[c('g'), c('r')]]),
     // `g m`: "go mix" [G-259], next to `g r`.
     b(G, A::PlayMix, &[&[c('g'), c('m')]]),
+    // `g e`: "gEnres" [G-245] (`g g` is the top of a list).
+    b(G, A::Genres, &[&[c('g'), c('e')]]),
     b(S, A::SettingNext, &[&[k(KeyCode::Right)], &[c('l')], &[k(KeyCode::Enter)]]),
     b(S, A::SettingPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
     b(Ac, A::AccountRetry, &[&[c('r')]]),

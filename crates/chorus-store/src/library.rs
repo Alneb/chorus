@@ -70,6 +70,8 @@ pub struct TagFacts {
     pub release_mbid: Option<Mbid<Release>>,
     /// Every ISRC the tags carry (one recording may have several; research/09 A4).
     pub isrcs: Vec<Isrc>,
+    /// The genre field's values, as written (several per file are common).
+    pub genres: Vec<String>,
 }
 
 /// What a file's tags say about its release and medium (REFACTOR-base-schema.md §5.5). Read from

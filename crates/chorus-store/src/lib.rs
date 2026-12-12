@@ -22,6 +22,7 @@ mod claim;
 mod copy_pin;
 mod copy_rule;
 mod extractor;
+mod genre;
 mod identify;
 mod import_job;
 mod jobs;
@@ -72,6 +73,7 @@ pub use claim::{ClaimCount, NewClaim};
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
+pub use genre::GenreRow;
 pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
@@ -292,6 +294,7 @@ pub mod testutil {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                genres: Vec::new(),
             },
         }
     }

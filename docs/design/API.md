@@ -11,7 +11,9 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `GET /api/library/albums?order=newest\|name\|artist\|random&offset&limit` or `?after&limit` | library | `Page<AlbumDto>` (keyset with `after`, as for artists) |
 | `GET /api/library/tracks?offset&limit` or `?after&limit` | library | `Page<TrackDto>` by id (keyset with `after`; `order` is a 400) |
 | `GET /api/library/albums/{id}` | library | `{album, tracks}` |
-| `GET /api/library/random-tracks?size&from_year&to_year&seed` | library | `{algorithm, seed, items: [TrackDto]}`: a random mix by the caller's shuffler (Settings; spread by default) over the library, `size` default 50, at most 500; never a song hidden from shuffle, never a hated one when weighted; `seed` repeats a mix while the library is unchanged [G-246] |
+| `GET /api/genres` | library | every genre with its song and album counts ([GENRES](GENRES.md)) |
+| `GET /api/genres/{id}/tracks`, `/albums` | library | a genre's songs or albums, paged (`offset`, `limit`) |
+| `GET /api/library/random-tracks?size&from_year&to_year&genre&seed` | library | `{algorithm, seed, items: [TrackDto]}`: a random mix by the caller's shuffler (Settings; spread by default) over the library, `size` default 50, at most 500; never a song hidden from shuffle, never a hated one when weighted; `seed` repeats a mix while the library is unchanged [G-246] |
 | `GET /api/library/tracks/{id}` | library | `TrackDto` (carries its `recording` id since M3: likes and `Recording`/`Assets` changes name recordings) |
 | `GET /api/search?q&limit` | library | `{artists, albums, tracks}` (FTS5: word prefixes, accents ignored) |
 | `GET /api/likes?limit` | playlists | `[LikeDto]` newest first (library recordings and unlinked text likes) |
@@ -79,3 +81,4 @@ _Updated in session-004 — 2026-12-09 (TrackDto.recording for client-core)._
 _Updated in session-004 — 2026-12-09 (keyset paging)._
 _Updated in session-012 — 2026-12-10 (covers: embedded art, the art cache, `size`)._
 _Updated in session-016 — 2026-12-11 (random-tracks: G-246)._
+_Updated after session-017 — 2026-12-12 (genre routes)._

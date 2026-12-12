@@ -72,6 +72,10 @@ pub enum ScrobbleAccount {}
 #[derive(Debug)]
 pub enum ImportJob {}
 
+/// A genre of the curated list (`genre`, docs/design/GENRES.md).
+#[derive(Debug)]
+pub enum Genre {}
+
 /// An entity marker's wire name. Ids are described to clients as named integer schemas
 /// (`TrackId`, `ArtistId`…, see the `openapi` module), so the generated TypeScript can brand them
 /// and keep the compile-time separation [`crate::id::Id`] gives here.
@@ -104,5 +108,6 @@ entities!(
     CopyRule,
     LibraryDir,
     ScrobbleAccount,
-    ImportJob
+    ImportJob,
+    Genre
 );

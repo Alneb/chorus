@@ -10,7 +10,7 @@ use chorus_metadata::lookup::{
     Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
 };
 use chorus_metadata::model::{
-    ArtistField, Facts, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, ReleaseGroupField, Source,
+    ArtistField, Facts, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, ReleaseGroupField, Share, Source,
 };
 use chorus_metadata::normal::{Length, Title};
 use chorus_providers::http::ProviderError;
@@ -193,6 +193,16 @@ struct Group {
     primary_type: Option<String>,
     #[serde(default)]
     secondary_types: Vec<String>,
+    #[serde(default)]
+    genres: Vec<Voted>,
+}
+
+/// A genre of MusicBrainz's curated list, with how many editors chose it.
+#[derive(Debug, Deserialize)]
+struct Voted {
+    name: String,
+    #[serde(default)]
+    count: i64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -242,6 +252,8 @@ struct Recording {
     isrcs: Vec<WsIsrc>,
     #[serde(default)]
     releases: Vec<Release>,
+    #[serde(default)]
+    genres: Vec<Voted>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -271,6 +283,8 @@ struct Artist {
     aliases: Vec<Named>,
     #[serde(default)]
     relations: Vec<Relation>,
+    #[serde(default)]
+    genres: Vec<Voted>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -295,13 +309,31 @@ struct Statements(Vec<Stated>);
 
 impl Statements {
     fn add(&mut self, field: FieldId, value: Option<String>) {
+        self.add_share(field, value, Share::FULL);
+    }
+
+    fn add_share(&mut self, field: FieldId, value: Option<String>, share: Share) {
         if let Some(value) = some(value) {
-            let s = Stated { field, value };
+            let s = Stated { field, value, share };
             if !self.0.contains(&s) {
                 self.0.push(s);
             }
         }
     }
+
+    fn genres(&mut self, field: FieldId, genres: &[Voted]) {
+        for (name, share) in shares(genres) {
+            self.add_share(field, Some(name), share);
+        }
+    }
+}
+
+/// Each genre with its votes as a share of the most voted one's. A genre voted down (a count of
+/// zero or less) is not said.
+fn shares(genres: &[Voted]) -> Vec<(String, Share)> {
+    let votes = |v: &Voted| u32::try_from(v.count).ok().filter(|n| *n > 0);
+    let top = genres.iter().filter_map(votes).max().unwrap_or(1);
+    genres.iter().filter_map(|g| Some((g.name.clone(), Share::of(votes(g)?, top)))).collect()
 }
 
 /// A credit as printed, its names, and the artists it names.
@@ -382,6 +414,7 @@ impl Release {
             for s in secondary {
                 say(ReleaseGroupField::SecondaryType, Some(s.as_str().to_owned()));
             }
+            stated.genres(FieldId::ReleaseGroup(ReleaseGroupField::Genre), &g.genres);
             related.extend(mb(RecordKind::ReleaseGroup, &g.id).map(|reference| RelatedRecord {
                 relation: Related::Group,
                 reference,
@@ -420,6 +453,7 @@ impl Track {
             recording.as_ref().map(|r| (credit(&r.artist_credit), r.length)).unwrap_or_default();
         let own = credit(&self.artist_credit);
         let (printed, artists, _) = if own.0.is_some() { own } else { credit_of_recording };
+        let genres = recording.as_ref().map(|r| shares(&r.genres)).unwrap_or_default();
         let (mbid, isrcs) = recording.map(|r| (Some(r.id), isrcs(r.isrcs))).unwrap_or_default();
         Facts {
             title: Some(self.title),
@@ -430,6 +464,7 @@ impl Track {
             length: self.length.or(length).map(Length::millis),
             disc,
             track_position: self.position,
+            genres,
             ..Facts::default()
         }
     }
@@ -449,6 +484,7 @@ impl Recording {
         for i in &isrcs {
             say(RecordingField::Isrc, Some(i.clone()));
         }
+        stated.genres(FieldId::Recording(RecordingField::Genre), &self.genres);
         related.extend(self.releases.iter().filter_map(|r| r.group.as_ref()).filter_map(|g| {
             let reference = mb(RecordKind::ReleaseGroup, &g.id)?;
             Some(RelatedRecord { relation: Related::Group, reference, name: g.title.clone(), credited_as: None })
@@ -480,6 +516,7 @@ impl Artist {
         for a in self.aliases {
             say(ArtistField::Alias, Some(a.name));
         }
+        stated.genres(FieldId::Artist(ArtistField::Genre), &self.genres);
         let related = self
             .relations
             .into_iter()

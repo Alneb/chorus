@@ -8,9 +8,10 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `ping`, `getLicense`, `getMusicFolders` | one virtual folder, "Music", by design (below) |
 | `getOpenSubsonicExtensions` | no auth needed (spec). Advertises `apiKeyAuthentication` v1 |
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
-| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`. Other types return a clear error (they need listens, ratings, genres: M2+) |
+| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`, `byGenre`. Other types return a clear error (they need listens and ratings: M2+) |
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
-| `getRandomSongs` | G-246, session 016: `size` (default 10, at most 500) songs picked by the user's shuffler (Settings) over the library, within `fromYear`/`toYear` (bounds leave out undated releases); songs hidden from shuffle never appear, and weighted never picks a hated one. `musicFolderId` changes nothing (one folder). `genre` is an error until chorus has genres (G-057): the owner chose a clear refusal over songs of any genre presented as matching. The native `GET /api/library/random-tracks` is the same service call |
+| `getRandomSongs` | G-246, session 016: `size` (default 10, at most 500) songs picked by the user's shuffler (Settings) over the library, within `fromYear`/`toYear` (bounds leave out undated releases); songs hidden from shuffle never appear, and weighted never picks a hated one. `musicFolderId` changes nothing (one folder). `genre` (any spelling) keeps to its songs; one the library lacks answers none. The native `GET /api/library/random-tracks` is the same service call |
+| `getGenres`, `getSongsByGenre` | G-245, session 017: every genre with its counts; a genre's songs (`count` default 10, at most 500; `offset`). Songs and albums carry `genre` and `genres` ([GENRES](GENRES.md)) |
 | `getAlbumList`, `search2`, `search` | the older non-ID3 forms (G-244, session 016), answered by the same reads: albums come as directories (`isDir`, `title`, `parent` = the album artist, as on Navidrome); `search2` takes `search3`'s parameters; `search` (1.0) lists songs as `match`, searching `any` or `artist`+`album`+`title` together, paged by `count`/`offset`; `totalHits` is offset plus the page (chorus doesn't count the whole result); `newerThan` is ignored |
 | `stream` | the original (`ServeFile`: Range → 206, conditional requests), or an ffmpeg transcode when `maxBitRate`/`format` ask for it (see Transcoding). `timeOffset` supported (extension `transcodeOffset`) |
 | `download` | always the original file |
@@ -108,3 +109,4 @@ _Updated in session-016 — 2026-12-11 (getRandomSongs: G-246)._
 
 _Updated in session-017 — 2026-12-12 (startScan and getScanStatus: G-218)._
 _Updated in session-017 — 2026-12-12 (the play queue: G-153)._
+_Updated after session-017 — 2026-12-12 (genres: G-245)._

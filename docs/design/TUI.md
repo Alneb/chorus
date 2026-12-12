@@ -255,6 +255,8 @@ On the Library, **`v`** cycles the filter: all → with a loved song → rated (
 - Not kept between runs yet (it starts at all / by name). Sort options on the other lists are G-118.
 
 ### Play a mix (session 016) [G-259]
+**`g e`** ("gEnres", `genres.rs`) [G-245] opens every genre with its counts; Enter lists one's songs, Enter again plays from there, `e` queues a song, `o` opens its album, `g m` plays a mix of the genre, Esc goes back one step. Online only ([GENRES](GENRES.md)).
+
 **`g m`** ("go mix", beside `g r`) asks the server for 60 songs picked by the user's shuffler (`GET /api/library/random-tracks`, SHUFFLE.md §Random mixes) and plays them as the context, in the server's order: client-core's `play_mix` turns shuffle off first (the queue would otherwise reshuffle the mix) and starts a `ContextRef::Mix` context with the mix's seed. Songs this device's mirror doesn't hold yet are left out. Offline it says that a mix needs the server and that `g r` shuffles this device's library.
 
 ### Library upkeep (session 017) [G-216, G-217]
@@ -536,3 +538,4 @@ _Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popu
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
 _Updated in session-017 — 2026-12-12 (Discover rows play)._
 _Updated after session-017 — 2026-12-12 (marked rows, G-091)._
+_Updated after session-017 — 2026-12-12 (the Genres popup)._

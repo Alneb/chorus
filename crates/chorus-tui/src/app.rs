@@ -131,6 +131,8 @@ pub enum Overlay {
     Match,
     /// Read-only lines: a source's record, the sources' status [G-304].
     Reading,
+    /// Every genre, and one genre's songs (`g e`) [G-245].
+    Genres,
 }
 
 impl Overlay {
@@ -150,6 +152,7 @@ impl Overlay {
             | Self::Name
             | Self::History
             | Self::Match
+            | Self::Genres
             | Self::Reading => None,
         }
     }
@@ -322,6 +325,8 @@ pub struct App {
     pub reading: Reading,
     /// The Listens popup's state [G-086].
     pub listens: Listens,
+    /// The Genres popup [G-245].
+    pub genres: crate::genres::Genres,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -449,6 +454,7 @@ impl App {
             matching: Matching::default(),
             reading: Reading::default(),
             listens: Listens::default(),
+            genres: crate::genres::Genres::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             sleep: SleepTimer::default(),
@@ -555,6 +561,8 @@ impl App {
             Event::Pinned(Ok(song)) => self.copy_pinned(song),
             Event::Pinned(Err(e)) => self.say(format!("not saved (needs the server): {e}")),
             Event::Mix(mix) => self.play_mix(mix),
+            Event::Genres(list) => self.genres.arrived(list),
+            Event::GenreSongs(genre, songs) => self.genres.songs_arrived(genre, songs),
             Event::Sources(about, got) => self.sources.arrived(&about, got),
             Event::Journal(book, got, open) => self.journal.arrived(book, got, open),
             Event::Listens(which, got, total) => self.listens.arrived(which, got, total),
@@ -780,6 +788,7 @@ impl App {
                 | Overlay::Listens
                 | Overlay::History
                 | Overlay::Match
+                | Overlay::Genres
                 | Overlay::Reading,
             )
             | None => None,
@@ -834,6 +843,7 @@ impl App {
             | Overlay::Listens
             | Overlay::History
             | Overlay::Match
+            | Overlay::Genres
             | Overlay::Reading => {
                 return;
             }
@@ -880,6 +890,7 @@ impl App {
             | Overlay::Listens
             | Overlay::History
             | Overlay::Match
+            | Overlay::Genres
             | Overlay::Reading => {}
         }
     }
@@ -1180,6 +1191,7 @@ impl App {
             Action::Shuffle => self.toggle_shuffle(),
             Action::ShuffleAll => self.shuffle_all(),
             Action::PlayMix => self.ask_mix(),
+            Action::Genres => self.open_genres(),
             Action::Sources => self.open_sources(),
             Action::SourceUnlink => self.unlink_source(),
             Action::SourceLookup => self.lookup_edition(),
@@ -1489,8 +1501,10 @@ impl App {
             let key = self.keymap.first(Scope::Global, Action::ShuffleAll).unwrap_or_else(|| "shuffle all".into());
             return self.say(format!("a mix needs the server (offline); {key} shuffles this device's library"));
         }
-        self.say("asking the server for a mix…".into());
-        self.services.mix();
+        let genre = self.genres.at().filter(|_| self.overlay == Some(Overlay::Genres));
+        let (id, of) = genre.map(|(id, name)| (id, format!(" of {name}"))).unzip();
+        self.say(format!("asking the server for a mix{}…", of.unwrap_or_default()));
+        self.services.mix(id);
     }
 
     /// A mix arrived: play it as the context, in its order (songs this device's library doesn't
@@ -1569,7 +1583,7 @@ impl App {
             self.overlay = self.reading.back.take();
             return;
         }
-        if self.overlay.take().is_some() {
+        if self.close_genre() || self.overlay.take().is_some() {
             return;
         }
         if !marks::listed(self).is_empty() {
@@ -1587,6 +1601,9 @@ impl App {
 
     /// Backspace: close the Library's node, or the page.
     fn collapse(&mut self) {
+        if self.close_genre() {
+            return;
+        }
         match self.view {
             View::Library => self.tree.collapse(&self.library),
             View::Page => self.back(),
@@ -1854,6 +1871,7 @@ impl App {
                 let n = self.reading.lines().len();
                 (&mut self.reading.rows, n)
             }
+            Overlay::Genres => self.genres.moving(),
             Overlay::Help | Overlay::Name => return None,
         })
     }
@@ -2049,6 +2067,7 @@ impl App {
             Some(Overlay::History) => return self.undo_playlist_edit(),
             Some(Overlay::Sharing) => return self.activate_member(),
             Some(Overlay::Match) => return self.choose_match(),
+            Some(Overlay::Genres) => return self.activate_genre(),
             Some(Overlay::Help) | None => {}
         }
         if let Some(tracks) = self.take_marked() {
@@ -2112,6 +2131,10 @@ impl App {
     /// `o`: the page of what the selection names (an artist's, an album's), else the playing
     /// album's.
     fn open_page(&mut self) {
+        if let Some(song) = self.genre_song() {
+            self.overlay = None;
+            return self.open(Subject::Hit(Hit::Track(song)));
+        }
         let subject = match (self.view, self.overlay) {
             (View::Library, None) => self.tree.selected().map(|r| match r {
                 Row::Artist(a) => Subject::Hit(Hit::Artist(a)),
@@ -2548,6 +2571,9 @@ impl App {
 
     /// `e` (append) and `a` (play next). From a track row, only that track.
     fn add(&mut self, next: bool) {
+        if let Some(song) = self.genre_song() {
+            return self.queue_up(vec![song], next);
+        }
         if self.view == View::Discover {
             return self.use_selected_hit(if next { HitUse::PlayNext } else { HitUse::Append });
         }

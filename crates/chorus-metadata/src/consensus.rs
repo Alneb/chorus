@@ -49,7 +49,7 @@ const fn artist_policy(f: ArtistField) -> FieldPolicy {
         | ArtistField::Kind
         | ArtistField::Disambiguation
         | ArtistField::Mbid => FieldPolicy::Canonical,
-        ArtistField::Alias => FieldPolicy::Union,
+        ArtistField::Alias | ArtistField::Genre => FieldPolicy::Union,
     }
 }
 
@@ -57,7 +57,7 @@ const fn group_policy(f: ReleaseGroupField) -> FieldPolicy {
     match f {
         ReleaseGroupField::Title => FieldPolicy::Printed,
         ReleaseGroupField::PrimaryType | ReleaseGroupField::Mbid => FieldPolicy::FileFirst,
-        ReleaseGroupField::SecondaryType => FieldPolicy::Union,
+        ReleaseGroupField::SecondaryType | ReleaseGroupField::Genre => FieldPolicy::Union,
     }
 }
 
