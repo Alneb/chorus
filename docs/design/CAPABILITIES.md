@@ -72,7 +72,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `get`, `edit`, `events` | — | `queue`, `edit_queue`, `events`, `command`, `transfer`, `play_here` | `Enqueue`, `PlayNext`, `MoveUp`, `MoveDown`, `Remove`, `ClearQueue`, `Devices`, `view:Queue` | — | G-153, G-155, G-201 |
 | Sync the library and per-user data into the mirror | `changes`, `snapshot_artists`, `snapshot_release_groups`, `snapshot_releases`, `snapshot_recordings`, `snapshot_recording_copies` | n/a (Subsonic apps keep their own cache) | `sync`, `snapshot_artists`, `snapshot_release_groups`, `snapshot_releases`, `snapshot_recordings`, `snapshot_recording_copies`, `pass` | n/a (automatic: the session syncs at start and on every change push) | n/a (the browser reads the server; the desktop web UI goes through client-core) | |
 | Browse playlists | `list_playlists`, `get_playlist` | `getPlaylists`, `getPlaylist` | `playlists`, `playlist`, `playlist_page` | `ShowPlaylists`, `view:Playlists` | — | G-202 |
-| Create, rename, copy or delete a playlist | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `createPlaylist`, `updatePlaylist`, `deletePlaylist` | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `AddToPlaylist` (create only) | — | G-133, G-202 |
+| Create, rename, copy or delete a playlist | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `createPlaylist`, `updatePlaylist`, `deletePlaylist` | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `AddToPlaylist`, `PlaylistRename`, `PlaylistCopy`, `PlaylistDelete` | — | G-202 |
 | A playlist's entries (add, remove, move, match an unmatched entry) | `add_entries`, `remove_entries`, `move_entry`, `match_entry` | `updatePlaylist` | `add_entries`, `add_entries_as`, `remove_entries`, `move_entry`, `match_entry` | `AddToPlaylist`, `MoveDown`, `MoveUp`, `Remove` (no matching yet) | — | G-133, G-202 |
 | A playlist's history and undo | `playlist_history`, `undo_playlist_edit` | n/a (no history in Subsonic) | `playlist_history`, `undo_playlist_edit` | — | — | G-133, G-202 |
 | Share a playlist (members by user name) | `set_member` | n/a (Subsonic has only a public flag) | `set_member` | — | — | G-133, G-202 |
@@ -167,4 +167,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports and copy pins rea
 _Updated in session-017 — 2026-12-12 (the sources explorer rows, MD1.8a)._
 _Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TUI, G-213)._
 _Updated in session-017 — 2026-12-12 (the TUI Journal: my changes, library history, review inbox, G-132)._
-_Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 part 1)._
+_Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 parts 1–2)._

@@ -671,6 +671,34 @@ async fn playlist_edits(app: &mut App, inputs: &mut Inputs) {
     assert!(said(app, "removed from the playlist"));
     assert_ne!(app.playlist_page().unwrap().entries[0].entry, first, "the moved (selected) entry went");
     key(app, KeyCode::Esc);
+
+    // The Playlists view: save a copy (`Y`), rename it (`E`), delete it (`x` twice).
+    let select = |app: &mut App, name: &str| {
+        app.run(Action::ShowPlaylists);
+        let row = app.library.playlists.iter().position(|p| p.name == name);
+        assert!(row.is_some(), "{name} is listed");
+        app.playlist_list.select(row);
+    };
+    let listed = |name: &'static str| move |a: &App| a.library.playlists.iter().any(|p| p.name == name);
+    select(app, "Night drive");
+    key(app, KeyCode::Char('Y'));
+    let s = show("playlists: save a copy", &screen(app));
+    assert!(s.contains("Save a copy as yours") && s.contains("\u{203a} Night drive (copy)_"), "{s}");
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the copy", listed("Night drive (copy)")).await;
+    select(app, "Night drive (copy)");
+    key(app, KeyCode::Char('E'));
+    key(app, KeyCode::Char(' ')); // typed, not pasted: a paste is trimmed
+    key(app, KeyCode::Char('2'));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the rename", listed("Night drive (copy) 2")).await;
+    assert!(said(app, "renamed to Night drive (copy) 2") || !listed("Night drive (copy)")(app));
+    select(app, "Night drive (copy) 2");
+    key(app, KeyCode::Char('x'));
+    assert!(said(app, "again deletes Night drive (copy) 2"), "{:?}", app.notice);
+    key(app, KeyCode::Char('x'));
+    pump(app, inputs, "the delete", |a| !listed("Night drive (copy) 2")(a)).await;
+    assert!(listed("Night drive")(app), "the original stays");
 }
 
 fn said(app: &App, what: &str) -> bool {
