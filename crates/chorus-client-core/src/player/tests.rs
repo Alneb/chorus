@@ -379,6 +379,49 @@ impl QueueRemote for Silent {
     }
 }
 
+/// A server whose shuffle comes out in another order than this device's.
+#[derive(Debug, Default)]
+struct OtherOrder(Arc<Mutex<chorus_domain::queue::Queue>>);
+
+impl QueueRemote for OtherOrder {
+    fn edit(&self, _: QueueVersion, op: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+        let mut q = self.0.lock().unwrap();
+        let op = match op {
+            QueueOp::PlayContext { source, mut tracks, start, seed } => {
+                tracks.reverse();
+                QueueOp::PlayContext { source, tracks, start, seed }
+            }
+            other => other,
+        };
+        q.apply(op).unwrap();
+        let dto = QueueDto {
+            version: q.version(),
+            entries: q.entries(),
+            current: q.current(),
+            repeat: q.repeat(),
+            position_ms: 0,
+            state: Some(Box::new(q.clone())),
+        };
+        Box::pin(async move { Ok(dto) })
+    }
+}
+
+/// "Shuffle all" showed one song and played another (owner, 2026-12-12): the one heard is the
+/// one shown.
+#[tokio::test]
+async fn what_plays_is_what_is_shown_when_the_server_shuffles_otherwise() {
+    let mut r = rig_remote(Arc::new(OtherOrder::default()), None);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[7]), start: 0 })).await;
+    r.playing(7).await;
+    let source = chorus_domain::queue::ContextRef::Library;
+    let op = QueueOp::PlayContext { source, tracks: tracks(&[1, 2, 3]), start: None, seed: 1 };
+    r.send(Command::Edit(op)).await;
+    r.until("the server's order", |s| s.pending_edits == 0 && s.queue.current_track() == Some(tracks(&[3])[0])).await;
+    r.playing(3).await;
+    let heard = r.ctl.loaded().map(|(_, source, _)| source);
+    assert_eq!(heard, Some(Source::Url("t3".into())));
+}
+
 /// The kept edits, in memory.
 #[derive(Debug, Default)]
 struct Kept(Mutex<Option<PendingQueue>>);
@@ -396,6 +439,10 @@ impl PendingStore for Kept {
 }
 
 fn rig_with(kept: &Arc<Kept>) -> Rig {
+    rig_remote(Arc::new(Silent), Some(kept.clone()))
+}
+
+fn rig_remote(remote: Arc<dyn QueueRemote>, pending: Option<Arc<Kept>>) -> Rig {
     let clock = ManualClock::new(T0);
     let (backend, ctl, events) = fake(Arc::new(clock.clone()));
     let sink = Arc::new(VecSink::default());
@@ -405,8 +452,8 @@ fn rig_with(kept: &Arc<Kept>) -> Rig {
         source: Arc::new(Urls),
         sink: sink.clone(),
         clock: Arc::new(clock.clone()),
-        queue_remote: Some(Arc::new(Silent)),
-        pending: Some(kept.clone()),
+        queue_remote: Some(remote),
+        pending: pending.map(|p| p as Arc<dyn PendingStore>),
     });
     Rig { player, snaps, ctl, clock, sink }
 }
