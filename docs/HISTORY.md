@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 08:59:50 CET
+Last regenerated: 2026-12-12 09:14:52 CET
 
 ## Summary
 
-- Commits: 737
+- Commits: 739
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 08:59:50 CET
 ## Graph
 
 ```
-* c6227c3 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): the Queue view in sections [G-154 done]
+* 029a0b5 2026-12-12 alneb  (HEAD -> main) feat(client-core): the player moves on with the queue's Advance [G-151 done]
+* a81817a 2026-12-12 alneb  docs: history
+* c6227c3 2026-12-12 alneb  feat(tui,client-core): the Queue view in sections [G-154 done]
 * 236487a 2026-12-12 alneb  docs: history
 *   6508584 2026-12-12 alneb  Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
 |\  
@@ -1103,6 +1105,25 @@ Last regenerated: 2026-12-12 08:59:50 CET
 ```
 
 ## Commits with stats
+
+### 029a0b5 — feat(client-core): the player moves on with the queue's Advance [G-151 done]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/player.rs       | 30 +++++++++++++++++++++++---
+ crates/chorus-client-core/src/player/tests.rs | 31 +++++++++++++++++++++++++++
+ docs/GAPS.md                                  | 10 ++++-----
+ docs/design/SHUFFLE.md                        | 20 ++++++++++++++++-
+ 4 files changed, 82 insertions(+), 9 deletions(-)
+
+### a81817a — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 34 ++++++++++++++++++++++++++++++----
+ 1 file changed, 30 insertions(+), 4 deletions(-)
 
 ### c6227c3 — feat(tui,client-core): the Queue view in sections [G-154 done]
 
@@ -11459,6 +11480,6 @@ Last regenerated: 2026-12-12 08:59:50 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 392]
+## main...origin/main [adelante 394]
  M docs/HISTORY.md
 ```
