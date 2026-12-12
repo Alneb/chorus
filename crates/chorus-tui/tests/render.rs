@@ -257,6 +257,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     lyrics_and_sleep(&mut app, &mut inputs).await;
     journal(&mut app, &mut inputs).await;
     listens(&mut app, &mut inputs).await;
+    playlist_edits(&mut app, &mut inputs).await;
     // Last: the fixture's tracks have no files, so a real scan of the empty root removes them.
     upkeep(&mut app, &mut inputs).await;
     services.session.shutdown().await;
@@ -620,6 +621,56 @@ async fn listens(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the deletion", |a| said(a, "listen deleted") && a.listens.lines().len() == before - 1).await;
     key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
+}
+
+/// Playlist editing [G-133]: `C` makes a playlist with the playing song in it, adds a second
+/// song, then the playlist's page moves an entry (`J`) and removes one (`x`).
+async fn playlist_edits(app: &mut App, inputs: &mut Inputs) {
+    use chorus_tui::app::Overlay;
+    let playing = app.current_track().and_then(|t| app.library.track(t)).map(|t| t.title.clone()).unwrap();
+    key(app, KeyCode::Char('C'));
+    let s = show("add to: no playlist yet", &screen(app));
+    assert!(
+        s.contains(&format!("Add \u{201c}{playing}\u{201d} to a playlist")) && s.contains("New playlist\u{2026}"),
+        "{s}"
+    );
+    key(app, KeyCode::Enter);
+    app.on_terminal(&TermEvent::Paste("Night drive".into()));
+    assert!(show("add to: naming", &screen(app)).contains("\u{203a} Night drive_"));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the new playlist", |a| a.library.playlists.iter().any(|p| p.name == "Night drive")).await;
+    assert!(said(app, "made Night drive with"), "{:?}", app.notice);
+
+    // A second song, through the picker (the playlist is now offered first).
+    let other =
+        app.library.tracks.values().find(|t| t.title != playing).map(|t| (t.recording, t.title.clone())).unwrap();
+    app.add_to.open(other.0, other.1.clone());
+    app.overlay = Some(Overlay::AddTo);
+    assert!(show("add to: a playlist", &screen(app)).contains(" Night drive"));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the second add", |a| said(a, &format!("added \u{201c}{}\u{201d} to Night drive", other.1)))
+        .await;
+
+    app.run(Action::ShowPlaylists);
+    let row = app.library.playlists.iter().position(|p| p.name == "Night drive");
+    app.playlist_list.select(row);
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the playlist's page", |a| a.playlist_page().is_some_and(|p| p.entries.len() == 2)).await;
+    let first = app.playlist_page().unwrap().entries[0].entry;
+    let s = show("playlist page", &screen(app));
+    assert!(s.contains(&playing) && s.contains(&other.1), "{s}");
+    app.pages.last_mut().unwrap().select(Some(0));
+    key(app, KeyCode::Char('J'));
+    pump(app, inputs, "the move", |a| {
+        a.playlist_page().is_some_and(|p| p.entries.get(1).map(|e| e.entry) == Some(first))
+    })
+    .await;
+    assert_eq!(app.page().unwrap().list.selected(), Some(1), "the selection follows the moved entry");
+    key(app, KeyCode::Char('x'));
+    pump(app, inputs, "the removal", |a| a.playlist_page().is_some_and(|p| p.entries.len() == 1)).await;
+    assert!(said(app, "removed from the playlist"));
+    assert_ne!(app.playlist_page().unwrap().entries[0].entry, first, "the moved (selected) entry went");
+    key(app, KeyCode::Esc);
 }
 
 fn said(app: &App, what: &str) -> bool {

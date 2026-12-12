@@ -288,6 +288,25 @@ inbox** lists the rules' open questions ("same song? “A” — Burial ⇄ “A
 from client-core's `journal` module, names read from the mirror, so the web will show the same
 words. Online only; a page of 100 per book. Batch decisions (`decide_reviews`) stay for the web.
 
+### Playlist editing (session 017) [G-133, part 1]
+`C` (anywhere) adds the selected song, else the playing one, to a playlist: a picker lists the
+playlists the person may change (owner or editor; view-only ones aren't offered) and, last,
+"New playlist…", whose name box makes the playlist with the song in it. On a playlist's page
+(scope "Playlist page", only when the page shows a playlist) `J` / `K` move the selected entry one
+place down / up and `x` / Delete removes it; a view-only playlist says so instead. The page is
+read again after each edit, with the selection kept on the entry (a move) or where it was (a
+removal).
+
+Why these keys: `J` / `K` / `x` are the Queue's move and remove, so the same hands work on both
+lists; `C` ("collect") was free in every scope (`a` / `A` are "play next").
+
+Offline: adding and removing go through client-core's write outbox (`Op::AddEntries`,
+`Op::RemoveEntries`), so they work offline and show at once (an added song shows from its
+recording's page until the next sync matches it to a track). Moving and making a playlist ask
+the server: the outbox has no op for them yet; a move is followed by a sync so the page shows the
+server's order. Left for part 2: rename, copy, delete, matching an unmatched entry, history and
+undo, sharing (the CAPABILITIES rows that still name G-133).
+
 ### Listens (session 017) [G-086, TUI part]
 `L` opens the Listens popup: three shelves, `Tab` / `→` / `l` between them. **History**: the
 person's listens, newest first ("2026-12-11 · Burial — Archangel · external", "· not linked"
@@ -441,4 +460,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (the Listens popup, G-086)._
+_Updated in session-017 — 2026-12-12 (playlist editing, G-133 part 1)._

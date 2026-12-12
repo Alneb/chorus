@@ -27,10 +27,12 @@ pub enum Scope {
     Journal,
     /// The Listens popup.
     Listens,
+    /// A playlist's page: its entries are edited here.
+    Playlist,
 }
 
 impl Scope {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Global,
         Self::List,
         Self::Library,
@@ -41,6 +43,7 @@ impl Scope {
         Self::Sources,
         Self::Journal,
         Self::Listens,
+        Self::Playlist,
     ];
 
     pub const fn title(self) -> &'static str {
@@ -55,6 +58,7 @@ impl Scope {
             Self::Sources => "Sources",
             Self::Journal => "Journal",
             Self::Listens => "Listens",
+            Self::Playlist => "Playlist page",
         }
     }
 }
@@ -172,6 +176,7 @@ actions! {
     JournalPrev = "journal-prev", "journal: the previous book";
     ReviewAccept = "review-accept", "review inbox: yes, merge them";
     ReviewReject = "review-reject", "review inbox: no, keep them apart for good";
+    AddToPlaylist = "add-to-playlist", "add the selected (or playing) song to a playlist, or to a new one";
     Listens = "listens", "listens: history, unlinked texts, doubtful links (delete, link, unlink)";
     ListensNext = "listens-next", "listens: the next shelf";
     ListensPrev = "listens-prev", "listens: the previous shelf";
@@ -231,7 +236,8 @@ const fn group_of(a: Action) -> Group {
         | A::Search
         | A::Help
         | A::Palette => Group::Views,
-        A::Love
+        A::AddToPlaylist
+        | A::Love
         | A::Hate
         | A::Rate1
         | A::Rate2
@@ -413,8 +419,8 @@ const fn k(code: KeyCode) -> Key {
 
 use Action as A;
 use Scope::{
-    Accounts as Ac, Global as G, Imports as Im, Journal as Jo, Library as L, List as Li, Listens as Ls, Queue as Q,
-    Settings as S, Sources as So,
+    Accounts as Ac, Global as G, Imports as Im, Journal as Jo, Library as L, List as Li, Listens as Ls, Playlist as Pl,
+    Queue as Q, Settings as S, Sources as So,
 };
 
 /// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
@@ -502,6 +508,11 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Jo, A::JournalPrev, &[&[k(KeyCode::BackTab)], &[k(KeyCode::Left)], &[c('h')]]),
     b(Jo, A::ReviewAccept, &[&[c('y')]]),
     b(Jo, A::ReviewReject, &[&[c('n')]]),
+    // Playlist editing [G-133]: `C` adds a song anywhere; a playlist page moves and removes.
+    b(G, A::AddToPlaylist, &[&[c('C')]]),
+    b(Pl, A::MoveDown, &[&[c('J')]]),
+    b(Pl, A::MoveUp, &[&[c('K')]]),
+    b(Pl, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),
     // `L`: listens [G-086].
     b(G, A::Listens, &[&[c('L')]]),
     b(Ls, A::ListensNext, &[&[k(KeyCode::Tab)], &[k(KeyCode::Right)], &[c('l')]]),

@@ -281,6 +281,7 @@ mod tests {
         p.move_by(isize::MIN);
         assert_eq!(p.selected(), Some(Row::Album(id(10))), "Top lands on the first album, not the heading");
         let entry = |t: Option<u128>| EntryRow {
+            entry: id(t.unwrap_or(99)),
             title: String::new(),
             credit: String::new(),
             duration: String::new(),
@@ -291,6 +292,7 @@ mod tests {
             name: "p".into(),
             owner: "o".into(),
             unresolved: 1,
+            editable: true,
             entries: vec![entry(None), entry(Some(5))],
         };
         let p = Page::new(Kind::Playlist(pl));

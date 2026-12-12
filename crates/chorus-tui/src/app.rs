@@ -43,6 +43,7 @@ use crate::imports::{ImportRow, Imports};
 use crate::journal::{About as JournalAbout, Book, Journal};
 use crate::listens::{Item as ListenItem, Listens, Shelf};
 use crate::page::{self, Page};
+use crate::playlist_edit::{AddTo, Choice};
 use crate::services::Services;
 use crate::sources::{About, Line as SourceLine, Sources};
 use crate::tree::{Row, Tree};
@@ -114,6 +115,8 @@ pub enum Overlay {
     Journal,
     /// Listen history, unlinked texts, doubtful links (`L`) [G-086].
     Listens,
+    /// Add a song to a playlist, or to a new one (`C`) [G-133].
+    AddTo,
 }
 
 #[derive(Debug, Default)]
@@ -238,6 +241,8 @@ pub struct App {
     pub sources: Sources,
     /// The Journal popup's state [G-132].
     pub journal: Journal,
+    /// The "Add to a playlist" picker [G-133].
+    pub add_to: AddTo,
     /// The Listens popup's state [G-086].
     pub listens: Listens,
     /// Copies of recordings, for the album page's format line.
@@ -356,6 +361,7 @@ impl App {
             deleted: Deleted::default(),
             sources: Sources::default(),
             journal: Journal::default(),
+            add_to: AddTo::default(),
             listens: Listens::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
@@ -466,6 +472,7 @@ impl App {
             Event::Sources(about, got) => self.sources.arrived(&about, got),
             Event::Journal(book, got, open) => self.journal.arrived(book, got, open),
             Event::Listens(which, got, total) => self.listens.arrived(which, got, total),
+            Event::PlaylistAgain(page) => self.playlist_again(page),
             Event::Candidates(key, found) => self.listens.candidates(&key, found),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
@@ -538,7 +545,8 @@ impl App {
             (Some(Overlay::Sources), _) => Some(Scope::Sources),
             (Some(Overlay::Journal), _) => Some(Scope::Journal),
             (Some(Overlay::Listens), _) => Some(Scope::Listens),
-            (Some(Overlay::Devices | Overlay::Deleted), _)
+            (None, View::Page) if self.playlist_page().is_some() => Some(Scope::Playlist),
+            (Some(Overlay::Devices | Overlay::Deleted | Overlay::AddTo), _)
             | (None, View::Now | View::Playlists | View::Discover | View::Search | View::Page) => None,
         };
         let list = self.overlay.is_some() || self.has_list();
@@ -567,6 +575,7 @@ impl App {
         match self.overlay {
             Some(Overlay::Accounts) => self.accounts.token.as_mut(),
             Some(Overlay::Imports) => self.imports.path.as_mut(),
+            Some(Overlay::AddTo) => self.add_to.name.as_mut(),
             Some(
                 Overlay::Help
                 | Overlay::Devices
@@ -584,6 +593,7 @@ impl App {
         match self.overlay {
             Some(Overlay::Accounts) if self.accounts.token.is_some() => Some("connect"),
             Some(Overlay::Imports) if self.imports.path.is_some() => Some("import"),
+            Some(Overlay::AddTo) if self.add_to.name.is_some() => Some("create"),
             _ => None,
         }
     }
@@ -609,6 +619,7 @@ impl App {
         let (typed, what) = match self.overlay {
             Some(Overlay::Accounts) => (self.accounts.token.take(), "token"),
             Some(Overlay::Imports) => (self.imports.path.take(), "path"),
+            Some(Overlay::AddTo) => (self.add_to.name.take(), "name"),
             Some(
                 Overlay::Help
                 | Overlay::Devices
@@ -628,6 +639,11 @@ impl App {
         if self.overlay == Some(Overlay::Accounts) {
             self.say("checking the token with ListenBrainz…".into());
             self.services.connect_listenbrainz(typed);
+        } else if self.overlay == Some(Overlay::AddTo) {
+            let Some(song) = self.add_to.song.take() else { return };
+            self.overlay = None;
+            self.say(format!("making {}…", typed.trim()));
+            self.services.create_playlist_with(typed.trim().to_owned(), song);
         } else {
             self.say("reading the files…".into());
             self.services.start_import(self.imports.format, typed);
@@ -918,6 +934,7 @@ impl App {
             Action::JournalPrev => self.open_journal(self.journal.book.step(false)),
             Action::ReviewAccept => self.journal_act(Some(chorus_domain::curation::Verdict::Accept)),
             Action::ReviewReject => self.journal_act(Some(chorus_domain::curation::Verdict::Reject)),
+            Action::AddToPlaylist => self.open_add_to(),
             Action::Listens => self.open_listens(Shelf::History),
             Action::ListensNext => self.open_listens(self.listens.shelf.step(true)),
             Action::ListensPrev => self.open_listens(self.listens.shelf.step(false)),
@@ -1227,6 +1244,9 @@ impl App {
 
     /// Remove the selected queue entry.
     fn remove_selected(&mut self) {
+        if self.view == View::Page {
+            return self.remove_from_playlist();
+        }
         if let Some(e) = self.selected_entry() {
             self.services.player(Command::Edit(QueueOp::Remove { entries: vec![e] }));
         }
@@ -1481,6 +1501,10 @@ impl App {
                 let n = self.listens.lines().len();
                 (&mut self.listens.rows, n)
             }
+            Overlay::AddTo => {
+                let n = AddTo::choices(&self.library).len();
+                (&mut self.add_to.rows, n)
+            }
             Overlay::Help => return None,
         })
     }
@@ -1610,6 +1634,7 @@ impl App {
             Some(Overlay::Sources) => return self.link_candidate(),
             Some(Overlay::Journal) => return self.journal_act(None),
             Some(Overlay::Listens) => return self.activate_listen(),
+            Some(Overlay::AddTo) => return self.choose_playlist(),
             Some(Overlay::Help) | None => {}
         }
         match self.view {
@@ -1709,6 +1734,73 @@ impl App {
             return self.say(why.into());
         }
         self.services.journal_act(self.journal.book, about, verdict);
+    }
+
+    // ---- playlist editing [G-133] ----
+
+    /// The open page's playlist, when the page view shows one.
+    pub fn playlist_page(&self) -> Option<&chorus_client_core::explore::PlaylistPage> {
+        match &self.page().filter(|_| self.view == View::Page)?.kind {
+            page::Kind::Playlist(p) => Some(p),
+            page::Kind::Artist(_) | page::Kind::Album(_) | page::Kind::Song(_) => None,
+        }
+    }
+
+    /// The playlist page's selected entry, when the person may change the playlist.
+    fn editable_entry(&mut self) -> Option<(chorus_domain::id::PlaylistUid, usize)> {
+        let p = self.playlist_page()?;
+        let (id, editable, name) = (p.id, p.editable, p.name.clone());
+        let Some(page::Row::Entry(i)) = self.page().and_then(Page::selected) else { return None };
+        if !editable {
+            self.say(format!("only the owner and editors of {name} can change it"));
+            return None;
+        }
+        Some((id, i))
+    }
+
+    fn remove_from_playlist(&mut self) {
+        let Some((id, at)) = self.editable_entry() else { return };
+        if let Some(e) = self.playlist_page().and_then(|p| p.entries.get(at)) {
+            self.services.remove_entry(id, e.entry, at);
+        }
+    }
+
+    fn move_in_playlist(&mut self, down: bool) {
+        let Some((id, at)) = self.editable_entry() else { return };
+        if let Some((entry, before, to)) = self.playlist_page().and_then(|p| p.one_place(at, down)) {
+            self.services.move_entry(id, entry, before, to);
+        }
+    }
+
+    /// An edited playlist read again: it replaces the open page only if that page is still it.
+    fn playlist_again(&mut self, page: Page) {
+        let page::Kind::Playlist(new) = &page.kind else { return };
+        if let Some(top) = self.pages.last_mut()
+            && matches!(&top.kind, page::Kind::Playlist(old) if old.id == new.id)
+        {
+            *top = page;
+        }
+    }
+
+    fn open_add_to(&mut self) {
+        let Some(track) = self.mark_target("add to a playlist") else { return };
+        let Some(t) = self.library.track(track) else { return };
+        self.add_to.open(t.recording, t.title.clone());
+        self.overlay = Some(Overlay::AddTo);
+    }
+
+    /// Enter in the picker: add to the chosen playlist, or start typing a new one's name.
+    fn choose_playlist(&mut self) {
+        let Some(i) = self.add_to.rows.selected() else { return };
+        match AddTo::choices(&self.library).get(i).cloned() {
+            Some(Choice::Playlist(id, name)) => {
+                let Some(song) = self.add_to.song.take() else { return };
+                self.overlay = None;
+                self.services.add_to_playlist(id, name, song);
+            }
+            Some(Choice::New) => self.add_to.name = Some(String::new()),
+            None => {}
+        }
     }
 
     // ---- the Listens popup [G-086] ----
@@ -1875,6 +1967,9 @@ impl App {
 
     /// Queue `J`/`K`: move the selected entry one place and keep it selected.
     fn move_entry(&mut self, down: bool) {
+        if self.view == View::Page {
+            return self.move_in_playlist(down);
+        }
         let Some(i) = self.queue_list.selected() else { return };
         if let Some((op, to)) = move_one(&self.snapshot.queue, i, down) {
             self.services.player(Command::Edit(op));
