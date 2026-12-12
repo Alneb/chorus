@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 03:10:32 CET
+Last regenerated: 2026-12-12 03:25:21 CET
 
 ## Summary
 
-- Commits: 661
+- Commits: 663
 - Branch: metadata
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 03:10:32 CET
 ## Graph
 
 ```
-* d96d322 2026-12-12 alneb  (HEAD -> metadata) feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
+* b8f97e8 2026-12-12 alneb  (HEAD -> metadata) feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
+* 42f9735 2026-12-12 alneb  docs: history
+* d96d322 2026-12-12 alneb  feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
 * ac84616 2026-12-12 alneb  docs: history
 * ba83657 2026-12-12 alneb  feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
 *   e257023 2026-12-12 alneb  Merge branch 'main' into metadata
@@ -1063,6 +1065,41 @@ Last regenerated: 2026-12-12 03:10:32 CET
 ```
 
 ## Commits with stats
+
+### b8f97e8 — feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/Cargo.toml                      |   2 +-
+ crates/chorus-api/src/lib.rs                      |   2 +
+ crates/chorus-api/src/metadata.rs                 | 177 +++++++-
+ crates/chorus-api/tests/it/metadata.rs            |  59 +++
+ crates/chorus-client-core/Cargo.toml              |   2 +-
+ crates/chorus-client-core/src/sources.rs          |  16 +-
+ crates/chorus-client-core/tests/it/layers.rs      |  13 +
+ crates/chorus-client-core/tests/it/parity.rs      |   1 +
+ crates/chorus-client-core/tests/it/support/mod.rs |  14 +-
+ crates/chorus-services/Cargo.toml                 |   2 +
+ crates/chorus-services/src/metadata/fixed.rs      |  58 +++
+ crates/chorus-services/src/metadata/matching.rs   |  37 ++
+ crates/chorus-services/src/metadata/mod.rs        |   8 +-
+ crates/chorus-wire/src/metadata.rs                | 110 +++++
+ docs/GAPS.md                                      |   2 +-
+ docs/api/openapi.json                             | 518 ++++++++++++++++++++++
+ docs/design/CAPABILITIES.md                       |   2 +
+ docs/design/CLIENT-CORE.md                        |   2 +
+ docs/design/METADATA.md                           |   2 +-
+ web/src/lib/api/schema.ts                         | 266 +++++++++++
+ 20 files changed, 1284 insertions(+), 9 deletions(-)
+
+### 42f9735 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 44 insertions(+), 3 deletions(-)
 
 ### d96d322 — feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
 
