@@ -183,6 +183,10 @@ pub struct CopyDetail {
     pub track: Option<chorus_domain::id::TrackUid>,
     /// The user chose this copy on every edition.
     pub pinned: bool,
+    /// The edition whose tags named this copy (where "pin on its edition" pins it) [G-212].
+    pub edition: Option<ReleaseUid>,
+    /// The user chose this copy on that edition.
+    pub pinned_on_edition: bool,
     pub label: String,
     pub facts: Vec<Fact>,
 }
@@ -213,6 +217,8 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
                 id: c.id,
                 track: c.found_on_track,
                 pinned: c.pinned,
+                edition: c.found_on_edition,
+                pinned_on_edition: c.found_on_edition.is_some_and(|e| c.pinned_on.contains(&e)),
                 label: copy_label(c),
                 facts: copy_facts(c),
             })
@@ -247,11 +253,16 @@ pub async fn song_page(mirror: &Mirror, id: RecordingUid) -> Result<SongPage, Re
     Ok(song(&r, &copies))
 }
 
-/// Choose which copy of a song plays on every edition (`None`: back to the automatic pick)
-/// [G-212]; answers its page with the copies as the server now has them (the mirror follows
-/// with the next sync).
-pub async fn pin_copy(client: &Client, song_id: RecordingUid, copy: Option<CopyUid>) -> Result<SongPage, ReadError> {
-    let list = client.api().set_copy_pin(song_id, None, copy).await?;
+/// Choose which copy of a song plays on `edition`, or (`None`) on every edition; `copy: None`
+/// goes back to the automatic pick there [G-212]. Answers its page with the copies as the
+/// server now has them (the mirror follows with the next sync).
+pub async fn pin_copy(
+    client: &Client,
+    song_id: RecordingUid,
+    edition: Option<ReleaseUid>,
+    copy: Option<CopyUid>,
+) -> Result<SongPage, ReadError> {
+    let list = client.api().set_copy_pin(song_id, edition, copy).await?;
     let r = client.reads().recording(song_id).await?;
     Ok(song(&r, &list.copies))
 }

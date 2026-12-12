@@ -288,6 +288,14 @@ inbox** lists the rules' open questions ("same song? “A” — Burial ⇄ “A
 from client-core's `journal` module, names read from the mirror, so the web will show the same
 words. Online only; a page of 100 per book. Batch decisions (`decide_reviews`) stay for the web.
 
+### A copy on its own edition (session 017) [G-212]
+On a song page's copy, `V` ("version") pins that copy on the edition whose tags named it
+(`found_on_edition`): there it plays instead of the automatic pick, while other editions keep
+theirs. Pressing it again unpins it there. Enter still pins a copy on every edition, which beats
+an edition pin only where no edition pin exists (the server's rule). Default chosen overnight:
+the copy's own edition, not the edition the page was opened from, because the song page has no
+edition of its own. The copy's facts say "pinned on N editions".
+
 ### The Queue view in sections (session 017) [G-154]
 The Queue view (`2`) shows headings from client-core's `queue_view`: "Played (n)" (dimmed),
 "Now playing", "Next in queue (n)", "Next from: <album> · ⇄ spread (n)". Headings are never
@@ -507,6 +515,6 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing; the Queue view's sections, G-154)._
+_Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing; the Queue view's sections, G-154; edition pins, G-212)._
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
 _Updated in session-017 — 2026-12-12 (Discover rows play)._

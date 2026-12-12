@@ -203,6 +203,7 @@ actions! {
     SourceLookup = "source-lookup", "sources: ask MusicBrainz for the album's edition";
     Enqueue = "enqueue", "enqueue";
     PlayCopy = "play-copy", "song page: play the selected copy now, this once";
+    PinOnEdition = "pin-on-edition", "song page: the selected copy plays on its own edition (again: automatic)";
     PlayNext = "play-next", "play next";
     NextArtist = "next-artist", "next artist";
     LibraryFilter = "library-filter", "library: show all, loved, rated, starred, lossless, lossy, added lately";
@@ -284,6 +285,7 @@ const fn group_of(a: Action) -> Group {
         | A::Listens
         | A::Enqueue
         | A::PlayCopy
+        | A::PinOnEdition
         | A::PlayNext
         | A::Collapse
         | A::EnqueueMode => Group::Lists,
@@ -502,6 +504,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::Sources, &[&[c('M')]]),
     b(Li, A::Enqueue, &[&[c('e')]]),
     b(Li, A::PlayCopy, &[&[c('P')]]),
+    // `V`: "version" (this edition) [G-212].
+    b(Li, A::PinOnEdition, &[&[c('V')]]),
     b(Li, A::PlayNext, &[&[c('a')], &[c('A')]]),
     b(Li, A::Collapse, &[&[k(KeyCode::Backspace)]]),
     b(L, A::NextArtist, &[&[c('J')]]),
