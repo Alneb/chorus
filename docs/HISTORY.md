@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 10:31:54 CET
+Last regenerated: 2026-12-12 10:50:57 CET
 
 ## Summary
 
-- Commits: 747
+- Commits: 749
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 10:31:54 CET
 ## Graph
 
 ```
-* 9c8109a 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): pin a copy on its own edition [G-212 part]
+* bf94627 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): the general copy preference in Settings [G-212 done]
+* 48e727c 2026-12-12 alneb  docs: history
+* 9c8109a 2026-12-12 alneb  feat(tui,client-core): pin a copy on its own edition [G-212 part]
 * 1ec93f8 2026-12-12 alneb  docs: history
 * 2a3f6b6 2026-12-12 alneb  feat(domain,server): chorusd shuffle-metrics [G-156 done]
 * e4a0599 2026-12-12 alneb  docs: history
@@ -1113,6 +1115,31 @@ Last regenerated: 2026-12-12 10:31:54 CET
 ```
 
 ## Commits with stats
+
+### bf94627 — feat(tui,client-core): the general copy preference in Settings [G-212 done]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/copy_rules.rs | 108 ++++++++++++++++++++++++++++
+ crates/chorus-client-core/src/lib.rs        |   1 +
+ crates/chorus-tui/src/app.rs                |  13 +++-
+ crates/chorus-tui/src/event.rs              |   2 +
+ crates/chorus-tui/src/services.rs           |  11 +++
+ crates/chorus-tui/src/ui/views.rs           |   7 ++
+ crates/chorus-tui/tests/render.rs           |  20 ++++++
+ docs/GAPS.md                                |  10 +--
+ docs/design/CAPABILITIES.md                 |   3 +-
+ docs/design/TUI.md                          |   9 ++-
+ 10 files changed, 176 insertions(+), 8 deletions(-)
+
+### 48e727c — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
+ 1 file changed, 29 insertions(+), 4 deletions(-)
 
 ### 9c8109a — feat(tui,client-core): pin a copy on its own edition [G-212 part]
 
@@ -11582,6 +11609,6 @@ Last regenerated: 2026-12-12 10:31:54 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 402]
+## main...origin/main [adelante 404]
  M docs/HISTORY.md
 ```
