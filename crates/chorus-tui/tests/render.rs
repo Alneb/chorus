@@ -376,6 +376,13 @@ async fn browse_and_play(app: &mut App, inputs: &mut Inputs) {
     let queue = show("queue", &screen(app));
     assert!(queue.contains("2 tracks · 0 next in queue · repeat off") && queue.contains("▶   2  Near Dark"), "{queue}");
     assert!(queue.contains("r shuffle"), "{queue}");
+    // Sections (G-154): what played, then now playing; the selection skips the headings.
+    assert!(queue.contains("Played (1)") && queue.contains("Now playing"), "{queue}");
+    app.run(Action::Top);
+    app.run(Action::Down);
+    let rows = &app.queue_rows;
+    let on = app.queue_list.selected().and_then(|i| rows.get(i).copied());
+    assert!(on.is_some_and(|r| r.entry().is_some()), "a heading is never selected: {on:?}");
 }
 
 /// Everything by tapping: tabs, rows, wheel, player-bar buttons, seek, popups.

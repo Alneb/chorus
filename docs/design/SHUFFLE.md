@@ -1,6 +1,6 @@
 # Shuffle and the two-layer queue
 
-Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); **and the two-layer queue in `chorus-domain/src/queue.rs`** (context + user queue, `PlayContext`/`Advance`/`Previous`/`SetShuffle`/`ClearUserQueue`, promotion by `Move`, the v1 read path, `QueueDto.state` carrying the whole document so clients replay edits exactly; 16 tests incl. a proptest over every op). **Not yet:** the server's track facts for spread and weighted (it applies with `NoFacts` today: each track its own artist, neutral weights) [G-152], the player sending `Advance` instead of `Jump`, the TUI's two sections and `r`/`R` [G-154], the web [G-155] (Subsonic's play queue: built in session 017, G-153); the
+Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); **and the two-layer queue in `chorus-domain/src/queue.rs`** (context + user queue, `PlayContext`/`Advance`/`Previous`/`SetShuffle`/`ClearUserQueue`, promotion by `Move`, the v1 read path, `QueueDto.state` carrying the whole document so clients replay edits exactly; 16 tests incl. a proptest over every op). **Not yet:** the server's track facts for spread and weighted (it applies with `NoFacts` today: each track its own artist, neutral weights) [G-152], the player sending `Advance` instead of `Jump`, the web [G-155] (Subsonic's play queue: built in session 017, G-153); the
 work is registered in [GAPS.md](../GAPS.md) under G-015, G-113 and G-150 to G-156
 (§Registered gaps). The prior-art survey is
 [research/14-shuffle.md](../research/14-shuffle.md).
@@ -748,3 +748,16 @@ instead of `ORDER BY random()` (owner, 2026-12-11: "your shuffler"):
 
 _Updated in session-016 — 2026-12-11 (random mixes)._
 _Updated in session-017 — 2026-12-12 (Subsonic play queue built: G-153)._
+
+## The Queue view's sections, as built (session 017) [G-154]
+client-core `queue_view::rows(&Queue)` cuts the flat view (`Queue::entries`) into sections in
+its own order: **Played** (this pass's context tracks before the current one, dimmed), **Now
+playing**, **Next in queue (n)** (the user queue) and **Next from: <name> · ⇄ <algorithm> (n)**.
+Each entry row keeps its flat index, so the edits that take one (`move_one`) are unchanged.
+`context_label` names the context from the mirror (album, playlist, artist; "your library",
+"liked songs", "a mix", else "the list"). "Recently played" as a collapsed history section is
+not built: the Played section covers this pass, and the history list (the last 100) has no
+reader yet. The TUI selects over these rows and never lands on a heading (`page::step_selectable`,
+shared with the album and song pages); after an edit the selection stays on its entry.
+
+_Updated in session-017 — 2026-12-12 (G-154: the Queue view's sections)._
