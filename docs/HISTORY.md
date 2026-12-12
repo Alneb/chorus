@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 06:47:33 CET
+Last regenerated: 2026-12-12 07:06:57 CET
 
 ## Summary
 
-- Commits: 685
+- Commits: 687
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 06:47:33 CET
 ## Graph
 
 ```
-* f1d93d4 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): playlist history and undo in the TUI [G-133 part 3]
+* 314b4a3 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): playlist sharing in the TUI: members, roles, hand-over [G-133 part 4]
+* 0e00d9f 2026-12-12 alneb  docs: history
+* f1d93d4 2026-12-12 alneb  feat(tui,client-core): playlist history and undo in the TUI [G-133 part 3]
 * d32261a 2026-12-12 alneb  docs: history
 * 934efb7 2026-12-12 alneb  feat(tui): playlist editing, part 2: rename, save a copy, delete [G-133]
 * 7b11a1b 2026-12-12 alneb  docs: history
@@ -1089,6 +1091,34 @@ Last regenerated: 2026-12-12 06:47:33 CET
 ```
 
 ## Commits with stats
+
+### 314b4a3 — feat(tui,client-core): playlist sharing in the TUI: members, roles, hand-over [G-133 part 4]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/explore.rs    |  19 ++++-
+ crates/chorus-tui/src/action.rs             |  17 +++-
+ crates/chorus-tui/src/app.rs                | 118 ++++++++++++++++++++++++----
+ crates/chorus-tui/src/event.rs              |   2 +
+ crates/chorus-tui/src/page.rs               |   2 +
+ crates/chorus-tui/src/playlist_edit.rs      |  68 ++++++++++++++++
+ crates/chorus-tui/src/services/playlists.rs |  36 +++++++++
+ crates/chorus-tui/src/ui/mod.rs             |  18 ++++-
+ crates/chorus-tui/src/ui/overlay.rs         |  33 ++++++++
+ crates/chorus-tui/tests/render.rs           |  34 +++++++-
+ docs/GAPS.md                                |   2 +-
+ docs/design/CAPABILITIES.md                 |   6 +-
+ docs/design/TUI.md                          |  13 ++-
+ 13 files changed, 341 insertions(+), 27 deletions(-)
+
+### 0e00d9f — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 36 insertions(+), 4 deletions(-)
 
 ### f1d93d4 — feat(tui,client-core): playlist history and undo in the TUI [G-133 part 3]
 
@@ -10634,6 +10664,6 @@ Last regenerated: 2026-12-12 06:47:33 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 340]
+## main...origin/main [adelante 342]
  M docs/HISTORY.md
 ```
