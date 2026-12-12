@@ -379,7 +379,8 @@ async fn serve(
     let mb_client = musicbrainz.client()?;
     let metadata = {
         let agent = musicbrainz.agent();
-        chorus_server::metadata::sources(store, mb_client.clone(), sources, &agent, Some(art.clone())).await?
+        let on = chorus_server::metadata::sources(store, mb_client.clone(), sources, &agent, Some(art.clone())).await?;
+        sources.identifying(on, &agent, &ears)?
     };
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;

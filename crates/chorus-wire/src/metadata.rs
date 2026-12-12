@@ -188,6 +188,9 @@ pub struct LookupIn {
     /// One of our editions: asked as the background matching asks (its ids first, then text), and
     /// every candidate judged against it. Nothing is linked.
     pub release: Option<chorus_domain::id::ReleaseUid>,
+    /// One of our songs, asked about by its sound (source `acoustid`): its fingerprint goes out.
+    #[serde(default)]
+    pub recording: Option<chorus_domain::id::RecordingUid>,
     pub query: Option<QueryIn>,
     /// At most this many candidates for a typed query (default 10, at most 25).
     pub limit: Option<u32>,

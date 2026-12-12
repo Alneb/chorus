@@ -183,6 +183,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let ask = chorus_wire::metadata::LookupIn {
         source: chorus_domain::source::Source::MusicBrainz,
         release: Some(release),
+        recording: None,
         query: None,
         limit: None,
     };

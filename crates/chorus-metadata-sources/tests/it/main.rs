@@ -6,6 +6,7 @@
 #[path = "../../../chorus-providers/tests/it/mock/mod.rs"]
 mod mock;
 
+mod acoustid;
 mod catalogue;
 mod musicbrainz_client;
 mod musicbrainz_source;

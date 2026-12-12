@@ -2,7 +2,8 @@
 //! (`file.audio_hash`) and its Chromaprint fingerprint (`copy.fingerprint`), and the files a scan
 //! may have found again at another path [G-195] (docs/design/FINGERPRINTS.md).
 
-use chorus_domain::id::LibraryDirId;
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Id, LibraryDirId};
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::time::UnixMs;
 
@@ -43,6 +44,13 @@ pub struct VanishedFile {
     pub audio_hash: Option<Vec<u8>>,
 }
 
+/// A stored path as a real one.
+fn absolute(dir: &str, path: &str) -> Result<std::path::PathBuf> {
+    let corrupt = |value: &str| StoreError::Corrupt { table: "file", column: "path", value: value.to_owned() };
+    let root = LibRoot::new(dir).map_err(|_| corrupt(dir))?;
+    Ok(root.join(&LibPath::existing(path).map_err(|_| corrupt(path))?))
+}
+
 impl Store {
     /// Files to read the audio of, oldest first. `fingerprints`: also ones read before there was a
     /// fingerprinter.
@@ -63,14 +71,25 @@ impl Store {
         .await?;
         rows.into_iter()
             .map(|r| {
-                let corrupt =
-                    |value: &str| StoreError::Corrupt { table: "file", column: "path", value: value.to_owned() };
-                let root = LibRoot::new(&r.dir).map_err(|_| corrupt(&r.dir))?;
-                let path = LibPath::existing(&r.path).map_err(|_| corrupt(&r.path))?;
                 let version = FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime) };
-                Ok(UnheardFile { file: r.id, path: root.join(&path), version })
+                Ok(UnheardFile { file: r.id, path: absolute(&r.dir, &r.path)?, version })
             })
             .collect()
+    }
+
+    /// The best playable file of a recording, absolute.
+    pub async fn file_of(&self, recording: Id<Recording>) -> Result<Option<std::path::PathBuf>> {
+        let id = recording.raw();
+        let row = sqlx::query!(
+            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String"
+               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
+               WHERE c.recording_id = ? AND c.kind = 'local' AND c.playable = 1
+               ORDER BY c.pick_rank DESC, c.id LIMIT 1"#,
+            id
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        row.map(|r| absolute(&r.dir, &r.path)).transpose()
     }
 
     /// The indexed audio files of `dir` whose paths are not among `found`.

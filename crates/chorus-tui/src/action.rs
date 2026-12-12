@@ -202,7 +202,7 @@ actions! {
     SourceRecord = "source-record", "sources: open the selected link's (or candidate's) record";
     Sources = "sources", "sources: where the page's (else the playing song's) values came from";
     SourceUnlink = "source-unlink", "sources: this link is wrong (unlink for good)";
-    SourceLookup = "source-lookup", "sources: ask MusicBrainz for the album's edition";
+    SourceLookup = "source-lookup", "sources: ask MusicBrainz for the album's edition, or AcoustID what the song sounds like";
     Enqueue = "enqueue", "enqueue";
     PlayCopy = "play-copy", "song page: play the selected copy now, this once";
     PinOnEdition = "pin-on-edition", "song page: the selected copy plays on its own edition (again: automatic)";

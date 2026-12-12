@@ -244,7 +244,7 @@ Known gaps: a vinyl-style number such as "A1" isn't parsed (the scanner keeps le
 
 ## Known gaps and stale comments
 - **Designed but built differently:** [REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md) §Code planned `FileLoc { dir, path }` and `LibDirs` so that forgetting a file's directory would be a compile error. Neither exists; the directory travels as a `LibRoot` in `PlayableFile.dir`, and scans are scoped by `scan.dir_id` in SQL. Its §Schema also lists `library_dir.playlists` and `event_id` (not built: the playlist folder became the `playlist_dir` server setting, and directory changes are journaled as `library_dir` events) and omits the `role` column the audit added. [G-058]
-- **Not built:** CUE parsing (the library has no CUE sheet; segments are ready for one); edition facts decided by folder majority (the first file still decides); audio hashes and fingerprints; change-log compaction; `retired_uid` triggers for tracks and copies; deciding review kinds other than the three merges. [G-060, G-020, G-017, G-043, G-061, G-062]
+- **Not built:** CUE parsing (the library has no CUE sheet; segments are ready for one); edition facts decided by folder majority (the first file still decides); change-log compaction; `retired_uid` triggers for tracks and copies; deciding review kinds other than the three merges. [G-060, G-020, G-043, G-061, G-062]
 - **Stale comments in the code** (to fix with the next schema edit):
   - the schema's "tables only" banner says nothing reads or writes those tables yet, but the journal, review, overrides, credit rules, settings, ratings, exclusions, copy pins and rules, playlists and `external_id` all sit under it and are in use; [G-063]
   - the `release_group` and `release.tag_key` comments still describe A3 as future work; `artist.hidden`'s comment names `WriteTx::settle` (it is `settle_library`); the file header says user data comes "in later migrations"; [G-063]
@@ -281,3 +281,4 @@ _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" item
 _Updated in session-017 — 2026-12-12 (stale comments: G-063 partial)._
 _Updated after session-017 — 2026-12-12 (genres in use)._
 _Updated after session-017 — 2026-12-12 (fetched pictures in use)._
+_Updated after session-017 — 2026-12-12 (fingerprints, moved files)._

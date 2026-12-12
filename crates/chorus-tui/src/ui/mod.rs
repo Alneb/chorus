@@ -473,7 +473,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::Sources => &[
             (Li, A::Activate, "use · link"),
             (So, A::SourceUnlink, "unlink"),
-            (So, A::SourceLookup, "ask MusicBrainz"),
+            (So, A::SourceLookup, "ask MusicBrainz / AcoustID"),
             (G, A::Home, "close"),
         ],
         Overlay::AddTo => &[(Li, A::Activate, "add · new"), (G, A::Home, "close")],

@@ -317,7 +317,8 @@ its entry (or the nearest one). Numbers stay the flat position (the player bar's
 In the Sources popup, `o` on a link opens that source's record as MusicBrainz's (or another
 source's) kept copy says it: the facts (title, credit, date, length), the ids (MBID, barcode,
 ISRC), the tracks, the records it names, its page on the source's site. On a candidate the
-record is already in the lookup's answer, so it opens at once. Esc comes back to Sources.
+record is already in the lookup's answer, so it opens at once. Esc comes back to Sources. On a
+song's Sources, `m` asks AcoustID which recordings it sounds like ([FINGERPRINTS](FINGERPRINTS.md)).
 Settings → Metadata sources lists every source that is on or has said something: on/off, its
 claims (and superseded ones), links, refusals, kept records and open reviews. Both are one
 read-only popup ("Reading"); the lines are client-core's `sources::{record_lines,
@@ -542,3 +543,4 @@ _Updated in session-017 — 2026-12-12 (Discover rows play)._
 _Updated after session-017 — 2026-12-12 (marked rows, G-091)._
 _Updated after session-017 — 2026-12-12 (the Genres popup)._
 _Updated after session-017 — 2026-12-12 (the information popup)._
+_Updated after session-017 — 2026-12-12 (AcoustID in the Sources popup)._

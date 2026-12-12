@@ -5,12 +5,14 @@
 //!   and a person's request obey one rate limit) and keeps every record it fetches.
 //! * [`matching`]: which release of a source ours is; the background sweep.
 //! * [`catalogue`]: which catalogue track a song is.
+//! * [`identify`]: which recording a file sounds like.
 //! * [`pictures`]: articles, covers and portraits.
 //!
 //! Sources arrive as [`AnySource`]: the port of `chorus_metadata::lookup` made object-safe, so a
 //! list can hold different ones.
 
 pub mod catalogue;
+pub use chorus_metadata::hearing::Heard;
 pub use chorus_metadata::lookup::{Query, Record, Related};
 pub use chorus_metadata::model::Facts;
 pub use chorus_metadata::rules::release::Judged;
@@ -18,6 +20,7 @@ pub use matching::LookedUp;
 pub mod explore;
 #[cfg(any(test, feature = "test-util"))]
 pub mod fixed;
+pub mod identify;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
@@ -35,6 +38,8 @@ use chorus_metadata::aliases::{AliasBook, Relation};
 use chorus_metadata::lookup::{Capabilities, MetadataSource, SourceError};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
 use chorus_store::{Store, StoreError};
+
+use crate::hearing::HearingError;
 
 /// A kept record is used again for this long before the source is asked anew.
 const FRESH_MS: i64 = 30 * 24 * 3_600_000;
@@ -80,6 +85,8 @@ pub enum MetadataError {
     Off(Source),
     #[error("{0} not found")]
     NotFound(&'static str),
+    #[error("reading the audio: {0}")]
+    Hearing(#[from] HearingError),
 }
 
 impl MetadataError {
@@ -87,7 +94,7 @@ impl MetadataError {
     pub const fn is_passing(&self) -> bool {
         match self {
             Self::Source(e) => !matches!(e.class, RetryClass::Permanent),
-            Self::Store(_) | Self::Off(_) | Self::NotFound(_) => false,
+            Self::Store(_) | Self::Off(_) | Self::NotFound(_) | Self::Hearing(_) => false,
         }
     }
 }
@@ -98,6 +105,7 @@ pub struct Metadata {
     store: Store,
     sources: Vec<Arc<dyn AnySource>>,
     gallery: Option<pictures::Gallery>,
+    identifier: Option<identify::Identifier>,
 }
 
 impl std::fmt::Debug for Metadata {
@@ -109,13 +117,14 @@ impl std::fmt::Debug for Metadata {
 
 impl Metadata {
     pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
-        Self { store, sources, gallery: None }
+        Self { store, sources, gallery: None, identifier: None }
     }
 
-    /// The sources that are on, the picture sources included.
+    /// The sources that are on, the picture and sound ones included.
     pub fn on(&self) -> Vec<Source> {
-        let pictures = self.gallery.iter().flat_map(pictures::Gallery::names);
-        let all: std::collections::BTreeSet<Source> = self.sources.iter().map(|s| s.name()).chain(pictures).collect();
+        let others = self.gallery.iter().flat_map(pictures::Gallery::names);
+        let others = others.chain(self.identifier.iter().map(identify::Identifier::name));
+        let all: std::collections::BTreeSet<Source> = self.sources.iter().map(|s| s.name()).chain(others).collect();
         all.into_iter().collect()
     }
 

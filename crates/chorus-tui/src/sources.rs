@@ -1,9 +1,10 @@
 //! The Sources popup [G-304] (METADATA.md §11; the owner: "the interesting metadata of the server
 //! is all hidden"): where each of a song's, album's or artist's values came from, what every
 //! source says, the links to the sources' records; `x` lifts a wrong link, and on an album `m`
-//! asks MusicBrainz for its edition, Enter linking a candidate. Online only.
+//! asks MusicBrainz for its edition (on a song: AcoustID for what it sounds like), Enter linking a
+//! candidate. Online only.
 
-use chorus_domain::id::ReleaseUid;
+use chorus_domain::id::{RecordingUid, ReleaseUid};
 use chorus_domain::rating::TargetKind;
 use chorus_wire::metadata::{CandidateDto, EntitySources, LookupOut, SourceLinkDto};
 use ratatui::widgets::ListState;
@@ -18,6 +19,13 @@ pub struct About {
     pub name: String,
     /// An album's shown edition: what `m` asks about and a candidate links to.
     pub edition: Option<ReleaseUid>,
+}
+
+impl About {
+    /// The song it is about, if it is one.
+    pub fn song(&self) -> Option<RecordingUid> {
+        (self.kind == TargetKind::Recording).then(|| RecordingUid::parse(&self.id).ok()).flatten()
+    }
 }
 
 /// One line of the popup.
