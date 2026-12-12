@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 03:40:46 CET
+Last regenerated: 2026-12-12 03:48:10 CET
 
 ## Summary
 
-- Commits: 665
+- Commits: 667
 - Branch: metadata
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 03:40:46 CET
 ## Graph
 
 ```
-* a5b4dab 2026-12-12 alneb  (HEAD -> metadata) feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
+* d97a799 2026-12-12 alneb  (HEAD -> metadata) feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
+* db594ec 2026-12-12 alneb  docs: history
+* a5b4dab 2026-12-12 alneb  feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
 * ea560ed 2026-12-12 alneb  docs: history
 * b8f97e8 2026-12-12 alneb  feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
 * 42f9735 2026-12-12 alneb  docs: history
@@ -22,10 +24,6 @@ Last regenerated: 2026-12-12 03:40:46 CET
 * ba83657 2026-12-12 alneb  feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
 *   e257023 2026-12-12 alneb  Merge branch 'main' into metadata
 |\  
-| * 27df4d5 2026-12-12 alneb  (main) docs: history
-| * 63ac413 2026-12-12 alneb  feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
-| * 37bf3a6 2026-12-11 alneb  docs: history
-| * c0946f5 2026-12-11 alneb  feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
 * | c54fdc7 2026-12-12 alneb  feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
 * | 4a791cf 2026-12-11 alneb  feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
 * | fbf2d31 2026-12-11 alneb  docs: history
@@ -57,6 +55,13 @@ Last regenerated: 2026-12-12 03:40:46 CET
 * | | 905e928 2026-12-11 alneb  docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
 * | | f5f8e4a 2026-12-11 alneb  docs: history
 * | | 2d96453 2026-12-11 alneb  docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+| | | * 41a8886 2026-12-12 alneb  (main) docs: history
+| | | * 88dc224 2026-12-12 alneb  fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
+| | |/  
+| | * 27df4d5 2026-12-12 alneb  docs: history
+| | * 63ac413 2026-12-12 alneb  feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
+| | * 37bf3a6 2026-12-11 alneb  docs: history
+| | * c0946f5 2026-12-11 alneb  feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
 | |/  
 |/|   
 | | * 0bb45c6 2026-12-12 alneb  (discovery) docs: history
@@ -1067,6 +1072,26 @@ Last regenerated: 2026-12-12 03:40:46 CET
 ```
 
 ## Commits with stats
+
+### d97a799 — feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/GAPS.md                         |   8 +-
+ docs/design/METADATA.md              |   2 +-
+ docs/scripts/gate.sh                 |   2 +
+ docs/scripts/metadata-report.py      | 203 +++++++++++++++++++++++++++++++++++
+ docs/scripts/test_metadata_report.py | 161 +++++++++++++++++++++++++++
+ 5 files changed, 371 insertions(+), 5 deletions(-)
+
+### db594ec — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
+ 1 file changed, 34 insertions(+), 3 deletions(-)
 
 ### a5b4dab — feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
 
