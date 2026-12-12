@@ -1,39 +1,66 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "./lib/api/client";
+  import { messageOf } from "./lib/data";
   import PasswordLogin from "./lib/PasswordLogin.svelte";
+  import { prefs } from "./lib/prefs.svelte";
   import { resolveEntry, type Entry } from "./lib/session";
+  import Shell from "./Shell.svelte";
 
   let entry: Entry | undefined = $state();
+  prefs.apply();
 
   onMount(() => {
-    void resolveEntry().then((e) => {
-      if (e.kind === "redirect") {
+    resolveEntry(window.location.pathname).then(
+      (e) => {
         // OIDC modes: no chorus login page, straight to the identity provider.
-        window.location.assign(e.to);
-      }
-      entry = e;
-    });
+        if (e.kind === "redirect") window.location.assign(e.to);
+        entry = e;
+      },
+      (e: unknown) => {
+        entry = { kind: "problem", message: messageOf(e) };
+      },
+    );
   });
-
-  async function signOut(): Promise<void> {
-    await api.POST("/auth/logout");
-    window.location.reload();
-  }
 </script>
 
-<main>
-  <h1>Chorus</h1>
-  {#if entry === undefined}
-    <p>Loading…</p>
-  {:else if entry.kind === "signed-in"}
-    <p>Signed in as {entry.me.user}{entry.me.admin ? " (admin)" : ""}.</p>
-    <button type="button" onclick={() => void signOut()}>Sign out</button>
-  {:else if entry.kind === "redirect"}
-    <p>Taking you to the sign-in page…</p>
-  {:else if entry.kind === "password-form"}
-    <PasswordLogin />
-  {:else}
-    <p role="alert">{entry.message}</p>
-  {/if}
-</main>
+{#if entry?.kind === "signed-in"}
+  <Shell me={entry.me} />
+{:else if entry !== undefined}
+  <main>
+    <div>
+      <h1>chorus</h1>
+      {#if entry.kind === "redirect"}
+        <p>Taking you to the sign-in page…</p>
+      {:else if entry.kind === "password-form"}
+        <PasswordLogin />
+      {:else}
+        <p role="alert">{entry.message}</p>
+        <button type="button" class="quiet" onclick={() => { window.location.reload(); }}>Try again</button>
+      {/if}
+    </div>
+  </main>
+{/if}
+
+<style>
+  main {
+    display: grid;
+    place-items: center;
+    height: 100dvh;
+    padding: 20px;
+  }
+  div {
+    display: grid;
+    gap: 18px;
+    width: min(100%, 380px);
+    padding: 34px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--panel);
+  }
+  h1 {
+    font-size: 46px;
+  }
+  .quiet {
+    justify-self: start;
+  }
+</style>

@@ -18,7 +18,7 @@ pal = "".join(button("pal", v.lower(), v) for v in ("Ink", "Cover", "Tomato", "P
 extra = f'<span>{pal}</span><span>{button("rad", "square", "Square")}{button("rad", "soft", "Soft")}{button("rad", "round", "Round")}</span><span>{button("den", "airy", "Airy")}{button("den", "dense", "Dense")}</span>'
 extras = {"blend": extra, "crate": f'<span>{button("pal", "ink", "Ink")}{button("pal", "citrus", "Citrus")}</span>'}
 themes = "".join(button("pal", v.lower(), v) for v in ("Lamplight", "Rosewood", "Moss", "Citrus", "Ink"))
-extras["room"] = f'<span>{themes}</span><span>{button("art", "off", "No drawing")}{button("art", "on", "Drawing")}</span><span>{button("ty", "plain", "Plain titles")}{button("ty", "book", "Book titles")}</span>'
+extras["room"] = f'<span>{themes}</span><span>{button("art", "off", "No drawing")}{button("art", "on", "Drawing")}</span><span>{button("ty", "plain", "Plain titles")}{button("ty", "book", "Book titles")}</span><span>{button("glow", "off", "Solid")}{button("glow", "on", "Glow")}</span>'
 layouts = f'<span>{button("lay", "panes", "Three panes")}{button("lay", "wide", "Wide")}</span>'
 for name, (title, fonts, look) in LOOKS.items():
     (here.parent / f"{name}.html").write_text(f"""<!DOCTYPE html>

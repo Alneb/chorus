@@ -6,7 +6,7 @@ _Approved by the owner on 2026-12-12. Replaces the parts of [DESIGN-UI](DESIGN-U
 
 | Topic | Decision |
 |---|---|
-| Look | Chosen on clickable mockups (`docs/design/mockups/`), not in words. Not Material, not Atlas's styles. Nothing visual is built before the choice |
+| Look | The mockup "Listening room", solid colours, five themes: [STYLE](STYLE.md). Chosen on clickable mockups (`docs/design/mockups/`). Not Material, not Atlas's styles |
 | Layout | Several layouts, independent of the style. References: Spotify desktop (three panes), Apple Music (wide) |
 | First page | Home with shelves, discovery included (G-314) |
 | Sound | The browser plays in the page. Desktop and phone always play through `chorus-client-core` |
@@ -66,13 +66,21 @@ Pure code the screens need (sorting, formats, queue sections, the current lyric 
 
 **Main risk, tested before W2:** Android suspends a Tauri app's web view in the background (why ADR 0007 rejected Tauri mobile). The sound must not depend on the web view: a foreground service holds the process and the core plays. The test is a minimal app that plays for an hour with the screen off. If Android stops it, the phone decision goes back to the owner.
 
+### Where it stands (2026-12-12)
+- **Built, part of W1:** tokens and five themes, three layouts (panes, wide, phone), routes, the `Player` interface (`web/src/lib/player/types.ts`), the browser's player, lists that draw only what is on screen, keyboard shortcuts, chorusd serving the pages.
+- **Also built from W1:** the command palette (Ctrl+K: what the player and pages can do, and the library's songs, albums and artists) and the menus, both on [Bits UI](https://bits-ui.com) (MIT, written for Svelte 5; Melt UI gives only the raw parts, and nothing else had both a menu and a palette). The page went from 50 to 93 kB with gzip. Menus don't lock the page behind them (`preventScroll={false}`): with the lock, a menu closed with Escape left the page dead to clicks.
+- **Missing from W1:** the second transport, which comes with the bridge [G-337], and `chorus-view` [G-339].
+- **Built ahead of the order, from W2:** first versions of Home, the library, album, artist and playlist pages, Search, History and Settings. They were written before the base was finished; the owner asked to return to this plan, so the base and the Android test come next.
+- **`chorus-view`, size measured first:** sorting with its names, formats and the cover's accent, without lyric lines and queue sections [G-339], come to 252 kB, 124 kB with gzip, 98 kB with brotli. Starting takes 28 ms and sorting 10,000 titles 60 ms (Node, the owner's laptop). Under the limit of 300 kB, so it is built. The need was real: the two copies had already drifted (a lyric line lit 150 ms early in the browser, 200 ms elsewhere).
+- **openapi-fetch stays at 0.15.2:** 0.17's `Readable<T>` rewrites the response types and mangles the branded ids.
+
 ## 4. The client parity report [G-343]
 - The matrix in [CAPABILITIES](CAPABILITIES.md) gets the columns Browser, Desktop and Phone instead of Web.
 - A feature has one scenario ("love a song", "reorder a playlist offline"), tagged with its row and run on every client that can: Playwright (browser), `tauri-driver` (desktop), the emulator (phone), render tests (TUI).
 - It writes `docs/PARITY.md`: per feature and client, *tested*, *built but untested*, *missing* or *not applicable (why)*, and what changed since the last run.
 - It never fails the build. The existing checks still do: names in the matrix exist, API and mirror agree.
 
-## 5. The look: the mockups so far
+## 5. The look: how it was chosen
 `python3 docs/design/mockups/src/build.py` builds one page per style from a shared app with invented records.
 
 | Mockup | Owner's answer |
@@ -84,10 +92,11 @@ Pure code the screens need (sorting, formats, queue sections, the current lyric 
 | Soft sleeve, second version (six palettes, waveform position bar, the record leaving its sleeve) | "citrus and ink are nice, but it needs something more than a change of colour" |
 | Record crate (spines, the queue as a tape, gatefold albums, home in sentences, menu on top) | rejected: too big and loud, and none of its four ideas |
 | Listening room, first version (Soft sleeve's three panes; light from the cover, thin lines, serif titles, play counts, charts, song details, a small drawing; themes Lamplight, Rosewood, Moss, Citrus, Ink) | "too light now"; the layout "is not bad"; the side bar's options are confusing; the drawing needs work and the phone something completely different; not sure they really like it |
-| Listening room, second version (darker, heavier, plain or book titles, a side bar of real places, the phone designed on its own) | waiting |
+| Listening room, second version (darker, heavier, plain or book titles, a side bar of real places, the phone designed on its own) | "i don't like the depth of the playbar": now one flat row on the same level as the panels, no shadows; then "a bit better, it's too thin now", and the problem is the gradient in the background: solid colours by default (the glow is a switch), a taller bar; "i want the controls and the visualizer in different lines": controls above, waveform below; "improve that bottom bar a bit": three groups (song, format and heart; controls over waveform; lyrics, next songs, device and volume); then **chosen**: "okay, we can work with this" |
 
 **What the owner asked for after the crate:** the calm layout of Soft sleeve with atmosphere, finer detail and more information; illustration only with care; a warm and cosy mood; several themes. "The drawing can be polarising": illustration is an option, off by default, and every screen must look finished without it.
 
 The waveform needs data no client has yet: peaks per song, measured on the server beside loudness [G-344].
 
 _Updated after session-017 — 2026-12-12 (new)._
+_Updated after session-017 — 2026-12-12 (progress, the size measurement)._

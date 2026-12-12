@@ -1,0 +1,67 @@
+// What every screen knows of the player (WEB.md §2.2): commands in, a snapshot out. The browser's
+// player is in browser.svelte.ts; the desktop and phone apps answer the same interface from the
+// client core.
+import type { Schemas } from "../api/client";
+import type { Track } from "../data";
+
+export type TrackId = Schemas["TrackUid"];
+export type QueueEntry = Schemas["Entry"];
+export type EntryId = Schemas["EntryId"];
+export type DeviceId = Schemas["EndpointId"];
+export type Source = Schemas["ContextRef"];
+export type Repeat = Schemas["Repeat"];
+
+/** Somewhere the music can play. */
+export interface Device {
+  readonly id: DeviceId;
+  readonly name: string;
+  /** This page or app itself. */
+  readonly here: boolean;
+  /** The one the controls act on. */
+  readonly chosen: boolean;
+}
+
+/** What is true now. Implementations keep these reactive: reading one in a screen follows it. */
+export interface Snapshot {
+  readonly track: Track | undefined;
+  /** Milliseconds into the song. */
+  readonly position: number;
+  readonly duration: number;
+  readonly playing: boolean;
+  /** The sound is late: still loading. */
+  readonly waiting: boolean;
+  readonly shuffled: boolean;
+  readonly repeat: Repeat;
+  /** What follows the current song: first what the user queued, then the rest of the list. */
+  readonly queued: readonly QueueEntry[];
+  readonly following: readonly QueueEntry[];
+  readonly devices: readonly Device[];
+  /** Another device plays, so the controls steer that one. */
+  readonly elsewhere: boolean;
+  /** 0 to 100. */
+  readonly volume: number;
+  readonly levelling: boolean;
+}
+
+/** Commands never throw; what goes wrong is shown as a notice. */
+export interface Player extends Snapshot {
+  start: () => Promise<void>;
+  /** Play a list from `at` (or wherever the shuffle begins). */
+  play: (from: Source, tracks: readonly TrackId[], at?: number) => void;
+  shuffle: (from: Source, tracks: readonly TrackId[]) => void;
+  playNext: (tracks: readonly TrackId[]) => void;
+  enqueue: (tracks: readonly TrackId[]) => void;
+  jump: (entry: EntryId) => void;
+  remove: (entry: EntryId) => void;
+  toggle: () => void;
+  next: () => void;
+  /** Back to the start of the song; to the one before when it has only just begun. */
+  previous: () => void;
+  seek: (ms: number) => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  setVolume: (percent: number) => void;
+  setLevelling: (on: boolean) => void;
+  /** Hand the music to another device, or bring it here. */
+  transfer: (to: DeviceId) => void;
+}
