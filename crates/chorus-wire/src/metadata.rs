@@ -112,3 +112,113 @@ pub struct SourceStatus {
     pub records: u64,
     pub open_reviews: u64,
 }
+
+/// What a record says about one thing (a release, one of its tracks, a recording, an artist).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FactsDto {
+    pub title: Option<String>,
+    /// The credit as printed.
+    pub credit: Option<String>,
+    /// The credited names, split, in order.
+    pub artists: Vec<String>,
+    /// For a track or recording: the release it is on.
+    pub release_title: Option<String>,
+    pub mbid: Option<String>,
+    pub isrcs: Vec<String>,
+    pub barcode: Option<String>,
+    pub length_ms: Option<u64>,
+    /// `YYYY`, `YYYY-MM` or `YYYY-MM-DD`.
+    pub date: Option<String>,
+    pub disc: Option<u32>,
+    pub track_position: Option<u32>,
+    pub track_count: Option<u32>,
+}
+
+/// One field's value as a record states it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct StatedDto {
+    /// The entity the field is of (`release`, `release_group`, …): a release states its album's too.
+    pub entity: String,
+    pub field: String,
+    pub value: String,
+}
+
+/// Another record a record names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RelatedDto {
+    /// `group`, `credited_artist`, `member` or `member_of`.
+    pub relation: String,
+    pub record: RecordRefDto,
+    pub name: String,
+    pub credited_as: Option<String>,
+}
+
+/// A source's record, normalised for display.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RecordDto {
+    pub record: RecordRefDto,
+    pub facts: FactsDto,
+    /// A release's tracks, in order.
+    pub tracks: Vec<FactsDto>,
+    pub stated: Vec<StatedDto>,
+    pub related: Vec<RelatedDto>,
+    /// The record on the source's own site (MusicBrainz, Spotify), when it has one.
+    pub url: Option<String>,
+}
+
+/// `POST /api/metadata/lookup`: ask one source, about one of our releases or about what a person
+/// typed. Exactly one of `release` and `query`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LookupIn {
+    pub source: Source,
+    /// One of our editions: asked as the background matching asks (its ids first, then text), and
+    /// every candidate judged against it. Nothing is linked.
+    pub release: Option<chorus_domain::id::ReleaseUid>,
+    pub query: Option<QueryIn>,
+    /// At most this many candidates for a typed query (default 10, at most 25).
+    pub limit: Option<u32>,
+}
+
+/// What a person typed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct QueryIn {
+    /// The kind of record wanted (`release`, `recording`, `artist`).
+    pub kind: String,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub barcode: Option<String>,
+    pub isrc: Option<String>,
+}
+
+/// What a lookup found.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LookupOut {
+    pub source: Source,
+    /// For a release: `sure`, `review` (a person must choose) or `none`. Absent for a typed query.
+    pub decision: Option<String>,
+    /// Best first.
+    pub candidates: Vec<CandidateDto>,
+}
+
+/// One candidate, judged when the lookup was about one of our releases.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CandidateDto {
+    pub record: RecordDto,
+    /// `merge` (the same), `review` or `distinct`.
+    pub verdict: Option<String>,
+    /// 0 to 1.
+    pub confidence: Option<f64>,
+    /// In words: what agreed and what didn't.
+    pub why: Option<String>,
+    /// Of our tracks, how many the record's agree with.
+    pub tracks_agreeing: Option<u32>,
+    pub tracks_compared: Option<u32>,
+}

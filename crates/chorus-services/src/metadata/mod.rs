@@ -10,7 +10,13 @@
 //! list can hold different ones.
 
 pub mod catalogue;
+pub use chorus_metadata::lookup::{Query, Record, Related};
+pub use chorus_metadata::model::Facts;
+pub use chorus_metadata::rules::release::Judged;
+pub use matching::LookedUp;
 pub mod explore;
+#[cfg(any(test, feature = "test-util"))]
+pub mod fixed;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
@@ -22,7 +28,7 @@ use std::sync::Arc;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::aliases::{AliasBook, Relation};
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, SourceError};
+use chorus_metadata::lookup::{Capabilities, MetadataSource, SourceError};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
 use chorus_store::{Store, StoreError};
 

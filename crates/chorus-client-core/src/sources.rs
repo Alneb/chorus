@@ -6,7 +6,9 @@
 
 use chorus_domain::rating::TargetKind;
 use chorus_domain::source::Source;
-use chorus_wire::metadata::{EntitySources, LinkIn, LinkOut, RecordRefDto, SourceStatus};
+use chorus_wire::metadata::{
+    EntitySources, LinkIn, LinkOut, LookupIn, LookupOut, RecordDto, RecordRefDto, SourceStatus,
+};
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -33,6 +35,18 @@ impl Api {
     pub async fn unlink_entity_source(&self, kind: TargetKind, id: &str, source: Source) -> Result<LinkOut, Failure> {
         let path = format!("api/metadata/{}/{id}/links/{}", kind.as_str(), source.as_str());
         self.send::<(), _>(Method::DELETE, &path, None).await
+    }
+
+    /// A source's own record, normalised for display (asked for now when the server's copy is old).
+    pub async fn metadata_record(&self, record: &RecordRefDto) -> Result<RecordDto, Failure> {
+        let path = format!("api/metadata/records/{}/{}/{}", record.source.as_str(), record.kind, record.external_id);
+        self.get(&path).await
+    }
+
+    /// Ask one source now: about one of our editions (candidates judged against it) or about a
+    /// typed query. Nothing is linked.
+    pub async fn metadata_lookup(&self, ask: &LookupIn) -> Result<LookupOut, Failure> {
+        self.send(Method::POST, "api/metadata/lookup", Some(ask)).await
     }
 
     /// Every source that has said something or is on, with its counts.

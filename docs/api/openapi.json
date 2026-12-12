@@ -6482,6 +6482,180 @@
         ]
       }
     },
+    "/api/metadata/lookup": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Ask one source now, about one of our editions (asked as the background matching asks, every\ncandidate judged against it) or about what a person typed. Nothing is linked: link a candidate\nwith `link_entity_source`. The question goes out to the source (MusicBrainz: titles, artists,\nbarcodes, ISRCs), at its rate limit.",
+        "operationId": "metadata_lookup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the source is off on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the source could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/metadata/records/{source}/{kind}/{external_id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A source's own record, normalised for display: the kept copy while it is fresh (30 days),\nelse asked for now (MusicBrainz follows its merges: the answer may name another id).",
+        "operationId": "metadata_record",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Source"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`artist`, `release_group`, `release`, `recording` or `track`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "external_id",
+            "in": "path",
+            "description": "the source's own id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the source is off on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the source could not answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/metadata/sources": {
       "get": {
         "tags": [
@@ -11122,6 +11296,57 @@
           }
         }
       },
+      "CandidateDto": {
+        "type": "object",
+        "description": "One candidate, judged when the lookup was about one of our releases.",
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "0 to 1."
+          },
+          "record": {
+            "$ref": "#/components/schemas/RecordDto"
+          },
+          "tracks_agreeing": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Of our tracks, how many the record's agree with.",
+            "minimum": 0
+          },
+          "tracks_compared": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`merge` (the same), `review` or `distinct`."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "In words: what agreed and what didn't."
+          }
+        }
+      },
       "ChangeDto": {
         "allOf": [
           {
@@ -13406,6 +13631,100 @@
           "provider"
         ]
       },
+      "FactsDto": {
+        "type": "object",
+        "description": "What a record says about one thing (a release, one of its tracks, a recording, an artist).",
+        "required": [
+          "artists",
+          "isrcs"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The credited names, split, in order."
+          },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The credit as printed."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY`, `YYYY-MM` or `YYYY-MM-DD`."
+          },
+          "disc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "isrcs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "length_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "mbid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a track or recording: the release it is on."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "track_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "track_position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "FailureClass": {
         "type": "string",
         "enum": [
@@ -14360,6 +14679,75 @@
           "oidc",
           "proxy"
         ]
+      },
+      "LookupIn": {
+        "type": "object",
+        "description": "`POST /api/metadata/lookup`: ask one source, about one of our releases or about what a person\ntyped. Exactly one of `release` and `query`.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "At most this many candidates for a typed query (default 10, at most 25).",
+            "minimum": 0
+          },
+          "query": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueryIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "release": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "One of our editions: asked as the background matching asks (its ids first, then text), and\nevery candidate judged against it. Nothing is linked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
+      "LookupOut": {
+        "type": "object",
+        "description": "What a lookup found.",
+        "required": [
+          "source",
+          "candidates"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateDto"
+            },
+            "description": "Best first."
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a release: `sure`, `review` (a person must choose) or `none`. Absent for a typed query."
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          }
+        }
       },
       "LyricsContent": {
         "oneOf": [
@@ -16534,6 +16922,43 @@
           "exact"
         ]
       },
+      "QueryIn": {
+        "type": "object",
+        "description": "What a person typed.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isrc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of record wanted (`release`, `recording`, `artist`)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Queue": {
         "type": "object",
         "description": "The queue (see the module docs).",
@@ -17089,6 +17514,51 @@
           }
         }
       },
+      "RecordDto": {
+        "type": "object",
+        "description": "A source's record, normalised for display.",
+        "required": [
+          "record",
+          "facts",
+          "tracks",
+          "stated",
+          "related"
+        ],
+        "properties": {
+          "facts": {
+            "$ref": "#/components/schemas/FactsDto"
+          },
+          "record": {
+            "$ref": "#/components/schemas/RecordRefDto"
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedDto"
+            }
+          },
+          "stated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatedDto"
+            }
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactsDto"
+            },
+            "description": "A release's tracks, in order."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The record on the source's own site (MusicBrainz, Spotify), when it has one."
+          }
+        }
+      },
       "RecordRefDto": {
         "type": "object",
         "description": "A record of a source.",
@@ -17232,6 +17702,33 @@
           "dj_mix",
           "other"
         ]
+      },
+      "RelatedDto": {
+        "type": "object",
+        "description": "Another record a record names.",
+        "required": [
+          "relation",
+          "record",
+          "name"
+        ],
+        "properties": {
+          "credited_as": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "record": {
+            "$ref": "#/components/schemas/RecordRefDto"
+          },
+          "relation": {
+            "type": "string",
+            "description": "`group`, `credited_artist`, `member` or `member_of`."
+          }
+        }
       },
       "RelationDto": {
         "type": "object",
@@ -19249,6 +19746,27 @@
           },
           "state": {
             "$ref": "#/components/schemas/DeliveryState"
+          }
+        }
+      },
+      "StatedDto": {
+        "type": "object",
+        "description": "One field's value as a record states it.",
+        "required": [
+          "entity",
+          "field",
+          "value"
+        ],
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "The entity the field is of (`release`, `release_group`, …): a release states its album's too."
+          },
+          "field": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
           }
         }
       },

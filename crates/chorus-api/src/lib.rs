@@ -173,6 +173,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(metadata::link_entity_source))
         .routes(routes!(metadata::unlink_entity_source))
         .routes(routes!(metadata::metadata_sources))
+        .routes(routes!(metadata::metadata_record))
+        .routes(routes!(metadata::metadata_lookup))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))
