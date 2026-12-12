@@ -66,6 +66,16 @@ pub fn shuffle_all(songs: impl IntoIterator<Item = TrackUid>, algorithm: Algorit
     ]
 }
 
+/// "Play a mix" [G-259]: the server's random mix (already in the order its shuffler gave), as the
+/// context. Shuffle goes off first, or the queue would shuffle the mix again by its own rule;
+/// the mix's seed is the context's, so a replayed intent is the same mix.
+pub fn play_mix(tracks: Vec<TrackUid>, seed: u64) -> Vec<QueueOp> {
+    vec![
+        QueueOp::SetShuffle { shuffle: None, seed },
+        QueueOp::PlayContext { source: ContextRef::Mix, tracks, start: None, seed },
+    ]
+}
+
 /// A stable pseudo-random key per (seed, track): SipHash with fixed keys, the same everywhere.
 fn sample_key(seed: u64, t: TrackUid) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -166,6 +176,19 @@ mod tests {
         on.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), seed: 1 }).unwrap();
         let QueueOp::SetShuffle { shuffle, .. } = toggle_shuffle(&on, Algorithm::Weighted) else { panic!() };
         assert_eq!(shuffle, None);
+    }
+
+    #[test]
+    fn a_mix_plays_in_the_servers_order_with_shuffle_off() {
+        let ids: Vec<TrackUid> = (1..=3).map(TrackUid::from_u128).rev().collect();
+        let mut q = Queue::default();
+        q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), seed: 9 }).unwrap();
+        for op in play_mix(ids.clone(), 7) {
+            q.apply(op).unwrap();
+        }
+        assert_eq!(q.shuffle(), None, "the mix is its own order");
+        let order: Vec<TrackUid> = q.entries().iter().map(|e| e.track).collect();
+        assert_eq!(order, ids);
     }
 
     #[test]

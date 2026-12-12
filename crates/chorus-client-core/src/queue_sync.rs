@@ -83,10 +83,6 @@ impl QueueSync {
         &self.local
     }
 
-    pub fn base_version(&self) -> QueueVersion {
-        self.base.version()
-    }
-
     pub fn pending(&self) -> usize {
         self.pending.len()
     }

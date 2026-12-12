@@ -20,6 +20,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `getStarred2`, `getStarred` | starred artists, albums, songs (same payload, `starred2` / `starred`) |
 | `getLyricsBySongId` | OpenSubsonic `songLyrics` (advertised, v1): `lyricsList.structuredLyrics[]`, best version first (original before translations, synced before plain, the owner's files before LRCLIB), `lang` `und` when unknown, `line[{start?, value}]`; an instrumental verdict is left out (an empty list says the same). See [LYRICS.md](LYRICS.md) §7 |
 | `getLyrics` | classic: `artist` + `title` → the best version of the best-ranked song whose title and artist match (case ignored) as plain text (`value`); no match, an empty `lyrics` |
+| `startScan`, `getScanStatus` | G-218, session 017: the native API's library scan (one at a time, whoever asks; `startScan` while one runs answers its state). `scanStatus` has `scanning`, `count` (files handled in the running stage; between scans, the files the last one saw) and `lastScan` (also sent by Navidrome and gonic). Needs the `curate` scope, which no Subsonic app has by default: without it, error 50 |
 | `starred` field | an ISO date on every song, album and artist listed anywhere, when starred (how Symfonium and Feishin show hearts) |
 
 Unknown methods answer **HTTP 404** with a Subsonic error saying "`<name>` is not implemented by chorus yet".
@@ -103,3 +104,5 @@ _Updated in session-012 — 2026-12-10 (lyrics: getLyricsBySongId with songLyric
 _Updated in session-012 — 2026-12-10 (getCoverArt: embedded art first, the art cache, `size` thumbnails)._
 _Updated in session-016 — 2026-12-11 (getAlbumList, search2, search: G-244)._
 _Updated in session-016 — 2026-12-11 (getRandomSongs: G-246)._
+
+_Updated in session-017 — 2026-12-12 (startScan and getScanStatus: G-218)._

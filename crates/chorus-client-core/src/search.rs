@@ -104,6 +104,8 @@ mod tests {
                 edition: Some(e1),
                 has_cover: true,
                 tracks: vec![t],
+                added: None,
+                lossless: false,
             },
         );
         lib.by_edition.extend([(e1, g), (e2, g)]);

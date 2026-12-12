@@ -8,12 +8,15 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, ListItem, Padding, Paragraph};
 
 use chorus_client_core::account_settings::{account_detail, account_line};
+use chorus_client_core::imports::{format_label, import_detail, import_line};
+use chorus_client_core::upkeep::deleted_import_line;
 
 use super::{Theme, dim, list, text};
 use crate::accounts::{AccountRow, Accounts};
 use crate::action::{Action, Group, Scope};
 use crate::app::App;
 use crate::hit::Target;
+use crate::imports::{ImportRow, Imports};
 
 /// Dim everything drawn so far, clear a centred `width`×`height` box, frame it; answers the
 /// inside. Records the tap targets: outside (closes), the box (swallows).
@@ -165,24 +168,45 @@ pub fn devices(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
+/// What a popup over a server list says instead of rows: `reading` until the list arrives,
+/// `needs` and the error when it couldn't be read; `None` once it is there.
+fn waiting<T>(list: Option<&Result<T, String>>, reading: &str, needs: &str) -> Option<String> {
+    match list {
+        None => Some(reading.to_owned()),
+        Some(Err(e)) => Some(format!("{needs}: {e}")),
+        Some(Ok(_)) => None,
+    }
+}
+
+/// A 110-wide popup of `rows` list rows and `extra` rows of notes under them: answers the rows'
+/// and the notes' areas, or draws `waiting` instead and answers `None`.
+fn list_popup(
+    f: &mut Frame,
+    app: &mut App,
+    theme: Theme,
+    (rows, extra): (u16, u16),
+    title: &str,
+    waiting: Option<String>,
+) -> Option<(Rect, Rect)> {
+    let inner = popup(f, app, theme, 110, rows.max(2) + extra, title);
+    if let Some(w) = waiting {
+        f.render_widget(Paragraph::new(w).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), inner);
+        return None;
+    }
+    let [rows_area, _, note] =
+        Layout::vertical([Constraint::Length(rows.max(1)), Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+    Some((rows_area, note))
+}
+
 /// The scrobble accounts and what can be connected [G-215]; under the rows, what the selection
 /// needs: an account's queue and last error, the token box, or the Last.fm page to approve on.
 pub fn accounts(f: &mut Frame, app: &mut App, theme: Theme) {
     let rows = app.accounts.rows();
     let n = u16::try_from(rows.len()).unwrap_or(10);
+    let waiting = waiting(app.accounts.list.as_ref(), "Reading your accounts…", "Scrobble accounts need the server");
     // Wide: a Last.fm approval URL is ~100 characters and is copied from here.
-    let inner = popup(f, app, theme, 110, n.max(2) + 9, "Scrobble accounts");
-    let waiting = match &app.accounts.list {
-        None => Some("Reading your accounts…".to_owned()),
-        Some(Err(e)) => Some(format!("Scrobble accounts need the server: {e}")),
-        Some(Ok(_)) => None,
-    };
-    if let Some(w) = waiting {
-        return f.render_widget(Paragraph::new(w).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), inner);
-    }
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 9), "Scrobble accounts", waiting) else { return };
     let items: Vec<ListItem> = rows.iter().map(|r| ListItem::new(account_row(&app.accounts, *r, theme))).collect();
-    let [rows_area, _, note] =
-        Layout::vertical([Constraint::Length(n.max(1)), Constraint::Length(1), Constraint::Min(0)]).areas(inner);
     list(f, &mut app.hits, theme, rows_area, items, &mut app.accounts.rows);
     let remove_key = app.keymap.first(Scope::Accounts, Action::AccountRemove).unwrap_or_else(|| "remove".into());
     let lines = account_note(&app.accounts, theme, &remove_key);
@@ -244,6 +268,72 @@ fn account_note(a: &Accounts, theme: Theme, remove_key: &str) -> Vec<Line<'stati
                 Line::from(Span::styled(url, theme.accent())),
             ]
         }
+        None => Vec::new(),
+    }
+}
+
+/// The imported playlists the user deleted [G-217]: importing skips them until one is let back.
+pub fn deleted(f: &mut Frame, app: &mut App, theme: Theme) {
+    let n = app.deleted.imports().len();
+    let waiting = waiting(app.deleted.list.as_ref(), "Reading the list…", "Deleted imports need the server")
+        .or_else(|| (n == 0).then(|| "You deleted no imported playlist.".to_owned()));
+    let rows = u16::try_from(n).unwrap_or(u16::MAX).min(12);
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), "Deleted imports", waiting) else { return };
+    let items: Vec<ListItem> = app
+        .deleted
+        .imports()
+        .iter()
+        .map(|d| ListItem::new(Span::styled(format!(" {}", deleted_import_line(d)), text())))
+        .collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.deleted.rows);
+    let hint = "Importing skips these. Enter lets the selected one come back with the next import.";
+    f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
+/// The listen imports and "import a history" [G-158]; under the rows, the selected import's
+/// per-file report, or the path box.
+pub fn imports(f: &mut Frame, app: &mut App, theme: Theme) {
+    let rows = app.imports.rows();
+    let n = u16::try_from(rows.len()).unwrap_or(10).min(12);
+    let waiting = waiting(app.imports.list.as_ref(), "Reading your imports…", "Listen imports need the server");
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 12), "Listen imports", waiting) else { return };
+    let items: Vec<ListItem> = rows.iter().map(|r| ListItem::new(import_row(&app.imports, *r, theme))).collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.imports.rows);
+    let lines = import_note(&app.imports, theme);
+    f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), note);
+}
+
+fn import_row(i: &Imports, row: ImportRow, theme: Theme) -> Line<'static> {
+    match row {
+        ImportRow::Import(n) => {
+            let Some(s) = i.imports().get(n) else { return Line::default() };
+            Line::from(Span::styled(format!(" {}", import_line(s)), text()))
+        }
+        ImportRow::Start => Line::from(vec![
+            Span::styled(" + Import a listening history: ", theme.accent()),
+            Span::styled(format!("‹ {} ›", format_label(i.format)), theme.strong()),
+        ]),
+    }
+}
+
+/// The selected import's files, or what starting one needs; the path box while one is typed.
+fn import_note(i: &Imports, theme: Theme) -> Vec<Line<'static>> {
+    let plain = |s: String| Line::from(Span::styled(s, dim()));
+    if let Some(p) = &i.path {
+        return vec![
+            Line::from(Span::styled(
+                format!("The {} to import: a file, or a folder of them (~ is your home)", format_label(i.format)),
+                text(),
+            )),
+            Line::from(Span::styled(format!("› {p}_"), theme.accent())),
+        ];
+    }
+    match i.selected() {
+        Some(ImportRow::Import(_)) => i.selected_import().map(import_detail).unwrap_or_default().into_iter().map(plain).collect(),
+        Some(ImportRow::Start) => vec![plain(
+            "← → picks the format; Enter asks for the file or folder. Listens already stored are recognised, not doubled."
+                .to_owned(),
+        )],
         None => Vec::new(),
     }
 }

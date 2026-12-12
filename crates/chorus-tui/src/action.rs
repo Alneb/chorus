@@ -19,10 +19,13 @@ pub enum Scope {
     Settings,
     /// The scrobble-accounts popup.
     Accounts,
+    /// The listen-imports popup.
+    Imports,
 }
 
 impl Scope {
-    pub const ALL: [Self; 6] = [Self::Global, Self::List, Self::Library, Self::Queue, Self::Settings, Self::Accounts];
+    pub const ALL: [Self; 7] =
+        [Self::Global, Self::List, Self::Library, Self::Queue, Self::Settings, Self::Accounts, Self::Imports];
 
     pub const fn title(self) -> &'static str {
         match self {
@@ -32,6 +35,7 @@ impl Scope {
             Self::Queue => "Queue",
             Self::Settings => "Settings",
             Self::Accounts => "Scrobble accounts",
+            Self::Imports => "Listen imports",
         }
     }
 }
@@ -112,6 +116,7 @@ actions! {
     Palette = "palette", "command palette (later)";
     Settings = "settings", "Settings";
     Devices = "devices", "devices (Connect)";
+    SleepTimer = "sleep-timer", "sleep timer: 15–90 min, end of track, off";
     ToggleMouse = "toggle-mouse", "mouse: app ↔ terminal";
     ToggleCover = "toggle-cover", "cover: show / hide";
     Quit = "quit", "quit";
@@ -146,6 +151,8 @@ actions! {
     Enqueue = "enqueue", "enqueue";
     PlayNext = "play-next", "play next";
     NextArtist = "next-artist", "next artist";
+    LibraryFilter = "library-filter", "library: show all, loved, rated, starred, lossless, lossy, added lately";
+    LibrarySort = "library-sort", "library: sort by name, recently added, newest release";
     PrevArtist = "previous-artist", "previous artist";
     Collapse = "collapse", "close · back";
     MoveDown = "move-down", "move the entry down";
@@ -154,10 +161,13 @@ actions! {
     ClearQueue = "clear-queue", "clear the queue";
     Shuffle = "shuffle", "shuffle on / off";
     ShuffleAll = "shuffle-all", "shuffle all the library";
+    PlayMix = "play-mix", "play a mix: random songs by your shuffler (needs the server)";
     SettingNext = "setting-next", "next value";
     SettingPrev = "setting-previous", "previous value";
     AccountRetry = "account-retry", "scrobble account: send what waits now";
     AccountRemove = "account-remove", "scrobble account: remove (press twice)";
+    ImportFormatNext = "import-format-next", "listen import: next format";
+    ImportFormatPrev = "import-format-previous", "listen import: previous format";
 }
 
 const fn group_of(a: Action) -> Group {
@@ -173,6 +183,8 @@ const fn group_of(a: Action) -> Group {
         | A::Repeat
         | A::Shuffle
         | A::ShuffleAll
+        | A::PlayMix
+        | A::SleepTimer
         | A::Devices => Group::Playback,
         A::ShowNow
         | A::ShowQueue
@@ -209,9 +221,14 @@ const fn group_of(a: Action) -> Group {
         | A::PlayNext
         | A::Collapse
         | A::EnqueueMode => Group::Lists,
-        A::NextArtist | A::PrevArtist => Group::Library,
+        A::NextArtist | A::PrevArtist | A::LibraryFilter | A::LibrarySort => Group::Library,
         A::MoveDown | A::MoveUp | A::Remove | A::ClearQueue => Group::Queue,
-        A::SettingNext | A::SettingPrev | A::AccountRetry | A::AccountRemove => Group::Settings,
+        A::SettingNext
+        | A::SettingPrev
+        | A::AccountRetry
+        | A::AccountRemove
+        | A::ImportFormatNext
+        | A::ImportFormatPrev => Group::Settings,
         A::ToggleMouse | A::ToggleCover | A::Quit => Group::App,
     }
 }
@@ -348,7 +365,7 @@ const fn k(code: KeyCode) -> Key {
 }
 
 use Action as A;
-use Scope::{Accounts as Ac, Global as G, Library as L, List as Li, Queue as Q, Settings as S};
+use Scope::{Accounts as Ac, Global as G, Imports as Im, Library as L, List as Li, Queue as Q, Settings as S};
 
 /// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
 /// `R` repeat.
@@ -366,6 +383,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::Palette, &[&[c(':')]]),
     b(G, A::Settings, &[&[c('6')], &[k(KeyCode::F(7))]]),
     b(G, A::Devices, &[&[c('d')]]),
+    // `Z`: "zzz" [G-115].
+    b(G, A::SleepTimer, &[&[c('Z')]]),
     b(G, A::ToggleMouse, &[&[k(KeyCode::F(9))]]),
     b(G, A::ToggleCover, &[&[c('c')]]),
     b(G, A::Quit, &[&[c('q')]]),
@@ -404,6 +423,9 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Li, A::Collapse, &[&[k(KeyCode::Backspace)]]),
     b(L, A::NextArtist, &[&[c('J')]]),
     b(L, A::PrevArtist, &[&[c('K')]]),
+    // `v`: "view" [G-226]; `O`: "order" (`o` opens pages).
+    b(L, A::LibraryFilter, &[&[c('v')]]),
+    b(L, A::LibrarySort, &[&[c('O')]]),
     b(Q, A::MoveDown, &[&[c('J')]]),
     b(Q, A::MoveUp, &[&[c('K')]]),
     b(Q, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),
@@ -411,10 +433,14 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::Shuffle, &[&[c('r')]]),
     // `g r`: "go random", the whole library shuffled (owner, 2026-12-11).
     b(G, A::ShuffleAll, &[&[c('g'), c('r')]]),
+    // `g m`: "go mix" [G-259], next to `g r`.
+    b(G, A::PlayMix, &[&[c('g'), c('m')]]),
     b(S, A::SettingNext, &[&[k(KeyCode::Right)], &[c('l')], &[k(KeyCode::Enter)]]),
     b(S, A::SettingPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
     b(Ac, A::AccountRetry, &[&[c('r')]]),
     b(Ac, A::AccountRemove, &[&[c('x')], &[k(KeyCode::Delete)]]),
+    b(Im, A::ImportFormatNext, &[&[k(KeyCode::Right)], &[c('l')]]),
+    b(Im, A::ImportFormatPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
 ];
 
 /// One binding in effect.

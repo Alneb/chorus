@@ -75,4 +75,14 @@ pub enum Event {
     Alerts(Result<Vec<String>, String>),
     /// This device's stream-quality override (`Ok(None)`: it follows the account's setting).
     DeviceQuality(Result<Option<chorus_domain::quality::StreamQuality>, String>),
+    /// The user's listen imports, newest first [G-158] (online only).
+    Imports(Result<Vec<chorus_wire::imports::ImportStatus>, String>),
+    /// The library scan running now and the last one [G-216] (online only).
+    Scan(Result<chorus_wire::curation::ScanStatus, String>),
+    /// The imported playlists the user deleted [G-217] (online only).
+    Deleted(Result<Vec<chorus_wire::playlists::DeletedImportDto>, String>),
+    /// A song's page after its copy was pinned or unpinned [G-212].
+    Pinned(Result<chorus_client_core::details::SongPage, String>),
+    /// A random mix the server picked [G-259] (online only).
+    Mix(Result<chorus_wire::library::RandomTracks, String>),
 }

@@ -23,7 +23,7 @@ use serde::de::DeserializeOwned;
 use thiserror::Error;
 
 use crate::api::{Api, Failure};
-use crate::mirror::{DocKey, Mirror, MirrorError};
+use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 
 /// The server's list defaults and caps, which the mirror applies the same way.
 const DEFAULT_LIMIT: u32 = 50;
@@ -146,7 +146,7 @@ impl Mirror {
 impl Reads for Mirror {
     async fn release_groups(&self, offset: u32, limit: Option<u32>) -> ReadResult<Page<ReleaseGroupDto>> {
         let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
-        let pages: Vec<ReleaseGroupPage> = self.list("group", offset, limit).await?;
+        let pages: Vec<ReleaseGroupPage> = self.list(DocKind::Group, offset, limit).await?;
         Ok(Page { items: pages.into_iter().map(|p| p.group).collect(), offset, limit, next: None })
     }
     async fn release_group(&self, id: ReleaseGroupUid) -> ReadResult<ReleaseGroupPage> {

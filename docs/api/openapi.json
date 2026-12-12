@@ -11277,6 +11277,21 @@
           },
           {
             "type": "object",
+            "description": "A random mix the server picked with the user's shuffler (`GET /api/library/random-tracks`):\nalready in its order, so it plays as it came.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mix"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "An ad-hoc list of tracks (`Replace`, a Subsonic save).",
             "required": [
               "kind"
@@ -14957,6 +14972,17 @@
                 "editions"
               ],
               "properties": {
+                "added_at": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/UnixMs",
+                      "description": "When the library first held it [G-226] (`None` from a server before session 016, or in\na mirror page synced before then)."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "cover_url": {
                   "type": [
                     "string",
@@ -16802,6 +16828,17 @@
           "editions"
         ],
         "properties": {
+          "added_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When the library first held it [G-226] (`None` from a server before session 016, or in\na mirror page synced before then)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cover_url": {
             "type": [
               "string",

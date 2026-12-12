@@ -2612,6 +2612,9 @@ export interface components {
             kind: "liked";
         } | {
             /** @enum {string} */
+            kind: "mix";
+        } | {
+            /** @enum {string} */
             kind: "tracks";
         };
         /** @description One copy of a recording: a row of the format selector. */
@@ -3707,6 +3710,7 @@ export interface components {
         };
         Page_ReleaseGroupDto: {
             items: {
+                added_at?: components["schemas"]["UnixMs"] | null;
                 /** @description Signed cover of the default edition; `None` without the `stream` scope. */
                 cover_url?: string | null;
                 credit: components["schemas"]["CreditPartDto"][];
@@ -4255,6 +4259,7 @@ export interface components {
         };
         /** @description An album: every edition together. */
         ReleaseGroupDto: {
+            added_at?: components["schemas"]["UnixMs"] | null;
             /** @description Signed cover of the default edition; `None` without the `stream` scope. */
             cover_url?: string | null;
             credit: components["schemas"]["CreditPartDto"][];
