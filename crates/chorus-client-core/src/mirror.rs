@@ -31,6 +31,8 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
 
+mod pending;
+
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 /// Merge redirects followed per read (a survivor merged again makes a chain).
@@ -765,6 +767,21 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(m.count(DocKind::Artist).await.unwrap(), 1);
         assert!(!m.has(DocKey::Artist(n(2))).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn pending_queue_edits_are_kept_and_forgotten() {
+        use chorus_domain::queue::{Queue, QueueOp};
+        let dir = tempfile::tempdir().unwrap();
+        let m = open(dir.path()).await;
+        assert_eq!(m.pending_queue().await.unwrap(), None);
+        let kept =
+            crate::player::PendingQueue { base: Queue::default(), ops: vec![QueueOp::Append { tracks: vec![n(4)] }] };
+        m.set_pending_queue(Some(&kept)).await.unwrap();
+        m.set_pending_queue(Some(&kept)).await.unwrap();
+        assert_eq!(m.pending_queue().await.unwrap(), Some(kept));
+        m.set_pending_queue(None).await.unwrap();
+        assert_eq!(m.pending_queue().await.unwrap(), None);
     }
 
     #[tokio::test]

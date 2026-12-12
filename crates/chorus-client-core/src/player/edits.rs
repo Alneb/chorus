@@ -31,7 +31,7 @@ impl Actor {
     }
 
     /// Send the next intent, unless one is in flight, a retry is pending or we're held.
-    fn pump(&mut self) {
+    pub(super) fn pump(&mut self) {
         if self.in_flight.is_some() || self.hold || self.retry.is_some() {
             return;
         }

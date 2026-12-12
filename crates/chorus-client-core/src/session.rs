@@ -191,7 +191,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         Ok(n) => info!(n, "cover cache: deleted the oldest covers"),
         Err(e) => warn!(error = %e, "cover cache: couldn't prune"),
     });
-    let outbox = Outbox::new(mirror);
+    let outbox = Outbox::new(mirror.clone());
     outbox.spawn_flusher(api.clone());
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let (backend, backend_events, audio) = open_audio(opts.audio, &clock);
@@ -204,6 +204,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         sink: Arc::new(outbox),
         clock: clock.clone(),
         queue_remote: Some(Arc::new(api.clone())),
+        pending: Some(Arc::new(mirror.clone())),
     });
     let sync_wake = Arc::new(Notify::new());
     let (connect, connect_rx, connect_off) = if opts.connect {

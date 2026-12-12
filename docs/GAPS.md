@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
-| C: TUI (rest of M3) | 26 | 8 | 23 | 57 |
+| C: TUI (rest of M3) | 27 | 8 | 22 | 57 |
 | D: web (M6) | 1 | 3 | 27 | 31 |
 | E: clean and complete (M4 + M5) | 4 | 4 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 72 | 31 | 149 | 252 |
+| **all** | 73 | 31 | 148 | 252 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 28 | 9 | 19 | 56 |
+| M3 | 29 | 9 | 18 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 2 | 25 | 27 |
@@ -92,7 +92,7 @@ would belong to.
 | G-006 | done | M1 | A | A6 close-out: user and device uuids, `disabled`, per-user settings, lossless-first copy pick, copy pin, `rated_at`, default edition pin (session 008) | [API-FINISH](design/API-FINISH.md), [API-PER-USER](design/API-PER-USER.md) |
 | G-007 | partial | M8 | B | Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for segments and disc copies). **Remote copies stream since session 017** (DISCOVERY.md §B3 as built) | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-008 | missing | M1 | C | The Authelia client for the device grant, untested against Authelia (deploy session) | [AUTH](design/AUTH.md) |
-| G-009 | missing | M3 | C | Pending queue intents persisted in the mirror (a crash loses unsent offline queue edits) | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-009 | done | M3 | C | Pending queue intents persisted in the mirror (a crash loses unsent offline queue edits) **Done (session 017):** the player keeps `(base, intents)` in the mirror (`queue_pending`, migration 0007) after every change through one writer task, and restores them before taking commands; intents that no longer fit are dropped and logged. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-010 | missing | M3 | C | ReplayGain: EBU R128 loudness measured at scan time on the server, applied by the client | [CLIENT-CORE](design/CLIENT-CORE.md), [STORE](design/STORE.md), [research/07](research/07-m3-clients.md) |
 | G-011 | missing | M3 | C | Audio engine robustness: reopen on a device change, HTTP read retry, a real multichannel downmix, resampling across a gapless seam | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-012 | missing | M3 | C | The offline manager: pins, the smart cache, download workers, local files first (ROADMAP C1) | [CLIENT-CORE](design/CLIENT-CORE.md) |
@@ -369,4 +369,4 @@ _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8a)._
 _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD1.8c)._
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
 _Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._
-_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P)._
+_Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done)._

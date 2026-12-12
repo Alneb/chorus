@@ -151,7 +151,14 @@ A tokio task owning, and alone owning:
 - **Entry ids.** `QueueDto` has no id counter, so a client's ids are provisional. Each intent remembers the ids it created. When a re-derivation or the server's answer mints others, later intents naming them (`jump`, `remove`, `move`) are rewritten, and the actor remaps the playing and preloaded entries through the same map, so playback continues without a restart. Test: `a_stale_edit_is_replayed_on_the_servers_queue_and_playback_follows_the_ids` (one `started` event across a 409 and an id remap).
 - **An intent that no longer fits** (it removes an entry someone else already removed) is dropped with a notice; the others still apply.
 - **Following the queue.** After any re-derivation, if the queue's current entry is no longer the one playing (a remote tapped a row, or removed what played), the actor plays the new current; if nothing is current, it stops.
-- **Not yet:** pending intents live in memory (a crash loses unsent offline edits; persisting them in the mirror is a small follow-up). Position goes to the server through Connect `state` reports, never as a queue edit. [G-009]
+- **Pending intents survive a restart** (session 017, G-009): after every change to the base or
+  the intents, the actor hands `PendingQueue { base, ops }` to one writer task (a watch channel,
+  so only the latest is written and saves never overtake each other), which keeps it in the
+  mirror's `queue_pending` row (`PendingStore`, implemented by `Mirror`; no row when nothing is
+  pending). At start the actor restores them before taking commands (`QueueSync::restore`
+  replays the ops on their base; those that no longer fit are dropped and logged) and sends
+  them; the mirrored server queue then arrives by `Adopt` and the intents are replayed on it as
+  usual. Position goes to the server through Connect `state` reports, never as a queue edit.
 
 ## AudioBackend
 
@@ -522,3 +529,4 @@ _Updated in session-017 — 2026-12-12 (the sources explorer calls, MD1.8a)._
 _Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `discover_providers`, online only; the extractor's admin routes)._
 _Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
 _Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._
+_Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._

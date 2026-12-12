@@ -31,7 +31,7 @@ use chorus_wire::queue::QueueDto;
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
-use tracing::warn;
+use tracing::{info, warn};
 
 use crate::api::{Api, QueueEditError};
 use crate::audio::{AudioBackend, BackendEvent, LoadId, Volume};
@@ -40,7 +40,9 @@ use crate::outbox::{Outbox, PlayEventRecord};
 use crate::queue_sync::QueueSync;
 
 mod edits;
+mod pending;
 mod source;
+pub use pending::{PendingQueue, PendingStore};
 use source::Skips;
 pub use source::{CopyChoice, Playable, ServerSource, TrackSource};
 
@@ -186,6 +188,8 @@ pub struct PlayerParts {
     pub clock: Arc<dyn Clock>,
     /// `None`: local-only (edits are final at once).
     pub queue_remote: Option<Arc<dyn QueueRemote>>,
+    /// Where unconfirmed queue edits survive a restart (G-009); `None`: in memory only.
+    pub pending: Option<Arc<dyn PendingStore>>,
 }
 
 /// Start the actor.
@@ -203,6 +207,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         pending_edits: 0,
     };
     let (snap_tx, snap_rx) = watch::channel(first);
+    let kept = parts.pending.as_ref().map(|store| (store.clone(), pending::writer(store.clone())));
     let actor = Actor {
         queue: Arc::new(Queue::default()),
         qs: QueueSync::default(),
@@ -225,6 +230,8 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         next_load: 0,
         resolved_tx,
         snapshots: snap_tx,
+        kept,
+        kept_revision: 0,
     };
     let task = tokio::spawn(actor.run(rx, parts.backend_events, resolved_rx, queue_rx));
     (PlayerHandle { tx }, snap_rx, task)
@@ -308,6 +315,10 @@ struct Actor {
     next_load: u64,
     resolved_tx: UnboundedSender<(LoadId, Found)>,
     snapshots: watch::Sender<Snapshot>,
+    /// The pending edits' store and its writer (G-009).
+    kept: Option<(Arc<dyn PendingStore>, pending::Writer)>,
+    /// The `qs` revision last handed to the writer.
+    kept_revision: u64,
 }
 
 impl Actor {
@@ -322,6 +333,7 @@ impl Actor {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut skip_tick = tokio::time::interval(SKIP_TICK);
         skip_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        self.restore_kept().await;
         loop {
             tokio::select! {
                 msg = commands.recv() => match msg {
@@ -360,7 +372,36 @@ impl Actor {
         }
     }
 
-    fn publish(&self) {
+    /// Edits kept from before a restart become pending again (and are sent).
+    async fn restore_kept(&mut self) {
+        let Some((store, _)) = &self.kept else { return };
+        let Some(kept) = pending::restore(store.as_ref()).await else { return };
+        let (qs, dropped) = QueueSync::restore(kept.base, kept.ops);
+        if let Some((op, e)) = dropped.first() {
+            warn!(?op, error = %e, dropped = dropped.len(), "player: kept queue edits no longer fit");
+        }
+        info!(pending = qs.pending(), "player: queue edits kept from the last run");
+        self.qs = qs;
+        self.kept_revision = self.qs.revision();
+        self.queue = Arc::new(self.qs.local().clone());
+        self.pump();
+        self.publish();
+    }
+
+    /// Hand the pending edits to the writer when they changed since the last time.
+    fn keep_pending(&mut self) {
+        let Some((_, writer)) = &self.kept else { return };
+        if self.qs.revision() == self.kept_revision {
+            return;
+        }
+        self.kept_revision = self.qs.revision();
+        let (base, ops) = self.qs.kept();
+        let pending = (!ops.is_empty()).then(|| PendingQueue { base: base.clone(), ops });
+        writer.send_replace(pending);
+    }
+
+    fn publish(&mut self) {
+        self.keep_pending();
         self.snapshots.send_replace(Snapshot {
             queue: self.queue.clone(),
             transport: self.transport,

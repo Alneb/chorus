@@ -543,8 +543,8 @@ pub struct Played { entry: Entry, from: Layer }
   replay on the server's newer queue gives the server's order, and the remap of entry ids already
   handles new ids. `Advance` and `Previous` intents that no longer fit are dropped and reported,
   like a stale `Remove` today.
-- **Persisting pending intents** (G-009) matters more now, because a crash would lose a shuffle
-  toggle.
+- **Persisting pending intents** (G-009): built in session 017 (the mirror's `queue_pending`),
+  so a crash no longer loses a shuffle toggle.
 
 ### Subsonic play queue (savePlayQueue / getPlayQueue)
 **Built (session 017, G-153):** `chorus-subsonic/src/queue.rs` (`plan` is the pure mapping below, unit-tested as `subsonic_flatten_round_trip` and two more). The mapping:

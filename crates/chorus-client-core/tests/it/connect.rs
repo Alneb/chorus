@@ -47,6 +47,7 @@ async fn client(server: &support::Server, key: String, name: &str) -> Client {
         sink: Arc::new(outbox.clone()),
         clock: Arc::new(clock.clone()),
         queue_remote: Some(Arc::new(api.clone())),
+        pending: None,
     });
     let wake = Arc::new(Notify::new());
     follow_sync(SyncEngine::new(api.clone(), mirror), player.clone(), wake.clone());

@@ -68,6 +68,7 @@ fn rig() -> Rig {
         sink: sink.clone(),
         clock: Arc::new(clock.clone()),
         queue_remote: None,
+        pending: None,
     });
     Rig { player, snaps, ctl, clock, sink }
 }
@@ -366,4 +367,68 @@ async fn a_repeat_all_wrap_draws_the_next_shuffled_pass() {
     sorted.sort_unstable();
     assert_eq!(sorted, ids, "the same tracks");
     r.playing(second[0]).await;
+}
+
+/// A server that never answers: edits stay pending.
+#[derive(Debug)]
+struct Silent;
+
+impl QueueRemote for Silent {
+    fn edit(&self, _: QueueVersion, _: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+        Box::pin(std::future::pending())
+    }
+}
+
+/// The kept edits, in memory.
+#[derive(Debug, Default)]
+struct Kept(Mutex<Option<PendingQueue>>);
+
+impl PendingStore for Kept {
+    fn load(&self) -> BoxFuture<'static, Option<PendingQueue>> {
+        let k = self.0.lock().unwrap().clone();
+        Box::pin(async move { k })
+    }
+
+    fn save(&self, pending: Option<PendingQueue>) -> BoxFuture<'static, ()> {
+        *self.0.lock().unwrap() = pending;
+        Box::pin(async {})
+    }
+}
+
+fn rig_with(kept: &Arc<Kept>) -> Rig {
+    let clock = ManualClock::new(T0);
+    let (backend, ctl, events) = fake(Arc::new(clock.clone()));
+    let sink = Arc::new(VecSink::default());
+    let (player, snaps, _task) = spawn(PlayerParts {
+        backend: Box::new(backend),
+        backend_events: events,
+        source: Arc::new(Urls),
+        sink: sink.clone(),
+        clock: Arc::new(clock.clone()),
+        queue_remote: Some(Arc::new(Silent)),
+        pending: Some(kept.clone()),
+    });
+    Rig { player, snaps, ctl, clock, sink }
+}
+
+/// G-009: an edit the server hasn't confirmed survives a restart and is pending again.
+#[tokio::test]
+async fn unconfirmed_queue_edits_survive_a_restart() {
+    let kept = Arc::new(Kept::default());
+    let mut r = rig_with(&kept);
+    r.send(Command::Edit(QueueOp::Append { tracks: tracks(&[1, 2]) })).await;
+    r.until("the edit pending", |s| s.pending_edits == 1).await;
+    for _ in 0..200 {
+        if kept.0.lock().unwrap().is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(kept.0.lock().unwrap().as_ref().map(|k| k.ops.len()), Some(1), "kept");
+    r.player.shutdown().await;
+
+    let mut again = rig_with(&kept);
+    let s = again.until("the kept edit restored", |s| s.pending_edits == 1).await;
+    let restored: Vec<i64> = s.queue.entries().iter().map(|e| num(e.track)).collect();
+    assert_eq!(restored, vec![1, 2]);
 }

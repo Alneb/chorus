@@ -71,11 +71,30 @@ pub struct QueueSync {
     pending: VecDeque<Intent>,
     local: Queue,
     next_seq: u64,
+    /// Counts changes to `base` or `pending`, so a caller saves them only when they changed.
+    revision: u64,
 }
 
 impl QueueSync {
     pub fn new(base: Queue) -> Self {
-        Self { local: base.clone(), base, pending: VecDeque::new(), next_seq: 0 }
+        Self { local: base.clone(), base, pending: VecDeque::new(), next_seq: 0, revision: 0 }
+    }
+
+    /// Edits kept from before a restart, replayed on their `base` (those that no longer fit
+    /// are dropped and returned).
+    pub fn restore(base: Queue, ops: Vec<QueueOp>) -> (Self, Vec<(QueueOp, QueueError)>) {
+        let mut qs = Self::new(base);
+        let dropped = ops.into_iter().filter_map(|op| qs.edit(op.clone()).err().map(|e| (op, e))).collect();
+        (qs, dropped)
+    }
+
+    /// The server queue the pending intents were made on, and the intents in order.
+    pub fn kept(&self) -> (&Queue, Vec<QueueOp>) {
+        (&self.base, self.pending.iter().map(|i| i.op.clone()).collect())
+    }
+
+    pub const fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// What plays and shows: the server's queue with the pending intents applied.
@@ -91,6 +110,7 @@ impl QueueSync {
     pub fn edit(&mut self, op: QueueOp) -> Result<(), QueueError> {
         let created = apply(&mut self.local, &op)?;
         self.next_seq += 1;
+        self.revision += 1;
         self.pending.push_back(Intent { seq: self.next_seq, op, created });
         Ok(())
     }
@@ -102,6 +122,7 @@ impl QueueSync {
 
     /// No server (offline-only use, or tests): every intent is final at once.
     pub fn settle_locally(&mut self) {
+        self.revision += 1;
         self.pending.clear();
         self.base = self.local.clone();
     }
@@ -139,6 +160,7 @@ impl QueueSync {
     }
 
     fn rederive(&mut self, mut ids: HashMap<EntryId, EntryId>) -> Remap {
+        self.revision += 1;
         let mut local = self.base.clone();
         let mut kept = VecDeque::with_capacity(self.pending.len());
         let mut dropped = Vec::new();
@@ -219,6 +241,25 @@ mod tests {
             q.apply(op.clone()).unwrap();
         }
         q
+    }
+
+    /// G-009: kept intents replay on their base after a restart; one that no longer fits is
+    /// dropped and reported, and every change moves the revision.
+    #[test]
+    fn kept_intents_restore_on_their_base() {
+        let mut s = QueueSync::new(Queue::default());
+        let r0 = s.revision();
+        s.edit(QueueOp::Append { tracks: t(&[1, 2]) }).unwrap();
+        assert!(s.revision() > r0);
+        let (base, ops) = s.kept();
+        let mut ops = ops;
+        let id = |n: u64| serde_json::from_value::<EntryId>(serde_json::json!(n)).unwrap();
+        ops.push(QueueOp::Remove { entries: vec![id(0)] });
+        ops.push(QueueOp::Jump { entry: id(99) });
+        let (restored, dropped) = QueueSync::restore(base.clone(), ops);
+        assert_eq!(restored.pending(), 2, "the append and the remove of its first entry");
+        assert_eq!(restored.local().entries().len(), 1);
+        assert_eq!(dropped.len(), 1, "the jump to an entry that never was");
     }
 
     #[test]
