@@ -130,9 +130,14 @@ impl Library<'_> {
     }
 
     /// `album`'s cover as a file in the art cache, if it has one: the embedded front cover, another
-    /// embedded picture, then the folder image (`art`). `size`: a thumbnail's longest edge.
+    /// embedded picture, the folder image, then a fetched one (`art`). `size`: a thumbnail's longest edge.
     pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
         Ok(art::cover(self.store, art, album, size).await?)
+    }
+
+    /// `artist`'s portrait as a file in the art cache, if one was fetched (METADATA.md MD2).
+    pub async fn portrait(&self, art: &ArtCache, artist: Id<Artist>, size: Option<u32>) -> Result<Option<PathBuf>> {
+        Ok(art::portrait(self.store, art, artist, size).await?)
     }
 }
 

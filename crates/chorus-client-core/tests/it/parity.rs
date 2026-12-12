@@ -89,6 +89,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("genres", "every source keeps changing them: counts and songs come from the server (GENRES.md)"),
     ("genre_tracks", "see genres"),
     ("genre_albums", "see genres"),
+    ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
+    ("release_group_info", "see artist_info"),
     ("random_tracks", "a random mix is drawn from the whole library by the server: online-only"),
     ("entity_sources", "the sources explorer: claim lists are large, online-only (METADATA.md §17 Q7)"),
     ("metadata_sources", "the sources explorer: live server state"),
@@ -111,6 +113,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("oidc_login", "browser login"),
     ("oidc_callback", "browser login"),
     ("cover", "media bytes, not data"),
+    ("artist_image", "media bytes, not data"),
     ("stream", "media bytes, not data"),
     ("stream_copy", "media bytes, not data"),
 ];

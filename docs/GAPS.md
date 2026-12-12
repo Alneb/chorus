@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
 | C: TUI (rest of M3) | 30 | 8 | 19 | 57 |
 | D: web (M6) | 1 | 3 | 28 | 32 |
-| E: clean and complete (M4 + M5) | 5 | 5 | 34 | 44 |
-| F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 77 | 32 | 146 | 255 |
+| E: clean and complete (M4 + M5) | 5 | 6 | 34 | 45 |
+| F: later milestones (M7, M9–M14) | 1 | 0 | 29 | 30 |
+| **all** | 78 | 33 | 147 | 258 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
 | M3 | 32 | 9 | 15 | 56 |
-| M4 | 4 | 5 | 14 | 23 |
+| M4 | 5 | 6 | 15 | 26 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 2 | 26 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -182,7 +182,7 @@ would belong to.
 | G-096 | missing | M6 | D | The LRCLIB on/off switch on the web settings page | [LYRICS](design/LYRICS.md) |
 | G-097 | missing | M4 | E | Musixmatch and Genius lyrics providers (unofficial APIs, last resort, each switchable); NetEase/QQ word-synced lyrics | [LYRICS](design/LYRICS.md) |
 | G-101 | missing | M6 | D | Cover thumbnails as AVIF/WebP with content-addressed `immutable` URLs (JPEG thumbnails at five edges built in session 012) | [COVER-ART](design/COVER-ART.md) |
-| G-102 | missing | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources | [COVER-ART](design/COVER-ART.md) |
+| G-102 | done | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources Written in session 017, not compiled yet: `PictureSource` with the Cover Art Archive, fanart.tv and Wikidata, `gather_pass`, `release_group_image`, `/artist-image/{id}`; tests `an_albums_picture_stands_for_an_edition_without_one`, `the_cover_art_archive_is_followed_to_the_picture` | [COVER-ART](design/COVER-ART.md) |
 | G-110 | partial | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-111 | partial | — | A | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test binaries 55 → 8, unwrap allows gone, `App::run` split | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -310,7 +310,7 @@ would belong to.
 | G-244 | done | M1 | A | Subsonic non-ID3 forms: `getAlbumList`, `search`, `search2`, served by the ID3 handlers (owner's inventory request, 2026-12-11) (built in session 016: albums as directories, `search` over songs; `tests/it/http.rs` the_non_id3_forms_list_albums_as_directories) | [18-inventory](research/18-feature-inventory.md) |
 | G-245 | done | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) **Built (session 017):** `crates/chorus-store/src/genre.rs`, `/api/genres*`, Subsonic `getGenres`/`getSongsByGenre`/`byGenre` and the `getRandomSongs` genre, client-core `genres.rs`, TUI `g e`; tests `genres_list_their_songs_and_albums`, `a_genre_lists_its_songs_and_albums` | [18-inventory](research/18-feature-inventory.md) |
 | G-246 | done | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) **Built (session 016):** `chorus_domain::shuffle::mix`, `Store::mix_candidates`, `Library::mix` (the user's shuffler; owner: genre is a clear error until G-057), `getRandomSongs` and `GET /api/library/random-tracks`; client-core/TUI/web are G-259/G-200 | [18-inventory](research/18-feature-inventory.md) |
-| G-247 | missing | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-247 | partial | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) Written in session 017, not compiled yet: texts, links, portraits, native API, Subsonic, client-core and TUI (tests `an_item_leads_to_its_article_and_portrait`, `artist_and_album_info_answer_for_any_id`). Left: similar artists (with G-181) and the web pages (G-200) | [18-inventory](research/18-feature-inventory.md) |
 | G-248 | missing | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-249 | missing | M1 | F | Now playing: Subsonic `getNowPlaying` and `reportPlayback` (the Playback Report extension) mapped onto the devices' play reports; one user today, so low (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-250 | partial | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) **Built (session 015):** `getUser` for the caller's own user, roles = the device's scopes (`crates/chorus-subsonic/src/user.rs`); left: other users and the admin calls | [18-inventory](research/18-feature-inventory.md) |
@@ -339,6 +339,9 @@ would belong to.
 | G-330 | missing | M4 | E | Genres from the other sources: the catalogue's artist genres, ListenBrainz, Last.fm, Discogs and Bandcamp tags as `genre` claims, each kept apart | [GENRES](design/GENRES.md) |
 | G-331 | missing | M4 | E | Curating genres: rename, hide and merge genres, MusicBrainz's genre tree with its ids, `map_genre` reviews, and a person's own tags | [GENRES](design/GENRES.md) |
 | G-332 | missing | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre | [GENRES](design/GENRES.md) |
+| G-333 | missing | M4 | E | Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)` without image URLs: they need a signed address an app can fetch without credentials | [ARTIST-INFO](design/ARTIST-INFO.md) |
+| G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
+| G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

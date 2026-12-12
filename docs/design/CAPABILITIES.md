@@ -61,7 +61,8 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Stream provider and extractor health | `discover_providers` | n/a (no such call) | `discover_providers`, `providers`, `providers_line` | `ShowDiscover`, `view:Discover` | — | G-187 |
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | — | G-201 |
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | — | G-201 |
-| Cover art | `cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | — | G-200 |
+| Cover art | `cover`, `artist_image` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | — | G-200 |
+| Artist and album information | `artist_info`, `release_group_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `info_lines` | `Info` | — | G-200, G-333 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | — | G-201 |
 | Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | — | G-201 |
 | Where each value came from: every source's claims and the links (sources explorer) | `entity_sources` | n/a (no such concept) | `entity_sources` | `Sources` | — | G-305 |
@@ -180,3 +181,4 @@ _Updated in session-016 — 2026-12-11._
 _Updated in session-017 — 2026-12-12 (discover_materialise, track_skips)._
 _Updated in session-017 — 2026-12-12 (copy pins per edition and the copy preference in the TUI, G-212)._
 _Updated after session-017 — 2026-12-12 (genre browsing)._
+_Updated after session-017 — 2026-12-12 (artist and album information)._

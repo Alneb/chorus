@@ -314,6 +314,29 @@ async fn random_songs_come_from_the_library_within_the_years_asked() {
     assert_eq!(json(&app, &format!("/rest/getRandomSongs?{pano}")).await["error"]["code"], 50);
 }
 
+/// G-247: an artist and album no source spoke about still answer, in both encodings.
+#[tokio::test]
+async fn artist_and_album_info_answer_for_any_id() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, album, artist) = ids(&app, &auth).await;
+    for id in [&artist, &album, &song] {
+        let info = json(&app, &format!("/rest/getArtistInfo2?{auth}&id={id}")).await;
+        assert!(info["status"] == "ok" && info["artistInfo2"].is_object(), "{info}");
+    }
+    assert!(json(&app, &format!("/rest/getArtistInfo?{auth}&id={artist}")).await["artistInfo"].is_object());
+    for method in ["getAlbumInfo", "getAlbumInfo2"] {
+        let info = json(&app, &format!("/rest/{method}?{auth}&id={album}")).await;
+        assert!(info["albumInfo"].is_object(), "{info}");
+    }
+    assert_eq!(json(&app, &format!("/rest/getArtistInfo2?{auth}&id=ar-nobody")).await["error"]["code"], 70);
+    assert_eq!(json(&app, &format!("/rest/getArtistInfo2?{pano}&id={artist}")).await["error"]["code"], 50);
+    assert_eq!(
+        get(&app, &format!("/rest/getCoverArt?{auth}&id={artist}"), None).await.0,
+        StatusCode::OK,
+        "an error envelope"
+    );
+}
+
 /// G-245: genres come from the files' tags, under any spelling an app sends.
 #[tokio::test]
 async fn genres_list_their_songs_and_albums() {

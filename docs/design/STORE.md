@@ -166,7 +166,7 @@ These exist so that later milestones add rows instead of reshaping tables. What 
 - `artist_relation` (member_of, subgroup_of, renamed_to, founder_of, supporting_musician_of, tribute_to, collaboration, is_person, spin_off; unique per (from, to, kind)): read into artist profiles (`catalog.rs`) and moved by merges; nothing writes them yet outside tests (MusicBrainz in M4, curation later). Families are computed from shared members, never stored. [G-018]
 - `recording_relation`, `recording_work`, `work`, `work_alias`, `credit_role`, `series`, `release_group_series`, `label`, `release_label`: moved by merges, and `credit_role` read by the recording page; filled from MusicBrainz in M4.
 - `external_id` is **in use** for ISRCs (namespace `isrc`, many per recording, positive evidence only) and merged-away MBIDs; the other namespaces (Discogs, Spotify, setlist.fm…) wait for their providers. `mb_redirect`: M4.
-- `image`, `release_image`, `artist_image`, `release_video`: covers are still served from the album folder; video playback is planned for the very end.
+- `image`, `release_image`, `release_group_image`, `artist_image`: **in use** (G-102) for pictures fetched from outside ([COVER-ART](COVER-ART.md) §Fetched pictures); covers in the files or folder need no row. `release_video`: video playback is planned for the very end.
 - `tag`, `entity_tag`, `genre`, `tag_genre`: **in use** (G-245): every source kept apart, one curated list, read through the view `track_genre` ([GENRES](GENRES.md)); the tree is G-331.
 - `lyrics` (several per song: original, translation, romanised; plain, line- or word-synced): synced lyrics come in phase C; the `.lrc` sidecar is still a flag on the copy (`has_lrc`).
 - Each feature that fills one adds its chorus-domain enum and extends the enum-value tests.
@@ -280,3 +280,4 @@ _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" item
 
 _Updated in session-017 — 2026-12-12 (stale comments: G-063 partial)._
 _Updated after session-017 — 2026-12-12 (genres in use)._
+_Updated after session-017 — 2026-12-12 (fetched pictures in use)._

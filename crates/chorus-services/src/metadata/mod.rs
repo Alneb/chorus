@@ -5,6 +5,7 @@
 //!   and a person's request obey one rate limit) and keeps every record it fetches.
 //! * [`matching`]: which release of a source ours is; the background sweep.
 //! * [`catalogue`]: which catalogue track a song is.
+//! * [`pictures`]: articles, covers and portraits.
 //!
 //! Sources arrive as [`AnySource`]: the port of `chorus_metadata::lookup` made object-safe, so a
 //! list can hold different ones.
@@ -20,6 +21,9 @@ pub mod fixed;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
+pub mod pictures;
+#[cfg(test)]
+mod pictures_tests;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -93,6 +97,7 @@ impl MetadataError {
 pub struct Metadata {
     store: Store,
     sources: Vec<Arc<dyn AnySource>>,
+    gallery: Option<pictures::Gallery>,
 }
 
 impl std::fmt::Debug for Metadata {
@@ -104,12 +109,14 @@ impl std::fmt::Debug for Metadata {
 
 impl Metadata {
     pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
-        Self { store, sources }
+        Self { store, sources, gallery: None }
     }
 
-    /// The sources that are on.
+    /// The sources that are on, the picture sources included.
     pub fn on(&self) -> Vec<Source> {
-        self.sources.iter().map(|s| s.name()).collect()
+        let pictures = self.gallery.iter().flat_map(pictures::Gallery::names);
+        let all: std::collections::BTreeSet<Source> = self.sources.iter().map(|s| s.name()).chain(pictures).collect();
+        all.into_iter().collect()
     }
 
     /// The source, if it is on.

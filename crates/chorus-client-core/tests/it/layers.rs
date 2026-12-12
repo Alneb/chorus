@@ -58,6 +58,7 @@ const EXEMPT: &[(&str, &str)] = &[
     ("stream", "a signed media URL the player fetches"),
     ("stream_copy", "a signed media URL the player fetches"),
     ("cover", "a signed image URL the UI fetches"),
+    ("artist_image", "a signed image URL the UI fetches"),
     // A WebSocket: chorus_client_core::connect holds it (tests/connect.rs).
     ("events", "the event socket, opened by the Connect client"),
 ];
@@ -220,6 +221,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.genres().await);
     seen.note(&api.genre_tracks(fake.cast(), 0, 10).await);
     seen.note(&api.genre_albums(fake.cast(), 0, 10).await);
+    seen.note(&api.artist_info(fake.cast()).await);
+    seen.note(&api.release_group_info(fake.cast()).await);
     seen.note(&api.search("archangel", Some(5)).await);
     seen.note(&api.sync(0, 10).await);
 

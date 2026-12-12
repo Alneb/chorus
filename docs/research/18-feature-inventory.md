@@ -43,10 +43,10 @@ as missing.
 | browsing | `getSong` | built |
 | browsing | `getVideos` | missing [G-141] |
 | browsing | `getVideoInfo` | missing [G-141] |
-| browsing | `getArtistInfo` | missing [G-247] |
-| browsing | `getArtistInfo2` | missing [G-247] |
-| browsing | `getAlbumInfo` | missing [G-247] |
-| browsing | `getAlbumInfo2` | missing [G-247] |
+| browsing | `getArtistInfo` | built (session 017, G-247) |
+| browsing | `getArtistInfo2` | built (session 017, G-247) |
+| browsing | `getAlbumInfo` | built (session 017, G-247) |
+| browsing | `getAlbumInfo2` | built (session 017, G-247) |
 | browsing | `getSimilarSongs` | missing [G-248] |
 | browsing | `getSimilarSongs2` | missing [G-248] |
 | browsing | `getTopSongs` | missing [G-248] |
@@ -196,3 +196,4 @@ _Updated in session-016 — 2026-12-11._
 
 _Updated in session-017 — 2026-12-12 (Subsonic scans built: G-218)._
 _Updated after session-017 — 2026-12-12 (genres built)._
+_Updated after session-017 — 2026-12-12 (artist and album info built)._

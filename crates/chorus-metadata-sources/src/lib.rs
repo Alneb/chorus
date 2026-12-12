@@ -4,5 +4,13 @@
 
 #[cfg(feature = "catalogue")]
 pub mod catalogue;
+#[cfg(feature = "coverart")]
+pub mod coverart;
+#[cfg(feature = "fanart")]
+pub mod fanart;
 #[cfg(feature = "musicbrainz")]
 pub mod musicbrainz;
+#[cfg(feature = "web")]
+pub mod web;
+#[cfg(feature = "wikidata")]
+pub mod wikidata;

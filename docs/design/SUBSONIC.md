@@ -15,7 +15,8 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `getAlbumList`, `search2`, `search` | the older non-ID3 forms (G-244, session 016), answered by the same reads: albums come as directories (`isDir`, `title`, `parent` = the album artist, as on Navidrome); `search2` takes `search3`'s parameters; `search` (1.0) lists songs as `match`, searching `any` or `artist`+`album`+`title` together, paged by `count`/`offset`; `totalHits` is offset plus the page (chorus doesn't count the whole result); `newerThan` is ignored |
 | `stream` | the original (`ServeFile`: Range → 206, conditional requests), or an ffmpeg transcode when `maxBitRate`/`format` ask for it (see Transcoding). `timeOffset` supported (extension `transcodeOffset`) |
 | `download` | always the original file |
-| `getCoverArt` | the embedded front cover of the album's tracks, else another embedded picture, else the folder's `cover|folder|front.{jpg,jpeg,png,webp}`, served from the server's art cache; `size` gives a JPEG thumbnail rounded up to 64/128/256/512/1024 px (never upscaled); `Cache-Control: public, max-age=86400`. See design/COVER-ART.md |
+| `getArtistInfo(2)`, `getAlbumInfo(2)` | G-247, session 017: `biography` or `notes` (ending with the page and licence it came from) and `musicBrainzId`; an album's or song's id names its artist or album. No image URLs [G-333], no similar artists [G-181] ([ARTIST-INFO](ARTIST-INFO.md)) |
+| `getCoverArt` | an artist's id gives their portrait, when one was fetched; else: the embedded front cover of the album's tracks, else another embedded picture, else the folder's `cover|folder|front.{jpg,jpeg,png,webp}`, served from the server's art cache; `size` gives a JPEG thumbnail rounded up to 64/128/256/512/1024 px (never upscaled); `Cache-Control: public, max-age=86400`. See design/COVER-ART.md |
 | `scrobble` | `submission=true` (default): a listen of each `id`, at `time` (ms) or one track length before now, linked to the track at once; `submission=false`: "now playing" only. Repeats are deduplicated. See [SCROBBLES.md](SCROBBLES.md) |
 | `star`, `unstar` | `id` (songs) = love / clear the love (a hate set elsewhere is kept), `albumId`, `artistId` = stars; repeatable; every id checked first. Needs the `playlists` scope. Loves reach ListenBrainz and Last.fm through the outbox. See [SCROBBLES.md §Likes and deletes](SCROBBLES.md#likes-and-deletes) |
 | `getStarred2`, `getStarred` | starred artists, albums, songs (same payload, `starred2` / `starred`) |
@@ -110,3 +111,4 @@ _Updated in session-016 — 2026-12-11 (getRandomSongs: G-246)._
 _Updated in session-017 — 2026-12-12 (startScan and getScanStatus: G-218)._
 _Updated in session-017 — 2026-12-12 (the play queue: G-153)._
 _Updated after session-017 — 2026-12-12 (genres: G-245)._
+_Updated after session-017 — 2026-12-12 (artist and album info, portraits)._

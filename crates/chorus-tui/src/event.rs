@@ -4,11 +4,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chorus_client_core::cover::Cover;
+use chorus_client_core::cover::{Cover, Of};
 use chorus_client_core::explore::CopyRow;
 use chorus_client_core::library::Library;
 use chorus_client_core::search::Answer;
-use chorus_domain::id::{RecordingUid, ReleaseUid};
+use chorus_domain::id::RecordingUid;
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
 use chorus_wire::library::TrackDto;
@@ -66,11 +66,11 @@ pub enum Event {
     /// One line for the status bar.
     Notice(String),
     Cover {
-        edition: ReleaseUid,
+        of: Of,
         result: Result<Option<Arc<Cover>>, String>,
     },
     Encoded {
-        edition: ReleaseUid,
+        of: Of,
         size: Size,
         result: Result<Encoded, String>,
     },

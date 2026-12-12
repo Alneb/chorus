@@ -24,6 +24,7 @@ pub mod event;
 pub mod genres;
 pub mod hit;
 pub mod imports;
+mod info;
 pub mod journal;
 pub mod listens;
 pub mod login;

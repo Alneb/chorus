@@ -18,6 +18,7 @@ pub mod error;
 pub mod genres;
 pub mod ids;
 pub mod imports;
+pub mod info;
 pub mod library;
 pub mod library_writes;
 pub mod lyrics;

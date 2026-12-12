@@ -48,8 +48,9 @@ const fn artist_policy(f: ArtistField) -> FieldPolicy {
         | ArtistField::SortName
         | ArtistField::Kind
         | ArtistField::Disambiguation
-        | ArtistField::Mbid => FieldPolicy::Canonical,
-        ArtistField::Alias | ArtistField::Genre => FieldPolicy::Union,
+        | ArtistField::Mbid
+        | ArtistField::Biography => FieldPolicy::Canonical,
+        ArtistField::Alias | ArtistField::Genre | ArtistField::Link => FieldPolicy::Union,
     }
 }
 
@@ -57,7 +58,8 @@ const fn group_policy(f: ReleaseGroupField) -> FieldPolicy {
     match f {
         ReleaseGroupField::Title => FieldPolicy::Printed,
         ReleaseGroupField::PrimaryType | ReleaseGroupField::Mbid => FieldPolicy::FileFirst,
-        ReleaseGroupField::SecondaryType | ReleaseGroupField::Genre => FieldPolicy::Union,
+        ReleaseGroupField::Description => FieldPolicy::Canonical,
+        ReleaseGroupField::SecondaryType | ReleaseGroupField::Genre | ReleaseGroupField::Link => FieldPolicy::Union,
     }
 }
 

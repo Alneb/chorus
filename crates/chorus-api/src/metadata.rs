@@ -306,6 +306,7 @@ fn url_of(r: &RecordRef) -> Option<String> {
         (Source::MusicBrainz, kind) => {
             Some(format!("https://musicbrainz.org/{}/{id}", kind.as_str().replace('_', "-")))
         }
+        (Source::Wikidata, _) => Some(format!("https://www.wikidata.org/wiki/{id}")),
         (Source::Catalogue | Source::Spotify, RecordKind::Release | RecordKind::Album) => {
             Some(format!("https://open.spotify.com/album/{id}"))
         }

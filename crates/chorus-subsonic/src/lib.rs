@@ -3,7 +3,7 @@
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
 //! `search3` (ranked by chorus-search; the older `getAlbumList`, `search2` and `search` are the
-//! same reads in the non-ID3 shapes, albums as directories), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
+//! same reads in the non-ID3 shapes, albums as directories), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `getArtistInfo(2)` and `getAlbumInfo(2)` ([`info`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
 //! `getOpenSubsonicExtensions`, and `scrobble` (M2: `submission=true` stores a listen counted by
@@ -23,6 +23,7 @@
 
 mod genres;
 mod ids;
+mod info;
 mod lyrics;
 mod payload;
 mod playlists;
@@ -120,6 +121,9 @@ enum Method {
     GetRandomSongs,
     GetGenres,
     GetSongsByGenre,
+    GetArtistInfo,
+    GetArtistInfo2,
+    GetAlbumInfo,
     Stream,
     Download,
     GetCoverArt,
@@ -168,6 +172,9 @@ impl Method {
             "getRandomSongs" => Self::GetRandomSongs,
             "getGenres" => Self::GetGenres,
             "getSongsByGenre" => Self::GetSongsByGenre,
+            "getArtistInfo" => Self::GetArtistInfo,
+            "getArtistInfo2" => Self::GetArtistInfo2,
+            "getAlbumInfo" | "getAlbumInfo2" => Self::GetAlbumInfo,
             "stream" => Self::Stream,
             "download" => Self::Download,
             "getCoverArt" => Self::GetCoverArt,
@@ -211,7 +218,13 @@ impl Method {
             | Self::GetSongsByGenre
             | Self::GetStarred
             | Self::GetStarred2 => Kind::Browse,
-            Self::GetMusicFolders | Self::GetGenres | Self::GetLyrics | Self::GetLyricsBySongId => Kind::LibraryFacts,
+            Self::GetMusicFolders
+            | Self::GetArtistInfo
+            | Self::GetArtistInfo2
+            | Self::GetAlbumInfo
+            | Self::GetGenres
+            | Self::GetLyrics
+            | Self::GetLyricsBySongId => Kind::LibraryFacts,
             Self::Star
             | Self::Unstar
             | Self::SetRating
@@ -481,6 +494,9 @@ async fn dispatch(
         Method::List(list) => lists(app, list, p, f, &st).await?,
         Method::GetGenres => genres::list(svc, f).await?,
         Method::GetSongsByGenre => genres::songs(svc, p, f, &st).await?,
+        Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo").await?,
+        Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2").await?,
+        Method::GetAlbumInfo => info::album(svc, p, f).await?,
         Method::GetRandomSongs => random_songs(app, p, f, need_device(device, "a mix needs a user")?, &st).await?,
         Method::Star | Method::Unstar => {
             star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
@@ -822,10 +838,15 @@ async fn search1(
     Ok(ok(f, Some("searchResult"), Some(to_value(&payload::search_result1(offset, &songs, st))?)))
 }
 
-/// Cover art (chorus-services `art`): the embedded front cover, another embedded picture, then the
-/// folder image; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
+/// Cover art (chorus-services `art`): the embedded front cover, another embedded picture, the
+/// folder image, then a fetched one; an artist's id answers their portrait; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
 async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response, SubsonicError> {
+    let size = p.get("size").and_then(|v| v.parse().ok());
     let album = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
+        Some(SubsonicId::Artist(a)) => {
+            let path = app.svc().library().portrait(&app.art, a, size).await.map_err(|e| internal(&e))?;
+            return image(path, req).await;
+        }
         Some(SubsonicId::Album(id)) => id,
         Some(SubsonicId::Track(t)) => {
             app.svc()
@@ -838,8 +859,11 @@ async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response
         }
         _ => return Err(SubsonicError::not_found("cover art")),
     };
-    let size = p.get("size").and_then(|v| v.parse().ok());
-    match app.svc().library().cover(&app.art, album, size).await.map_err(|e| internal(&e))? {
+    image(app.svc().library().cover(&app.art, album, size).await.map_err(|e| internal(&e))?, req).await
+}
+
+async fn image(path: Option<std::path::PathBuf>, req: Request) -> Result<Response, SubsonicError> {
+    match path {
         Some(path) => Ok(playback::http::cover(path, req).await),
         None => Err(SubsonicError::not_found("cover art")),
     }

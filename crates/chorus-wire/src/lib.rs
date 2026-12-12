@@ -21,6 +21,7 @@ pub mod edits;
 pub mod error;
 pub mod genres;
 pub mod imports;
+pub mod info;
 pub mod library;
 pub mod likes;
 pub mod links;

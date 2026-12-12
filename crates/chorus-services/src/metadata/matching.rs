@@ -40,6 +40,8 @@ pub struct MatchReport {
     pub reviews: u32,
     pub none: u32,
     pub artists: u32,
+    /// Release groups' own records (the pages about them).
+    pub albums: u32,
     /// Why the pass stopped early (the source is down or asked us to wait).
     pub stopped: Option<String>,
 }
@@ -245,20 +247,31 @@ impl Metadata {
             }
         }
         if report.stopped.is_none() {
-            self.fetch_artists(source, limit, &mut report).await?;
+            for kind in [RecordKind::Artist, RecordKind::ReleaseGroup] {
+                self.fetch_linked((source, kind), limit, &mut report).await?;
+            }
         }
-        if report.asked > 0 || report.artists > 0 || report.stopped.is_some() {
+        if report.asked > 0 || report.artists + report.albums > 0 || report.stopped.is_some() {
             info!(
                 %source, asked = report.asked, linked = report.linked, editions = report.editions, reviews = report.reviews,
-                none = report.none, artists = report.artists, stopped = report.stopped.as_deref().unwrap_or(""), "release matching"
+                none = report.none, artists = report.artists, albums = report.albums, stopped = report.stopped.as_deref().unwrap_or(""), "release matching"
             );
         }
         Ok(report)
     }
 
-    /// Records of linked artists not fetched yet: their names, kind, aliases and bands.
-    async fn fetch_artists(&self, source: Source, limit: u32, report: &mut MatchReport) -> Result<(), MetadataError> {
-        for reference in self.store.links_without_record(source, RecordKind::Artist, limit).await? {
+    /// Records of linked artists and albums not fetched yet: an artist's names, kind, aliases and
+    /// bands; the pages about either.
+    async fn fetch_linked(
+        &self,
+        (source, kind): (Source, RecordKind),
+        limit: u32,
+        report: &mut MatchReport,
+    ) -> Result<(), MetadataError> {
+        if report.stopped.is_some() || !self.source(source)?.can().kinds.contains(&kind) {
+            return Ok(());
+        }
+        for reference in self.store.links_without_record(source, kind, limit).await? {
             let record = match self.record(&reference).await {
                 Ok(r) => r,
                 Err(e) if e.is_passing() => {
@@ -271,7 +284,8 @@ impl Metadata {
                 let mut tx = self.store.write().await?;
                 tx.put_record_claims(&record).await?;
                 tx.commit().await?;
-                report.artists += 1;
+                report.artists += u32::from(kind == RecordKind::Artist);
+                report.albums += u32::from(kind == RecordKind::ReleaseGroup);
             }
         }
         Ok(())

@@ -215,10 +215,10 @@ fn draw_cover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let box_h = square_h.min(area.height.saturating_sub(if caption_h > 0 { caption_h + 1 } else { 0 })).max(1);
     let cover_box = Rect { height: box_h, ..area };
     f.render_widget(Clear, cover_box);
-    let edition = subject.and_then(|(s, _)| app.cover_edition(s));
+    let of = subject.and_then(|(s, _)| app.cover_of(s));
     // Guard 4: no image under a popup.
     let (show, request) =
-        if app.overlay.is_some() { (Show::Placeholder, None) } else { app.art.frame(edition, Size::new(side, box_h)) };
+        if app.overlay.is_some() { (Show::Placeholder, None) } else { app.art.frame(of, Size::new(side, box_h)) };
     if let Some(r) = request {
         app.art_request(r);
     }

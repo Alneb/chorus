@@ -29,6 +29,7 @@
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
 - [design/GENRES.md](design/GENRES.md) — genres: every source's claims kept apart, the spelling key, the curated list, which genres a song has (recording, else album, else artist), and browsing by genre in every client
+- [design/ARTIST-INFO.md](design/ARTIST-INFO.md) — artist and album information: texts, links and portraits, where they come from, their licences, and every client's way to read them
 - [design/COVER-ART.md](design/COVER-ART.md) — cover art on the server: embedded pictures first (the owner's rule), then the folder image; the art cache (keys, invalidation, budget), thumbnails, prior art, real-library numbers
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
@@ -150,3 +151,4 @@ _Updated in session-016 — 2026-12-11 (design/METADATA.md)._
 _Updated in session-013 — 2026-12-11 (research/17 catalogue tiers)._
 _Updated in session-013 — 2026-12-11 (design/CATALOGUE.md)._
 _Updated after session-017 — 2026-12-12 (GENRES added)._
+_Updated after session-017 — 2026-12-12 (ARTIST-INFO added)._

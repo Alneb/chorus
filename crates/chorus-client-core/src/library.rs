@@ -17,6 +17,7 @@ use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
 
+use crate::cover::Of;
 use crate::format::{credit, sort_key};
 use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, Reads};
@@ -268,13 +269,16 @@ impl Library {
     }
 
     /// The edition whose cover stands for `hit`: an album's shown edition, a track's album's,
-    /// an artist's newest album with a cover (until artists have images of their own).
-    pub fn cover_of(&self, hit: Hit) -> Option<ReleaseUid> {
+    /// an artist's portrait, or their newest album with a cover.
+    pub fn cover_of(&self, hit: Hit) -> Option<Of> {
         let of = |g: &ReleaseGroupUid| self.albums.get(g).filter(|a| a.has_cover).and_then(|a| a.edition);
         match hit {
-            Hit::Album(g) => of(&g),
-            Hit::Track(t) => of(&self.track(t)?.album?),
-            Hit::Artist(a) => self.artist(a)?.albums.iter().find_map(of),
+            Hit::Album(g) => of(&g).map(Of::Edition),
+            Hit::Track(t) => of(&self.track(t)?.album?).map(Of::Edition),
+            Hit::Artist(a) => {
+                let otherwise = self.artist(a)?.albums.iter().find_map(of)?;
+                Some(Of::Artist { artist: a, otherwise })
+            }
         }
     }
 
