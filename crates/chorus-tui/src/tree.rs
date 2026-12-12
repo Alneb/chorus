@@ -118,15 +118,4 @@ impl Tree {
             self.list.select(Some(i));
         }
     }
-
-    /// Open an artist and select its row (a search hit); a filter that hides it is cleared.
-    pub fn reveal(&mut self, artist: ArtistUid, library: &Library) {
-        self.open_artists.insert(artist);
-        self.rebuild(library);
-        if !self.rows.contains(&Row::Artist(artist)) {
-            self.arrangement.filter = chorus_client_core::arrange::Filter::All;
-            self.rebuild(library);
-        }
-        self.list.select(self.rows.iter().position(|r| *r == Row::Artist(artist)));
-    }
 }

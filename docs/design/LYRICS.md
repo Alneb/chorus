@@ -300,8 +300,14 @@ _Updated in session-012 — 2026-12-10 (as built: lookup table, permanent errors
   don't directly contact the internet except for the server"). The sweep's gate becomes "no
   synced version and no instrumental verdict", so a plain file still gets LRCLIB's synced
   version (the file's text is kept).
-- **Clickable, keyboard-driven lyrics in the TUI** [G-221]: select a line, Enter or a click
-  seeks to it.
+- **Clickable, keyboard-driven lyrics in the TUI** [G-221, built in session 017]: on Now playing
+  the list keys (`j`/`k`, arrows, `gg`/`G`, the wheel) pick a line, starting from the sung one, and
+  the text stays on it instead of following the song. Enter, or a tap on any line, plays from it
+  (`lyrics::line_start`, the inverse of `current_line`, so the line that lights is the one
+  picked, lead and offset included). Esc, playing from a line, or the next song follows again. Lyrics
+  without times can be scrolled the same way, but have nothing to seek to.
 
 _Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
 _Updated in session-013 — 2026-12-11 (on-demand lookup and the new sweep gate, as built)._
+
+_Updated in session-017 — 2026-12-12 (clickable lyrics built: G-221)._

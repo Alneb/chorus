@@ -1181,7 +1181,11 @@ mod tests {
         tx.commit().await.unwrap();
         let detail = store.recording_detail(rec, HiddenRows::Exclude).await.unwrap().unwrap();
         assert_eq!(detail.title, "Song 1");
-        assert_eq!(detail.appearances.len(), 1, "the original's Song 1 is another recording until A3 merges them");
+        assert_eq!(
+            detail.appearances.len(),
+            1,
+            "the original's Song 1 is another recording until identification merges them"
+        );
         assert_eq!(detail.roles, Vec::new(), "nothing writes credit_role yet");
         let copies = store.recording_copies(rec, HiddenRows::Exclude, None).await.unwrap();
         assert_eq!(copies.iter().map(|c| c.codec).collect::<Vec<_>>(), [Codec::Flac, Codec::Opus]);

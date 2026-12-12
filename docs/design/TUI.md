@@ -118,8 +118,8 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 Considered, not used yet: **tui-input** (MIT, research/07 §6) for the search box, which needs only append and backspace today; it comes with the palette (cursor movement, history). **ratatui-image** waits for cover art, **souvlaki** for MPRIS. No code was copied from any of these.
 
 ### Gaps still open in client-core
-1. ~~Mirror location helper~~, ~~a sync loop that tells the UI when the mirror changed~~: built (`session::mirror_path`, `SyncView::generation`). `connect::follow_sync` is now unused by the TUI (the session's loop also flushes writes); keep it or fold it into `session`. [G-065]
-2. `Mirror::list` takes the kind as a string (`"group"`, `"edition"`, `"artist"`); a `DocKind` enum (what `DocKey::kind` returns) would make a typo a compile error. [G-066]
+1. ~~Mirror location helper~~, ~~a sync loop that tells the UI when the mirror changed~~: built (`session::mirror_path`, `SyncView::generation`). ~~`connect::follow_sync` unused~~: removed in session 017, the session's loop does its work [G-065].
+2. ~~`Mirror::list` takes the kind as a string~~: `mirror::DocKind` since session 017. [G-066]
 3. No lookup from a track id to its document: `Library::load` reads every edition to title queue entries. Fine today; at the 100k-track perf target an index (track uid → edition) would be cheaper than holding every edition. [G-067]
 4. The in-process test server (`tests/support`) can't be shared across crates, so the TUI's `tests/render.rs` builds its own; a small `chorus-testkit` dev crate would remove the copy. [G-068]
 
@@ -257,6 +257,30 @@ On the Library, **`v`** cycles the filter: all → with a loved song → rated (
 ### Play a mix (session 016) [G-259]
 **`g m`** ("go mix", beside `g r`) asks the server for 60 songs picked by the user's shuffler (`GET /api/library/random-tracks`, SHUFFLE.md §Random mixes) and plays them as the context, in the server's order: client-core's `play_mix` turns shuffle off first (the queue would otherwise reshuffle the mix) and starts a `ContextRef::Mix` context with the mix's seed. Songs this device's mirror doesn't hold yet are left out. Offline it says that a mix needs the server and that `g r` shuffles this device's library.
 
+### Library upkeep (session 017) [G-216, G-217]
+Two Settings rows, wording from client-core's `upkeep`:
+- **Library scan:** the last scan's report ("Enter scans now · last scan
+  2026-12-11: 2731 files, 3 new, 1 gone"; the hint first, so a narrow screen cuts the report). Enter starts one; while it runs the row shows the stage and count, re-read every 2 s.
+  When it ends the report is said, and a sync pass fetches the new music. If a scan already runs (started
+  by someone else), that one is followed.
+- **Deleted imports:** a popup of the imported playlists the user deleted, which importing skips;
+  Enter lets one come back with the next import.
+
+### Choosing the copy that plays (session 017) [G-212 partial]
+On the song page, Enter on a copy (its line or any of its facts) makes it the one that plays on
+every edition; Enter on the chosen one goes back to the automatic pick. The dim line at the bottom says
+which of the two Enter does. It needs the server; the page redraws from the server's answer.
+
+### Lyrics by hand (session 017) [G-221]
+On Now playing the list keys and the wheel pick a lyrics line and hold the text there; Enter or a
+tap plays from it; Esc follows the song again. Details: [LYRICS](LYRICS.md).
+
+### Sleep timer (session 017) [G-115]
+`Z` steps through 15, 30, 45, 60, 90 minutes, the end of the track, off. While it runs the player
+bar says "sleep 14 min". It pauses this device only. "End of track" pauses 0.4 s before the end, so the
+next song isn't heard starting; if the track is skipped it pauses too. The timer keeps counting
+while playback is paused. It isn't kept across restarts.
+
 ### Touch and mouse
 Touch arrives as mouse events (a tap is a click, a swipe is the wheel). Mouse capture is on by default (`mouse = false` in `tui.toml`, `F9` toggles while running, so terminal text selection stays reachable).
 - **One hit map per frame** (`hit.rs`): the renderer records each target with its rectangle *while drawing*; the input handler only looks a point up (topmost first: a popup is recorded after the screen under it). Geometry is never recomputed in the input handler, so a target can't be hit where it wasn't drawn.
@@ -381,3 +405,5 @@ _Updated in session-013 — 2026-12-11 (G-222 Now view and help built; G-224 shu
 _Updated in session-015 — 2026-12-11 (the TUI song page)._
 
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215; listen imports G-158, library control G-226, play a mix G-259)._
+
+_Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyrics by hand, the sleep timer)._

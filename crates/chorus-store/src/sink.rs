@@ -57,18 +57,6 @@ pub struct SinkAccount {
     pub updated_at: UnixMs,
 }
 
-impl SinkAccount {
-    pub fn to_ref(&self) -> AccountRef {
-        AccountRef {
-            id: self.id,
-            uid: self.uid,
-            user: self.user,
-            protocol: self.protocol,
-            base_url: self.base_url.clone(),
-        }
-    }
-}
-
 /// One line of `chorusd sink list`: the account (without its credential) and its deliveries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SinkSummary {

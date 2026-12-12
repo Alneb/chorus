@@ -52,7 +52,7 @@ pub async fn run(terminal: &mut DefaultTerminal, app: &mut App, inputs: &mut Inp
             Ok(()) = s.connect.changed() => app.on_connect(s.connect.borrow_and_update().clone()),
             Ok(()) = s.sync.changed() => app.on_sync(*s.sync.borrow_and_update()),
             Some(p) = s.problems.recv() => app.say(p),
-            _ = tick.tick(), if app.animating() => {}
+            _ = tick.tick(), if app.animating() => app.on_tick(),
             _ = term.recv() => app.quit = true,
             _ = hangup.recv() => app.quit = true,
         }

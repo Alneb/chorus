@@ -71,8 +71,8 @@ as missing.
 | media annotation | `setRating` | built |
 | media annotation | `scrobble` | built |
 | media annotation | `reportPlayback` | missing [G-249] |
-| media library scanning | `getScanStatus` | missing [G-218] |
-| media library scanning | `startScan` | missing [G-218] |
+| media library scanning | `getScanStatus` | built [G-218] |
+| media library scanning | `startScan` | built [G-218] |
 | media retrieval | `stream` | built |
 | media retrieval | `download` | built |
 | media retrieval | `hls` | missing [G-141] |
@@ -125,7 +125,7 @@ and the clients' own behaviour; G-233 checks Symfonium and Feishin for real befo
   - `getUser` [G-250]: most clients read their own roles (scrobbling, download, playlist).
   - `getRandomSongs` [G-246]: the "shuffle all" and random-mix button in every client.
   - `getAlbumList`, `search2` [G-244]: the non-ID3 forms, which the ID3 handlers can serve.
-  - `getScanStatus`, `startScan` [G-218].
+  - ~~`getScanStatus`, `startScan`~~ [G-218], built in session 017.
 - **Needed by whole client families:**
   - `getIndexes`, `getMusicDirectory` [G-243]: folder-mode clients (DSub, Ultrasonic and others)
     browse only this way.
@@ -193,3 +193,5 @@ across layers.
 
 _Updated in session-015 — 2026-12-11._
 _Updated in session-016 — 2026-12-11._
+
+_Updated in session-017 — 2026-12-12 (Subsonic scans built: G-218)._

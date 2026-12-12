@@ -7,10 +7,11 @@ use std::fmt::Write as _;
 
 use chorus_domain::asset::CopyStatus;
 use chorus_domain::catalog::FactSource;
-use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::id::{CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::time::UnixMs;
 use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionDto, RecordingPage, RoleDto};
 
+use crate::client::Client;
 use crate::explore::copy_label;
 use crate::format::{clock, credit};
 use crate::mirror::Mirror;
@@ -177,6 +178,9 @@ pub struct Appearance {
 /// One copy on the song page: its one-line label and every fact.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyDetail {
+    pub id: CopyUid,
+    /// The user chose this copy on every edition.
+    pub pinned: bool,
     pub label: String,
     pub facts: Vec<Fact>,
 }
@@ -201,7 +205,10 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
         credit: credit(&r.credit),
         facts: recording_facts(r),
         credits: r.roles.iter().map(role_fact).collect(),
-        copies: copies.iter().map(|c| CopyDetail { label: copy_label(c), facts: copy_facts(c) }).collect(),
+        copies: copies
+            .iter()
+            .map(|c| CopyDetail { id: c.id, pinned: c.pinned, label: copy_label(c), facts: copy_facts(c) })
+            .collect(),
         appearances: r
             .appearances
             .iter()
@@ -230,6 +237,15 @@ pub async fn song_page(mirror: &Mirror, id: RecordingUid) -> Result<SongPage, Re
         Err(other) => return Err(other),
     };
     Ok(song(&r, &copies))
+}
+
+/// Choose which copy of a song plays on every edition (`None`: back to the automatic pick)
+/// [G-212]; answers its page with the copies as the server now has them (the mirror follows
+/// with the next sync).
+pub async fn pin_copy(client: &Client, song_id: RecordingUid, copy: Option<CopyUid>) -> Result<SongPage, ReadError> {
+    let list = client.api().set_copy_pin(song_id, None, copy).await?;
+    let r = client.reads().recording(song_id).await?;
+    Ok(song(&r, &list.copies))
 }
 
 #[cfg(test)]

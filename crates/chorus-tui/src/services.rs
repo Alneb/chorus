@@ -10,6 +10,7 @@ use std::time::Duration;
 use chorus_client_core::account_settings::{self, Linked, Net};
 use chorus_client_core::api::Failure;
 use chorus_client_core::client::Client;
+use chorus_client_core::details;
 use chorus_client_core::explore;
 use chorus_client_core::imports;
 use chorus_client_core::library::{self, Library};
@@ -18,7 +19,9 @@ use chorus_client_core::player::Command;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
 use chorus_client_core::writes::Op;
-use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid};
+use chorus_domain::id::{
+    ArtistUid, CopyUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid,
+};
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_wire::alerts::AlertDto;
@@ -30,8 +33,8 @@ use crate::config::{Config, Files};
 use crate::event::{Encoded, Event};
 use crate::page::{Kind, Page};
 
-/// How often the imports popup re-reads a running import.
-const IMPORT_POLL: Duration = Duration::from_secs(2);
+/// How often a running import or library scan is re-read.
+const POLL: Duration = Duration::from_secs(2);
 /// Songs in a mix (`g m`): about four hours.
 const MIX_SIZE: u32 = 60;
 
@@ -45,6 +48,8 @@ pub struct Services {
     latest_search: Arc<AtomicU64>,
     /// Whether a task already re-reads the imports while one runs (one at a time).
     watching_imports: Arc<AtomicBool>,
+    /// The same for a library scan.
+    watching_scan: Arc<AtomicBool>,
     files: Files,
 }
 
@@ -58,7 +63,14 @@ pub struct Inputs {
 impl Services {
     pub fn new(session: Session, streams: Streams, files: Files) -> (Self, Inputs) {
         let (events, rx) = unbounded_channel();
-        let s = Self { session, events, latest_search: Arc::default(), watching_imports: Arc::default(), files };
+        let s = Self {
+            session,
+            events,
+            latest_search: Arc::default(),
+            watching_imports: Arc::default(),
+            watching_scan: Arc::default(),
+            files,
+        };
         (s, Inputs { events: rx, streams })
     }
 
@@ -180,7 +192,7 @@ impl Services {
     pub fn song_page(&self, id: RecordingUid) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            let page = chorus_client_core::details::song_page(client.reads(), id).await;
+            let page = details::song_page(client.reads(), id).await;
             Event::Page { page: page.map(|p| Page::new(Kind::Song(p))).map_err(|e| e.to_string()), replace: false }
         });
     }
@@ -215,33 +227,103 @@ impl Services {
         let client = self.session.client.clone();
         self.spawn(async move { Event::Settings(account_settings::current(&client).await.map_err(|e| e.to_string())) });
         self.load_sinks();
-        let client = self.session.client.clone();
-        self.spawn(async move {
-            Event::Stats(client.api().library_stats().await.map(|s| stats_line(&s)).map_err(|e| e.to_string()))
-        });
+        self.load_stats();
         let (client, device) = (self.session.client.clone(), self.session.device_id);
         self.spawn(async move {
             Event::DeviceQuality(account_settings::device_quality(&client, device).await.map_err(|e| e.to_string()))
         });
     }
 
-    /// The listen imports, re-read every [`IMPORT_POLL`] while one runs [G-158].
-    pub fn watch_imports(&self) {
-        if self.watching_imports.swap(true, Ordering::SeqCst) {
+    pub fn load_stats(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::Stats(client.api().library_stats().await.map(|s| stats_line(&s)).map_err(|e| e.to_string()))
+        });
+    }
+
+    /// Send what `read` answers, again every [`POLL`] while it says the work still runs; one
+    /// task per `watching` flag.
+    fn watch<F, R>(&self, watching: &Arc<AtomicBool>, read: F)
+    where
+        F: Fn(Client) -> R + Send + 'static,
+        R: Future<Output = (Event, bool)> + Send,
+    {
+        if watching.swap(true, Ordering::SeqCst) {
             return;
         }
-        let (client, events, watching) =
-            (self.session.client.clone(), self.events.clone(), self.watching_imports.clone());
+        let (client, events, watching) = (self.session.client.clone(), self.events.clone(), watching.clone());
         tokio::spawn(async move {
             loop {
-                let list = client.api().imports().await.map_err(|e| e.to_string());
-                let running = list.as_deref().is_ok_and(imports::any_running);
-                if events.send(Event::Imports(list)).is_err() || !running {
+                let (event, running) = read(client.clone()).await;
+                if events.send(event).is_err() || !running {
                     break;
                 }
-                tokio::time::sleep(IMPORT_POLL).await;
+                tokio::time::sleep(POLL).await;
             }
             watching.store(false, Ordering::SeqCst);
+        });
+    }
+
+    /// The listen imports, followed while one runs [G-158].
+    pub fn watch_imports(&self) {
+        self.watch(&self.watching_imports, |client| async move {
+            let list = client.api().imports().await.map_err(|e| e.to_string());
+            let running = list.as_deref().is_ok_and(imports::any_running);
+            (Event::Imports(list), running)
+        });
+    }
+
+    /// The library scan, followed while one runs [G-216].
+    pub fn watch_scan(&self) {
+        self.watch(&self.watching_scan, |client| async move {
+            let status = client.api().scan_status().await.map_err(|e| e.to_string());
+            let running = status.as_ref().is_ok_and(|s| s.running.is_some());
+            (Event::Scan(status), running)
+        });
+    }
+
+    /// Start a library scan and follow it (the server refuses a second one while one runs: that
+    /// one is followed instead).
+    pub fn start_scan(&self) {
+        let (s, events) = (self.clone(), self.events.clone());
+        tokio::spawn(async move {
+            let said = match s.session.client.api().start_scan().await {
+                Ok(_) => "library scan started: it runs on the server".to_owned(),
+                Err(e) => format!("no new scan: {e}"),
+            };
+            drop(events.send(Event::Notice(said)));
+            s.watch_scan();
+        });
+    }
+
+    /// The deleted imports (online only) [G-217].
+    pub fn load_deleted(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move { deleted(&client).await });
+    }
+
+    /// Let a deleted import come back, then re-read the list.
+    pub fn restore_import(&self, source: String, name: String) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            let said = match client.api().restore_import(&source).await {
+                Ok(true) => format!("{name} comes back with the next import"),
+                Ok(false) => format!("{name} was already restored"),
+                Err(e) => format!("not restored: {e}"),
+            };
+            drop(events.send(Event::Notice(said)));
+            deleted(&client).await
+        });
+    }
+
+    /// Choose which copy of a song plays (`None`: the automatic pick) [G-212]; a sync pass then
+    /// brings it into the mirror.
+    pub fn pin_copy(&self, song: RecordingUid, copy: Option<CopyUid>) {
+        let session = self.session.clone();
+        self.spawn(async move {
+            let page = details::pin_copy(&session.client, song, copy).await;
+            session.sync_now();
+            Event::Pinned(page.map_err(|e| e.to_string()))
         });
     }
 
@@ -394,6 +476,10 @@ impl Services {
             }
         });
     }
+}
+
+async fn deleted(client: &Client) -> Event {
+    Event::Deleted(client.api().deleted_imports().await.map_err(|e| e.to_string()))
 }
 
 async fn sinks(client: &Client) -> Event {

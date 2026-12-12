@@ -54,19 +54,19 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 31 | 6 | 19 | 56 |
+| A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 2 | 0 | 31 | 33 |
-| C: TUI (rest of M3) | 15 | 8 | 34 | 57 |
+| C: TUI (rest of M3) | 21 | 9 | 27 | 57 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 49 | 17 | 173 | 239 |
+| **all** | 57 | 19 | 163 | 239 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 12 | 2 | 26 | 40 |
-| M2 | 8 | 2 | 14 | 24 |
-| M3 | 17 | 9 | 29 | 55 |
+| M1 | 13 | 3 | 24 | 40 |
+| M2 | 9 | 2 | 13 | 24 |
+| M3 | 23 | 10 | 22 | 55 |
 | M4 | 0 | 1 | 14 | 15 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
@@ -146,10 +146,10 @@ would belong to.
 | G-060 | missing | M1 | E | CUE sheets parsed into segments | [STORE](design/STORE.md) |
 | G-061 | missing | M1 | A | `retired_uid` triggers for tracks and copies | [STORE](design/STORE.md) |
 | G-062 | missing | M5 | E | Deciding review kinds other than the three merges | [STORE](design/STORE.md) |
-| G-063 | missing | M1 | A | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) | [STORE](design/STORE.md) |
+| G-063 | partial | M1 | A | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) **Session 017:** the Rust comments are corrected; those inside `0001_schema.sql` wait for the next schema change, because editing that file changes the migration's checksum and every existing database would refuse to open | [STORE](design/STORE.md) |
 | G-064 | missing | M3 | C | TUI placeholders: Discover, the visualiser, the palette (cover art and synced lyrics built in session 012) | [TUI](design/TUI.md) |
-| G-065 | missing | M3 | C | `connect::follow_sync`, unused by the TUI: keep it or fold it into `session` | [TUI](design/TUI.md) |
-| G-066 | missing | M3 | C | `Mirror::list` takes the kind as a string: a `DocKind` enum | [TUI](design/TUI.md) |
+| G-065 | done | M3 | C | `connect::follow_sync`, unused by the TUI: keep it or fold it into `session` **Done (session 017):** removed; the session's own sync loop does its work, and the Connect tests keep a small one of their own | [TUI](design/TUI.md) |
+| G-066 | done | M3 | C | `Mirror::list` takes the kind as a string: a `DocKind` enum **Done (session 017):** `mirror::DocKind`; listing and counting take it | [TUI](design/TUI.md) |
 | G-067 | missing | M3 | C | A track id → document index in the mirror (perf at 100k) | [TUI](design/TUI.md) |
 | G-068 | missing | M3 | C | A shared `chorus-testkit` dev crate for the in-process test server | [TUI](design/TUI.md) |
 | G-069 | missing | M9 | F | ListenBrainz playlists beyond the personalised ones G-180 imports: exporting chorus playlists to ListenBrainz and following other users' (an unbuilt feature of the old system) | [research/00](research/00-existing-systems.md) |
@@ -188,7 +188,7 @@ would belong to.
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; left: TUI sections (G-154), Subsonic (G-153), web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-114 | missing | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-115 | missing | M3 | C | Vanilla parity: a sleep timer | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-115 | done | M3 | C | Vanilla parity: a sleep timer **Done (session 017):** client-core `sleep::SleepTimer`; `Z` in the TUI (15–90 minutes, end of track, off) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-116 | missing | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-117 | missing | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-118 | partial | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) **Built (session 016):** the TUI Library's sorts (G-226); other lists and clients still to do | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -211,7 +211,7 @@ would belong to.
 | G-135 | missing | M5 | E | The library reorganisation: a job recreating the folder structure on disk (owner, session 009: paths are data, not identity), and the old-copy cleanup suggestion tucked away in settings. Renamer and reorganiser designed in TAGS-AND-RENAMER.md (manual, dry-run preview, journaled, undoable; the default template reproduces 85.3 % of the owner's paths: G-193–G-195) | [IDENTITY](design/IDENTITY.md), [AUDIT](AUDIT-owner-requests.md), [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-136 | missing | — | F | CI with the clients: Windows and macOS jobs, an ARM image (native runner), client binaries published in GitHub releases (owner, session 009: all "later, with the clients") | [AUDIT](AUDIT-owner-requests.md) |
 | G-137 | missing | M2 | A | Spotify import listen rule: rows of tracks not in the library count from 30 s (Q10), library tracks get the listen rule once linked; today every row of 15 s or more counts and `played` is never read | [SCROBBLES](design/SCROBBLES.md) |
-| G-138 | missing | M2 | A | Maloja's `"Main • Feature"` artist strings split at import (decided, owner delegated); the importer still keeps the raw names | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
+| G-138 | done | M2 | A | Maloja's `"Main • Feature"` artist strings split at import (decided, owner delegated); the importer still keeps the raw names **Done (session 017):** `import::maloja::names`, for track and album artists; each name once | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-139 | missing | M2 | F | Strong (MBID/ISRC) listen links shared between users (Q6/Q19); `listen_link` is per user (one user today, so low priority) | [SCROBBLES](design/SCROBBLES.md) |
 | G-140 | missing | M6 | D | The web player registers one device per browser on its first play (Q5) | [SCROBBLES](design/SCROBBLES.md) |
 | G-141 | missing | M14 | F | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) | [ROADMAP](ROADMAP.md) |
@@ -275,16 +275,16 @@ would belong to.
 | G-206 | missing | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-210 | done | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-211 | done | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-212 | missing | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-212 | partial | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) **Session 017:** Enter on a copy of the song page pins it for every edition (again: automatic). Still missing: a pin for one edition, and the copy rules | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-213 | missing | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-214 | done | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) (built in session 013: a "Library" line on Settings) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-215 | done | M3 | C | TUI: link and manage scrobble accounts (ListenBrainz token, Last.fm link, on/off, retry, remove); Settings lists them read-only (owner: every user-facing action needs a UI) **Built (session 016):** `crates/chorus-tui/src/accounts.rs` + `overlay::accounts`, client-core `account_settings::finish_lastfm`, render test `scrobble_accounts` | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-216 | missing | M3 | C | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-217 | missing | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-218 | missing | M1 | A | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-216 | done | M3 | C | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) **Done (session 017):** Settings → Library scan | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-217 | done | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) **Done (session 017):** Settings → Deleted imports | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-218 | done | M1 | A | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) **Done (session 017):** one scan handle shared with the native API; needs `curate` | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-219 | missing | M8 | B | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library (owner, 2026-12-11) | [DISCOVERY](design/DISCOVERY.md) |
 | G-220 | done | M3 | C | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/fetch`, an API port sharing the sweep's rate-limited client, client-core calls it when a song has no synced version); the sweep's gate becomes "no synced version and no instrumental verdict" (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
-| G-221 | missing | M3 | C | TUI lyrics clickable and keyboard-driven: select a line, Enter or a click seeks to it, scrolling pauses auto-follow (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
+| G-221 | done | M3 | C | TUI lyrics clickable and keyboard-driven: select a line, Enter or a click seeks to it, scrolling pauses auto-follow (owner, 2026-12-11) **Done (session 017):** `j`/`k`/wheel pick a line and hold the text, Enter or a tap plays from it, Esc follows again | [LYRICS](design/LYRICS.md) |
 | G-222 | done | M3 | C | TUI Now view and help rework (owner's screenshot, 2026-12-11): title/artist/album once, Up next below the visualiser, bigger art and more room, a legible `?` help generated from the keymap, Settings and lyrics findable | [TUI](design/TUI.md) |
 | G-223 | missing | M1 | A | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups; rule: the server holds every key, clients talk only to the server (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
 | G-224 | partial | M3 | C | Shuffle controls (owner, 2026-12-11): `r` turns shuffle on/off, the algorithm is a per-user setting, and "shuffle the whole library" as a context played lazily (built session 013 except the lazy part: the library is sent as one sampled ≤10 000-track context) | [SHUFFLE](design/SHUFFLE.md) |
@@ -341,3 +341,5 @@ _Updated in session-013 — 2026-12-11 (phase B design: G-160–G-189; G-142 don
 _Updated in session-013 — 2026-12-11 (G-200–G-218: the gaps the capability matrix found, one web gap per area)._
 _Updated in session-013 — 2026-12-11 (G-222 and G-079 done, G-224 partial)._
 _Updated in session-013 — 2026-12-11 (G-220 done)._
+
+_Updated in session-017 — 2026-12-12 (G-063 partial, G-065, G-066, G-115, G-138, G-212 partial, G-216, G-217, G-218, G-221)._

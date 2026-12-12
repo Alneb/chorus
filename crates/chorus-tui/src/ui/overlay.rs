@@ -9,6 +9,7 @@ use ratatui::widgets::{Block, BorderType, Clear, ListItem, Padding, Paragraph};
 
 use chorus_client_core::account_settings::{account_detail, account_line};
 use chorus_client_core::imports::{format_label, import_detail, import_line};
+use chorus_client_core::upkeep::deleted_import_line;
 
 use super::{Theme, dim, list, text};
 use crate::accounts::{AccountRow, Accounts};
@@ -269,6 +270,24 @@ fn account_note(a: &Accounts, theme: Theme, remove_key: &str) -> Vec<Line<'stati
         }
         None => Vec::new(),
     }
+}
+
+/// The imported playlists the user deleted [G-217]: importing skips them until one is let back.
+pub fn deleted(f: &mut Frame, app: &mut App, theme: Theme) {
+    let n = app.deleted.imports().len();
+    let waiting = waiting(app.deleted.list.as_ref(), "Reading the list…", "Deleted imports need the server")
+        .or_else(|| (n == 0).then(|| "You deleted no imported playlist.".to_owned()));
+    let rows = u16::try_from(n).unwrap_or(u16::MAX).min(12);
+    let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 7), "Deleted imports", waiting) else { return };
+    let items: Vec<ListItem> = app
+        .deleted
+        .imports()
+        .iter()
+        .map(|d| ListItem::new(Span::styled(format!(" {}", deleted_import_line(d)), text())))
+        .collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.deleted.rows);
+    let hint = "Importing skips these. Enter lets the selected one come back with the next import.";
+    f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
 /// The listen imports and "import a history" [G-158]; under the rows, the selected import's
