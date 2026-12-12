@@ -46,7 +46,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | This device's stream quality | `device_stream_quality`, `set_device_stream_quality` | n/a (a Subsonic app is a device; its key's override applies) | `device_stream_quality`, `set_device_stream_quality` | `view:Settings` | — | G-205 |
 | Alerts (an account needing credentials) | `alerts` | n/a | `alerts` | `view:Settings` | — | G-033 |
 | Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import`, `files_at`, `import_line` | `view:Settings` | — | G-131 |
-| Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | — | — | G-133, G-131, G-202 |
+| Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | `MemberOwner` | — | G-131, G-202 |
 | Browse albums and their editions | `list_release_groups`, `get_release_group`, `get_release` | `getAlbumList2`, `getAlbumList`, `getAlbum` | `release_groups`, `release_groups_after`, `release_group`, `release`, `album_page`, `arranged` | `ShowLibrary`, `OpenPage`, `LibraryFilter`, `LibrarySort`, `view:Library`, `view:Page` | — | G-200 |
 | Artist pages (discography, credits) | `get_artist_profile` | `getArtists`, `getArtist` | `artist_profile`, `artist_page` | `OpenPage`, `NextArtist`, `PrevArtist`, `view:Page` | — | G-200 |
 | A song's details and its copies | `get_recording`, `list_recording_copies` | `getSong` | `recording`, `recording_copies`, `copies`, `song_page` | `view:Page` | — | G-200 |
@@ -75,7 +75,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Create, rename, copy or delete a playlist | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `createPlaylist`, `updatePlaylist`, `deletePlaylist` | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `AddToPlaylist`, `PlaylistRename`, `PlaylistCopy`, `PlaylistDelete` | — | G-202 |
 | A playlist's entries (add, remove, move, match an unmatched entry) | `add_entries`, `remove_entries`, `move_entry`, `match_entry` | `updatePlaylist` | `add_entries`, `add_entries_as`, `remove_entries`, `move_entry`, `match_entry` | `AddToPlaylist`, `MoveDown`, `MoveUp`, `Remove` (no matching yet) | — | G-133, G-202 |
 | A playlist's history and undo | `playlist_history`, `undo_playlist_edit` | n/a (no history in Subsonic) | `playlist_history`, `undo_playlist_edit` | `PlaylistHistory`, `Activate` | — | G-202 |
-| Share a playlist (members by user name) | `set_member` | n/a (Subsonic has only a public flag) | `set_member` | — | — | G-133, G-202 |
+| Share a playlist (members by user name) | `set_member` | n/a (Subsonic has only a public flag) | `set_member` | `PlaylistSharing`, `Activate`, `MemberRemove` | — | G-202 |
 | Playlist folders | `create_folder`, `patch_folder`, `delete_folder` | n/a (no folders in Subsonic) | `create_folder`, `patch_folder`, `delete_folder` | — | — | G-133, G-202 |
 | Restore a deleted imported playlist | `deleted_imports`, `restore_import` | n/a | `deleted_imports`, `restore_import`, `deleted_import_line` | `view:Settings` | — | G-202 |
 | Import a folder of playlist files; write playlist files now (admin) | `admin_import_playlist_dir`, `admin_sync_playlist_files` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
@@ -167,4 +167,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports and copy pins rea
 _Updated in session-017 — 2026-12-12 (the sources explorer rows, MD1.8a)._
 _Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TUI, G-213)._
 _Updated in session-017 — 2026-12-12 (the TUI Journal: my changes, library history, review inbox, G-132)._
-_Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 parts 1–3)._
+_Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 parts 1–4)._

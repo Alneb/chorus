@@ -134,6 +134,8 @@ async fn server() -> Server {
     }
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    // Someone to share a playlist with [G-133].
+    tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let device = chorus_auth::register_device(&store, user, "test TUI", DeviceKind::ChorusApp).await.unwrap();
     seed_listens(&store, user).await;
@@ -688,9 +690,39 @@ async fn playlist_edits(app: &mut App, inputs: &mut Inputs) {
     })
     .await;
     key(app, KeyCode::Esc);
+    playlist_sharing(app, inputs).await;
     key(app, KeyCode::Esc);
+    playlist_copies(app, inputs).await;
+}
 
-    // The Playlists view: save a copy (`Y`), rename it (`E`), delete it (`x` twice).
+/// Sharing (`w` on the open Night drive page): invite friend to listen, let them edit, hand-over
+/// asks first, take them off [G-133].
+async fn playlist_sharing(app: &mut App, inputs: &mut Inputs) {
+    key(app, KeyCode::Char('w'));
+    let s = show("sharing: nobody yet", &screen(app));
+    assert!(s.contains("Sharing Night drive") && s.contains("Invite someone\u{2026}"), "{s}");
+    key(app, KeyCode::Enter);
+    app.on_terminal(&TermEvent::Paste("friend".into()));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the invitation", |a| a.sharing.members.len() == 1).await;
+    assert!(show("sharing: friend", &screen(app)).contains("friend · may listen"));
+    app.sharing.rows.select(Some(0));
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the role change", |a| {
+        a.sharing.members.first().is_some_and(|m| m.role == chorus_domain::playlist::Role::Editor)
+    })
+    .await;
+    assert!(screen(app).contains("friend · may edit"));
+    key(app, KeyCode::Char('T'));
+    assert!(said(app, "again makes friend the owner"), "{:?}", app.notice);
+    key(app, KeyCode::Char('x'));
+    pump(app, inputs, "the removal", |a| a.sharing.members.is_empty()).await;
+    assert!(said(app, "friend no longer shares it"), "{:?}", app.notice);
+    key(app, KeyCode::Esc);
+}
+
+/// The Playlists view: save a copy (`Y`), rename it (`E`), delete it (`x` twice) [G-133].
+async fn playlist_copies(app: &mut App, inputs: &mut Inputs) {
     let select = |app: &mut App, name: &str| {
         app.run(Action::ShowPlaylists);
         let row = app.library.playlists.iter().position(|p| p.name == name);

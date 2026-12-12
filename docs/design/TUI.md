@@ -318,8 +318,15 @@ client-core's `explore::playlist_edit_line`). Enter takes the selected edit back
 undone, or itself an undo, is dimmed and says so; the server refuses when the songs changed
 since. After an undo, a sync, then the page and the history are read again.
 
-Left: matching an unmatched entry, sharing (members, transfer), folders (the CAPABILITIES rows
-that still name G-133).
+Part 4: `w` on a playlist page opens Sharing: the members ("friend · may edit") and, for the
+owner, "Invite someone…" (a name box; the invited person may listen). Enter on a member switches
+listening ⇄ editing, `x` takes them off, `T` twice hands the playlist over (the owner stays on as
+an editor; then a sync, the library and the page again). Others see the list and are told only
+the owner changes it. The server's answer to each change is the new member list, so the popup
+needs no sync. Inviting as a listener first is the cautious default: one more Enter makes them
+an editor.
+
+Left: matching an unmatched entry, folders (the CAPABILITIES rows that still name G-133).
 
 ### Listens (session 017) [G-086, TUI part]
 `L` opens the Listens popup: three shelves, `Tab` / `→` / `l` between them. **History**: the
@@ -474,4 +481,4 @@ _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyric
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
 _Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
 _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (playlist editing, G-133 parts 1–3)._
+_Updated in session-017 — 2026-12-12 (playlist editing, G-133 parts 1–4)._

@@ -293,6 +293,8 @@ mod tests {
             owner: "o".into(),
             unresolved: 1,
             editable: true,
+            owned: true,
+            members: vec![],
             entries: vec![entry(None), entry(Some(5))],
         };
         let p = Page::new(Kind::Playlist(pl));

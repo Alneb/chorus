@@ -10,7 +10,7 @@ use chorus_domain::id::{
 };
 use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_wire::catalog::{CopyDto, EditionDto, ReleaseGroupDto};
-use chorus_wire::playlists::{EntryDto, PlaylistEditDto, PlaylistEditOp};
+use chorus_wire::playlists::{EntryDto, MemberDto, PlaylistEditDto, PlaylistEditOp};
 
 use crate::details::{self, Fact};
 use crate::format::{clock, credit};
@@ -303,6 +303,10 @@ pub struct PlaylistPage {
     pub unresolved: u32,
     /// The person may change the entries (owner or editor), else they only see them.
     pub editable: bool,
+    /// The person owns it: only the owner shares it and hands it over.
+    pub owned: bool,
+    /// Who else it is shared with.
+    pub members: Vec<MemberDto>,
 }
 
 impl PlaylistPage {
@@ -331,6 +335,15 @@ impl PlaylistPage {
         let before = if down { self.entries.get(at + 2).map(|e| e.entry) } else { Some(self.entries[to].entry) };
         Some((entry, before, to))
     }
+}
+
+/// "friend · may edit", "guest · may listen": someone a playlist is shared with.
+pub fn member_line(m: &MemberDto) -> String {
+    let may = match m.role {
+        chorus_domain::playlist::Role::Editor => "may edit",
+        chorus_domain::playlist::Role::Viewer => "may listen",
+    };
+    format!("{} · {may}", m.user)
 }
 
 /// One line of a playlist's history: "2026-12-12 · owner removed 1 song · undone".
@@ -380,6 +393,8 @@ pub async fn playlist_page(mirror: &Mirror, id: PlaylistUid) -> Result<PlaylistP
         owner: d.playlist.owner,
         unresolved: d.playlist.unresolved,
         editable: d.playlist.access != chorus_domain::playlist::Access::Viewer,
+        owned: d.playlist.access == chorus_domain::playlist::Access::Owner,
+        members: d.members,
         entries: d.entries.iter().map(entry_row).collect(),
     })
 }
@@ -452,6 +467,8 @@ mod tests {
             owner: "o".into(),
             unresolved: 1,
             editable: true,
+            owned: true,
+            members: vec![],
             entries: vec![row(Some(10)), row(None), row(Some(11)), row(Some(12))],
         };
         let (tracks, start) = page.play_from(1).unwrap();

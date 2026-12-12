@@ -16,6 +16,42 @@ use crate::event::Event;
 use crate::page::{Kind, Page};
 
 impl Services {
+    /// Invite someone, change their role, or (`None`) take them off; the popup gets the new list.
+    pub fn set_member(&self, id: PlaylistUid, user: String, role: Option<chorus_domain::playlist::Role>) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            match client.api().set_member(id, &user, role).await {
+                Ok(m) => {
+                    let said = match role.filter(|_| m.changed) {
+                        Some(r) => format!(
+                            "{user} {}",
+                            if r == chorus_domain::playlist::Role::Editor { "may edit" } else { "may listen" }
+                        ),
+                        None if m.changed => format!("{user} no longer shares it"),
+                        None => "nothing changed".to_owned(),
+                    };
+                    drop(events.send(Event::Notice(said)));
+                    Event::Members(id, m.members)
+                }
+                Err(e) => Event::Notice(format!("not changed: {e}")),
+            }
+        });
+    }
+
+    /// Hand the playlist to `user` (the person stays on as an editor), then show it again.
+    pub fn transfer_playlist(&self, id: PlaylistUid, user: String) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            let done =
+                client.api().transfer_playlist(id, &user).await.map(|p| format!("{} now owns {}", p.owner, p.name));
+            let ev = library_after(&client, &events, done).await;
+            if matches!(ev, Event::Library(_)) {
+                drop(events.send(playlist_again(&client, id, 0).await));
+            }
+            ev
+        });
+    }
+
     /// Take an entry out of a playlist (the outbox: works offline), then show the page again
     /// with the selection where the entry was [G-133].
     pub fn remove_entry(&self, playlist: PlaylistUid, entry: PlaylistEntryUid, at: usize) {

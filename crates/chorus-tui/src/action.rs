@@ -31,10 +31,12 @@ pub enum Scope {
     Playlist,
     /// The Playlists view: playlists are renamed, copied, deleted here.
     Playlists,
+    /// The Sharing popup.
+    Sharing,
 }
 
 impl Scope {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Global,
         Self::List,
         Self::Library,
@@ -47,6 +49,7 @@ impl Scope {
         Self::Listens,
         Self::Playlist,
         Self::Playlists,
+        Self::Sharing,
     ];
 
     pub const fn title(self) -> &'static str {
@@ -63,6 +66,7 @@ impl Scope {
             Self::Listens => "Listens",
             Self::Playlist => "Playlist page",
             Self::Playlists => "Playlists",
+            Self::Sharing => "Sharing",
         }
     }
 }
@@ -185,6 +189,9 @@ actions! {
     PlaylistCopy = "playlist-copy", "playlists: save a copy of the selected playlist as yours";
     PlaylistDelete = "playlist-delete", "playlists: delete the selected playlist (press twice)";
     PlaylistHistory = "playlist-history", "playlist page: its history of edits; Enter takes one back";
+    PlaylistSharing = "playlist-sharing", "playlist page: who it is shared with (the owner changes it)";
+    MemberRemove = "member-remove", "sharing: take the selected person off";
+    MemberOwner = "member-owner", "sharing: hand the playlist to the selected person (press twice)";
     Listens = "listens", "listens: history, unlinked texts, doubtful links (delete, link, unlink)";
     ListensNext = "listens-next", "listens: the next shelf";
     ListensPrev = "listens-prev", "listens: the previous shelf";
@@ -249,6 +256,9 @@ const fn group_of(a: Action) -> Group {
         | A::PlaylistCopy
         | A::PlaylistDelete
         | A::PlaylistHistory
+        | A::PlaylistSharing
+        | A::MemberRemove
+        | A::MemberOwner
         | A::Love
         | A::Hate
         | A::Rate1
@@ -432,7 +442,7 @@ const fn k(code: KeyCode) -> Key {
 use Action as A;
 use Scope::{
     Accounts as Ac, Global as G, Imports as Im, Journal as Jo, Library as L, List as Li, Listens as Ls, Playlist as Pl,
-    Playlists as Ps, Queue as Q, Settings as S, Sources as So,
+    Playlists as Ps, Queue as Q, Settings as S, Sharing as Sh, Sources as So,
 };
 
 /// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
@@ -526,6 +536,9 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Pl, A::MoveUp, &[&[c('K')]]),
     b(Pl, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),
     b(Pl, A::PlaylistHistory, &[&[c('u')]]),
+    b(Pl, A::PlaylistSharing, &[&[c('w')]]),
+    b(Sh, A::MemberRemove, &[&[c('x')], &[k(KeyCode::Delete)]]),
+    b(Sh, A::MemberOwner, &[&[c('T')]]),
     b(Ps, A::PlaylistRename, &[&[c('E')]]),
     b(Ps, A::PlaylistCopy, &[&[c('Y')]]),
     b(Ps, A::PlaylistDelete, &[&[c('x')], &[k(KeyCode::Delete)]]),
