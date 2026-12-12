@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 02:50:26 CET
+Last regenerated: 2026-12-12 03:10:32 CET
 
 ## Summary
 
-- Commits: 659
+- Commits: 661
 - Branch: metadata
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 02:50:26 CET
 ## Graph
 
 ```
-* ba83657 2026-12-12 alneb  (HEAD -> metadata) feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
+* d96d322 2026-12-12 alneb  (HEAD -> metadata) feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
+* ac84616 2026-12-12 alneb  docs: history
+* ba83657 2026-12-12 alneb  feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
 *   e257023 2026-12-12 alneb  Merge branch 'main' into metadata
 |\  
 | * 27df4d5 2026-12-12 alneb  (main) docs: history
@@ -1061,6 +1063,45 @@ Last regenerated: 2026-12-12 02:50:26 CET
 ```
 
 ## Commits with stats
+
+### d96d322 — feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-api/src/lib.rs                   |   6 +
+ crates/chorus-api/src/metadata.rs              | 192 ++++++++
+ crates/chorus-api/src/ports.rs                 |  11 +
+ crates/chorus-api/tests/it/main.rs             |   1 +
+ crates/chorus-api/tests/it/metadata.rs         | 127 ++++++
+ crates/chorus-client-core/src/lib.rs           |   1 +
+ crates/chorus-client-core/src/sources.rs       |  42 ++
+ crates/chorus-client-core/tests/it/layers.rs   |  11 +
+ crates/chorus-client-core/tests/it/parity.rs   |   2 +
+ crates/chorus-domain/src/openapi.rs            |   1 +
+ crates/chorus-server/src/main.rs               |  60 ++-
+ crates/chorus-services/src/metadata/explore.rs |  94 ++++
+ crates/chorus-services/src/metadata/mod.rs     |   6 +
+ crates/chorus-store/src/claim.rs               |  13 +-
+ crates/chorus-store/src/merge.rs               |   7 +
+ crates/chorus-store/src/source_link.rs         |   6 +-
+ crates/chorus-wire/src/lib.rs                  |   1 +
+ crates/chorus-wire/src/metadata.rs             | 114 +++++
+ docs/GAPS.md                                   |   9 +-
+ docs/api/openapi.json                          | 577 +++++++++++++++++++++++++
+ docs/design/CAPABILITIES.md                    |   5 +
+ docs/design/CLIENT-CORE.md                     |   5 +
+ docs/design/METADATA.md                        |   2 +-
+ web/src/lib/api/schema.ts                      | 360 +++++++++++++++
+ 24 files changed, 1620 insertions(+), 33 deletions(-)
+
+### ac84616 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 639 +++++++++++++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 520 insertions(+), 119 deletions(-)
 
 ### ba83657 — feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
 
