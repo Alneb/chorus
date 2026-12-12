@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 05:19:51 CET
+Last regenerated: 2026-12-12 05:44:40 CET
 
 ## Summary
 
-- Commits: 677
+- Commits: 679
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 05:19:51 CET
 ## Graph
 
 ```
-* 9771904 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
+* 54e0d34 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
+* 370edb0 2026-12-12 alneb  docs: history
+* 9771904 2026-12-12 alneb  feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
 * cbb7307 2026-12-12 alneb  docs: history
 * 5085c9f 2026-12-12 alneb  feat(tui,client-core): play one chosen copy, this once [G-213]
 * 3a1a5f2 2026-12-12 alneb  (metadata) docs: history
@@ -1081,6 +1083,35 @@ Last regenerated: 2026-12-12 05:19:51 CET
 ```
 
 ## Commits with stats
+
+### 54e0d34 — feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/listens.rs |  55 +++++++++++-
+ crates/chorus-tui/src/action.rs          |  28 ++++++-
+ crates/chorus-tui/src/app.rs             |  82 +++++++++++++++++-
+ crates/chorus-tui/src/event.rs           |   4 +
+ crates/chorus-tui/src/journal.rs         |   4 +-
+ crates/chorus-tui/src/lib.rs             |   4 +-
+ crates/chorus-tui/src/listens.rs         | 139 +++++++++++++++++++++++++++++++
+ crates/chorus-tui/src/services.rs        |  94 +++++++++++++++++++++
+ crates/chorus-tui/src/ui/mod.rs          |  10 ++-
+ crates/chorus-tui/src/ui/overlay.rs      |  41 +++++++++
+ crates/chorus-tui/tests/render.rs        |  76 +++++++++++++++++
+ docs/GAPS.md                             |   8 +-
+ docs/design/CAPABILITIES.md              |   5 +-
+ docs/design/TUI.md                       |  13 +++
+ 14 files changed, 543 insertions(+), 20 deletions(-)
+
+### 370edb0 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 41 +++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 37 insertions(+), 4 deletions(-)
 
 ### 9771904 — feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
 
@@ -10512,6 +10543,6 @@ Last regenerated: 2026-12-12 05:19:51 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 332]
+## main...origin/main [adelante 334]
  M docs/HISTORY.md
 ```
