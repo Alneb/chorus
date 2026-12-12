@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 07:26:48 CET
+Last regenerated: 2026-12-12 07:44:34 CET
 
 ## Summary
 
-- Commits: 689
+- Commits: 691
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 07:26:48 CET
 ## Graph
 
 ```
-* 01766ce 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
+* 924b006 2026-12-12 alneb  (HEAD -> main) feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
+* 3e1bb23 2026-12-12 alneb  docs: history
+* 01766ce 2026-12-12 alneb  feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
 * ab8b7dd 2026-12-12 alneb  docs: history
 * 314b4a3 2026-12-12 alneb  feat(tui,client-core): playlist sharing in the TUI: members, roles, hand-over [G-133 part 4]
 * 0e00d9f 2026-12-12 alneb  docs: history
@@ -1093,6 +1095,32 @@ Last regenerated: 2026-12-12 07:26:48 CET
 ```
 
 ## Commits with stats
+
+### 924b006 — feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ ...8c25aecf767872e82b1d16de1a63684676a819eea0.json |  50 +++++
+ crates/chorus-store/src/queue.rs                   |  13 +-
+ crates/chorus-subsonic/src/lib.rs                  |  23 +-
+ crates/chorus-subsonic/src/payload.rs              |   1 +
+ crates/chorus-subsonic/src/queue.rs                | 248 +++++++++++++++++++++
+ crates/chorus-subsonic/src/scans.rs                |   9 +-
+ crates/chorus-subsonic/tests/it/http.rs            |  36 +++
+ docs/GAPS.md                                       |   8 +-
+ docs/design/CAPABILITIES.md                        |   4 +-
+ docs/design/SHUFFLE.md                             |   5 +-
+ docs/design/SUBSONIC.md                            |   2 +
+ 11 files changed, 382 insertions(+), 17 deletions(-)
+
+### 3e1bb23 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++++++----
+ 1 file changed, 35 insertions(+), 4 deletions(-)
 
 ### 01766ce — feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
 
@@ -10695,6 +10723,6 @@ Last regenerated: 2026-12-12 07:26:48 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 344]
+## main...origin/main [adelante 346]
  M docs/HISTORY.md
 ```
