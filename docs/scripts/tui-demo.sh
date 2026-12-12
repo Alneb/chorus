@@ -7,6 +7,8 @@
 #   bash docs/scripts/tui-demo.sh            # interactive; q quits, the server stops with it
 #   bash docs/scripts/tui-demo.sh --smoke    # headless check: run the TUI in a pseudo-terminal
 #                                            # for a few seconds, then verify it synced and drew
+#   bash docs/scripts/tui-demo.sh --web      # the web UI instead: prints the address, the user and
+#                                            # the password; Ctrl+C stops the server
 #   options: --keep (keep the temp dir), --audio device|silent|none (default device),
 #            --library DIR (your own music instead of the generated one, strictly read-only:
 #            the playlist file mirror is off, so nothing is written under DIR; implies --keep,
@@ -36,9 +38,11 @@ library=""
 reuse=""
 build=1
 streams=1
+web=0
 while (( $# )); do
   case "$1" in
     --smoke) smoke=1; audio=none; streams=0 ;;
+    --web) web=1 ;;
     --keep) keep=1 ;;
     --audio) audio="$2"; shift ;;
     --library) library="$(cd "$2" && pwd)"; keep=1; shift ;;
@@ -81,6 +85,12 @@ else
   say "stage 1/5: not building (--no-build): using the binaries in $target/debug"
 fi
 chorusd="$target/debug/chorusd"
+web_flags=()
+if (( web )); then
+  need npm
+  (( build )) && { say "  building the web UI"; (cd "$root/web" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund; } && npm run --silent build) >&2; }
+  web_flags=(--web "$root/web/dist" --insecure-cookies)
+fi
 chorus="$target/debug/chorus"
 
 # The stream sources. The environment is the lock's exact set, hashes checked by uv.
@@ -112,6 +122,9 @@ n=0
 while IFS='|' read -r artist album year; do
   dir="$lib/$artist/$album"
   mkdir -p "$dir"
+  ffmpeg -hide_banner -loglevel error -y -f lavfi \
+    -i "gradients=size=600x600:n=3:seed=$((n + 7)):c0=0x$(printf '%06x' $((n * 611953 % 16777216))):c1=0xf2c14e:c2=0x1d1836" \
+    -frames:v 1 "$dir/cover.jpg"
   for t in 1 2 3 4; do
     n=$((n + 1))
     title="$(printf '%s %s' "$album" "$(sed -n "${t}p" <<< $'Intro\nMorning Tide\nGlass Hours\nCoda')")"
@@ -139,6 +152,7 @@ if [[ -f "$work/device.txt" ]]; then
   device_out="$(cat "$work/device.txt")"
 else
 "$chorusd" "${db[@]}" user add owner --admin >&2
+(( web )) && printf 'demo-password\n' | "$chorusd" "${db[@]}" user passwd owner --password-stdin >&2
 device_out="$("$chorusd" "${db[@]}" device add --user owner --name "demo TUI" --kind chorus_app)"
 printf '%s\n' "$device_out" > "$work/device.txt"
 fi
@@ -154,15 +168,22 @@ if [[ -n "$library" ]]; then
   tail -3 "$work/scan.log" >&2
   scan_flag=()
 fi
-"$chorusd" "${db[@]}" serve --root "$lib" "${scan_flag[@]}" --playlist-sync-secs 0 "${discover[@]}" --listen "127.0.0.1:$port" > "$work/chorusd.log" 2>&1 &
-server_pid=$!
 url="http://127.0.0.1:$port/"
+(( web )) && web_flags+=(--public-url "$url")
+"$chorusd" "${db[@]}" serve --root "$lib" "${scan_flag[@]}" --playlist-sync-secs 0 "${discover[@]}" "${web_flags[@]}" --listen "127.0.0.1:$port" > "$work/chorusd.log" 2>&1 &
+server_pid=$!
 for _ in $(seq 1 100); do
   curl -fsS -o /dev/null -H "Authorization: Bearer $api_key" "${url}api/me" 2>/dev/null && break
   kill -0 "$server_pid" 2>/dev/null || { say "chorusd exited:"; cat "$work/chorusd.log" >&2; exit 1; }
   sleep 0.2
 done
 curl -fsS -o /dev/null -H "Authorization: Bearer $api_key" "${url}api/me" || { say "chorusd never answered"; exit 1; }
+
+if (( web )); then
+  say "the web UI is at $url  (user: owner, password: demo-password); Ctrl+C stops it"
+  wait "$server_pid"
+  exit 0
+fi
 
 # --- 4. credentials, as `chorus login` would store them -------------------------------------
 say "stage 4/5: storing the device key for the TUI (in $work/config)"

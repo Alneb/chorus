@@ -1,3 +1,7 @@
+import "@fontsource-variable/figtree";
+import "@fontsource-variable/hanken-grotesk";
+import "./styles/tokens.css";
+import "./styles/base.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import Pair from "./Pair.svelte";
@@ -6,5 +10,5 @@ const target = document.getElementById("app");
 if (target === null) {
   throw new Error("chorus: #app element missing from index.html");
 }
-// No router yet (M6): the pairing page is picked by path.
+// The pairing page stands alone: it opens from a device's QR code, without the player.
 export default mount(window.location.pathname === "/pair" ? Pair : App, { target });

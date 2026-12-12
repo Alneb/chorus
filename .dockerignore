@@ -1,4 +1,4 @@
-# Allow-list: the image needs the Rust workspace, the sqlx offline data and the extractor's code
+# Allow-list: the image needs the Rust workspace, the sqlx offline data, the web UI's source and the extractor's code
 # and lock (its Python environment is built in the image).
 *
 !Cargo.toml
@@ -8,9 +8,12 @@
 !crates/
 !rustfmt.toml
 !clippy.toml
+!web/
 !extract/src/
 !extract/pyproject.toml
 !extract/uv.lock
 !extract/requirements-deps.txt
 extract/**/__pycache__
 crates/**/target
+web/node_modules
+web/dist

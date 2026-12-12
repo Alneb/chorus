@@ -1,0 +1,207 @@
+/* Page-wide basics over the tokens: everything else lives beside its component. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--wall);
+  color: var(--ink);
+  font: 450 var(--size-text) / 1.45 var(--font-text);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  height: 100%;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font: var(--weight-title) var(--size-title) / 1.02 var(--font-title);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--size-heading);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+small {
+  font-size: var(--size-small);
+  color: var(--ink-soft);
+}
+
+b {
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* One line, cut with an ellipsis. */
+.cut {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.figures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons: one filled per screen, the rest quiet, icons round. */
+.go,
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 22px 0 17px;
+  border-radius: 22px;
+  font-weight: 700;
+}
+
+.go {
+  background: var(--fill);
+  color: var(--on-fill);
+}
+
+.quiet {
+  background: var(--hover);
+  font-weight: 600;
+}
+
+.go:hover {
+  filter: brightness(1.07);
+}
+
+.quiet:hover {
+  background: color-mix(in oklab, var(--ink) 14%, transparent);
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--ink-soft);
+}
+
+.round:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+input[type='range'] {
+  --played: 0%;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: linear-gradient(var(--accent), var(--accent)) 0 50% / var(--played) 4px no-repeat,
+    linear-gradient(var(--waveform-rest), var(--waveform-rest)) 0 50% / 100% 4px no-repeat;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Cards in rows that fill the page. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 22px 18px;
+  padding: 10px 28px 28px;
+}
+
+@media (max-width: 720px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 12px;
+    padding: 8px 18px 20px;
+    --cover-radius: 16px;
+  }
+}

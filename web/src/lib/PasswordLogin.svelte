@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The password form (mode `local` only). Bare HTML on purpose: real design waits for M6.
+  // The password form (mode `local` only).
   import { api } from "./api/client";
 
   let username = $state("");
@@ -22,23 +22,34 @@
 </script>
 
 <form onsubmit={(e) => void submit(e)}>
-  <h2>Sign in</h2>
-  <p>
-    <label>Username <input name="username" autocomplete="username" required bind:value={username} /></label>
-  </p>
-  <p>
-    <label
-      >Password <input
-        name="password"
-        type="password"
-        autocomplete="current-password"
-        required
-        bind:value={password}
-      /></label
-    >
-  </p>
-  {#if error !== ""}
-    <p role="alert">{error}</p>
-  {/if}
-  <p><button type="submit" disabled={busy}>Sign in</button></p>
+  <label>Username <input name="username" autocomplete="username" required bind:value={username} /></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required bind:value={password} /></label>
+  {#if error !== ""}<p role="alert">{error}</p>{/if}
+  <button type="submit" class="go" disabled={busy}>Sign in</button>
 </form>
+
+<style>
+  form {
+    display: grid;
+    gap: 14px;
+  }
+  label {
+    display: grid;
+    gap: 5px;
+    color: var(--ink-soft);
+    font-weight: 600;
+  }
+  input {
+    height: 46px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .go {
+    justify-content: center;
+    padding: 0 22px;
+    margin-top: 6px;
+  }
+</style>

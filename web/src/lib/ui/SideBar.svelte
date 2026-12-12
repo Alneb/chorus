@@ -1,0 +1,125 @@
+<script lang="ts">
+  import { playlists } from "../data";
+  import { changes } from "../changes.svelte";
+  import { href, router, type Route } from "../router.svelte";
+  import Icon from "./Icon.svelte";
+  import type { IconName } from "./icons";
+  import Load from "./Load.svelte";
+  import PlaylistPicture from "./PlaylistPicture.svelte";
+
+  const { user }: { user: string } = $props();
+
+  type Place = [Route, string, IconName];
+  const top: Place[] = [
+    [{ page: "home" }, "Home", "home"],
+    [{ page: "search" }, "Search", "search"],
+    [{ page: "discover" }, "Discover", "discover"],
+  ];
+  const library: Place[] = [
+    [{ page: "albums" }, "Albums", "albums"],
+    [{ page: "artists" }, "Artists", "artists"],
+    [{ page: "songs" }, "Songs", "songs"],
+    [{ page: "history" }, "History", "history"],
+  ];
+  const lists = $derived.by(() => {
+    void changes.playlists;
+    return () => playlists();
+  });
+</script>
+
+{#snippet places(all: Place[])}
+  {#each all as [route, label, icon] (label)}
+    <a class="place" href={href(route)} aria-current={router.path === href(route) ? "page" : undefined}>
+      <Icon name={icon} />{label}
+    </a>
+  {/each}
+{/snippet}
+
+<nav class="side" aria-label="Places">
+  <a class="brand" href="/">chorus</a>
+  {@render places(top)}
+  <h2>Your library</h2>
+  {@render places(library)}
+  <h2>Playlists</h2>
+  <div class="lists">
+    <Load load={lists}>
+      {#snippet children(all)}
+        {#each all.playlists as p (p.id)}
+          {@const to = href({ page: "playlist", id: p.id })}
+          <a class="list" href={to} aria-current={router.path === to ? "page" : undefined}>
+            <span class="pic"><PlaylistPicture id={p.id} name={p.name} size={32} /></span>
+            <span class="cut">{p.name}</span>
+          </a>
+        {:else}
+          <p><small>Nothing here yet. Add a song to a playlist from its menu.</small></p>
+        {/each}
+      {/snippet}
+    </Load>
+  </div>
+  <a class="place you" href="/settings" aria-current={router.path === "/settings" ? "page" : undefined}>
+    <Icon name="settings" /><span class="cut">{user}</span>
+  </a>
+</nav>
+
+<style>
+  .side {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 18px 12px 10px;
+  }
+  .brand {
+    padding: 0 10px 12px;
+    font: var(--weight-title) 31px/1 var(--font-title);
+    letter-spacing: -0.03em;
+  }
+  h2 {
+    margin: 18px 10px 5px;
+    color: var(--ink-soft);
+    font-size: 13.5px;
+  }
+  .place,
+  .list {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: none;
+    min-height: 38px;
+    padding: 0 10px;
+    border-radius: var(--radius-control);
+    font-weight: 550;
+  }
+  .place:hover,
+  .list:hover {
+    background: var(--hover);
+  }
+  .place[aria-current] {
+    background: var(--fill);
+    color: var(--on-fill);
+  }
+  .list[aria-current] {
+    background: color-mix(in oklab, var(--accent) 16%, transparent);
+    color: var(--accent);
+  }
+  .lists {
+    flex: 1;
+    min-height: 60px;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  .lists p {
+    padding: 4px 10px;
+  }
+  .list {
+    min-height: 42px;
+  }
+  .pic {
+    flex: none;
+    width: 32px;
+    --cover-radius: 5px;
+  }
+  .you {
+    margin-top: 8px;
+  }
+</style>

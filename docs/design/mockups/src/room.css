@@ -63,3 +63,27 @@ h1,.brand,.right h2,.w2,.lyr{font-family:var(--s);font-weight:var(--hw);letter-s
 .top:not(.drawn){min-height:214px;background:radial-gradient(120% 150% at 88% -10%,color-mix(in oklab,var(--ad) 46%,var(--c)),transparent 62%),radial-gradient(90% 120% at 40% -30%,color-mix(in oklab,var(--lamp) 45%,transparent),transparent 70%)}.top:not(.drawn)::after{display:none}.top:not(.drawn)>div{max-width:80%}
 .ptop:not(.drawn){height:148px;background:radial-gradient(130% 120% at 85% -10%,color-mix(in oklab,var(--ad) 46%,var(--c)),transparent 70%),radial-gradient(110% 110% at 0 -20%,color-mix(in oklab,var(--lamp) 50%,transparent),transparent 70%)}.ptop:not(.drawn)::after{display:none}.ptop:not(.drawn)>div{color:var(--ink);text-shadow:none}
 .two b{max-width:66%}.two small{position:relative}
+/* The player bar: one flat row on the same level as the panels. */
+#app[data-dev=desk]{padding-bottom:10px}
+#app[data-dev=desk] .bar{background:var(--bg);border:1px solid var(--line);border-radius:var(--p);box-shadow:none;grid-template:"n t k e" auto/minmax(150px,1fr) auto minmax(220px,2.2fr) auto;gap:20px;padding:7px 14px 7px 9px;overflow:hidden}
+[data-dev=desk] .bar .seek{width:100%}[data-dev=desk] .bar .np{padding:0}[data-dev=desk] .bar .np .mini{width:42px;box-shadow:none;border-radius:6px}[data-dev=desk] .bar .tp{gap:2px}#app .bar .tp .pp{width:42px;height:42px;box-shadow:none}[data-dev=desk] .bar .vol{width:104px}
+.go{box-shadow:none}
+/* Solid by default: no colour behind the panels or the header, so nothing looks sunken. */
+#app[data-glow=off]{--bg:var(--pn);background:var(--wl)}#app[data-glow=off] .glow{display:none}
+#app[data-glow=off] .top:not(.drawn),#app[data-glow=off] .ptop:not(.drawn){background:none}#app[data-glow=off] .top:not(.drawn){min-height:190px}#app[data-glow=off] .ptop:not(.drawn){height:132px}
+#app[data-glow=off] .pnow{background:none}
+/* A bar with room in it. */
+#app[data-dev=desk] .bar{padding:13px 20px 13px 13px;gap:26px}[data-dev=desk] .bar .np .mini{width:60px;border-radius:8px}#app .bar .tp .pp{width:50px;height:50px}[data-dev=desk] .bar .tp{gap:6px}[data-dev=desk] .bar .np b{font-size:16px}#app[data-dev=desk] .bar .seek input{height:40px;--tk:40px}
+/* Controls on one line, the waveform on its own line below. */
+#app[data-dev=desk] .bar{grid-template:"n t e" auto "n k e" auto/minmax(170px,1fr) minmax(300px,2.4fr) minmax(170px,1fr);gap:6px 26px;padding:12px 20px 12px 13px;align-items:center}
+[data-dev=desk] .bar .tp{justify-self:center;gap:12px}[data-dev=desk] .bar .np .mini{width:72px}#app .bar .tp .pp{width:46px;height:46px}#app[data-dev=desk] .bar .seek input{height:34px;--tk:34px}[data-dev=desk] .bar>:last-child{justify-self:end}
+/* The bar's three groups: the song and its heart, the controls over the waveform, where and how loud. */
+#app[data-dev=desk] .bar{grid-template:"n t e" auto "n k e" auto/minmax(0,1fr) minmax(320px,1.9fr) minmax(0,1fr);gap:4px 28px;padding:12px 18px 10px 12px}
+.bar .np{display:flex;align-items:center;gap:14px;min-width:0}.bar .np>span{min-width:0}.bar .np b,.bar .np small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar .np span button{display:block;max-width:100%}.bar .np .q{opacity:.75;font-size:12.5px;margin-top:3px}.bar .np .heart{flex:none}
+[data-dev=desk] .bar .np .mini{width:76px;display:block}[data-dev=desk] .bar .np b{font:var(--hw) 18px/1.2 var(--s);letter-spacing:-.02em}
+[data-dev=desk] .bar .tp{gap:8px}[data-dev=desk] .bar .tp button{width:42px;height:42px}[data-dev=desk] .bar .tp [data-do=prev] .ic,[data-dev=desk] .bar .tp [data-do=next] .ic{width:24px;height:24px}#app[data-dev=desk] .bar .tp .pp{width:48px;height:48px;margin:0 6px}[data-dev=desk] .bar .pp .ic{width:24px;height:24px}
+.tp .sm{position:relative}.tp .sm.on::after{content:"";position:absolute;bottom:3px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--acc)}
+#app[data-dev=desk] .bar .seek{gap:12px}#app[data-dev=desk] .bar .seek span{width:38px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}#app[data-dev=desk] .bar .seek span:first-child{text-align:end;color:var(--ink)}#app[data-dev=desk] .bar .seek input{height:36px;--tk:36px}
+[data-dev=desk] .bar .ex{display:flex;flex-direction:column;align-items:end;gap:10px}[data-dev=desk] .bar .ex>div{display:flex;gap:4px}.tl2{height:36px;min-width:36px;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;color:var(--dim);font-size:13.5px;font-weight:600;white-space:nowrap}.tl2:hover{background:var(--hov);color:var(--ink)}.tl2[aria-pressed=true]{color:var(--acc)}[data-dev=desk] .bar .vol{width:min(190px,100%);gap:10px;padding-inline-end:8px}[data-dev=desk] .bar .vol input{flex:1}
+@media(max-width:1180px){.dv span{display:none}}
+[data-dev=phone] .bar .np .q,[data-dev=phone] .bar .np .heart{display:none}

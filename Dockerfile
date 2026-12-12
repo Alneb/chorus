@@ -26,6 +26,14 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && cp target/release/chorusd /usr/local/bin/chorusd \
  && strip /usr/local/bin/chorusd
 
+# The web UI: static files, the same on every platform.
+FROM node:24-bookworm-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
 # uv builds the extractor's environments (here the baseline; at run time the updater's).
 FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 
@@ -65,10 +73,12 @@ RUN cd /tmp/extract \
  && VIRTUAL_ENV=/usr/lib/chorus/extract/env uv pip install --no-cache --require-hashes -r requirements.txt \
  && rm -rf /tmp/extract
 COPY --from=build /usr/local/bin/chorusd /usr/local/bin/chorusd
+COPY --from=web /web/dist /usr/share/chorus/web
 USER chorus
 ENV CHORUS_DB=/data/chorus.db \
     CHORUS_LIBRARY=/music \
     CHORUS_LISTEN=0.0.0.0:4533 \
+    CHORUS_WEB=/usr/share/chorus/web \
     CHORUS_EXTRACT_ENV=/usr/lib/chorus/extract/env \
     CHORUS_EXTRACT_SOURCE=/usr/share/chorus/extract/src
 VOLUME ["/data"]

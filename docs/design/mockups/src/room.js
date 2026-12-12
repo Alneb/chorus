@@ -1,7 +1,7 @@
 // The listening room: the familiar three panes in warm light, with more to read in them.
 window.MOD=({V:V1,IC,A,S,LIST,LYR,art,ico,mm,ab,cur,key,heart,src,paint})=>{
 const V1now=V1.now;
-Object.assign(S,{tab:'next',ty:'plain',lib:'albums',art:'off',keep:new Set([0])});
+Object.assign(S,{tab:'next',ty:'plain',glow:'off',lib:'albums',art:'off',keep:new Set([0])});
 const pl=x=>(x.i*37+x.j*53)%140+3,ago=['today','yesterday','3 days ago','last week','2 weeks ago','in October','in August','last spring','2024'],last=x=>ago[(x.i*5+x.j*3)%9],lu=x=>(-7.5-((x.i*13+x.j*7)%90)/10).toFixed(1);
 const HOURS=[['Sun',1.2],['Mon',2.6],['Tue',1.9],['Wed',3.4],['Thu',.8],['Fri',2.2],['Sat',2.9]],MON='JFMAMJJASOND';
 const chart=(v,l,f)=>{const m=Math.max(...v);return`<div class="ch">${v.map((x,k)=>`<span><i style="height:${Math.round(x/m*70)}px"${k===v.length-1?' class="hi"':''}></i><small>${l[k]}</small></span>`).join('')}</div>`};
@@ -41,7 +41,14 @@ const phome=()=>{const c=cur();return`<header class="ptop${S.art==="on"?" drawn"
 <section><h2>Back to these</h2>${cards([10,8,3,6,9])}</section><section><h2>New from artists you play</h2>${cards([11,3,5,1],['Out yesterday','Single','Album','Reissue'])}</section><section class="wk"><h2>Your week</h2><p><b>15 hours</b>, mostly <b>Marea Baja</b>.</p>${chart(HOURS.map(h=>h[1]),HOURS.map(h=>h[0]))}</section>`};
 addEventListener('click',e=>{const b=e.target.closest('[data-lib]');if(b){S.lib=b.dataset.lib;paint()}});
 Object.assign(IC,{star:'M12 4l2.200 5.300L20 10l-4.300 3.800L17 19.500 12 16.500 7 19.500l1.300-5.700L4 10l5.800-.7z',who:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.500 20c.8-4 3.800-6 7.500-6s6.700 2 7.500 6',note:'M9 17.500V5l10-2v12.500M9 17.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 15.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z',clock:'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2'});
+Object.assign(IC,{words:'M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12.500h5',next2:'M4 6h16M4 11h16M4 16h8M16 14l5 3-5 3z',dev:'M4 5h16v11H4zM9 20h6M12 16v4'});
+const bar0=()=>{const c=cur(),wide=S.lay!=='panes',b=(k,l,i)=>`<button class="tl2" ${wide?'data-scr="now"':`data-k="tab" data-v="${k}" aria-pressed="${S.tab===k}"`} aria-label="${l}" title="${l}">${ico(i)}</button>`,t=(k,l,on)=>`<button data-do="${k}" class="sm${on?' on':''}" aria-pressed="${on}" aria-label="${l}" title="${l}">${ico(k)}</button>`;
+return`<div class="np"><button data-scr="now" aria-label="Now playing">${art(S.i,'mini')}</button><span><button data-scr="now"><b>${c.t}</b></button><small>${c.a}</small><small class="q">${src(S.i)==='FLAC'?'FLAC 24/96':src(S.i)}</small></span>${heart(c)}</div>
+<div class="tp">${t('shuf','Shuffle',!!S.shuf)}<button data-do="prev" aria-label="Previous">${ico('prev',1)}</button><button data-do="toggle" class="pp" aria-label="${S.on?'Pause':'Play'}">${ico(S.on?'pause':'play',1)}</button><button data-do="next" aria-label="Next">${ico('next',1)}</button>${t('rep','Repeat',!!S.rep)}</div>
+<div class="seek"><span class="t0">${mm(S.pos)}</span><input id="seek" type="range" min="0" max="${c.s}" value="${S.pos}" style="--p:${S.pos/c.s*100}%" aria-label="Position"><span>${mm(c.s)}</span></div>
+<div class="ex"><div>${b('words','Lyrics','words')}${b('next','Next songs','next2')}<button class="tl2 dv" title="Playing on this computer">${ico('dev')}<span>This computer</span></button></div><label class="vol">${ico('vol')}<input id="vol" type="range" min="0" max="100" value="${S.vol}" style="--p:${S.vol}%" aria-label="Volume"></label></div>`};
 return{
+bar:bar0,
 NAV:[['home','Home','home'],['find','Search','find'],['lib','Library','lib']],
 side(){const n=(k,l,i,x='')=>`<button class="nav${S.scr===k&&(!x||S.lib===x)||k==='lib'&&S.scr==='album'&&x==='albums'?' on':''}" data-scr="${k}"${x?` data-lib="${x}"`:''}>${ico(i)}${l}</button>`;
 return`<p class="brand">chorus</p>${n('home','Home','home')}${n('find','Search','find')}${n('disc','Discover','star')}<h2>Your library</h2>${n('lib','Albums','lib','albums')}${n('lib','Artists','who','artists')}${n('lib','Songs','note','songs')}${n('hist','History','clock')}<h2>Playlists</h2><div class="pls">${PLS.map(p=>`<button data-scr="list"><span class="q4">${p[2].map(i=>art(i)).join('')}</span><span>${p[0]}</span></button>`).join('')}</div>`},
