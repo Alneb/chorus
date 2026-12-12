@@ -1,0 +1,54 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT source AS \"source!: String\", SUM(linked) AS \"linked!: i64\", SUM(blocked) AS \"blocked!: i64\",\n                      SUM(records) AS \"records!: i64\",\n                      CASE source WHEN 'musicbrainz' THEN\n                        (SELECT COUNT(*) FROM review_item WHERE kind = 'match_mb' AND state = 'open') ELSE 0 END AS \"reviews!: i64\"\n               FROM (SELECT source, SUM(state = 'linked') AS linked, SUM(state = 'blocked') AS blocked, 0 AS records\n                       FROM source_link GROUP BY source\n                     UNION ALL SELECT source, 0, 0, COUNT(*) FROM source_record GROUP BY source)\n               GROUP BY source ORDER BY source",
+  "describe": {
+    "columns": [
+      {
+        "name": "source!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_record",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "linked!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "blocked!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "records!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "reviews!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5912b7d3961c2eb19a6579e27081ffb59f08c4ad99fb758c730ba3a2ffda6a6f"
+}

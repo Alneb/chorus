@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO source_record (source, kind, external_id, payload, fetched_at) VALUES (?, ?, ?, ?, ?)\n               ON CONFLICT (source, kind, external_id) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "source_record",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "58b89b7ba83bd6138f44a40d04f7818bae0c52ba6797eb990c76fa1e2dcd623f"
+}

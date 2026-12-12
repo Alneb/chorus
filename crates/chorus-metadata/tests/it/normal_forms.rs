@@ -47,7 +47,7 @@ fn every_normal_form_matches_the_shared_fixture() {
     let path = here("tests/fixtures/normal-forms.jsonl");
     let cases = inputs(&path);
     if std::env::var_os("CHORUS_WRITE_NORMAL_FIXTURE").is_some() {
-        let out: String = cases.iter().map(|(i, _)| format!("{}\n", forms(i))).collect();
+        let out: String = cases.iter().flat_map(|(i, _)| [forms(i).to_string(), "\n".to_owned()]).collect();
         std::fs::write(&path, out).expect("write the fixture");
         return;
     }

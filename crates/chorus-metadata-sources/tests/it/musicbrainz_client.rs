@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use axum::http::StatusCode;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::retry::RetryClass;
-use chorus_providers::musicbrainz::{MAX_RETRIES, MAX_RETRY_AFTER, MusicBrainz};
+use chorus_metadata_sources::musicbrainz::{MAX_RETRIES, MAX_RETRY_AFTER, MusicBrainz};
+use chorus_providers::http::Answer;
 use mock::{Mock, ok};
 
 const ARCHANGEL: &str = r#"{"id":"4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e","score":"100","title":"Archangel","length":238000,
@@ -143,4 +144,13 @@ async fn a_long_retry_after_pauses_lookups_clamped_to_an_hour() {
     let before = chorus_providers::http::now();
     let RetryClass::RateLimited { until } = mb(&m, 0).search("a", "b").await.unwrap_err().class else { panic!() };
     assert!(until.0 - before.0 <= max + 1_000);
+}
+
+#[tokio::test]
+async fn an_oversized_musicbrainz_answer_is_permanent() {
+    let m = Mock::start(|_| ok(&format!("\"{}\"", "x".repeat(Answer::Catalogue.limit())))).await;
+    let c = MusicBrainz::new(&m.base, None, Duration::ZERO).unwrap();
+    let e = c.recording(Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap()).await.unwrap_err();
+    assert_eq!(e.class, RetryClass::Permanent, "{e}");
+    assert!(e.message.contains("larger than 16384 KiB"), "{e}");
 }

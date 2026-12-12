@@ -66,6 +66,40 @@ impl RecordRef {
     pub fn external_id(&self) -> &str {
         &self.external_id
     }
+
+    /// The record's public web page, for sources that have one per record.
+    pub fn web_url(&self) -> Option<String> {
+        let id = &self.external_id;
+        let mb = |entity| format!("https://musicbrainz.org/{entity}/{id}");
+        let spotify = |entity| format!("https://open.spotify.com/{entity}/{id}");
+        match (self.source, self.kind) {
+            (Source::MusicBrainz, RecordKind::Release) => Some(mb("release")),
+            (Source::MusicBrainz, RecordKind::ReleaseGroup) => Some(mb("release-group")),
+            (Source::MusicBrainz, RecordKind::Recording) => Some(mb("recording")),
+            (Source::MusicBrainz, RecordKind::Artist) => Some(mb("artist")),
+            (Source::MusicBrainz, RecordKind::Work) => Some(mb("work")),
+            (Source::Catalogue | Source::Spotify, RecordKind::Track) => Some(spotify("track")),
+            (Source::Catalogue | Source::Spotify, RecordKind::Album) => Some(spotify("album")),
+            (Source::Catalogue | Source::Spotify, RecordKind::Artist) => Some(spotify("artist")),
+            _ => None,
+        }
+    }
+}
+
+chorus_domain::wire_enum! {
+    /// What a link between one of our entities and a source's record rests on
+    /// (`source_link.method`), the strongest reason.
+    pub enum LinkMethod {
+        /// The source's id in our files' tags.
+        TagId = "tag_id",
+        Isrc = "isrc",
+        Barcode = "barcode",
+        /// The track lists agree in titles and lengths.
+        Alignment = "alignment",
+        /// Artist, title and length of one song.
+        Text = "text",
+        User = "user",
+    }
 }
 
 /// What an observation is about, by our id when one is known (an observation is never identity
@@ -93,6 +127,8 @@ pub struct Facts {
     pub barcode: Option<String>,
     pub length: Option<crate::normal::Length>,
     pub date: Option<PartialDate>,
+    /// The disc (medium) it is on.
+    pub disc: Option<u32>,
     pub track_position: Option<u32>,
     pub track_count: Option<u32>,
 }

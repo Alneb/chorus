@@ -1,0 +1,66 @@
+//! Which of a source's recordings is one of ours (`Purpose::LinkSource`): an equal ISRC, else the
+//! library's own merge rule (`identity::best_match`: same artists, title and version within 2 s,
+//! and with two different ISRCs only beside a remaster word; owner, session 006).
+//!
+//! Artists agree through the alias book: a source that credits a band's members besides the band
+//! names the same artists when MusicBrainz says they are members (owner, session 016).
+
+use super::{ArtistAgreement, Evidence, LengthFit, LengthProfile, RecordingFacts, Verdict, best_match};
+use crate::aliases::AliasBook;
+use crate::lookup::Record;
+use crate::model::Facts;
+use crate::normal::{NameKey, Title, mentions_remaster};
+
+/// The best of `records` (the source's order: the most popular first) for our song.
+pub fn best_recording(ours: &Facts, records: &[Record], book: &AliasBook) -> Option<(usize, Verdict, Vec<Evidence>)> {
+    by_isrc(ours, records).or_else(|| {
+        let candidates: Vec<RecordingFacts<NameKey>> =
+            records.iter().map(|r| facts(&r.facts, agreed_artists(ours, &r.facts, book))).collect();
+        best_match(&facts(ours, keys(&ours.artists)), &candidates)
+    })
+}
+
+/// A shared ISRC, unless the lengths say it was registered twice. The copy on our album first: the
+/// same recording is also on compilations.
+fn by_isrc(ours: &Facts, records: &[Record]) -> Option<(usize, Verdict, Vec<Evidence>)> {
+    let album = |f: &Facts| f.release_title.as_deref().map(|t| Title::parse(t).core_key());
+    let shared = |f: &Facts| ours.isrcs.iter().find(|i| f.isrcs.contains(i)).cloned();
+    let plausible = |f: &Facts| match (ours.length, f.length) {
+        (Some(a), Some(b)) => LengthProfile::Listen.fit(a, b) != LengthFit::Far,
+        _ => true,
+    };
+    let mut hits = records.iter().enumerate().filter(|(_, r)| shared(&r.facts).is_some() && plausible(&r.facts));
+    let first = hits.next()?;
+    let best = std::iter::once(first).chain(hits).find(|(_, r)| album(&r.facts) == album(ours)).unwrap_or(first);
+    let evidence = shared(&best.1.facts).map(|value| Evidence::Isrc { value });
+    Some((best.0, Verdict::Merge { confidence: 1.0 }, evidence.into_iter().collect()))
+}
+
+fn keys(names: &[String]) -> Vec<NameKey> {
+    let mut keys: Vec<NameKey> = names.iter().map(|n| NameKey::artist(n)).collect();
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+/// Their artists' keys, or ours when the book says they are the same people.
+fn agreed_artists(ours: &Facts, theirs: &Facts, book: &AliasBook) -> Vec<NameKey> {
+    match book.agreement(&ours.artists, &theirs.artists) {
+        ArtistAgreement::Same | ArtistAgreement::Alias | ArtistAgreement::BandMembers => keys(&ours.artists),
+        ArtistAgreement::Subset | ArtistAgreement::None => keys(&theirs.artists),
+    }
+}
+
+fn facts(f: &Facts, artists: Vec<NameKey>) -> RecordingFacts<NameKey> {
+    let title = f.title.as_deref().unwrap_or_default();
+    RecordingFacts {
+        // Another source's ids: never the MusicBrainz ones this rule compares.
+        mbids: Vec::new(),
+        isrcs: f.isrcs.clone(),
+        artists,
+        title: Title::parse(title),
+        duration_ms: f.length.map(|l| l.ms),
+        releases: Vec::new(),
+        remastered: mentions_remaster(title) || f.release_title.as_deref().is_some_and(mentions_remaster),
+    }
+}

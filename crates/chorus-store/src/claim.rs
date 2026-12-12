@@ -14,7 +14,7 @@
 //! and credits, names, identities) have their own tables and rules, and their claims are read by
 //! the sources view.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Id;
@@ -61,7 +61,7 @@ pub(crate) struct Placed {
 }
 
 /// The claim table's column for an entity.
-const fn target(kind: EntityKind) -> &'static str {
+pub(crate) const fn target(kind: EntityKind) -> &'static str {
     match kind {
         EntityKind::Artist => "artist_id",
         EntityKind::ReleaseGroup => "release_group_id",
@@ -87,18 +87,7 @@ enum Shown {
 /// Every field, so a new one can't be forgotten.
 const fn shown_in(field: FieldId) -> Shown {
     match field {
-        FieldId::Release(f) => match f {
-            ReleaseField::Date => Shown::Date,
-            ReleaseField::Country => Shown::Column("country"),
-            ReleaseField::Status => Shown::Column("status"),
-            ReleaseField::Barcode => Shown::Column("barcode"),
-            ReleaseField::Title
-            | ReleaseField::Credit
-            | ReleaseField::Label
-            | ReleaseField::CatalogueNumber
-            | ReleaseField::MediumFormat
-            | ReleaseField::Mbid => Shown::Elsewhere,
-        },
+        FieldId::Release(f) => release_shown_in(f),
         FieldId::ReleaseGroup(f) => match f {
             ReleaseGroupField::PrimaryType => Shown::Column("primary_type"),
             ReleaseGroupField::SecondaryType => Shown::Array("secondary_types"),
@@ -112,6 +101,21 @@ const fn shown_in(field: FieldId) -> Shown {
         },
         // A recording's version is read from its title, its length measured: see `library.rs`.
         FieldId::Recording(_) | FieldId::Track(_) => Shown::Elsewhere,
+    }
+}
+
+const fn release_shown_in(field: ReleaseField) -> Shown {
+    match field {
+        ReleaseField::Date => Shown::Date,
+        ReleaseField::Country => Shown::Column("country"),
+        ReleaseField::Status => Shown::Column("status"),
+        ReleaseField::Barcode => Shown::Column("barcode"),
+        ReleaseField::Title
+        | ReleaseField::Credit
+        | ReleaseField::Label
+        | ReleaseField::CatalogueNumber
+        | ReleaseField::MediumFormat
+        | ReleaseField::Mbid => Shown::Elsewhere,
     }
 }
 
@@ -257,13 +261,9 @@ impl WriteTx {
         let now = self.now().0;
         if !gone.is_empty() {
             let list = crate::browse::id_list(&gone)?;
-            sqlx::query!(
-                "UPDATE claim SET superseded_at = ? WHERE id IN (SELECT value FROM json_each(?))",
-                now,
-                list
-            )
-            .execute(self.conn())
-            .await?;
+            sqlx::query!("UPDATE claim SET superseded_at = ? WHERE id IN (SELECT value FROM json_each(?))", now, list)
+                .execute(self.conn())
+                .await?;
         }
         if new.is_empty() {
             return Ok(());
@@ -453,12 +453,8 @@ impl WriteTx {
                 "UPDATE {table} SET sources = json_remove(sources, ?1) WHERE id = ?3 AND json_extract(sources, ?1) IS NOT ?2"
             ),
         };
-        let done = sqlx::query(audited(sql))
-            .bind(path)
-            .bind(source.map(Source::as_str))
-            .bind(id)
-            .execute(self.conn())
-            .await?;
+        let done =
+            sqlx::query(audited(sql)).bind(path).bind(source.map(Source::as_str)).bind(id).execute(self.conn()).await?;
         Ok(done.rows_affected() > 0)
     }
 }
@@ -493,11 +489,6 @@ impl Store {
             })
             .collect()
     }
-}
-
-/// The shown source of each field, read back from an entity's `sources` column.
-pub(crate) fn shown_sources(json: &str) -> Result<HashMap<String, Source>> {
-    serde_json::from_str(json).map_err(|_| corrupt("sources", json))
 }
 
 #[cfg(test)]
@@ -625,11 +616,13 @@ mod tests {
             .execute(tx.conn())
             .await
             .unwrap();
-            sqlx::query("INSERT INTO lookup_cache (source, query_key, outcome, looked_up_at) VALUES (?, 'k', 'linked', 0)")
-                .bind(s.as_str())
-                .execute(tx.conn())
-                .await
-                .unwrap();
+            sqlx::query(
+                "INSERT INTO lookup_cache (source, query_key, outcome, looked_up_at) VALUES (?, 'k', 'linked', 0)",
+            )
+            .bind(s.as_str())
+            .execute(tx.conn())
+            .await
+            .unwrap();
         }
     }
 }

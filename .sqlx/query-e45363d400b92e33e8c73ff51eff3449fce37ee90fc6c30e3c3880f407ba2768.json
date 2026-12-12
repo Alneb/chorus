@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR REPLACE INTO lookup_cache (source, query_key, outcome, misses, looked_up_at, check_again_at)\n             VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "e45363d400b92e33e8c73ff51eff3449fce37ee90fc6c30e3c3880f407ba2768"
+}

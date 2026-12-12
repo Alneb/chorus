@@ -260,9 +260,13 @@ pub use credit_rule::CreditRuleRow;
 mod mark;
 #[path = "server_settings.rs"]
 mod server_settings;
+#[path = "source_link.rs"]
+mod source_link;
 pub(crate) use mark::Journal;
 pub use mark::{Mark, MarkEvent};
 pub use server_settings::SettingEvent;
+
+pub use source_link::{LinkCandidate, Linked, LookupAnswer, SourceCounts, SourceLink, StoredSourceLink};
 
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -419,9 +423,15 @@ impl WriteTx {
         let event = self.write_event(&crate::library::public_id(), "merge", &why.actor, &payload, why, None).await?;
         let mut steps = Vec::new();
         self.merge_rows(kind, from, into, event, &mut steps).await?;
-        let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        self.save_steps(event, &steps).await?;
         Ok(event)
+    }
+
+    /// The undo log of an event, once its steps are known.
+    async fn save_steps(&mut self, event: i64, steps: &[Step]) -> Result<()> {
+        let undo = serde_json::to_string(steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        Ok(())
     }
 
     /// Check foreign keys at commit, not per statement: a track moves to another release in two
@@ -811,6 +821,9 @@ impl WriteTx {
             }
             self.record_unmerge(&payload);
             self.record_artist_unmerge(&payload).await?;
+        }
+        if row.kind == "link_source" {
+            self.after_link_undo(&payload).await?;
         }
         if edit::is_edit(&row.kind) {
             self.after_edit_undo(&payload).await?;
