@@ -36,6 +36,8 @@ use crate::mirror::{Mirror, MirrorError};
 use crate::outbox::Outbox;
 use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
 use crate::sync::SnapshotProgress;
+use chorus_domain::id::{CopyUid, RecordingUid, TrackUid};
+use chorus_domain::queue::QueueOp;
 use chorus_domain::time::Position;
 
 /// A sync pass runs at start, on Connect's wake-ups, and at least this often.
@@ -148,6 +150,7 @@ pub struct Session {
     commands: UnboundedSender<Command>,
     connect: Option<ConnectHandle>,
     sync_wake: Arc<Notify>,
+    copy_choice: player::CopyChoice,
 }
 
 /// What a UI's event loop listens to.
@@ -192,11 +195,12 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     outbox.spawn_flusher(api.clone());
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let (backend, backend_events, audio) = open_audio(opts.audio, &clock);
+    let copy_choice = player::CopyChoice::default();
     info!(%audio, server = %account.server, %user, "session starting");
     let (player, snapshots, _actor) = player::spawn(PlayerParts {
         backend,
         backend_events,
-        source: Arc::new(ServerSource::new(api.clone())),
+        source: Arc::new(ServerSource::with_choice(api.clone(), copy_choice.clone())),
         sink: Arc::new(outbox),
         clock: clock.clone(),
         queue_remote: Some(Arc::new(api.clone())),
@@ -235,6 +239,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         commands,
         connect,
         sync_wake,
+        copy_choice,
     };
     Ok((session, Streams { snapshots, connect: connect_rx, sync, problems, _connect_off: connect_off }))
 }
@@ -377,6 +382,14 @@ impl Session {
     /// Queue a player command (sent in order; refusals arrive on [`Streams::problems`]).
     pub fn player(&self, cmd: Command) {
         let _ = self.commands.send(cmd);
+    }
+
+    /// "Play this copy now" [G-213]: `track` goes to the front of the queue and plays at once,
+    /// streaming `copy` this one time (the server's pick again the next time it plays).
+    pub fn play_copy(&self, track: TrackUid, recording: RecordingUid, copy: CopyUid) {
+        self.copy_choice.choose(track, recording, copy);
+        self.player(Command::Edit(QueueOp::PlayNext { tracks: vec![track] }));
+        self.player(Command::Next);
     }
 
     pub fn connect(&self) -> Option<&ConnectHandle> {

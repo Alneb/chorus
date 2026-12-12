@@ -455,6 +455,17 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
     key(app, KeyCode::Enter);
     pump(app, inputs, "the unpin", |a| said(a, "picked automatically again")).await;
     assert!(!screen(app).contains("pinned by you"));
+    // `P` on the copy: that copy plays now, this once [G-213].
+    key(app, KeyCode::Char('P'));
+    assert!(said(app, "playing this copy now: OPUS"), "{:?}", app.notice);
+    let song = match &app.page().unwrap().kind {
+        chorus_tui::page::Kind::Song(s) => s.id,
+        _ => unreachable!("on the song page"),
+    };
+    pump(app, inputs, "the copy playing", |a| {
+        a.snapshot.queue.current_track().is_some_and(|t| a.track(t).is_some_and(|t| t.recording == song))
+    })
+    .await;
     key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);

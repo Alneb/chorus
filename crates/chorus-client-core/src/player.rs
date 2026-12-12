@@ -77,29 +77,6 @@ impl QueueRemote for Api {
     }
 }
 
-/// Plays tracks from the server: a freshly signed stream URL per play (never stored).
-#[derive(Debug, Clone)]
-pub struct ServerSource {
-    api: Api,
-}
-
-impl ServerSource {
-    pub fn new(api: Api) -> Self {
-        Self { api }
-    }
-}
-
-impl TrackSource for ServerSource {
-    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>> {
-        let api = self.api.clone();
-        Box::pin(async move {
-            let t = api.track(track).await.map_err(|e| e.to_string())?;
-            let url = t.stream_url.ok_or("this device's key may not stream (no `stream` scope)")?;
-            Ok(Source::Url(api.resolve(&url).map_err(|e| e.to_string())?.to_string()))
-        })
-    }
-}
-
 /// What the player is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transport {
@@ -895,5 +872,8 @@ impl Actor {
     }
 }
 
+mod server_source;
 #[cfg(test)]
 mod tests;
+
+pub use server_source::{CopyChoice, ServerSource};

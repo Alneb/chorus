@@ -179,6 +179,8 @@ pub struct Appearance {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyDetail {
     pub id: CopyUid,
+    /// The track it was found on (what "play this copy" queues) [G-213].
+    pub track: Option<chorus_domain::id::TrackUid>,
     /// The user chose this copy on every edition.
     pub pinned: bool,
     pub label: String,
@@ -207,7 +209,13 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
         credits: r.roles.iter().map(role_fact).collect(),
         copies: copies
             .iter()
-            .map(|c| CopyDetail { id: c.id, pinned: c.pinned, label: copy_label(c), facts: copy_facts(c) })
+            .map(|c| CopyDetail {
+                id: c.id,
+                track: c.found_on_track,
+                pinned: c.pinned,
+                label: copy_label(c),
+                facts: copy_facts(c),
+            })
             .collect(),
         appearances: r
             .appearances

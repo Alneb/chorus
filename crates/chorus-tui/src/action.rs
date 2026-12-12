@@ -163,6 +163,7 @@ actions! {
     SourceUnlink = "source-unlink", "sources: this link is wrong (unlink for good)";
     SourceLookup = "source-lookup", "sources: ask MusicBrainz for the album's edition";
     Enqueue = "enqueue", "enqueue";
+    PlayCopy = "play-copy", "song page: play the selected copy now, this once";
     PlayNext = "play-next", "play next";
     NextArtist = "next-artist", "next artist";
     LibraryFilter = "library-filter", "library: show all, loved, rated, starred, lossless, lossy, added lately";
@@ -233,6 +234,7 @@ const fn group_of(a: Action) -> Group {
         | A::SongPage
         | A::Sources
         | A::Enqueue
+        | A::PlayCopy
         | A::PlayNext
         | A::Collapse
         | A::EnqueueMode => Group::Lists,
@@ -440,6 +442,7 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     // `M`: "metadata" [G-304].
     b(G, A::Sources, &[&[c('M')]]),
     b(Li, A::Enqueue, &[&[c('e')]]),
+    b(Li, A::PlayCopy, &[&[c('P')]]),
     b(Li, A::PlayNext, &[&[c('a')], &[c('A')]]),
     b(Li, A::Collapse, &[&[k(KeyCode::Backspace)]]),
     b(L, A::NextArtist, &[&[c('J')]]),

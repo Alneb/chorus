@@ -271,6 +271,12 @@ On the song page, Enter on a copy (its line or any of its facts) makes it the on
 every edition; Enter on the chosen one goes back to the automatic pick. The dim line at the bottom says
 which of the two Enter does. It needs the server; the page redraws from the server's answer.
 
+`P` on a copy plays it now, this once [G-213]: its track goes to the front of the queue and starts,
+streaming that copy (client-core's `Session::play_copy`: a one-time `CopyChoice` the player's
+source honours by fetching the copy's own signed `/stream/copies/{id}`). The next time the track
+plays, the pinned or automatic copy plays again. The queue holds tracks, not copies, so a copy that
+isn't on a track of the library (`found_on_track` empty) can't be played this way; the notice says so.
+
 ### Lyrics by hand (session 017) [G-221]
 On Now playing the list keys and the wheel pick a lyrics line and hold the text there; Enter or a
 tap plays from it; Esc follows the song again. Details: [LYRICS](LYRICS.md).
@@ -410,3 +416,4 @@ _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215; list
 
 _Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyrics by hand, the sleep timer)._
 _Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
+_Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._

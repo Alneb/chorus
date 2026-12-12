@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 2 | 1 | 31 | 34 |
-| C: TUI (rest of M3) | 21 | 9 | 27 | 57 |
+| C: TUI (rest of M3) | 22 | 9 | 26 | 57 |
 | D: web (M6) | 1 | 2 | 28 | 31 |
 | E: clean and complete (M4 + M5) | 3 | 5 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 60 | 24 | 164 | 248 |
+| **all** | 61 | 24 | 163 | 248 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 13 | 3 | 24 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 23 | 11 | 22 | 56 |
+| M3 | 24 | 11 | 21 | 56 |
 | M4 | 3 | 4 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 26 | 27 |
@@ -276,7 +276,7 @@ would belong to.
 | G-210 | done | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-211 | done | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-212 | partial | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) **Session 017:** Enter on a copy of the song page pins it for every edition (again: automatic). Still missing: a pin for one edition, and the copy rules | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-213 | missing | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-213 | done | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy **Built (session 017):** `Session::play_copy` + `CopyChoice` (one play), TUI `P` on a copy. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-214 | done | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) (built in session 013: a "Library" line on Settings) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-215 | done | M3 | C | TUI: link and manage scrobble accounts (ListenBrainz token, Last.fm link, on/off, retry, remove); Settings lists them read-only (owner: every user-facing action needs a UI) **Built (session 016):** `crates/chorus-tui/src/accounts.rs` + `overlay::accounts`, client-core `account_settings::finish_lastfm`, render test `scrobble_accounts` | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-216 | done | M3 | C | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) **Done (session 017):** Settings → Library scan | [CAPABILITIES](design/CAPABILITIES.md) |

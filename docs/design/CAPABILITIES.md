@@ -55,7 +55,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | `random_tracks`, `play_mix` | `PlayMix` | — | G-259, G-200 |
 | Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | — | G-200 |
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | — | G-201 |
-| Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | — | — | — | G-213, G-201 |
+| Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | — | G-201 |
 | Cover art | `cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | — | G-200 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | — | G-201 |
 | Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | — | G-201 |
@@ -165,3 +165,4 @@ _Updated in session-016 — 2026-12-11 (G-244, G-246; TUI imports, library contr
 
 _Updated in session-017 — 2026-12-12 (scans, deleted imports and copy pins reach the TUI; scans reach Subsonic. The counts above are session 013's)._
 _Updated in session-017 — 2026-12-12 (the sources explorer rows, MD1.8a)._
+_Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TUI, G-213)._
