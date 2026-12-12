@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 10:16:28 CET
+Last regenerated: 2026-12-12 10:31:54 CET
 
 ## Summary
 
-- Commits: 745
+- Commits: 747
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 10:16:28 CET
 ## Graph
 
 ```
-* 2a3f6b6 2026-12-12 alneb  (HEAD -> main) feat(domain,server): chorusd shuffle-metrics [G-156 done]
+* 9c8109a 2026-12-12 alneb  (HEAD -> main) feat(tui,client-core): pin a copy on its own edition [G-212 part]
+* 1ec93f8 2026-12-12 alneb  docs: history
+* 2a3f6b6 2026-12-12 alneb  feat(domain,server): chorusd shuffle-metrics [G-156 done]
 * e4a0599 2026-12-12 alneb  docs: history
 * e8ea75f 2026-12-12 alneb  feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
 * 70f228f 2026-12-12 alneb  docs: history
@@ -1111,6 +1113,29 @@ Last regenerated: 2026-12-12 10:16:28 CET
 ```
 
 ## Commits with stats
+
+### 9c8109a — feat(tui,client-core): pin a copy on its own edition [G-212 part]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-client-core/src/details.rs | 21 ++++++++++++----
+ crates/chorus-tui/src/action.rs          |  4 ++++
+ crates/chorus-tui/src/app.rs             | 41 ++++++++++++++++++++++++--------
+ crates/chorus-tui/src/services.rs        |  4 ++--
+ crates/chorus-tui/src/ui/mod.rs          |  9 ++++---
+ crates/chorus-tui/tests/render.rs        |  8 +++++++
+ docs/GAPS.md                             | 14 +++++------
+ docs/design/TUI.md                       | 10 +++++++-
+ 8 files changed, 83 insertions(+), 28 deletions(-)
+
+### 1ec93f8 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
+ 1 file changed, 29 insertions(+), 4 deletions(-)
 
 ### 2a3f6b6 — feat(domain,server): chorusd shuffle-metrics [G-156 done]
 
@@ -11557,6 +11582,6 @@ Last regenerated: 2026-12-12 10:16:28 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 400]
+## main...origin/main [adelante 402]
  M docs/HISTORY.md
 ```
