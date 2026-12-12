@@ -76,6 +76,21 @@ pub const W_LOVE: f64 = 3.0;
 pub const W_RATING: [f64; 5] = [0.25, 0.5, 1.0, 1.6, 2.5];
 /// The cap, so no single song dominates.
 pub const W_MAX: f64 = 10.0;
+/// Recency (R): a song heard a moment ago is this much as likely, never impossible.
+pub const R_FLOOR: f64 = 0.05;
+/// Recency's time constant: R climbs back to 1 over about three of these.
+pub const TAU_MS: u64 = 7 * DAY_MS;
+/// Play-through (P): the boost per `ln(1 + plays heard to the end)`, and its cap.
+pub const P_DONE: f64 = 0.15;
+pub const P_MAX: f64 = 1.5;
+/// Each early skip multiplies by this, never below `P_MIN`.
+pub const P_SKIP: f64 = 0.95;
+pub const P_MIN: f64 = 0.8;
+/// A skip before this much was heard is "early" (later is a change of mood, not a verdict).
+pub const P_EARLY_MS: u64 = 30_000;
+/// Plays older than this no longer count for P.
+pub const P_WINDOW_MS: u64 = 90 * DAY_MS;
+const DAY_MS: u64 = 86_400_000;
 
 /// A song's taste, as the weighted shuffle reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -89,11 +104,16 @@ pub struct Taste {
     pub artist_stars: Option<u8>,
     /// Its album or main artist is starred (inherited love, at square-root strength).
     pub starred: bool,
+    /// How long ago the user's last counted listen of the song started; `None`: never (R = 1).
+    pub heard_ago_ms: Option<u64>,
+    /// The user's plays of it heard to the end within [`P_WINDOW_MS`].
+    pub done: u32,
+    /// Its plays skipped before [`P_EARLY_MS`] within [`P_WINDOW_MS`].
+    pub skips: u32,
 }
 
 impl Taste {
-    /// `L · S`, capped (SHUFFLE.md). Hated → 0 (never). The recency and play-through factors (R, P)
-    /// come with the listen statistics [G-152].
+    /// `L · S · R · P`, capped (SHUFFLE.md §Weighted-shuffle inputs). Hated → 0 (never).
     pub fn weight(self) -> Weight {
         if self.hated {
             return Weight::NEVER;
@@ -112,7 +132,20 @@ impl Taste {
             (None, None, Some(artist)) => rating(artist).sqrt(),
             (None, None, None) => 1.0,
         };
-        Weight((l * s).min(W_MAX))
+        Weight((l * s * self.recency() * self.played()).min(W_MAX))
+    }
+
+    /// R: `1 − (1 − R_FLOOR) · exp(−age / TAU)`; 1 for a song never heard.
+    fn recency(self) -> f64 {
+        #[expect(clippy::cast_precision_loss, reason = "ages in ms fit f64's 53 bits for 285,000 years")]
+        self.heard_ago_ms.map_or(1.0, |age| 1.0 - (1.0 - R_FLOOR) * (-(age as f64) / TAU_MS as f64).exp())
+    }
+
+    /// P: a logarithmic boost for plays heard to the end, a small cost per early skip.
+    fn played(self) -> f64 {
+        let done = (1.0 + P_DONE * f64::from(self.done).ln_1p()).min(P_MAX);
+        let skips = P_SKIP.powi(i32::try_from(self.skips).unwrap_or(i32::MAX)).max(P_MIN);
+        done * skips
     }
 }
 
@@ -459,6 +492,16 @@ mod tests {
         );
         assert_eq!(w(Taste { stars: Some(3), album_stars: Some(5), ..Taste::default() }), 1.0, "the song's own wins");
         assert_eq!(w(Taste { loved: true, stars: Some(5), ..Taste::default() }), 7.5);
+        // R: heard just now is the floor; a week ago, about two thirds back; never heard, 1.
+        assert!((w(Taste { heard_ago_ms: Some(0), ..Taste::default() }) - R_FLOOR).abs() < 1e-12);
+        let week = w(Taste { heard_ago_ms: Some(TAU_MS), ..Taste::default() });
+        assert!((week - (1.0 - 0.95 / std::f64::consts::E)).abs() < 1e-12, "{week}");
+        // P: 5 plays heard through ×1.27 (SHUFFLE.md's table); skips cost 5 % each, never past −20 %.
+        assert!((w(Taste { done: 5, ..Taste::default() }) - (1.0 + 0.15 * 6f64.ln())).abs() < 1e-12);
+        assert!((w(Taste { done: 10_000, ..Taste::default() }) - P_MAX).abs() < 1e-12, "capped");
+        assert!((w(Taste { skips: 2, ..Taste::default() }) - 0.9025).abs() < 1e-12);
+        assert!((w(Taste { skips: 50, ..Taste::default() }) - P_MIN).abs() < 1e-12, "floored");
+        assert_eq!(w(Taste { hated: true, done: 20, ..Taste::default() }), 0.0, "hated stays never");
     }
 
     #[test]

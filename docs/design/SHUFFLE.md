@@ -776,6 +776,30 @@ rule) instead of jumping back to the old first entry. Choices made (overnight, n
   another (a reshuffled new pass), what already plays is made current by a `Jump`.
 - **Previous** keeps the flat rule (restart after 3 s, else the entry before in the flat view);
   the queue's history-based `Previous` is not used yet.
+- **Known effect, connected:** the server applies the advance with real facts, client-core with
+  none (G-152's client half). At a shuffled repeat-all wrap the two may pick different first
+  tracks. The player then follows the server's answer (`rebased`), usually before the
+  client's pick has loaded, since resolving its stream asks the server too. The gapless path
+  is not affected: it `Jump`s to what already plays.
 Test: `player::tests::a_repeat_all_wrap_draws_the_next_shuffled_pass`.
 
 _Updated in session-017 — 2026-12-12 (G-151: the player advances)._
+
+## Recency and play-through, as built (session 017) [G-152]
+`chorus_domain::shuffle::Taste` gained `heard_ago_ms`, `done` and `skips`, and `weight()` is now
+the whole `L · S · R · P` with the constants of the table above (`R_FLOOR`, `TAU_MS`, `P_DONE`,
+`P_MAX`, `P_SKIP`, `P_MIN`, `P_EARLY_MS`, `P_WINDOW_MS`). The store's `taste_columns!` reads them
+in the same query as the marks, for the queue's facts and the random mixes alike:
+- the last counted listen: `MAX(listen.listened_at)` over the user's listens linked to the
+  recording (`listen_link`), so a skip after 5 s is not "heard recently";
+- `done`: the user's `play` rows of the recording ended `completed` since `now − P_WINDOW_MS`;
+- `skips`: rows ended `skipped` with `heard_ms < P_EARLY_MS` in the same window.
+The window and the early bound are bound from the domain's constants (`TasteBinds`), so the SQL
+holds no copy of them. A listen stamped after the server's now counts as just heard. Test:
+`queue::tests::play_statistics_reach_the_weights` (3 completions and 1 early skip this week, one
+completion a year old left out; a listen a minute ago brings the weight under 0.1).
+**Not measured yet:** the query's cost with the owner's listens (the copy used for the 41 ms
+figure was deleted; a fresh scan has no listens). The three sub-selects use `play_by_recording`
+and `listen_link_by_recording`.
+
+_Updated in session-017 — 2026-12-12 (G-152: R and P built)._
