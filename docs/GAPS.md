@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 2 | 1 | 31 | 34 |
 | C: TUI (rest of M3) | 21 | 9 | 27 | 57 |
 | D: web (M6) | 1 | 2 | 28 | 31 |
-| E: clean and complete (M4 + M5) | 2 | 5 | 35 | 42 |
+| E: clean and complete (M4 + M5) | 2 | 6 | 34 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 59 | 24 | 165 | 248 |
+| **all** | 59 | 25 | 164 | 248 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 13 | 3 | 24 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
 | M3 | 23 | 11 | 22 | 56 |
-| M4 | 2 | 4 | 15 | 21 |
+| M4 | 2 | 5 | 14 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 26 | 27 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -331,7 +331,7 @@ would belong to.
 | G-305 | missing | M6 | D | Web: the sources explorer and the side-by-side release comparison (ours vs MusicBrainz vs the catalogue, track by track) | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | C-day: the rule files (`key`, `title`, `split`, `identity`, `matching`, release parsers, discovery's `stream_match`) moved into `chorus-metadata` after the discovery and metadata merges; one feature extractor under the four judges, one length table, `lookup_cache` replacing `mb_lookup` and `lyrics_lookup`, the MusicBrainz and LRCLIB clients moved; no verdict may change | [METADATA](design/METADATA.md) |
 | G-307 | missing | M8 | B | The two-way discovery contract: `Wanted` built by metadata (with the catalogue's reading), the `AliasBook` without YouTube channel names (owner, 2026-12-11), `StreamObservation` intake as evidence claims, expected versions and lengths | [METADATA](design/METADATA.md) |
-| G-308 | missing | M4 | E | `docs/scripts/metadata-report.py`: coverage per source, disagreements per field, auto / review / none, the wrong-link audit on the hand-labelled holdout (MD1.9) | [METADATA](design/METADATA.md) |
+| G-308 | partial | M4 | E | `docs/scripts/metadata-report.py`: coverage per source, disagreements per field, auto / review / none, the wrong-link audit on the hand-labelled holdout (MD1.9) **Built (session 017):** the script and its test (in the gate). Left: the committed report on the owner's library. | [METADATA](design/METADATA.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
