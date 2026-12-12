@@ -14,6 +14,8 @@
 //! **Readable:** saturation is capped (research/06: capped chroma), then lightness moves away
 //! from the background until the WCAG contrast reaches [`MIN_CONTRAST`].
 
+use chorus_domain::num::index;
+
 /// An sRGB colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rgb(pub u8, pub u8, pub u8);
@@ -126,8 +128,7 @@ pub fn pick(pixels: &[Rgb]) -> Option<Rgb> {
         colourful += 1;
         let (h, _, _) = p.to_hsl();
         // `h` is in 0–360, so the bin is in range.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let bin = ((h / 360.0 * BINS_F) as usize).min(BINS - 1);
+        let bin = index(h / 360.0 * BINS_F).min(BINS - 1);
         score[bin] += chroma;
         let s = &mut sum[bin];
         *s =

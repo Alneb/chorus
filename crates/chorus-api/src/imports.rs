@@ -304,6 +304,7 @@ pub async fn playlist_dir(
         deleted: r.deleted,
         entries: r.entries,
         unresolved: r.unresolved,
+        linked: r.linked,
     }))
 }
 

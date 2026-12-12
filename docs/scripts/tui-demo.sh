@@ -14,10 +14,15 @@
 #            --work DIR (reuse a kept temp dir: no rescan from zero, and the TUI's mirror in
 #            DIR/data is kept too, so the second start shows the library at once and only
 #            syncs what changed; keep the same CHORUS_DEMO_PORT, the mirror is per server URL)
+#            --no-streams (no stream sources: no YouTube Music, SoundCloud, Bandcamp, YouTube)
 #            --no-build (use the chorusd and chorus already in the target dir)
 #   env: CHORUS_DEMO_PORT (default 4599), CARGO_TARGET_DIR (shared target dir)
 #
-# Needs ffmpeg (with libopus), curl, python3 (--smoke), sqlite3 (--smoke). Builds go through
+# Every stream source is on (Discover, and links in playlists): the extractor's Python environment
+# is made once with uv, from the repository's lock, in the target dir. --smoke runs without them
+# (no network).
+#
+# Needs ffmpeg (with libopus), curl, uv (streams; without it the demo runs without sources), python3 (--smoke), sqlite3 (--smoke). Builds go through
 # capped.sh (the laptop's memory cap) when it is there.
 set -euo pipefail
 
@@ -30,14 +35,16 @@ keep=0
 library=""
 reuse=""
 build=1
+streams=1
 while (( $# )); do
   case "$1" in
-    --smoke) smoke=1; audio=none ;;
+    --smoke) smoke=1; audio=none; streams=0 ;;
     --keep) keep=1 ;;
     --audio) audio="$2"; shift ;;
     --library) library="$(cd "$2" && pwd)"; keep=1; shift ;;
     --work) reuse="$2"; keep=1; shift ;;
     --no-build) build=0 ;;
+    --no-streams) streams=0 ;;
     *) echo "tui-demo: unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -75,6 +82,23 @@ else
 fi
 chorusd="$target/debug/chorusd"
 chorus="$target/debug/chorus"
+
+# The stream sources. The environment is the lock's exact set, hashes checked by uv.
+discover=(--discover false)
+if (( streams )); then
+  if command -v uv >/dev/null; then
+    extract_env="$target/demo-extract-env"
+    say "  stream sources: preparing the extractor in $extract_env"
+    if UV_PROJECT_ENVIRONMENT="$extract_env" uv sync --project "$root/extract" --frozen --no-dev --no-install-project >&2; then
+      # The demo keeps the locked versions: the updater is for a server that stays up.
+      discover=(--extract-env "$extract_env" --extract-source "$root/extract/src" --extract-updates false)
+    else
+      say "  the extractor's environment could not be made: no stream sources in this run"
+    fi
+  else
+    say "  uv not found: no stream sources in this run (install uv, or pass --no-streams)"
+  fi
+fi
 
 # --- 2. library -----------------------------------------------------------------------------
 # Three artists, two albums each, four short tracks each: enough to browse, queue and search.
@@ -130,7 +154,7 @@ if [[ -n "$library" ]]; then
   tail -3 "$work/scan.log" >&2
   scan_flag=()
 fi
-"$chorusd" "${db[@]}" serve --root "$lib" "${scan_flag[@]}" --playlist-sync-secs 0 --listen "127.0.0.1:$port" > "$work/chorusd.log" 2>&1 &
+"$chorusd" "${db[@]}" serve --root "$lib" "${scan_flag[@]}" --playlist-sync-secs 0 "${discover[@]}" --listen "127.0.0.1:$port" > "$work/chorusd.log" 2>&1 &
 server_pid=$!
 url="http://127.0.0.1:$port/"
 for _ in $(seq 1 100); do
@@ -151,7 +175,7 @@ EOF
 
 # --- 5. the TUI -----------------------------------------------------------------------------
 if (( ! smoke )); then
-  say "stage 5/5: opening the TUI (3 = Library, Enter opens/plays, ? = help, q = quit)"
+  say "stage 5/5: opening the TUI (3 = Library, 5 = Discover, Enter opens/plays, ? = help, q = quit)"
   "$chorus" --server "$url" --audio "$audio"
   exit 0
 fi

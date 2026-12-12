@@ -8,7 +8,7 @@ use chorus_client_core::client::Client;
 use chorus_client_core::explore;
 use chorus_client_core::library::Library;
 use chorus_client_core::writes::Op;
-use chorus_domain::id::{PlaylistEntryUid, PlaylistUid, RecordingUid};
+use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::Services;
@@ -19,14 +19,14 @@ use crate::playlist_edit::Songs;
 impl Services {
     /// The library's candidates for an unmatched entry, from what its file said.
     pub fn find_matches(&self, entry: PlaylistEntryUid, artist: String, title: String) {
-        use crate::playlist_edit::Candidate;
+        use crate::playlist_edit::{Candidate, Match};
         let client = self.session.client.clone();
         self.spawn(async move {
             let found = super::library_candidates(&client, &artist, &title)
                 .await
                 .iter()
                 .map(|t| Candidate {
-                    recording: t.recording,
+                    what: Match::Song(t.recording),
                     line: format!("{} \u{2014} {} ({})", t.artist, t.title, t.album),
                 })
                 .collect();
@@ -34,10 +34,36 @@ impl Services {
         });
     }
 
-    /// Match the entry to a library song, then sync and show the page again.
-    pub fn match_entry(&self, id: PlaylistUid, entry: PlaylistEntryUid, recording: RecordingUid, at: usize) {
+    /// Find the stream an unmatched entry names [G-318]; when it is kept, sync and show the page
+    /// again.
+    pub fn find_entry(&self, lookup: crate::app::Lookup) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        tokio::spawn(async move {
+            let got = client.api().find_entry(lookup.playlist, lookup.entry).await;
+            let kept = got.as_ref().is_ok_and(|f| f.kept);
+            let answer = got.map(Box::new).map_err(|e| e.to_string());
+            drop(events.send(Event::EntryFound(lookup, answer)));
+            if !kept {
+                return;
+            }
+            match client.sync().await {
+                Ok(_) => drop(events.send(playlist_again(&client, lookup.playlist, lookup.at).await)),
+                Err(e) => tracing::warn!(error = %e, "a found song shows at the next sync"),
+            }
+        });
+    }
+
+    /// Match the entry to a library song or a stream, then sync and show the page again.
+    pub fn match_entry(&self, id: PlaylistUid, entry: PlaylistEntryUid, what: crate::playlist_edit::Match, at: usize) {
         let (client, events) = (self.session.client.clone(), self.events.clone());
         self.spawn(async move {
+            let recording = match what {
+                crate::playlist_edit::Match::Song(r) => r,
+                crate::playlist_edit::Match::Stream(hit) => match client.api().materialise(&hit).await {
+                    Ok(m) => m.track.recording,
+                    Err(e) => return Event::Notice(format!("not matched: {e}")),
+                },
+            };
             if let Err(e) = client.api().match_entry(id, entry, recording).await {
                 return Event::Notice(format!("not matched: {e}"));
             }

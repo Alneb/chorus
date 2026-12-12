@@ -325,6 +325,29 @@ pub fn add_to(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }
 
+/// The open list's orders [G-320], the current one marked with its direction.
+pub fn sort(f: &mut Frame, app: &mut App, theme: Theme) {
+    let Some(list_kind) = app.sort_menu.list else { return };
+    let (orders, now) = (list_kind.orders(), app.sort_choice(list_kind));
+    let n = u16::try_from(orders.len()).unwrap_or(10);
+    let title = format!("Sort {}", list_kind.title());
+    let Some((rows_area, note)) = list_popup(f, app, theme, (n, 1), &title, None) else { return };
+    let items: Vec<ListItem> = orders
+        .iter()
+        .map(|o| {
+            let current = *o == now.by;
+            let way = o.direction(current && now.reversed);
+            let (mark, style) = if current { ("●", theme.accent()) } else { (" ", text()) };
+            ListItem::new(Line::from(vec![
+                Span::styled(format!(" {mark} {:<24}", list_kind.label(*o)), style),
+                Span::styled(way, dim()),
+            ]))
+        })
+        .collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.sort_menu.rows);
+    f.render_widget(Paragraph::new("Enter sorts; on the marked one it turns the order round.").style(dim()), note);
+}
+
 /// A playlist's new name, or its copy's [G-133]: the box alone.
 pub fn name(f: &mut Frame, app: &mut App, theme: Theme) {
     use crate::playlist_edit::Naming;
@@ -399,8 +422,8 @@ pub fn sharing(f: &mut Frame, app: &mut App, theme: Theme) {
 pub fn matching(f: &mut Frame, app: &mut App, theme: Theme) {
     let said = app.matching.entry.as_ref().map_or_else(String::new, |e| e.3.clone());
     let n = app.matching.candidates().len();
-    let waiting = waiting(app.matching.list.as_ref(), "Searching the library…", "Matching needs the server")
-        .or_else(|| (n == 0).then(|| "No song in the library looks like it.".to_owned()));
+    let waiting = waiting(app.matching.list.as_ref(), "Searching…", "Matching needs the server")
+        .or_else(|| (n == 0).then(|| "Nothing in the library or the streams looks like it.".to_owned()));
     let rows = u16::try_from(n).unwrap_or(u16::MAX).min(12);
     let title = format!("Match \u{201c}{said}\u{201d}");
     let Some((rows_area, note)) = list_popup(f, app, theme, (rows, 1), &title, waiting) else { return };

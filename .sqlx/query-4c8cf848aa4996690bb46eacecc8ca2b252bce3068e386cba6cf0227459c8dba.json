@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", t.recording_id AS \"recording!: i64\", rec.uuid AS \"recording_uid!: String\", m.position AS \"disc!: i64\", t.position AS number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.uuid AS \"album_uid!: String\", r.date_year AS year,\n                      t.title AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_uid: String\",\n                      c.codec AS \"codec!: String\", c.bitrate_kbps, c.provider AS \"provider?: String\", f.size AS \"size?: i64\", f.path AS \"path?: String\"\n               FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.playable = 1\n                                      ORDER BY c2.pick_rank DESC, c2.id LIMIT 1)\n               LEFT JOIN file f ON f.id = c.file_id\n               WHERE t.id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", t.recording_id AS \"recording!: i64\", rec.uuid AS \"recording_uid!: String\", m.position AS \"disc!: i64\", t.position AS number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.uuid AS \"album_uid!: String\", r.date_year AS year,\n                      t.title AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS \"artist_uid: String\",\n                      c.codec AS \"codec!: String\", c.bitrate_kbps, c.loudness, c.provider AS \"provider?: String\", f.size AS \"size?: i64\", f.path AS \"path?: String\"\n               FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.playable = 1\n                                      ORDER BY c2.pick_rank DESC, c2.id LIMIT 1)\n               LEFT JOIN file f ON f.id = c.file_id\n               WHERE t.id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -186,8 +186,19 @@
         }
       },
       {
-        "name": "provider?: String",
+        "name": "loudness",
         "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "loudness"
+          }
+        }
+      },
+      {
+        "name": "provider?: String",
+        "ordinal": 18,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -198,7 +209,7 @@
       },
       {
         "name": "size?: i64",
-        "ordinal": 18,
+        "ordinal": 19,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -209,7 +220,7 @@
       },
       {
         "name": "path?: String",
-        "ordinal": 19,
+        "ordinal": 20,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -242,8 +253,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "a06943abdd8fc08ca329160a8aade1f3cf958017b7061a16d2eec488dc5b4e59"
+  "hash": "4c8cf848aa4996690bb46eacecc8ca2b252bce3068e386cba6cf0227459c8dba"
 }

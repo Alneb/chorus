@@ -175,6 +175,8 @@ struct ServeArgs {
     #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
     ffmpeg: PathBuf,
     #[command(flatten)]
+    loudness: chorus_server::loudness::LoudnessArgs,
+    #[command(flatten)]
     oidc: OidcArgs,
     /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
     #[arg(long)]
@@ -296,6 +298,19 @@ fn open_caches(
     Ok((transcoder, art_cache))
 }
 
+/// With a read-only library, none of chorus's own files (`ours`) may lie inside it.
+async fn check_read_only(
+    store: &Store,
+    settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
+    ours: &[&std::path::Path],
+) -> anyhow::Result<()> {
+    if settings.borrow().library_writes.is_read_only() {
+        let ours: Vec<_> = ours.iter().map(|p| (*p).to_owned()).collect();
+        chorus_server::outside_library(store, &ours).await?;
+    }
+    Ok(())
+}
+
 /// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
 async fn serve(
     store: &Store,
@@ -315,6 +330,7 @@ async fn serve(
         art_cache,
         art_cache_mib,
         ffmpeg,
+        loudness,
         oidc,
         insecure_cookies,
         auth_mode,
@@ -337,18 +353,15 @@ async fn serve(
     let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs, read_only_library).await?;
     let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
     let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
-    if settings.borrow().library_writes.is_read_only() {
-        let ours =
-            [db.to_owned(), key_path(db, server_key), cache.clone(), art_dir.clone(), beside_db(db, "import-spool")];
-        chorus_server::outside_library(store, &ours).await?;
-    }
+    let key_file = key_path(db, server_key);
+    check_read_only(store, &settings, &[db, &key_file, &cache, &art_dir, &beside_db(db, "import-spool")]).await?;
     if scan {
         scan_dirs_and_relink(store).await?;
     }
     let warm_ms = store.warm().await?;
     tracing::info!(warm_ms, "store warmed up");
-    let key_file = key_path(db, server_key);
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
+    let measuring = loudness.measuring(store, &ffmpeg);
     let (transcoder, art) = open_caches(ffmpeg, (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
@@ -406,7 +419,8 @@ async fn serve(
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let every = secs(musicbrainz.musicbrainz_sweep_secs);
-    let sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
+    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
+    sweeps.extend(measuring);
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
@@ -532,7 +546,8 @@ struct Background {
     housekeeping: chorus_server::housekeeping::Housekeeping,
     forwarding: sinks::Forwarding,
     mirroring: Mirroring,
-    metadata: Vec<Sweeping>,
+    /// The metadata and loudness sweeps.
+    sweeps: Vec<Sweeping>,
     lyrics: Option<FetchingLyrics>,
 }
 
@@ -543,8 +558,7 @@ impl Background {
         sealer: chorus_auth::seal::Sealer,
         sink_config: &Arc<sinks::SinkConfig>,
         settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
-        // The metadata sweeps that are on.
-        metadata: Vec<Sweeping>,
+        sweeps: Vec<Sweeping>,
         // LRCLIB's client (shared with on-demand lookups) and the sweep's period; `None`: off.
         lrclib_sweep: Option<(Arc<chorus_server::lyrics::LrclibLookup>, std::time::Duration)>,
     ) -> Self {
@@ -556,7 +570,7 @@ impl Background {
             // The playlist file mirror (after the startup scan, so new library files are matched
             // first); paused while its period is 0.
             mirroring: Mirroring::start(store.clone(), settings.subscribe()),
-            metadata,
+            sweeps,
             // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
             // The same client as on-demand lookups, so both share its pacing.
             lyrics: lrclib_sweep.map(|(c, every)| FetchingLyrics::start(store.clone(), c, every)),
@@ -567,7 +581,7 @@ impl Background {
         self.housekeeping.stop().await;
         self.forwarding.stop().await;
         self.mirroring.stop().await;
-        for sweep in self.metadata {
+        for sweep in self.sweeps {
             sweep.stop().await;
         }
         if let Some(l) = self.lyrics {

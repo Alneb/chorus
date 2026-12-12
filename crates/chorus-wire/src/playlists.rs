@@ -6,6 +6,7 @@ use chorus_domain::playlist::{Access, EntryHints, PlaylistKind, Resolution, Role
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::discover::RemoteHitDto;
 use crate::library::TrackDto;
 
 /// Where a playlist or folder goes: in a folder, or at the top (`null` on the wire). A patch
@@ -195,6 +196,42 @@ pub struct RemoveEntries {
 pub struct MatchEntry {
     pub entry: PlaylistEntryUid,
     pub recording: RecordingUid,
+}
+
+/// Find the stream an unmatched entry names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FindEntry {
+    pub entry: PlaylistEntryUid,
+}
+
+/// How a lookup ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum EntryLookup {
+    /// `track` plays it.
+    Found,
+    /// Nothing sure: `offers` may be it.
+    Unsure,
+    /// The entry has no title or no artist.
+    NoName,
+    NoResult,
+    /// No stream provider answered; worth asking again.
+    NoProvider,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EntryFound {
+    pub outcome: EntryLookup,
+    /// `found` only.
+    pub track: Option<TrackDto>,
+    /// The entry keeps the match (the caller may edit the playlist); else it only plays now.
+    pub kept: bool,
+    /// `unsure` only, the likeliest first. Choosing one: give it a track
+    /// (`/api/discover/materialise`), then match the entry to its recording.
+    pub offers: Vec<RemoteHitDto>,
 }
 
 /// Invite a user, change their role, or (`role: null`) take them off. Owner only.

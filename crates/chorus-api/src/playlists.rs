@@ -19,15 +19,20 @@ use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
 use chorus_domain::playlist::FolderContents;
 use chorus_domain::scope::{PlaylistsScope, Scope};
+use chorus_services::discover::hits::sign_hit;
+use chorus_services::discover::identify::NotFound;
 use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow, TransferBy};
+use chorus_services::playlists::{Finder, FoundEntry};
 use chorus_wire::playlists::{
-    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto,
-    Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistEditDto, PlaylistEditOp,
-    PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, TransferPlaylist,
+    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, EntryFound, EntryLookup, FindEntry, FolderDto,
+    FolderPatch, MatchEntry, MemberDto, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto,
+    PlaylistEditDto, PlaylistEditOp, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport,
+    Restored, SetMember, TransferPlaylist,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
 
+use crate::discover::hit_dto;
 use crate::found::{Found, live, uid_map};
 use crate::library::{Urls, track_dto};
 use crate::service_call::service_err;
@@ -307,6 +312,40 @@ pub async fn match_entry(
     let (entry, recording) = (row(&state, body.entry).await?, row(&state, body.recording).await?);
     state.svc().playlists().match_playlist_entry(user, id, entry, recording).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
+}
+
+/// Find the stream an unmatched entry names: search the stream providers and compare title,
+/// artist and length. A sure match is kept when the caller may edit the playlist; an unsure one
+/// comes back as `offers` to choose from. Takes up to 8 s.
+#[utoipa::path(post, path = "/api/playlists/{id}/entries/find", tag = "playlists", params(("id" = PlaylistUid, Path)),
+    request_body = FindEntry, security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = EntryFound), (status = 404, body = ErrorBody)))]
+pub async fn find_entry(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Json(body): Json<FindEntry>,
+) -> Result<Json<EntryFound>, ApiError> {
+    let entry = row(&state, body.entry).await?;
+    let now = chorus_domain::time::UnixMs(crate::now_ms());
+    let with = Finder { discover: &state.discover, key: &state.key, now };
+    let found = state.svc().playlists().find_entry(me(&auth), id, entry, with).await.map_err(service_err)?;
+    let ended = |outcome| EntryFound { outcome, track: None, kept: false, offers: Vec::new() };
+    Ok(Json(match found {
+        FoundEntry::Plays { recording, kept } => {
+            let tracks = state.svc().playlists().playable_tracks(&[recording]).await.map_err(service_err)?;
+            let urls = Urls::for_principal(&auth.principal);
+            let track = tracks.get(&recording).map(|t| track_dto(&state, &urls, t));
+            EntryFound { track, kept, ..ended(EntryLookup::Found) }
+        }
+        FoundEntry::Unsure(hits) => {
+            let offers = hits.iter().map(|h| hit_dto(h, sign_hit(&state.key, h, now))).collect();
+            EntryFound { offers, ..ended(EntryLookup::Unsure) }
+        }
+        FoundEntry::NotFound(NotFound::NoName) => ended(EntryLookup::NoName),
+        FoundEntry::NotFound(NotFound::NoResult) => ended(EntryLookup::NoResult),
+        FoundEntry::NotFound(NotFound::NoProvider) => ended(EntryLookup::NoProvider),
+    }))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

@@ -11,22 +11,47 @@ use std::path::Path;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, UserId};
 use chorus_domain::playlist::{Access, EntryMatch, FolderContents, Role};
+use chorus_domain::time::UnixMs;
 use chorus_store::{
-    DeletedImport, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow, PlaylistRow, TrackRow,
-    TransferBy,
+    DeletedImport, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow, PlaylistRow,
+    StoreError, TrackRow, TransferBy,
 };
 
+use crate::discover::hits::sign_hit;
+use crate::discover::identify::{Identified, NotFound};
+use crate::discover::{Discover, RemoteHit};
 use crate::error::Result;
 use crate::playlist_files::import::{ImportReport, import_dir};
 use crate::playlist_files::places::Places;
 use crate::playlist_files::sync::{SyncError, SyncReport, sync_configured};
 use crate::services::{area, pass, pass_write, write};
+use chorus_auth::ServerKey;
 
 area!(
     /// Playlists, folders, members, history and the file mirror.
     Playlists,
     playlists
 );
+
+/// What finding an entry's stream needs from the server.
+#[derive(Debug, Clone, Copy)]
+pub struct Finder<'a> {
+    pub discover: &'a Discover,
+    pub key: &'a ServerKey,
+    pub now: UnixMs,
+}
+
+/// What [`Playlists::find_entry`] found.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FoundEntry {
+    /// The entry plays this recording (`kept`: from now on, for everyone).
+    Plays {
+        recording: RecordingId,
+        kept: bool,
+    },
+    Unsure(Vec<RemoteHit>),
+    NotFound(NotFound),
+}
 
 impl Playlists<'_> {
     pass! {
@@ -120,6 +145,37 @@ impl Playlists<'_> {
                 hints: facts.get(r).map(EntryFacts::hints).unwrap_or_default(),
             })
             .collect())
+    }
+
+    /// Find the stream an unmatched entry names [G-318]. A sure one gets its place in the library
+    /// and, when the person may edit the playlist, is kept as the entry's match (in its history,
+    /// so it can be taken back); otherwise it only plays for them.
+    pub async fn find_entry(
+        &self,
+        user: UserId,
+        playlist: PlaylistId,
+        entry: PlaylistEntryId,
+        with: Finder<'_>,
+    ) -> Result<FoundEntry> {
+        let entries = self.store.playlist_entries(user, playlist).await?;
+        let row = entries.into_iter().find(|e| e.id == entry).ok_or(StoreError::NotFound("playlist entry"))?;
+        if let Some(recording) = row.matched.recording() {
+            return Ok(FoundEntry::Plays { recording, kept: true });
+        }
+        let hit = match with.discover.identify(&row.hints).await? {
+            Identified::Sure(hit) => hit,
+            Identified::Unsure(hits) => return Ok(FoundEntry::Unsure(hits)),
+            Identified::NotFound(why) => return Ok(FoundEntry::NotFound(why)),
+        };
+        let Some(signed) = sign_hit(with.key, &hit, with.now) else {
+            return Ok(FoundEntry::NotFound(NotFound::NoResult));
+        };
+        let recording = with.discover.materialise(self.store, with.key, &signed, with.now).await?.recording;
+        let kept = self.store.playlist_access(user, playlist).await?.is_some_and(Access::edits_entries);
+        if kept {
+            self.match_playlist_entry(user, playlist, entry, recording).await?;
+        }
+        Ok(FoundEntry::Plays { recording, kept })
     }
 
     /// The entries a player sees, in order: those whose recording has a playable track.

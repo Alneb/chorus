@@ -8136,6 +8136,65 @@
         ]
       }
     },
+    "/api/playlists/{id}/entries/find": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Find the stream an unmatched entry names: search the stream providers and compare title,\nartist and length. A sure match is kept when the caller may edit the playlist; an unsure one\ncomes back as `offers` to choose from. Takes up to 8 s.",
+        "operationId": "find_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryFound"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/playlists/{id}/entries/match": {
       "post": {
         "tags": [
@@ -13720,6 +13779,41 @@
           }
         }
       },
+      "EntryFound": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "kept",
+          "offers"
+        ],
+        "properties": {
+          "kept": {
+            "type": "boolean",
+            "description": "The entry keeps the match (the caller may edit the playlist); else it only plays now."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteHitDto"
+            },
+            "description": "`unsure` only, the likeliest first. Choosing one: give it a track\n(`/api/discover/materialise`), then match the entry to its recording."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/EntryLookup"
+          },
+          "track": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackDto",
+                "description": "`found` only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "EntryHints": {
         "type": "object",
         "description": "What an entry said about its song, kept forever so it can be matched again (and exported\neven while unresolved). Every field is optional: an M3U line may give only a path.",
@@ -13776,6 +13870,17 @@
         "format": "int64",
         "description": "A queue entry's own id (see the module docs).",
         "minimum": 0
+      },
+      "EntryLookup": {
+        "type": "string",
+        "description": "How a lookup ended.",
+        "enum": [
+          "found",
+          "unsure",
+          "no_name",
+          "no_result",
+          "no_provider"
+        ]
       },
       "ErrorBody": {
         "type": "object",
@@ -14612,6 +14717,18 @@
           }
         }
       },
+      "FindEntry": {
+        "type": "object",
+        "description": "Find the stream an unmatched entry names.",
+        "required": [
+          "entry"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/PlaylistEntryUid"
+          }
+        }
+      },
       "FolderDto": {
         "type": "object",
         "required": [
@@ -15027,6 +15144,26 @@
           }
         ],
         "description": "A ListenBrainz-protocol user token (listenbrainz.org/settings, or the server's own page).\nChecked with the server before it is saved."
+      },
+      "Level": {
+        "type": "object",
+        "description": "Hundredths of a unit: whole numbers compare and round-trip exactly.",
+        "required": [
+          "lufs_x100",
+          "peak_x100"
+        ],
+        "properties": {
+          "lufs_x100": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Integrated loudness, LUFS × 100."
+          },
+          "peak_x100": {
+            "type": "integer",
+            "format": "int32",
+            "description": "True peak, dBTP × 100 (above 0 clips)."
+          }
+        }
       },
       "LibraryDirDto": {
         "type": "object",
@@ -15575,6 +15712,29 @@
           },
           "source": {
             "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
+      "Loudness": {
+        "type": "object",
+        "description": "A track's levels: its own, and its album's (one gain for the whole album keeps quiet songs\nquiet next to loud ones).",
+        "required": [
+          "track"
+        ],
+        "properties": {
+          "album": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Level",
+                "description": "`None` until every song of the album is measured."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "track": {
+            "$ref": "#/components/schemas/Level"
           }
         }
       },
@@ -16867,6 +17027,17 @@
                 "id": {
                   "$ref": "#/components/schemas/TrackUid"
                 },
+                "loudness": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Loudness",
+                      "description": "How loud it and its album are, once the server measured them: the player levels with it."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "number": {
                   "type": [
                     "integer",
@@ -17345,6 +17516,12 @@
             "type": "integer",
             "format": "int32",
             "description": "Playlist files found.",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries that now play a stream their playlist links to.",
             "minimum": 0
           },
           "refreshed": {
@@ -18190,6 +18367,32 @@
                 "type": "string",
                 "enum": [
                   "play_next"
+                ]
+              },
+              "tracks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrackUid"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Put tracks into the context after one of its entries (a playlist's song found while the\nplaylist plays). After an entry that has played already, they play next from the context.",
+            "required": [
+              "after",
+              "tracks",
+              "op"
+            ],
+            "properties": {
+              "after": {
+                "$ref": "#/components/schemas/EntryId"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert"
                 ]
               },
               "tracks": {
@@ -21785,6 +21988,17 @@
           },
           "id": {
             "$ref": "#/components/schemas/TrackUid"
+          },
+          "loudness": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Loudness",
+                "description": "How loud it and its album are, once the server measured them: the player levels with it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "number": {
             "type": [

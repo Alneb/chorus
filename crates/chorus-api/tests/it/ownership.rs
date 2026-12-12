@@ -101,6 +101,7 @@ impl World {
             ("PATCH /api/playlists/{id}", json!({"name": "Bob was here"})),
             ("POST /api/playlists/{id}/entries", json!({"recordings": [&rec]})),
             ("POST /api/playlists/{id}/entries/match", json!({"entry": &entry, "recording": &rec})),
+            ("POST /api/playlists/{id}/entries/find", json!({"entry": &entry})),
             ("POST /api/playlists/{id}/entries/move", json!({"entry": &entry})),
             ("POST /api/library/recordings/{id}/split", json!({"tracks": []})),
             ("POST /api/library/releases/{id}/split", json!({"tracks": []})),

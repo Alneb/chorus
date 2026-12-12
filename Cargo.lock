@@ -768,6 +768,7 @@ dependencies = [
  "hound",
  "image",
  "openidconnect",
+ "realfft",
  "reqwest",
  "rtrb",
  "rubato",

@@ -37,6 +37,8 @@ symphonia-adapter-libopus = "0.3"
 rtrb = "0.4"
 # Resampling when the file's rate differs from the device's (Opus is always 48 kHz).
 rubato = "5"
+# The visualiser's spectrum (already a dependency of rubato; MIT).
+realfft = "3"
 # The `Wav` output (render to a file instead of a device).
 hound = "3"
 # The device output. Optional so headless builds (and later Android, which may use another

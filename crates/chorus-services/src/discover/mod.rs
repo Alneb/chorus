@@ -17,6 +17,7 @@
 pub mod cache;
 pub mod extractor_state;
 pub mod hits;
+pub mod identify;
 pub mod search;
 
 use std::sync::{Arc, OnceLock};

@@ -382,7 +382,7 @@ fn library_row(app: &App, theme: Theme, row: Row) -> Line<'static> {
 
 fn playlists(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let n = app.library.playlists.len();
-    let rest = header(f, theme, area, "Playlists", &format!("{} · generated mixes come later", plural(n, "playlist")));
+    let rest = header(f, theme, area, "Playlists", &app.with_order(&plural(n, "playlist")));
     let items: Vec<ListItem> = app
         .library
         .playlists
@@ -409,13 +409,11 @@ fn playlists(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
 fn discover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let d = &app.discover;
     let sub = match (&d.answer, d.busy) {
-        (_, true) => "searching YouTube Music and YouTube…".to_owned(),
+        (_, true) => "searching…".to_owned(),
         (Some(a), false) => a.providers.clone(),
-        (None, false) => {
-            d.providers.clone().unwrap_or_else(|| "search YouTube Music and YouTube through your server".to_owned())
-        }
+        (None, false) => d.providers.clone().unwrap_or_else(|| "search the sources your server has on".to_owned()),
     };
-    let rest = header(f, theme, area, "Discover", &sub);
+    let rest = header(f, theme, area, "Discover", &app.with_order(&sub));
     let [input, _, results] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
     let cursor = if d.typing { "▏" } else { "" };
@@ -432,7 +430,7 @@ fn discover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         let why = match (&d.answer, d.busy) {
             (_, true) => "",
             (Some(_), false) => "No results.",
-            (None, false) => "Type a search and press Enter. Results come from YouTube Music, then YouTube.",
+            (None, false) => "Press / to search. Results come from the sources your server has on.",
         };
         return empty(f, results, why);
     }
@@ -465,9 +463,9 @@ fn search(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         (true, _) => "searching…",
         (false, Some(Source::Server)) => "ranked by the server",
         (false, Some(Source::Mirror)) => "offline: matches from this device's copy",
-        (false, None) => "artists, albums and songs",
+        (false, None) => "artists, albums, playlists and songs",
     };
-    let rest = header(f, theme, area, "Search", sub);
+    let rest = header(f, theme, area, "Search", &app.with_order(sub));
     let [input, _, results] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
     let cursor = if app.search.typing { "▏" } else { "" };
@@ -504,6 +502,14 @@ fn hit_line(app: &App, theme: Theme, hit: &Hit) -> Line<'static> {
                 Span::styled(" album    ", dim()),
                 Span::styled(a.title.clone(), text()),
                 Span::styled(format!("   {}", a.credit), dim()),
+            ])
+        }
+        Hit::Playlist(p) => {
+            let Some(p) = app.library.playlist(*p) else { return Line::default() };
+            Line::from(vec![
+                Span::styled(" playlist ", dim()),
+                Span::styled(p.name.clone(), text()),
+                Span::styled(format!("   {} tracks · {}", p.entries, p.owner), dim()),
             ])
         }
         Hit::Track(t) => track_line(app, *t, " song     "),
@@ -709,7 +715,7 @@ fn page(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     if let Some(r) = wanted {
         app.want_copies(r);
     }
-    let rest = header(f, theme, area, &title, &sub);
+    let rest = header(f, theme, area, &title, &app.with_order(&sub));
     let [body, _, foot] = Layout::vertical([
         Constraint::Min(1),
         Constraint::Length(u16::from(footer.is_some())),
@@ -835,7 +841,8 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
                 Span::styled(format!("   {} {}", e.credit, e.duration), dim()),
             ];
             if e.track.is_none() {
-                spans.push(Span::styled("  not in the library", dim()));
+                let why = app.missing.get(&e.entry).copied().unwrap_or("not in the library");
+                spans.push(Span::styled(format!("  {why}"), dim()));
             }
             Line::from(spans)
         }

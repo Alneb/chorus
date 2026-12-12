@@ -52,9 +52,11 @@ pub mod like;
 pub mod link;
 pub mod listen;
 pub mod login;
+pub mod loudness;
 pub mod lyrics;
 pub mod matching;
 pub mod name;
+pub mod num;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub mod outbox;

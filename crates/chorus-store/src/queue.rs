@@ -302,7 +302,8 @@ impl WriteTx {
             QueueOp::PlayContext { tracks, .. }
             | QueueOp::Replace { tracks, .. }
             | QueueOp::Append { tracks }
-            | QueueOp::PlayNext { tracks } => tracks,
+            | QueueOp::PlayNext { tracks }
+            | QueueOp::Insert { tracks, .. } => tracks,
             QueueOp::Remove { .. }
             | QueueOp::Move { .. }
             | QueueOp::Jump { .. }

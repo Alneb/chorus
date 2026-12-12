@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use chorus_client_core::accent::Background;
 use chorus_client_core::prefs::{self, PrefsError};
+use chorus_client_core::sorting::{Choice, ListKind};
 use serde::{Deserialize, Serialize};
 
 /// Which graphics protocol draws covers.
@@ -55,11 +56,20 @@ pub struct Config {
     pub mouse: bool,
     /// The player's volume when the TUI last changed it (restored at start).
     pub volume: Option<u8>,
+    /// Each list's order, as last chosen (`O`).
+    pub sort: BTreeMap<ListKind, Choice>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { art: Art::Auto, accent_from_cover: true, theme: Theme::Dark, mouse: true, volume: None }
+        Self {
+            art: Art::Auto,
+            accent_from_cover: true,
+            theme: Theme::Dark,
+            mouse: true,
+            volume: None,
+            sort: BTreeMap::new(),
+        }
     }
 }
 

@@ -125,7 +125,7 @@ pub async fn materialise(
     }))
 }
 
-fn hit_dto(h: &RemoteHit, hit: Option<String>) -> RemoteHitDto {
+pub(crate) fn hit_dto(h: &RemoteHit, hit: Option<String>) -> RemoteHitDto {
     use chorus_domain::stream::RemoteRef;
     RemoteHitDto {
         hit,

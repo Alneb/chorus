@@ -55,27 +55,27 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
-| B: discovery (M8 stream tier) | 8 | 9 | 21 | 38 |
-| C: TUI (rest of M3) | 30 | 8 | 19 | 57 |
-| D: web (M6) | 1 | 3 | 27 | 31 |
+| B: discovery (M8 stream tier) | 9 | 11 | 22 | 42 |
+| C: TUI (rest of M3) | 33 | 13 | 15 | 61 |
+| D: web (M6) | 1 | 3 | 32 | 36 |
 | E: clean and complete (M4 + M5) | 4 | 4 | 34 | 42 |
-| F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 76 | 31 | 145 | 252 |
+| F: later milestones (M7, M9–M14) | 0 | 0 | 31 | 31 |
+| **all** | 80 | 38 | 150 | 268 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
-| M3 | 32 | 9 | 15 | 56 |
-| M4 | 3 | 4 | 14 | 21 |
+| M3 | 35 | 14 | 11 | 60 |
+| M4 | 3 | 4 | 19 | 26 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 2 | 25 | 27 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 9 | 9 | 17 | 35 |
+| M8 | 10 | 11 | 18 | 39 |
 | M9 | 0 | 0 | 6 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
-| M11 | 0 | 0 | 1 | 1 |
-| M12 | 0 | 0 | 2 | 2 |
+| M11 | 0 | 0 | 2 | 2 |
+| M12 | 0 | 0 | 4 | 4 |
 | M14 | 1 | 0 | 4 | 5 |
 | none (cross-cutting) | 8 | 2 | 5 | 15 |
 
@@ -93,9 +93,9 @@ would belong to.
 | G-007 | partial | M8 | B | Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for segments and disc copies). **Remote copies stream since session 017** (DISCOVERY.md §B3 as built) | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-008 | missing | M1 | C | The Authelia client for the device grant, untested against Authelia (deploy session) | [AUTH](design/AUTH.md) |
 | G-009 | done | M3 | C | Pending queue intents persisted in the mirror (a crash loses unsent offline queue edits) **Done (session 017):** the player keeps `(base, intents)` in the mirror (`queue_pending`, migration 0007) after every change through one writer task, and restores them before taking commands; intents that no longer fit are dropped and logged. | [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-010 | missing | M3 | C | ReplayGain: EBU R128 loudness measured at scan time on the server, applied by the client | [CLIENT-CORE](design/CLIENT-CORE.md), [STORE](design/STORE.md), [research/07](research/07-m3-clients.md) |
+| G-010 | partial | M3 | C | ReplayGain: EBU R128 loudness measured at scan time on the server, applied by the client **Built (2026-12-12):** measured on the server in the background (`serve --loudness`), applied by the engine. Left: choosing it in the TUI, and the web. | [CLIENT-CORE](design/CLIENT-CORE.md), [STORE](design/STORE.md), [research/07](research/07-m3-clients.md) |
 | G-011 | missing | M3 | C | Audio engine robustness: reopen on a device change, HTTP read retry, a real multichannel downmix, resampling across a gapless seam | [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-012 | missing | M3 | C | The offline manager: pins, the smart cache, download workers, local files first (ROADMAP C1) | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-012 | partial | M3 | C | The offline manager: pins, the smart cache, download workers, local files first (ROADMAP C1) **Built (2026-12-12):** pins, smart cache, download workers and local files first, in client-core. Left: the TUI screens (keep on this device, settings). | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-013 | missing | M1 | C | A bootstrap config file (`chorusd.toml`: database path, listen address, secrets) with flags overriding it (owner, sessions 005 and 007) | [ROADMAP](ROADMAP.md) |
 | G-014 | missing | M6 | D | Track details embedded in the queue DTO, if the web UI wants them | [CONNECT](design/CONNECT.md) |
 | G-015 | partial | M3 | C | Shuffle: its own design pass first (the shared queue, exclusions, ratings, smart orders, prior art), then built | [CONNECT](design/CONNECT.md), [TUI](design/TUI.md), [research/07](research/07-m3-clients.md), [ROADMAP](ROADMAP.md) |
@@ -187,7 +187,7 @@ would belong to.
 | G-111 | partial | — | A | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test binaries 55 → 8, unwrap allows gone, `App::run` split | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; then the TUI sections (G-154, session 017) and Subsonic (G-153, session 017); left: the web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-114 | missing | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-114 | partial | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) **Built (2026-12-12):** equal-power crossfade in the engine. Left: choosing it in the TUI. | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-115 | done | M3 | C | Vanilla parity: a sleep timer **Done (session 017):** client-core `sleep::SleepTimer`; `Z` in the TUI (15–90 minutes, end of track, off) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-116 | missing | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-117 | missing | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -198,7 +198,7 @@ would belong to.
 | G-122 | missing | M1 | F | Vanilla parity: Subsonic jukebox mode (`jukeboxControl`, the server plays) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-123 | missing | — | F | Internet radio stations: deferred, not refused (owner, 2026-12-11: never used them, "could add them later if needed") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-124 | missing | — | F | Podcasts: deferred, not refused (owner, 2026-12-11: "could add them later if needed"; session 008 said "music only, forever") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-125 | missing | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-125 | partial | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) **Built (2026-12-12):** ten bands and presets in the engine. Left: choosing it in the TUI. | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-126 | done | M3 | C | Mirror the recent listens offline: decided as not needed (the owner answered "also recent listens" on 2026-12-09, then confirmed the default, online-only, on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-127 | done | M3 | C | First sync "lists first, details on Wi-Fi": decided as not needed (2026-12-09 answer superseded; the owner confirmed the full catalogue everywhere on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-128 | done | — | A | Build times and sizes (owner, 2026-12-10: "we need to do something about build times and build sizes"): one test binary per crate, a `target/` per worktree, automatic pruning, at most two builds at once, and a more general fix (owner: "there must be something more general"); after the lyrics and first-sync branches merge — built in session 013 (sccache, mold, 4 jobs, prune-targets.sh + daily timer, disk floor, 2 build slots, per-worktree target, one test binary per crate: edit loop 162 s → 26 s; REFACTOR-build-setup.md) | [AUDIT](AUDIT-owner-requests.md) |
@@ -336,6 +336,22 @@ would belong to.
 | G-311 | missing | M8 | B | Cover art for streams: the provider's thumbnail is dropped when a hit is materialised, so a kept stream has no cover | [DISCOVERY](design/DISCOVERY.md) |
 | G-312 | missing | M8 | B | Streams nobody kept: their rows stay (hidden) after a play; clear those without a listen, like or playlist entry in housekeeping | [DISCOVERY](design/DISCOVERY.md) |
 | G-313 | missing | M8 | B | A materialised video keeps "(Official Video)" and the like in its title; strip them by the title rules when the metadata branch's rules are in | [DISCOVERY](design/DISCOVERY.md) |
+| G-314 | missing | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 | [TUI](design/TUI.md) |
+| G-315 | partial | M8 | B | The demo (`docs/scripts/tui-demo.sh`) runs with every stream source on: YouTube Music, YouTube, SoundCloud, Bandcamp (owner, 2026-12-12); today it starts `chorusd` without setting up the extractor **Written, not yet run (2026-12-12):** the script builds the extractor's environment with uv from the lock and turns every source on; `--no-streams` leaves them off | [TUI](design/TUI.md) |
+| G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |
+| G-317 | done | M8 | B | YouTube links in imported playlists don't play (owner, 2026-12-12): an entry whose location is a new stream's URL stayed unmatched. **Built (2026-12-12):** `playlist_files/links.rs` gives such an entry its stream on every import, for the standard formats only (M3U8, XSPF, JSPF). The owner's own export format stays out of chorus (owner, 2026-12-12): a one-time script outside it writes the links as JSPF locations | [TUI](design/TUI.md) |
+| G-318 | partial | M8 | B | Playlist entries without a library match or a link (owner, 2026-12-12: the JSPF "contains all the information already"): chorus finds the stream itself from the entry's title, artist, album and length, through the providers' search and the stream matcher (G-170), when the entry plays and for the next few; a sure match is kept, an unsure one asks. Also: list what stays unrecognised on real playlists and the queue, by cause, as regression tests; with G-085, G-177 **Built (2026-12-12):** the stream is found when the entry plays and for the next ones; Enter opens the choices. Left: listing the unrecognised songs by cause. | [TUI](design/TUI.md) |
+| G-319 | partial | M3 | C | Search also finds playlists, and shows Discover (stream) results (owner, 2026-12-12); the stream half is the TUI side of G-169, offline playlists are G-027 **Built (2026-12-12):** playlists by name, online and offline (`Library::playlists_named`). Left: the stream results (G-169) | [TUI](design/TUI.md) |
+| G-320 | done | M3 | C | Sorting is hard everywhere (owner, 2026-12-12: "every thing is hard to sort"): `O` opens a small menu in every list (Library, playlists, a playlist's songs, Search, Discover, artist and album pages), showing its orders, the current one and the direction; the choice is remembered per list; extends G-118 **Built (2026-12-12):** `O` in every list, remembered per list (`client-core/sorting.rs`). | [TUI](design/TUI.md) |
+| G-321 | done | M3 | C | The TUI shows no extra information about tracks, copies, releases and recordings, such as the codec (owner, 2026-12-12): format, bitrate and source on the rows and in the player bar, the selected row's details beside the list without opening a page, and the song page (`I`) easy to find **Built (2026-12-12):** facts under the cover, the format in the player bar (`tui/ui/details.rs`). | [TUI](design/TUI.md) |
+| G-337 | missing | M12 | F | `chorus-client-bridge`: the API's operations answered by client-core over Tauri IPC (local, queued, forwarded, browser only), one exhaustive table (owner, 2026-12-12) | [WEB](design/WEB.md) |
+| G-338 | missing | M4 | D | The browser's player: the server's queue, two audio elements, levelling, Media Session, plays sent as events | [WEB](design/WEB.md) |
+| G-339 | missing | M4 | D | `chorus-view`: sorting, formats, queue sections, lyric line and accent shared with the pages through WebAssembly; size measured first | [WEB](design/WEB.md) |
+| G-340 | missing | M12 | F | The desktop app (Tauri on Linux): the one UI over client-core, sound from the core, offline options with a size limit (owner, 2026-12-12) | [WEB](design/WEB.md) |
+| G-341 | missing | M11 | F | The phone app (Tauri on Android first, fully native later; owner, 2026-12-12): native foreground service, the core's player; first a test of one hour with the screen off | [WEB](design/WEB.md) |
+| G-342 | missing | M4 | D | Several layouts, independent of the style (owner, 2026-12-12: Spotify desktop and Apple Music as references), and the tokens of the look chosen on the mockups | [WEB](design/WEB.md) |
+| G-343 | missing | M4 | D | The client parity report: one scenario per feature run on every client, `docs/PARITY.md`, report only (owner, 2026-12-12) | [WEB](design/WEB.md) |
+| G-344 | missing | M4 | D | Waveform peaks per song, measured on the server with loudness, for the position bar of the Soft sleeve mockup (only if that look is chosen) | [WEB](design/WEB.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -370,3 +386,5 @@ _Updated in session-017 — 2026-12-12 (G-303 partial: MD1.8b; G-304 partial: MD
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
 _Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._
 _Updated in session-017 — 2026-12-12 (G-154 done: the Queue view's sections; G-151 done: the player advances; G-152: R and P; G-009 done; G-156 done; G-090 found built, G-064 partial; G-212 done: edition pins, copy preference)._
+_Updated after session-017 — 2026-12-12 (G-314–G-320: the owner's notes on the TUI)._
+_Updated after session-017 — 2026-12-12 (G-337–G-344: web, desktop, phone and the parity report; G-330–G-336 are on the metadata branch)._

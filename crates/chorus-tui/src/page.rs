@@ -59,6 +59,8 @@ pub struct Page {
     /// Headings' text, by `Row::Heading` index.
     pub headings: Vec<String>,
     pub list: ListState,
+    /// The rows are in the page's own order (a playlist's entries can be moved only then).
+    pub own_order: bool,
 }
 
 impl Page {
@@ -105,11 +107,19 @@ impl Page {
             heading("About".to_owned(), &mut rows);
             rows.extend((0..about).map(|i| Row::Fact(FactAt::About(i))));
         }
-        let mut page = Self { kind, rows, headings, list: ListState::default() };
+        let mut page = Self { kind, rows, headings, list: ListState::default(), own_order: true };
         // Start on the first track of an album (what one usually wants), else the first row.
         let first_track = page.rows.iter().position(|r| matches!(r, Row::Track(_)));
         page.select(first_track.or_else(|| page.rows.iter().position(|r| r.selectable())));
         page
+    }
+
+    /// The selected playlist entry's place in the playlist.
+    pub fn selected_entry(&self) -> Option<usize> {
+        match self.selected()? {
+            Row::Entry(i) => Some(i),
+            _ => None,
+        }
     }
 
     pub fn title(&self) -> String {
@@ -210,7 +220,13 @@ impl Page {
     pub fn play_from_selection(&self) -> Option<(Vec<TrackUid>, usize)> {
         match (&self.kind, self.selected()?) {
             (Kind::Album(a), Row::Track(i)) => Some((a.track_ids(), i)),
-            (Kind::Playlist(p), Row::Entry(i)) => p.play_from(i),
+            (Kind::Playlist(_), Row::Entry(_)) => {
+                // In the order shown, from the selection (or the next entry that plays).
+                let at = self.list.selected()?;
+                let tracks: Vec<TrackUid> = self.rows.iter().filter_map(|r| self.track_of(*r)).collect();
+                let start = self.rows[..at].iter().filter_map(|r| self.track_of(*r)).count();
+                (start < tracks.len()).then_some((tracks, start))
+            }
             _ => None,
         }
     }

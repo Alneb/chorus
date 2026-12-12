@@ -116,6 +116,9 @@ pub struct PlaylistDirReport {
     pub deleted: u32,
     pub entries: u32,
     pub unresolved: u32,
+    /// Entries that now play a stream their playlist links to.
+    #[serde(default)]
+    pub linked: u32,
 }
 
 /// What a playlist-file sync did.

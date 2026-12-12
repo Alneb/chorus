@@ -46,12 +46,24 @@ pub struct Answer {
 pub async fn search(client: &Client, library: &Library, query: &str, mode: Mode) -> Result<Answer, MirrorError> {
     if mode == Mode::Auto {
         match tokio::time::timeout(SERVER_WAIT, client.api().search(query, Some(SERVER_LIMIT))).await {
-            Ok(Ok(found)) => return Ok(Answer { hits: server_hits(library, &found), source: Source::Server }),
+            Ok(Ok(found)) => {
+                let hits = with_playlists(library, query, server_hits(library, &found));
+                return Ok(Answer { hits, source: Source::Server });
+            }
             Ok(Err(e)) => tracing::debug!(error = %e, "server search failed; searching the mirror"),
             Err(_) => tracing::debug!("server search too slow; searching the mirror"),
         }
     }
-    Ok(Answer { hits: library.search(client.reads(), query).await?, source: Source::Mirror })
+    let hits = with_playlists(library, query, library.search(client.reads(), query).await?);
+    Ok(Answer { hits, source: Source::Mirror })
+}
+
+/// The playlists the query names, between the albums and the songs. Both answers get them here:
+/// a user's playlists are all in the library, so no server search is needed.
+fn with_playlists(library: &Library, query: &str, mut hits: Vec<Hit>) -> Vec<Hit> {
+    let songs = hits.iter().position(|h| matches!(h, Hit::Track(_))).unwrap_or(hits.len());
+    hits.splice(songs..songs, library.playlists_named(query));
+    hits
 }
 
 /// The server's answer as hits this library can show, in the server's order per kind.
@@ -79,6 +91,27 @@ mod tests {
 
     fn id<T>(n: u128) -> chorus_domain::id::Uid<T> {
         chorus_domain::id::Uid::from_u128(n)
+    }
+
+    #[test]
+    fn playlists_are_found_by_the_start_of_their_words_before_the_songs() {
+        let playlist = |n: u128, name: &str| crate::library::Playlist {
+            id: id(n),
+            name: name.into(),
+            owner: "owner".into(),
+            tracks: vec![],
+            entries: 0,
+            editable: true,
+        };
+        let lib = Library {
+            playlists: vec![playlist(1, "Canción del Verano"), playlist(2, "Weekly Jams, week of 2026-06-22")],
+            ..Library::default()
+        };
+        let (artist, song) = (Hit::Artist(id(3)), Hit::Track(id(4)));
+        assert_eq!(with_playlists(&lib, "cancion ver", vec![artist, song]), [artist, Hit::Playlist(id(1)), song]);
+        assert_eq!(with_playlists(&lib, "jam week", vec![artist]), [artist, Hit::Playlist(id(2))]);
+        assert_eq!(with_playlists(&lib, "ams", vec![song]), [song]);
+        assert_eq!(with_playlists(&lib, " ", vec![]), []);
     }
 
     #[test]
@@ -148,6 +181,7 @@ mod tests {
             codec: Codec::Opus,
             bitrate_kbps: None,
             streamed: None,
+            loudness: None,
             stream_url: None,
         };
         let found = SearchResult {

@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::id::{CopyUid, RecordingUid, TrackUid};
 use chorus_domain::skip::{SkipSegment, skip_target};
 use chorus_domain::time::{DurationMs, Position};
+use chorus_wire::library::TrackDto;
 use tracing::warn;
 
 use super::BoxFuture;
 use crate::api::Api;
 use crate::audio::Source;
+use crate::audio::sound::{Place, TrackSound};
 
 /// A skip to the end lands this long before it, so the track ends by itself (gaplessly, and as
 /// completed) instead of seeking past its last frame.
@@ -25,6 +27,13 @@ pub struct Playable {
     /// It streams from a provider, so it may have parts to skip ([`TrackSource::skips`]).
     pub streamed: bool,
     pub duration: Option<DurationMs>,
+    /// Its loudness and its place on its album (ReplayGain, crossfade).
+    pub sound: TrackSound,
+}
+
+/// What the sound chain needs of a track.
+pub(crate) fn sound_of(t: &TrackDto) -> TrackSound {
+    TrackSound { loudness: t.loudness, place: t.number.map(|number| Place { album: t.album_id, disc: t.disc, number }) }
 }
 
 /// Turns a track into something the backend can play (an offline file, else a signed URL).
@@ -46,6 +55,11 @@ pub struct CopyChoice(Arc<Mutex<HashMap<TrackUid, (RecordingUid, CopyUid)>>>);
 impl CopyChoice {
     pub fn choose(&self, track: TrackUid, recording: RecordingUid, copy: CopyUid) {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(track, (recording, copy));
+    }
+
+    /// Whether the next play of `track` is a copy someone chose.
+    pub(crate) fn is_set(&self, track: TrackUid) -> bool {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(&track)
     }
 
     fn take(&self, track: TrackUid) -> Option<(RecordingUid, CopyUid)> {
@@ -77,6 +91,7 @@ impl TrackSource for ServerSource {
         Box::pin(async move {
             let t = api.track(track).await.map_err(|e| e.to_string())?;
             let duration = t.duration_ms.map(DurationMs);
+            let sound = sound_of(&t);
             // A chosen copy's own signed URL, from its recording's copy list (signed now). A
             // remote copy has none ("can't be streamed yet"), so a chosen one is never a
             // provider's stream: nothing to skip.
@@ -92,6 +107,7 @@ impl TrackSource for ServerSource {
                 source: Source::Url(api.resolve(&url).map_err(|e| e.to_string())?.to_string()),
                 streamed,
                 duration,
+                sound,
             })
         })
     }

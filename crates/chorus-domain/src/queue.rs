@@ -176,6 +176,12 @@ pub enum QueueOp {
     PlayNext {
         tracks: Vec<TrackUid>,
     },
+    /// Put tracks into the context after one of its entries (a playlist's song found while the
+    /// playlist plays). After an entry that has played already, they play next from the context.
+    Insert {
+        after: EntryId,
+        tracks: Vec<TrackUid>,
+    },
     /// Remove entries, from either layer. If the current one goes, what would play next starts.
     Remove {
         entries: Vec<EntryId>,
@@ -487,6 +493,7 @@ impl Queue {
                 self.user.splice(0..0, new);
                 self.start_if_idle(facts);
             }
+            QueueOp::Insert { after, tracks } => self.insert(after, &tracks)?,
             QueueOp::Remove { entries } => self.remove(&entries, facts)?,
             QueueOp::Move { entry, before } => self.move_entry(entry, before)?,
             QueueOp::Jump { entry } => self.jump(entry)?,
@@ -546,6 +553,39 @@ impl Queue {
         ctx.position = first.and_then(|s| ctx.play_order().iter().position(|x| *x == s)).map(to_u32);
         self.context = Some(ctx);
         Ok(applied)
+    }
+
+    fn insert(&mut self, after: EntryId, tracks: &[TrackUid]) -> Result<(), QueueError> {
+        let ctx = self.context.as_ref().ok_or(QueueError::UnknownEntry(after))?;
+        let slot = ctx.slot_of(after).ok_or(QueueError::UnknownEntry(after))?;
+        let len = ctx.entries.len() + tracks.len();
+        if len > MAX_ENTRIES {
+            return Err(QueueError::TooLong(len));
+        }
+        // Never before what has played: the position, or the slot itself when shuffle left it out.
+        let place = ctx.play_order().iter().position(|s| *s == slot);
+        let next = ctx.position.map_or(0, |p| p as usize + 1);
+        let place = place.map_or(next, |p| p + 1).max(next);
+        // Unshuffled, the play order is the entries' own, so the place is the slot.
+        let at = if ctx.order.is_some() { slot + 1 } else { place };
+        let new = self.mint(tracks);
+        let Some(ctx) = self.context.as_mut() else { return Ok(()) };
+        let n = new.len();
+        ctx.entries.splice(at..at, new);
+        if let Some(o) = ctx.order.as_mut() {
+            for s in &mut o.slots {
+                if *s as usize >= at {
+                    *s += to_u32(n);
+                }
+            }
+            o.slots.splice(place..place, (at..at + n).map(to_u32));
+        }
+        if let Some(Now::Context { slot }) = self.now.as_mut()
+            && *slot as usize >= at
+        {
+            *slot += to_u32(n);
+        }
+        Ok(())
     }
 
     /// When nothing plays and the user queue gains entries, the first one plays.

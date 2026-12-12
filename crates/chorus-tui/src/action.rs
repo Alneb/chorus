@@ -209,7 +209,7 @@ actions! {
     PlayNext = "play-next", "play next";
     NextArtist = "next-artist", "next artist";
     LibraryFilter = "library-filter", "library: show all, loved, rated, starred, lossless, lossy, added lately";
-    LibrarySort = "library-sort", "library: sort by name, recently added, newest release";
+    Sort = "sort", "sort this list (the same order again turns it round)";
     PrevArtist = "previous-artist", "previous artist";
     Collapse = "collapse", "close · back";
     MoveDown = "move-down", "move the entry down";
@@ -292,8 +292,9 @@ const fn group_of(a: Action) -> Group {
         | A::PinOnEdition
         | A::PlayNext
         | A::Collapse
+        | A::Sort
         | A::EnqueueMode => Group::Lists,
-        A::NextArtist | A::PrevArtist | A::LibraryFilter | A::LibrarySort => Group::Library,
+        A::NextArtist | A::PrevArtist | A::LibraryFilter => Group::Library,
         A::MoveDown | A::MoveUp | A::Remove | A::ClearQueue => Group::Queue,
         A::SettingNext
         | A::SettingPrev
@@ -516,9 +517,10 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Li, A::Collapse, &[&[k(KeyCode::Backspace)]]),
     b(L, A::NextArtist, &[&[c('J')]]),
     b(L, A::PrevArtist, &[&[c('K')]]),
-    // `v`: "view" [G-226]; `O`: "order" (`o` opens pages).
+    // `v`: "view" [G-226].
     b(L, A::LibraryFilter, &[&[c('v')]]),
-    b(L, A::LibrarySort, &[&[c('O')]]),
+    // `O`: "order", in every list [G-320] (`o` opens pages).
+    b(Li, A::Sort, &[&[c('O')]]),
     b(Q, A::MoveDown, &[&[c('J')]]),
     b(Q, A::MoveUp, &[&[c('K')]]),
     b(Q, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),

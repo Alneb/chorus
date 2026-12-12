@@ -478,6 +478,17 @@ tuna's behaviour (its `queue_sel`/`search_sel`/`lib_sel` sets), in `marks.rs`:
 2. ~~MPRIS (souvlaki); the server's ranked search when online.~~ Done (session 012).
 3. ~~Art~~, ~~keymap file, help~~, ~~lyrics~~ (session 012); visualiser, palette.
 
+## Owner requests after trying the TUI again (2026-12-12)
+Registered in [GAPS.md](../GAPS.md), which has the details and what the code shows so far:
+- Discover is a home with shelves; search is one part of it [G-314].
+- The demo runs every stream source [G-315].
+- A search box takes the keyboard only after `/` or a click [G-316].
+- YouTube links in imported MusicBrainz/ListenBrainz playlists play [G-317].
+- Fewer unrecognised tracks in playlists and the queue [G-318].
+- Search finds playlists and Discover results [G-319].
+- Sorting is easy to find and the same in every list [G-320].
+- Tracks, copies, releases and recordings show their details (codec, bitrate, source) where one browses [G-321].
+
 _Updated in session-004 — 2026-12-09 (M3 design)._
 _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in session-010 — 2026-12-10 (first usable slice: as built, prior art taken, tui-demo.sh)._
@@ -536,3 +547,4 @@ _Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popu
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
 _Updated in session-017 — 2026-12-12 (Discover rows play)._
 _Updated after session-017 — 2026-12-12 (marked rows, G-091)._
+_Updated after session-017 — 2026-12-12 (owner requests, G-314–G-320)._

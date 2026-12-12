@@ -103,6 +103,11 @@ pub fn tracks(app: &App) -> Vec<TrackUid> {
             Mark::Library(Row::Artist(a)) => Hit::Artist(a),
             Mark::Library(Row::Album { album, .. }) | Mark::Page(page::Row::Album(album)) => Hit::Album(album),
             Mark::Library(Row::Track { track, .. }) => Hit::Track(track),
+            // A playlist keeps its repeats, as its own page does.
+            Mark::Hit(hit @ Hit::Playlist(_)) => {
+                out.extend(lib.hit_tracks(hit));
+                continue;
+            }
             Mark::Hit(h) => h,
             Mark::Queue(id) => {
                 let entry = app.queue_rows.iter().filter_map(|r| r.entry()).find(|(_, e)| e.id == id);
@@ -116,7 +121,7 @@ pub fn tracks(app: &App) -> Vec<TrackUid> {
         };
         let of_hit = match hit {
             Hit::Track(t) => vec![t],
-            Hit::Artist(_) | Hit::Album(_) => lib.hit_tracks(hit),
+            Hit::Artist(_) | Hit::Album(_) | Hit::Playlist(_) => lib.hit_tracks(hit),
         };
         out.extend(of_hit.into_iter().filter(|t| from_library.insert(*t)));
     }
