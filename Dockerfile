@@ -66,6 +66,8 @@ COPY --from=deno /deno /usr/local/bin/deno
 # The extractor: its code, and the baseline environment the updater falls back to (read-only; the
 # updater's own environments live under /data/extract). Installed from the hash-pinned lock.
 COPY extract/src /usr/share/chorus/extract/src
+# Beside src: the updater reads the loose dependency list from here to build newer environments.
+COPY extract/requirements-deps.txt /usr/share/chorus/extract/
 COPY extract/pyproject.toml extract/uv.lock /tmp/extract/
 RUN cd /tmp/extract \
  && uv export --frozen --no-dev --no-emit-project -o requirements.txt \
