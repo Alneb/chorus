@@ -14,6 +14,7 @@ use chorus_api::mode::Deployment;
 use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, Ports, SinkLinks, Unwired};
 use chorus_auth::ServerKey;
 use chorus_client_core::credentials::Stored;
+use chorus_client_core::discover::HomeRow;
 use chorus_client_core::player::Transport;
 use chorus_client_core::session::{self, Account, Audio, Options, SyncStatus, SyncView};
 use chorus_client_core::sync::{Count, SnapshotKind, SnapshotProgress};
@@ -29,6 +30,7 @@ use chorus_tui::action::Action;
 use chorus_tui::app::{App, Setup, View};
 use chorus_tui::art::Detection;
 use chorus_tui::config::Files;
+use chorus_tui::event::Event;
 use chorus_tui::hit::Target;
 use chorus_tui::services::{Inputs, Services};
 use crossterm::event::{Event as TermEvent, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -40,6 +42,9 @@ use ratatui_image::picker::Picker;
 #[path = "render/marks.rs"]
 mod marks;
 
+/// Albums and artists in full [G-366].
+#[path = "render/full.rs"]
+mod full;
 /// The Genres popup's step [G-245].
 #[path = "render/genres.rs"]
 mod genres;
@@ -585,6 +590,22 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
     pump(app, inputs, "the providers' health", |a| a.discover.providers.is_some()).await;
     assert!(show("discover", &screen(app)).contains("YouTube Music ok"));
     assert!(!app.discover.typing, "opening Discover doesn't take the keyboard");
+    // Before a search it is the home: the shelves with why, the cursor on a thing, "hate" takes it away.
+    app.on_event(Event::DiscoverHome(Ok(vec![
+        HomeRow::Shelf("Artists for you"),
+        HomeRow::Artist {
+            name: "Kode9".into(),
+            mbid: chorus_domain::id::Mbid::parse("9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6").unwrap(),
+            id: None,
+            why: "because you listen to Burial".into(),
+        },
+    ])));
+    let home = show("discover home", &screen(app));
+    assert!(home.contains("Artists for you") && home.contains("Kode9   because you listen to Burial"), "{home}");
+    assert_eq!(app.discover.list.selected(), Some(1));
+    app.run(Action::Hate);
+    let after = screen(app);
+    assert!(!after.contains("because you listen to Burial"), "{after}");
     key(app, KeyCode::Char('/'));
     for c in "four".chars() {
         key(app, KeyCode::Char(c));
@@ -607,6 +628,7 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
         a.snapshot.queue.entries().last().is_some_and(|e| a.track(e.track).is_some_and(|t| t.title.contains("(Live)")))
     })
     .await;
+    full::opens_and_closes(app);
     app.run(Action::ShowPlaylists);
     assert!(show("playlists", &screen(app)).contains("No playlists on the server yet."));
     app.run(Action::Settings);

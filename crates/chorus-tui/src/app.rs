@@ -2,7 +2,13 @@
 //! mirror reads and writes go through [`Services`] and come back as [`Event`]s or snapshots.
 //! The queue and transport shown are always the player actor's [`Snapshot`] (TUI.md goal 2).
 
+mod full;
+mod home;
 mod lookup;
+mod mouse;
+mod search;
+mod selection;
+mod settings;
 mod sort;
 mod text_box;
 
@@ -11,7 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chorus_client_core::accent;
-use chorus_client_core::account_settings::{self, Net};
+use chorus_client_core::account_settings::Net;
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::ConnectView;
 use chorus_client_core::cover::Of;
@@ -24,7 +30,7 @@ use chorus_client_core::media_keys::{MediaKeys, NowPlaying};
 use chorus_client_core::player::{Command, Snapshot, Transport};
 use chorus_client_core::playing::move_one;
 use chorus_client_core::queue_view;
-use chorus_client_core::search::{Mode, Source};
+use chorus_client_core::search::Source;
 use chorus_client_core::session::{SyncStatus, SyncView};
 use chorus_client_core::sleep::{Playing, Sleep, SleepTimer};
 use chorus_client_core::sorting::ListKind;
@@ -36,7 +42,7 @@ use chorus_domain::rating::TargetKind;
 use chorus_domain::time::Position;
 use chorus_wire::library::TrackDto;
 use chorus_wire::settings::UserSettingsDto;
-use crossterm::event::{Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{Event as TermEvent, KeyEvent, KeyEventKind};
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::widgets::ListState;
@@ -46,10 +52,10 @@ pub use self::sort::SortMenu;
 use crate::accounts::{AccountRow, Accounts, Removal};
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};
-use crate::config::{Art as ArtChoice, Config, Theme};
+use crate::config::Config;
 use crate::deleted::Deleted;
 use crate::event::{Event, HitUse};
-use crate::hit::{HitMap, Target};
+use crate::hit::HitMap;
 use crate::imports::{ImportRow, Imports};
 use crate::journal::{About as JournalAbout, Book, Journal};
 use crate::listens::{Item as ListenItem, Listens, Shelf};
@@ -65,8 +71,6 @@ const SEEK_STEP: u64 = 5_000;
 const VOLUME_STEP: u8 = 5;
 /// Rows moved by PgUp/PgDn.
 const PAGE: usize = 10;
-/// Rows moved per wheel step (a swipe sends several).
-const WHEEL: isize = 3;
 /// How long a notice stays in the footer.
 const NOTICE_FOR: Duration = Duration::from_secs(5);
 /// tuna's accent, when the cover gives none.
@@ -185,8 +189,8 @@ pub struct SearchState {
     pub list: ListState,
 }
 
-/// The Discover view (key 5): a search of the stream providers through the server (phase B1;
-/// shelves, badges for owned music and the why line come with B5 and B11).
+/// The Discover view (key 5): the server's shelves (`app/home.rs`), and a search of the stream
+/// providers through it.
 #[derive(Debug, Default)]
 pub struct DiscoverState {
     pub input: String,
@@ -194,12 +198,16 @@ pub struct DiscoverState {
     pub typing: bool,
     seq: u64,
     pub busy: bool,
+    /// `None`: the shelves are shown.
     pub answer: Option<chorus_client_core::discover::Answer>,
+    pub home: Vec<chorus_client_core::discover::HomeRow>,
     /// The answer's rows as the sources ranked them (`answer` holds them in the order chosen).
     pub ranked: Vec<chorus_client_core::discover::Row>,
     /// The providers' health line, shown until the first search answers.
     pub providers: Option<String>,
     pub list: ListState,
+    /// Albums and artists opened in full, the one shown last.
+    pub pages: Vec<full::FullView>,
 }
 
 /// The Settings screen's rows.
@@ -521,18 +529,7 @@ impl App {
             Event::Library(Err(e)) => self.say(format!("can't read the library: {e}")),
             Event::Likes(likes) => Arc::make_mut(&mut self.library).likes = likes,
             Event::Search { seq, answer } if seq == self.search.seq => self.search_arrived(answer),
-            Event::Discover { seq, answer } if seq == self.discover.seq => {
-                self.discover.busy = false;
-                match answer {
-                    Ok(a) => {
-                        clamp(&mut self.discover.list, a.rows.len());
-                        self.discover.ranked.clone_from(&a.rows);
-                        self.discover.answer = Some(a);
-                        self.apply_sort(ListKind::Discover);
-                    }
-                    Err(e) => self.say(format!("discover search failed: {e}")),
-                }
-            }
+            Event::Discover { seq, answer } if seq == self.discover.seq => self.discover_arrived(answer),
             // Answers to a search a newer one replaced.
             Event::Search { .. } | Event::Discover { .. } => {}
             Event::Materialised { track: Ok(t), then } => self.use_placed(&t, then),
@@ -545,6 +542,10 @@ impl App {
                 self.publish_media();
                 self.follow_lyrics();
             }
+            Event::Full(Ok(page)) => self.full_arrived(*page),
+            Event::Full(Err(e)) => self.say(format!("can't open all of it: {e}")),
+            Event::DiscoverHome(Ok(rows)) => self.home_arrived(rows),
+            Event::DiscoverHome(Err(e)) => self.say(format!("no suggestions: {e}")),
             Event::DiscoverProviders(line) => {
                 self.discover.providers = Some(line.unwrap_or_else(|e| format!("providers: {e}")));
             }
@@ -619,19 +620,6 @@ impl App {
         self.follow_lyrics();
     }
 
-    fn search_arrived(&mut self, answer: Result<chorus_client_core::search::Answer, String>) {
-        self.search.busy = false;
-        match answer {
-            Ok(a) => {
-                self.search.ranked = a.hits;
-                self.search.source = Some(a.source);
-                self.apply_sort(ListKind::Search);
-                clamp(&mut self.search.list, self.search.hits.len());
-            }
-            Err(e) => self.say(format!("search failed: {e}")),
-        }
-    }
-
     /// A new alert is said once (a notice); all of them stay listed on Settings.
     fn alerts_arrived(&mut self, lines: Vec<String>) {
         if let Some(first) = lines.iter().find(|l| !self.alerts.contains(l)) {
@@ -686,16 +674,6 @@ impl App {
             .collect();
         if !unknown.is_empty() {
             self.services.name_tracks(unknown);
-        }
-    }
-
-    /// Do `then` with the selected Discover row (the server places it in the library first).
-    fn use_selected_hit(&mut self, then: HitUse) {
-        let rows = self.discover.answer.as_ref().map_or(&[][..], |a| a.rows.as_slice());
-        let Some(row) = self.discover.list.selected().and_then(|i| rows.get(i)) else { return };
-        match row.hit.clone() {
-            Some(hit) => self.services.use_hit(hit, then),
-            None => self.say("only songs play from here so far: albums and artists have no page yet".into()),
         }
     }
 
@@ -767,54 +745,6 @@ impl App {
         }
     }
 
-    /// A key typed into the search box; `false`: not a text key, dispatch it normally.
-    fn type_key(&mut self, k: &KeyEvent) -> bool {
-        match k.code {
-            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => {
-                self.search.input.push(c);
-            }
-            KeyCode::Backspace => drop(self.search.input.pop()),
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Down => {
-                self.search.typing = false;
-                return true;
-            }
-            _ => return false,
-        }
-        self.rerun_search();
-        true
-    }
-
-    /// A key typed into the Discover box; `false`: not a text key, dispatch it normally.
-    fn type_discover_key(&mut self, k: &KeyEvent) -> bool {
-        match k.code {
-            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => {
-                self.discover.input.push(c);
-            }
-            KeyCode::Backspace => drop(self.discover.input.pop()),
-            KeyCode::Enter => {
-                self.discover.typing = false;
-                self.run_discover();
-            }
-            KeyCode::Esc | KeyCode::Down => self.discover.typing = false,
-            _ => return false,
-        }
-        true
-    }
-
-    /// Ask the server to search the stream providers for the Discover input.
-    fn run_discover(&mut self) {
-        let query = self.discover.input.trim().to_owned();
-        if query.is_empty() {
-            return;
-        }
-        if self.sync.status == SyncStatus::Offline {
-            return self.say("discover needs the server: offline".into());
-        }
-        self.discover.seq += 1;
-        self.discover.busy = true;
-        self.services.discover(self.discover.seq, query);
-    }
-
     /// Pasted text (bracketed paste) goes to the box being typed in, if any.
     fn paste(&mut self, text: &str) {
         let text = text.trim();
@@ -826,21 +756,6 @@ impl App {
         } else if self.overlay.is_none() && self.view == View::Discover && self.discover.typing {
             self.discover.input.push_str(text);
         }
-    }
-
-    fn rerun_search(&mut self) {
-        self.search.seq += 1;
-        if self.search.input.trim().is_empty() {
-            self.search.hits.clear();
-            self.search.ranked.clear();
-            self.search.busy = false;
-            self.search.source = None;
-            return;
-        }
-        self.search.busy = true;
-        // Known offline: don't wait on the server first (client-core falls back anyway).
-        let mode = if self.sync.status == SyncStatus::Offline { Mode::Offline } else { Mode::Auto };
-        self.services.search(self.search.seq, self.search.input.clone(), self.library.clone(), mode);
     }
 
     pub fn say(&mut self, text: String) {
@@ -865,54 +780,6 @@ impl App {
     }
 
     // ---- mouse and touch (TUI.md §Touch and mouse) ----
-
-    pub fn on_mouse(&mut self, m: MouseEvent) {
-        match m.kind {
-            MouseEventKind::Down(MouseButton::Left) => self.tap(m.column, m.row),
-            MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some(s) = self.scrub.as_mut() {
-                    s.at = along(s.bar, m.column);
-                }
-            }
-            MouseEventKind::Up(MouseButton::Left) => {
-                if let Some(s) = self.scrub.take() {
-                    self.seek_to_fraction(s.at);
-                }
-            }
-            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
-                let down = m.kind == MouseEventKind::ScrollDown;
-                match self.hits.at(m.column, m.row).map(|t| t.1) {
-                    Some(Target::Volume) => self.change_volume(!down),
-                    Some(Target::OutsidePopup) => {}
-                    _ => self.move_by(if down { WHEEL } else { -WHEEL }),
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// A tap (a left click): act on the topmost target drawn there.
-    fn tap(&mut self, column: u16, row: u16) {
-        let Some((rect, target)) = self.hits.at(column, row) else { return };
-        match target {
-            Target::Tab(v) => self.show(v),
-            Target::Row(i) => {
-                // Tap selects; tapping the selected row again opens or plays it.
-                if self.selected_index() == Some(i) {
-                    self.run(Action::Activate);
-                } else {
-                    self.select_index(i);
-                }
-            }
-            Target::Lyric(i) => self.play_from_line(i),
-            Target::Seek => self.scrub = Some(Scrub { bar: rect, at: along(rect, column) }),
-            Target::Button(a) => self.run(a),
-            Target::Cover => self.open_subject(),
-            Target::NowPlaying => self.show(View::Now),
-            Target::Volume | Target::Popup => {}
-            Target::OutsidePopup => self.overlay = None,
-        }
-    }
 
     fn seek_to_fraction(&mut self, at: f64) {
         let Some(total) = self.current_track().and_then(|t| self.track(t)).and_then(|t| t.duration_ms) else {
@@ -949,39 +816,6 @@ impl App {
 
     pub fn page(&self) -> Option<&Page> {
         self.pages.last()
-    }
-
-    /// What the selection names, for the cover column (`None`: nothing selected here).
-    pub fn selected_subject(&self) -> Option<Subject> {
-        if self.overlay.is_some() {
-            return None;
-        }
-        let hit = match self.view {
-            View::Library => match self.tree.selected()? {
-                Row::Artist(a) => Hit::Artist(a),
-                Row::Album { album, .. } => Hit::Album(album),
-                Row::Track { track, .. } => Hit::Track(track),
-            },
-            View::Search => *self.search.list.selected().and_then(|i| self.search.hits.get(i))?,
-            View::Queue => Hit::Track(self.selected_track()?),
-            View::Playlists => {
-                let p = self.playlist_list.selected().and_then(|i| self.library.playlists.get(i))?;
-                Hit::Track(*p.tracks.first()?)
-            }
-            View::Page => {
-                let page = self.page()?;
-                match (&page.kind, page.selected()) {
-                    (page::Kind::Artist(_), Some(page::Row::Album(g))) => Hit::Album(g),
-                    (page::Kind::Artist(a), _) => Hit::Artist(a.id),
-                    (page::Kind::Album(_) | page::Kind::Song(_), _) => {
-                        return page.shown_edition().map(|(g, e)| Subject::Edition(g, e));
-                    }
-                    (page::Kind::Playlist(_), _) => Hit::Track(page.selected_track()?),
-                }
-            }
-            View::Now | View::Discover | View::Settings => return None,
-        };
-        Some(Subject::Hit(hit))
     }
 
     /// What the cover column shows: the selection, else what plays (`true`: the fallback).
@@ -1038,6 +872,7 @@ impl App {
                 self.show(View::Discover);
                 if self.discover.answer.is_none() && self.sync.status != SyncStatus::Offline {
                     self.services.discover_providers();
+                    self.services.discover_home();
                 }
             }
             Action::NextView => self.show(self.view.cycle(true)),
@@ -1081,6 +916,7 @@ impl App {
             Action::Bottom => self.move_by(isize::MAX),
             Action::Activate => self.activate(),
             Action::OpenPage => self.open_page(),
+            Action::OpenWhole => self.open_whole(),
             Action::SongPage => self.open_song_page(),
             Action::Enqueue => self.add(false),
             Action::PlayCopy => self.play_selected_copy(),
@@ -1129,17 +965,6 @@ impl App {
             Action::ImportFormatNext => self.step_import_format(true),
             Action::ImportFormatPrev => self.step_import_format(false),
         }
-    }
-
-    /// `/`: type a search. In Discover it searches the stream providers; anywhere else, the
-    /// library.
-    fn start_search(&mut self) {
-        if self.view == View::Discover && self.overlay.is_none() {
-            self.discover.typing = true;
-            return;
-        }
-        self.show(View::Search);
-        self.search.typing = true;
     }
 
     fn open_accounts(&mut self) {
@@ -1343,20 +1168,8 @@ impl App {
         }
     }
 
-    fn open_settings(&mut self) {
-        self.show(View::Settings);
-        self.services.load_settings();
-        self.services.watch_scan();
-        self.services.load_deleted();
-    }
-
     fn toggle_cover(&mut self) {
         self.cover_column = if self.cover_shown { CoverColumn::Hidden } else { CoverColumn::Shown };
-    }
-
-    /// The shuffler the user picked in Settings (spread before the settings are read).
-    fn shuffler(&self) -> chorus_domain::shuffle::Algorithm {
-        self.settings.user.as_ref().map(|u| u.shuffle_algorithm).unwrap_or_default()
     }
 
     /// `r`: shuffle on (with the shuffler chosen in Settings) or off. The user queue is never
@@ -1492,6 +1305,9 @@ impl App {
         if !marks::listed(self).is_empty() {
             return self.marks.clear();
         }
+        if self.close_full() {
+            return;
+        }
         if self.view == View::Page {
             return self.back();
         }
@@ -1510,6 +1326,7 @@ impl App {
         match self.view {
             View::Library => self.tree.collapse(&self.library),
             View::Page => self.back(),
+            View::Discover => drop(self.close_full()),
             _ => {}
         }
     }
@@ -1540,20 +1357,6 @@ impl App {
     fn sort_open_page(&mut self) {
         self.apply_sort(ListKind::Playlist);
         self.apply_sort(ListKind::Artist);
-    }
-
-    pub fn set_mouse(&mut self, on: bool) {
-        self.config.mouse = on;
-        self.scrub = None;
-        self.say(
-            if on {
-                "mouse: taps and the wheel (F9: let the terminal select text)"
-            } else {
-                "mouse: the terminal's (select and copy text; F9 back)"
-            }
-            .into(),
-        );
-        self.services.save_config(self.config.clone());
     }
 
     fn seek(&mut self, forward: bool) {
@@ -1611,6 +1414,9 @@ impl App {
 
     /// Star or unstar the track's album (G-210).
     fn star_album(&mut self) {
+        if self.save_full_album() {
+            return;
+        }
         let Some(track) = self.mark_target("star") else { return };
         if let Some((op, on)) = self.library.toggle_album_star(track) {
             self.services.write(op);
@@ -1627,83 +1433,6 @@ impl App {
         }
     }
 
-    fn change_setting(&mut self, forward: bool) {
-        let Some(row) = self.settings.list.selected().and_then(|i| SettingRow::ALL.get(i)).copied() else { return };
-        match row {
-            SettingRow::Quality(net) => {
-                let Some(user) = self.settings.user.as_mut() else {
-                    return self.say("the settings haven't been read yet".into());
-                };
-                let now = user.stream_quality;
-                let value = account_settings::step(net.of(now), forward);
-                // Shown at once; the server's answer (or a refusal) follows.
-                user.stream_quality = match net {
-                    Net::Wifi => chorus_domain::quality::StreamQuality { wifi: value, ..now },
-                    Net::Mobile => chorus_domain::quality::StreamQuality { mobile: value, ..now },
-                };
-                self.services.set_quality(now, net, value);
-            }
-            SettingRow::DeviceQuality => {
-                let Some(Ok(now)) = self.settings.device else {
-                    return self.say("this device's quality needs the server (not read yet)".into());
-                };
-                let next = account_settings::step_device(now, forward);
-                // Shown at once; the server's answer (or a refusal) follows.
-                self.settings.device = Some(Ok(next));
-                self.services.set_device_quality(next);
-            }
-            SettingRow::ShowHidden => {
-                let Some(user) = self.settings.user.as_mut() else { return };
-                user.show_hidden = !user.show_hidden;
-                let on = user.show_hidden;
-                self.services.set_show_hidden(on);
-            }
-            SettingRow::Shuffler => {
-                let Some(user) = self.settings.user.as_mut() else { return };
-                user.shuffle_algorithm = account_settings::step_algorithm(user.shuffle_algorithm, forward);
-                let a = user.shuffle_algorithm;
-                // Shuffle already on keeps its order; the next `r` uses the new shuffler.
-                self.services.set_shuffle_algorithm(a);
-            }
-            SettingRow::CopyPreference => {
-                let Some(Ok(rules)) = &self.settings.copy_rules else { return };
-                self.services.set_copy_preference(chorus_client_core::copy_rules::step(rules, forward));
-            }
-            SettingRow::Art => {
-                let all = [
-                    ArtChoice::Auto,
-                    ArtChoice::Sixel,
-                    ArtChoice::Kitty,
-                    ArtChoice::Iterm2,
-                    ArtChoice::Halfblocks,
-                    ArtChoice::Off,
-                ];
-                let i = all.iter().position(|a| *a == self.config.art).unwrap_or(0);
-                let n = all.len();
-                self.config.art = all[if forward { (i + 1) % n } else { (i + n - 1) % n }];
-                self.say("cover art: takes effect at the next start".into());
-                self.services.save_config(self.config.clone());
-            }
-            SettingRow::Accent => {
-                self.config.accent_from_cover = !self.config.accent_from_cover;
-                self.services.save_config(self.config.clone());
-            }
-            SettingRow::Theme => {
-                self.config.theme = match self.config.theme {
-                    Theme::Dark => Theme::Light,
-                    Theme::Light => Theme::Dark,
-                };
-                self.services.save_config(self.config.clone());
-            }
-            SettingRow::Mouse => self.set_mouse(!self.config.mouse),
-            SettingRow::Scrobbling => self.open_accounts(),
-            SettingRow::Imports => self.open_imports(),
-            SettingRow::Scan => self.services.start_scan(),
-            SettingRow::DeletedImports => self.open_deleted(),
-            SettingRow::MetadataSources => self.open_reading(Topic::Sources, "Metadata sources".into()),
-        }
-    }
-
     // ---- lists ----
 
     /// The list keys move: the open popup's rows, else the view's.
@@ -1716,8 +1445,11 @@ impl App {
             View::Queue => Some((&mut self.queue_list, self.queue_rows.len())),
             View::Playlists => Some((&mut self.playlist_list, self.library.playlists.len())),
             View::Search => Some((&mut self.search.list, self.search.hits.len())),
+            View::Discover if !self.discover.pages.is_empty() => {
+                self.discover.pages.last_mut().map(|v| (&mut v.list, v.page.rows.len()))
+            }
             View::Discover => {
-                let n = self.discover.answer.as_ref().map_or(0, |a| a.rows.len());
+                let n = self.discover.answer.as_ref().map_or(self.discover.home.len(), |a| a.rows.len());
                 Some((&mut self.discover.list, n))
             }
             View::Settings => Some((&mut self.settings.list, SettingRow::ALL.len())),
@@ -1863,29 +1595,6 @@ impl App {
         self.list().and_then(|(s, _)| s.selected())
     }
 
-    fn select_index(&mut self, i: usize) {
-        if self.overlay.is_none()
-            && self.view == View::Page
-            && let Some(p) = self.pages.last_mut()
-        {
-            if p.rows.get(i).is_some_and(|r| r.selectable()) {
-                p.select(Some(i));
-            }
-            return;
-        }
-        if self.overlay.is_none() && self.view == View::Queue {
-            if self.queue_rows.get(i).is_some_and(|r| r.entry().is_some()) {
-                self.queue_list.select(Some(i));
-            }
-            return;
-        }
-        if let Some((state, len)) = self.list()
-            && i < len
-        {
-            state.select(Some(i));
-        }
-    }
-
     /// The selected queue row's entry: its flat index and the entry (`None` on a heading).
     fn selected_queue_entry(&self) -> Option<(usize, chorus_domain::queue::Entry)> {
         self.queue_list.selected().and_then(|i| self.queue_rows.get(i)).and_then(|r| r.entry())
@@ -1905,58 +1614,6 @@ impl App {
             crate::page::step_selectable(rows.len(), Some(was), 0, |i| rows[i].entry().is_some())
         });
         self.queue_list.select(at);
-    }
-
-    /// The single track the selection names, in views whose rows can be tracks.
-    fn selected_track(&self) -> Option<TrackUid> {
-        match self.view {
-            View::Library => match self.tree.selected()? {
-                Row::Track { track, .. } => Some(track),
-                Row::Artist(_) | Row::Album { .. } => None,
-            },
-            View::Search => match self.search.list.selected().and_then(|i| self.search.hits.get(i))? {
-                Hit::Track(t) => Some(*t),
-                Hit::Artist(_) | Hit::Album(_) | Hit::Playlist(_) => None,
-            },
-            View::Queue => self.selected_queue_entry().map(|(_, e)| e.track),
-            View::Page => self.page()?.selected_track(),
-            View::Now | View::Playlists | View::Discover | View::Settings => None,
-        }
-    }
-
-    /// What the selected row plays: its tracks and where to start (a track starts its album
-    /// there, as in tuna and most players).
-    fn selection(&self) -> Option<(Vec<TrackUid>, usize)> {
-        let lib = &self.library;
-        match self.view {
-            View::Library => match self.tree.selected()? {
-                Row::Artist(a) => Some((lib.hit_tracks(Hit::Artist(a)), 0)),
-                Row::Album { album, .. } => Some((lib.hit_tracks(Hit::Album(album)), 0)),
-                Row::Track { track, .. } => lib.album_from(track),
-            },
-            View::Search => match *self.search.list.selected().and_then(|i| self.search.hits.get(i))? {
-                Hit::Track(t) => lib.album_from(t),
-                hit @ (Hit::Artist(_) | Hit::Album(_) | Hit::Playlist(_)) => Some((lib.hit_tracks(hit), 0)),
-            },
-            View::Playlists => {
-                let p = self.playlist_list.selected().and_then(|i| self.library.playlists.get(i))?;
-                Some((p.tracks.clone(), 0))
-            }
-            View::Queue => self.selected_track().map(|t| (vec![t], 0)),
-            View::Page => {
-                let page = self.page()?;
-                match page.selected()? {
-                    // An artist page's album; a song page's edition (`e`/`a` add its album, Enter opens it).
-                    page::Row::Album(_) | page::Row::Appearance(_) => {
-                        page.selected_album().map(|g| (lib.hit_tracks(Hit::Album(g)), 0))
-                    }
-                    page::Row::Track(_) | page::Row::Entry(_) => page.play_from_selection(),
-                    page::Row::Heading(_) | page::Row::Edition(_) | page::Row::Fact(_) | page::Row::Copy(_) => None,
-                }
-            }
-            View::Now | View::Discover | View::Settings => None,
-        }
-        .filter(|(t, _)| !t.is_empty())
     }
 
     fn play_on_device(&self) {
@@ -2554,12 +2211,6 @@ impl App {
             m.update(NowPlaying::from_snapshot(&self.snapshot, &self.library, Position(self.position_ms()), art));
         }
     }
-}
-
-/// 0–1: where `column` falls along `bar`.
-fn along(bar: Rect, column: u16) -> f64 {
-    let w = f64::from(bar.width.saturating_sub(1).max(1));
-    (f64::from(column.saturating_sub(bar.x)) / w).clamp(0.0, 1.0)
 }
 
 /// Keep a list's selection inside `len` rows (and on a row at all when there are some).

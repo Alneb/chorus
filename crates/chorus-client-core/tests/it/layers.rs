@@ -289,6 +289,17 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let hit = found.unwrap().hits.remove(0).hit.unwrap();
     seen.note(&api.materialise(&hit).await);
     seen.note(&api.discover_providers().await);
+    seen.note(&api.discover_home().await);
+    seen.note(&api.related_artists(artist).await);
+    seen.note(&api.dismiss_artist(de(json!("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")), true).await);
+    // The fixed source lists the album, so its song has to be found.
+    let full = api.full_album("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await;
+    seen.note(&full);
+    let song = full.unwrap().tracks.remove(0).play;
+    let chorus_wire::whole::PlayWithDto::Find { id } = song else { panic!("{song:?}") };
+    seen.note(&api.find_song(&id).await);
+    seen.note(&api.full_artist(&format!("chorus:{artist}")).await);
+    seen.note(&api.save_album("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await);
     // A device key reads and sets its OWN device's stream-quality override (session 013).
     seen.note(&api.set_device_stream_quality(server.device, None).await);
     seen.note(&api.device_stream_quality(server.device).await);

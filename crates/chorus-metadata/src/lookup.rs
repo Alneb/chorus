@@ -48,6 +48,8 @@ chorus_domain::wire_enum! {
         Member = "member",
         /// A band this person is in.
         MemberOf = "member_of",
+        /// An artist the same people listen to.
+        Similar = "similar",
     }
 }
 
@@ -60,6 +62,8 @@ pub struct RelatedRecord {
     pub name: String,
     /// The name as printed in the credit, when it differs from `name`.
     pub credited_as: Option<String>,
+    /// How near, for [`Related::Similar`] (the nearest is 1); every other relation is plainly so.
+    pub share: Share,
 }
 
 /// A source's record, normalised.
@@ -123,4 +127,13 @@ pub trait MetadataSource: Send + Sync {
     /// allows is asked (barcode, then the tracks' ids, then text); a caller that wants a weaker
     /// one asks again without those facts. Candidates may be partial (no tracks).
     fn candidates(&self, query: &Query, limit: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send;
+    /// What a record holds, as partial records (no tracks), at most `limit`: an artist's own albums,
+    /// an album's editions. Nothing by default: the source has no such list.
+    fn contents(
+        &self,
+        _of: &RecordRef,
+        _limit: usize,
+    ) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
 }

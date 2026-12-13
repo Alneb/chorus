@@ -60,13 +60,6 @@ pub const SEARCH_LIMIT: u32 = 10;
 const MAX_RELEASES: usize = 8;
 const SERVICE: &str = "MusicBrainz";
 
-/// The User-Agent MusicBrainz asks for. `contact` is the operator's (a URL); never personal data
-/// chosen by chorus.
-pub fn user_agent(contact: Option<&str>) -> String {
-    let contact = contact.map(str::trim).filter(|c| !c.is_empty()).unwrap_or("no contact configured");
-    format!("chorus/{} ( {contact} )", env!("CARGO_PKG_VERSION"))
-}
-
 /// One MusicBrainz server, with its own request gate.
 #[derive(Debug)]
 pub struct MusicBrainz {
@@ -83,7 +76,7 @@ impl MusicBrainz {
     /// A client for `base` (no trailing `/ws/2`), sending at most one request per `interval`.
     pub fn new(base: &str, contact: Option<&str>, interval: Duration) -> Result<Self, ProviderError> {
         Ok(Self {
-            http: http::client_with_agent(&user_agent(contact))?,
+            http: http::client_with_agent(&http::with_contact(contact))?,
             base: base.trim_end_matches('/').to_owned(),
             interval,
             gate: Mutex::new(None),
@@ -128,6 +121,14 @@ impl MusicBrainz {
     async fn entity(&self, kind: &str, id: &str, inc: &str) -> Result<Option<String>, ProviderError> {
         let url = format!("{}/ws/2/{kind}/{id}", self.base);
         self.send(self.http.get(url).query(&[("inc", inc), ("fmt", "json")])).await
+    }
+
+    /// One page of the entities of `kind` that belong to another one ("browse").
+    async fn browse(&self, kind: &str, of: (&str, &str), limit: u32, offset: usize) -> Result<String, ProviderError> {
+        let url = format!("{}/ws/2/{kind}", self.base);
+        let (limit, offset) = (limit.to_string(), offset.to_string());
+        let req = self.http.get(url).query(&[of, ("limit", &limit), ("offset", &offset), ("fmt", "json")]);
+        Ok(self.send(req).await?.unwrap_or_default())
     }
 
     /// One page of a Lucene search.
@@ -317,14 +318,6 @@ impl WsRecording {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_user_agent_names_chorus_and_only_the_configured_contact() {
-        let ua = user_agent(None);
-        assert!(ua.starts_with("chorus/") && ua.ends_with("( no contact configured )"), "{ua}");
-        assert!(!ua.contains('@'));
-        assert!(user_agent(Some(" https://music.example.org ")).ends_with("( https://music.example.org )"));
-    }
 
     #[test]
     fn phrases_escape_quotes_and_backslashes() {

@@ -675,7 +675,7 @@ CREATE TABLE listen (
     duration_ms      INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
     recording_mbid   TEXT    CHECK (recording_mbid IS NULL OR length(recording_mbid) = 36),
     release_mbid     TEXT    CHECK (release_mbid IS NULL OR length(release_mbid) = 36),
-    -- A JSON array of artist MBIDs, as submitted (never queried inside).
+    -- A JSON array of artist MBIDs, as submitted. Discovery reads the first (artist_graph.rs).
     artist_mbids     TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(artist_mbids) AND json_type(artist_mbids) = 'array'),
     isrc             TEXT    CHECK (isrc IS NULL OR length(isrc) = 12),
     -- ListenBrainz's id for this listen's text (MSID), learnt from LB: a love sent for a listen
@@ -1651,6 +1651,29 @@ CREATE TABLE source_record (
     fetched_at   INTEGER NOT NULL,
     UNIQUE (source, kind, external_id)
 ) STRICT;
+
+-- An artist's neighbours as a kept artist record states them: an index of `source_record`, written and
+-- dropped with it. Both ends are MusicBrainz ids (the record's own is its `external_id`), because most
+-- neighbours aren't in the library. REFACTOR-discovery-unified.md §4.
+CREATE TABLE artist_edge (
+    record_id    INTEGER NOT NULL REFERENCES source_record(id) ON DELETE CASCADE,
+    -- What the neighbour is to the record's artist.
+    relation     TEXT    NOT NULL CHECK (relation IN ('member','member_of','similar')),
+    to_mbid      TEXT    NOT NULL CHECK (length(to_mbid) = 36),
+    name         TEXT    NOT NULL,
+    -- 1 for a plain statement or the list's nearest, less for the others.
+    share        REAL    NOT NULL CHECK (share > 0 AND share <= 1),
+    PRIMARY KEY (record_id, relation, to_mbid)
+) STRICT, WITHOUT ROWID;
+
+-- Artists a user doesn't want suggested; by MusicBrainz id, as most aren't in the library (one that is
+-- can also be excluded: `exclusion`).
+CREATE TABLE dismissed_artist (
+    user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    mbid          TEXT    NOT NULL CHECK (length(mbid) = 36),
+    dismissed_at  INTEGER NOT NULL,
+    PRIMARY KEY (user_id, mbid)
+) STRICT, WITHOUT ROWID;
 
 -- One field's value as one source states it about one of our entities. The shown value is the
 -- consensus of the current claims by the field's policy (`chorus_metadata::consensus`), written into

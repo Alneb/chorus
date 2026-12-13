@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH wanted(mbid) AS (\n                   SELECT mbid FROM artist WHERE mbid IS NOT NULL AND hidden = 0\n                   UNION\n                   SELECT artist_mbids ->> 0 FROM listen WHERE artist_mbids <> '[]'\n                   GROUP BY artist_mbids ->> 0 HAVING count(*) >= ?3\n               )\n               SELECT w.mbid AS \"mbid!: String\" FROM wanted w\n               LEFT JOIN source_record r ON r.source = ?1 AND r.kind = 'artist' AND r.external_id = w.mbid\n               WHERE w.mbid IS NOT NULL AND (r.id IS NULL OR r.fetched_at < ?2)\n               ORDER BY r.fetched_at IS NOT NULL, w.mbid",
+  "describe": {
+    "columns": [
+      {
+        "name": "mbid!: String",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d03daa9900a579e43a4657802a0578c287bcfc00156e81d41ba4af6212ebb361"
+}

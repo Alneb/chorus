@@ -7,7 +7,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::DurationMs;
 use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
-use chorus_metadata::model::{EntityKind, Facts, RecordKind, RecordRef, Source};
+use chorus_metadata::model::{EntityKind, Facts, RecordKind, RecordRef, Share, Source};
 use chorus_metadata::normal::Length;
 use chorus_store::testutil::{add_file, file, store};
 use chorus_store::{Actor, Store};
@@ -43,6 +43,7 @@ impl Scripted {
             reference: reference(kind, id),
             name: name.into(),
             credited_as: None,
+            share: Share::FULL,
         };
         Record {
             reference: reference(RecordKind::Release, R),

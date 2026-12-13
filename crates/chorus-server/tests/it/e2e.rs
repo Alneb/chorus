@@ -54,11 +54,13 @@ impl Env {
                 c.env_remove(k);
             }
         }
-        // MusicBrainz and LRCLIB lookups are on by default: never musicbrainz.org or lrclib.net
+        // Lookups are on by default: never musicbrainz.org, lrclib.net, listenbrainz.org or wikidata.org
         // from a test (the linking test turns MusicBrainz on against its mock with `--musicbrainz`).
         c.env("RUST_LOG", "info")
             .env("CHORUS_MUSICBRAINZ", "false")
             .env("CHORUS_LRCLIB", "false")
+            .env("CHORUS_SIMILAR_ARTISTS", "false")
+            .env("CHORUS_WIKIDATA", "false")
             .arg("--db")
             .arg(self.db())
             .args(["--lb-url", &self.lb.base])
@@ -91,15 +93,15 @@ impl Env {
     /// Start `chorusd serve` on a free loopback port (outbox pass every second) and wait until
     /// it answers. Its log (tracing writes to stdout) goes to `serve.log`: a pipe nobody reads
     /// would block the server once full.
-    async fn serve(&self, library: &Path) -> (std::process::Child, String) {
+    async fn serve(&self, library: &Path) -> (Serving, String) {
         self.serve_with(library, &[]).await
     }
 
     /// [`Self::serve`] with extra flags.
-    async fn serve_with(&self, library: &Path, extra: &[&str]) -> (std::process::Child, String) {
+    async fn serve_with(&self, library: &Path, extra: &[&str]) -> (Serving, String) {
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let log = std::fs::File::create(self.dir.path().join("serve.log")).unwrap();
-        let server = self
+        let child = self
             .chorusd()
             .args(["serve", "--root"])
             .arg(library)
@@ -109,6 +111,7 @@ impl Env {
             .stderr(log)
             .spawn()
             .unwrap();
+        let server = Serving(child);
         let base = format!("http://127.0.0.1:{port}");
         let deadline = Instant::now() + Duration::from_secs(30);
         while reqwest::get(format!("{base}/1/validate-token")).await.is_err() {
@@ -121,6 +124,30 @@ impl Env {
     fn sink_list(&self) -> String {
         self.run(&["sink", "list"])
     }
+}
+
+/// A running `chorusd serve`, stopped whatever happens: std leaves a child running when its handle is
+/// dropped, so a failed assertion used to leave a server behind (and with it the build lock's inherited
+/// descriptor, 2026-12-13).
+struct Serving(std::process::Child);
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        // Both do nothing after a test's own `wait`.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn a_dropped_server_is_stopped() {
+    let mut running = Command::new("sleep").arg("60").stdout(Stdio::piped()).spawn().unwrap();
+    let mut out = running.stdout.take().unwrap();
+    let started = Instant::now();
+    drop(Serving(running));
+    // Its end of the pipe closes only with the process.
+    std::io::Read::read_to_end(&mut out, &mut Vec::new()).unwrap();
+    assert!(started.elapsed() < Duration::from_secs(30));
 }
 
 fn ok_output(args: &[&str], out: &Output) -> String {
@@ -301,9 +328,9 @@ async fn listens_flow_out_to_both_services_and_survive_outages_and_revocation() 
     assert_eq!((env.lb.seen().len(), env.lfm.seen().len()), (lb_before, lfm_before), "imports are never forwarded");
 
     // 6. A clean stop.
-    let pid = server.id().to_string();
+    let pid = server.0.id().to_string();
     assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
-    let status = server.wait().unwrap();
+    let status = server.0.wait().unwrap();
     let log = std::fs::read_to_string(env.dir.path().join("serve.log")).unwrap();
     assert!(status.success(), "{log}");
     assert!(log.contains("outbox delivery stopped"), "{log}");
@@ -453,9 +480,9 @@ async fn likes_and_deletes_reach_the_services_once() {
     assert_eq!(deletes().len(), 1, "never twice");
     assert_eq!(env.lfm.seen().len(), lfm_before, "Last.fm has no delete: untouched");
 
-    let pid = server.id().to_string();
+    let pid = server.0.id().to_string();
     assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
-    assert!(server.wait().unwrap().success());
+    assert!(server.0.wait().unwrap().success());
 }
 
 /// MusicBrainz as the mock knows it: "Odessa (Radio Edit)" is the library's Odessa (same MBID);
@@ -526,7 +553,7 @@ async fn unlinked_listens_are_linked_by_musicbrainz_and_by_hand() {
     }
     let searches: Vec<_> = mb.seen().into_iter().filter(|s| s.path == "/ws/2/recording").collect();
     let ua = searches[0].header("user-agent").unwrap();
-    assert!(ua.starts_with("chorus/") && ua.ends_with("( no contact configured )"), "{ua}");
+    assert!(ua.starts_with("chorus/") && ua.ends_with("( https://github.com/Alneb/chorus )"), "{ua}");
     // 2. "Odesa" is unknown to MusicBrainz: unlinked, listed, then linked by hand.
     let unlinked = env.run(&["listens", "unlinked"]);
     assert!(unlinked.contains("Caribou – Odesa") && unlinked.contains("1 of 1 unlinked"), "{unlinked}");
@@ -541,7 +568,7 @@ async fn unlinked_listens_are_linked_by_musicbrainz_and_by_hand() {
     let asked_again = mb.seen().into_iter().filter(|s| s.param("query").unwrap_or_default().contains("Odessa")).count();
     assert_eq!(asked_again, 1);
 
-    let pid = server.id().to_string();
+    let pid = server.0.id().to_string();
     assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
-    assert!(server.wait().unwrap().success());
+    assert!(server.0.wait().unwrap().success());
 }

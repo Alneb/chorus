@@ -85,10 +85,24 @@ own, and never replaces a file's.
 |---|---|---|---|
 | Cover Art Archive | front covers (`front-1200`) | the MusicBrainz release, then its release group | `--cover-art-archive` (off) |
 | fanart.tv | artists' portraits | the MusicBrainz artist | `--fanart-key-file` (off without a key) |
-| Wikidata, Wikimedia Commons | artists' portraits (`P18`), with author and licence | the Wikidata item MusicBrainz names | `--wikidata` (off) |
+| Wikidata, Wikimedia Commons | artists' portraits (`P18`, else the free lead image of their Wikipedia article), with author and licence | the Wikidata item MusicBrainz names, else the artist's name and albums (below) | `--wikidata` (**on**, owner 2026-12-13) |
 
 - **Which are asked about:** editions matched with MusicBrainz with no cover of their own, and
   artists with no portrait. fanart.tv comes before Wikidata; the first that answers is kept.
+- **An artist no source knows yet** (most, before their albums are matched) is looked for on Wikidata by
+  exact name among the items with a MusicBrainz artist id, and taken only when one of up to three of
+  *our* album titles is an item by that artist, and by no other artist of that name. Tried live: four
+  items answer to "Nirvana"; "Nevermind" picks the right one, a title that isn't theirs picks nobody.
+  An artist without an album here isn't asked about. A wrong face is worse than none.
+- **What each service is sent:** Wikidata: item ids; for an artist found by name, the name and up to three
+  album titles. Wikipedia: the article's title. Commons: the file's name. fanart.tv: the MusicBrainz
+  artist id and the key. Cover Art Archive: the MusicBrainz release or group id. All see the server's
+  address and the User-Agent with the project's address; none gets a user, a listen or a file.
+- **Looked at and left out** (terms read 2026-12-13): **Deezer** (finds by name without a key, but its
+  terms forbid keeping copies and using artists' images); **TheAudioDB** (its public key is for
+  development projects, apps in a store need a subscription, and third-party pictures need their owner's
+  permission); **Openverse** (free pictures by word search, with nothing to tell the artist by);
+  **Discogs** (its terms page refused the request, so it wasn't judged).
 - **"None" is remembered** in `lookup_cache` (a week, then longer each time). A source that is down
   is left alone until the next pass, and the others go on.
 - **The bytes** live in the art cache's `fetched/`, named by their hash and outside the byte budget:
@@ -210,3 +224,4 @@ _Written in session-012 — 2026-12-10 (embedded cover art, the art cache, thumb
 _Updated in session-012 — 2026-12-11 (owner: embedded always wins)._
 _Updated after session-017 — 2026-12-12 (fetched covers and portraits: G-102)._
 _Updated after session-017 — 2026-12-13 (covers of streams)._
+_Updated after session-017 — 2026-12-13 (artists found by name; Wikimedia on by default)._

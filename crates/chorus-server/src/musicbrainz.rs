@@ -40,8 +40,8 @@ pub struct MusicBrainzArgs {
     /// MusicBrainz web service root (no `/ws/2`).
     #[arg(long, global = true, env = "CHORUS_MUSICBRAINZ_URL", default_value = musicbrainz::DEFAULT_BASE_URL)]
     pub musicbrainz_url: String,
-    /// Contact for MusicBrainz's User-Agent rule: a URL of this instance or project. Without it
-    /// the User-Agent says "no contact configured"; chorus never adds personal data itself.
+    /// Contact for MusicBrainz's User-Agent rule, if it should be another than the project's public
+    /// address: a URL of this instance.
     #[arg(long, global = true, env = "CHORUS_MUSICBRAINZ_CONTACT")]
     pub musicbrainz_contact: Option<String>,
     /// Milliseconds between requests. At least 1000 for musicbrainz.org (its limit); lower values
@@ -56,7 +56,7 @@ pub struct MusicBrainzArgs {
 impl MusicBrainzArgs {
     /// The User-Agent for every service that asks for a program name and a contact.
     pub fn agent(&self) -> String {
-        musicbrainz::user_agent(self.musicbrainz_contact.as_deref())
+        chorus_providers::http::with_contact(self.musicbrainz_contact.as_deref())
     }
 
     /// The client, unless `--musicbrainz false`.

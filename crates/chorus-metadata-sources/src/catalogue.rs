@@ -3,6 +3,8 @@
 //! costs are that document's; this module implements its recommended lookups (§6).
 //!
 //! * Exact: by ISRC, by Spotify id, an album by UPC with its tracks.
+//! * An album with its tracks, and an artist's albums. The file may leave out tracks nobody plays, so
+//!   an album can have fewer here than its `track_count` says.
 //! * Text: the artist's tracks filtered by title; the full-text index only for an artist the file
 //!   doesn't know by that name or one with very many tracks (never `ORDER BY rank`, §6).
 //! * Nothing outside the file ever holds its rowids: they change with each snapshot. References are
@@ -11,16 +13,16 @@
 use std::path::Path;
 use std::time::Duration;
 
-use chorus_domain::release::PartialDate;
 use chorus_domain::retry::RetryClass;
-use chorus_metadata::lookup::{
-    Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
-};
-use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, RecordingField, ReleaseField, Share, Source};
-use chorus_metadata::normal::{Length, NameKey, Title};
-use serde::{Deserialize, Serialize};
+use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
+use chorus_metadata::model::{RecordKind, RecordRef, Source};
+use chorus_metadata::normal::{NameKey, Title};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use tracing::{info, warn};
+
+use document::{Document, Row, album_record, isrc_number, spotify_bytes};
+
+mod document;
 
 /// The file format this reader knows (`meta.schema_version`).
 const SCHEMA_VERSION: &str = "2";
@@ -78,12 +80,33 @@ impl Catalogue {
         }
     }
 
-    async fn by_spotify_id(&self, id: &str) -> Result<Vec<Document>, SourceError> {
-        let tail = "WHERE t.sp_id = ?";
+    /// Tracks by a tail whose one parameter is a Spotify id.
+    async fn by_spotify_id(&self, tail: &str, id: &str) -> Result<Vec<Document>, SourceError> {
         match spotify_bytes(id) {
             Some(b) => self.tracks(tail, |q| q.bind(b.to_vec())).await,
             None => self.tracks(tail, |q| q.bind(id.to_owned())).await,
         }
+    }
+
+    async fn album(&self, id: &str) -> Result<Option<Record>, SourceError> {
+        const TAIL: &str =
+            "WHERE t.album = (SELECT rowid FROM album WHERE sp_id = ?) ORDER BY t.disc, t.number, t.rowid";
+        Ok(album_record(self.by_spotify_id(TAIL, id).await?))
+    }
+
+    /// The artist's own albums, the latest first, each read from one of its tracks: those where they
+    /// are the main artist of half the tracks or more. On others they only appear.
+    async fn albums_of(&self, artist: &str) -> Result<Vec<Document>, SourceError> {
+        let tail = format!(
+            "WHERE t.rowid IN (
+               SELECT min(o.rowid) FROM (SELECT track FROM track_artist WHERE position = 0
+                   AND artist = (SELECT rowid FROM artist WHERE sp_id = ?) LIMIT {HUGE_ARTIST}) x
+               JOIN track o ON o.rowid = x.track GROUP BY o.album
+               HAVING count(*) * 2 >= (SELECT count(*) FROM track p WHERE p.album = o.album))"
+        );
+        let mut albums = self.by_spotify_id(&tail, artist).await?;
+        albums.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| a.album_id.cmp(&b.album_id)));
+        Ok(albums)
     }
 
     /// Tracks that may be this song: artist first, the text index as the fallback (module docs).
@@ -158,26 +181,6 @@ impl Catalogue {
 
 type Statement<'q> = sqlx::query::QueryAs<'q, sqlx::Sqlite, Row, sqlx::sqlite::SqliteArguments>;
 
-#[derive(sqlx::FromRow)]
-struct Row(
-    String,
-    Option<String>,
-    String,
-    i64,
-    i64,
-    i64,
-    i64,
-    String,
-    String,
-    Option<String>,
-    String,
-    i64,
-    i64,
-    Option<String>,
-    Option<String>,
-    String,
-);
-
 /// A value with its SQLite type ("blob:1F…", "integer:12"): the encodings tell rows apart by type
 /// (CATALOGUE.md §3).
 fn typed(column: &str) -> String {
@@ -192,177 +195,50 @@ fn refused(message: String) -> SourceError {
     SourceError { origin: Source::Catalogue, class: RetryClass::Permanent, message }
 }
 
-// ───────────────────────────── encodings (CATALOGUE.md §3) ─────────────────────────────
-
-const BASE62: &[u8; 62] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-fn spotify_bytes(id: &str) -> Option<[u8; 16]> {
-    if id.len() != 22 {
-        return None;
-    }
-    id.bytes()
-        .try_fold(0u128, |n, c| {
-            let digit = BASE62.iter().position(|b| *b == c)?;
-            n.checked_mul(62)?.checked_add(u128::try_from(digit).ok()?)
-        })
-        .map(u128::to_be_bytes)
-}
-
-fn spotify_text(mut n: u128) -> String {
-    let mut out = [b'0'; 22];
-    for c in out.iter_mut().rev() {
-        *c = BASE62[usize::try_from(n % 62).unwrap_or_default()];
-        n /= 62;
-    }
-    out.iter().map(|b| char::from(*b)).collect()
-}
-
-/// An ISRC as the file's base-36 number; `None` for another shape (kept as text there).
-fn isrc_number(isrc: &str) -> Option<i64> {
-    let plain = isrc.len() == 12 && isrc.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase());
-    plain.then(|| i64::from_str_radix(isrc, 36).ok()).flatten()
-}
-
-fn isrc_text(mut n: u64) -> String {
-    let mut out = [b'0'; 12];
-    for c in out.iter_mut().rev() {
-        *c = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[usize::try_from(n % 36).unwrap_or_default()];
-        n /= 36;
-    }
-    out.iter().map(|b| char::from(*b)).collect()
-}
-
-/// A [`typed`] value as text, its number decoded by `decode`.
-fn read(cell: &str, decode: impl Fn(u64) -> String) -> String {
-    match cell.split_once(':') {
-        Some(("integer", n)) => n.parse().map_or_else(|_| n.to_owned(), decode),
-        Some(("blob", hex)) => u128::from_str_radix(hex, 16).map_or_else(|_| hex.to_owned(), spotify_text),
-        Some((_, text)) => text.to_owned(),
-        None => String::new(),
-    }
-}
-
-// ───────────────────────────── records ─────────────────────────────
-
-/// A catalogue track with its album, as kept in `source_record`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Document {
-    id: String,
-    isrc: Option<String>,
-    name: String,
-    duration_ms: u64,
-    disc: u32,
-    number: u32,
-    popularity: i64,
-    album_id: String,
-    album: String,
-    upc: Option<String>,
-    date: Option<String>,
-    total_tracks: u32,
-    album_type: Option<String>,
-    label: Option<String>,
-    /// `(Spotify id, name)`, the main artist first.
-    artists: Vec<(String, String)>,
-}
-
-impl Document {
-    fn read(r: Row) -> Self {
-        let artists: Vec<(String, String)> = serde_json::from_str(&r.15).unwrap_or_default();
-        let small = |n: i64| u32::try_from(n).unwrap_or(0);
-        let date = read(&r.10, |n| format!("{:04}-{:02}-{:02}", n / 10_000, n / 100 % 100, n % 100));
-        // Precision 0 is a year, 1 a month, 2 a day.
-        let shown = match r.11 {
-            0 => date.get(..4),
-            1 => date.get(..7),
-            _ => Some(date.as_str()),
-        };
-        Self {
-            id: read(&r.0, |n| n.to_string()),
-            isrc: r.1.map(|i| read(&i, isrc_text)).filter(|i| !i.is_empty()),
-            name: r.2,
-            duration_ms: u64::try_from(r.3).unwrap_or(0),
-            disc: small(r.4),
-            number: small(r.5),
-            popularity: r.6,
-            album_id: read(&r.7, |n| n.to_string()),
-            album: r.8,
-            // Stored with a leading 1, so its own zeros survive.
-            upc: r.9.map(|u| read(&u, |n| n.to_string().split_off(1))).filter(|u| !u.is_empty()),
-            date: shown.and_then(PartialDate::parse).map(|d| d.to_string()),
-            total_tracks: small(r.12),
-            album_type: r.13,
-            label: r.14,
-            artists: artists.into_iter().map(|(id, name)| (read(&id, |n| n.to_string()), name)).collect(),
-        }
-    }
-
-    fn record(self) -> Option<Record> {
-        let reference = RecordRef::new(Source::Catalogue, RecordKind::Track, self.id.clone()).ok()?;
-        let names: Vec<String> = self.artists.iter().map(|(_, n)| n.clone()).collect();
-        let credit = (!names.is_empty()).then(|| names.join(", "));
-        let mut stated = Vec::new();
-        let mut say = |field, value: Option<String>| {
-            stated.extend(value.map(|value| Stated { field, value, share: Share::FULL }));
-        };
-        say(FieldId::Recording(RecordingField::Title), Some(self.name.clone()));
-        say(FieldId::Recording(RecordingField::Credit), credit.clone());
-        say(FieldId::Recording(RecordingField::Length), Some(self.duration_ms.to_string()));
-        say(FieldId::Recording(RecordingField::Isrc), self.isrc.clone());
-        say(FieldId::Release(ReleaseField::Title), Some(self.album.clone()));
-        say(FieldId::Release(ReleaseField::Date), self.date.clone());
-        say(FieldId::Release(ReleaseField::Barcode), self.upc.clone());
-        say(FieldId::Release(ReleaseField::Label), self.label.clone());
-        let artist = |(id, name): &(String, String)| {
-            let reference = RecordRef::new(Source::Catalogue, RecordKind::Artist, id.clone()).ok()?;
-            Some(RelatedRecord { relation: Related::CreditedArtist, reference, name: name.clone(), credited_as: None })
-        };
-        let album = RecordRef::new(Source::Catalogue, RecordKind::Album, self.album_id.clone()).ok();
-        let album = album.map(|reference| RelatedRecord {
-            relation: Related::Group,
-            reference,
-            name: self.album.clone(),
-            credited_as: None,
-        });
-        let related = self.artists.iter().filter_map(artist).chain(album).collect();
-        let payload = serde_json::to_string(&self).ok()?;
-        let facts = Facts {
-            title: Some(self.name),
-            credit,
-            artists: names,
-            release_title: Some(self.album),
-            isrcs: self.isrc.into_iter().collect(),
-            length: Some(Length::millis(self.duration_ms)),
-            disc: Some(self.disc),
-            track_position: Some(self.number),
-            track_count: Some(self.total_tracks),
-            date: self.date.as_deref().and_then(PartialDate::parse),
-            barcode: self.upc,
-            ..Facts::default()
-        };
-        Some(Record { reference, facts, tracks: Vec::new(), stated, related, payload })
-    }
-}
-
 impl MetadataSource for Catalogue {
     fn source(&self) -> Source {
         Source::Catalogue
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities { kinds: &[RecordKind::Track], by_isrc: true, by_barcode: false, text_search: true }
+        Capabilities {
+            kinds: &[RecordKind::Track, RecordKind::Album],
+            by_isrc: true,
+            by_barcode: false,
+            text_search: true,
+        }
     }
 
     async fn by_id(&self, reference: &RecordRef) -> Result<Option<Record>, SourceError> {
-        if reference.kind != RecordKind::Track {
-            return Err(refused(format!("{} records aren't looked up in the catalogue", reference.kind)));
+        let id = reference.external_id();
+        match reference.kind {
+            RecordKind::Track => {
+                let found = self.by_spotify_id("WHERE t.sp_id = ?", id).await?;
+                Ok(found.into_iter().next().and_then(Document::record))
+            }
+            RecordKind::Album => self.album(id).await,
+            other => Err(refused(format!("{other} records aren't looked up in the catalogue"))),
         }
-        Ok(self.by_spotify_id(reference.external_id()).await?.into_iter().next().and_then(Document::record))
     }
 
-    fn decode(&self, _: &RecordRef, payload: &str) -> Result<Record, SourceError> {
-        let document: Document =
-            serde_json::from_str(payload).map_err(|e| refused(format!("unreadable record: {e}")))?;
-        document.record().ok_or_else(|| refused("a record without an id".to_owned()))
+    fn decode(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError> {
+        let unreadable = |e: serde_json::Error| refused(format!("unreadable record: {e}"));
+        let record = if reference.kind == RecordKind::Album {
+            album_record(serde_json::from_str(payload).map_err(unreadable)?)
+        } else {
+            serde_json::from_str::<Document>(payload).map_err(unreadable)?.record()
+        };
+        record.ok_or_else(|| refused("a record without an id".to_owned()))
+    }
+
+    async fn contents(&self, of: &RecordRef, limit: usize) -> Result<Vec<Record>, SourceError> {
+        if of.kind != RecordKind::Artist {
+            return Err(refused(format!("a {} holds no albums", of.kind)));
+        }
+        let albums = self.albums_of(of.external_id()).await?;
+        // Read from one track each: no list of tracks, and nothing to keep.
+        let partial = |r: Record| Record { tracks: Vec::new(), payload: String::new(), ..r };
+        Ok(albums.into_iter().take(limit).filter_map(|d| album_record(vec![d])).map(partial).collect())
     }
 
     async fn candidates(&self, query: &Query, limit: usize) -> Result<Vec<Record>, SourceError> {
@@ -375,23 +251,5 @@ impl MetadataSource for Catalogue {
             Vec::new()
         };
         Ok(found.into_iter().take(limit).filter_map(Document::record).collect())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ids_and_codes_round_trip() {
-        for id in ["4uLU6hMCjMI75M1A2tKUQC", "0000000000000000000001", "7ouMYWpwJ422jRcDASZB7P"] {
-            assert_eq!(spotify_text(u128::from_be_bytes(spotify_bytes(id).unwrap())), id);
-        }
-        assert_eq!(spotify_bytes("short"), None);
-        assert_eq!(spotify_bytes("ZZZZZZZZZZZZZZZZZZZZZZ"), None, "over 128 bits: kept as text");
-        let n = isrc_number("GBAYE0601498").unwrap();
-        assert_eq!(isrc_text(u64::try_from(n).unwrap()), "GBAYE0601498");
-        assert_eq!(isrc_number("GB-AYE-06-01"), None);
-        assert_eq!(read("integer:10094631", |n| n.to_string().split_off(1)), "0094631");
     }
 }

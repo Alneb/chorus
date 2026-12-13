@@ -6,12 +6,16 @@
 //! The server makes every provider call; this module only asks chorusd (online only: offline,
 //! discovery has nothing to show, and says so).
 
+use chorus_domain::entity::Artist;
+use chorus_domain::id::{ArtistUid, Mbid};
 use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::stream::{ProviderId, RemoteKind};
 use chorus_domain::title::RecordingVersion;
 use chorus_wire::discover::{
-    DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus, RemoteHitDto, SearchOutcome,
+    DiscoverArtist, DiscoverHome, DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus,
+    RemoteHitDto, SearchOutcome, Shelf,
 };
+use chorus_wire::library::TrackDto;
 
 use crate::api::{Api, Failure};
 use crate::format::clock;
@@ -105,6 +109,72 @@ pub async fn search(api: &Api, query: &str) -> Result<Answer, Failure> {
     Ok(Answer::of(&s))
 }
 
+/// One line of the Discover home, ready to draw.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HomeRow {
+    Shelf(&'static str),
+    /// An artist to try; `id` when the library has them.
+    Artist {
+        name: String,
+        mbid: Mbid<Artist>,
+        id: Option<ArtistUid>,
+        why: String,
+    },
+    Song {
+        track: Box<TrackDto>,
+        why: String,
+    },
+}
+
+impl HomeRow {
+    /// Whether a cursor has anything to do on it.
+    pub const fn is_thing(&self) -> bool {
+        !matches!(self, Self::Shelf(_))
+    }
+}
+
+/// The home's shelves as rows, each shelf under its name.
+pub fn home_rows(home: DiscoverHome) -> Vec<HomeRow> {
+    let mut rows = Vec::new();
+    for shelf in home.shelves {
+        match shelf {
+            Shelf::ArtistsForYou { artists } => {
+                rows.push(HomeRow::Shelf("Artists for you"));
+                rows.extend(artists.into_iter().map(|s| HomeRow::Artist {
+                    why: because(&s.because),
+                    name: s.artist.name,
+                    mbid: s.artist.mbid,
+                    id: s.artist.id,
+                }));
+            }
+            Shelf::Rediscover { songs } => {
+                rows.push(HomeRow::Shelf("Not heard for long"));
+                rows.extend(songs.into_iter().map(|h| HomeRow::Song {
+                    why: format!("{} plays, the last on {}", h.plays, h.last_at.date()),
+                    track: Box::new(h.track),
+                }));
+            }
+            Shelf::Unknown => {}
+        }
+    }
+    rows
+}
+
+/// "because you listen to Burial, Four Tet and Kode9".
+fn because(artists: &[DiscoverArtist]) -> String {
+    let names: Vec<&str> = artists.iter().map(|a| a.name.as_str()).collect();
+    match names.split_last() {
+        None => String::new(),
+        Some((one, [])) => format!("because you listen to {one}"),
+        Some((last, others)) => format!("because you listen to {} and {last}", others.join(", ")),
+    }
+}
+
+/// The Discover home from the server, as rows.
+pub async fn home(api: &Api) -> Result<Vec<HomeRow>, Failure> {
+    Ok(home_rows(api.discover_home().await?))
+}
+
 /// The providers' health as one line: "YouTube Music ok · YouTube paused · extractor ok
 /// (yt-dlp 2026.12.06, bwrap)".
 pub fn providers_line(p: &ProvidersStatus) -> String {
@@ -145,6 +215,30 @@ pub async fn providers(api: &Api) -> Result<String, Failure> {
 mod tests {
     use super::*;
     use chorus_wire::discover::RemoteHitDto;
+
+    #[test]
+    fn the_home_says_why_and_skips_a_shelf_it_does_not_know() {
+        let home: DiscoverHome = serde_json::from_value(serde_json::json!({ "shelves": [
+            { "kind": "from_the_future", "things": [1] },
+            { "kind": "artists_for_you", "artists": [{
+                "artist": { "mbid": "9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6", "name": "Kode9" },
+                "because": [
+                    { "mbid": "69d9c5ba-7bba-4cb7-ab32-8ccc48ad4f97", "name": "Burial" },
+                    { "mbid": "664c3e0e-42d8-48c1-b209-1efca19c0325", "name": "Four Tet" },
+                ],
+            }] },
+        ] }))
+        .unwrap();
+        let rows = home_rows(home);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows[0], HomeRow::Shelf("Artists for you"));
+        assert!(
+            matches!(&rows[1], HomeRow::Artist { name, why, id: None, .. }
+                if name == "Kode9" && why == "because you listen to Burial and Four Tet"),
+            "{rows:?}"
+        );
+        assert!(!rows[0].is_thing() && rows[1].is_thing());
+    }
 
     #[test]
     fn rows_and_the_status_line() {

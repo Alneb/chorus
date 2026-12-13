@@ -28,7 +28,7 @@ async fn get_sends_the_four_facts_and_names_the_project() {
     let params = ["artist_name", "track_name", "album_name", "duration"].map(|p| seen.param(p).unwrap());
     assert_eq!(params, ["Burial", "Archangel", "Untrue", "239"]);
     let ua = seen.header("user-agent").unwrap();
-    assert!(ua.starts_with("chorus/") && ua.ends_with("(https://github.com/Alneb/chorus)"), "{ua}");
+    assert!(ua.starts_with("chorus/") && ua.ends_with("( https://github.com/Alneb/chorus )"), "{ua}");
 }
 
 /// A 429 is a rate limit with LRCLIB's `Retry-After`; until then the client refuses calls

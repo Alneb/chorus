@@ -18,7 +18,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 | `2` | **Queue** | the one queue, current entry marked, repeat state, "Playing on <device>" when another device is the player | player snapshot (+ Connect) |
 | `3` | **Library** | artist → album → track tree, albums newest first, `J`/`K` jump artist, hearts on liked tracks | mirror |
 | `4` | **Playlists** | user playlists (once the server has them), then the generated ones (E3, M8) | mirror |
-| `5` | **Discover** | searches the stream providers; its songs play, queue and are loved like any (session 017); shelves come with M8 (stream-tier mixes, LB "created for you"); replaces tuna's YT Explorer | server |
+| `5` | **Discover** | searches the stream providers; its songs play, queue and are loved like any (session 017); before a search it shows the server's shelves with why (2026-12-13); replaces tuna's YT Explorer | server |
 | `/` | **Search** | the server's ranked search (SEARCH.md) as an artist → album → track tree; the mirror's plain match when offline | API, mirror |
 | `d` | **Devices** (Connect picker) | every announced device; `Enter` transfers playback there | Connect |
 | `?` | **Help** overlay | every action, its keys and description, searchable | the action table |
@@ -221,7 +221,7 @@ Rendered from the action table, so a rebinding in `keys.toml` shows; key in the 
 | Queue | `Enter` play · `x` remove · `J` move · `r` shuffle on/off (G-224, built session 013) |
 | Library | `Enter` open · play · `o` page · `e` enqueue · `/` search |
 | Playlists | `Enter` open · `e` enqueue · `a` play next |
-| Discover | `Enter` play · `e` enqueue · `a` play next · love · `/` search |
+| Discover | `Enter` play · `e` enqueue · `a` play next · love · `/` search; on the home: an artist's `Enter` opens their page or searches for them, hate = not interested; an empty search goes back to the home. An album or artist opens in full [G-366]: every track, missing albums too; `Enter` plays (a song without a known stream is looked for, and asked about when unsure), `S` saves the album, `Esc` goes back. `W` on a library album or artist page opens the same |
 | Search (typing) | type to search · `Esc` results |
 | Search (results) | `Enter` play · open · `o` page · `e` enqueue · `/` type |
 | Settings | `→` change · `←` back · `Esc` home |
@@ -551,8 +551,9 @@ _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
 _Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing; the Queue view's sections, G-154; edition pins and the copy preference, G-212)._
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
 _Updated in session-017 — 2026-12-12 (Discover rows play)._
+_Updated after session-017 — 2026-12-13 (albums and artists in full)._
 _Updated after session-017 — 2026-12-12 (marked rows, G-091)._
 _Updated after session-017 — 2026-12-12 (owner requests, G-314–G-320)._
 _Updated after session-017 — 2026-12-12 (the Genres popup)._
 _Updated after session-017 — 2026-12-12 (the information popup)._
-_Updated after session-017 — 2026-12-12 (AcoustID in the Sources popup)._
+_Updated after session-017 — 2026-12-13 (the Discover home)._

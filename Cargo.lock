@@ -703,6 +703,7 @@ dependencies = [
  "axum",
  "chorus-auth",
  "chorus-domain",
+ "chorus-metadata",
  "chorus-services",
  "chorus-store",
  "chorus-wire",

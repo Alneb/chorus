@@ -2,6 +2,7 @@
 //! private).
 
 use super::*;
+use crate::stream_evidence::Reading;
 
 fn offer<'a>(title: &'a str, artists: &'a [String], secs: u64) -> Offer<'a> {
     Offer {
@@ -365,4 +366,33 @@ fn aliases_from_any_source_combine_into_one_lookup() {
     };
     let s = score_with(&w, &offer("Night Forest", &band, 200), &book);
     assert!((s.artist - CONTAINED_ARTIST).abs() < 1e-9, "{s:?}");
+}
+
+#[test]
+fn a_reading_helps_the_names_and_never_the_version_or_length() {
+    const TITLE: &str = "Merry Christmas Mr. Lawrence";
+    let name = vec!["Ryuichi Sakamoto".to_owned()];
+    let w = Wanted {
+        title: "戦場のメリークリスマス",
+        artist: "坂本龍一",
+        album: None,
+        duration_ms: Some(284_000),
+        origin: SongOrigin::Release,
+    };
+    let reading = |title: &str, secs: u64| Reading {
+        title: title.into(),
+        artist: name[0].clone(),
+        album: None,
+        duration_ms: Some(secs * 1000),
+    };
+    let live = format!("{TITLE} (Live)");
+    let offers = [offer(&live, &name, 284), offer(TITLE, &name, 284)];
+    let sure = |readings: &[Reading]| {
+        let ranked = rank_with(&w, readings, &offers, &Aliases::default());
+        ranked[0].1.sure(MatchProfile::Own).then_some(ranked[0].0)
+    };
+    assert_eq!(sure(&[]), None, "our tags alone don't find it");
+    assert_eq!(sure(&[reading(TITLE, 283)]), Some(1), "the studio row, not the live one");
+    assert_eq!(sure(&[reading(&live, 284)]), None, "another version under the same ISRC");
+    assert_eq!(sure(&[reading(TITLE, 200)]), None, "another edit under the same ISRC");
 }

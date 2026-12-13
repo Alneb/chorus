@@ -55,4 +55,9 @@ impl MetadataSource for FixedSource {
     fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
         std::future::ready(Ok(vec![self.record.clone()]))
     }
+    /// Any release group's one edition is the release.
+    fn contents(&self, of: &RecordRef, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        let inside = (of.kind == RecordKind::ReleaseGroup).then(|| self.record.clone());
+        std::future::ready(Ok(inside.into_iter().collect()))
+    }
 }

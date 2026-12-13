@@ -33,6 +33,15 @@ pub struct Heard<T> {
     pub last: UnixMs,
 }
 
+/// A song not played for long ([`Store::forgotten_songs`]), by raw ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Forgotten {
+    pub track: i64,
+    pub artist: Option<i64>,
+    pub plays: u32,
+    pub last: UnixMs,
+}
+
 struct Counted {
     id: i64,
     plays: i64,
@@ -76,6 +85,53 @@ impl Store {
         .await?;
         let rows = self.artist_rows(&ids(&counted)).await?;
         Ok(joined(&counted, rows, |a| a.id.raw()))
+    }
+
+    /// Songs the user played at least `plays` times and not since `before`, without the ones they
+    /// hate or left out of shuffles: their ids, main artist and plays, the most played first.
+    pub async fn forgotten_songs(
+        &self,
+        user: UserId,
+        before: UnixMs,
+        plays: u32,
+        limit: u32,
+    ) -> Result<Vec<Forgotten>> {
+        let (user, plays, limit) = (user.raw(), i64::from(plays), i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id
+                       WHERE t.recording_id = c.id AND r.hidden = 0 ORDER BY t.id LIMIT 1) AS "track?: i64",
+                      p.artist_id AS "artist?: i64", count(*) AS "plays!: i64", max(l.listened_at) AS "last!: i64"
+               FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
+               JOIN recording c ON c.id = k.recording_id AND c.hidden = 0
+               LEFT JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
+               WHERE l.user_id = ?1
+                 AND NOT EXISTS (SELECT 1 FROM liked f WHERE f.user_id = ?1 AND f.recording_id = c.id AND f.feeling = 'hate')
+                 AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.user_id = ?1 AND x.scope = 'shuffle_radio'
+                                 AND (x.recording_id = c.id OR x.artist_id = p.artist_id))
+               GROUP BY c.id HAVING count(*) >= ?2 AND max(l.listened_at) < ?3
+               ORDER BY 3 DESC, 4 DESC LIMIT ?4"#,
+            user,
+            plays,
+            before.0,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                let plays = u32::try_from(r.plays).unwrap_or(u32::MAX);
+                Some(Forgotten { track: r.track?, artist: r.artist, plays, last: UnixMs(r.last) })
+            })
+            .collect())
+    }
+
+    /// [`Self::forgotten_songs`] as rows, in the order given.
+    pub async fn heard_again(&self, songs: &[Forgotten]) -> Result<Vec<Heard<TrackRow>>> {
+        let counted: Vec<Counted> =
+            songs.iter().map(|s| Counted { id: s.track, plays: i64::from(s.plays), last: s.last.0 }).collect();
+        let rows = self.track_rows(&ids(&counted)).await?;
+        Ok(joined(&counted, rows, |t| t.id.raw()))
     }
 
     /// Plays per release (`albums`) or per track.

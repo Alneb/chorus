@@ -68,4 +68,5 @@ pub mod sorting;
 pub mod sources;
 pub mod sync;
 pub mod upkeep;
+pub mod whole;
 pub mod writes;

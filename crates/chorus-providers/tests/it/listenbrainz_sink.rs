@@ -40,7 +40,8 @@ async fn one_listen_is_single_and_several_are_an_import() {
     assert_eq!(seen.len(), 2);
     assert_eq!(seen[0].path, "/1/submit-listens");
     assert_eq!(seen[0].header("authorization").as_deref(), Some("Token test-token-not-real"));
-    assert!(seen[0].header("user-agent").unwrap().starts_with("chorus/"), "{:?}", seen[0].header("user-agent"));
+    let ua = seen[0].header("user-agent").unwrap();
+    assert!(ua.starts_with("chorus/") && ua.ends_with("( https://github.com/Alneb/chorus )"), "{ua}");
     let body = seen[0].json();
     assert_eq!(body["listen_type"], "single");
     assert_eq!(body["payload"][0]["listened_at"], 1_700_000_000);

@@ -109,15 +109,26 @@ ListenBrainz is unaffected. Details: [design/SCROBBLES.md](design/SCROBBLES.md).
 
 MusicBrainz lookups for listens the library can't match are **on by default** (the owner's
 answer to SCROBBLES.md question 17): they send the artist and title to MusicBrainz, one request a
-second. Turn them off with `--musicbrainz false` (`CHORUS_MUSICBRAINZ=false`). Set
-`--musicbrainz-contact` to a URL for your installation, as MusicBrainz asks.
+second. Turn them off with `--musicbrainz false` (`CHORUS_MUSICBRAINZ=false`). Requests
+name the project's public address as their contact, as MusicBrainz and ListenBrainz ask;
+`--musicbrainz-contact` names a URL of your installation to MusicBrainz instead.
 
-Three more sources can fill in covers, artists' portraits and texts. All are off by default, because
+**Similar artists are on by default.** For "related artists" and the Discover home, chorus asks
+ListenBrainz (`labs.api.listenbrainz.org`) which artists are similar. Each request carries one MusicBrainz
+artist id: of an artist in the library, or of one that people on this server have played at least five
+times. No user names, listens, counts, times or tokens are sent, but ListenBrainz can see that this
+server asks about these artists. `--similar-artists false` (`CHORUS_SIMILAR_ARTISTS=false`) turns it off.
+
+**Artists' photos and texts are on by default**, from Wikimedia (Wikidata, Wikipedia, Commons). It is
+sent the ids of the Wikidata items MusicBrainz names; for an artist MusicBrainz doesn't name yet, the
+artist's name and up to three of their album titles from your library; then the article's title and the
+picture's file name. `--wikidata false` (`CHORUS_WIKIDATA=false`) turns it off. `--info-languages en,es`
+(`CHORUS_INFO_LANGUAGES`) sets the languages of the texts.
+
+Two more sources can fill in covers and portraits. Both are off by default, because
 they send ids of what is in your library to another service:
 
 - `--cover-art-archive` (`CHORUS_COVER_ART_ARCHIVE=true`): covers for albums without one.
-- `--wikidata` (`CHORUS_WIKIDATA=true`): biographies and descriptions from Wikipedia, portraits from
-  Wikimedia Commons. `--info-languages en,es` (`CHORUS_INFO_LANGUAGES`) sets the languages.
 - `--fanart-key-file` (`CHORUS_FANART_KEY_FILE`): a file holding a fanart.tv API key, for portraits.
 - `--audio-checks` (`CHORUS_AUDIO_CHECKS`, default on): reads every file once in the background for a checksum of its audio, so a file moved and retagged is recognised. Reads only.
 - `--fpcalc` (`CHORUS_FPCALC`): Chromaprint's `fpcalc`, to fingerprint files too.
@@ -137,4 +148,4 @@ _Updated in session-012 — 2026-12-10 (read-only library mode, playlist import 
 
 _Updated in session-012 — 2026-12-10 (the art cache)._
 _Updated after session-017 — 2026-12-12 (cover, portrait and text sources)._
-_Updated after session-017 — 2026-12-12 (audio checks, fpcalc and AcoustID flags)._
+_Updated after session-017 — 2026-12-13 (the built-in contact; similar artists)._

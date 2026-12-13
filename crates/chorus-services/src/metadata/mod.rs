@@ -5,12 +5,14 @@
 //!   and a person's request obey one rate limit) and keeps every record it fetches.
 //! * [`matching`]: which release of a source ours is; the background sweep.
 //! * [`catalogue`]: which catalogue track a song is.
+//! * [`albums`]: a whole album and an artist's albums, from the first source that has them.
 //! * [`identify`]: which recording a file sounds like.
 //! * [`pictures`]: articles, covers and portraits.
 //!
 //! Sources arrive as [`AnySource`]: the port of `chorus_metadata::lookup` made object-safe, so a
 //! list can hold different ones.
 
+pub mod albums;
 pub mod catalogue;
 pub use chorus_metadata::hearing::Heard;
 pub use chorus_metadata::lookup::{Query, Record, Related};
@@ -24,6 +26,7 @@ pub mod identify;
 pub mod matching;
 #[cfg(test)]
 mod matching_tests;
+pub mod neighbours;
 pub mod pictures;
 #[cfg(test)]
 mod pictures_tests;
@@ -39,6 +42,7 @@ use chorus_metadata::lookup::{Capabilities, MetadataSource, SourceError};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
 use chorus_store::{Store, StoreError};
 
+use crate::discover::cache::AnswerCache;
 use crate::hearing::HearingError;
 
 /// A kept record is used again for this long before the source is asked anew.
@@ -54,6 +58,7 @@ pub trait AnySource: Send + Sync {
     fn fetch<'a>(&'a self, reference: &'a RecordRef) -> Answer<'a, Option<Record>>;
     fn read(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError>;
     fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>>;
+    fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
 }
 
 impl<S: MetadataSource> AnySource for S {
@@ -71,6 +76,9 @@ impl<S: MetadataSource> AnySource for S {
     }
     fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>> {
         Box::pin(self.candidates(query, limit))
+    }
+    fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>> {
+        Box::pin(self.contents(of, limit))
     }
 }
 
@@ -106,6 +114,8 @@ pub struct Metadata {
     sources: Vec<Arc<dyn AnySource>>,
     gallery: Option<pictures::Gallery>,
     identifier: Option<identify::Identifier>,
+    /// Lists of albums and editions, which no source document holds.
+    lists: Arc<AnswerCache<RecordRef, Vec<Record>>>,
 }
 
 impl std::fmt::Debug for Metadata {
@@ -117,7 +127,7 @@ impl std::fmt::Debug for Metadata {
 
 impl Metadata {
     pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
-        Self { store, sources, gallery: None, identifier: None }
+        Self { store, sources, gallery: None, identifier: None, lists: Arc::default() }
     }
 
     /// The sources that are on, the picture and sound ones included.
@@ -146,7 +156,7 @@ impl Metadata {
         let Some(record) = source.fetch(reference).await? else { return Ok(None) };
         if !record.payload.is_empty() {
             let mut tx = self.store.write().await?;
-            tx.put_record(&record.reference, &record.payload).await?;
+            tx.put_record(&record).await?;
             tx.commit().await?;
         }
         Ok(Some(record))
@@ -157,6 +167,10 @@ impl Metadata {
     pub async fn alias_book(&self) -> Result<AliasBook, MetadataError> {
         let mut book = AliasBook::default();
         for (reference, payload) in self.store.source_records(RecordKind::Artist).await? {
+            // Its artist records list neighbours and no names.
+            if reference.source == Source::ListenBrainz {
+                continue;
+            }
             let Ok(source) = self.source(reference.source) else { continue };
             let Ok(artist) = source.read(&reference, &payload) else { continue };
             let Some(name) = artist.facts.title.as_deref() else { continue };

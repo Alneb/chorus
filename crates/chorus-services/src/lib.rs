@@ -33,6 +33,7 @@ pub mod playlist_files;
 pub mod playlists;
 pub mod queue;
 pub mod rawtags;
+pub mod recommend;
 pub mod scanner;
 pub mod scans;
 pub mod scrobble;
@@ -42,6 +43,7 @@ pub mod settings;
 pub mod sinks;
 pub mod sync;
 pub mod transcode;
+pub mod whole;
 
 /// The store handle's type, so adapters can hold one (to build [`Services`]) without depending
 /// on chorus-store. They never call it: `tests/layers.rs` in each adapter checks.

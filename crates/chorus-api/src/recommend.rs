@@ -1,0 +1,118 @@
+//! The Discover home and related artists [G-314, G-181, G-183] (docs/REFACTOR-discovery-unified.md §6).
+
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use chorus_domain::entity::Artist;
+use chorus_domain::id::ArtistUid;
+use chorus_domain::scope::LibraryScope;
+use chorus_domain::time::UnixMs;
+use chorus_services::recommend::{NamedArtist, Related, RelatedArtist, SuggestedArtist};
+use chorus_wire::discover::{
+    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, RelatedArtistDto, RelatedBy, Shelf, SuggestedArtistDto,
+};
+use chorus_wire::plays::HeardSong;
+use serde::Deserialize;
+use utoipa::IntoParams;
+
+use crate::extract::{Json, Query};
+use crate::found::Found;
+use crate::library::{Urls, track_dto};
+use crate::service_call::service_err;
+use crate::{ApiError, ApiState, Authed, ErrorBody};
+
+/// Things on one shelf.
+const SHELF: usize = 20;
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RelatedParams {
+    /// Default 30, at most 100.
+    pub limit: Option<u8>,
+}
+
+fn artist_dto(a: NamedArtist) -> DiscoverArtist {
+    DiscoverArtist { mbid: a.mbid, name: a.name, id: a.known.map(|k| k.uid) }
+}
+
+fn related_dto(r: RelatedArtist) -> RelatedArtistDto {
+    let relation = |r| match r {
+        Related::Member => Some(ArtistRelation::Member),
+        Related::MemberOf => Some(ArtistRelation::MemberOf),
+        Related::Similar => Some(ArtistRelation::Similar),
+        // What records are to each other, never two artists.
+        Related::Group | Related::CreditedArtist => None,
+    };
+    let said = r
+        .said
+        .iter()
+        .filter_map(|(r, source)| Some(RelatedBy { relation: relation(*r)?, source: source.as_str().to_owned() }));
+    RelatedArtistDto { said: said.collect(), near: r.near, artist: artist_dto(r.artist) }
+}
+
+fn suggested_dto(s: SuggestedArtist) -> SuggestedArtistDto {
+    SuggestedArtistDto { artist: artist_dto(s.artist), because: s.because.into_iter().map(artist_dto).collect() }
+}
+
+/// Who is near an artist of the library: bands and members first, then the artists the same people
+/// play. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked
+/// about yet.
+#[utoipa::path(get, path = "/api/discover/artists/{id}/related", tag = "discover", operation_id = "discover_related_artists",
+    params(("id" = ArtistUid, Path), RelatedParams),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = [RelatedArtistDto]), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
+pub async fn related_artists(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Artist>,
+    Query(p): Query<RelatedParams>,
+) -> Result<Json<Vec<RelatedArtistDto>>, ApiError> {
+    let most = usize::from(p.limit.unwrap_or(30).clamp(1, 100));
+    let found = state.svc().recommend().related_artists(id, most).await.map_err(service_err)?;
+    Ok(Json(found.into_iter().map(related_dto).collect()))
+}
+
+/// What to listen to next: shelves made from the user's own listens and marks, each thing with why
+/// it is there. Never a chart.
+#[utoipa::path(get, path = "/api/discover/home", tag = "discover", operation_id = "discover_home",
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = DiscoverHome)))]
+pub async fn home(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<DiscoverHome>, ApiError> {
+    let (user, now) = (auth.principal.user().id, UnixMs(crate::now_ms()));
+    let svc = state.svc().recommend();
+    let mut shelves = Vec::new();
+    let artists = svc.artists_for(user, now, SHELF).await.map_err(service_err)?;
+    if !artists.is_empty() {
+        shelves.push(Shelf::ArtistsForYou { artists: artists.into_iter().map(suggested_dto).collect() });
+    }
+    let songs = svc.songs_to_rediscover(user, now, SHELF).await.map_err(service_err)?;
+    if !songs.is_empty() {
+        let urls = Urls::for_principal(&auth.principal);
+        let songs = songs.iter().map(|h| HeardSong {
+            track: track_dto(&state, &urls, &h.item),
+            plays: h.plays,
+            last_at: h.last,
+        });
+        shelves.push(Shelf::Rediscover { songs: songs.collect() });
+    }
+    Ok(Json(DiscoverHome { shelves }))
+}
+
+/// "Not interested": never suggest this artist to the user again, or take that back.
+#[utoipa::path(post, path = "/api/discover/dismiss", tag = "discover", operation_id = "discover_dismiss_artist",
+    request_body = DismissArtist,
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 204), (status = 422, body = ErrorBody)))]
+pub async fn dismiss_artist(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<DismissArtist>,
+) -> Result<StatusCode, ApiError> {
+    let user = auth.principal.user().id;
+    state.svc().recommend().dismiss_artist(user, body.mbid, body.dismissed).await.map_err(service_err)?;
+    Ok(StatusCode::NO_CONTENT)
+}

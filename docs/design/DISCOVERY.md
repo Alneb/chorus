@@ -230,7 +230,7 @@ recordings or artists moves their rows):
 |---|---|---|
 | `request` | one row per "I want to own this": `user_id`, `recording_id`, `origin` (`like | pin | capture | want | manual | hole`), `state` (`open | downloading | owned_stream | owned_proper | cancelled | failed`), `copy_id` of the result, timestamps, the last error | G-035's queue half. Closed automatically when a local copy appears; unliking cancels an open, unfulfilled one |
 | `catalogue_link` | `recording_id`, `sp_track` (the catalogue's track rowid and Spotify id), `method` (`isrc | text`), `confidence`, `features` (JSON) | links chorus recordings to the catalogue; exact links also go to `external_id` (namespaces `spotify`, `isrc`) |
-| `artist_similarity` | `from_artist`, `to_artist` *or* an unowned artist by MBID/provider id, `source` (`lb_session | ytm_related | lastfm | catalogue_genre | catalogue_cocredit | bandcamp_fans`), `score`, `fetched_at` | similarity is **not** a relation: `artist_relation` stays factual (MusicBrainz kinds) |
+| `artist_similarity` | `from_artist`, `to_artist` *or* an unowned artist by MBID/provider id, `source` (`lb_session | ytm_related | lastfm | catalogue_genre | catalogue_cocredit | bandcamp_fans`), `score`, `fetched_at` | **built as `artist_edge`** ([REFACTOR](../REFACTOR-discovery-unified.md) §4: keyed by MusicBrainz id, because most neighbours are not in the library); similarity is **not** a relation: `artist_relation` stays factual (MusicBrainz kinds) |
 | `discover_feed` | per user: a curation source (`rss | bandcamp_tag | bandcamp_fan | station | lb_user`), its address, enabled, last fetched | the human-curation sources the user subscribed to |
 | `discover_item` | per user: a candidate recording or release from any source, with `source`, `why` (JSON, mandatory), first seen, the user's outcome (`played_through | skipped | liked | hated | dismissed`) | the recommender's memory: what it showed, why, what happened |
 | `extractor_env` | each installed extractor environment: versions (`yt-dlp`, `ytmusicapi`, `yt-dlp-ejs`), installed at, canary result, state (`candidate | active | previous | failed | held`) | one `active` row (partial unique index) |
@@ -1366,3 +1366,4 @@ _Updated in session-014 — 2026-12-11 (owner feedback: profiles, proportional l
 _Updated in session-016 — 2026-12-11 (the owner's three answers as built, §21 the metadata contract, re-measured)._
 _Updated in session-017 — 2026-12-12 (B3 as built: hits, streaming, playlist entries, skips; G-256)._
 _Updated after session-017 — 2026-12-13 (visiting songs)._
+_Updated after session-017 — 2026-12-13 (`artist_edge`)._

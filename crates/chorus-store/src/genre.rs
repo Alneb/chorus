@@ -227,7 +227,7 @@ mod tests {
     async fn musicbrainz_says(store: &Store, field: FieldId, id: i64, genres: &[(&str, u32)]) {
         let mut tx = store.write().await.unwrap();
         let record = RecordRef::new(Source::MusicBrainz, RecordKind::Release, "x").unwrap();
-        let row = tx.put_record(&record, "{}").await.unwrap();
+        let row = tx.put_payload(&record, "{}").await.unwrap();
         let claims: Vec<NewClaim> = genres
             .iter()
             .map(|(name, votes)| NewClaim {

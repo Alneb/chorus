@@ -11,6 +11,7 @@ use chorus_metadata_sources::acoustid::{self, AcoustId};
 use chorus_metadata_sources::catalogue::Catalogue;
 use chorus_metadata_sources::coverart::{self, CoverArtArchive};
 use chorus_metadata_sources::fanart::{self, Fanart};
+use chorus_metadata_sources::listenbrainz::{self, SimilarArtists};
 use chorus_metadata_sources::musicbrainz::MusicBrainz;
 use chorus_metadata_sources::web;
 use chorus_metadata_sources::wikidata::{Sites, Wikidata};
@@ -69,10 +70,35 @@ pub struct SourceArgs {
     #[arg(long, global = true, env = "CHORUS_COVER_ART_ARCHIVE", value_parser = clap::builder::BoolishValueParser::new())]
     pub cover_art_archive: bool,
     /// Fetch artists' biographies, albums' descriptions (Wikipedia) and portraits (Wikimedia
-    /// Commons) through the Wikidata items MusicBrainz names. Off by default: it sends those
-    /// items' ids out.
-    #[arg(long, global = true, env = "CHORUS_WIKIDATA", value_parser = clap::builder::BoolishValueParser::new())]
+    /// Commons). On by default (owner, 2026-12-13); `--wikidata false` turns it off. It sends the ids of
+    /// the Wikidata items MusicBrainz names and, for an artist MusicBrainz doesn't name yet, the
+    /// artist's name and up to three of their album titles, to Wikimedia.
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_WIKIDATA",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
     pub wikidata: bool,
+    /// Ask ListenBrainz which artists are similar, for related artists and suggestions. On by default
+    /// (owner, 2026-12-13); `--similar-artists false` turns it off. It sends ListenBrainz the MusicBrainz
+    /// ids of the library's artists and of artists played here at least five times, one id a request: no
+    /// user names, listens, counts, times or tokens.
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_SIMILAR_ARTISTS",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub similar_artists: bool,
     /// Wikipedia languages for the texts, the preferred first.
     #[arg(long, global = true, env = "CHORUS_INFO_LANGUAGES", value_delimiter = ',', default_value = "en")]
     pub info_languages: Vec<String>,
@@ -162,6 +188,9 @@ pub async fn sources(
     if let Some(w) = &wikidata {
         on.push(w.clone());
     }
+    if args.similar_artists {
+        on.push(Arc::new(SimilarArtists::new(listenbrainz::DEFAULT_BASE_URL, agent, listenbrainz::INTERVAL)?));
+    }
     let metadata = Metadata::new(store.clone(), on);
     Ok(match art {
         Some(art) => metadata.with_pictures(art, args.pictures(agent, wikidata)?),
@@ -178,6 +207,22 @@ pub fn gathering(metadata: Metadata, every: Duration) -> Sweeping {
                 Ok(r) => r.is_full(GATHERED_PER_PASS),
                 Err(e) => {
                     warn!(error = %e, "fetching artist and album information failed; trying again next time");
+                    false
+                }
+            }
+        }
+    })
+}
+
+/// Ask for the library's similar artists in the background (nothing while the source is off).
+pub fn relating(metadata: Metadata, every: Duration) -> Sweeping {
+    Sweeping::start("similar artists", every, Arc::new(Notify::new()), move || {
+        let metadata = metadata.clone();
+        async move {
+            match metadata.neighbours_pass(PER_PASS).await {
+                Ok(r) => r.stopped.is_none() && r.asked == PER_PASS,
+                Err(e) => {
+                    warn!(error = %e, "asking for similar artists failed; trying again next time");
                     false
                 }
             }

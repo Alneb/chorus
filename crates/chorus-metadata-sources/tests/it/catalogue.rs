@@ -2,7 +2,7 @@
 //! (catalogue-prepare.py, schema version 2).
 
 use chorus_metadata::lookup::{MetadataSource, Query, Related};
-use chorus_metadata::model::{Facts, RecordKind, RecordRef, Source};
+use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
 use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata_sources::catalogue::{Catalogue, NAME_KEY_FIXTURE};
 use sha2::{Digest, Sha256};
@@ -130,6 +130,33 @@ async fn songs_are_found_by_isrc_id_and_text() {
     // An artist the file knows by another name: the text index answers, and quotes are no syntax.
     assert_eq!(c.candidates(&song("Archangel", "Burial, William"), 10).await.unwrap().len(), 0);
     assert_eq!(c.candidates(&song("\"Archangel\" OR", "burial"), 10).await.unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn an_album_has_its_tracks_and_an_artist_their_own_albums() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("catalogue.db");
+    write(&path, "2").await;
+    let c = Catalogue::open(&path).await.unwrap();
+    let of = |kind, n: u8| RecordRef::new(Source::Catalogue, kind, format!("{n:022}")).unwrap();
+
+    let sampler = c.by_id(&of(RecordKind::Album, 2)).await.unwrap().unwrap();
+    let titles: Vec<_> = sampler.tracks.iter().map(|t| t.title.as_deref().unwrap()).collect();
+    assert_eq!(titles, ["Archangel", "Moth"]);
+    assert_eq!(sampler.tracks[1].artists, ["Burial", "Four Tet"]);
+    assert_eq!(sampler.tracks[0].mbid.as_deref(), Some("0000000000000000000002"), "its own id there");
+    assert_eq!(sampler.facts.track_count, Some(13), "the file has two of them");
+    assert_eq!(sampler.facts.artists, ["Burial"], "who leads its tracks");
+    let kinds: Vec<_> = sampler.values(FieldId::ReleaseGroup(ReleaseGroupField::SecondaryType)).collect();
+    assert_eq!(kinds, ["compilation"]);
+    assert_eq!(c.decode(&sampler.reference, &sampler.payload).unwrap(), sampler, "the kept record reads the same");
+    assert!(c.by_id(&of(RecordKind::Album, 9)).await.unwrap().is_none());
+
+    let albums = c.contents(&of(RecordKind::Artist, 1), 10).await.unwrap();
+    let names: Vec<_> = albums.iter().map(|a| a.facts.title.as_deref().unwrap()).collect();
+    assert_eq!(names, ["Hyperdub 5", "Untrue"], "the latest first");
+    assert!(albums.iter().all(|a| a.tracks.is_empty() && a.payload.is_empty()), "only listed");
+    assert!(c.contents(&of(RecordKind::Artist, 2), 10).await.unwrap().is_empty(), "they only appear on one");
 }
 
 #[tokio::test]

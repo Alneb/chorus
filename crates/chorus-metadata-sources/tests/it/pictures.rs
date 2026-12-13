@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use chorus_metadata::lookup::MetadataSource;
-use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
+use chorus_metadata::lookup::{MetadataSource, Query};
+use chorus_metadata::model::{ArtistField, Facts, FieldId, RecordKind, RecordRef, Source};
 use chorus_metadata::picture::PictureSource;
 use chorus_metadata_sources::coverart::CoverArtArchive;
 use chorus_metadata_sources::fanart::Fanart;
@@ -93,4 +93,66 @@ async fn an_item_leads_to_its_article_and_portrait() {
     let odd = RecordRef::new(Source::Wikidata, RecordKind::Artist, "../x").unwrap();
     assert!(w.by_id(&odd).await.unwrap().is_none());
     assert_eq!(m.seen().len(), asked, "an id that isn't an item's never reaches a URL");
+}
+
+/// Three acts called Nirvana; only one made the album we have, and it has no image of its own.
+fn namesakes(s: &Seen) -> crate::mock::Reply {
+    let host = s.header("host").unwrap();
+    if let Some(search) = s.param("srsearch") {
+        return ok(match search.as_str() {
+            r#"inlabel:"Nirvana" haswbstatement:P434"# => {
+                r#"{"query":{"search":[{"title":"Q1"},{"title":"Q2"},{"title":"Q3"}]}}"#
+            }
+            r#"inlabel:"Nevermind" haswbstatement:P175=Q2"# => r#"{"query":{"search":[{"title":"Q9"}]}}"#,
+            r#"inlabel:"Greatest Hits" haswbstatement:P175=Q1"#
+            | r#"inlabel:"Greatest Hits" haswbstatement:P175=Q2"# => r#"{"query":{"search":[{"title":"Q8"}]}}"#,
+            r#"inlabel:"Live" haswbstatement:P175=Q1"# => r#"{"query":{"search":[{"title":"Q7"}]}}"#,
+            _ => r#"{"query":{"search":[]}}"#,
+        });
+    }
+    match (s.param("action").as_deref(), s.param("prop").as_deref()) {
+        (Some("wbgetentities"), _) => {
+            let known = [
+                ("Q1", r#"{"labels":{"en":{"value":"Nirvana"}}}"#),
+                (
+                    "Q2",
+                    r#"{"labels":{"en":{"value":"NIRVANA"}},"aliases":[],"sitelinks":{"enwiki":{"title":"Nirvana (band)"}}}"#,
+                ),
+                ("Q3", r#"{"labels":{"en":{"value":"Nirvana Tribute"}}}"#),
+                ("Q7", r#"{"labels":{"en":{"value":"Live at Reading"}}}"#),
+                ("Q8", r#"{"labels":{"en":{"value":"Greatest Hits"}}}"#),
+                ("Q9", r#"{"labels":{"mul":{"value":"Nevermind"}}}"#),
+            ];
+            let ids = s.param("ids").unwrap();
+            let asked = known.iter().filter(|(id, _)| ids.split('|').any(|i| i == *id));
+            let items = asked.map(|(id, item)| format!(r#""{id}":{item}"#)).collect::<Vec<_>>();
+            ok(&format!(r#"{{"entities":{{{}}}}}"#, items.join(",")))
+        }
+        (_, Some("pageimages")) => ok(r#"{"query":{"pages":[{"title":"Nirvana (band)","pageimage":"N.jpg"}]}}"#),
+        (_, Some("imageinfo")) => {
+            ok(&format!(r#"{{"query":{{"pages":[{{"imageinfo":[{{"thumburl":"http://{host}/n.jpg"}}]}}]}}}}"#))
+        }
+        _ => ok("portrait"),
+    }
+}
+
+#[tokio::test]
+async fn an_artist_is_found_by_name_only_with_an_album_of_ours() {
+    let m = Mock::start(namesakes).await;
+    let sites = Sites { wikidata: m.base.clone(), commons: m.base.clone(), wikipedia: m.base.clone() };
+    let w = Wikidata::new(sites, &["en".into()], "chorus-test", Duration::ZERO).unwrap();
+    let find = async |albums: &[&str]| {
+        let facts = Facts { artists: vec!["Nirvana".into()], ..Facts::default() };
+        let album = |a: &&str| Facts { release_title: Some((*a).to_owned()), ..Facts::default() };
+        let query = Query { kind: RecordKind::Artist, facts, tracks: albums.iter().map(album).collect() };
+        let found = w.candidates(&query, 1).await.unwrap();
+        found.into_iter().map(|r| r.reference.external_id().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(find(&["Bleach?", "Nevermind"]).await, ["Q2"]);
+    assert!(find(&[]).await.is_empty(), "a name alone is no evidence");
+    assert!(find(&["Our Demo"]).await.is_empty());
+    assert!(find(&["Live"]).await.is_empty(), "a title that only contains ours");
+    assert!(find(&["Greatest Hits"]).await.is_empty(), "two of them have one");
+    let q2 = RecordRef::new(Source::Wikidata, RecordKind::Artist, "Q2").unwrap();
+    assert_eq!(w.front(&q2).await.unwrap().unwrap().bytes, b"portrait", "the article's lead image");
 }
