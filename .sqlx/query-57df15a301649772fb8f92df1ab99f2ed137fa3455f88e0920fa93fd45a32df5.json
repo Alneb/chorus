@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT uuid AS \"u!: String\" FROM artist UNION ALL SELECT uuid FROM release\n               UNION ALL SELECT uuid FROM recording UNION ALL SELECT uuid FROM track",
+  "describe": {
+    "columns": [
+      {
+        "name": "u!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "57df15a301649772fb8f92df1ab99f2ed137fa3455f88e0920fa93fd45a32df5"
+}

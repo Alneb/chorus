@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE medium SET format = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "4fdde6515c30dfed583620c92119e25783847b9d5c6f4f905bd05ffa4b1ab635"
+}

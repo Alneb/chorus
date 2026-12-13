@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR REPLACE INTO play (id, user_id, device_id, started_at, ended, updated_at) VALUES (?, ?, ?, 0, ?, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "9b06fe2c9fdd38a280425032642e35901bdffa6eae975cfa6decde35cfef1d5c"
+}

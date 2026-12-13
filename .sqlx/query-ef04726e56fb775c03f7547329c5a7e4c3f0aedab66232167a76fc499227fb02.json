@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT hidden AS \"h!: i64\" FROM recording WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "h!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "hidden"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ef04726e56fb775c03f7547329c5a7e4c3f0aedab66232167a76fc499227fb02"
+}

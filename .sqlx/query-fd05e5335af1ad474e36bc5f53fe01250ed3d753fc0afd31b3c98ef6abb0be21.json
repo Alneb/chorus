@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET kind = ?, provider = 'cd', provider_ref = 'x'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "fd05e5335af1ad474e36bc5f53fe01250ed3d753fc0afd31b3c98ef6abb0be21"
+}

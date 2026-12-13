@@ -954,7 +954,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List albums (releases). */
+        /**
+         * List albums: one edition of each (its album's default), the others on its page. With `after`,
+         *     every edition, for full copies.
+         */
         get: operations["albums"];
         put?: never;
         post?: never;

@@ -147,7 +147,7 @@ pub(crate) fn learn_about(state: &ApiState, release: Id<Release>) {
         match metadata.match_now(Source::MusicBrainz, release).await {
             Ok(_) | Err(MetadataError::Off(_)) => {}
             Err(e) => {
-                tracing::info!(error = %e, "a streamed song's album can't be looked up now; the sweep asks again")
+                tracing::info!(error = %e, "a streamed song's album can't be looked up now; the sweep asks again");
             }
         }
     });

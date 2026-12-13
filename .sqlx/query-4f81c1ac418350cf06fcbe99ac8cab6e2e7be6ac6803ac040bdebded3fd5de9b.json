@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM listen_link",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "4f81c1ac418350cf06fcbe99ac8cab6e2e7be6ac6803ac040bdebded3fd5de9b"
+}

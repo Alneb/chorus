@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT ra.text AS \"t!: String\" FROM release_group g JOIN release_alias ra ON ra.release_id = g.default_release_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "t!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8132cd29e82744265badd1be259cdf62ccea4948614f36c7158bfc0b2f9f7d4d"
+}

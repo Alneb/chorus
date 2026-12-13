@@ -3882,7 +3882,7 @@
         "tags": [
           "library"
         ],
-        "summary": "List albums (releases).",
+        "summary": "List albums: one edition of each (its album's default), the others on its page. With `after`,\nevery edition, for full copies.",
         "operationId": "albums",
         "parameters": [
           {
