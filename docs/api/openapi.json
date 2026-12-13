@@ -22908,6 +22908,50 @@
           },
           {
             "type": "object",
+            "description": "Albums the library doesn't have, by artists the user plays; others every day.",
+            "required": [
+              "albums",
+              "kind"
+            ],
+            "properties": {
+              "albums": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedAlbumDto"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "albums_for_you"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Songs the user never played; others every day. They play like an album page's\n(`/api/discover/find`).",
+            "required": [
+              "songs",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "songs_for_you"
+                ]
+              },
+              "songs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FullTrackDto"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Songs the user played a lot and not for long; another few every day.",
             "required": [
               "songs",
@@ -23932,6 +23976,49 @@
           }
         }
       },
+      "SuggestedAlbumDto": {
+        "type": "object",
+        "description": "An album the library doesn't have, by an artist the user plays.",
+        "required": [
+          "at",
+          "title",
+          "artist"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "For `/api/discover/album`."
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its cover, served by chorusd."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`1997`, `1997-05` or `1997-05-21`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "SuggestedArtistDto": {
         "type": "object",
         "description": "An artist to try, with the reason to show: \"because you listen to …\".",
@@ -23949,6 +24036,13 @@
               "$ref": "#/components/schemas/DiscoverArtist"
             },
             "description": "The user's own artists it rests on, the strongest first; at most three."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who proposed them: `listenbrainz`, `musicbrainz`."
           }
         }
       },

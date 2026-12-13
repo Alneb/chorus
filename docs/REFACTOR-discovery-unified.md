@@ -156,6 +156,28 @@ ListenBrainz is off or blocks us; each service keeps a place to be judged by wha
 albums and songs come from sources ListenBrainz' lists don't cover. One history is little evidence: the
 weights are to be set again from what is shown and played (point 7).
 
+**Built** (2026-12-13, `chorus_domain::recommend::blend`, `chorus_services::suggestions`, the server's
+`suggesting.rs`):
+
+- **Artists** are blended when the home is read: ListenBrainz (2), MusicBrainz' bands and members (½).
+- **Albums and songs** are found once a day in the background and kept in `suggestion`, so the home waits
+  for nobody. A day without an answer leaves the last good one. What was shown in the last 14 days goes to
+  the end of the next list.
+- **Albums**: the page of each of the 40 artists the user plays most (§7b) says which albums we don't have,
+  so the catalogue, MusicBrainz or a provider answers, whichever is there. The newest album of each artist
+  first, then the second of each. Only full albums.
+- **Songs**: ListenBrainz' own recommendations for the user (those never played), and the best-known songs
+  of the twelve artists suggested first. Both name MusicBrainz recordings, so equal ids join them. Both need
+  a token since ListenBrainz closed them to strangers: each person's own ListenBrainz account is used, and
+  somebody without one has no such shelf. ListenBrainz learns which artists are suggested to them.
+- A song to try plays like a listed song without a known stream: it is looked for when somebody wants to
+  hear it, and never guessed.
+
+**Not built yet:** the catalogue's shared songs. Its artists have Spotify ids, the others MusicBrainz ids;
+MusicBrainz' `/ws/2/url` resolves many Spotify artist links in one request, so they can be joined by id.
+Shared genres: the test gave them no more than shared songs, and a genre has up to hundreds of thousands of
+artists to weigh, so they wait until what is shown says they are worth it.
+
 The test cannot judge point 3's limit for "known": its targets are artists never heard before, so leaving
 out everybody ever heard looks good by construction.
 
