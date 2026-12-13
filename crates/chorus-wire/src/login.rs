@@ -17,6 +17,8 @@ pub struct Me {
     pub via: Via,
     /// The device's name, for a device key.
     pub device: Option<String>,
+    /// The device's id, for a device key: an app signing in with a pasted key stores it.
+    pub device_id: Option<DeviceUid>,
 }
 
 /// How the caller authenticated.

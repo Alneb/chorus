@@ -18691,6 +18691,17 @@
             ],
             "description": "The device's name, for a device key."
           },
+          "device_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeviceUid",
+                "description": "The device's id, for a device key: an app signing in with a pasted key stores it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "user": {
             "type": "string"
           },

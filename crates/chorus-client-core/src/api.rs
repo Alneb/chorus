@@ -98,6 +98,17 @@ impl Failure {
     }
 }
 
+/// What [`Api::raw`] got back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawAnswer {
+    pub status: StatusCode,
+    pub content_type: Option<String>,
+    pub body: Vec<u8>,
+}
+
+/// A request body this big (an upload) gets the long timeout.
+const RAW_LONG_ABOVE: usize = 1 << 20;
+
 /// A logged-in connection to one chorus server (a device API key).
 #[derive(Debug, Clone)]
 pub struct Api {
@@ -232,6 +243,38 @@ impl Api {
         let resp = req.send().await.map_err(Failure::Unreachable)?;
         let status = resp.status();
         Ok((status, resp.bytes().await.map_err(Failure::Unreachable)?.to_vec()))
+    }
+
+    /// One request as a UI built it (the app's bridge, docs/design/APP.md §3): the server's
+    /// answer whatever its status. Only a request that got no answer is an error, and a path
+    /// that leads to another host (`https://elsewhere/…`) is refused before the key is sent.
+    pub async fn raw(
+        &self,
+        method: Method,
+        path_and_query: &str,
+        content_type: Option<&str>,
+        body: Vec<u8>,
+    ) -> Result<RawAnswer, Failure> {
+        let url = self.at(path_and_query)?;
+        if url.origin() != self.base.origin() {
+            return Err(Failure::BadUrl(path_and_query.to_owned()));
+        }
+        let mut req = self.http.request(method, url).bearer_auth(self.key.expose());
+        if let Some(ct) = content_type {
+            req = req.header(reqwest::header::CONTENT_TYPE, ct);
+        }
+        if body.len() > RAW_LONG_ABOVE {
+            req = req.timeout(LONG);
+        }
+        if !body.is_empty() {
+            req = req.body(body);
+        }
+        let resp = req.send().await.map_err(Failure::Unreachable)?;
+        let status = resp.status();
+        let content_type =
+            resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let body = resp.bytes().await.map_err(Failure::Unreachable)?.to_vec();
+        Ok(RawAnswer { status, content_type, body })
     }
 
     /// The body behind a signed URL the server returned (`/cover/…`): no key is sent, the

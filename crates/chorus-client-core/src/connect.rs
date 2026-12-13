@@ -21,7 +21,7 @@ use chorus_domain::time::Position;
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId, EndpointView, Handoff, PlayerView, Remote};
 use chorus_wire::sync::{Push, SyncPush};
 use futures_util::{SinkExt, StreamExt};
-use tokio::sync::{Notify, mpsc, watch};
+use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
@@ -104,6 +104,8 @@ pub struct ConnectParts {
     /// Notified on `hello`/`changed` (the session's sync loop waits on it).
     pub wake_sync: Arc<Notify>,
     pub clock: Arc<dyn Clock>,
+    /// A copy of every push, for a UI that shows more than playback (the app's page).
+    pub pushes: broadcast::Sender<Push>,
 }
 
 /// Start the Connect task.
@@ -229,6 +231,8 @@ async fn send(tx: &mut futures_util::stream::SplitSink<Socket, Message>, msg: &C
 impl Link<'_> {
     /// A server message; `Err` when the player is gone.
     async fn push(&mut self, push: Push) -> Result<Option<ClientMsg>, ()> {
+        // Nobody listening is fine.
+        let _ = self.parts.pushes.send(push.clone());
         match push {
             Push::Sync(SyncPush::Hello { .. } | SyncPush::Changed { .. }) => self.parts.wake_sync.notify_one(),
             // Curation pushes are for curation screens; the playback link has no use for them.

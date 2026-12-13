@@ -623,6 +623,10 @@ async fn me(auth: Authed<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> 
             Principal::Session(_) | Principal::Proxy(_) => None,
             Principal::Device(d) => Some(d.name.clone()),
         },
+        device_id: match p {
+            Principal::Session(_) | Principal::Proxy(_) => None,
+            Principal::Device(d) => Some(d.uid),
+        },
     })
 }
 

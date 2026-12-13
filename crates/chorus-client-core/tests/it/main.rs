@@ -23,6 +23,7 @@ mod per_user;
 mod playlists;
 mod plays;
 mod session;
+mod sign_in;
 mod sync;
 mod tui_deps;
 mod view_examples;

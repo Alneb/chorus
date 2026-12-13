@@ -268,6 +268,58 @@ async fn compare(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
     d
 }
 
+/// The app's offline router (`reads::answer`, APP.md §3) answers every mirrored route, by its
+/// URL, as the server does: the same JSON, or a 404 for the same unknown ids.
+async fn routes_agree(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
+    let ids = ids_of(api, extra).await;
+    let mut paths: Vec<String> = [
+        "/api/library/release-groups",
+        "/api/library/release-groups?offset=1&limit=1",
+        "/api/playlists",
+        "/api/likes",
+        "/api/likes?limit=1",
+        "/api/stars",
+        "/api/ratings",
+        "/api/exclusions",
+        "/api/exclusions?scope=shuffle_radio",
+        "/api/queue",
+        "/api/me/settings",
+        "/api/copy-rules",
+    ]
+    .map(str::to_owned)
+    .into();
+    paths.extend(ids.groups.iter().map(|id| format!("/api/library/release-groups/{id}")));
+    paths.extend(ids.releases.iter().map(|id| format!("/api/library/releases/{id}")));
+    for id in &ids.recordings {
+        paths.extend([format!("/api/library/recordings/{id}"), format!("/api/library/recordings/{id}/copies")]);
+    }
+    paths.extend(ids.artists.iter().map(|id| format!("/api/library/artists/{id}/profile")));
+    paths.extend(ids.playlists.iter().map(|id| format!("/api/playlists/{id}")));
+    let mut d = Vec::new();
+    for path in paths {
+        let server = api.raw(reqwest::Method::GET, &path, None, Vec::new()).await.unwrap();
+        let server = match server.status.as_u16() {
+            200 => unsigned(serde_json::from_slice(&server.body).unwrap()),
+            404 => json!("not found"),
+            other => json!(format!("status {other}")),
+        };
+        let local = match chorus_client_core::reads::answer(mirror, &path).await {
+            None => json!("not routed"),
+            Some(Ok(body)) => unsigned(serde_json::from_slice(&body).unwrap()),
+            Some(Err(ReadError::NotFound)) => json!("not found"),
+            Some(Err(e)) => json!(format!("error: {e}")),
+        };
+        if server != local {
+            d.push(format!("{path}:\n  server: {server}\n  local:  {local}"));
+        }
+    }
+    let sorted = chorus_client_core::reads::answer(mirror, "/api/library/release-groups?order=added").await;
+    if sorted.is_some() {
+        d.push("a sorted album list is answered locally, but the mirror can't sort".into());
+    }
+    d
+}
+
 #[test]
 fn every_get_operation_is_mirrored_or_online_only_with_a_reason() {
     let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
@@ -334,6 +386,8 @@ async fn the_mirror_answers_like_the_server() {
     };
     let diffs = compare(&api, &mirror, &none).await;
     assert!(diffs.is_empty(), "after the snapshot:\n{}", diffs.join("\n"));
+    let diffs = routes_agree(&api, &mirror, &none).await;
+    assert!(diffs.is_empty(), "the offline router after the snapshot:\n{}", diffs.join("\n"));
 
     // Offline search (its own ranking, so no parity): titles, credited names, accents ignored,
     // each word a prefix, every word required.

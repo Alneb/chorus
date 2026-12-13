@@ -48,6 +48,10 @@ pub enum LoginError {
     Grant(String),
     #[error("{0}")]
     Unsupported(String),
+    /// A login page answered instead of chorus: the server sits behind a gate (Authelia…) and
+    /// the app needs the gate's token header ([`crate::gate`]).
+    #[error("a login page answered instead of chorus; the server is behind a login gate, so add its token")]
+    Gated,
 }
 
 /// RFC 8628 §3.2's response, from chorusd or the IdP. Not chorus-wire's `DeviceStarted`: IdPs
@@ -220,13 +224,64 @@ impl Server {
         Ok(resp.json::<DeviceLoginOnly>().await?.device_login)
     }
 
+    /// Every way in this server offers, for a sign-in screen that shows only those. A login page
+    /// answering instead of chorus (a redirect to another origin, or a page that isn't JSON) is
+    /// [`LoginError::Gated`].
+    pub async fn offers(&self) -> Result<Offers, LoginError> {
+        let resp = self.http.get(self.at("api/auth/methods")?).send().await?;
+        let elsewhere = resp.url().origin() != self.base.origin();
+        let json = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|t| t.starts_with("application/json"));
+        if elsewhere || !json {
+            return Err(LoginError::Gated);
+        }
+        if resp.status() != StatusCode::OK {
+            return Err(refused(resp).await);
+        }
+        let all: AllMethods = resp.json().await?;
+        Ok(Offers {
+            password: all.methods.iter().any(|m| m == "password"),
+            pairing: all.device_login.pairing,
+            idp: all
+                .device_login
+                .idp_device
+                .map(|i| Url::parse(&i.issuer).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or(i.issuer)),
+        })
+    }
+
     /// Who a device key belongs to (`GET /api/me`); also proves the key works before it is stored.
     pub async fn whoami(&self, api_key: &str) -> Result<String, LoginError> {
+        Ok(self.me(api_key).await?.user)
+    }
+
+    async fn me(&self, api_key: &str) -> Result<Me, LoginError> {
         let resp = self.http.get(self.at("api/me")?).bearer_auth(api_key).send().await?;
         if resp.status() != StatusCode::OK {
             return Err(refused(resp).await);
         }
-        Ok(resp.json::<Me>().await?.user)
+        Ok(resp.json::<Me>().await?)
+    }
+
+    /// A device key made elsewhere (the web's Account page, `chorusd device add`), checked and
+    /// described by the server.
+    async fn existing_key(&self, api_key: &str) -> Result<NewDeviceKey, LoginError> {
+        let me = self.me(api_key).await?;
+        let (Some(device_id), Some(device_name)) = (me.device_id, me.device) else {
+            return Err(LoginError::Unsupported(
+                "that key isn't a device key (or the server is too old to say which device it is)".into(),
+            ));
+        };
+        Ok(NewDeviceKey {
+            device_id,
+            device_name,
+            kind: DeviceKind::ChorusApp,
+            scopes: Vec::new(),
+            api_key: api_key.to_owned(),
+            app_password: None,
+        })
     }
 
     pub async fn pair_start(&self, device_name: &str, kind: DeviceKind) -> Result<DeviceAuthorization, LoginError> {
@@ -380,6 +435,50 @@ struct DeviceLoginOnly {
     device_login: DeviceLoginMethods,
 }
 
+/// `GET /api/auth/methods` for [`Server::offers`]: the human logins read as plain strings, so a
+/// newer server's new method is skipped rather than failing the whole answer.
+#[derive(Deserialize)]
+struct AllMethods {
+    #[serde(default)]
+    methods: Vec<String>,
+    device_login: DeviceLoginMethods,
+}
+
+/// The ways in a server offers an app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Offers {
+    /// A user name and password (auth mode `local`).
+    pub password: bool,
+    /// A code a signed-in person approves at `<server>/pair` (always on).
+    pub pairing: bool,
+    /// The identity provider's device flow, by the IdP's host name.
+    pub idp: Option<String>,
+}
+
+/// How this login proves who it is.
+#[derive(Debug, Clone)]
+pub enum Way {
+    /// A code approved at `<server>/pair` by someone signed in.
+    Pair,
+    /// A code entered at the identity provider.
+    Idp,
+    Password {
+        user: String,
+        password: String,
+    },
+    /// A device key made elsewhere.
+    Key(String),
+}
+
+impl From<Method> for Way {
+    fn from(m: Method) -> Self {
+        match m {
+            Method::Pair => Self::Pair,
+            Method::Idp => Self::Idp,
+        }
+    }
+}
+
 /// How a device logs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
@@ -455,8 +554,35 @@ pub async fn log_in(
     device_name: &str,
     show: impl Fn(&Prompt),
 ) -> Result<LoggedIn, LogInError> {
-    let server = Server::gated(url, gate)?;
+    log_in_to(&crate::credentials::default_path()?, url, gate, asked, device_name, show).await
+}
+
+/// [`log_in`], storing the key in `path` (an app's own folder: Android has no config dir).
+pub async fn log_in_to(
+    path: &std::path::Path,
+    url: &str,
+    gate: Option<Gate>,
+    asked: Option<Method>,
+    device_name: &str,
+    show: impl Fn(&Prompt),
+) -> Result<LoggedIn, LogInError> {
+    let server = Server::gated(url, gate.clone())?;
     let methods = server.methods().await?;
+    let way = Way::from(choose_method(asked, methods.idp_device.is_some())?);
+    log_in_with(path, url, gate, way, device_name, show).await
+}
+
+/// One login by a chosen [`Way`], stored in `path`: the code ways call `show` and wait for
+/// approval; every way checks the key on `/api/me` before it is stored.
+pub async fn log_in_with(
+    path: &std::path::Path,
+    url: &str,
+    gate: Option<Gate>,
+    way: Way,
+    device_name: &str,
+    show: impl Fn(&Prompt),
+) -> Result<LoggedIn, LogInError> {
+    let server = Server::gated(url, gate)?;
     let kind = DeviceKind::ChorusApp;
     let prompt = |code: &DeviceAuthorization, page: String, complete: Option<String>| Prompt {
         page,
@@ -464,15 +590,21 @@ pub async fn log_in(
         complete,
         expires_in: Duration::from_secs(code.expires_in),
     };
-    let issued = match (choose_method(asked, methods.idp_device.is_some())?, &methods.idp_device) {
-        (Method::Idp, Some(info)) => {
-            let id_token = Idp::login(info, |code| {
+    let issued = match way {
+        Way::Password { user, password } => server.password_token(&user, &password, device_name, kind).await?,
+        Way::Key(key) => server.existing_key(key.trim()).await?,
+        Way::Idp => {
+            let methods = server.methods().await?;
+            let info = methods
+                .idp_device
+                .ok_or_else(|| LoginError::Unsupported("this server has no IdP device flow; use pairing".into()))?;
+            let id_token = Idp::login(&info, |code| {
                 show(&prompt(code, code.verification_uri.clone(), code.verification_uri_complete.clone()));
             })
             .await?;
             server.idp_exchange(&id_token, device_name, kind).await?
         }
-        (Method::Idp, None) | (Method::Pair, _) => {
+        Way::Pair => {
             let code = server.pair_start(device_name, kind).await?;
             let complete = code.verification_uri_complete.as_deref().map(|c| server.resolve(c));
             show(&prompt(&code, server.resolve(&code.verification_uri), complete));
@@ -481,15 +613,14 @@ pub async fn log_in(
         }
     };
     let user = server.whoami(&issued.api_key).await?;
-    let path = crate::credentials::default_path()?;
     let device = issued.device_name.clone();
     let stored_as = server.url().as_str().to_owned();
     crate::credentials::save(
-        &path,
+        path,
         &stored_as,
         crate::credentials::Stored::new(issued, user.clone(), server.gate.clone()),
     )?;
-    Ok(LoggedIn { server: stored_as, user, device, stored_in: path })
+    Ok(LoggedIn { server: stored_as, user, device, stored_in: path.to_owned() })
 }
 
 #[cfg(test)]
