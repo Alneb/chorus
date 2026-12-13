@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 21:11:59 CET
+Last regenerated: 2026-12-13 21:25:31 CET
 
 ## Summary
 
-- Commits: 817
+- Commits: 819
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-13 21:11:59 CET
 ## Graph
 
 ```
-* 40a883fb 2026-12-13 alneb  (HEAD -> main) feat(app): chorus as a Tauri app for Linux and Android (docs/design/APP.md)
+* df4c8728 2026-12-13 alneb  (HEAD -> main) fix(auth): chorus starts and serves while the identity provider is down; the IdP is found at first use and retried in the background
+* a64787e2 2026-12-13 alneb  docs: history
+* 40a883fb 2026-12-13 alneb  feat(app): chorus as a Tauri app for Linux and Android (docs/design/APP.md)
 * dbea9042 2026-12-13 alneb  feat(web): the app's side of the page: the connect screen, a player driving the core, offline keep and settings
 * 7c9c9cd2 2026-12-13 alneb  feat(client-core): every way an app signs in (password, IdP code, pairing, a pasted device key), a login page in front told apart; the bridge's raw requests, pushes and offline answers
 * d7ef65ad 2026-12-13 alneb  docs: history
@@ -1548,6 +1550,32 @@ Last regenerated: 2026-12-13 21:11:59 CET
 ```
 
 ## Commits with stats
+
+### df4c8728 — fix(auth): chorus starts and serves while the identity provider is down; the IdP is found at first use and retried in the background
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-api/src/lib.rs           |   2 +-
+ crates/chorus-api/src/login.rs         |  18 +++++
+ crates/chorus-api/src/mode.rs          |  11 ++-
+ crates/chorus-api/src/pairing.rs       |  35 ++++++++-
+ crates/chorus-api/tests/it/modes.rs    |  65 +++++++++++++++-
+ crates/chorus-api/tests/it/pairing.rs  |   8 +-
+ crates/chorus-api/tests/it/password.rs |   2 +-
+ crates/chorus-auth/src/at_idp.rs       | 132 +++++++++++++++++++++++++++++++++
+ crates/chorus-auth/src/lib.rs          |   1 +
+ crates/chorus-server/src/main.rs       |  40 +++++++---
+ docs/design/AUTH.md                    |   8 ++
+ 11 files changed, 297 insertions(+), 25 deletions(-)
+
+### a64787e2 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 106 ++++++++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 92 insertions(+), 14 deletions(-)
 
 ### 40a883fb — feat(app): chorus as a Tauri app for Linux and Android (docs/design/APP.md)
 
@@ -13930,6 +13958,6 @@ Last regenerated: 2026-12-13 21:11:59 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 5]
+## main...origin/main [adelante 7]
  M docs/HISTORY.md
 ```
