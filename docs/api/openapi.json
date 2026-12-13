@@ -11657,6 +11657,65 @@
         ]
       }
     },
+    "/cover/found/{token}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The picture of a search row (`RemoteHitDto::cover_url`), fetched from its provider: clients talk\nto chorusd only. The signed address is the permission, as for `/cover/{id}`.",
+        "operationId": "found_cover",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Its side in pixels, rounded up to the next thumbnail size.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the picture",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/cover/{id}": {
       "get": {
         "tags": [
@@ -20408,6 +20467,13 @@
             },
             "description": "Every credited artist, in the provider's order."
           },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its picture, served by chorusd (add `&size=` or `?size=` for a thumbnail)."
+          },
           "duration_ms": {
             "type": [
               "integer",
@@ -20435,12 +20501,6 @@
           "provider_ref": {
             "type": "string",
             "description": "The provider's id for it (a video id, a browse id, a URL), as `copy.provider_ref` stores it."
-          },
-          "thumbnail": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "title": {
             "type": "string"

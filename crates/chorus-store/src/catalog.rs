@@ -463,7 +463,7 @@ impl Store {
                       g.default_pinned AS "pinned!: i64", g.created_at AS "added!: i64",
                       (SELECT ra.text FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                        WHERE r.release_group_id = g.id ORDER BY (r.id = g.default_release_id) DESC, r.id LIMIT 1) AS "title!: String",
-                      (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id) AS "first_year?: i64",
+                      ifnull(CAST(substr(g.first_date, 1, 4) AS INTEGER), (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id)) AS "first_year?: i64",
                       (SELECT COUNT(*) FROM release r WHERE r.release_group_id = g.id AND (?2 OR r.hidden = 0)) AS "editions!: i64",
                       NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS "hidden!: bool"
                FROM release_group g LEFT JOIN release dr ON dr.id = g.default_release_id

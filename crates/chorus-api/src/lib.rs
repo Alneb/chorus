@@ -244,6 +244,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::stream))
         .routes(routes!(library::stream_copy))
         .routes(routes!(library::cover))
+        .routes(routes!(discover::found_cover))
         .routes(routes!(info::artist_image))
         .merge(curation_routes())
         .routes(routes!(discover::search))

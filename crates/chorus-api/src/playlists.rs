@@ -19,7 +19,6 @@ use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
 use chorus_domain::playlist::FolderContents;
 use chorus_domain::scope::{PlaylistsScope, Scope};
-use chorus_services::discover::hits::sign_hit;
 use chorus_services::discover::identify::NotFound;
 use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow, TransferBy};
 use chorus_services::playlists::{Finder, FoundEntry};
@@ -342,7 +341,7 @@ pub async fn find_entry(
             EntryFound { track, kept, ..ended(EntryLookup::Found) }
         }
         FoundEntry::Unsure(hits) => {
-            let offers = hits.iter().map(|h| hit_dto(h, sign_hit(&state.key, h, now))).collect();
+            let offers = hits.iter().map(|h| hit_dto(h, &state.key, now)).collect();
             EntryFound { offers, ..ended(EntryLookup::Unsure) }
         }
         FoundEntry::NotFound(NotFound::NoName) => ended(EntryLookup::NoName),

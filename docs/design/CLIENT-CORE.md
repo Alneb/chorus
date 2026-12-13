@@ -308,6 +308,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `copy_playlist` | `POST /api/playlists/{id}/copy` | online | `copy_playlist` |
 | `copy_rules` | `GET /api/copy-rules` | mirror | `copy_rules` online; `Reads` answers from the mirror offline |
 | `cover` | `GET /cover/{id}` | online | a signed URL the player or UI fetches |
+| `found_cover` | `GET /cover/found/{token}` | online | a signed URL the player or UI fetches: the picture of a search row |
 | `create_folder` | `POST /api/playlist-folders` | online | `create_folder` |
 | `create_playlist` | `POST /api/playlists` | online | `create_playlist` |
 | `decide_review` | `POST /api/reviews/{id}` | online | `decide_review` |

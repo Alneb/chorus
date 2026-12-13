@@ -2768,6 +2768,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cover/found/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of a search row (`RemoteHitDto::cover_url`), fetched from its provider: clients talk
+         *     to chorusd only. The signed address is the permission, as for `/cover/{id}`.
+         */
+        get: operations["found_cover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cover/{id}": {
         parameters: {
             query?: never;
@@ -5275,6 +5295,8 @@ export interface components {
             album_type?: string | null;
             /** @description Every credited artist, in the provider's order. */
             artists: string[];
+            /** @description Its picture, served by chorusd (add `&size=` or `?size=` for a thumbnail). */
+            cover_url?: string | null;
             /** Format: int64 */
             duration_ms?: number | null;
             explicit: boolean;
@@ -5287,7 +5309,6 @@ export interface components {
             provider: components["schemas"]["ProviderId"];
             /** @description The provider's id for it (a video id, a browse id, a URL), as `copy.provider_ref` stores it. */
             provider_ref: string;
-            thumbnail?: string | null;
             title: string;
             /** @description The version words of the title, by the library's rules ("Live" → `live`). */
             version: components["schemas"]["RecordingVersion"];
@@ -14152,6 +14173,47 @@ export interface operations {
             };
             /** @description not an OIDC mode */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    found_cover: {
+        parameters: {
+            query?: {
+                /** @description Its side in pixels, rounded up to the next thumbnail size. */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
