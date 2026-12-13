@@ -9,9 +9,8 @@ use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
 use tower_http::services::ServeDir;
 
-/// Nothing is loaded from other servers. Inline style *attributes* are Svelte's (`style:width`);
-/// `wasm-unsafe-eval` lets our own WebAssembly start (chorus-view) and nothing else.
-const POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; \
+/// Nothing is loaded from other servers. Inline style *attributes* are Svelte's (`style:width`).
+const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; \
     font-src 'self' data:; img-src 'self' data:; media-src 'self'; connect-src 'self'; manifest-src 'self'; \
     form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -34,9 +33,10 @@ impl WebArgs {
         std::fs::read_to_string(&index)
             .with_context(|| format!("--web: reading {} (build it with `npm run build` in web/)", index.display()))?;
         tracing::info!(dir = %dir.display(), "serving the web UI");
+        // The build leaves a `.gz` beside each file (web/vite.config.ts).
         // Vite names these by their content, so a browser may keep them for good.
         let assets = Router::new()
-            .fallback_service(ServeDir::new(dir.join("assets")))
+            .fallback_service(ServeDir::new(dir.join("assets")).precompressed_gzip())
             .layer(axum::middleware::map_response(keep));
         Ok(app.nest("/assets", assets).fallback(move |method: Method, uri: Uri| {
             // Read each time: a new build names other assets, and the old page would ask for lost ones.
@@ -101,12 +101,7 @@ mod tests {
     #[test]
     fn a_page_carries_the_policy_and_a_missing_build_stops_the_start() {
         let page = answer(&Method::GET, "/", String::new());
-        assert!(
-            page.headers()[header::CONTENT_SECURITY_POLICY]
-                .to_str()
-                .unwrap()
-                .contains("script-src 'self' 'wasm-unsafe-eval';")
-        );
+        assert!(page.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("script-src 'self';"));
         let empty = tempfile::tempdir().unwrap();
         let args = WebArgs { web: Some(empty.path().to_owned()) };
         assert!(args.over(Router::new()).unwrap_err().to_string().contains("npm run build"));

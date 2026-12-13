@@ -46,7 +46,11 @@ Commands in, snapshots out; screens draw snapshots and never keep a queue.
 - **Browser** [G-338]: the server's queue is the only queue. Two `<audio>` elements (the second preloads), Web Audio for levelling, Media Session for media keys, plays sent as play events.
 
 ### 2.3 Shared rules, not copies
-Pure code the screens need (sorting, formats, queue sections, the current lyric line, the cover's accent) moves from client-core to a crate `chorus-view`, also compiled to WebAssembly [G-339]. Tried first on its own: above 300 kB compressed, or with a visible start-up cost, only the small helpers are rewritten in TypeScript and tested with the same examples.
+Desktop and phone run client-core, so they use its rules directly: sorting, formats, queue sections, the current lyric line, the cover's accent. The browser has its own small copy in TypeScript, `web/src/lib/view.ts` [G-339]: the orders of each list with their names, sorting, the lyric line, clocks.
+
+Neither copy can drift alone: both are tested against `crates/chorus-client-core/tests/view-examples.json` (Rust in `tests/it/view_examples.rs`, TypeScript with `npm test`, a stage of the gate). A changed rule starts there.
+
+**WebAssembly was built and dropped (owner's doubt, 2026-12-12) [G-339].** client-core's rules compiled for the browser worked and were within the planned limit of 300 kB, but the gain didn't pay for it: 139 kB with gzip, more than the whole interface (94 kB), for about a hundred lines of rules; a Rust toolchain to build the pages; two more crates; and `wasm-unsafe-eval` in the content security policy.
 
 ### 2.4 Covers and serving
 - In the apps, covers come from the core's cache through a Tauri protocol, so they work offline (G-026).
@@ -69,9 +73,11 @@ Pure code the screens need (sorting, formats, queue sections, the current lyric 
 ### Where it stands (2026-12-12)
 - **Built, part of W1:** tokens and five themes, three layouts (panes, wide, phone), routes, the `Player` interface (`web/src/lib/player/types.ts`), the browser's player, lists that draw only what is on screen, keyboard shortcuts, chorusd serving the pages.
 - **Also built from W1:** the command palette (Ctrl+K: what the player and pages can do, and the library's songs, albums and artists) and the menus, both on [Bits UI](https://bits-ui.com) (MIT, written for Svelte 5; Melt UI gives only the raw parts, and nothing else had both a menu and a palette). The page went from 50 to 93 kB with gzip. Menus don't lock the page behind them (`preventScroll={false}`): with the lock, a menu closed with Escape left the page dead to clicks.
-- **Missing from W1:** the second transport, which comes with the bridge [G-337], and `chorus-view` [G-339].
+- **Missing from W1:** the second transport, which comes with the bridge [G-337].
 - **Built ahead of the order, from W2:** first versions of Home, the library, album, artist and playlist pages, Search, History and Settings. They were written before the base was finished; the owner asked to return to this plan, so the base and the Android test come next.
-- **`chorus-view`, size measured first:** sorting with its names, formats and the cover's accent, without lyric lines and queue sections [G-339], come to 252 kB, 124 kB with gzip, 98 kB with brotli. Starting takes 28 ms and sorting 10,000 titles 60 ms (Node, the owner's laptop). Under the limit of 300 kB, so it is built. The need was real: the two copies had already drifted (a lyric line lit 150 ms early in the browser, 200 ms elsewhere).
+- **The shared rules** [G-339] are in TypeScript, tested with client-core's examples (§2.3). The need was real: the two copies had already drifted (a lyric line lit 150 ms early in the browser, 200 ms elsewhere; the clock rounded up in one and down in the other).
+- **Sorting on a playlist's page**, with the orders and names of the terminal's `O` menu; the songs play in the order shown.
+- **Compressed files:** the build leaves a `.gz` beside each script and stylesheet and chorusd sends it (94 kB instead of 295 kB).
 - **openapi-fetch stays at 0.15.2:** 0.17's `Readable<T>` rewrites the response types and mangles the branded ids.
 
 ## 4. The client parity report [G-343]
@@ -99,4 +105,4 @@ Pure code the screens need (sorting, formats, queue sections, the current lyric 
 The waveform needs data no client has yet: peaks per song, measured on the server beside loudness [G-344].
 
 _Updated after session-017 — 2026-12-12 (new)._
-_Updated after session-017 — 2026-12-12 (progress, the size measurement)._
+_Updated after session-017 — 2026-12-13 (progress; the shared rules in TypeScript)._

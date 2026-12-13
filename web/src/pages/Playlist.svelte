@@ -8,16 +8,24 @@
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Quad from "../lib/ui/Quad.svelte";
+  import SortBy from "../lib/ui/SortBy.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
+  import { arranged, OWN, trackKeys, type Choice } from "../lib/view";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
 
-  const here = (entries: readonly Entry[]): Track[] => entries.flatMap((e) => (e.track ? [e.track] : []));
+  let choice: Choice = $state.raw(OWN);
+
+  /** The songs the library has, in the order chosen; they play in the order shown. */
+  function here(entries: readonly Entry[], by: Choice): Track[] {
+    const held = entries.flatMap((e) => (e.track ? [{ track: e.track, added: e.added_at }] : []));
+    return arranged(held, ({ track, added }) => ({ ...trackKeys(track), added }), by).map((e) => e.track);
+  }
 </script>
 
 {#key changes.playlists}
   <Load load={() => playlist(id)}>
     {#snippet children({ playlist: p, entries, members })}
-      {@const tracks = here(entries)}
+      {@const tracks = here(entries, choice)}
       {@const ids = tracks.map((t) => t.id)}
       {@const missing = entries.filter((e) => !e.track)}
       <PageHead title={p.name}>
@@ -32,6 +40,7 @@
           <button type="button" class="quiet" disabled={ids.length === 0} onclick={() => { player.shuffle({ kind: "playlist", id }, ids); }}>
             <Icon name="shuffle" />Shuffle
           </button>
+          <SortBy list="playlist" {choice} change={(c) => { choice = c; }} />
         {/snippet}
       </PageHead>
       <SongTable {tracks} columns={["cover", "album", "year", "format"]} play={(i) => { player.play({ kind: "playlist", id }, ids, i); }} />

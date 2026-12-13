@@ -57,17 +57,17 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 9 | 11 | 22 | 42 |
 | C: TUI (rest of M3) | 33 | 13 | 15 | 61 |
-| D: web (M6) | 4 | 9 | 24 | 37 |
+| D: web (M6) | 5 | 9 | 23 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 87 | 46 | 142 | 275 |
+| **all** | 88 | 46 | 141 | 275 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 9 | 2 | 13 | 24 |
 | M3 | 35 | 14 | 11 | 60 |
-| M4 | 8 | 7 | 16 | 31 |
+| M4 | 9 | 7 | 15 | 31 |
 | M5 | 1 | 0 | 17 | 18 |
 | M6 | 1 | 7 | 20 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -346,7 +346,7 @@ would belong to.
 | G-321 | done | M3 | C | The TUI shows no extra information about tracks, copies, releases and recordings, such as the codec (owner, 2026-12-12): format, bitrate and source on the rows and in the player bar, the selected row's details beside the list without opening a page, and the song page (`I`) easy to find **Built (2026-12-12):** facts under the cover, the format in the player bar (`tui/ui/details.rs`). | [TUI](design/TUI.md) |
 | G-337 | missing | M12 | F | `chorus-client-bridge`: the API's operations answered by client-core over Tauri IPC (local, queued, forwarded, browser only), one exhaustive table (owner, 2026-12-12) | [WEB](design/WEB.md) |
 | G-338 | done | M4 | D | The browser's player: the server's queue, two audio elements, levelling, Media Session, plays sent as events **Built (2026-12-12): `web/src/lib/player/browser.svelte.ts` behind the `Player` interface (`types.ts`); one device per user, "Web browser", for its listens** | [WEB](design/WEB.md) |
-| G-339 | missing | M4 | D | `chorus-view`: sorting, formats, queue sections, lyric line and accent shared with the pages through WebAssembly; size measured first | [WEB](design/WEB.md) |
+| G-339 | done | M4 | D | The browser shows lists, lyric lines and clocks by the same rules as the other clients **Built (2026-12-13): `web/src/lib/view.ts`, held with client-core to one examples file (`tests/view-examples.json`); WebAssembly was tried and dropped (WEB §2.3)** | [WEB](design/WEB.md) |
 | G-340 | missing | M12 | F | The desktop app (Tauri on Linux): the one UI over client-core, sound from the core, offline options with a size limit (owner, 2026-12-12) | [WEB](design/WEB.md) |
 | G-341 | missing | M11 | F | The phone app (Tauri on Android first, fully native later; owner, 2026-12-12): native foreground service, the core's player; first a test of one hour with the screen off | [WEB](design/WEB.md) |
 | G-342 | partial | M4 | D | Several layouts, independent of the style (owner, 2026-12-12: Spotify desktop and Apple Music as references), over the tokens of the chosen look (`web/src/styles/tokens.css`, written 2026-12-12) **Built: three panes, wide and phone, over the tokens; left: the owner's review of the phone** | [STYLE](design/STYLE.md) |

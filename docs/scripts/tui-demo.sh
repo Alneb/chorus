@@ -11,7 +11,7 @@
 #                                            # the password; Ctrl+C stops the server
 #   options: --keep (keep the temp dir), --audio device|silent|none (default device),
 #            --library DIR (your own music instead of the generated one, strictly read-only:
-#            the playlist file mirror is off, so nothing is written under DIR; implies --keep,
+#            started with --read-only-library, so nothing is written under DIR; implies --keep,
 #            so the index survives for the next run with --work)
 #            --work DIR (reuse a kept temp dir: no rescan from zero, and the TUI's mirror in
 #            DIR/data is kept too, so the second start shows the library at once and only
@@ -114,7 +114,7 @@ fi
 # Three artists, two albums each, four short tracks each: enough to browse, queue and search.
 if [[ -n "$library" ]]; then
   lib="$library"
-  say "stage 2/5: using your library $lib (read-only: playlist mirror off)"
+  say "stage 2/5: using your library $lib (read-only: --read-only-library)"
 else
 say "stage 2/5: generating a small library in $work/lib"
 lib="$work/lib"
@@ -166,7 +166,7 @@ if [[ -n "$library" ]]; then
   say "  scanning $lib (read-only; progress: tail -f $work/scan.log)"
   "$chorusd" "${db[@]}" scan --root "$lib" > "$work/scan.log" 2>&1 || { say "scan failed:"; tail -20 "$work/scan.log" >&2; exit 1; }
   tail -3 "$work/scan.log" >&2
-  scan_flag=()
+  scan_flag=(--read-only-library)
 fi
 url="http://127.0.0.1:$port/"
 (( web )) && web_flags+=(--public-url "$url")

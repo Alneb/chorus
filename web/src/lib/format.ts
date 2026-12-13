@@ -1,13 +1,6 @@
 import type { Track } from "./data";
 
-/** 4:05, or 1:02:09. */
-export function clock(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined) return "";
-  const s = Math.max(0, Math.round(ms / 1000));
-  const two = (n: number): string => String(n).padStart(2, "0");
-  const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)];
-  return h > 0 ? `${String(h)}:${two(m)}:${two(s % 60)}` : `${String(m)}:${two(s % 60)}`;
-}
+export { clock } from "./view";
 
 /** "33 minutes", "5 hours". */
 export function span(ms: number): string {

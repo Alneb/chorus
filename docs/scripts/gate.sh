@@ -47,6 +47,8 @@ if [[ "$only" == all || "$only" == web ]] && [[ -f web/package.json ]]; then
   (cd web && npm run --silent gen:api -- --check)
   stage "web: svelte-check (fail on warnings), eslint strict-type-checked"
   (cd web && npm run --silent check && npm run --silent lint)
+  stage "web: the rules shared with the other clients give the same answers (view-examples.json)"
+  (cd web && npm run --silent test)
   stage "web: every theme is readable, light and dark (docs/design/STYLE.md)"
   node web/scripts/check-contrast.mjs
 fi

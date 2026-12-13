@@ -3,6 +3,7 @@
   import { api, type Schemas } from "../api/client";
   import { must, type Track } from "../data";
   import { player } from "../player";
+  import { lineAt, lineStart } from "../view";
   import Load from "./Load.svelte";
 
   const { track, big = false }: { track: Track; big?: boolean } = $props();
@@ -27,9 +28,6 @@
   let box: HTMLElement | undefined = $state();
   let touched = 0;
 
-  const lineAt = (lines: readonly Schemas["LyricsLineDto"][], offset: number): number =>
-    lines.findLastIndex((l) => l.at_ms - offset <= player.position + 150);
-
   function follow(line: number): void {
     const el = box?.children.item(line);
     if (!(el instanceof HTMLElement) || Date.now() - touched < 4000) return;
@@ -53,10 +51,11 @@
           <div class="plain">{#each v.content.lines as line, i (i)}<p>{line}</p>{/each}</div>
         {:else}
           {@const lines = v.content.lines}
-          {@const on = lineAt(lines, v.offset_ms)}
+          {@const starts = lines.map((l) => l.at_ms)}
+          {@const on = lineAt(starts, v.offset_ms, player.position)}
           <div bind:this={box} class="timed" {@attach () => { follow(on); }}>
             {#each lines as line, i (i)}
-              <button type="button" class:on={i === on} class:past={i < on} aria-current={i === on} onclick={() => { player.seek(line.at_ms - v.offset_ms); }}>
+              <button type="button" class:on={i === on} class:past={i < on} aria-current={i === on} onclick={() => { player.seek(lineStart(line.at_ms, v.offset_ms)); }}>
                 {line.text === "" ? "♪" : line.text}
               </button>
             {/each}
