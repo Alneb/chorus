@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.recording_id AS \"song!: i64\",\n                      (SELECT c.recording_id FROM library_dir l\n                       JOIN file f ON f.dir_id = l.id AND f.path = substr(d.path, length(l.path) + 2)\n                       JOIN copy c ON c.file_id = f.id\n                       WHERE substr(d.path, 1, length(l.path) + 1) = l.path || '/') AS \"found: i64\"\n               FROM download d WHERE d.state = 'filed'",
+  "describe": {
+    "columns": [
+      {
+        "name": "song!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "found: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "0e6fd35a4fe00598e7577886a05a78516d8a9e78d0805ce5158ab6f1acebcdeb"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE download SET state = 'filed', path = ?, next_at = NULL, reason = NULL WHERE recording_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "428ad6e180fe33b63798cd0fb0a66922bab32f8106cb2f447585eb211072a1d5"
+}

@@ -547,6 +547,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/composers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everyone who wrote a song of the library, by name. */
+        get: operations["composers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/composers/{id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The songs a composer wrote, album by album in track order. */
+        get: operations["composer_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/copy-pins": {
         parameters: {
             query?: never;
@@ -893,6 +927,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The songs asked for, whoever asked, the last first. */
+        get: operations["downloads"];
+        put?: never;
+        /** Fetch these songs into the library as files, in the background. */
+        post: operations["ask_downloads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a song off the list. A file it already became stays. */
+        delete: operations["forget_download"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -970,40 +1039,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/composers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Everyone who wrote a song of the library, by name. */
-        get: operations["composers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/library/years": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The years the library's albums are from, the latest first. */
-        get: operations["album_years"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/genres/{id}/albums": {
         parameters: {
             query?: never;
@@ -1030,23 +1065,6 @@ export interface paths {
         };
         /** A genre's songs, album by album in track order. */
         get: operations["genre_tracks"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/composers/{id}/tracks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The songs a composer wrote, album by album in track order. */
-        get: operations["composer_tracks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1142,7 +1160,7 @@ export interface paths {
         };
         /**
          * List albums: one edition of each (its album's default), the others on its page. With `after`,
-         *     every edition, for full copies.
+         *     every edition, for full copies. With `saved`, the loved albums that have no file here.
          */
         get: operations["albums"];
         put?: never;
@@ -1620,6 +1638,23 @@ export interface paths {
          *     which takes a few seconds.
          */
         get: operations["track_waveform"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The years the library's albums are from, the latest first. */
+        get: operations["album_years"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3028,41 +3063,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/downloads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The songs asked for, whoever asked, the last first. */
-        get: operations["downloads"];
-        put?: never;
-        /** Fetch these songs into the library as files, in the background. */
-        post: operations["ask_downloads"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/downloads/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Take a song off the list. A file it already became stays. */
-        delete: operations["forget_download"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3261,6 +3261,10 @@ export interface components {
          * @description A Artist's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         ArtistUid: Brand<string, "ArtistUid">;
+        /** @description The songs to own. Those with a file here already are left out. */
+        AskDownloads: {
+            recordings: components["schemas"]["RecordingUid"][];
+        };
         /** @description What this server offers for signing in, so a client can pick without guessing. */
         AuthMethods: {
             /** @description Device logins (pairing, the IdP device flow): see `crate::pairing`. */
@@ -3383,6 +3387,18 @@ export interface components {
          *     mis-described by the OpenAPI derive.
          */
         Command: components["schemas"]["Handoff"] | components["schemas"]["Remote"];
+        /** @description Someone who wrote songs of the library, as the files' tags say. */
+        ComposerDto: {
+            /**
+             * Format: int32
+             * @description Editions with at least one song of theirs.
+             */
+            albums: number;
+            id: components["schemas"]["ArtistUid"];
+            name: string;
+            /** Format: int32 */
+            songs: number;
+        };
         /** @description Server → client. */
         ConnectOut: {
             endpoint: components["schemas"]["EndpointId"];
@@ -3768,6 +3784,30 @@ export interface components {
             dismissed: boolean;
             mbid: string;
         };
+        DownloadDto: {
+            /** Format: int64 */
+            asked_at: number;
+            /** @description Why the last try failed. */
+            reason?: string | null;
+            recording: components["schemas"]["RecordingUid"];
+            state: components["schemas"]["DownloadStateDto"];
+            track?: components["schemas"]["TrackDto"] | null;
+        };
+        /** @enum {string} */
+        DownloadStateDto: "waiting" | "filed" | "done" | "failed";
+        DownloadsAsked: {
+            /**
+             * Format: int32
+             * @description Songs that wait now because of this.
+             */
+            waiting: number;
+        };
+        DownloadsDto: {
+            /** @description The last asked for first. */
+            items: components["schemas"]["DownloadDto"][];
+            /** @description The library is read-only, so nothing is fetched until an admin changes that. */
+            read_only: boolean;
+        };
         Edit: {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
@@ -3821,13 +3861,14 @@ export interface components {
             id: components["schemas"]["TrackUid"];
             /** @description As printed: "3", "A1". */
             number?: string | null;
+            /** @description `false`: its file is gone and no stream of it is known. */
+            playable?: boolean;
             /** Format: int32 */
             position?: number | null;
             recording: components["schemas"]["RecordingUid"];
             /** @description Signed `/stream/{track}`; `None` without `stream` or when nothing plays it. */
             stream_url?: string | null;
             title: string;
-            playable?: boolean;
         };
         /** @enum {string} */
         EndReason: "completed" | "skipped" | "stopped" | "error";
@@ -4711,8 +4752,8 @@ export interface components {
             hit: string;
         };
         /**
-         * @description The row's place in the library: a track like any other (queue, like, playlist it). It shows
-         *     among the library's songs only once somebody loves it, stars its album or puts it in a playlist.
+         * @description The row's place in the library: a track like any other (queue, like, playlist it). The
+         *     library's lists leave it out (no file of it is here); love it or put it in a playlist to find it again.
          */
         Materialised: {
             /** @description The library had the song already: the track is that song, and may play from its own file. */
@@ -5907,7 +5948,11 @@ export interface components {
              * @description Seconds between playlist file syncs (0–86400; 0 = the mirror is off).
              */
             playlist_sync_secs: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description GB of songs played from providers kept on the server (0–100000; 0 keeps none). Songs somebody
+             *     loves or has in a playlist are kept besides.
+             */
             stream_cache_gb?: number;
         };
         /** @description `GET /api/admin/settings`: the settings in force and their latest changes. */
@@ -6736,51 +6781,12 @@ export interface components {
             kind: string;
             url: string;
         };
-        /** @description A genre of the library's list. */
-        ComposerDto: {
-            /**
-             * Format: int32
-             * @description Editions with at least one song of it.
-             */
-            albums: number;
-            id: components["schemas"]["ArtistUid"];
-            /** @description MusicBrainz's spelling when it names the genre, else the first one a file used. */
-            name: string;
-            /** Format: int32 */
-            songs: number;
-        };
+        /** @description A year some albums of the library are from. */
         YearDto: {
             /** Format: int32 */
-            year: number;
-            /** Format: int32 */
             albums: number;
-        };
-        /** @description The songs to own. Those with a file here already are left out. */
-        AskDownloads: {
-            recordings: components["schemas"]["RecordingUid"][];
-        };
-        DownloadsAsked: {
-            /**
-             * Format: int32
-             * @description Songs that wait now because of this.
-             */
-            waiting: number;
-        };
-        DownloadStateDto: "waiting" | "filed" | "done" | "failed";
-        DownloadDto: {
-            /** Format: int64 */
-            asked_at: number;
-            /** @description Why the last try failed. */
-            reason?: string | null;
-            recording: components["schemas"]["RecordingUid"];
-            state: components["schemas"]["DownloadStateDto"];
-            track?: null | components["schemas"]["TrackDto"];
-        };
-        DownloadsDto: {
-            /** @description The last asked for first. */
-            items: components["schemas"]["DownloadDto"][];
-            /** @description The library is read-only, so nothing is fetched until an admin changes that. */
-            read_only: boolean;
+            /** Format: int32 */
+            year: number;
         };
     };
     responses: never;
@@ -6816,6 +6822,7 @@ export type SchemaArtistProfile = components['schemas']['ArtistProfile'];
 export type SchemaArtistRelation = components['schemas']['ArtistRelation'];
 export type SchemaArtistRelationKind = components['schemas']['ArtistRelationKind'];
 export type SchemaArtistUid = components['schemas']['ArtistUid'];
+export type SchemaAskDownloads = components['schemas']['AskDownloads'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaBaseUrl = components['schemas']['BaseUrl'];
@@ -6829,6 +6836,7 @@ export type SchemaClientMsg = components['schemas']['ClientMsg'];
 export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCodecCount = components['schemas']['CodecCount'];
 export type SchemaCommand = components['schemas']['Command'];
+export type SchemaComposerDto = components['schemas']['ComposerDto'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
 export type SchemaContext = components['schemas']['Context'];
 export type SchemaContextRef = components['schemas']['ContextRef'];
@@ -6875,6 +6883,10 @@ export type SchemaDiscoverArtist = components['schemas']['DiscoverArtist'];
 export type SchemaDiscoverHome = components['schemas']['DiscoverHome'];
 export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
 export type SchemaDismissArtist = components['schemas']['DismissArtist'];
+export type SchemaDownloadDto = components['schemas']['DownloadDto'];
+export type SchemaDownloadStateDto = components['schemas']['DownloadStateDto'];
+export type SchemaDownloadsAsked = components['schemas']['DownloadsAsked'];
+export type SchemaDownloadsDto = components['schemas']['DownloadsDto'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEditionDto = components['schemas']['EditionDto'];
 export type SchemaEditionPage = components['schemas']['EditionPage'];
@@ -7173,13 +7185,7 @@ export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVia = components['schemas']['Via'];
 export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
-export type SchemaComposerDto = components['schemas']['ComposerDto'];
 export type SchemaYearDto = components['schemas']['YearDto'];
-export type SchemaAskDownloads = components['schemas']['AskDownloads'];
-export type SchemaDownloadsAsked = components['schemas']['DownloadsAsked'];
-export type SchemaDownloadStateDto = components['schemas']['DownloadStateDto'];
-export type SchemaDownloadDto = components['schemas']['DownloadDto'];
-export type SchemaDownloadsDto = components['schemas']['DownloadsDto'];
 export type $defs = Record<string, never>;
 export interface operations {
     admin_devices: {
@@ -8751,6 +8757,58 @@ export interface operations {
             };
         };
     };
+    composers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComposerDto"][];
+                };
+            };
+        };
+    };
+    composer_tracks: {
+        parameters: {
+            query?: {
+                offset?: number;
+                /** @description Default 50, capped at 500. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TrackDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     copy_pins: {
         parameters: {
             query?: never;
@@ -9598,6 +9656,115 @@ export interface operations {
             };
         };
     };
+    downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadsDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ask_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskDownloads"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadsAsked"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    forget_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     events: {
         parameters: {
             query?: never;
@@ -9817,44 +9984,6 @@ export interface operations {
             };
         };
     };
-    composers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ComposerDto"][];
-                };
-            };
-        };
-    };
-    album_years: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["YearDto"][];
-                };
-            };
-        };
-    };
     genre_albums: {
         parameters: {
             query?: {
@@ -9898,39 +10027,6 @@ export interface operations {
             header?: never;
             path: {
                 id: components["schemas"]["GenreUid"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_TrackDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    composer_tracks: {
-        parameters: {
-            query?: {
-                offset?: number;
-                /** @description Default 50, capped at 500. */
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                id: components["schemas"]["ArtistUid"];
             };
             cookie?: never;
         };
@@ -10207,9 +10303,17 @@ export interface operations {
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
                 order?: "newest" | "name" | "artist" | "random";
+                /**
+                 * @description Albums only: the ones the caller loves that no file of is here, the latest heart first.
+                 *     Excludes `order` and `after`.
+                 */
                 saved?: boolean;
-                from?: number | null;
-                to?: number | null;
+                /**
+                 * @description Albums only: the ones from this year to `to` (this year alone without it), by year. A `to` before
+                 *     `from` lists the latest first. Excludes `order`, `saved` and `after`.
+                 */
+                from?: number;
+                to?: number;
             };
             header?: never;
             path?: never;
@@ -10285,6 +10389,17 @@ export interface operations {
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
                 order?: "newest" | "name" | "artist" | "random";
+                /**
+                 * @description Albums only: the ones the caller loves that no file of is here, the latest heart first.
+                 *     Excludes `order` and `after`.
+                 */
+                saved?: boolean;
+                /**
+                 * @description Albums only: the ones from this year to `to` (this year alone without it), by year. A `to` before
+                 *     `from` lists the latest first. Excludes `order`, `saved` and `after`.
+                 */
+                from?: number;
+                to?: number;
             };
             header?: never;
             path?: never;
@@ -10900,6 +11015,17 @@ export interface operations {
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
                 order?: "newest" | "name" | "artist" | "random";
+                /**
+                 * @description Albums only: the ones the caller loves that no file of is here, the latest heart first.
+                 *     Excludes `order` and `after`.
+                 */
+                saved?: boolean;
+                /**
+                 * @description Albums only: the ones from this year to `to` (this year alone without it), by year. A `to` before
+                 *     `from` lists the latest first. Excludes `order`, `saved` and `after`.
+                 */
+                from?: number;
+                to?: number;
             };
             header?: never;
             path?: never;
@@ -11284,6 +11410,17 @@ export interface operations {
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
                 order?: "newest" | "name" | "artist" | "random";
+                /**
+                 * @description Albums only: the ones the caller loves that no file of is here, the latest heart first.
+                 *     Excludes `order` and `after`.
+                 */
+                saved?: boolean;
+                /**
+                 * @description Albums only: the ones from this year to `to` (this year alone without it), by year. A `to` before
+                 *     `from` lists the latest first. Excludes `order`, `saved` and `after`.
+                 */
+                from?: number;
+                to?: number;
             };
             header?: never;
             path?: never;
@@ -11460,6 +11597,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    album_years: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearDto"][];
                 };
             };
         };
@@ -15235,115 +15391,6 @@ export interface operations {
             };
             /** @description bad, expired or revoked signature */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    downloads: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DownloadsDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    ask_downloads: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AskDownloads"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DownloadsAsked"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    forget_download: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["schemas"]["RecordingUid"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
