@@ -6,12 +6,15 @@
   import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
+  import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Sort from "../lib/ui/Sort.svelte";
 
   const { kind }: { kind: "albums" | "artists" } = $props();
   const SIZE = 60;
   let order: Order = $state("name");
+  /** Only the loved albums that aren't here as files. */
+  let saved = $state(false);
   let albums: Album[] = $state.raw([]);
   let artists: Artist[] = $state.raw([]);
   let done = $state(false);
@@ -23,9 +26,9 @@
     loading = true;
     try {
       if (kind === "albums") {
-        const { items } = must(await api.GET("/api/library/albums", { params: { query: { order, limit: SIZE, offset: albums.length } } }));
+        const { items } = must(await api.GET("/api/library/albums", { params: { query: saved ? { saved, limit: SIZE, offset: albums.length } : { order, limit: SIZE, offset: albums.length } } }));
         albums = [...albums, ...items];
-        done = items.length < SIZE || order === "random";
+        done = items.length < SIZE || (order === "random" && !saved);
       } else {
         const { items } = must(await api.GET("/api/library/artists", { params: { query: { limit: SIZE, offset: artists.length } } }));
         artists = [...artists, ...items];
@@ -38,6 +41,10 @@
 
   function sortBy(o: Order): void {
     order = o;
+    again();
+  }
+
+  function again(): void {
     albums = [];
     done = false;
     notices.attempt(more());
@@ -65,7 +72,10 @@
 </script>
 
 <LibraryHead page={kind}>
-  {#if kind === "albums"}<Sort {order} change={sortBy} />{/if}
+  {#if kind === "albums"}
+    <button type="button" class="quiet small" aria-pressed={saved} title="Albums you saved that aren’t here as files" onclick={() => { saved = !saved; again(); }}><Icon name="heart" fill={saved} size={16} />Saved</button>
+    {#if !saved}<Sort {order} change={sortBy} />{/if}
+  {/if}
 </LibraryHead>
 <div class="grid">
   {#if kind === "albums"}
@@ -79,7 +89,8 @@
     {/each}
   {/if}
 </div>
-{#if done && albums.length + artists.length === 0}<p>Your library is empty. Add a music folder on the server and scan it.</p>{/if}
+{#if done && saved && albums.length === 0}<p>No saved albums yet. Open an album you don’t have and press Save album.</p>
+{:else if done && albums.length + artists.length === 0}<p>Your library is empty. Add a music folder on the server and scan it.</p>{/if}
 <div bind:this={end}></div>
 
 <style>

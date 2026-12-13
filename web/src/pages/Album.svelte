@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
-  import { album, artist, edition, groupInfo, type Track } from "../lib/data";
+  import { changes } from "../lib/changes.svelte";
+  import { album, artist, edition, fullAlbum, groupInfo, type Track } from "../lib/data";
   import { count, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
+  import { saveAlbum } from "../lib/found";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { markItems, songMenu } from "../lib/ui/actions";
@@ -11,6 +13,7 @@
   import Editions from "../lib/ui/Editions.svelte";
   import Heart from "../lib/ui/Heart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
+  import ListedSongs from "../lib/ui/ListedSongs.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
@@ -26,7 +29,7 @@
   }
 </script>
 
-<Load load={() => album(id)}>
+<Load on={changes.library} load={() => album(id)}>
   {#snippet children({ album: a, tracks })}
     {@const ids = tracks.map((t) => t.id)}
     {@const mixed = tracks.some((t) => t.artist !== a.artist)}
@@ -48,6 +51,18 @@
       {/snippet}
     </PageHead>
     <SongTable {tracks} numbered columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />
+    <Load on={changes.library} load={() => fullAlbum(`chorus:${id}`).catch(() => undefined)}>
+      {#snippet children(w)}
+        {@const missing = w?.tracks.filter((t) => t.play.kind !== "ours") ?? []}
+        {#if w !== undefined && missing.length > 0}
+          <h2>Also on this album
+            {#if w.saving === "looking"}<small role="status">Looking for them…</small>
+            {:else}<button type="button" class="quiet small" onclick={() => { notices.attempt(saveAlbum(w.at)); }}>Save the whole album</button>{/if}
+          </h2>
+          <ListedSongs tracks={missing} cover={w.cover_url} />
+        {/if}
+      {/snippet}
+    </Load>
     <Load load={() => edition(id)}>
       {#snippet children(p)}
         <Editions edition={p.edition} />
@@ -65,6 +80,12 @@
 </Load>
 
 <style>
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 28px 8px;
+  }
   .soft {
     color: var(--ink-soft);
   }

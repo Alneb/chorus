@@ -176,6 +176,12 @@ async fn an_album_nothing_of_is_here_is_saved_once_a_song_of_it_is_found() {
     let after = w.call("GET", &page, None).await;
     assert_eq!(after["tracks"][1]["play"]["kind"], "ours", "{after}");
     assert!(after["ours"].is_string() && after["saving"].is_null(), "{after}");
+    let saved = w.call("GET", "/api/library/albums?saved=true", None).await;
+    let names = |page: &Value| -> Vec<String> {
+        page["items"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(names(&saved), ["Another Album"]);
+    assert_eq!(names(&w.call("GET", "/api/library/albums", None).await), ["Untrue"], "files only");
     let stars = w.call("GET", "/api/stars", None).await.to_string();
     assert!(stars.contains("release_group"), "loved: {stars}");
 }

@@ -28,6 +28,15 @@ export function format(t: Track): string {
   return lossless || rate === null || rate === undefined || rate === 0 ? name : `${name} ${String(rate)}`;
 }
 
+/** Where a song list comes from, named as people know it. */
+export function source(from: string): string {
+  const names: Record<string, string> = {
+    ours: "your library", catalogue: "the catalogue file", musicbrainz: "MusicBrainz",
+    ytmusic: "YouTube Music", youtube: "YouTube", soundcloud: "SoundCloud", bandcamp: "Bandcamp",
+  };
+  return names[from] ?? from;
+}
+
 /** "Today", "Yesterday", "Thursday", "3 December". */
 export function day(at: number, now = Date.now()): string {
   const start = (t: number): number => new Date(t).setHours(0, 0, 0, 0);

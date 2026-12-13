@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
-  import { album, artistInfo, learn, profile, type Album, type Group } from "../lib/data";
+  import { album, artistInfo, fullArtist, learn, profile, type Album, type Group } from "../lib/data";
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
@@ -16,6 +16,7 @@
   import PageHead from "../lib/ui/PageHead.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import Stars from "../lib/ui/Stars.svelte";
+  import WholeArtist from "../lib/ui/WholeArtist.svelte";
   import { arranged, type Choice } from "../lib/view";
   const { id }: { id: Schemas["ArtistUid"] } = $props();
 
@@ -32,7 +33,7 @@
   }
 
   function cards(groups: readonly Group[]): Card[] {
-    return groups.flatMap((g) => {
+    return groups.filter((g) => g.owned).flatMap((g) => {
       const edition = g.default_edition;
       if (edition === null || edition === undefined) return [];
       return [{
@@ -92,6 +93,7 @@
         </div>
       {/if}
     {/each}
+    <Load load={() => fullArtist(`chorus:${id}`).catch(() => undefined)}>{#snippet children(w)}{#if w !== undefined}<WholeArtist albums={w.albums} missing />{/if}{/snippet}</Load>
     {#if a.relations.length > 0}
       <dl>
         {#each related(a) as [name, who] (name)}

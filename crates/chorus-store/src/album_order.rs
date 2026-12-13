@@ -1,5 +1,7 @@
 //! The library's albums in a chosen order, page by page.
 
+use chorus_domain::id::UserId;
+
 use crate::{AlbumRow, Result, Store};
 
 /// The order of an album list (Subsonic `getAlbumList2` types that chorus supports).
@@ -83,6 +85,26 @@ impl Store {
                 .await?
             }
         };
+        self.album_rows(&ids).await
+    }
+
+    /// The albums `user` loves that no file of is here: saved ones, and those whose files are gone.
+    /// The latest heart first.
+    pub async fn saved_albums(&self, user: UserId, offset: u32, size: u32) -> Result<Vec<AlbumRow>> {
+        let (user, offset, size) = (user.raw(), i64::from(offset), i64::from(size));
+        let ids = sqlx::query_scalar!(
+            r#"SELECT f.release_id AS "id!: i64" FROM star s
+               JOIN release_group g ON g.id = s.release_group_id AND g.hidden = 0
+               JOIN album_front f ON f.release_group_id = g.id
+               WHERE s.user_id = ? AND f.release_id IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1)
+               ORDER BY s.starred_at DESC, g.id DESC LIMIT ? OFFSET ?"#,
+            user,
+            size,
+            offset
+        )
+        .fetch_all(self.reader())
+        .await?;
         self.album_rows(&ids).await
     }
 }
