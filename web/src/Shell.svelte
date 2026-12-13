@@ -22,6 +22,8 @@
   import Album from "./pages/Album.svelte";
   import Artist from "./pages/Artist.svelte";
   import Edit from "./pages/Edit.svelte";
+  import Found from "./pages/Found.svelte";
+  import FoundArtist from "./pages/FoundArtist.svelte";
   import Discover from "./pages/Discover.svelte";
   import Genre from "./pages/Genre.svelte";
   import Genres from "./pages/Genres.svelte";
@@ -118,6 +120,7 @@
     {:else if route.page === "now"}<Now {phone} />
     {:else if route.page === "album"}{#key route.id}<Album id={route.id} />{/key}
     {:else if route.page === "artist"}{#key route.id}<Artist id={route.id} />{/key}
+    {:else if route.page === "found"}{#key route.at}{#if route.what === "album"}<Found at={route.at} />{:else}<FoundArtist at={route.at} />{/if}{/key}
     {:else if route.page === "song"}{#key route.id}<Song id={route.id} />{/key}
     {:else if route.page === "marks"}<Marks />
     {:else if route.page === "links"}<Links />

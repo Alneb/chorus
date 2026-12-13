@@ -10,6 +10,8 @@ export type Route =
   | { page: "song"; id: Schemas["RecordingUid"] }
   | { page: "genre"; id: Schemas["GenreUid"] }
   | { page: "edit"; of: Schemas["LibraryRef"] }
+  /** An album or artist in full by its address anywhere: `ytmusic:…`, `musicbrainz:…`. */
+  | { page: "found"; what: "album" | "artist"; at: string }
   | { page: "lost" };
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -20,6 +22,15 @@ function isUid<U extends string>(s: string): s is U {
 }
 
 const PLAIN = ["search", "discover", "albums", "artists", "songs", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "server", "tidy"] as const;
+
+/** A hand-typed address may hold a stray `%`. */
+function decoded(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
 
 export function parse(path: string): Route {
   const [first = "", second = "", third = ""] = path.split("/").filter((p) => p !== "");
@@ -34,6 +45,7 @@ export function parse(path: string): Route {
   if (first === "folder" && isUid<Schemas["PlaylistFolderUid"]>(second)) return { page: "folder", id: second };
   if (first === "song" && isUid<Schemas["RecordingUid"]>(second)) return { page: "song", id: second };
   if (first === "genre" && isUid<Schemas["GenreUid"]>(second)) return { page: "genre", id: second };
+  if (first === "found" && (second === "album" || second === "artist") && third !== "") return { page: "found", what: second, at: decoded(third) };
   if (first === "edit") {
     if (second === "recording" && isUid<Schemas["RecordingUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
     if (second === "release" && isUid<Schemas["ReleaseUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
@@ -46,6 +58,7 @@ export function parse(path: string): Route {
 export function href(r: Route): string {
   if (r.page === "home") return "/";
   if (r.page === "edit") return `/edit/${r.of.kind}/${r.of.id}`;
+  if (r.page === "found") return `/found/${r.what}/${encodeURIComponent(r.at)}`;
   return "id" in r ? `/${r.page}/${r.id}` : `/${r.page}`;
 }
 

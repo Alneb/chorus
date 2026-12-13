@@ -55,6 +55,10 @@ pub struct Paging {
     /// Albums only (default `newest`). An unknown value is a 400 from the extractor.
     #[param(inline)]
     pub order: Option<AlbumSort>,
+    /// Albums only: the ones the caller loves that no file of is here, the latest heart first.
+    /// Excludes `order` and `after`.
+    #[serde(default)]
+    pub saved: bool,
 }
 
 /// How `/api/library/albums` is ordered.
@@ -86,8 +90,8 @@ impl Paging {
     /// The keyset start, when this is a keyset request (refusing a mix of both kinds).
     pub(crate) fn keyset(&self) -> Result<Option<i64>, ApiError> {
         match self.after {
-            Some(_) if self.offset != 0 || self.order.is_some() => {
-                Err(ApiError::BadRequest("`after` (keyset paging, id order) excludes `offset` and `order`"))
+            Some(_) if self.offset != 0 || self.order.is_some() || self.saved => {
+                Err(ApiError::BadRequest("`after` (keyset paging, id order) excludes `offset`, `order` and `saved`"))
             }
             Some(a) if a < 0 => Err(ApiError::BadRequest("`after` is an id (0 for the first page)")),
             a => Ok(a),
@@ -207,7 +211,7 @@ pub async fn artist(
 }
 
 /// List albums: one edition of each (its album's default), the others on its page. With `after`,
-/// every edition, for full copies.
+/// every edition, for full copies. With `saved`, the loved albums that have no file here.
 #[utoipa::path(get, path = "/api/library/albums", tag = "library", params(Paging),
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Page<AlbumDto>), (status = 400, description = "unknown `order`, or `after` mixed with `offset`/`order`")))]
@@ -219,6 +223,10 @@ pub async fn albums(
     let (rows, next) = if let Some(after) = p.keyset()? {
         let k = state.svc().library().albums_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
         (k.items, k.next)
+    } else if p.saved {
+        let user = auth.principal.user().id;
+        let saved = state.svc().library().saved_albums(user, p.offset, p.limit()).await;
+        (saved.map_err(|e| store_err(&e))?, None)
     } else {
         let order = p.order.map_or(AlbumOrder::Newest, AlbumOrder::from);
         (

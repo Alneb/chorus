@@ -124,6 +124,10 @@ export const albumShelf = kept(
   async (order: Order) => must(await api.GET("/api/library/albums", { params: { query: { order, limit: 24 } } })).items,
 );
 
+/** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
+export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })));
+export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })));
+
 const genreLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres")));
 export const genres = (): Promise<Schemas["GenreDto"][]> => genreLists("all");
 

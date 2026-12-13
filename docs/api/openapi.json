@@ -4331,6 +4331,14 @@
                 "random"
               ]
             }
+          },
+          {
+            "name": "saved",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -15059,6 +15067,9 @@
           },
           "title": {
             "type": "string"
+          },
+          "playable": {
+            "type": "boolean"
           }
         }
       },

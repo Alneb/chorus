@@ -85,6 +85,8 @@ pub struct Playlist {
 pub struct Library {
     /// Those with an album owned, by name, with those albums.
     pub artists: Vec<Artist>,
+    /// Those with an album no file of is here, with those albums ([`crate::arrange::Filter::Saved`]).
+    pub elsewhere: Vec<Artist>,
     pub albums: HashMap<ReleaseGroupUid, Album>,
     pub tracks: HashMap<TrackUid, Track>,
     /// Tracks the mirror doesn't have: songs newer than the last sync. Named, likeable and playable, but in no list.
@@ -183,7 +185,8 @@ impl Library {
                 },
             );
         }
-        c.artists = artists_of(artists, &c.albums, groups);
+        c.artists = artists_of(artists, &c.albums, groups, true);
+        c.elsewhere = artists_of(artists, &c.albums, groups, false);
         c
     }
 
@@ -214,7 +217,7 @@ impl Library {
     }
 
     pub fn artist(&self, id: ArtistUid) -> Option<&Artist> {
-        self.artists.iter().find(|a| a.id == id)
+        self.artists.iter().chain(&self.elsewhere).find(|a| a.id == id)
     }
 
     /// Every track of an artist's albums, newest album first.
@@ -363,19 +366,20 @@ pub enum Hit {
     Track(TrackUid),
 }
 
-/// Artists with at least one album, by name. Albums whose credited artists have no profile in the
+/// Artists with at least one album that is (or isn't) `owned`, by name. Albums whose credited artists have no profile in the
 /// mirror go under their first credited name, so nothing mirrored is unreachable.
 fn artists_of(
     profiles: &[ArtistProfile],
     albums: &HashMap<ReleaseGroupUid, Album>,
     groups: &[ReleaseGroupPage],
+    owned: bool,
 ) -> Vec<Artist> {
     let year = |g: &ReleaseGroupUid| albums.get(g).and_then(|a| a.year).unwrap_or(i32::MIN);
     let mut placed = HashSet::new();
     let mut out: Vec<(String, Artist)> = Vec::new();
     for p in profiles {
         let mut own: Vec<ReleaseGroupUid> =
-            p.groups.iter().map(|g| g.id).filter(|g| albums.get(g).is_some_and(|a| a.owned)).collect();
+            p.groups.iter().map(|g| g.id).filter(|g| albums.get(g).is_some_and(|a| a.owned == owned)).collect();
         if own.is_empty() {
             continue;
         }
@@ -387,7 +391,7 @@ fn artists_of(
         ));
     }
     let mut orphans: HashMap<ArtistUid, Artist> = HashMap::new();
-    for g in groups.iter().filter(|g| g.group.owned && !placed.contains(&g.group.id)) {
+    for g in groups.iter().filter(|g| g.group.owned == owned && !placed.contains(&g.group.id)) {
         let Some(first) = g.group.credit.first() else { continue };
         orphans
             .entry(first.artist)
