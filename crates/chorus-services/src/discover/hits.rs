@@ -11,7 +11,7 @@ use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_providers::stream::RemoteHit;
 use chorus_providers::stream::cover::CoverUrl;
-use chorus_store::{Materialised, NewStream, Store, TagArtist};
+use chorus_store::{Materialised, NewStream, Store, TagArtist, TrackPlace};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
@@ -39,22 +39,43 @@ struct Claims {
     /// The picture's address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     p: Option<String>,
+    /// Disc and number on the album.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    c: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    n: Option<u32>,
     /// Issued at (Unix ms).
     i: i64,
 }
 
 /// The signed id of a playable row; `None` for albums and artists, which are opened, not played.
 pub fn sign_hit(key: &ServerKey, h: &RemoteHit, now: UnixMs) -> Option<String> {
+    sign_listed(key, h, &Listing::default(), now)
+}
+
+/// Where an album's page lists a song. A row taken for it belongs there, whatever album its provider
+/// files it under.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Listing {
+    pub album: Option<String>,
+    pub disc: Option<u32>,
+    pub number: Option<u32>,
+}
+
+/// [`sign_hit`] for a row on an album's page.
+pub fn sign_listed(key: &ServerKey, h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<String> {
     let RemoteRef::Track { stream, kind } = &h.target else { return None };
     let claims = Claims {
         s: stream.to_string(),
         k: *kind,
         t: h.title.clone(),
         a: h.artists.clone(),
-        l: h.album.clone(),
+        l: at.album.clone().or_else(|| h.album.clone()),
         d: h.duration_ms,
         y: h.year,
         p: h.thumbnail.clone(),
+        c: at.disc,
+        n: at.number,
         i: now.0,
     };
     Some(sign_token(key, PURPOSE, &serde_json::to_vec(&claims).ok()?))
@@ -72,6 +93,7 @@ pub fn open_hit(key: &ServerKey, id: &str, now: UnixMs) -> Result<NewStream> {
         album: claims.l,
         year: claims.y,
         duration: claims.d.map(DurationMs),
+        place: TrackPlace { disc: claims.c, number: claims.n },
     })
 }
 

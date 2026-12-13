@@ -33,6 +33,8 @@
 <Load {load} waiting="Looking on the streaming services…">
   {#snippet children(r)}
     {@const songs = arranged(r.hits.filter(fresh), keys, choice)}
+    <FoundCards title="Albums to stream" cards={cards(r.hits, "album")} row />
+    <FoundCards title="Artists to stream" cards={cards(r.hits, "artist")} row round />
     {#if songs.length > 0 || mine.length === 0}
       <h3>{mine.length === 0 ? "Songs" : "More songs"}</h3>
     {/if}
@@ -46,8 +48,6 @@
         {/if}
       {/each}
     </ul>
-    <FoundCards title="Albums to stream" cards={cards(r.hits, "album")} row />
-    <FoundCards title="Artists to stream" cards={cards(r.hits, "artist")} row round />
     {#each r.providers.filter((p) => p.outcome !== "ok") as p (p.provider)}
       <p>{provider(p.provider)} didn’t answer: {p.message ?? p.outcome}</p>
     {/each}

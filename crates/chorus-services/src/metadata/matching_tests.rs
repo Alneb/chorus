@@ -156,6 +156,7 @@ async fn a_streamed_song_finds_its_album() {
                 album: Some("Untrue".into()),
                 year: None,
                 duration: Some(DurationMs(ms)),
+                place: chorus_store::TrackPlace::default(),
             })
             .await
             .unwrap();

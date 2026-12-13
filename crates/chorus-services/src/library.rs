@@ -153,9 +153,9 @@ impl Library<'_> {
         Ok(art::cover(self.store, art, album, size).await?)
     }
 
-    /// Keep a stream's cover for its edition, unless it has one.
-    pub async fn keep_cover(&self, art: &ArtCache, release: Id<Release>, cover: &CoverUrl) {
-        crate::discover::cover::keep_cover(self.store, art, release, cover).await;
+    /// Keep a stream's cover for its edition, unless it has one; waits only a moment.
+    pub async fn keep_cover(&self, art: &ArtCache, release: Id<Release>, cover: CoverUrl) {
+        crate::discover::cover::keep_cover_soon(self.store, art, release, cover).await;
     }
 
     /// `artist`'s portrait as a file in the art cache, if one was fetched (METADATA.md MD2).

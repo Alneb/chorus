@@ -235,6 +235,18 @@ impl Metadata {
         Ok(LookedUp { candidates: found.into_iter().map(|r| (r, None)).collect(), decision: None })
     }
 
+    /// Ask MusicBrainz about a streamed song's album in the background (year, genres, artists' ids and
+    /// through them their pictures), so it has them while it plays. The sweep asks again if this fails.
+    pub fn learn_soon(&self, release: Id<Release>) {
+        let metadata = self.clone();
+        tokio::spawn(async move {
+            match metadata.match_now(Source::MusicBrainz, release).await {
+                Ok(_) | Err(MetadataError::Off(_)) => {}
+                Err(e) => info!(error = %e, "a streamed song's album can't be looked up now; the sweep asks again"),
+            }
+        });
+    }
+
     /// Ask about one release now, if it is due: a song somebody just began to stream shouldn't wait
     /// for the sweep to come to it.
     pub async fn match_now(&self, source: Source, release: Id<Release>) -> Result<MatchReport, MetadataError> {
