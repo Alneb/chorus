@@ -240,7 +240,7 @@ fn query_of(q: &QueryIn) -> Result<Query, ApiError> {
     if facts.title.is_none() && facts.barcode.is_none() && facts.isrcs.is_empty() {
         return Err(ApiError::BadRequest("a query needs a title, a barcode or an ISRC"));
     }
-    Ok(Query { kind, facts, tracks: Vec::new() })
+    Ok(Query { kind, facts, tracks: Vec::new(), partial: false })
 }
 
 fn lookup_view(source: Source, looked: &LookedUp) -> LookupOut {

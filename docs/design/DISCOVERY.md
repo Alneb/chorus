@@ -415,6 +415,28 @@ whose service names none, such as a YouTube video [G-362].
 Next [G-363]: `hidden` shall mean only what a person hid, and being in the library's lists is its own
 fact. A song whose file is gone then stays a song, and plays from a provider.
 
+### Reachable, owned, hidden [G-363]
+
+*Design; not built.* One flag (`hidden`) carries three facts today. They become separate (owner,
+2026-12-13):
+
+| Fact | Means | Who reads it |
+|---|---|---|
+| **hidden by a person** | a `user_override` says so | everything: the song answers nowhere but in the hidden list |
+| **reachable** | something can play it, or somebody loves it, lists it or heard it | its own page, search, Loved songs, playlists, history, the clients' mirror |
+| **owned** | a file of it is here | Albums, Artists, Songs, Genres, shuffle of the library |
+
+- A loved stream is reachable and not owned: it is under Loved songs, in playlists and in the
+  history, and no library list names it. This **replaces** the earlier rule that a kept stream joins
+  the library's lists.
+- `owned` goes out on recordings, releases and artists, and the mirror keeps it. Without it a client
+  would either list streams among the albums or lose loved ones, since it drops what is not sent.
+- An album is owned when at least one of its songs is. Its page still shows the **whole** album:
+  missing songs play from a provider [G-176], and one button saves the album.
+- A song whose file is gone stays reachable. It plays from a provider only when title, artist, version
+  and length agree, with a small mark; otherwise the person is asked.
+- A heart never downloads. Downloading is an explicit act of its own [G-168, G-175], not built yet.
+
 <a id="stream-cache"></a>
 ## 7. The stream cache and owning a song
 
