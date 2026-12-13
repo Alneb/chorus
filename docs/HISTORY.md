@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 22:14:41 CET
+Last regenerated: 2026-12-13 22:52:01 CET
 
 ## Summary
 
-- Commits: 823
+- Commits: 825
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,10 +13,12 @@ Last regenerated: 2026-12-13 22:14:41 CET
 ## Graph
 
 ```
-* 2e1c4ca7 2026-12-13 alneb  (HEAD -> main) refactor: pay back the debt the last commits raised (CI's docs gate failed on it); three exemptions fewer than before
+* 60245ef0 2026-12-13 alneb  (HEAD -> main) feat: the Server page reworked (an overview with problems, then tabs) and Tidy up inbox-first; the apps keep recent music offline by default
+* f55c1d47 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 2e1c4ca7 2026-12-13 alneb  refactor: pay back the debt the last commits raised (CI's docs gate failed on it); three exemptions fewer than before
 * 87d50108 2026-12-13 alneb  docs: history
 * 747f8762 2026-12-13 alneb  feat: a device may manage the server when granted (at sign-in, or from a browser), the apps show the Server page then
-* eb81b9f6 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* eb81b9f6 2026-12-13 alneb  docs: history
 * df4c8728 2026-12-13 alneb  fix(auth): chorus starts and serves while the identity provider is down; the IdP is found at first use and retried in the background
 * a64787e2 2026-12-13 alneb  docs: history
 * 40a883fb 2026-12-13 alneb  feat(app): chorus as a Tauri app for Linux and Android (docs/design/APP.md)
@@ -1556,6 +1558,73 @@ Last regenerated: 2026-12-13 22:14:41 CET
 ```
 
 ## Commits with stats
+
+### 60245ef0 — feat: the Server page reworked (an overview with problems, then tabs) and Tidy up inbox-first; the apps keep recent music offline by default
+
+- Author: alneb
+- Date: 2026-12-13
+
+ Cargo.lock                                         |   1 +
+ Cargo.toml                                         |   1 +
+ crates/chorus-api/Cargo.toml                       |   1 +
+ crates/chorus-api/src/lib.rs                       |   7 +
+ crates/chorus-api/src/ports.rs                     |  10 +
+ crates/chorus-api/src/status.rs                    | 332 ++++++++++++
+ crates/chorus-auth/src/at_idp.rs                   |   5 +
+ crates/chorus-client-core/src/api.rs               |  67 +--
+ crates/chorus-client-core/src/api/admin.rs         | 114 ++++
+ crates/chorus-client-core/src/offline.rs           |   9 +-
+ crates/chorus-client-core/tests/it/layers.rs       |   5 +
+ crates/chorus-client-core/tests/it/parity.rs       |  18 +-
+ crates/chorus-providers/src/health.rs              |  88 +++
+ crates/chorus-providers/src/http.rs                |  22 +-
+ crates/chorus-providers/src/lib.rs                 |   1 +
+ crates/chorus-server/src/api_ports.rs              |   4 +-
+ crates/chorus-server/src/cli_parity.rs             |  11 +-
+ crates/chorus-server/src/lib.rs                    |   1 +
+ crates/chorus-server/src/log_ring.rs               |  86 +++
+ crates/chorus-server/src/main.rs                   |  13 +-
+ crates/chorus-services/src/art.rs                  |   5 +
+ crates/chorus-services/src/discover/mod.rs         |   5 +
+ .../chorus-services/src/discover/stream_cache.rs   |   5 +
+ crates/chorus-services/src/disk_cache.rs           |  59 +-
+ crates/chorus-services/src/lib.rs                  |   4 +-
+ crates/chorus-services/src/settings.rs             |   2 +
+ crates/chorus-services/src/transcode.rs            |   5 +
+ crates/chorus-store/src/lib.rs                     |   8 +
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ crates/chorus-wire/src/status.rs                   | 151 ++++++
+ docs/CREDITS.md                                    |   2 +
+ docs/INDEX.md                                      |   3 +
+ docs/api/openapi.json                              | 597 +++++++++++++++++++++
+ docs/design/APP.md                                 |   2 +-
+ docs/design/CAPABILITIES.md                        |   1 +
+ docs/design/CLIENT-CORE.md                         |   7 +-
+ docs/design/SERVER-PAGE.md                         |  86 +++
+ web/src/Shell.svelte                               |   4 +-
+ web/src/lib/api/schema.ts                          | 392 ++++++++++++++
+ web/src/lib/format.ts                              |  19 +
+ web/src/lib/router.svelte.ts                       |  14 +
+ web/src/lib/ui/Again.svelte                        |   7 +
+ web/src/lib/ui/server/Apps.svelte                  |  33 ++
+ web/src/lib/ui/server/Health.svelte                |  54 ++
+ web/src/lib/ui/server/Log.svelte                   |  52 ++
+ web/src/lib/ui/server/Overview.svelte              |  82 +++
+ web/src/lib/ui/server/Storage.svelte               |  58 ++
+ web/src/lib/ui/server/Work.svelte                  |  29 +-
+ web/src/lib/ui/tidy/Downloads.svelte               |   5 +-
+ web/src/pages/Server.svelte                        |  39 +-
+ web/src/pages/Tidy.svelte                          |  35 +-
+ web/src/styles/base.css                            |  25 +
+ 52 files changed, 2454 insertions(+), 133 deletions(-)
+
+### f55c1d47 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 38 ++++++++++++++++++++++++++++++++++----
+ 1 file changed, 34 insertions(+), 4 deletions(-)
 
 ### 2e1c4ca7 — refactor: pay back the debt the last commits raised (CI's docs gate failed on it); three exemptions fewer than before
 
@@ -14042,6 +14111,6 @@ Last regenerated: 2026-12-13 22:14:41 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 3]
+## main...origin/main [adelante 1]
  M docs/HISTORY.md
 ```
