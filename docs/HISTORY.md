@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 21:55:21 CET
+Last regenerated: 2026-12-13 22:14:41 CET
 
 ## Summary
 
-- Commits: 821
+- Commits: 823
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-13 21:55:21 CET
 ## Graph
 
 ```
-* 747f8762 2026-12-13 alneb  (HEAD -> main) feat: a device may manage the server when granted (at sign-in, or from a browser), the apps show the Server page then
+* 2e1c4ca7 2026-12-13 alneb  (HEAD -> main) refactor: pay back the debt the last commits raised (CI's docs gate failed on it); three exemptions fewer than before
+* 87d50108 2026-12-13 alneb  docs: history
+* 747f8762 2026-12-13 alneb  feat: a device may manage the server when granted (at sign-in, or from a browser), the apps show the Server page then
 * eb81b9f6 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
 * df4c8728 2026-12-13 alneb  fix(auth): chorus starts and serves while the identity provider is down; the IdP is found at first use and retried in the background
 * a64787e2 2026-12-13 alneb  docs: history
@@ -1554,6 +1556,34 @@ Last regenerated: 2026-12-13 21:55:21 CET
 ```
 
 ## Commits with stats
+
+### 2e1c4ca7 — refactor: pay back the debt the last commits raised (CI's docs gate failed on it); three exemptions fewer than before
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-api/src/login.rs               |  16 +-
+ crates/chorus-auth/src/at_idp.rs             |   5 -
+ crates/chorus-client-core/src/login.rs       |  10 +-
+ crates/chorus-client-core/src/reads.rs       |  95 +++++++-----
+ crates/chorus-client-core/tests/it/layers.rs |  21 ++-
+ crates/chorus-server/src/idp.rs              | 103 +++++++++++++
+ crates/chorus-server/src/main.rs             | 102 +------------
+ docs/DEBT.md                                 | 217 +++++++++++++--------------
+ docs/debt-baseline.json                      |   4 +-
+ docs/design/CAPABILITIES.md                  |   2 +-
+ web/src/lib/AppSignIn.svelte                 |  28 +---
+ web/src/lib/PasswordLogin.svelte             |  20 +--
+ web/src/styles/base.css                      |  22 +++
+ 13 files changed, 333 insertions(+), 312 deletions(-)
+
+### 87d50108 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 64 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 59 insertions(+), 5 deletions(-)
 
 ### 747f8762 — feat: a device may manage the server when granted (at sign-in, or from a browser), the apps show the Server page then
 
@@ -14012,6 +14042,6 @@ Last regenerated: 2026-12-13 21:55:21 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 1]
+## main...origin/main [adelante 3]
  M docs/HISTORY.md
 ```
