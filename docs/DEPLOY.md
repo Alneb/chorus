@@ -136,6 +136,13 @@ they send ids of what is in your library to another service:
 
 They use the same contact. `chorusd metadata gather` runs them once by hand.
 
+## The extractor's sandbox
+
+Outside a container, the extractor (YouTube Music, YouTube) runs under bubblewrap. Inside one,
+bubblewrap can't mount `/proc`, so chorus tries it once at start, logs a warning and runs the
+extractor without it: the container is then the sandbox. `--extract-sandbox none`
+(`CHORUS_EXTRACT_SANDBOX=none`) skips the try and the warning.
+
 ## Transcoding
 
 `ffmpeg` (in the image) transcodes when a client asks for another format or bitrate. Results are
@@ -149,3 +156,4 @@ _Updated in session-012 — 2026-12-10 (read-only library mode, playlist import 
 _Updated in session-012 — 2026-12-10 (the art cache)._
 _Updated after session-017 — 2026-12-12 (cover, portrait and text sources)._
 _Updated after session-017 — 2026-12-13 (the built-in contact; similar artists)._
+_Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._

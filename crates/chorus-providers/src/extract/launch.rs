@@ -9,7 +9,8 @@
 //! * a memory cap: `MemoryMax` under systemd-run, and the supervisor's RSS watch under every
 //!   sandbox (`supervisor::rss_of_tree`), so the cap holds even with no sandbox at all.
 //!
-//! Sandbox choice, in order: bwrap when it is installed (the container image ships it), else
+//! Sandbox choice, in order: bwrap when it is installed and works (the container image ships it,
+//! but inside a container it can't mount `/proc`, so it is tried once first), else
 //! `systemd-run --user --scope` (memory cap only: a scope can't hide files), else none, with a
 //! loud warning at every start.
 
@@ -39,7 +40,7 @@ impl Sandbox {
             Some("systemd-run") => return find("systemd-run").map_or(Self::None, Self::SystemdRun),
             _ => {}
         }
-        if let Some(p) = find("bwrap") {
+        if let Some(p) = find("bwrap").filter(|p| bwrap_works(p)) {
             Self::Bwrap(p)
         } else if let Some(p) = find("systemd-run") {
             Self::SystemdRun(p)
@@ -53,6 +54,29 @@ impl Sandbox {
             Self::Bwrap(_) => "bwrap",
             Self::SystemdRun(_) => "systemd-run",
             Self::None => "none",
+        }
+    }
+}
+
+/// Whether bwrap can build the sidecar's namespaces here. Inside a container it usually can't
+/// (podman and Docker mask parts of `/proc`, so a fresh `/proc` mount is refused), and every
+/// sidecar start would fail; the container is then the sandbox.
+fn bwrap_works(bwrap: &Path) -> bool {
+    let tried = std::process::Command::new(bwrap)
+        .args(["--unshare-all", "--share-net", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .output();
+    match tried {
+        Ok(out) if out.status.success() => true,
+        Ok(out) => {
+            let why = String::from_utf8_lossy(&out.stderr);
+            tracing::warn!(why = why.trim(), "bwrap is installed but can't sandbox here; trying the next sandbox");
+            false
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "bwrap is installed but didn't start; trying the next sandbox");
+            false
         }
     }
 }
