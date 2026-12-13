@@ -40,6 +40,8 @@
 
   /** Its own sound quality, for an app that can't choose one itself. */
   async function choose(e: MouseEvent, d: Device): Promise<void> {
+    // The button is only known now, not after the answer.
+    menu.open(e, []);
     const params = { path: { id: d.id } };
     const { quality: own } = must(await api.GET("/api/devices/{id}/stream-quality", { params }));
     const set = (quality: Schemas["StreamQuality"] | null): void => {
