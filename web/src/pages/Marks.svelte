@@ -1,0 +1,107 @@
+<script lang="ts">
+  // What the user loved, rated and hid, newest first, each with its way back.
+  import { api, type Schemas } from "../lib/api/client";
+  import { artist, group, must, recording } from "../lib/data";
+  import { count, day } from "../lib/format";
+  import type { Target } from "../lib/marks.svelte";
+  import { notices } from "../lib/notices.svelte";
+  import { href, type Route } from "../lib/router.svelte";
+  import Load from "../lib/ui/Load.svelte";
+  import PageHead from "../lib/ui/PageHead.svelte";
+  type Event = Schemas["MarkEventDto"];
+  type Mark = Schemas["MarkDto"];
+
+  const SIZE = 50;
+  let items: Event[] = $state.raw([]);
+  let end = $state(false);
+  const last = $derived(items.at(-1));
+
+  async function read(before?: Event["id"]): Promise<void> {
+    const query = before === undefined ? { limit: SIZE } : { limit: SIZE, before };
+    const page = must(await api.GET("/api/me/journal", { params: { query } }));
+    items = before === undefined ? page.items : [...items, ...page.items];
+    end = page.next === null || page.next === undefined;
+  }
+
+  async function undo(e: Event): Promise<void> {
+    must(await api.POST("/api/me/journal/{id}/undo", { params: { path: { id: e.id } } }));
+    await read();
+  }
+
+  interface Named { name: string; to: Route }
+  async function named(t: Target): Promise<Named> {
+    if (t.kind === "recording") return { name: (await recording(t.id)).title, to: { page: "song", id: t.id } };
+    if (t.kind === "artist") return { name: (await artist(t.id)).artist.name, to: { page: "artist", id: t.id } };
+    const g = (await group(t.id)).group;
+    const at = g.default_edition;
+    return { name: g.title, to: at === null || at === undefined ? { page: "albums" } : { page: "album", id: at } };
+  }
+
+  const targetOf = (m: Mark): Target => (m.mark === "like" ? { kind: "recording", id: m.recording } : m.target);
+
+  function did(m: Mark): string {
+    switch (m.mark) {
+      case "like":
+        return m.after === "love" ? "Loved" : m.after === "hate" ? "Hated" : m.before === "hate" ? "No longer hated" : "No longer loved";
+      case "star":
+        return m.on ? "Loved" : "No longer loved";
+      case "rating":
+        return m.after === null || m.after === undefined ? "Took the rating off" : `Gave ${count(m.after, "star")} to`;
+      case "exclusion":
+        return m.on ? "Kept out of shuffle" : "Back in shuffle";
+    }
+  }
+</script>
+
+<PageHead title="Your marks"><p class="soft">What you loved, rated and hid, newest first.</p></PageHead>
+<Load load={() => read()}>
+    <ol>
+      {#each items as e (e.id)}
+        {@const m = e.mark}
+        {#if m !== null && m !== undefined}
+          <li class:undone={(e.undone_by ?? null) !== null}>
+            <small>{day(e.at)}</small>
+            <span class="cut">{did(m)}
+              <Load load={() => named(targetOf(m))}>{#snippet children(n)}<a href={href(n.to)}><b>{n.name}</b></a>{/snippet}</Load>
+            </span>
+            {#if (e.undone_by ?? null) === null && (e.undoes ?? null) === null}
+              <button type="button" class="quiet small" onclick={() => { notices.attempt(undo(e)); }}>Undo</button>
+            {:else}<small>{(e.undoes ?? null) === null ? "taken back" : "undo"}</small>{/if}
+          </li>
+        {/if}
+      {:else}
+        <li>Love or rate a song and it shows up here.</li>
+      {/each}
+    </ol>
+    {#if last !== undefined && !end}<p><button type="button" class="quiet" onclick={() => { notices.attempt(read(last.id)); }}>Show older</button></p>{/if}
+</Load>
+
+<style>
+  .soft {
+    color: var(--ink-soft);
+  }
+  ol,
+  ol + p {
+    padding: 4px 28px 24px;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    min-height: 46px;
+    border-bottom: 1px solid var(--line);
+  }
+  .undone .cut {
+    opacity: 0.55;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  @media (max-width: 720px) {
+    ol,
+    ol + p {
+      padding-inline: 18px;
+    }
+  }
+</style>

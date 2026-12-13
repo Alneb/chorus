@@ -19,7 +19,7 @@ export class Refused extends Error {
   }
 }
 
-interface Answer<T> {
+export interface Answer<T> {
   data?: T;
   error?: unknown;
   response: Response;
@@ -83,6 +83,31 @@ export const album = kept("library", async (id: Schemas["ReleaseUid"]) =>
 
 export const artist = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/library/artists/{id}", { params: { path: { id } } })),
+);
+
+/** One edition, with the release group (the album as a whole) it belongs to. */
+export const edition = kept("library", async (id: Schemas["ReleaseUid"]) =>
+  must(await api.GET("/api/library/releases/{id}", { params: { path: { id } } })),
+);
+
+export const group = kept("library", async (id: Schemas["ReleaseGroupUid"]) =>
+  must(await api.GET("/api/library/release-groups/{id}", { params: { path: { id } } })),
+);
+
+export const groupInfo = kept("library", async (id: Schemas["ReleaseGroupUid"]) =>
+  must(await api.GET("/api/library/release-groups/{id}/info", { params: { path: { id } } })),
+);
+
+export const profile = kept("library", async (id: Schemas["ArtistUid"]) =>
+  must(await api.GET("/api/library/artists/{id}/profile", { params: { path: { id } } })),
+);
+
+export const artistInfo = kept("library", async (id: Schemas["ArtistUid"]) =>
+  must(await api.GET("/api/library/artists/{id}/info", { params: { path: { id } } })),
+);
+
+export const copies = kept("library", async (id: Schemas["RecordingUid"]) =>
+  must(await api.GET("/api/library/recordings/{id}/copies", { params: { path: { id } } })).copies,
 );
 
 export const recording = kept("library", async (id: Schemas["RecordingUid"]) =>

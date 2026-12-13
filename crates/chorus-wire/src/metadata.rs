@@ -83,7 +83,7 @@ pub struct SourceLinkDto {
 /// `POST /api/metadata/{kind}/{id}/links`: link the entity to a source's record by hand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct LinkIn {
+pub struct SourceLinkIn {
     pub record: RecordRefDto,
 }
 
@@ -99,7 +99,7 @@ pub struct UseClaimIn {
 /// What a link or unlink did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct LinkOut {
+pub struct SourceLinkOut {
     /// Links added (link) or lifted (unlink); 0 when there was nothing to do.
     pub changed: u32,
     /// Link only: the record's MBID is another library entity's already (a duplicate to merge).

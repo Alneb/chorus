@@ -29,6 +29,8 @@
   import Playlists from "./pages/Playlists.svelte";
   import Search from "./pages/Search.svelte";
   import Settings from "./pages/Settings.svelte";
+  import Marks from "./pages/Marks.svelte";
+  import Song from "./pages/Song.svelte";
   import Songs from "./pages/Songs.svelte";
 
   const { me }: { me: Me } = $props();
@@ -106,6 +108,8 @@
     {:else if route.page === "now"}<Now {phone} />
     {:else if route.page === "album"}{#key route.id}<Album id={route.id} />{/key}
     {:else if route.page === "artist"}{#key route.id}<Artist id={route.id} />{/key}
+    {:else if route.page === "song"}{#key route.id}<Song id={route.id} />{/key}
+    {:else if route.page === "marks"}<Marks />
     {:else if route.page === "playlist"}{#key route.id}<Playlist id={route.id} />{/key}
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>

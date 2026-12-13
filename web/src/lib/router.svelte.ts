@@ -2,10 +2,11 @@
 import type { Schemas } from "./api/client";
 
 export type Route =
-  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "history" | "playlists" | "now" | "settings" }
+  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "history" | "playlists" | "now" | "settings" | "marks" }
   | { page: "album"; id: Schemas["ReleaseUid"] }
   | { page: "artist"; id: Schemas["ArtistUid"] }
   | { page: "playlist"; id: Schemas["PlaylistUid"] }
+  | { page: "song"; id: Schemas["RecordingUid"] }
   | { page: "lost" };
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -15,7 +16,7 @@ function isUid<U extends string>(s: string): s is U {
   return UUID.test(s);
 }
 
-const PLAIN = ["search", "discover", "albums", "artists", "songs", "history", "playlists", "now", "settings"] as const;
+const PLAIN = ["search", "discover", "albums", "artists", "songs", "history", "playlists", "now", "settings", "marks"] as const;
 
 export function parse(path: string): Route {
   const [first = "", second = ""] = path.split("/").filter((p) => p !== "");
@@ -27,6 +28,7 @@ export function parse(path: string): Route {
   if (first === "album" && isUid<Schemas["ReleaseUid"]>(second)) return { page: "album", id: second };
   if (first === "artist" && isUid<Schemas["ArtistUid"]>(second)) return { page: "artist", id: second };
   if (first === "playlist" && isUid<Schemas["PlaylistUid"]>(second)) return { page: "playlist", id: second };
+  if (first === "song" && isUid<Schemas["RecordingUid"]>(second)) return { page: "song", id: second };
   return { page: "lost" };
 }
 

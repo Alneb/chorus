@@ -46,18 +46,12 @@
 </script>
 
 <LibraryHead page="songs">
-  <div class="acts">
-    <button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={18} />Shuffle</button>
-    <Sort {order} change={sortBy} />
-  </div>
+  <button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={18} />Shuffle</button>
+  <Sort {order} change={sortBy} />
 </LibraryHead>
 <SongTable {tracks} {more} columns={["cover", "album", "year", "format"]} play={(i) => { player.play({ kind: "library" }, tracks.map((t) => t.id), i); }} />
 
 <style>
-  .acts {
-    display: flex;
-    gap: 8px;
-  }
   .quiet {
     min-height: 38px;
     padding: 0 16px 0 13px;

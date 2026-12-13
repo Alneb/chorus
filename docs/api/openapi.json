@@ -7740,7 +7740,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LinkIn"
+                "$ref": "#/components/schemas/SourceLinkIn"
               }
             }
           },
@@ -7751,7 +7751,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LinkOut"
+                  "$ref": "#/components/schemas/SourceLinkOut"
                 }
               }
             }
@@ -7845,7 +7845,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LinkOut"
+                  "$ref": "#/components/schemas/SourceLinkOut"
                 }
               }
             }
@@ -16988,6 +16988,15 @@
           }
         }
       },
+      "MatchQuality": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "exact"
+        ]
+      },
       "Materialise": {
         "type": "object",
         "description": "`POST /api/discover/materialise`: a search row somebody wants to play or keep.",
@@ -18946,10 +18955,13 @@
       "Quality": {
         "type": "string",
         "enum": [
-          "low",
-          "medium",
+          "original",
           "high",
-          "exact"
+          "normal",
+          "low",
+          "mp3_high",
+          "mp3_normal",
+          "mp3_low"
         ]
       },
       "QueryIn": {
@@ -21819,6 +21831,40 @@
           }
         }
       },
+      "SourceLinkIn": {
+        "type": "object",
+        "description": "`POST /api/metadata/{kind}/{id}/links`: link the entity to a source's record by hand.",
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/RecordRefDto"
+          }
+        }
+      },
+      "SourceLinkOut": {
+        "type": "object",
+        "description": "What a link or unlink did.",
+        "required": [
+          "changed",
+          "taken"
+        ],
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Links added (link) or lifted (unlink); 0 when there was nothing to do.",
+            "minimum": 0
+          },
+          "taken": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Link only: the record's MBID is another library entity's already (a duplicate to merge).",
+            "minimum": 0
+          }
+        }
+      },
       "SourceStatus": {
         "type": "object",
         "description": "`GET /api/metadata/sources`: every source that has said something, or is on.",
@@ -22046,7 +22092,7 @@
           "quality": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Quality"
+                "$ref": "#/components/schemas/MatchQuality"
               },
               {
                 "type": "null"

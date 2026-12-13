@@ -2,5 +2,5 @@
 import { BrowserPlayer } from "./browser.svelte";
 import type { Player } from "./types";
 
-export type { Device, EntryId, Player, QueueEntry, Repeat, Source } from "./types";
+export type { Device, EntryId, Player, QueueEntry, Repeat, Shuffler, Source } from "./types";
 export const player: Player = new BrowserPlayer();

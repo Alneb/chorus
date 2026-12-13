@@ -1,5 +1,6 @@
 <script lang="ts">
   import { player } from "../player";
+  import { shuffleMenu } from "./actions";
   import Icon from "./Icon.svelte";
   const { big = false }: { big?: boolean } = $props();
   const REPEATS = { off: "Repeat: off", all: "Repeat: all", one: "Repeat: this song" };
@@ -7,7 +8,7 @@
 </script>
 
 <div class="transport" class:big>
-  <button type="button" class="round dot" aria-pressed={player.shuffled} aria-label="Shuffle" title="Shuffle" onclick={player.toggleShuffle}>
+  <button type="button" class="round dot" aria-pressed={player.shuffled} aria-label="Shuffle" title="Shuffle (right click: how)" onclick={player.toggleShuffle} oncontextmenu={shuffleMenu}>
     <Icon name="shuffle" />
   </button>
   <button type="button" class="round step" aria-label="Previous" disabled={none} onclick={player.previous}>

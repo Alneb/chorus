@@ -1,24 +1,28 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
-  import { playlist, type Entry, type Playlist, type Track } from "../lib/data";
+  import { playlist, playlists, type Entry, type Playlist, type Track } from "../lib/data";
   import { count, span } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
-  import { copy, editable, edits, erase, move, remove, rename, told, undo } from "../lib/playlists";
+  import { copy, editable, edits, erase, folderPath, move, newFolder, putIn, remove, rename, told, undo } from "../lib/playlists";
   import { router } from "../lib/router.svelte";
   import { ask } from "../lib/ui/ask.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { menu, type Item } from "../lib/ui/menu.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import Match from "../lib/ui/Match.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Quad from "../lib/ui/Quad.svelte";
+  import Sharing from "../lib/ui/Sharing.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
   import { arranged, OWN, trackKeys, type Choice } from "../lib/view";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
 
   let choice: Choice = $state.raw(OWN);
+  let sharing = $state(false);
+  let room = $state(50);
 
   // Asked again after each change, with the old list on screen until the new one is there.
   const load = $derived.by(() => {
@@ -74,9 +78,26 @@
     else menu.open(e, done.map((d) => ({ label: told(d), icon: "back", act: () => { notices.attempt(undo(id, d.id)); } })));
   }
 
+  async function intoNew(): Promise<void> {
+    const name = await ask.name({ title: "New folder", action: "Create", name: "My folder" });
+    if (name !== undefined) await putIn(id, (await newFolder(name)).id);
+  }
+
+  async function chooseFolder(e: MouseEvent, p: Playlist): Promise<void> {
+    const { folders } = await playlists();
+    const here = p.folder ?? null;
+    menu.open(e, [
+      { label: "New folder…", icon: "plus", act: () => { notices.attempt(intoNew()); } },
+      { label: "No folder", checked: here === null, act: () => { notices.attempt(putIn(id, null)); } },
+      ...folders.map((f): Item => ({ label: folderPath(folders, f.id), checked: f.id === here, act: () => { notices.attempt(putIn(id, f.id)); } })),
+    ]);
+  }
+
   function more(e: MouseEvent, p: Playlist): void {
     menu.open(e, [
-      ...(p.access === "owner" ? [{ label: "Rename…", icon: "edit", act: () => { notices.attempt(askName(p)); } } satisfies Item] : []),
+      ...(p.access === "owner" ? [{ label: "Rename…", icon: "edit", act: () => { notices.attempt(askName(p)); } } satisfies Item,
+        { label: "Share…", icon: "artists", act: () => { sharing = true; } } satisfies Item,
+        { label: "Put in a folder…", icon: "albums", act: () => { notices.attempt(chooseFolder(e, p)); } } satisfies Item] : []),
       { label: "Save a copy…", icon: "plus", act: () => { notices.attempt(askCopy(p)); } },
       ...(editable(p) ? [{ label: "Undo a change…", icon: "back", act: () => { notices.attempt(chooseUndo(e)); } } satisfies Item] : []),
       ...(p.access === "owner" ? [{ label: "Delete…", icon: "trash", act: () => { notices.attempt(askErase(p)); } } satisfies Item] : []),
@@ -95,7 +116,7 @@
     <PageHead title={p.name}>
       {#snippet picture()}<Quad {tracks} name={p.name} size={216} />{/snippet}
       <p class="soft">
-        {count(entries.length, "song")} · {span(tracks.reduce((s, t) => s + (t.duration_ms ?? 0), 0))}{#if p.access !== "owner"} · by {p.owner}{/if}{#if members.length > 0} · shared with {count(members.length, "person", "people")}{/if}
+        {count(entries.length, "song")} · {span(tracks.reduce((s, t) => s + (t.duration_ms ?? 0), 0))}{p.access === "owner" ? "" : ` · by ${p.owner}`}{members.length === 0 ? "" : ` · shared with ${count(members.length, "person", "people")}`}
       </p>
       {#snippet acts()}
         <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "playlist", id }, ids, player.shuffled ? undefined : 0); }}>
@@ -108,6 +129,7 @@
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { more(e, p); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
+    {#if sharing}<Sharing {id} name={p.name} {members} close={() => { sharing = false; }} />{/if}
     {#if entries.length === 0}
       <p class="soft empty">Nothing in it yet. Add songs from their menu: “Add to a playlist…”.</p>
     {:else}
@@ -123,10 +145,9 @@
       <section>
         <h2>Not in your library <small>{count(missing.length, "song")}</small></h2>
         <ul>
-          {#each missing.slice(0, 200) as e (e.id)}
-            <li><b class="cut">{e.hints.title ?? "Unnamed"}</b><small class="cut">{e.hints.artist ?? ""}</small></li>
-          {/each}
+          {#each missing.slice(0, room) as e (e.id)}<Match {id} entry={e} {mine} />{/each}
         </ul>
+        {#if missing.length > room}<button type="button" class="quiet" onclick={() => { room += 100; }}>Show more</button>{/if}
       </section>
     {/if}
   {/snippet}
@@ -142,8 +163,7 @@
   section {
     padding: 8px 28px 28px;
   }
-  li {
-    padding: 7px 0;
-    border-bottom: 1px solid var(--line);
+  section .quiet {
+    margin-top: 14px;
   }
 </style>

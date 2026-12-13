@@ -8,8 +8,11 @@
   import { songMenu } from "./actions";
   import Icon from "./Icon.svelte";
   import Load from "./Load.svelte";
+  import SortBy from "./SortBy.svelte";
+  import { arranged, OWN, type Choice } from "../view";
   const { q }: { q: string } = $props();
   type Hit = Schemas["RemoteHitDto"];
+  let choice: Choice = $state.raw(OWN);
   let busy: string | undefined = $state();
 
   const load = async (): Promise<Schemas["DiscoverSearch"]> =>
@@ -30,10 +33,10 @@
 </script>
 
 <section>
-  <h2>From your stream sources</h2>
+  <h2>From your stream sources <SortBy list="discover" {choice} change={(c) => { choice = c; }} /></h2>
   <Load {load}>
     {#snippet children(r)}
-      {@const songs = r.hits.filter(playable)}
+      {@const songs = arranged(r.hits.filter(playable), (h) => ({ title: h.title, artist: h.artists[0] ?? null, album: h.album ?? null, length: h.duration_ms ?? null }), choice)}
       {#each r.providers.filter((p) => p.outcome !== "ok") as p (p.provider)}
         <p><small>{provider(p.provider)}: {p.message ?? p.outcome}</small></p>
       {/each}
@@ -61,6 +64,11 @@
 <style>
   section {
     padding: 14px 28px 28px;
+  }
+  h2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
   }
   ul {
     margin: 8px -10px 0;

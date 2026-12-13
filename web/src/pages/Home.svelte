@@ -92,7 +92,7 @@
     {#snippet children(heard)}
       <Shelf title="Most played" note="in the last 30 days" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")}>
         {#snippet act()}
-          <button type="button" class="quiet" onclick={() => { notices.attempt(onRepeat()); }}><Icon name="play" fill />Play these songs</button>
+          <button type="button" class="quiet small" onclick={() => { notices.attempt(onRepeat()); }}><Icon name="play" fill />Play these songs</button>
         {/snippet}
       </Shelf>
     {/snippet}

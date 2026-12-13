@@ -9,7 +9,7 @@ import { prefs } from "../prefs.svelte";
 import { Deck, levelled, source } from "./deck";
 import { PlayLog } from "./plays";
 import { sections } from "./queue";
-import type { Device, DeviceId, EntryId, Player, Repeat, Source, TrackId } from "./types";
+import type { Device, DeviceId, EntryId, Player, Repeat, Shuffler, Source, TrackId } from "./types";
 
 type Queue = Schemas["QueueDto"];
 type Op = Schemas["QueueOp"];
@@ -46,6 +46,7 @@ export class BrowserPlayer implements Player {
   );
   playing = $derived(this.elsewhere ? (this.#shared?.playing ?? false) : this.#sounding);
   shuffled = $derived((this.#queue?.state?.shuffle ?? null) !== null);
+  shuffler: Shuffler = $state("spread");
   repeat: Repeat = $derived(this.#queue?.repeat ?? "off");
   duration = $derived(this.track?.duration_ms ?? 0);
   volume = $derived(prefs.volume);
@@ -80,7 +81,6 @@ export class BrowserPlayer implements Player {
   #retried = false;
   #reported = 0;
   #edits: Promise<unknown> = Promise.resolve();
-  #algorithm: Schemas["Algorithm"] = "spread";
   #ticker: ReturnType<typeof setInterval> | undefined;
 
   async start(): Promise<void> {
@@ -101,7 +101,7 @@ export class BrowserPlayer implements Player {
     });
     void this.#log.flush();
     const settings = await api.GET("/api/me/settings");
-    this.#algorithm = settings.data?.shuffle_algorithm ?? "spread";
+    this.shuffler = settings.data?.shuffle_algorithm ?? "spread";
     await this.#refresh(true);
   }
 
@@ -118,7 +118,7 @@ export class BrowserPlayer implements Player {
   shuffle(from: Source, tracks: readonly TrackId[]): void {
     if (tracks.length === 0) return;
     this.#do(async () => {
-      if (!this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: this.#algorithm, seed: seed() });
+      if (!this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: this.shuffler, seed: seed() });
       await this.#edit({ op: "play_context", source: from, tracks: [...tracks], start: null, seed: seed() });
       await this.#playHere(0);
     });
@@ -149,6 +149,14 @@ export class BrowserPlayer implements Player {
   remove(entry: EntryId): void {
     this.#do(() => this.#edit({ op: "remove", entries: [entry] }));
   }
+
+  move(entry: EntryId, before?: EntryId): void {
+    this.#do(() => this.#edit({ op: "move", entry, before: before ?? null }));
+  }
+
+  clearQueued = (): void => {
+    this.#do(() => this.#edit({ op: "clear_user_queue" }));
+  };
 
   toggle = (): void => {
     if (this.elsewhere) {
@@ -189,8 +197,16 @@ export class BrowserPlayer implements Player {
   }
 
   toggleShuffle = (): void => {
-    this.#do(() => this.#edit({ op: "set_shuffle", shuffle: this.shuffled ? null : this.#algorithm, seed: seed() }));
+    this.#do(() => this.#edit({ op: "set_shuffle", shuffle: this.shuffled ? null : this.shuffler, seed: seed() }));
   };
+
+  setShuffler(how: Shuffler): void {
+    this.shuffler = how;
+    this.#do(async () => {
+      must(await api.PATCH("/api/me/settings", { body: { shuffle_algorithm: how } }));
+      if (this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: how, seed: seed() });
+    });
+  }
 
   cycleRepeat = (): void => {
     const after = { off: "all", all: "one", one: "off" } as const;

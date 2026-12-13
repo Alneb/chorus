@@ -161,7 +161,7 @@
         {/if}
         {#if has("year")}<span class="soft end figures">{t.year ?? ""}</span>{/if}
         {#if has("format")}<span class="soft cut">{format(t)}</span>{/if}
-        <Heart recording={t.recording} title={t.title} />
+        <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}
         <button type="button" class="round dots" aria-label="More about {t.title}" onclick={(e) => { songMenu(e, [t], items(i)); }}>
           <Icon name="more" />
