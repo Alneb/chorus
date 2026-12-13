@@ -53,8 +53,9 @@ pub struct SuggestedArtist {
 }
 
 /// The sources of near artists, each with its say (REFACTOR-discovery-unified.md §5a): ListenBrainz
-/// alone found the most artists somebody took up later, so it leads.
-const VOICES: [(Source, f64); 2] = [(Source::ListenBrainz, 2.0), (Source::MusicBrainz, 0.5)];
+/// alone found the most artists somebody took up later, so it leads; the catalogue's shared songs
+/// count a quarter of it, as the hold-out test set.
+const VOICES: [(Source, f64); 3] = [(Source::ListenBrainz, 2.0), (Source::MusicBrainz, 0.5), (Source::Catalogue, 0.5)];
 /// Artists each of them may propose.
 const PROPOSED: usize = 100;
 /// Suggestions led by the same favourite, whoever proposed them.
@@ -67,10 +68,10 @@ area!(
 );
 
 /// How much a relation counts: being in the same band says a little less about the music than the
-/// same people playing both.
+/// same people playing both. Each source has one kind of statement, so this only orders a list.
 const fn strength(r: Related) -> f64 {
     match r {
-        Related::Similar => 1.0,
+        Related::Similar | Related::SharedSongs => 1.0,
         Related::Member | Related::MemberOf => 0.8,
         Related::Group | Related::CreditedArtist => 0.0,
     }
@@ -82,7 +83,8 @@ impl Recommend<'_> {
         fn dismiss_artist(user: UserId, artist: Mbid<Artist>, on: bool) -> bool;
     }
 
-    /// Who is near an artist of the library: bands and members first, then the similar ones.
+    /// Who is near an artist of the library: bands and members first, then the similar ones and
+    /// those sharing songs.
     pub async fn related_artists(&self, artist: ArtistId, most: usize) -> Result<Vec<RelatedArtist>> {
         let Some(mbid) = self.store.artist_mbid(artist).await? else { return Ok(Vec::new()) };
         let mut found: Vec<RelatedArtist> = Vec::new();
@@ -96,7 +98,7 @@ impl Recommend<'_> {
                 found.push(RelatedArtist { artist, said: vec![said], near: e.share });
             }
         }
-        let plain = |r: &(Related, Source)| r.0 == Related::Similar;
+        let plain = |r: &(Related, Source)| matches!(r.0, Related::Similar | Related::SharedSongs);
         for r in &mut found {
             r.said.sort_by_key(plain);
         }

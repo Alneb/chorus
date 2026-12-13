@@ -3253,7 +3253,7 @@ export interface components {
          * @description What a related artist is to the one asked about.
          * @enum {string}
          */
-        ArtistRelation: "member" | "member_of" | "similar";
+        ArtistRelation: "member" | "member_of" | "similar" | "shared_songs";
         /** @enum {string} */
         ArtistRelationKind: "member_of" | "subgroup_of" | "renamed_to" | "founder_of" | "supporting_musician_of" | "tribute_to" | "collaboration" | "is_person" | "spin_off";
         /**

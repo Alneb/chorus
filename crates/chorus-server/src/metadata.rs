@@ -214,18 +214,23 @@ pub fn gathering(metadata: Metadata, every: Duration) -> Sweeping {
     })
 }
 
-/// Ask for the library's similar artists in the background (nothing while the source is off).
+/// Find the library's neighbours in the background: similar artists, and those sharing songs in the
+/// catalogue (each nothing while its sources are off).
 pub fn relating(metadata: Metadata, every: Duration) -> Sweeping {
-    Sweeping::start("similar artists", every, Arc::new(Notify::new()), move || {
+    Sweeping::start("neighbouring artists", every, Arc::new(Notify::new()), move || {
         let metadata = metadata.clone();
         async move {
-            match metadata.neighbours_pass(PER_PASS).await {
-                Ok(r) => r.stopped.is_none() && r.asked == PER_PASS,
-                Err(e) => {
-                    warn!(error = %e, "asking for similar artists failed; trying again next time");
-                    false
+            let similar = metadata.neighbours_pass(PER_PASS).await;
+            let shared = metadata.shared_songs_pass(PER_PASS).await;
+            [("similar artists", similar), ("shared songs", shared)].into_iter().fold(false, |more, (what, done)| {
+                match done {
+                    Ok(r) => more || r.is_full(PER_PASS),
+                    Err(e) => {
+                        warn!(error = %e, what, "finding neighbouring artists failed; trying again next time");
+                        more
+                    }
                 }
-            }
+            })
         }
     })
 }

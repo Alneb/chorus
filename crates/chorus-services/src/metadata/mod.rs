@@ -27,6 +27,8 @@ pub mod matching;
 #[cfg(test)]
 mod matching_tests;
 pub mod neighbours;
+#[cfg(test)]
+mod neighbours_tests;
 pub mod pictures;
 #[cfg(test)]
 mod pictures_tests;
@@ -59,6 +61,7 @@ pub trait AnySource: Send + Sync {
     fn read(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError>;
     fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>>;
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
+    fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>>;
 }
 
 impl<S: MetadataSource> AnySource for S {
@@ -79,6 +82,9 @@ impl<S: MetadataSource> AnySource for S {
     }
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>> {
         Box::pin(self.contents(of, limit))
+    }
+    fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>> {
+        Box::pin(MetadataSource::artists_at(self, pages))
     }
 }
 
@@ -167,8 +173,8 @@ impl Metadata {
     pub async fn alias_book(&self) -> Result<AliasBook, MetadataError> {
         let mut book = AliasBook::default();
         for (reference, payload) in self.store.source_records(RecordKind::Artist).await? {
-            // Its artist records list neighbours and no names.
-            if reference.source == Source::ListenBrainz {
+            // Their artist records list neighbours and no names.
+            if matches!(reference.source, Source::ListenBrainz | Source::Catalogue) {
                 continue;
             }
             let Ok(source) = self.source(reference.source) else { continue };

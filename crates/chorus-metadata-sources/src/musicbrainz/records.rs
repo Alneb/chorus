@@ -106,6 +106,10 @@ impl MetadataSource for MusicBrainz {
             other => Err(unsupported(other)),
         }
     }
+
+    async fn artists_at(&self, pages: &[String]) -> Result<Vec<(String, String)>, SourceError> {
+        MusicBrainz::artists_at(self, pages).await.map_err(failed)
+    }
 }
 
 fn failed(e: ProviderError) -> SourceError {

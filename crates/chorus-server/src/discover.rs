@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use chorus_api::ApiState;
 use chorus_auth::ServerKey;
 use chorus_domain::settings::ServerSettings;
@@ -515,7 +516,7 @@ fn keeping_streams(
                     let pins = cache.clone();
                     match tokio::task::spawn_blocking(move || pins.pin(&streams)).await {
                         Ok(p) if p != Pinned::default() => {
-                            info!(kept = p.kept, let_go = p.let_go, "songs pinned in the stream cache")
+                            info!(kept = p.kept, let_go = p.let_go, "songs pinned in the stream cache");
                         }
                         Ok(_) => {}
                         Err(e) => warn!(error = %e, "pinning streams failed"),
@@ -527,6 +528,23 @@ fn keeping_streams(
             false
         }
     }))
+}
+
+/// Discover's background work: saved albums looked for, the stream cache and downloads, and each
+/// person's suggestions and weekly lists.
+pub fn background(
+    api: &Arc<ApiState>,
+    db: &Path,
+    metadata: Metadata,
+    key_file: &Path,
+) -> anyhow::Result<Vec<Sweeping>> {
+    let key = Arc::new(ServerKey::load_or_create(key_file)?);
+    let (store, discover, art) = (api.store.clone(), api.discover.clone(), api.art.clone());
+    let mut sweeps = vec![looking_for_saved(store, discover, metadata, art, key)];
+    sweeps.extend(keeping(api, db).context("preparing the stream cache")?);
+    let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(key_file)?);
+    sweeps.extend(crate::suggesting::for_people(api, sealer));
+    Ok(sweeps)
 }
 
 /// Look for the songs of saved albums in the background (DISCOVERY.md §Saving an album).

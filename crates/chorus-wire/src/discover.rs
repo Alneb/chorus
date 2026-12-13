@@ -244,6 +244,8 @@ pub enum ArtistRelation {
     MemberOf,
     /// The same people listen to both.
     Similar,
+    /// Credited on the same songs.
+    SharedSongs,
 }
 
 /// One source's statement.

@@ -53,6 +53,11 @@ fn spotify_text(mut n: u128) -> String {
     out.iter().map(|b| char::from(*b)).collect()
 }
 
+/// A Spotify id read with [`super::typed`].
+pub(super) fn spotify_id(cell: &str) -> String {
+    read(cell, |n| n.to_string())
+}
+
 /// An ISRC as the file's base-36 number; `None` for another shape (kept as text there).
 pub(super) fn isrc_number(isrc: &str) -> Option<i64> {
     let plain = isrc.len() == 12 && isrc.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase());

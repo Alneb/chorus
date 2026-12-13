@@ -423,15 +423,9 @@ async fn serve(
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
-    let every = secs(musicbrainz.musicbrainz_sweep_secs);
-    let saves_key = Arc::new(ServerKey::load_or_create(&key_file)?);
-    let saves_metadata = metadata.clone();
-    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
-    sweeps.push(chorus_server::discover::looking_for_saved(store.clone(), discover, saves_metadata, art, saves_key));
-    sweeps.extend(chorus_server::discover::keeping(&api, db).context("preparing the stream cache")?);
-    sweeps.extend(measuring.into_iter().chain(hearing.sweep(store, &ears)));
-    let weeklies = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
-    sweeps.extend(chorus_server::suggesting::for_people(&api, weeklies));
+    let discovering = chorus_server::discover::background(&api, db, metadata.clone(), &key_file)?;
+    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources);
+    sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
@@ -466,9 +460,10 @@ fn metadata_sweeps(
     scrobbles: &chorus_services::scrobble::Scrobbles,
     mb_client: Option<Arc<chorus_metadata_sources::musicbrainz::MusicBrainz>>,
     metadata: chorus_services::metadata::Metadata,
-    every: std::time::Duration,
-    catalogue: bool,
+    musicbrainz: &MusicBrainzArgs,
+    sources: &chorus_server::metadata::SourceArgs,
 ) -> Vec<Sweeping> {
+    let (every, catalogue) = (secs(musicbrainz.musicbrainz_sweep_secs), sources.catalogue.is_some());
     let mut sweeps = Vec::new();
     if let Some(client) = mb_client {
         // The listen resolver and the release matching, both on MusicBrainz's one client: they

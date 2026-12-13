@@ -1677,7 +1677,7 @@ CREATE TABLE source_record (
 CREATE TABLE artist_edge (
     record_id    INTEGER NOT NULL REFERENCES source_record(id) ON DELETE CASCADE,
     -- What the neighbour is to the record's artist.
-    relation     TEXT    NOT NULL CHECK (relation IN ('member','member_of','similar')),
+    relation     TEXT    NOT NULL CHECK (relation IN ('member','member_of','similar','shared_songs')),
     to_mbid      TEXT    NOT NULL CHECK (length(to_mbid) = 36),
     name         TEXT    NOT NULL,
     -- 1 for a plain statement or the list's nearest, less for the others.

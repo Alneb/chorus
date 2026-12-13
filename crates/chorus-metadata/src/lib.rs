@@ -13,6 +13,7 @@
 //! | [`rules`] | purposes, length profiles, features, judgements; the identity judges |
 //! | [`aliases`] | the alias book (no channel names; band members only via membership) |
 //! | [`lookup`] | the general lookup API's ports (`MetadataSource`) |
+//! | [`neighbours`] | artists credited on the same songs: the catalogue's answer and the record kept |
 //! | [`hearing`] | the port of sources that know a recording by its sound (`AudioLookup`) |
 //! | [`picture`] | the port of sources with pictures (`PictureSource`) |
 //! | [`weblink`] | links to pages about an artist or album, as claim values |
@@ -25,6 +26,7 @@ pub mod consensus;
 pub mod hearing;
 pub mod lookup;
 pub mod model;
+pub mod neighbours;
 pub mod normal;
 pub mod picture;
 pub mod rules;
