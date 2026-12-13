@@ -6,7 +6,7 @@ use chorus_domain::id::{ListenUid, RecordingUid};
 use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
-use chorus_wire::plays::ListenDto;
+use chorus_wire::plays::{HeardAlbum, HeardSong, ListenDto};
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -25,6 +25,17 @@ impl Api {
         query.extend(before.map(|b| ("before", b.to_string())));
         query.extend(limit.map(|l| ("limit", l.to_string())));
         self.with_query::<(), _>(Method::GET, "api/listens", &query, None).await
+    }
+
+    /// The albums one played [G-116]: the `most` played first, else the last ones; `days` back
+    /// (all time without).
+    pub async fn heard_albums(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardAlbum>, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/listens/albums", &heard(most, days, limit), None).await
+    }
+
+    /// The songs one played, as [`Self::heard_albums`].
+    pub async fn heard_songs(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardSong>, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/listens/songs", &heard(most, days, limit), None).await
     }
 
     /// Delete one of one's listens (and ask the services that have it to delete it too).
@@ -63,6 +74,12 @@ impl Api {
     pub async fn resolve_listens(&self) -> Result<ResolveOut, Failure> {
         self.send::<(), _>(Method::POST, "api/listens/resolve", None).await
     }
+}
+
+fn heard(most: bool, days: Option<u32>, limit: u32) -> Vec<(&'static str, String)> {
+    let mut query = vec![("by", if most { "most" } else { "recent" }.to_owned()), ("limit", limit.to_string())];
+    query.extend(days.map(|d| ("days", d.to_string())));
+    query
 }
 
 /// "2026-12-11 · Burial — Archangel · imported · not linked" (dates are UTC, as the server keeps them).

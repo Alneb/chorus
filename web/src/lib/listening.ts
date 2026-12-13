@@ -1,30 +1,16 @@
 // What the listens say: the last albums, the week, the days.
 import type { Schemas } from "./api/client";
-import { album, recentListens, recording, type Album } from "./data";
+import { heardAlbums, recentListens, type HeardAlbum } from "./data";
 import { day } from "./format";
 
 type Listen = Schemas["ListenDto"];
 
-/** The albums of the newest listens, each once. */
-export async function lately(): Promise<Album[]> {
-  const listens = await recentListens();
-  const seen = new Set<string>();
-  const recordings: Schemas["RecordingUid"][] = [];
-  for (const l of listens) {
-    const key = l.release ?? l.key;
-    if (l.recording === null || l.recording === undefined || seen.has(key)) continue;
-    seen.add(key);
-    recordings.push(l.recording);
-    if (recordings.length === 12) break;
-  }
-  const albums = await Promise.all(
-    recordings.map(async (id) => {
-      const edition = (await recording(id)).appearances[0]?.edition;
-      return edition === undefined ? undefined : (await album(edition)).album;
-    }).map((p) => p.catch(() => undefined)),
-  );
-  const once = new Map(albums.flatMap((a) => (a === undefined ? [] : [[a.id, a] as const])));
-  return [...once.values()].slice(0, 6);
+const HALF_A_YEAR = 182 * 86_400_000;
+
+/** Favourites by plays that nobody has put on for half a year. */
+export async function missed(): Promise<HeardAlbum[]> {
+  const before = Date.now() - HALF_A_YEAR;
+  return (await heardAlbums("ever")).filter((h) => h.plays > 2 && h.last_at < before).slice(0, 24);
 }
 
 export interface Week { days: { name: string; songs: number }[]; total: number; most: string | undefined; whole: boolean }

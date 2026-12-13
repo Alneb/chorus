@@ -5,6 +5,8 @@ use chorus_domain::listen::{OriginKind, PlayEventKind};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
+use crate::library::{AlbumDto, TrackDto};
+
 /// One raw event of one play.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -62,4 +64,23 @@ pub struct ListenDto {
     pub recording: Option<RecordingUid>,
     /// Its text key: every listen with this key follows one link (`/api/listens/links/{key}`).
     pub key: String,
+}
+
+/// An album the user played, and how often.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct HeardAlbum {
+    pub album: AlbumDto,
+    /// Listens of its songs in the time asked for.
+    pub plays: u32,
+    pub last_at: UnixMs,
+}
+
+/// A song the user played, and how often.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct HeardSong {
+    pub track: TrackDto,
+    pub plays: u32,
+    pub last_at: UnixMs,
 }

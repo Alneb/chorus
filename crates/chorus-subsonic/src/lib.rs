@@ -39,9 +39,13 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::any;
+use chorus_domain::id::UserId;
 use chorus_domain::path::LibRoot;
 use chorus_domain::rating::{Stars, Target};
-use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Personal, TrackRow, Years};
+use chorus_domain::time::UnixMs;
+use chorus_services::model::{
+    AlbumOrder, AlbumRow, ArtistRow, DeviceRow, HeardOrder, HeardQuery, Personal, TrackRow, Years,
+};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
@@ -394,21 +398,28 @@ fn need_device<'d>(device: Option<&'d DeviceRow>, why: &'static str) -> Result<&
 
 /// The albums `getAlbumList2` and `getAlbumList` list: one page in the order `type` names
 /// (`starred` is the user's starred albums).
-async fn album_page(svc: Services<'_>, p: &Params, st: &Personal) -> Result<Vec<AlbumRow>, SubsonicError> {
+async fn album_page(
+    svc: Services<'_>,
+    p: &Params,
+    st: &Personal,
+    user: Option<UserId>,
+) -> Result<Vec<AlbumRow>, SubsonicError> {
     let (offset, size) = (p.number("offset", 0, u32::MAX), p.number("size", 10, 500));
     let order = match p.require("type")? {
         "starred" => return starred_albums(svc, st, offset, size).await,
-        "newest" | "recent" => AlbumOrder::Newest,
+        "recent" => return heard_albums(svc, user, HeardOrder::Recent, offset, size).await,
+        "frequent" => return heard_albums(svc, user, HeardOrder::Most, offset, size).await,
+        "newest" => AlbumOrder::Newest,
         "alphabeticalByName" => AlbumOrder::AlphabeticalByName,
         "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
         "random" => AlbumOrder::Random,
         "byGenre" => return genres::albums(svc, p, offset, size).await,
         other => {
-            // frequent/highest/byYear need play counts and ratings (later).
+            // `highest` and `byYear` are left out.
             return Err(SubsonicError::new(
                 ErrorCode::Generic,
                 format!(
-                    "album list type `{other}` is not supported yet; use newest, random, starred, byGenre or alphabeticalByName"
+                    "album list type `{other}` is not supported yet; use newest, recent, frequent, random, starred, byGenre or alphabeticalByName"
                 ),
             ));
         }
@@ -464,7 +475,7 @@ async fn dispatch(
         }
         Method::GetAlbum => album(svc, p, f, &st).await?,
         Method::GetSong => song(svc, p, f, &st).await?,
-        Method::List(list) => lists(app, list, p, f, &st).await?,
+        Method::List(list) => lists(app, list, p, f, &st, device.map(|d| d.user.id)).await?,
         Method::GetGenres => genres::list(svc, f).await?,
         Method::GetSongsByGenre => genres::songs(svc, p, f, &st).await?,
         Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo").await?,
@@ -530,15 +541,16 @@ async fn lists(
     p: &Params,
     f: Format,
     st: &Personal,
+    user: Option<UserId>,
 ) -> Result<Response, SubsonicError> {
     let svc = app.svc();
     Ok(match list {
         Listing::AlbumList2 => {
-            let albums = payload::albums(&album_page(svc, p, st).await?, st);
+            let albums = payload::albums(&album_page(svc, p, st, user).await?, st);
             ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&albums)? })))
         }
         Listing::AlbumList => {
-            let albums = payload::album_dirs(&album_page(svc, p, st).await?, st);
+            let albums = payload::album_dirs(&album_page(svc, p, st, user).await?, st);
             ok(f, Some("albumList"), Some(serde_json::json!({ "album": to_value(&albums)? })))
         }
         Listing::Search3 => {
@@ -639,6 +651,20 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
 }
 
 /// The user's starred albums, one page (by id: the order they were added to the library).
+/// The albums the user played last, or most [G-116].
+async fn heard_albums(
+    svc: Services<'_>,
+    user: Option<UserId>,
+    order: HeardOrder,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<AlbumRow>, SubsonicError> {
+    let Some(user) = user else { return Ok(Vec::new()) };
+    let q = HeardQuery { order, since: UnixMs(0), limit, offset };
+    let heard = svc.per_user().heard_albums(user, q).await.map_err(|e| internal(&e))?;
+    Ok(heard.into_iter().map(|h| h.item).collect())
+}
+
 async fn starred_albums(
     svc: Services<'_>,
     st: &Personal,
