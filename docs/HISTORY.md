@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 12:51:23 CET
+Last regenerated: 2026-12-13 16:58:39 CET
 
 ## Summary
 
-- Commits: 774
+- Commits: 776
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,23 +13,34 @@ Last regenerated: 2026-12-13 12:51:23 CET
 ## Graph
 
 ```
-* 5f08d73 2026-12-13 alneb  (HEAD -> main) feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
+* 04e2505 2026-12-13 alneb  (HEAD -> main) feat: covers on search rows before they play; an undated album shows its first year
+* 63c1126 2026-12-13 alneb  docs: history
+* 5f08d73 2026-12-13 alneb  feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
 * 98a7275 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
-| * 31a6bed 2026-12-13 alneb  (discovery-unified) feat(matcher): other readings of a song help its names, never its version or length [G-170 part]
-| * 8a6fdc1 2026-12-13 alneb  feat: albums and artists in full, a song's stream on demand, one save [G-366]
-| * 7332116 2026-12-13 alneb  feat(metadata): an album's tracks and an artist's albums, from the catalogue and MusicBrainz [G-173 part]
-| * 9a442ab 2026-12-13 alneb  refactor: the terminal's Discover screen in its own file; three copied blocks folded; web client types
-| * ffb7541 2026-12-13 alneb  feat: artists' photos by name, only with an album of ours to tell namesakes apart [G-102]
-| * 1d78a8d 2026-12-13 alneb  docs(api): a malformed artist id in 'not interested' answers 422, as the server does
-| * e8fac83 2026-12-13 alneb  feat: a Discover home from related artists and what a person plays [G-181, G-183, G-314 part]
-| * 32668d7 2026-12-13 alneb  feat: requests name the project's public address as their contact
-| * bdcba37 2026-12-13 alneb  test(server): a failed test no longer leaves its chorusd running
-| * 5ea4151 2026-12-13 alneb  docs: private figures out of the plan; what the blend test said. ci: work branches
-| * a60836c 2026-12-13 alneb  docs: how the catalogue helps to find media, and how that is judged [G-170 part]
-| * 134622b 2026-12-13 alneb  docs: the catalogue names streamed songs: measured, and first in its step [G-173 part]
-| * deb9c0d 2026-12-13 alneb  docs: every recommender proposes, one algorithm picks [G-183 part]
-| * c9001c4 2026-12-13 alneb  docs: discovery, metadata and statistics as one plan, with the catalogue measured
-| * fda1eaf 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
+| * 7bad62a 2026-12-13 alneb  fix(providers): Bandcamp pictures by the art's number, at the size wanted
+| * 4b17c3d 2026-12-13 alneb  fix: a query says whether it is partial
+| *   2e3f8dd 2026-12-13 alneb  merge: discovery-unified onto main with covers
+| |\  
+| | * e78f019 2026-12-13 alneb  (discovery-unified) fix(client-core): an offer's badge is read before its album moves
+| | * c6f4b51 2026-12-13 alneb  feat(tui): albums and artists in full; fix(services): record_card borrows [G-366]
+| | * 31a6bed 2026-12-13 alneb  feat(matcher): other readings of a song help its names, never its version or length [G-170 part]
+| | * 8a6fdc1 2026-12-13 alneb  feat: albums and artists in full, a song's stream on demand, one save [G-366]
+| | * 7332116 2026-12-13 alneb  feat(metadata): an album's tracks and an artist's albums, from the catalogue and MusicBrainz [G-173 part]
+| | * 9a442ab 2026-12-13 alneb  refactor: the terminal's Discover screen in its own file; three copied blocks folded; web client types
+| | * ffb7541 2026-12-13 alneb  feat: artists' photos by name, only with an album of ours to tell namesakes apart [G-102]
+| | * 1d78a8d 2026-12-13 alneb  docs(api): a malformed artist id in 'not interested' answers 422, as the server does
+| | * e8fac83 2026-12-13 alneb  feat: a Discover home from related artists and what a person plays [G-181, G-183, G-314 part]
+| | * 32668d7 2026-12-13 alneb  feat: requests name the project's public address as their contact
+| | * bdcba37 2026-12-13 alneb  test(server): a failed test no longer leaves its chorusd running
+| | * 5ea4151 2026-12-13 alneb  docs: private figures out of the plan; what the blend test said. ci: work branches
+| | * a60836c 2026-12-13 alneb  docs: how the catalogue helps to find media, and how that is judged [G-170 part]
+| | * 134622b 2026-12-13 alneb  docs: the catalogue names streamed songs: measured, and first in its step [G-173 part]
+| | * deb9c0d 2026-12-13 alneb  docs: every recommender proposes, one algorithm picks [G-183 part]
+| | * c9001c4 2026-12-13 alneb  docs: discovery, metadata and statistics as one plan, with the catalogue measured
+| | * fda1eaf 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
+| |/  
+|/|   
+| * 9dc4e0d 2026-12-13 alneb  base: main + covers
 |/  
 * 71df5bf 2026-12-13 alneb  docs: history
 * ddf489e 2026-12-13 alneb  feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
@@ -523,14 +534,21 @@ Last regenerated: 2026-12-13 12:51:23 CET
 * | 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
 * | 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
 |/  
-| * 7eda4cc 2026-12-13 alneb  (origin/work/discovery) wip: whole albums and artists, for CI
-| * e3850b8 2026-12-13 alneb  wip: artist photos by name, ratchets paid, for CI
-| * 0e965bf 2026-12-13 alneb  wip: the Discover home, for CI
+| * 1342aec 2026-12-13 alneb  (origin/work/merge) wip: discovery merged, round 2
+| * 3af2351 2026-12-13 alneb  wip: discovery merged onto main
 |/  
-| * ee5e667 2026-12-13 alneb  (origin/work/streams) wip: the gate reports every stage on work branches
+| * 261d3f2 2026-12-13 alneb  (origin/work/streams) wip: covers on search rows, an album's first year (round 6)
+| * 56a1dfe 2026-12-13 alneb  wip: covers on search rows
+| * cdf02a7 2026-12-13 alneb  wip: covers on search rows; an album's first year
+| * ee5e667 2026-12-13 alneb  wip: the gate reports every stage on work branches
 | * d87c604 2026-12-13 alneb  wip: compile fix
 | * c268b37 2026-12-13 alneb  wip: compile fixes; CI builds chorusd for work branches
 | * 5328cf4 2026-12-13 alneb  wip: web pages, one song whatever its source, albums once
+|/  
+| * c883bff 2026-12-13 alneb  (origin/work/discovery) wip: discovery unified, round 4
+| * 7eda4cc 2026-12-13 alneb  wip: whole albums and artists, for CI
+| * e3850b8 2026-12-13 alneb  wip: artist photos by name, ratchets paid, for CI
+| * 0e965bf 2026-12-13 alneb  wip: the Discover home, for CI
 |/  
 | * 4be5662 2026-12-10 dependabot[bot]  (origin/dependabot/cargo/cargo-3e18b63c0e) build(deps): bump the cargo group with 2 updates
 |/  
@@ -693,7 +711,7 @@ Last regenerated: 2026-12-13 12:51:23 CET
 * 610edae 2026-12-09 alneb  docs: history
 * 34c8de6 2026-12-09 alneb  feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
 * 4689fac 2026-12-09 alneb  docs: history
-* 8daaae3 2026-12-09 alneb  feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
+* 8daaae38 2026-12-09 alneb  feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
 * b7fb155 2026-12-09 alneb  docs: history
 * bb49b9b 2026-12-09 alneb  feat(store): release groups, media and printed tracks (A2 slice 5)
 * 0c1994f 2026-12-09 alneb  docs: history
@@ -1167,6 +1185,53 @@ Last regenerated: 2026-12-13 12:51:23 CET
 ```
 
 ## Commits with stats
+
+### 04e2505 — feat: covers on search rows before they play; an undated album shows its first year
+
+- Author: alneb
+- Date: 2026-12-13
+
+ ...850c31af7c0f983b14a6e9ce738041302bc51dbcb.json} | 13 +---
+ ...649b05d646543576669938bfd68ccc485b2b7541d.json} | 13 +---
+ ...fa4fca31a3a708507bc923e85e662af6ca10daf02.json} | 20 ++---
+ crates/chorus-api/src/discover.rs                  | 49 +++++++++---
+ crates/chorus-api/src/lib.rs                       |  1 +
+ crates/chorus-api/src/playlists.rs                 |  3 +-
+ crates/chorus-client-core/src/discover.rs          |  2 +-
+ crates/chorus-client-core/tests/it/layers.rs       |  1 +
+ crates/chorus-client-core/tests/it/parity.rs       |  1 +
+ .../src/musicbrainz/records.rs                     |  3 +
+ .../tests/it/musicbrainz_source.rs                 |  3 +-
+ crates/chorus-metadata/src/consensus.rs            |  4 +-
+ crates/chorus-metadata/src/model.rs                |  2 +
+ crates/chorus-providers/src/stream/cover.rs        | 19 +++++
+ crates/chorus-services/src/art.rs                  |  6 ++
+ crates/chorus-services/src/discover/cover.rs       | 57 +++++++++++++-
+ crates/chorus-store/migrations/0001_schema.sql     |  6 +-
+ crates/chorus-store/src/browse.rs                  |  4 +-
+ crates/chorus-store/src/catalog.rs                 |  2 +-
+ crates/chorus-store/src/claim.rs                   | 23 +++---
+ crates/chorus-store/src/source_link.rs             | 27 ++++++-
+ crates/chorus-wire/src/discover.rs                 |  3 +-
+ docs/DEBT.md                                       | 89 +++++++++++-----------
+ docs/api/openapi.json                              | 72 +++++++++++++++--
+ docs/debt-baseline.json                            |  2 +-
+ docs/design/CAPABILITIES.md                        |  2 +-
+ docs/design/CLIENT-CORE.md                         |  1 +
+ docs/design/COVER-ART.md                           |  4 +
+ docs/design/DISCOVERY.md                           |  2 +
+ web/src/lib/api/schema.ts                          | 64 +++++++++++++++-
+ web/src/lib/ui/Load.svelte                         |  9 ++-
+ web/src/lib/ui/Streams.svelte                      |  4 +-
+ 32 files changed, 396 insertions(+), 115 deletions(-)
+
+### 63c1126 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 253 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 249 insertions(+), 4 deletions(-)
 
 ### 5f08d73 — feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
 
@@ -9702,7 +9767,7 @@ Last regenerated: 2026-12-13 12:51:23 CET
  docs/HISTORY.md | 26 +++++++++++++++++++++++---
  1 file changed, 23 insertions(+), 3 deletions(-)
 
-### 8daaae3 — feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
+### 8daaae38 — feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -12580,18 +12645,6 @@ Last regenerated: 2026-12-13 12:51:23 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 429]
- M crates/chorus-metadata-sources/src/musicbrainz/records.rs
- M crates/chorus-metadata-sources/tests/it/musicbrainz_source.rs
- M crates/chorus-metadata/src/consensus.rs
- M crates/chorus-metadata/src/model.rs
- M crates/chorus-store/migrations/0001_schema.sql
- M crates/chorus-store/src/browse.rs
- M crates/chorus-store/src/catalog.rs
- M crates/chorus-store/src/claim.rs
- M crates/chorus-store/src/source_link.rs
+## main...origin/main [adelante 431]
  M docs/HISTORY.md
- M docs/design/DISCOVERY.md
- M web/src/lib/ui/Load.svelte
- M web/src/lib/ui/Streams.svelte
 ```
