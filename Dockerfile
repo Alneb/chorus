@@ -7,7 +7,7 @@
 # The music can be mounted read-only: chorus never writes to it, except playlist files when a
 # playlist folder lies inside it (set `playlist_dir` to a writable folder, e.g. under /data).
 
-FROM rust:1-bookworm AS build
+FROM rust:1-trixie AS build
 # Link-time optimisation: CI passes thin/16 for a push to main (faster) and Cargo.toml's fat/1 for a
 # release tag (.github/workflows/image.yml).
 ARG LTO=fat
@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && strip /usr/local/bin/chorusd
 
 # The web UI: static files, the same on every platform.
-FROM node:24-bookworm-slim AS web
+FROM node:24-trixie-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -38,7 +38,7 @@ RUN npm run build
 FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 
 # deno, unpacked from its release zip (checked against the release's published digest).
-FROM debian:bookworm-slim AS deno
+FROM debian:trixie-slim AS deno
 ARG DENO_VERSION=v2.9.9
 ARG DENO_SHA256=96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909
 ADD --checksum=sha256:${DENO_SHA256} \
@@ -46,7 +46,7 @@ ADD --checksum=sha256:${DENO_SHA256} \
 RUN apt-get update && apt-get install -y --no-install-recommends unzip \
  && unzip /tmp/deno.zip -d / && chmod 755 /deno
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 # python3: the extractor sidecar (docs/design/DISCOVERY.md §2); bubblewrap: its sandbox.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg ca-certificates tini python3 bubblewrap \

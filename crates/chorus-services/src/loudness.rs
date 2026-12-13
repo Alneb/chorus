@@ -55,7 +55,9 @@ async fn level_of(ffmpeg: &Path, file: &Path) -> std::result::Result<Option<Leve
     let out = Command::new(ffmpeg)
         .args(["-nostdin", "-hide_banner", "-nostats", "-threads", "1", "-i"])
         .arg(file)
-        .args(["-map", "0:a:0", "-vn", "-af", "ebur128=peak=true:framelog=quiet", "-f", "null", "-"])
+        // framelog=verbose keeps the per-frame lines out at the default log level; `quiet` would
+        // too, but ffmpeg 5.1 (Debian 12, the container image) refuses it.
+        .args(["-map", "0:a:0", "-vn", "-af", "ebur128=peak=true:framelog=verbose", "-f", "null", "-"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -65,7 +67,9 @@ async fn level_of(ffmpeg: &Path, file: &Path) -> std::result::Result<Option<Leve
         .map_err(Failed::NoFfmpeg)?;
     let said = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
-        return Err(Failed::File(chorus_providers::http::clip(said.lines().last().unwrap_or_default())));
+        // ffmpeg's last line is a bare "Conversion failed!"; the first error line says why.
+        let why = said.lines().find(|l| l.contains("Error")).or_else(|| said.lines().last()).unwrap_or_default();
+        return Err(Failed::File(chorus_providers::http::clip(why)));
     }
     parse(&said)
 }
