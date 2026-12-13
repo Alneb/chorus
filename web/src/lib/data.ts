@@ -124,6 +124,9 @@ export const albumShelf = kept(
   async (order: Order) => must(await api.GET("/api/library/albums", { params: { query: { order, limit: 24 } } })).items,
 );
 
+const genreLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres")));
+export const genres = (): Promise<Schemas["GenreDto"][]> => genreLists("all");
+
 export const randomTracks = async (size: number): Promise<Track[]> =>
   must(await api.GET("/api/library/random-tracks", { params: { query: { size } } })).items;
 

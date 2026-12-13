@@ -117,7 +117,7 @@
       {@const i = first + k}
       {@const now = player.track?.id === t.id}
       <div
-        class="row"
+        class="row song"
         class:now
         class:dragged={dragged === i}
         role="listitem"
@@ -215,19 +215,6 @@
     background: var(--accent);
     translate: 0 -50%;
     pointer-events: none;
-  }
-  .row:hover {
-    background: var(--hover);
-  }
-  .now {
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
-  }
-  .now .title {
-    color: var(--accent);
-  }
-  .title {
-    max-width: 100%;
-    font-weight: 700;
   }
   a:hover {
     text-decoration: underline;

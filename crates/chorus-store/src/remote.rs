@@ -324,6 +324,14 @@ mod tests {
         let row = store.track(m.track).await.unwrap().expect("a queue can still show and play it");
         assert_eq!((row.title.as_str(), row.source), ("Moth", RowSource::Stream(ProviderId::YtMusic)));
         assert_eq!(row.artist, "Four Tet");
+        // In every other way a song like the rest: its pages open, and the sources are asked.
+        let album = store.album(row.album_id).await.unwrap().expect("its album's page");
+        assert_eq!((album.song_count, store.album_tracks(row.album_id).await.unwrap().len()), (1, 1));
+        assert!(store.is_visiting(crate::Visitor::Recording(m.recording)).await.unwrap());
+        let words = chorus_domain::lyrics::LyricsSource::Lrclib;
+        assert!(
+            store.lyrics_candidates(words, chorus_domain::time::UnixMs(0), 10).await.unwrap().contains(&m.recording)
+        );
 
         let feel = async |f| {
             let mut tx = store.write().await.unwrap();

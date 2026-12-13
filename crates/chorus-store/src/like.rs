@@ -873,7 +873,7 @@ mod tests {
         let (store, _d) = store().await;
         add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
         let user = owner(&store).await;
-        let album = store.albums(crate::AlbumOrder::Newest, 0, 1).await.unwrap()[0].clone();
+        let album = store.albums(crate::AlbumOrder::Newest, crate::Editions::Every, 0, 1).await.unwrap()[0].clone();
         let artist = album.artist_id.unwrap();
         let mut tx = store.write().await.unwrap();
         assert!(tx.star_album(user, album.id, true).await.unwrap());

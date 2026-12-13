@@ -6,7 +6,7 @@ use chorus_domain::id::{ListenUid, RecordingUid};
 use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
-use chorus_wire::plays::{HeardAlbum, HeardSong, ListenDto};
+use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenStats};
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -36,6 +36,19 @@ impl Api {
     /// The songs one played, as [`Self::heard_albums`].
     pub async fn heard_songs(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardSong>, Failure> {
         self.with_query::<(), _>(Method::GET, "api/listens/songs", &heard(most, days, limit), None).await
+    }
+
+    /// The artists one played, as [`Self::heard_albums`].
+    pub async fn heard_artists(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardArtist>, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/listens/artists", &heard(most, days, limit), None).await
+    }
+
+    /// What one's listens of the last `days` (all time without) add up to, on a clock so far
+    /// ahead of UTC.
+    pub async fn listen_stats(&self, days: Option<u32>, utc_offset_minutes: i32) -> Result<ListenStats, Failure> {
+        let mut query = vec![("utc_offset_minutes", utc_offset_minutes.to_string())];
+        query.extend(days.map(|d| ("days", d.to_string())));
+        self.with_query::<(), _>(Method::GET, "api/listens/stats", &query, None).await
     }
 
     /// Delete one of one's listens (and ask the services that have it to delete it too).

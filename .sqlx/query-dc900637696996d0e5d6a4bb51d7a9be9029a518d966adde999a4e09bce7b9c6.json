@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE play SET listens_emitted = listens_emitted + ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "dc900637696996d0e5d6a4bb51d7a9be9029a518d966adde999a4e09bce7b9c6"
+}

@@ -463,6 +463,26 @@ Owner (2026-12-11): **perf budgets are measured only, not a gate.** Two things t
 - **Memory 282 MiB PSS (was under 256 in session 004):** grew with the art cache, lyrics and the
   search index's packed reads. To profile with `heaptrack` before deciding: raise the budget, or cut.
 
+## The first scan
+A real library of 2,739 files (16 GB, mostly Ogg/Opus with ~650 KB covers inside, 2,345 lyrics files).
+The work is the processor's, not the disk's. Development build, as the demo runs it:
+
+| | Before | After |
+|---|---|---|
+| Whole scan | 53 s | 23 s, then 15 s (two runs, other builds running beside them) |
+| Again, nothing changed | 3 s | 0.5 s |
+
+What cost the time:
+- **Covers inside Ogg files** are base64 text in the header. Each file's raw tags were read without a
+  buffer and decoded by unoptimised code: 48 ms a file, against 1.4 ms in a release build and
+  0.9 ms with a 64 KB buffer. The crates that do that work (lofty, data-encoding, blake3, SQLite)
+  are now optimised in the development build too, and the read is buffered.
+- **Lyrics** had no index by file, so attaching each one walked the whole table: quadratic in the size
+  of the library. `lyrics_by_file` ends that.
+- A release build needed 25 s before both fixes.
+
+Still open [G-360]: a file's tags are read twice, once for the library and once for the raw copy.
+
 ## RSS vs PSS (why the memory budget is measured as PSS)
 
 The 767 MiB baseline was not chorusd's own memory:
@@ -492,3 +512,4 @@ _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" item
 _Updated in session-012 — 2026-12-10 (first sync: snapshot pages before/after, whole first sync, time to first visible library)._
 _Updated in session-013 — 2026-12-11 (perf.sh builds the `perf` profile: thin LTO, research/16 B3)._
 _Updated in session-013 — 2026-12-11 (A7 rerun at 100k, harness repaired)._
+_Updated after session-017 — 2026-12-13 (the first scan)._

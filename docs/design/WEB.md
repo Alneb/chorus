@@ -86,6 +86,18 @@ Neither copy can drift alone: both are tested against `crates/chorus-client-core
 - **Sharing, folders, matching** [G-202]: a missing song of a playlist can be looked up at the stream sources or matched to a song of the library by hand.
 - **The queue** [G-155]: what was queued can be reordered by dragging or from the menu, and songs of the list can join it. How to shuffle is on a right click of the shuffle button and in Settings.
 - **Settings**: sound quality for the apps, hidden songs, apps and their passwords, the account's password, signing out everywhere, the library's totals.
+- **Genres** [G-200]: a page of all, and one per genre with its albums, songs and a mix.
+- **History in four parts** [G-086]: what was played (a listen can be deleted, also at the services that allow it), statistics, loved and rated, and unknown songs: texts without a song, linked by choosing one, and doubtful links to confirm. An unlinked listen still counts in the statistics.
+- **Scrobbling in Settings** [G-050]: accounts and importing a history. The answer to an import comes before the files are read, so the page asks for the progress until it is done.
+- **Tidy up** [G-204, G-305 part], for those who may correct the library: the open questions with what speaks for them (the surest at once), every change with its undo, how a line of artists is read. "Correct it…" in a song's, album's or artist's menu opens one page with its details, editions or songs, merging with its double, splitting, and what each source says.
+- **Server** [G-206], for administrators: music folders and scans (progress over the event socket), people, the server's settings with undo, stream sources and their updates, background work, everybody's apps.
+- **Quiet reloads:** a page asks again for what changed and shows what it has meanwhile. The server's
+  own background work (loudness, lyrics) changes songs for hours, so it counts at most every half
+  minute, and never reloads a form somebody is typing in. "Picked at random" stays as picked.
+- **Albums are listed once**, whatever their editions: the default edition stands for them, and the
+  album's page leads to the others. Subsonic still lists each edition, since it knows none.
+- **Playlist folders** are a tree in the side bar, and places of their own on the Playlists page.
+- **Which copy plays** [G-203 part]: a rule for everything in Settings, for an artist or album from its menu.
 - **Two API types with one name** gave the pages the wrong list of sound qualities (the later one won in `openapi.json`). `schema_names_are_unique` now fails on that.
 - **Compressed files:** the build leaves a `.gz` beside each script and stylesheet and chorusd sends it (94 kB instead of 295 kB).
 - **openapi-fetch stays at 0.15.2:** 0.17's `Readable<T>` rewrites the response types and mangles the branded ids.
@@ -116,3 +128,4 @@ The waveform needs data no client has yet: peaks per song, measured on the serve
 
 _Updated after session-017 — 2026-12-12 (new)._
 _Updated after session-017 — 2026-12-13 (progress; shared rules, playlist editing, ratings; the web before the phone)._
+_Updated after session-017 — 2026-12-13 (statistics, scrobbling, tidying up, administration)._

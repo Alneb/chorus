@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT a.id AS \"id!: i64\",\n                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'musicbrainz'\n                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"mbid?: String\",\n                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'wikidata'\n                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"wikidata?: String\"\n               FROM artist a\n               WHERE a.hidden = 0 AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)\n               ORDER BY a.id",
+  "query": "SELECT a.id AS \"id!: i64\",\n                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'musicbrainz'\n                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"mbid?: String\",\n                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'wikidata'\n                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"wikidata?: String\"\n               FROM artist a\n               WHERE (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting)) AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)\n               ORDER BY a.id",
   "describe": {
     "columns": [
       {
@@ -46,5 +46,5 @@
       true
     ]
   },
-  "hash": "99fc3ad53a3a8124ebd819f3e6862c3bdbbdceeacc6ee47b2361500af76405f6"
+  "hash": "f7114636ac936c806913b08808adb73bfe794a504114aa95520bfeaa0e538d36"
 }

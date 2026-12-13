@@ -18,6 +18,7 @@
 //! format, plus ID3v2 `SYLT`, whose binary frame becomes LRC text.
 
 use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
 
 use lofty::ape::{ApeFile, ApeTag};
@@ -33,6 +34,7 @@ use lofty::musepack::MpcFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::picture::Picture;
+use lofty::probe::Probe;
 use lofty::tag::{ItemValue, Tag};
 use lofty::wavpack::WavPackFile;
 use serde::Serialize;
@@ -136,7 +138,8 @@ macro_rules! id3_ape {
 
 pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawRead, String> {
     let err = |e: &dyn std::fmt::Display| format!("{}: {e}", abs.display());
-    let mut f = File::open(abs).map_err(|e| err(&e))?;
+    // Ogg headers are read page by page, and a cover fills a hundred of them.
+    let mut f = BufReader::with_capacity(1 << 16, File::open(abs).map_err(|e| err(&e))?);
     let opts = ParseOptions::new().read_properties(false).read_cover_art(true).parsing_mode(ParsingMode::Relaxed);
     let mut raw = RawTags::default();
     match ft {
@@ -194,7 +197,8 @@ pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawRead, String> {
         }
         _ => {
             // AAC (ADTS), DSF and the rest: the generic view of every tag lofty found.
-            let tagged = lofty::read_from(&mut f).map_err(|e| err(&e))?;
+            let probe = Probe::new(&mut f).guess_file_type().map_err(|e| err(&e))?;
+            let tagged = probe.read().map_err(|e| err(&e))?;
             for t in lofty::file::TaggedFileExt::tags(&tagged) {
                 generic(&mut raw, format_name(t.tag_type()), t);
             }

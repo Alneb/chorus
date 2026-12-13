@@ -1,4 +1,7 @@
 // What can be done with songs, the same in every menu.
+import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
+import { changes } from "../changes.svelte";
+import { curation } from "../curation.svelte";
 import { playlists, type Track } from "../data";
 import { count } from "../format";
 import { marks, STARS, type Target } from "../marks.svelte";
@@ -33,6 +36,22 @@ function chooseStars(e: MouseEvent, t: Target): void {
   ]);
 }
 
+/** Which files of this artist or album play, when a song has several. */
+async function chooseCopies(e: MouseEvent, target: RuleTarget): Promise<void> {
+  const now = ruleFor(await rules(), target);
+  const set = (w: Wish | undefined): void => {
+    notices.attempt((async () => {
+      if (w !== undefined) await wish(target, w);
+      else if (now !== undefined) await drop(now);
+      changes.saw("library");
+    })());
+  };
+  menu.open(e, [
+    { label: "As for everything else", checked: now === undefined, act: () => { set(undefined); } },
+    ...WISHES.map(([w, label]): Item => ({ label, checked: now?.prefer === w, act: () => { set(w); } })),
+  ]);
+}
+
 /** What anybody can think of a song, album or artist. */
 export function markItems(e: MouseEvent, t: Target): Item[] {
   const hidden = marks.hidden(t);
@@ -42,6 +61,10 @@ export function markItems(e: MouseEvent, t: Target): Item[] {
       ? [{ label: "Hate this song", checked: marks.hated(t), act: () => { marks.hate(t, !marks.hated(t)); } } satisfies Item]
       : []),
     { label: "Keep out of shuffle", checked: hidden, act: () => { marks.hide(t, !hidden); } },
+    ...(t.kind === "recording"
+      ? []
+      : [{ label: "Which files play…", act: () => { notices.attempt(chooseCopies(e, t.kind === "artist" ? { level: "artist", artist: t.id } : { level: "album", album: t.id })); } } satisfies Item]),
+    ...(curation.allowed ? [{ label: "Correct it…", icon: "settings", act: () => { router.go({ page: "edit", of: t }); } } satisfies Item] : []),
   ];
 }
 

@@ -1156,7 +1156,9 @@ CREATE TABLE release_image (
     -- The Cover Art Archive's types.
     kind        TEXT    NOT NULL CHECK (kind IN ('front','back','booklet','medium','tray','spine','obi','liner','sticker','poster',
                                                  'track','matrix','raw','other')),
-    source      TEXT    NOT NULL CHECK (source IN ('embedded','folder','musicbrainz','provider','user','coverart_archive','fanart','wikidata')),
+    -- A song that is only a stream has its provider's cover.
+    source      TEXT    NOT NULL CHECK (source IN ('embedded','folder','musicbrainz','provider','user','coverart_archive','fanart','wikidata',
+                                                 'ytmusic','youtube','soundcloud','bandcamp_stream')),
     PRIMARY KEY (release_id, image_hash)
 ) STRICT, WITHOUT ROWID;
 
@@ -1166,6 +1168,29 @@ CREATE TABLE artist_image (
     source      TEXT    NOT NULL CHECK (source IN ('folder','musicbrainz','provider','user','coverart_archive','fanart','wikidata')),
     PRIMARY KEY (artist_id, image_hash)
 ) STRICT, WITHOUT ROWID;
+
+-- The one edition that stands for its album in lists: the default one, else the oldest shown.
+CREATE VIEW album_front AS
+    SELECT g.id AS release_group_id,
+           (SELECT r.id FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0
+            ORDER BY r.id IS g.default_release_id DESC, r.id LIMIT 1) AS release_id
+    FROM release_group g;
+
+-- Songs somebody streamed and nobody kept, with the albums and artists only they brought: hidden
+-- from the library's lists, but not from their own page, and looked up like every other song. A
+-- song a person hid, or whose files are gone, is not one of them.
+CREATE VIEW recording_visiting (id) AS
+    SELECT r.id FROM recording r
+    WHERE r.hidden = 1 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.playable = 1)
+      AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id AND o.field = 'hidden');
+CREATE VIEW release_visiting (id) AS
+    SELECT r.id FROM release r
+    WHERE r.hidden = 1 AND EXISTS (SELECT 1 FROM track t JOIN recording_visiting v ON v.id = t.recording_id
+                                   WHERE t.release_id = r.id);
+CREATE VIEW artist_visiting (id) AS
+    SELECT a.id FROM artist a
+    WHERE a.hidden = 1 AND EXISTS (SELECT 1 FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
+                                   JOIN recording_visiting v ON v.id = r.id WHERE p.artist_id = a.id);
 
 -- A concert video (Blu-ray) tied to its live release; each chapter becomes a `copy` with
 -- media = 'video' and a segment (owner: full playback, lowest priority).
@@ -1589,6 +1614,8 @@ CREATE TABLE lyrics (
     CHECK ((source IN ('file','embedded')) = (file_id IS NOT NULL))
 ) STRICT;
 CREATE INDEX lyrics_by_recording ON lyrics(recording_id, kind);
+-- Each file read clears its old versions first; the cascade from `file` uses it too.
+CREATE INDEX lyrics_by_file ON lyrics(file_id) WHERE file_id IS NOT NULL;
 -- A refetch replaces a version instead of adding one.
 CREATE UNIQUE INDEX lyrics_one_per_version ON lyrics(recording_id, source, kind, ifnull(language, ''), ifnull(file_id, 0));
 

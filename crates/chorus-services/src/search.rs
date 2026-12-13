@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chorus_search::{Index, SearchIndex, Weights};
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Store, TrackRow};
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Editions, Store, TrackRow};
 use tokio::sync::watch;
 use tracing::{error, info, warn};
 
@@ -168,7 +168,7 @@ impl Search {
     pub async fn albums(&self, query: &str, limit: u32, offset: u32) -> chorus_store::Result<Vec<AlbumRow>> {
         match self.ranked(Kind::Albums, query, limit, offset).await {
             Some(ids) => self.store.album_rows(&ids).await,
-            None => self.store.albums(AlbumOrder::AlphabeticalByName, offset, limit).await,
+            None => self.store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, offset, limit).await,
         }
     }
 

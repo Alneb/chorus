@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT ra.release_id AS \"id!: i64\" FROM release_alias ra JOIN release r ON r.id = ra.release_id\n                       WHERE ra.is_primary = 1 AND r.hidden = 0\n                         AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))\n                       ORDER BY ra.text COLLATE NOCASE, ra.release_id LIMIT ?1 OFFSET ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "release_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9dc361c2c9b2d8f3ba2ccd0bd3408b818a752d183a2771317d9b590635491078"
+}

@@ -27,6 +27,7 @@ use chorus_domain::path::LibPath;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType};
 use chorus_domain::title::RecordingVersion;
 
+use crate::browse::u32_of;
 use crate::browse::{PlaySource, PlayableFile, PlayableStream, id_list, served_copies, uid_of};
 use crate::{Result, Store, StoreError};
 
@@ -245,9 +246,6 @@ pub struct ArtistProfileRow {
     pub groups: Vec<GroupRow>,
 }
 
-fn u32_of(v: i64) -> u32 {
-    u32::try_from(v).unwrap_or(0)
-}
 fn u64_of(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }

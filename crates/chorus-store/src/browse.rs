@@ -19,7 +19,7 @@ use chorus_domain::loudness::Loudness;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::stream::{ProviderId, StreamRef};
 
-use crate::{Result, Store, StoreError};
+use crate::{Editions, Result, Store, StoreError};
 
 /// An artist with how many releases credit them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,16 +83,6 @@ pub struct TrackRow {
 pub enum RowSource {
     File { path: String, size: u64 },
     Stream(ProviderId),
-}
-
-/// The order of an album list (Subsonic `getAlbumList2` types that chorus supports).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AlbumOrder {
-    /// Recently added first.
-    Newest,
-    AlphabeticalByName,
-    AlphabeticalByArtist,
-    Random,
 }
 
 /// One keyset page: the rows, and the `after` for the next page (`None`: this was the last).
@@ -184,7 +174,7 @@ pub(crate) fn lib_dir(path: String) -> Result<LibRoot> {
     LibRoot::new(&path).map_err(|_| StoreError::Corrupt { table: "library_dir", column: "path", value: path })
 }
 
-fn u32_of(v: i64) -> u32 {
+pub(crate) fn u32_of(v: i64) -> u32 {
     u32::try_from(v).unwrap_or(0)
 }
 fn u64_of(v: i64) -> u64 {
@@ -249,7 +239,7 @@ impl Store {
             r#"SELECT al.artist_id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
                       (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS "albums!: i64",
                       EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS "pictured!: i64"
-               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
+               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting))
                WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
             list
         )
@@ -278,7 +268,7 @@ impl Store {
             r#"SELECT al.text AS "name!: String", a.uuid AS "uid!: String",
                       (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0) AS "albums!: i64",
                       EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS "pictured!: i64"
-               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
+               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting))
                WHERE al.artist_id = ?1 AND al.is_primary = 1"#,
             raw
         )
@@ -297,68 +287,20 @@ impl Store {
     }
 
     /// Releases crediting an artist, oldest first.
-    pub async fn albums_by_artist(&self, id: Id<Artist>) -> Result<Vec<AlbumRow>> {
-        let raw = id.raw();
+    pub async fn albums_by_artist(&self, id: Id<Artist>, editions: Editions) -> Result<Vec<AlbumRow>> {
+        let (raw, every) = (id.raw(), editions == Editions::Every);
         let ids = sqlx::query_scalar!(
             r#"SELECT r.id AS "id!: i64" FROM release r
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE r.hidden = 0 AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?)
+               WHERE (r.hidden = 0 OR (r.id IN (SELECT id FROM release_visiting) AND EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.hidden = 1)))
+                 AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?1)
+                 AND (?2 OR r.hidden = 1 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
                ORDER BY r.date_year, ra.text COLLATE NOCASE, r.id"#,
-            raw
+            raw,
+            every
         )
         .fetch_all(self.reader())
         .await?;
-        self.album_rows(&ids).await
-    }
-
-    /// One page of albums in the given order.
-    ///
-    /// Ids first, then [`Self::album_rows`] for just that page. Each order is its own static
-    /// query so SQLite can walk an index (`release_by_created` and friends in the schema) instead of sorting every release with
-    /// its computed columns (docs/design/PERF.md).
-    pub async fn albums(&self, order: AlbumOrder, offset: u32, size: u32) -> Result<Vec<AlbumRow>> {
-        let (offset, size) = (i64::from(offset), i64::from(size));
-        let ids = match order {
-            AlbumOrder::Newest => {
-                sqlx::query_scalar!(
-                    r#"SELECT id AS "id!: i64" FROM release WHERE hidden = 0 ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"#,
-                    size,
-                    offset
-                )
-                .fetch_all(self.reader())
-                .await?
-            }
-            AlbumOrder::AlphabeticalByName => {
-                sqlx::query_scalar!(
-                    r#"SELECT ra.release_id AS "id!: i64" FROM release_alias ra JOIN release r ON r.id = ra.release_id
-                       WHERE ra.is_primary = 1 AND r.hidden = 0
-                       ORDER BY ra.text COLLATE NOCASE, ra.release_id LIMIT ? OFFSET ?"#,
-                    size,
-                    offset
-                )
-                .fetch_all(self.reader())
-                .await?
-            }
-            AlbumOrder::AlphabeticalByArtist => {
-                // By the first credited artist, walking a partial index (`artist_credit_part_first_by_name`). Every
-                // release has a first credit (the store refuses uncredited files), so none is
-                // missing from this order.
-                sqlx::query_scalar!(
-                    r#"SELECT r.id AS "id!: i64" FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id
-                       WHERE c.position = 0 AND r.hidden = 0
-                       ORDER BY c.credited_as COLLATE NOCASE, c.credit_id, r.id LIMIT ? OFFSET ?"#,
-                    size,
-                    offset
-                )
-                .fetch_all(self.reader())
-                .await?
-            }
-            AlbumOrder::Random => {
-                sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE hidden = 0 ORDER BY random() LIMIT ?"#, size)
-                    .fetch_all(self.reader())
-                    .await?
-            }
-        };
         self.album_rows(&ids).await
     }
 
@@ -378,12 +320,12 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
-                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "songs!: i64",
-                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "duration!: i64",
+                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND (rec.hidden = 0 OR r.hidden = 1)) AS "songs!: i64",
+                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND (rec.hidden = 0 OR r.hidden = 1)) AS "duration!: i64",
                       (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
                         JOIN track t ON t.id = tg.track_id WHERE t.release_id = r.id GROUP BY g.id ORDER BY SUM(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
                FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE r.hidden = 0 AND r.id IN (SELECT value FROM json_each(?1))"#,
+               WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting)) AND r.id IN (SELECT value FROM json_each(?1))"#,
             list
         )
         .fetch_all(self.reader())
@@ -474,8 +416,8 @@ impl Store {
         let raw = id.raw();
         let ids = sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN medium m ON m.id = t.medium_id
-               JOIN recording rec ON rec.id = t.recording_id
-               WHERE t.release_id = ? AND rec.hidden = 0
+               JOIN recording rec ON rec.id = t.recording_id JOIN release r ON r.id = t.release_id
+               WHERE t.release_id = ? AND (rec.hidden = 0 OR r.hidden = 1)
                ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id"#,
             raw
         )
@@ -797,16 +739,20 @@ mod tests {
         }
         tx.commit().await.unwrap();
         let names = |rows: Vec<AlbumRow>| rows.into_iter().map(|r| r.name).collect::<Vec<_>>();
-        let by_name = names(store.albums(AlbumOrder::AlphabeticalByName, 0, 10).await.unwrap());
+        let by_name = names(store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 10).await.unwrap());
         assert_eq!(by_name, ["Alpha", "Mid", "zeta"], "case-insensitive");
-        let by_artist = names(store.albums(AlbumOrder::AlphabeticalByArtist, 0, 10).await.unwrap());
+        let by_artist = names(store.albums(AlbumOrder::AlphabeticalByArtist, Editions::Every, 0, 10).await.unwrap());
         assert_eq!(by_artist, ["zeta", "Mid", "Alpha"], "Abba, Mika, zola");
-        let newest = names(store.albums(AlbumOrder::Newest, 0, 10).await.unwrap());
+        let newest = names(store.albums(AlbumOrder::Newest, Editions::Every, 0, 10).await.unwrap());
         assert_eq!(newest.len(), 3);
-        let mut random = names(store.albums(AlbumOrder::Random, 0, 10).await.unwrap());
+        let mut random = names(store.albums(AlbumOrder::Random, Editions::Every, 0, 10).await.unwrap());
         random.sort();
         assert_eq!(random, ["Alpha", "Mid", "zeta"]);
-        assert_eq!(names(store.albums(AlbumOrder::AlphabeticalByName, 1, 1).await.unwrap()), ["Mid"], "paging");
+        assert_eq!(
+            names(store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 1, 1).await.unwrap()),
+            ["Mid"],
+            "paging"
+        );
     }
 
     /// Keyset pages walk every row once in id order even when rows before the cursor are
@@ -886,6 +832,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::AlbumOrder;
     use crate::library::{EditionFacts, NewLocalFile, TagArtist, TagFacts};
     use crate::testutil::store;
 
@@ -931,7 +878,7 @@ mod tests {
         tx.upsert_local_file(&file("Sync/b-hq.opus", "Black Sheep", 2, 256), scan).await.unwrap();
         tx.commit().await.unwrap();
 
-        let albums = store.albums(AlbumOrder::AlphabeticalByName, 0, 10).await.unwrap();
+        let albums = store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 10).await.unwrap();
         assert_eq!(albums.len(), 1);
         let album = &albums[0];
         assert_eq!(album.artist, "Metric feat. Brie Larson"); // derived from ordered parts

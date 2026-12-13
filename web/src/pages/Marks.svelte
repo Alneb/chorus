@@ -6,8 +6,8 @@
   import type { Target } from "../lib/marks.svelte";
   import { notices } from "../lib/notices.svelte";
   import { href, type Route } from "../lib/router.svelte";
+  import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
-  import PageHead from "../lib/ui/PageHead.svelte";
   type Event = Schemas["MarkEventDto"];
   type Mark = Schemas["MarkDto"];
 
@@ -53,7 +53,7 @@
   }
 </script>
 
-<PageHead title="Your marks"><p class="soft">What you loved, rated and hid, newest first.</p></PageHead>
+<HistoryHead page="marks" />
 <Load load={() => read()}>
     <ol>
       {#each items as e (e.id)}
@@ -77,9 +77,6 @@
 </Load>
 
 <style>
-  .soft {
-    color: var(--ink-soft);
-  }
   ol,
   ol + p {
     padding: 4px 28px 24px;

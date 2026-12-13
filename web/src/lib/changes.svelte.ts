@@ -5,9 +5,17 @@ class Changes {
   library = $state(0);
   playlists = $state(0);
   history = $state(0);
+  /** Changes made on this page only: a form reloads for these, never under somebody typing. */
+  own = $state(0);
 
   /** Drop what was kept of one kind, and have the pages that show it ask again. */
   saw(kind: "library" | "playlists" | "history"): void {
+    this.heard(kind);
+    this.own++;
+  }
+
+  /** The same for what the server told: somebody else, or its own work in the background. */
+  heard(kind: "library" | "playlists" | "history"): void {
     forget(kind);
     this[kind]++;
   }

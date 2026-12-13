@@ -75,31 +75,11 @@
 </fieldset>
 
 <style>
-  ul,
-  form,
-  .secret {
-    flex-basis: 100%;
-  }
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    align-items: center;
-    min-height: 48px;
-    border-bottom: 1px solid var(--line);
-  }
   li small {
     flex: 1;
   }
-  form {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  form input {
-    flex: 1 1 200px;
-  }
   .secret {
+    flex-basis: 100%;
     display: grid;
     justify-items: start;
     gap: 6px;

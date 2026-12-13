@@ -21,6 +21,7 @@ use chorus_domain::playlist::{
 };
 use chorus_domain::time::UnixMs;
 
+use crate::browse::u32_of;
 use crate::browse::uid_of;
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -119,10 +120,6 @@ fn name_ok(name: &str) -> Result<&str> {
 /// A duplicate name among siblings is the caller's mistake.
 fn taken(e: StoreError) -> StoreError {
     if e.is_unique_violation() { StoreError::Refused("a folder with that name is already there".into()) } else { e }
-}
-
-fn u32_of(n: i64) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// The access a user has, from the owner and the membership role.

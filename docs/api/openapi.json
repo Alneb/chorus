@@ -3882,7 +3882,7 @@
         "tags": [
           "library"
         ],
-        "summary": "List albums (releases).",
+        "summary": "List albums: one edition of each (its album's default), the others on its page. With `after`,\nevery edition, for full copies.",
         "operationId": "albums",
         "parameters": [
           {
@@ -6444,6 +6444,94 @@
         ]
       }
     },
+    "/api/listens/artists": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "The artists the user played, the last or the most played first.",
+        "operationId": "heard_artists",
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "most"
+              ]
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Only listens of the last so many days (default: all of them).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HeardArtist"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/listens/links/{key}": {
       "put": {
         "tags": [
@@ -6698,6 +6786,70 @@
                   "items": {
                     "$ref": "#/components/schemas/HeardSong"
                   }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/stats": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "What the user's listens add up to: totals, how many on each day or in each month, and at\nwhich hours.",
+        "operationId": "listen_stats",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "The last so many days, today included (default: since the first listen).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "utc_offset_minutes",
+            "in": "query",
+            "description": "How far the caller's clock is ahead of UTC: their days and hours are counted (default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 840,
+              "minimum": -840
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenStats"
                 }
               }
             }
@@ -15522,6 +15674,29 @@
           }
         }
       },
+      "HeardArtist": {
+        "type": "object",
+        "description": "An artist the user played, and how often.",
+        "required": [
+          "artist",
+          "plays",
+          "last_at"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/ArtistDto"
+          },
+          "last_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Listens of the songs that credit them.",
+            "minimum": 0
+          }
+        }
+      },
       "HeardSong": {
         "type": "object",
         "description": "A song the user played, and how often.",
@@ -16396,6 +16571,60 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "ListenStats": {
+        "type": "object",
+        "description": "What the user's listens add up to over a time. Every listen counts, linked to a song or not.",
+        "required": [
+          "listens",
+          "songs",
+          "artists",
+          "heard_ms",
+          "step",
+          "over_time",
+          "by_hour"
+        ],
+        "properties": {
+          "artists": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "by_hour": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Listens by the hour of the day they started in: 24 numbers, from midnight."
+          },
+          "heard_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The lengths of the songs together, where known."
+          },
+          "listens": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "over_time": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsPoint"
+            },
+            "description": "Every step of the time, oldest first, the silent ones too."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "step": {
+            "$ref": "#/components/schemas/StatsStep"
           }
         }
       },
@@ -18213,7 +18442,7 @@
           "listens_total": {
             "type": "integer",
             "format": "int32",
-            "description": "Listens this play has produced in all (more than one for a looped track).",
+            "description": "Listens this playthrough has produced in all: more than one for a looped track, and shared\nby the plays of a song that moved between devices.",
             "minimum": 0
           },
           "new_events": {
@@ -21086,7 +21315,7 @@
             "description": "Each setting it changed; empty for an undo, which names the change it took back."
           },
           "id": {
-            "type": "string",
+            "$ref": "#/components/schemas/EventUid",
             "description": "The journal event (undo it at `POST /api/admin/settings/history/{id}/undo`)."
           },
           "undoes": {
@@ -22039,6 +22268,32 @@
             "type": "string"
           }
         }
+      },
+      "StatsPoint": {
+        "type": "object",
+        "required": [
+          "start",
+          "listens"
+        ],
+        "properties": {
+          "listens": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string",
+            "description": "Its first day, `YYYY-MM-DD` on the caller's clock."
+          }
+        }
+      },
+      "StatsStep": {
+        "type": "string",
+        "description": "A time of up to 92 days is told by day, a longer one by month.",
+        "enum": [
+          "day",
+          "month"
+        ]
       },
       "StreamQuality": {
         "type": "object",
@@ -23183,6 +23438,10 @@
           },
           "created_at": {
             "$ref": "#/components/schemas/UnixMs"
+          },
+          "curator": {
+            "type": "boolean",
+            "description": "Granted by an admin: may make library-wide changes (an admin may anyway)."
           },
           "devices": {
             "type": "integer",

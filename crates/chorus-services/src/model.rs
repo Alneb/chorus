@@ -7,8 +7,8 @@
 
 // ids and browse
 pub use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, GenreRow, HasUid, Keyset, PlaySource, Resolved, RowSource, TrackOrder, TrackRow,
-    Years,
+    AlbumOrder, AlbumRow, ArtistRow, Editions, GenreRow, HasUid, Keyset, PlaySource, Resolved, RowSource, TrackOrder,
+    TrackRow, Visitor, Years,
 };
 // accounts
 pub use chorus_store::{DeviceRow, Disabled, PasswordRow, SessionMethod, SessionRow, UserRow, UserSummary};
@@ -31,8 +31,8 @@ pub use chorus_store::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};
 // listens, links, scrobble accounts
 pub use chorus_store::{
-    AccountRef, Heard, HeardOrder, HeardQuery, ListenRange, MbCached, NewAccount, Relinked, SinkSummary, StoredLike,
-    StoredListen,
+    AccountRef, Heard, HeardOrder, HeardQuery, ListenRange, ListenStats, MbCached, NewAccount, Relinked, SinkSummary,
+    StatsQuery, StatsStep, StoredLike, StoredListen,
 };
 // queue and sync
 pub use chorus_store::{ChangeEntry, QueueRefusal, StoredQueue};

@@ -73,7 +73,7 @@ source fact survives in each listen's `original`.
   track length apart against a single Spotify play. The owner: *"if the entries have the same song at exactly
   the same time you should dedup them, check more other things like that"*: rule 8.
 - After rule 8: no song twice in the same second, none within 5 s, 1 within 30 s (a short track replayed).
-  `chorusd import listenbrainz` of the result stored every row but one (1 judged a duplicate by chorus's
+  `chorusd import listenbrainz` of the result stored every row but one (judged a duplicate by chorus's
   own rule, down from 333), 0 refused.
 - **Checked, left alone:** ~2,600 different songs starting < 30 s apart (skips and start-estimate jitter, not
   duplicates); 29 listens whose played time exceeds 1.5 × the mapped track length (a wrong MBID mapping on the

@@ -87,7 +87,7 @@ async fn find(
     ours: &Facts,
     book: &AliasBook,
 ) -> Result<Option<(Record, Verdict, Vec<Evidence>)>, MetadataError> {
-    let ask = |facts| Query { kind: RecordKind::Track, facts, tracks: Vec::new() };
+    let ask = |facts| Query { kind: RecordKind::Track, facts, tracks: Vec::new(), partial: false };
     let by_isrc = ours.isrcs.iter().map(|i| Facts { isrcs: vec![i.clone()], ..Facts::default() });
     let by_text = Facts { title: ours.title.clone(), artists: ours.artists.clone(), ..Facts::default() };
     for facts in by_isrc.chain(std::iter::once(by_text)) {

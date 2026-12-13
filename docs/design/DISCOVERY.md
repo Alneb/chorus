@@ -393,6 +393,50 @@ becomes rows, in one write transaction:
   materialised, and playback starts. Under the threshold, the client gets the candidates to pick
   from (owner: "stream looked up on play").
 
+### Visiting songs
+A song somebody streamed and nobody kept is out of the library's lists (the owner's rule of session
+009) and, in every other way, a song like the rest (the owner, 2026-12-13: "everything else we use the
+providers to give a seamless experience"). The schema names such songs once, in the views
+`recording_visiting`, `release_visiting` and `artist_visiting`; a song a person hid, or whose files are
+gone, is not one of them.
+
+- Their pages open (song, copies, lyrics, album, artist), and they count in recently and most played.
+- Lyrics, MusicBrainz, the catalogue and the picture sources are asked about them as about owned songs.
+  Until 2026-12-13 each of these left them out, because they read "hidden" as "not interesting".
+- MusicBrainz is asked as soon as the song gets its place, not when the sweep comes to it.
+- Their release is **partial** (`Query::partial`): one streamed song of a sixteen-track album can't reach
+  the three agreeing tracks that prove an owned album. The service's own album title, the artist, and
+  every streamed song agreeing in title and length are enough; anything less links nothing, and nobody
+  is asked about it.
+
+Not built: how loud a stream is, since the sweep measures files only [G-361]; and an album for a song
+whose service names none, such as a YouTube video [G-362].
+
+Next [G-363]: `hidden` shall mean only what a person hid, and being in the library's lists is its own
+fact. A song whose file is gone then stays a song, and plays from a provider.
+
+### Reachable, owned, hidden [G-363]
+
+*Design; not built.* One flag (`hidden`) carries three facts today. They become separate (owner,
+2026-12-13):
+
+| Fact | Means | Who reads it |
+|---|---|---|
+| **hidden by a person** | a `user_override` says so | everything: the song answers nowhere but in the hidden list |
+| **reachable** | something can play it, or somebody loves it, lists it or heard it | its own page, search, Loved songs, playlists, history, the clients' mirror |
+| **owned** | a file of it is here | Albums, Artists, Songs, Genres, shuffle of the library |
+
+- A loved stream is reachable and not owned: it is under Loved songs, in playlists and in the
+  history, and no library list names it. This **replaces** the earlier rule that a kept stream joins
+  the library's lists.
+- `owned` goes out on recordings, releases and artists, and the mirror keeps it. Without it a client
+  would either list streams among the albums or lose loved ones, since it drops what is not sent.
+- An album is owned when at least one of its songs is. Its page still shows the **whole** album:
+  missing songs play from a provider [G-176], and one button saves the album.
+- A song whose file is gone stays reachable. It plays from a provider only when title, artist, version
+  and length agree, with a small mark; otherwise the person is asked.
+- A heart never downloads. Downloading is an explicit act of its own [G-168, G-175], not built yet.
+
 <a id="stream-cache"></a>
 ## 7. The stream cache and owning a song
 
@@ -1319,3 +1363,4 @@ _Updated in session-014 — 2026-12-11 (B2 as built)._
 _Updated in session-014 — 2026-12-11 (owner feedback: profiles, proportional length, aliases)._
 _Updated in session-016 — 2026-12-11 (the owner's three answers as built, §21 the metadata contract, re-measured)._
 _Updated in session-017 — 2026-12-12 (B3 as built: hits, streaming, playlist entries, skips; G-256)._
+_Updated after session-017 — 2026-12-13 (visiting songs)._

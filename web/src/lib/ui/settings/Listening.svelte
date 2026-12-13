@@ -40,7 +40,7 @@
     {@const s = now}
     <fieldset>
       <legend>Sound quality</legend>
-      <p class="line">For your apps. This browser plays the files as they are.</p>
+      <p class="line">For your apps. “At home” counts for this browser too.</p>
       {#each NETWORKS as [net, label] (net)}
         <label class="choice">{label}
           <select class="field" value={sent[net]} onchange={(e) => { notices.attempt(set({ stream_quality: { ...sent, [net]: quality(e.currentTarget.value) } })); }}>

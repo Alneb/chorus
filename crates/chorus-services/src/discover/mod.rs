@@ -15,6 +15,7 @@
 //! * [`Discover::providers`]: each provider's state and the extractor's health (G-189).
 
 pub mod cache;
+pub mod cover;
 pub mod extractor_state;
 pub mod hits;
 pub mod identify;

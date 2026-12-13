@@ -13,6 +13,7 @@ use chorus_domain::id::{Id, Uid};
 use chorus_metadata::model::FieldId;
 use sqlx::Row;
 
+use crate::browse::u32_of;
 use crate::browse::{AlbumRow, TrackRow, uid_of};
 use crate::claim::{read_claims, target};
 use crate::{Result, Store, StoreError, WriteTx};
@@ -34,10 +35,6 @@ pub(crate) fn names(json: &str) -> Result<Vec<String>> {
         column: "name",
         value: json.to_owned(),
     })
-}
-
-fn u32_of(v: i64) -> u32 {
-    u32::try_from(v).unwrap_or(0)
 }
 
 impl WriteTx {

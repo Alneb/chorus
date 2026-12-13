@@ -35,6 +35,12 @@ impl HeardMs {
     pub const fn get(self) -> u64 {
         self.0
     }
+
+    /// Heard in both of two plays of one playthrough.
+    #[must_use]
+    pub const fn plus(self, other: Self) -> Self {
+        Self(self.0.saturating_add(other.0))
+    }
 }
 
 impl UnixMs {

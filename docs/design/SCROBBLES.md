@@ -39,6 +39,7 @@ Earlier notes: [research/02](../research/02-servers-scrobblers-recommenders.md) 
 - `counts_as_listen(heard, len)`: the track is longer than 30 s, and ≥ 50 % of it or ≥ 4 min was heard. With an unknown length, 4 min.
 - **Maloja's split** (`listens_in`): each whole track length heard is one listen, and a remainder that passes the rule by itself is one more. A straight play plus clock slack stays one; a loop played two and a half times is three. At most 20 per play. Listen *n* is stamped `start + n × length`.
 - `judge(events, len)` sorts by `seq`, drops repeated `seq`s, accumulates. **Unreported time is never heard:** an open play counts up to its last event. So the play is judged again on every batch, and new listens are emitted only for the count above what was already emitted (`play.listens_emitted`): sending events in pieces, or twice, never makes extra listens.
+- **A song that moves between devices is one playthrough** (`continues`): a play that starts mid-song, within 10 s of where another play of the same recording stood, at most a day later, carries that one on. Their heard time is added up, the rule judges the sum, and the listens either made already are taken off; the listen is stamped with the first start. The chain is found anew for every batch, so it doesn't matter which device reports first. Why: each browser tab, and each device, names its own play; a ten-minute song moved half way passed the 4-minute rule twice (seen in the owner's history), and one moved twice could miss it altogether. A play that ended *completed*, or one begun at the start, is never carried on.
 - Property tests: heard ≤ wall time + slack; any order and any resends give the same verdict; a pause/resume pair with a huge gap changes nothing; tracks ≤ 30 s never count; more heard never counts less.
 
 ### Listens
@@ -431,3 +432,4 @@ _Updated in session-012 — 2026-12-11 (owner-request audit: the rating rule cha
 _Updated in session-012 — 2026-12-10 (how a client shows "deleted before"; the web page is G-131)._
 _Updated in session-013 — 2026-12-11 (G-143 built: the rating wins over love/hate)._
 _Updated in session-013 — 2026-12-11 (Q8 answered and built: alerts)._
+_Updated after session-017 — 2026-12-13 (a song handed between devices)._

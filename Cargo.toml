@@ -51,6 +51,17 @@ opt-level = 3
 [profile.dev.package.ratatui-image]
 opt-level = 3
 
+# The scan: at opt-level 0 the base64 and hash of one embedded cover took 48 ms a file (0.9 ms
+# optimised), and SQLite itself ran unoptimised (PERF.md §The first scan).
+[profile.dev.package.lofty]
+opt-level = 3
+[profile.dev.package.data-encoding]
+opt-level = 3
+[profile.dev.package.blake3]
+opt-level = 3
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+
 [profile.release]
 lto = "fat"
 codegen-units = 1

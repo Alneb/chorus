@@ -31,6 +31,8 @@ const ALICE_VIEWS: &[&str] = &[
     "/api/playlists",
     "/api/listens",
     "/api/listens/songs",
+    "/api/listens/artists",
+    "/api/listens/stats",
     "/api/likes",
     "/api/stars",
     "/api/ratings",

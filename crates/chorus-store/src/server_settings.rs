@@ -2,6 +2,7 @@
 //! from the command line on first start, then edited by admins. Each change is one journal
 //! event (`setting`) with its undo, so an admin can take it back.
 
+use chorus_domain::id::EventUid;
 use chorus_domain::settings::{
     BadSetting, ServerSettingKey, ServerSettings, ServerSettingsPatch, SettingLock, SettingValue,
 };
@@ -214,7 +215,7 @@ impl WriteTx {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingEvent {
     pub id: i64,
-    pub uuid: String,
+    pub uuid: EventUid,
     pub at: i64,
     pub actor: String,
     /// (key, before, after) for each setting it changed; an undo's are the values it restored.
@@ -250,7 +251,7 @@ impl Store {
                 };
                 Ok(SettingEvent {
                     id: r.id,
-                    uuid: r.uuid,
+                    uuid: crate::browse::uid_of("event", r.uuid)?,
                     at: r.at,
                     actor: r.actor,
                     changes,

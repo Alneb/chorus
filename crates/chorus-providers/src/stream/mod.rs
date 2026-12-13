@@ -11,6 +11,7 @@
 
 pub mod bandcamp;
 pub mod canned;
+pub mod cover;
 pub mod fetch;
 pub mod guard;
 pub mod innertube;

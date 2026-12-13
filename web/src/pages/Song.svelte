@@ -27,52 +27,50 @@
   }
 </script>
 
-{#key changes.library}
-  <Load load={() => recording(id)}>
-    {#snippet children(r)}
-      {@const first = r.appearances[0]}
-      <PageHead title={r.title}>
-        {#snippet picture()}
-          {#if first === undefined}<Cover url={undefined} name={r.title} size={216} />{:else}
-            <Load load={() => track(first.track)}>{#snippet children(t)}<Cover url={t.cover_url} name={t.album} size={216} />{/snippet}</Load>
+<Load on={changes.library} load={() => recording(id)}>
+  {#snippet children(r)}
+    {@const first = r.appearances[0]}
+    <PageHead title={r.title}>
+      {#snippet picture()}
+        {#if first === undefined}<Cover url={undefined} name={r.title} size={216} />{:else}
+          <Load on={changes.library} load={() => track(first.track)}>{#snippet children(t)}<Cover url={t.cover_url} name={t.album} size={216} />{/snippet}</Load>
+        {/if}
+      {/snippet}
+      <p><Credit credit={r.credit} /></p>
+      <Stars {of} title={r.title} />
+      {#snippet acts()}
+        <button type="button" class="go" disabled={first === undefined} onclick={() => { if (first !== undefined) player.play({ kind: "tracks" }, [first.track]); }}>
+          <Icon name="play" fill />Play
+        </button>
+        <Heart {of} title={r.title} />
+        <button type="button" class="round" aria-label="More about {r.title}" onclick={(e) => { notices.attempt(more(e, first?.track)); }}><Icon name="more" /></button>
+      {/snippet}
+    </PageHead>
+    <div class="parts">
+      <section>
+        <h2>Details</h2>
+        <dl>
+          <dt>Length</dt><dd>{clock(r.duration_ms)}</dd>
+          {#if r.version !== null && r.version !== undefined && r.version !== "unknown"}<dt>Version</dt><dd>{r.version.replaceAll("_", " ")}</dd>{/if}
+          {#each r.roles as p, i (i)}<dt class="role">{p.role.replaceAll("_", " ")}</dt><dd><a href={href({ page: "artist", id: p.artist })}>{p.credited_as ?? p.name}</a></dd>{/each}
+          {#if r.isrc !== null && r.isrc !== undefined}<dt>ISRC</dt><dd class="figures">{r.isrc}</dd>{/if}
+          {#if r.mbid !== null && r.mbid !== undefined}
+            <dt>MusicBrainz</dt><dd><a href="https://musicbrainz.org/recording/{r.mbid}" target="_blank" rel="noreferrer">Its page</a></dd>
           {/if}
-        {/snippet}
-        <p><Credit credit={r.credit} /></p>
-        <Stars {of} title={r.title} />
-        {#snippet acts()}
-          <button type="button" class="go" disabled={first === undefined} onclick={() => { if (first !== undefined) player.play({ kind: "tracks" }, [first.track]); }}>
-            <Icon name="play" fill />Play
-          </button>
-          <Heart {of} title={r.title} />
-          <button type="button" class="round" aria-label="More about {r.title}" onclick={(e) => { notices.attempt(more(e, first?.track)); }}><Icon name="more" /></button>
-        {/snippet}
-      </PageHead>
-      <div class="parts">
-        <section>
-          <h2>Details</h2>
-          <dl>
-            <dt>Length</dt><dd>{clock(r.duration_ms)}</dd>
-            {#if r.version !== null && r.version !== undefined && r.version !== "unknown"}<dt>Version</dt><dd>{r.version.replaceAll("_", " ")}</dd>{/if}
-            {#each r.roles as p, i (i)}<dt class="role">{p.role.replaceAll("_", " ")}</dt><dd><a href={href({ page: "artist", id: p.artist })}>{p.credited_as ?? p.name}</a></dd>{/each}
-            {#if r.isrc !== null && r.isrc !== undefined}<dt>ISRC</dt><dd class="figures">{r.isrc}</dd>{/if}
-            {#if r.mbid !== null && r.mbid !== undefined}
-              <dt>MusicBrainz</dt><dd><a href="https://musicbrainz.org/recording/{r.mbid}" target="_blank" rel="noreferrer">Its page</a></dd>
-            {/if}
-          </dl>
-        </section>
-        <section>
-          <h2>On these albums</h2>
-          <ul>
-            {#each r.appearances as a (a.track)}
-              <li><a href={href({ page: "album", id: a.edition })}>{a.edition_title}</a>{#if a.number !== null && a.number !== undefined}<small>song {a.number}{a.disc > 1 ? `, disc ${String(a.disc)}` : ""}</small>{/if}</li>
-            {/each}
-          </ul>
-        </section>
-      </div>
-      <Load load={() => copies(id)}>{#snippet children(list)}<Copies recording={id} copies={list} />{/snippet}</Load>
-    {/snippet}
-  </Load>
-{/key}
+        </dl>
+      </section>
+      <section>
+        <h2>On these albums</h2>
+        <ul>
+          {#each r.appearances as a (a.track)}
+            <li><a href={href({ page: "album", id: a.edition })}>{a.edition_title}</a>{#if a.number !== null && a.number !== undefined}<small>song {a.number}{a.disc > 1 ? `, disc ${String(a.disc)}` : ""}</small>{/if}</li>
+          {/each}
+        </ul>
+      </section>
+    </div>
+    <Load on={changes.library} load={() => copies(id)}>{#snippet children(list)}<Copies recording={id} copies={list} />{/snippet}</Load>
+  {/snippet}
+</Load>
 
 <style>
   .parts {

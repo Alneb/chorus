@@ -1,6 +1,6 @@
 {
   "capability_gaps": 0,
-  "clippy_allows": 56,
+  "clippy_allows": 57,
   "complex_functions": 46,
   "duplicate_blocks": 76,
   "ignored_tests": 6,

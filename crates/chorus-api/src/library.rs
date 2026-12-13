@@ -21,7 +21,9 @@ use chorus_domain::entity::{Artist, Release, Track};
 use chorus_domain::id::{ArtistUid, CopyUid, GenreUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::scope::{LibraryScope, Scope, StreamScope};
 use chorus_domain::time::UnixMs;
-use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, PlaySource, RowSource, TrackOrder, TrackRow, Years};
+use chorus_services::model::{
+    AlbumOrder, AlbumRow, ArtistRow, Editions, PlaySource, RowSource, TrackOrder, TrackRow, Years,
+};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_wire::library::{
     AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, SkipDto, TrackDto, WaveformDto,
@@ -120,7 +122,7 @@ impl Urls {
     }
 }
 
-fn artist_dto(a: &ArtistRow) -> ArtistDto {
+pub(crate) fn artist_dto(a: &ArtistRow) -> ArtistDto {
     ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count }
 }
 
@@ -196,7 +198,7 @@ pub async fn artist(
     Found { id, .. }: Found<Artist>,
 ) -> Result<Json<ArtistPage>, ApiError> {
     let a = state.svc().library().artist(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("artist"))?;
-    let albums = state.svc().library().albums_by_artist(id).await.map_err(|e| store_err(&e))?;
+    let albums = state.svc().library().albums_by_artist(id, Editions::Front).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(ArtistPage {
         artist: artist_dto(&a),
@@ -204,7 +206,8 @@ pub async fn artist(
     }))
 }
 
-/// List albums (releases).
+/// List albums: one edition of each (its album's default), the others on its page. With `after`,
+/// every edition, for full copies.
 #[utoipa::path(get, path = "/api/library/albums", tag = "library", params(Paging),
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Page<AlbumDto>), (status = 400, description = "unknown `order`, or `after` mixed with `offset`/`order`")))]
@@ -218,7 +221,15 @@ pub async fn albums(
         (k.items, k.next)
     } else {
         let order = p.order.map_or(AlbumOrder::Newest, AlbumOrder::from);
-        (state.svc().library().albums(order, p.offset, p.limit()).await.map_err(|e| store_err(&e))?, None)
+        (
+            state
+                .svc()
+                .library()
+                .albums(order, Editions::Front, p.offset, p.limit())
+                .await
+                .map_err(|e| store_err(&e))?,
+            None,
+        )
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|r| album_dto(&state, &urls, r)).collect(), next)))

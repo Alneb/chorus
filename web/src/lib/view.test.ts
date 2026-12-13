@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import examples from "../../../crates/chorus-client-core/tests/view-examples.json" with { type: "json" };
-import { arranged, choiceLine, choose, clock, lineAt, lineStart, orderName, orders, type Choice, type ListKind, type Order } from "./view.ts";
+import { arranged, choiceLine, choose, clock, lineAt, lineStart, orderName, orders, sameSong, type Choice, type ListKind, type Order } from "./view.ts";
 
 const LISTS: readonly ListKind[] = ["library", "playlists", "playlist", "artist", "search", "discover"];
 
@@ -44,4 +44,12 @@ void test("the line being sung, and where a line starts", () => {
 
 void test("clocks", () => {
   for (const [ms, text] of examples.clocks) assert.equal(clock(Number(ms)), text);
+});
+
+void test("a stream of a song the library has is told by its words and length", () => {
+  const mine = { title: "Teardrop", artist: "Massive Attack", length: 330_000 };
+  assert.ok(sameSong(mine, { title: "teardrop", artist: "massive attack", length: 332_000 }));
+  assert.ok(!sameSong(mine, { ...mine, title: "Teardrop (Live)" }));
+  assert.ok(!sameSong(mine, { ...mine, length: 245_000 }));
+  assert.ok(!sameSong(mine, { ...mine, length: null }), "unknown is not the same");
 });

@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (listened_at + ?1) / 3600000 % 24 AS \"hour!: i64\", count(*) AS \"listens!: i64\"\n               FROM listen WHERE user_id = ?2 AND listened_at >= ?3 GROUP BY 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "hour!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "listens!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "86a556aa622137c922f43937abf7d6a6e685e926eb6f7d49f092b89005d0bdd5"
+}

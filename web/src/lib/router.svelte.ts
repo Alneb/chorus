@@ -2,11 +2,14 @@
 import type { Schemas } from "./api/client";
 
 export type Route =
-  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "history" | "playlists" | "now" | "settings" | "marks" }
+  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "server" | "tidy" }
   | { page: "album"; id: Schemas["ReleaseUid"] }
   | { page: "artist"; id: Schemas["ArtistUid"] }
   | { page: "playlist"; id: Schemas["PlaylistUid"] }
+  | { page: "folder"; id: Schemas["PlaylistFolderUid"] }
   | { page: "song"; id: Schemas["RecordingUid"] }
+  | { page: "genre"; id: Schemas["GenreUid"] }
+  | { page: "edit"; of: Schemas["LibraryRef"] }
   | { page: "lost" };
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -16,10 +19,10 @@ function isUid<U extends string>(s: string): s is U {
   return UUID.test(s);
 }
 
-const PLAIN = ["search", "discover", "albums", "artists", "songs", "history", "playlists", "now", "settings", "marks"] as const;
+const PLAIN = ["search", "discover", "albums", "artists", "songs", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "server", "tidy"] as const;
 
 export function parse(path: string): Route {
-  const [first = "", second = ""] = path.split("/").filter((p) => p !== "");
+  const [first = "", second = "", third = ""] = path.split("/").filter((p) => p !== "");
   if (first === "") return { page: "home" };
   if (second === "") {
     const plain = PLAIN.find((p) => p === first);
@@ -28,12 +31,21 @@ export function parse(path: string): Route {
   if (first === "album" && isUid<Schemas["ReleaseUid"]>(second)) return { page: "album", id: second };
   if (first === "artist" && isUid<Schemas["ArtistUid"]>(second)) return { page: "artist", id: second };
   if (first === "playlist" && isUid<Schemas["PlaylistUid"]>(second)) return { page: "playlist", id: second };
+  if (first === "folder" && isUid<Schemas["PlaylistFolderUid"]>(second)) return { page: "folder", id: second };
   if (first === "song" && isUid<Schemas["RecordingUid"]>(second)) return { page: "song", id: second };
+  if (first === "genre" && isUid<Schemas["GenreUid"]>(second)) return { page: "genre", id: second };
+  if (first === "edit") {
+    if (second === "recording" && isUid<Schemas["RecordingUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+    if (second === "release" && isUid<Schemas["ReleaseUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+    if (second === "release_group" && isUid<Schemas["ReleaseGroupUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+    if (second === "artist" && isUid<Schemas["ArtistUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+  }
   return { page: "lost" };
 }
 
 export function href(r: Route): string {
   if (r.page === "home") return "/";
+  if (r.page === "edit") return `/edit/${r.of.kind}/${r.of.id}`;
   return "id" in r ? `/${r.page}/${r.id}` : `/${r.page}`;
 }
 

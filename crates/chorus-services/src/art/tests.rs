@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use chorus_domain::path::LibRoot;
-use chorus_store::AlbumOrder;
 use chorus_store::testutil::store_with_lib;
+use chorus_store::{AlbumOrder, Editions};
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::picture::{MimeType, Picture, PictureType};
@@ -84,7 +84,7 @@ impl Lib {
     }
 
     async fn album(&self, name: &str) -> Id<Release> {
-        let all = self.store.albums(AlbumOrder::AlphabeticalByName, 0, 100).await.unwrap();
+        let all = self.store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 100).await.unwrap();
         all.iter().find(|a| a.name == name).unwrap_or_else(|| panic!("{name} in {all:?}")).id
     }
 
@@ -268,7 +268,7 @@ async fn real_library_cover_counts() {
     let store = Store::open(Path::new(&db), &chorus_store::StoreOptions::default()).await.unwrap();
     let cache = tempfile::tempdir().unwrap();
     let art = ArtCache::new(cache.path(), 8 << 30).unwrap();
-    let albums = store.albums(AlbumOrder::AlphabeticalByName, 0, 1_000_000).await.unwrap();
+    let albums = store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 1_000_000).await.unwrap();
     let (mut before, mut after, mut front, mut other, mut same, mut unreadable) = (0, 0, 0, 0, 0, 0);
     let (mut changed, mut none) = (Vec::new(), Vec::new());
     let dims = |p: &Path| image::image_dimensions(p).map_or_else(|_| "?".to_owned(), |(w, h)| format!("{w}×{h}"));

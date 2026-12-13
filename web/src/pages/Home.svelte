@@ -50,68 +50,64 @@
   </div>
 </header>
 
-{#key changes.history}
-  <div class="pair">
-    <Load load={() => heardAlbums("recent")}>
-      {#snippet children(heard)}
-        {#if heard.length > 0}
-          <section>
-            <h2>Back to these</h2>
-            <div class="tiles">
-              {#each heard as { album: a } (a.id)}
-                <a href={href({ page: "album", id: a.id })}>
-                  <span class="pic"><Cover url={a.cover_url} name={a.name} size={48} /></span>
-                  <span><b class="cut">{a.name}</b><small class="cut">{a.artist}</small></span>
-                </a>
-              {/each}
-            </div>
-          </section>
-        {/if}
-      {/snippet}
-    </Load>
-    <Load load={week}>
-      {#snippet children(w)}
-        {#if w.total > 0}
-          {@const top = Math.max(...w.days.map((d) => d.songs), 1)}
-          <section class="week">
-            <h2>Your week</h2>
-            <p><b>{w.whole ? "" : "More than "}{count(w.total, "song")}</b>{#if w.most !== undefined}, mostly <b>{w.most}</b>{/if}.</p>
-            <ol>
-              {#each w.days as d, i (i)}
-                <li aria-label="{d.name}: {count(d.songs, "song")}" title={count(d.songs, "song")}>
-                  <i class:today={i === 6} style:height="{(d.songs / top) * 100}%"></i><small>{d.name}</small>
-                </li>
-              {/each}
-            </ol>
-          </section>
-        {/if}
-      {/snippet}
-    </Load>
-  </div>
-  <Load load={() => heardAlbums("month")}>
+<div class="pair">
+  <Load on={changes.history} load={() => heardAlbums("recent")}>
     {#snippet children(heard)}
-      <Shelf title="Most played" note="in the last 30 days" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")}>
-        {#snippet act()}
-          <button type="button" class="quiet small" onclick={() => { notices.attempt(onRepeat()); }}><Icon name="play" fill />Play these songs</button>
-        {/snippet}
-      </Shelf>
+      {#if heard.length > 0}
+        <section>
+          <h2>Back to these</h2>
+          <div class="tiles">
+            {#each heard as { album: a } (a.id)}
+              <a href={href({ page: "album", id: a.id })}>
+                <span class="pic"><Cover url={a.cover_url} name={a.name} size={48} /></span>
+                <span><b class="cut">{a.name}</b><small class="cut">{a.artist}</small></span>
+              </a>
+            {/each}
+          </div>
+        </section>
+      {/if}
     {/snippet}
   </Load>
-  <Load load={missed}>
-    {#snippet children(heard)}
-      <Shelf title="Not heard for a while" note="favourites from over half a year ago" albums={heard.map((h) => h.album)} under={(i) => `last ${ago(heard[i]?.last_at ?? 0)}`} />
+  <Load on={changes.history} load={week}>
+    {#snippet children(w)}
+      {#if w.total > 0}
+        {@const top = Math.max(...w.days.map((d) => d.songs), 1)}
+        <section class="week">
+          <h2>Your week</h2>
+          <p><b>{w.whole ? "" : "More than "}{count(w.total, "song")}</b>{#if w.most !== undefined}, mostly <b>{w.most}</b>{/if}.</p>
+          <ol>
+            {#each w.days as d, i (i)}
+              <li aria-label="{d.name}: {count(d.songs, "song")}" title={count(d.songs, "song")}>
+                <i class:today={i === 6} style:height="{(d.songs / top) * 100}%"></i><small>{d.name}</small>
+              </li>
+            {/each}
+          </ol>
+        </section>
+      {/if}
     {/snippet}
   </Load>
-{/key}
+</div>
+<Load on={changes.history} load={() => heardAlbums("month")}>
+  {#snippet children(heard)}
+    <Shelf title="Most played" note="in the last 30 days" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")}>
+      {#snippet act()}
+        <button type="button" class="quiet small" onclick={() => { notices.attempt(onRepeat()); }}><Icon name="play" fill />Play these songs</button>
+      {/snippet}
+    </Shelf>
+  {/snippet}
+</Load>
+<Load on={changes.history} load={missed}>
+  {#snippet children(heard)}
+    <Shelf title="Not heard for a while" note="favourites from over half a year ago" albums={heard.map((h) => h.album)} under={(i) => `last ${ago(heard[i]?.last_at ?? 0)}`} />
+  {/snippet}
+</Load>
 
-{#key changes.library}
-  <Load load={() => albumShelf("newest")}>
-    {#snippet children(albums)}<Shelf title="Newly added" {albums} />{/snippet}
-  </Load>
-  <Load load={() => albumShelf("random")}>
-    {#snippet children(albums)}<Shelf title="Picked at random" note="from your library" {albums} />{/snippet}
-  </Load>
-{/key}
+<Load on={changes.library} load={() => albumShelf("newest")}>
+  {#snippet children(albums)}<Shelf title="Newly added" {albums} />{/snippet}
+</Load>
+<Load load={() => albumShelf("random")}>
+  {#snippet children(albums)}<Shelf title="Picked at random" note="from your library" {albums} />{/snippet}
+</Load>
 
 <style>
   header {

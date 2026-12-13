@@ -17,7 +17,7 @@
 <SearchBox title="Search" hint="Songs, albums, artists" />
 
 {#if words.settled === ""}
-  <p class="none">Type to search your library. Songs from your stream sources are found below them.</p>
+  <p class="none">Type to search everything: your library, and songs you don’t have yet.</p>
 {:else}
   {#key words.settled}
     {@const q = words.settled}
@@ -37,12 +37,9 @@
           <h2 class="songs">Songs <SortBy list="search" {choice} change={(c) => { choice = c; }} /></h2>
           <SongTable {tracks} play={(i) => { player.play({ kind: "search", query: q }, tracks.map((t) => t.id), i); }} />
         {/if}
-        {#if r.artists.length + r.albums.length + r.tracks.length === 0}
-          <p class="none">Nothing in your library for “{q}”.</p>
-        {/if}
+        <Streams {q} mine={r.tracks} {choice} />
       {/snippet}
     </Load>
-    <Streams {q} />
   {/key}
 {/if}
 

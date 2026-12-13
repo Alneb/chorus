@@ -23,6 +23,8 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `DELETE /api/listens/{id}` | scrobble | `{id, deleting_at, kept_at}`: LB is asked to delete it if it had it; Last.fm keeps it (no delete API) |
 | `GET /api/listens?limit` | scrobble | `[ListenDto]` newest first, each with its text `key` and linked `recording` |
 | `GET /api/listens/albums?by=recent\|most&days&limit&offset`, `GET /api/listens/songs?…` | scrobble | `[{album or track, plays, last_at}]`: what one played, the last or the most played first [G-116]. A song on several albums counts for one: an album before a single, the oldest first |
+| `GET /api/listens/artists?…` | scrobble | The same for artists, `[{artist, plays, last_at}]`: everybody a song credits counts |
+| `GET /api/listens/stats?days&utc_offset_minutes` | scrobble | What the listens add up to [G-086]: `listens, songs, artists, heard_ms`, `over_time` (by day up to 92 days, else by month, silent ones included) and `by_hour` (24 numbers), on the caller's clock. One fixed offset: across a clock change the hours are off by one |
 | `GET /api/listens/unlinked?limit&offset` | scrobble | `{total, items: [UnlinkedDto]}`: texts with no recording, most listened first, with MusicBrainz's cached answer (SCROBBLES.md §Link management) |
 | `GET /api/listens/suspicious?below=0.9&limit` | scrobble | `[SuspectDto]`: automatic links whose text scores below `below` against their recording, worst first, with the score and why |
 | `PUT /api/listens/links/{key}` `{"recording": id}`, `DELETE /api/listens/links/{key}?keep=true` | scrobble | `{key, recording, before, listens, likes}`: link by hand (never overwritten) or unlink (kept unlinked by default); listens and likes follow and are logged for `/api/sync` |

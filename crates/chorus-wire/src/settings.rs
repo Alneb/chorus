@@ -1,6 +1,7 @@
 //! A user's own settings, `GET/PATCH /api/me/settings` (design/SETTINGS.md). Mirrored to
 //! every device of the user, so they all agree.
 
+use chorus_domain::id::EventUid;
 use chorus_domain::settings::{ServerSettingKey, SettingValue};
 
 use crate::present;
@@ -98,7 +99,7 @@ pub struct ServerSettingsPatch {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SettingEventDto {
     /// The journal event (undo it at `POST /api/admin/settings/history/{id}/undo`).
-    pub id: String,
+    pub id: EventUid,
     /// Unix ms.
     pub at: i64,
     /// `user:<id>`, or `scan`/`auto` (never for settings so far).

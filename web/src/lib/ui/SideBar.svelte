@@ -1,8 +1,10 @@
 <script lang="ts">
   import { playlists, type Playlist } from "../data";
   import { changes } from "../changes.svelte";
-  import { folderPath } from "../playlists";
+  import { foldersIn, listsWithin, type Folder } from "../playlists";
   import { href, router, type Route } from "../router.svelte";
+  import type { Me } from "../session";
+  import { curation } from "../curation.svelte";
   import { notices } from "../notices.svelte";
   import { newPlaylist } from "./actions";
   import Icon from "./Icon.svelte";
@@ -10,7 +12,7 @@
   import Load from "./Load.svelte";
   import PlaylistPicture from "./PlaylistPicture.svelte";
 
-  const { user }: { user: string } = $props();
+  const { me }: { me: Me } = $props();
 
   type Place = [Route, string, IconName];
   const top: Place[] = [
@@ -22,8 +24,13 @@
     [{ page: "albums" }, "Albums", "albums"],
     [{ page: "artists" }, "Artists", "artists"],
     [{ page: "songs" }, "Songs", "songs"],
+    [{ page: "genres" }, "Genres", "genres"],
     [{ page: "history" }, "History", "history"],
   ];
+  const keeping: Place[] = $derived([...(me.curate ? [[{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []), ...(me.admin ? [[{ page: "server" }, "Server", "server"] satisfies Place] : [])]);
+  const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = { history: ["stats", "marks", "links"], genres: ["genre"], tidy: ["edit"] };
+  /** A place stays lit on the pages inside it. */
+  const current = (r: Route): boolean => router.route.page === r.page || (PARTS[r.page]?.includes(router.route.page) ?? false);
   const lists = $derived.by(() => {
     void changes.playlists;
     return () => playlists();
@@ -32,10 +39,20 @@
 
 {#snippet places(all: Place[])}
   {#each all as [route, label, icon] (label)}
-    <a class="place" href={href(route)} aria-current={router.path === href(route) ? "page" : undefined}>
-      <Icon name={icon} />{label}
+    <a class="place" href={href(route)} aria-current={current(route) ? "page" : undefined}>
+      <Icon name={icon} />{label}{#if route.page === "tidy" && curation.open > 0}<span class="figures">{curation.open.toLocaleString()}</span>{/if}
     </a>
   {/each}
+{/snippet}
+
+{#snippet branch(folders: readonly Folder[], all: readonly Playlist[], f: Folder)}
+  <details>
+    <summary><Icon name="folder" size={18} /><span class="cut">{f.name}</span><small class="figures">{listsWithin(folders, all, f.id).length}</small></summary>
+    <div class="inside">
+      {#each foldersIn(folders, f.id).filter((x) => listsWithin(folders, all, x.id).length > 0) as x (x.id)}{@render branch(folders, all, x)}{/each}
+      {#each all.filter((p) => p.folder === f.id) as p (p.id)}{@render list(p)}{/each}
+    </div>
+  </details>
 {/snippet}
 
 {#snippet list(p: Playlist)}
@@ -58,20 +75,15 @@
   <div class="lists">
     <Load load={lists}>
       {#snippet children(all)}
-        {@const inside = (id: string): Playlist[] => all.playlists.filter((p) => p.folder === id)}
-        {#each all.folders.filter((f) => inside(f.id).length > 0) as f (f.id)}
-          <details>
-            <summary><span class="cut">{folderPath(all.folders, f.id)}</span></summary>
-            {#each inside(f.id) as p (p.id)}{@render list(p)}{/each}
-          </details>
-        {/each}
+        {#each foldersIn(all.folders, null).filter((f) => listsWithin(all.folders, all.playlists, f.id).length > 0) as f (f.id)}{@render branch(all.folders, all.playlists, f)}{/each}
         {#each all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) as p (p.id)}{@render list(p)}{/each}
         {#if all.playlists.length === 0}<p><small>None yet. Make one with the plus above.</small></p>{/if}
       {/snippet}
     </Load>
   </div>
+  {@render places(keeping)}
   <a class="place you" href="/settings" aria-current={router.path === "/settings" ? "page" : undefined}>
-    <Icon name="settings" /><span class="cut">{user}</span>
+    <Icon name="settings" /><span class="cut">{me.user}</span>
   </a>
 </nav>
 
@@ -137,24 +149,34 @@
   .list {
     min-height: 42px;
   }
-  details {
-    border-radius: var(--radius-control);
-  }
-  details[open] {
-    margin-bottom: 6px;
-    background: var(--hover);
-  }
   summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     min-height: 38px;
     padding: 0 10px;
-    line-height: 38px;
+    border-radius: var(--radius-control);
     font-weight: 550;
+    list-style: none;
     cursor: pointer;
   }
-  summary span {
-    display: inline-block;
-    max-width: calc(100% - 22px);
-    vertical-align: middle;
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover {
+    background: var(--hover);
+  }
+  summary small {
+    margin-left: auto;
+    color: var(--ink-soft);
+  }
+  .inside {
+    margin: 0 0 4px 18px;
+    padding-left: 2px;
+    border-left: 1px solid var(--line);
+  }
+  .inside .inside {
+    margin-left: 10px;
   }
   .pic {
     flex: none;

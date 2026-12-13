@@ -91,7 +91,7 @@ async fn write(path: &std::path::Path, version: &str) {
 }
 
 fn query(facts: Facts) -> Query {
-    Query { kind: RecordKind::Track, facts, tracks: vec![] }
+    Query { kind: RecordKind::Track, facts, tracks: vec![], partial: false }
 }
 
 fn song(title: &str, artist: &str) -> Query {
