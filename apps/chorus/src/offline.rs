@@ -1,0 +1,106 @@
+//! Music kept on this device (docs/design/APP.md §6): the core's `offline` module, for the page.
+//! Pins are kept in full; the smart cache keeps what is about to play and what played, within a
+//! budget. The page shows the view and a "Keep on this device" switch on each album, artist and
+//! playlist.
+
+use std::sync::Arc;
+
+use chorus_client_core::offline::{OfflineSettings, OfflineView, Pin, PinKind, size_label};
+use chorus_domain::id::TrackUid;
+use chorus_domain::quality::Quality;
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use tauri::ipc::Channel;
+
+use crate::Shared;
+
+/// A pin as the page names it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PinRef {
+    kind: PinKind,
+    /// Empty for the loved songs.
+    #[serde(default)]
+    id: String,
+}
+
+impl PinRef {
+    fn pin(&self) -> Result<Pin, String> {
+        let bad = |_| format!("{} is not an id", self.id);
+        Ok(match self.kind {
+            PinKind::Album => Pin::Album(self.id.parse().map_err(bad)?),
+            PinKind::Artist => Pin::Artist(self.id.parse().map_err(bad)?),
+            PinKind::Playlist => Pin::Playlist(self.id.parse().map_err(bad)?),
+            PinKind::Track => Pin::Track(self.id.parse().map_err(bad)?),
+            PinKind::Loved => Pin::Loved,
+        })
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Settings {
+    quality: Quality,
+    smart: bool,
+    smart_bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct View {
+    /// "3 pins · 120 songs · 4.1 GB · 12 to download".
+    line: String,
+    pins: Vec<PinRef>,
+    /// The songs that play without the server.
+    here: Vec<TrackUid>,
+    size: String,
+    waiting: usize,
+    downloading: usize,
+    problem: Option<String>,
+    settings: Settings,
+    /// "the next 5 songs and recent ones, up to 2.0 GB", or "off".
+    smart_label: String,
+}
+
+fn view(v: &OfflineView) -> View {
+    View {
+        line: v.line(),
+        pins: v.pins.iter().map(|p| PinRef { kind: p.kind(), id: p.id() }).collect(),
+        here: v.here.iter().copied().collect(),
+        size: size_label(v.bytes),
+        waiting: v.waiting,
+        downloading: v.downloading,
+        problem: v.problem.clone(),
+        settings: Settings {
+            quality: v.settings.quality,
+            smart: v.settings.smart,
+            smart_bytes: v.settings.smart_bytes,
+        },
+        smart_label: v.settings.smart_label(),
+    }
+}
+
+#[tauri::command]
+pub async fn offline_views(channel: Channel<View>, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    let core = shared.core().await.ok_or("This app isn't signed in.")?;
+    let mut views = core.session.offline.view();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let v = view(&views.borrow_and_update());
+            if channel.send(v).is_err() || views.changed().await.is_err() {
+                return;
+            }
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn offline_pin(pin: PinRef, on: bool, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    let core = shared.core().await.ok_or("This app isn't signed in.")?;
+    core.session.offline.pin(pin.pin()?, on).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn offline_settings(settings: Settings, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    let core = shared.core().await.ok_or("This app isn't signed in.")?;
+    let s = OfflineSettings { quality: settings.quality, smart: settings.smart, smart_bytes: settings.smart_bytes };
+    core.session.offline.set(s).await.map_err(|e| e.to_string())
+}

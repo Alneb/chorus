@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The phone app's APK (docs/design/APP.md §6): bash apps/chorus/build.sh [--release] [aarch64] [x86_64]
+# (the phone; the emulator; one APK holds both). Debug unless --release, which signs with the one
+# release key (APP.md §6; Android updates an app only from the same key):
+#   CHORUS_KEYSTORE (the .jks file), CHORUS_KEYSTORE_PASSWORD, CHORUS_KEY_ALIAS (default: chorus).
+# The key's details go to gen/android/keystore.properties for the build and are removed after.
+#   env: ANDROID_HOME (platforms/android-36, build-tools, platform-tools, ndk/<version>), JAVA_HOME (17 or 21)
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$here"
+mode=(--debug); [[ ${1:-} == --release ]] && { mode=(); shift; }
+(( $# )) || set -- aarch64
+export ANDROID_HOME=${ANDROID_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/chorus/android-sdk}
+export NDK_HOME=${NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | tail -1)}
+export ANDROID_NDK_ROOT=$NDK_HOME CARGO_INCREMENTAL=0
+[[ -f icons/128x128.png ]] || cargo tauri icon icons/icon.png -o icons > /dev/null
+[[ -d gen/android ]] || CI=true cargo tauri android init --skip-targets-install
+main=gen/android/app/src/main
+cp android/*.kt "$main/java/org/chorus/app/"
+python3 android/manifest.py "$main/AndroidManifest.xml"
+python3 android/signing.py gen/android/app/build.gradle.kts
+keys=gen/android/keystore.properties
+if (( ${#mode[@]} == 0 )); then
+  : "${CHORUS_KEYSTORE:?a release build needs CHORUS_KEYSTORE (the release key, the same every time)}"
+  : "${CHORUS_KEYSTORE_PASSWORD:?and CHORUS_KEYSTORE_PASSWORD}"
+  [[ -f $CHORUS_KEYSTORE ]] || { echo "no keystore at $CHORUS_KEYSTORE" >&2; exit 1; }
+  trap 'rm -f "$here/$keys"' EXIT
+  umask 077
+  printf 'storeFile=%s\nkeyAlias=%s\npassword=%s\n' "$(realpath "$CHORUS_KEYSTORE")" "${CHORUS_KEY_ALIAS:-chorus}" "$CHORUS_KEYSTORE_PASSWORD" > "$keys"
+fi
+cargo tauri android build "${mode[@]}" --apk --target "$@"
+find gen/android/app/build/outputs/apk -name '*.apk' -exec ls -lh {} +

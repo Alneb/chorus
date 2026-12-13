@@ -1,0 +1,156 @@
+//! The stored login, and a new one (docs/design/APP.md §5). The credentials file is the core's,
+//! in the app's own folder.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use chorus_client_core::credentials;
+use chorus_client_core::gate::Gate;
+use chorus_client_core::login::{self, LoginError, Offers, Prompt, Server, Way};
+use chorus_client_core::session::Account;
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use tauri::ipc::Channel;
+
+use crate::Shared;
+
+/// The first stored login, if any. The app keeps one; a second sign-in replaces it.
+pub fn stored(path: &Path) -> anyhow::Result<Option<Account>> {
+    Ok(credentials::load(path)?.into_iter().next().map(|(server, stored)| Account { server, stored }))
+}
+
+#[derive(Debug, Serialize)]
+pub struct Who {
+    server: String,
+    user: String,
+    device: String,
+}
+
+#[tauri::command]
+pub async fn account(shared: State<'_, Arc<Shared>>) -> Result<Option<Who>, String> {
+    Ok(shared.core().await.map(|c| Who { server: c.session.server, user: c.session.user, device: c.session.device }))
+}
+
+/// What the sign-in screen shows while a code login waits.
+#[derive(Debug, Clone, Serialize)]
+pub struct Shown {
+    page: String,
+    code: String,
+    complete: Option<String>,
+    expires_in: u64,
+}
+
+fn device_name() -> String {
+    if cfg!(target_os = "android") { "chorus on a phone".into() } else { login::default_device_name("app") }
+}
+
+fn gate_of(gate: Option<String>) -> Result<Option<Gate>, String> {
+    gate.as_deref().map(str::trim).filter(|g| !g.is_empty()).map(Gate::parse).transpose().map_err(|e| e.to_string())
+}
+
+/// What the connect screen offers for one server: its ways in and the name this device gets.
+#[derive(Debug, Serialize)]
+pub struct Connect {
+    offers: Offers,
+    device_name: String,
+}
+
+/// Why a server can't be signed in to yet, for the screen to act on.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Trouble {
+    /// A login page answered: ask for the gate's token.
+    Gated,
+    /// The address isn't a server's.
+    BadUrl { message: String },
+    /// Nothing answered, or it answered something else.
+    Failed { message: String },
+}
+
+impl From<LoginError> for Trouble {
+    fn from(e: LoginError) -> Self {
+        match e {
+            LoginError::Gated => Self::Gated,
+            LoginError::BadUrl(_) => Self::BadUrl { message: e.to_string() },
+            other => Self::Failed { message: other.to_string() },
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn server_offers(server: String, gate: Option<String>) -> Result<Connect, Trouble> {
+    let gate = gate_of(gate).map_err(|message| Trouble::Failed { message })?;
+    let offers = Server::gated(&server, gate)?.offers().await?;
+    Ok(Connect { offers, device_name: device_name() })
+}
+
+/// The way in the screen picked (`Way` with plain fields for the page).
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Chosen {
+    Pair,
+    Idp,
+    Password { user: String, password: String },
+    Key { key: String },
+}
+
+impl From<Chosen> for Way {
+    fn from(c: Chosen) -> Self {
+        match c {
+            Chosen::Pair => Self::Pair,
+            Chosen::Idp => Self::Idp,
+            Chosen::Password { user, password } => Self::Password { user, password },
+            Chosen::Key { key } => Self::Key(key),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn log_in(
+    server: String,
+    gate: Option<String>,
+    way: Chosen,
+    name: Option<String>,
+    prompts: Channel<Shown>,
+    shared: State<'_, Arc<Shared>>,
+) -> Result<(), String> {
+    let gate = gate_of(gate)?;
+    let name = name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).unwrap_or_else(device_name);
+    let path = shared.credentials();
+    let fresh = path.with_extension("new.json");
+    let _ = std::fs::remove_file(&fresh);
+    let show = move |p: &Prompt| {
+        let shown = Shown {
+            page: p.page.clone(),
+            code: p.code.clone(),
+            complete: p.complete.clone(),
+            expires_in: p.expires_in.as_secs(),
+        };
+        let _ = prompts.send(shown);
+    };
+    // Into a file of its own, so a login that fails or is cancelled leaves the old one in place.
+    let task = tokio::spawn({
+        let fresh = fresh.clone();
+        async move { login::log_in_with(&fresh, &server, gate, way.into(), &name, show).await }
+    });
+    *shared.signing.lock().map_err(|e| e.to_string())? = Some(task.abort_handle());
+    let done = match task.await {
+        Ok(done) => done.map_err(|e| e.to_string())?,
+        Err(e) if e.is_cancelled() => return Err("cancelled".into()),
+        Err(e) => return Err(e.to_string()),
+    };
+    tracing::info!(server = %done.server, device = %done.device, "signed in");
+    let stored =
+        credentials::load(&fresh).map_err(|e| e.to_string())?.remove(&done.server).ok_or("the login wasn't stored")?;
+    // Only this login is kept: it replaces the file whole.
+    std::fs::rename(&fresh, &path).map_err(|e| e.to_string())?;
+    shared.start(Account { server: done.server, stored }).await.map_err(|e| format!("{e:#}"))
+}
+
+/// Stops a code login that is waiting for approval.
+#[tauri::command]
+pub fn log_in_cancel(shared: State<'_, Arc<Shared>>) {
+    if let Some(task) = shared.signing.lock().ok().and_then(|mut s| s.take()) {
+        task.abort();
+    }
+}
