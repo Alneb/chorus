@@ -62,7 +62,7 @@ pub enum MetadataCmd {
 #[derive(Debug, Clone, clap::Args)]
 pub struct SourceArgs {
     /// The Spotify catalogue file prepared by docs/scripts/catalogue-prepare.py (read only; off
-    /// without it).
+    /// without it, and off with a warning when the file can't be opened).
     #[arg(long, global = true, env = "CHORUS_CATALOGUE")]
     pub catalogue: Option<PathBuf>,
     /// Fetch covers from the Cover Art Archive for albums with none in their files or folder, and
@@ -180,9 +180,12 @@ pub async fn sources(
     if let Some(mb) = musicbrainz {
         on.push(mb);
     }
+    // Optional: a catalogue that can't be opened (moved, its disk unmounted) leaves the rest running.
     if let Some(path) = &args.catalogue {
-        let file = Catalogue::open(path).await.with_context(|| format!("opening the catalogue {}", path.display()))?;
-        on.push(Arc::new(file));
+        match Catalogue::open(path).await {
+            Ok(file) => on.push(Arc::new(file)),
+            Err(e) => warn!(path = %path.display(), error = %e, "the catalogue can't be opened: running without it"),
+        }
     }
     let wikidata = args.wikidata(agent)?;
     if let Some(w) = &wikidata {

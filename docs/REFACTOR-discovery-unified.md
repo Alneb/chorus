@@ -347,7 +347,16 @@ say that the search is still going on. An edition is chosen by rule (the first o
 - 2026-12-13, not compiled or tested yet: the TUI's pages for §7b (Enter on a Discover row, `W` on an album
   or artist page, `S` saves); the matcher takes other readings of a song (§7a), used only by the search
   evaluation so far (`--readings`).
+- 2026-12-13, **readings measured, kept off:** the catalogue read 82 % of the private sample's songs
+  (`docs/scripts/catalogue-readings.py`: artist key, every title word, length within 3 s, most popular).
+  With those readings the ranker gained no right answer, only confidence on ones it already had right; the
+  strict judge counted two new confident mistakes. By eye one is the right row (the catalogue named the
+  session version the person played, which the answer key can't see) and one is a toss-up between two
+  spellings of the same album track. That fails §7a's bar (more right, no new confident mistake), so
+  production identification does not use readings. What would change it: an answer key that knows versions
+  by ISRC, or entries named only by a Spotify id (none in the current exports).
 - The list above of what to resume stands for step 2: tests of store, providers, api, client-core, server, tui; clippy; the gate; then commit the
   guard, the contact and step 2 apart. Then the artists' photos (drafted, not applied).
 
 _Updated after session-017 — 2026-12-13 (written: the unified plan and its measurements; shared songs built)._
+_Updated after session-017 — 2026-12-13 (readings measured)._
