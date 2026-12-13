@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT item AS \"item!: String\", artist_mbid AS \"artist: String\", shown AS \"shown!: String\", sources AS \"sources!: String\"\n               FROM suggestion s WHERE user_id = ?1 AND kind = ?2\n                 AND day = (SELECT max(day) FROM suggestion WHERE user_id = ?1 AND kind = ?2)\n                 AND NOT EXISTS (SELECT 1 FROM dismissed_artist d WHERE d.user_id = ?1 AND d.mbid = s.artist_mbid)\n               ORDER BY place",
+  "describe": {
+    "columns": [
+      {
+        "name": "item!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "suggestion",
+            "name": "item"
+          }
+        }
+      },
+      {
+        "name": "artist: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "suggestion",
+            "name": "artist_mbid"
+          }
+        }
+      },
+      {
+        "name": "shown!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "suggestion",
+            "name": "shown"
+          }
+        }
+      },
+      {
+        "name": "sources!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "suggestion",
+            "name": "sources"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "faa5ff04df3dd93d3f68c26a5a19dfdd192967a9add9d4b18f4365dffc93b291"
+}

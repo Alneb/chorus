@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO suggestion (user_id, kind, day, place, item, artist_mbid, shown, sources)\n                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "cafecc48e2c54aa98a74eb076847c498ba570fff7bfbe92495bf3eb27deb5edf"
+}

@@ -334,10 +334,10 @@ pub async fn find_entry(
         FoundEntry::Plays { recording, kept } => {
             let tracks = state.svc().playlists().playable_tracks(&[recording]).await.map_err(service_err)?;
             let urls = Urls::for_principal(&auth.principal);
-            if let Some(t) = tracks.get(&recording) {
-                if let Some(metadata) = &state.ports.metadata {
-                    metadata.learn_soon(t.album_id);
-                }
+            if let Some(t) = tracks.get(&recording)
+                && let Some(metadata) = &state.ports.metadata
+            {
+                metadata.learn_soon(t.album_id);
             }
             let track = tracks.get(&recording).map(|t| track_dto(&state, &urls, t));
             EntryFound { track, kept, ..ended(EntryLookup::Found) }

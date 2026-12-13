@@ -35,6 +35,17 @@ impl WebLink {
         (self.kind == Self::WIKIDATA && is_item(id)).then_some(id)
     }
 
+    /// The Spotify id of an artist's Spotify page.
+    pub fn spotify_artist(&self) -> Option<&str> {
+        let id = self.url.strip_prefix(SPOTIFY_ARTIST)?.split(['?', '/']).next()?;
+        (id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(id)
+    }
+
+    /// An artist's Spotify page.
+    pub fn spotify_artist_page(id: &str) -> String {
+        format!("{SPOTIFY_ARTIST}{id}")
+    }
+
     /// The language of a Wikipedia article, from its host.
     pub fn language(&self) -> Option<&str> {
         let host = self.url.split("://").nth(1)?.split('/').next()?;
@@ -47,6 +58,9 @@ impl fmt::Display for WebLink {
         write!(f, "{} {}", self.kind, self.url)
     }
 }
+
+/// Where Spotify's artist pages are, as MusicBrainz writes them.
+const SPOTIFY_ARTIST: &str = "https://open.spotify.com/artist/";
 
 /// "Q" and a number: what may go into a Wikidata request.
 pub fn is_item(id: &str) -> bool {
@@ -65,6 +79,14 @@ mod tests {
         assert_eq!(WebLink::new("x", "javascript:alert(1)"), None);
         assert_eq!(WebLink::new("x", "https://a b"), None);
         assert_eq!(WebLink::parse("https://example.org/"), None, "no kind");
+    }
+
+    #[test]
+    fn a_spotify_artist_page_gives_its_id() {
+        let page = WebLink::new("free streaming", &WebLink::spotify_artist_page("4Z8W4fKeB5YxbusRsdQVPb")).unwrap();
+        assert_eq!(page.spotify_artist(), Some("4Z8W4fKeB5YxbusRsdQVPb"));
+        let album = WebLink::new("free streaming", "https://open.spotify.com/album/4Z8W4fKeB5YxbusRsdQVPb").unwrap();
+        assert_eq!(album.spotify_artist(), None);
     }
 
     #[test]

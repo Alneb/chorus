@@ -1,7 +1,8 @@
 //! Who is near whom, and who a user listens to, both in MusicBrainz ids (docs/REFACTOR-discovery-unified.md §4).
 //!
 //! * **`artist_edge`**: an index of the artist records kept from the sources (`source_record`): an
-//!   artist's bands and members (MusicBrainz), the artists the same people play (ListenBrainz).
+//!   artist's bands and members (MusicBrainz), the artists the same people play (ListenBrainz),
+//!   those credited on the same songs (the catalogue).
 //!   Written with the record ([`WriteTx::put_record`]), gone with it. Keyed by the source's id, not by
 //!   our artist: most neighbours aren't in the library, and a merge or a corrected link changes
 //!   nothing here.
@@ -85,7 +86,8 @@ impl WriteTx {
         sqlx::query!("DELETE FROM artist_edge WHERE record_id = ?", row).execute(self.conn()).await?;
         for r in &record.related {
             let to = r.reference.external_id();
-            let near = matches!(r.relation, Related::Member | Related::MemberOf | Related::Similar);
+            let near =
+                matches!(r.relation, Related::Member | Related::MemberOf | Related::Similar | Related::SharedSongs);
             if !near || Mbid::<Artist>::parse(to).is_err() || to == record.reference.external_id() {
                 continue;
             }
@@ -134,7 +136,7 @@ impl Store {
             r#"SELECT r.external_id AS "from!: String", r.source AS "source!: String", e.relation AS "relation!: String",
                       e.to_mbid AS "to!: String", e.name AS "name!: String", e.share AS "share!: f64"
                FROM json_each(?) j JOIN source_record r ON r.external_id = j.value AND r.kind = 'artist'
-                 AND r.source IN ('musicbrainz', 'listenbrainz')
+                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue')
                JOIN artist_edge e ON e.record_id = r.id
                ORDER BY r.id, e.share DESC, e.to_mbid"#,
             from

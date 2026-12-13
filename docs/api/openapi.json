@@ -13569,7 +13569,8 @@
         "enum": [
           "member",
           "member_of",
-          "similar"
+          "similar",
+          "shared_songs"
         ]
       },
       "ArtistRelationKind": {

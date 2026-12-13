@@ -50,6 +50,8 @@ chorus_domain::wire_enum! {
         MemberOf = "member_of",
         /// An artist the same people listen to.
         Similar = "similar",
+        /// An artist credited on the same songs (the Spotify catalogue).
+        SharedSongs = "shared_songs",
     }
 }
 
@@ -134,6 +136,11 @@ pub trait MetadataSource: Send + Sync {
         _of: &RecordRef,
         _limit: usize,
     ) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
+    /// Which of the source's artists these web pages are (the page as asked, the artist's id).
+    /// Pages it doesn't know are left out; nothing by default: the source has no such links.
+    fn artists_at(&self, _pages: &[String]) -> impl Future<Output = Result<Vec<(String, String)>, SourceError>> + Send {
         std::future::ready(Ok(Vec::new()))
     }
 }

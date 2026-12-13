@@ -365,7 +365,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-178 | missing | M8 | Remote entries in playlist files: provider URL as the location + `remote=` on the `#EXTCHORUS:` line; read by key and by URL shape (B3) |
 | G-179 | missing | M8 | Subsonic `search3` remote results, opt-in per device (owner, 2026-12-11) (B5) |
 | G-180 | missing | M8 | ListenBrainz personalised playlists (Weekly Exploration, Weekly Jams…) imported as external playlists, tuna's F8 ported (owner, 2026-12-11) (B10) |
-| G-181 | missing | M9 | The artist graph: MB relationships, LB similar artists, YouTube Music related, Last.fm similar, catalogue genres/co-credits; `artist_similarity` (B10) |
+| G-181 | partial | M9 | The artist graph: MB relationships, LB similar artists, YouTube Music related, Last.fm similar, catalogue genres/co-credits; `artist_similarity` (B10). **Built:** MB bands and members, LB similar artists, catalogue co-credits (`shared_songs`), all in `artist_edge`. Left: YouTube Music related, Last.fm, catalogue genres |
 | G-182 | missing | M10 | Release radar from followed artists: LB fresh releases, MB release-group browse, YouTube Music artist pages; the `release_radar` playlist (B10) |
 | G-183 | missing | M9 | Our own recommender (owner: no charts, real discovery): candidate generators, personal ranker with source priors learned from outcomes, diversity… |
 | G-184 | missing | M9 | Human curation feeds: LB similar users, Bandcamp tags and fan collections, Bandcamp Daily, blog RSS, radio station plays (B11) |
@@ -474,4 +474,4 @@ _Written in session-013 — 2026-12-11 (v6: one roadmap from the history of v1�
 _Updated in session-013 — 2026-12-11 (G-220 done)._
 _Updated in session-014 — 2026-12-11 (two lines: A main line with the TUI first, B discovery + metadata + clean and complete by agents)._
 _Updated in session-016 — 2026-12-11 (MD0 written: design/METADATA.md; G-300–G-308 placed)._
-_Updated in session-013 — 2026-12-11 (G-172 done: both catalogue tiers built and measured, research/17)._
+_Updated after session-017 — 2026-12-13 (G-181 partial: catalogue co-credits)._
