@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Schemas } from "../lib/api/client";
-  import { playlist, playlists, type Entry, type Playlist, type Track } from "../lib/data";
+  import { api, type Schemas } from "../lib/api/client";
+  import { marks } from "../lib/marks.svelte";
+  import { must, playlist, playlists, type Entry, type Playlist, type Track } from "../lib/data";
   import { count, span } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
@@ -65,6 +66,15 @@
     if (name !== undefined) router.go({ page: "playlist", id: (await copy(id, name)).id });
   }
 
+  /** Every song of the list becomes a like (the owner, 2026-12-13: their all-time hits "should be likes"). */
+  async function askLikeAll(p: Playlist): Promise<void> {
+    const text = "Songs not in the library are liked by title and artist, and found when they arrive. The likes stay in chorus: they aren't sent to ListenBrainz or Last.fm.";
+    if (!(await ask.sure({ title: `Like every song of “${p.name}”?`, text, action: "Like them all" }))) return;
+    const done = must(await api.POST("/api/playlists/{id}/like-all", { params: { path: { id } }, body: { forward: false } }));
+    await marks.load();
+    notices.say([count(done.liked, "song") + " liked", done.kept > 0 ? `${done.kept.toLocaleString()} already were` : "", done.skipped > 0 ? `${done.skipped.toLocaleString()} without a name to go by` : ""].filter((x) => x !== "").join(", "));
+  }
+
   async function askErase(p: Playlist): Promise<void> {
     const text = `“${p.name}” and its order are gone for good. The songs stay in your library.`;
     if (!(await ask.sure({ title: "Delete this playlist?", text, action: "Delete" }))) return;
@@ -100,6 +110,7 @@
         { label: "Share…", icon: "artists", act: () => { sharing = true; } } satisfies Item,
         { label: "Put in a folder…", icon: "albums", act: () => { notices.attempt(chooseFolder(e, p)); } } satisfies Item] : []),
       { label: "Save a copy…", icon: "plus", act: () => { notices.attempt(askCopy(p)); } },
+      { label: "Like every song…", icon: "heart", act: () => { notices.attempt(askLikeAll(p)); } },
       ...(editable(p) ? [{ label: "Undo a change…", icon: "back", act: () => { notices.attempt(chooseUndo(e)); } } satisfies Item] : []),
       ...(p.access === "owner" ? [{ label: "Delete…", icon: "trash", act: () => { notices.attempt(askErase(p)); } } satisfies Item] : []),
     ]);

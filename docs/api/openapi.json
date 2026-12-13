@@ -10374,6 +10374,74 @@
         ]
       }
     },
+    "/api/playlists/{id}/like-all": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Love every song of the playlist (anyone who may see it; the likes are the caller's). Songs not\nin the library are liked by their title and artist and linked when they arrive.",
+        "operationId": "like_all",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LikeAll"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikedAll"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/playlists/{id}/members": {
       "put": {
         "tags": [
@@ -18177,6 +18245,16 @@
           }
         }
       },
+      "LikeAll": {
+        "type": "object",
+        "description": "Love every song of a playlist (`POST /api/playlists/{id}/like-all`).",
+        "properties": {
+          "forward": {
+            "type": "boolean",
+            "description": "Also send the loves to the person's ListenBrainz and Last.fm (off: songs brought in at once\nwould arrive there as a flood of loves)."
+          }
+        }
+      },
       "LikeDto": {
         "type": "object",
         "description": "One like as clients see it.",
@@ -18275,6 +18353,35 @@
           },
           "recording": {
             "$ref": "#/components/schemas/RecordingUid"
+          }
+        }
+      },
+      "LikedAll": {
+        "type": "object",
+        "description": "What liking a playlist's songs did, counted by entry.",
+        "required": [
+          "liked",
+          "kept",
+          "skipped"
+        ],
+        "properties": {
+          "kept": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Loved already, or hated (a hate stays).",
+            "minimum": 0
+          },
+          "liked": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Newly loved (a song not in the library by its title and artist, linked when it arrives).",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries without a title and artist to name them by.",
+            "minimum": 0
           }
         }
       },

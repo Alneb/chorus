@@ -284,6 +284,7 @@ fn playlist_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(playlists::copy))
         .routes(routes!(playlists::add_entries))
         .routes(routes!(playlists::move_entry))
+        .routes(routes!(playlists::like_all))
         .routes(routes!(playlists::remove_entries))
         .routes(routes!(playlists::match_entry))
         .routes(routes!(playlists::find_entry))

@@ -24,9 +24,9 @@ use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow
 use chorus_services::playlists::{Finder, FoundEntry};
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, EntryFound, EntryLookup, FindEntry, FolderDto,
-    FolderPatch, MatchEntry, MemberDto, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto,
-    PlaylistEditDto, PlaylistEditOp, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport,
-    Restored, SetMember, TransferPlaylist,
+    FolderPatch, LikeAll, LikedAll, MatchEntry, MemberDto, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail,
+    PlaylistDto, PlaylistEditDto, PlaylistEditOp, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries,
+    RestoreImport, Restored, SetMember, TransferPlaylist,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -271,6 +271,25 @@ pub async fn move_entry(
     let place = opt_row(&state, body.before).await?.map_or(Place::End, Place::Before);
     state.svc().playlists().move_playlist_entry(user, id, entry, place).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
+}
+
+/// Love every song of the playlist (anyone who may see it; the likes are the caller's). Songs not
+/// in the library are liked by their title and artist and linked when they arrive.
+#[utoipa::path(post, path = "/api/playlists/{id}/like-all", tag = "playlists", params(("id" = PlaylistUid, Path)),
+    request_body = LikeAll, security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = LikedAll), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn like_all(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Json(body): Json<LikeAll>,
+) -> Result<Json<LikedAll>, ApiError> {
+    match state.scrobbles.like_playlist(me(&auth), id, body.forward).await {
+        Ok(d) => Ok(Json(LikedAll { liked: d.liked, kept: d.kept, skipped: d.skipped })),
+        // The store answers "not found" for a playlist this user may not see.
+        Err(chorus_services::scrobble::ScrobbleError::Store(e)) => Err(service_err(e.into())),
+        Err(e) => Err(crate::service_call::internal("liking a playlist's songs")(&e)),
+    }
 }
 
 /// Remove entries (owner and editors). Entries already gone are skipped.

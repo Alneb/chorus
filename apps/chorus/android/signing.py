@@ -8,15 +8,29 @@ import sys
 
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
+# Inside `android { }`, Kotlin reads `java.` as the build's Java extension, not the package: the
+# classes are imported at the top instead (the first APK build, 2026-12-13: "Unresolved reference: util").
+IMPORTS = ("import java.io.FileInputStream", "import java.util.Properties")
+
+
+def imported(text):
+    """The text with each class imported once (Tauri's template may import them already)."""
+    lines = text.split("\n")
+    missing = [i for i in IMPORTS if i not in lines]
+    return "\n".join(missing + lines)
+
+if "java.util.Properties()" in text:  # a file edited before that fix
+    text = text.replace("java.util.Properties()", "Properties()").replace("java.io.FileInputStream(", "FileInputStream(")
 if "keystore.properties" in text:
+    open(path, "w", encoding="utf-8").write(imported(text))
     sys.exit(0)
 
 SIGNING = '''    signingConfigs {
         create("release") {
-            val keys = java.util.Properties()
+            val keys = Properties()
             val file = rootProject.file("keystore.properties")
             if (file.exists()) {
-                keys.load(java.io.FileInputStream(file))
+                keys.load(FileInputStream(file))
                 keyAlias = keys["keyAlias"] as String
                 keyPassword = keys["password"] as String
                 storeFile = file(keys["storeFile"] as String)
@@ -34,4 +48,4 @@ for mark, new in EDITS:
     if text.count(mark) != 1:
         sys.exit(f"{path}: expected one {mark.strip()!r}; Tauri's template changed")
     text = text.replace(mark, new)
-open(path, "w", encoding="utf-8").write(text)
+open(path, "w", encoding="utf-8").write(imported(text))

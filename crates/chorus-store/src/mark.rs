@@ -218,7 +218,7 @@ impl WriteTx {
         match mark {
             Mark::Like { after, .. } => {
                 let key = key.ok_or_else(|| corrupt("event", &"a like undone without its key"))?;
-                self.set_like_as(user, key, after, Journal::Skip).await?;
+                self.set_like_as(user, key, after, Journal::Skip, crate::like::Forward::Sinks).await?;
             }
             Mark::Star { target: Target::ReleaseGroup(g), on } => {
                 self.star_release_group_as(user, g, on, Journal::Skip).await?;

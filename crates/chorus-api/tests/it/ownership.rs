@@ -113,6 +113,7 @@ impl World {
             ("POST /api/playlists/{id}/entries/match", json!({"entry": &entry, "recording": &rec})),
             ("POST /api/playlists/{id}/entries/find", json!({"entry": &entry})),
             ("POST /api/playlists/{id}/entries/move", json!({"entry": &entry})),
+            ("POST /api/playlists/{id}/like-all", json!({})),
             ("POST /api/library/recordings/{id}/split", json!({"tracks": []})),
             ("POST /api/library/releases/{id}/split", json!({"tracks": []})),
             ("POST /api/library/release-groups/{id}/split", json!({"editions": []})),

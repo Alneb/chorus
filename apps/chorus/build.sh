@@ -27,5 +27,8 @@ if (( ${#mode[@]} == 0 )); then
   umask 077
   printf 'storeFile=%s\nkeyAlias=%s\npassword=%s\n' "$(realpath "$CHORUS_KEYSTORE")" "${CHORUS_KEY_ALIAS:-chorus}" "$CHORUS_KEYSTORE_PASSWORD" > "$keys"
 fi
-cargo tauri android build "${mode[@]}" --apk --target "$@"
+# The web build here, by absolute path: tauri runs `beforeBuildCommand` from another folder for
+# Android, where tauri.conf.json's relative `../../web` points outside the repo.
+npm --prefix "$here/../../web" run build
+cargo tauri android build "${mode[@]}" --apk --config '{"build":{"beforeBuildCommand":""}}' --target "$@"
 find gen/android/app/build/outputs/apk -name '*.apk' -exec ls -lh {} +

@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
+  import { curation } from "../lib/curation.svelte";
   import { album, artist, edition, fullAlbum, groupInfo, type Track } from "../lib/data";
   import { count, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
-  import { saveAlbum } from "../lib/found";
+  import { downloadAlbum, saveAlbum } from "../lib/found";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { markItems, songMenu } from "../lib/ui/actions";
@@ -58,7 +59,8 @@
         {#if w !== undefined && missing.length > 0}
           <h2>Also on this album
             {#if w.saving === "looking"}<small role="status">Looking for them…</small>
-            {:else}<button type="button" class="quiet small" onclick={() => { notices.attempt(saveAlbum(w.at)); }}>Save the whole album</button>{/if}
+            {:else}<button type="button" class="quiet small" onclick={() => { notices.attempt(saveAlbum(w.at)); }}>Save the whole album</button>
+              {#if curation.allowed}<button type="button" class="quiet small" onclick={() => { notices.attempt(downloadAlbum(w.at)); }}>Download the whole album</button>{/if}{/if}
           </h2>
           <ListedSongs tracks={missing} cover={w.cover_url} />
         {/if}

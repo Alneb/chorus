@@ -387,6 +387,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `merge_entities` | `POST /api/merges` | online | `merge` |
 | `methods` | `GET /api/auth/methods` | online | `methods` |
 | `move_entry` | `POST /api/playlists/{id}/entries/move` | online | `move_entry` |
+| `like_all` | `POST /api/playlists/{id}/like-all` | online | `like_all` (one server transaction over every entry) |
 | `move_track` | `POST /api/library/tracks/{id}/move` | online | `move_track` |
 | `my_devices` | `GET /api/devices` | online | — (browser only, or a person's own account action) |
 | `my_journal` | `GET /api/me/journal` | online | `my_journal` |
@@ -563,4 +564,4 @@ _Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
 _Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._
 _Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._
 _Updated after session-017 — 2026-12-12 (genre reads)._
-_Updated after session-017 — 2026-12-13 (the Discover home; albums and artists in full)._
+_Updated after session-017 — 2026-12-13 (the Discover home; albums and artists in full; like_all)._

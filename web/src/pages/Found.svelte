@@ -3,7 +3,8 @@
   import { changes } from "../lib/changes.svelte";
   import { fullAlbum } from "../lib/data";
   import { count, source } from "../lib/format";
-  import { playListed, saveAlbum } from "../lib/found";
+  import { downloadAlbum, playListed, saveAlbum } from "../lib/found";
+  import { curation } from "../lib/curation.svelte";
   import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
@@ -24,7 +25,8 @@
       {:else if a.saving === "nothing"}<p class="soft" role="status">None of its songs could be found for sure, so it isn’t saved yet. Choose them below.</p>{/if}
       {#snippet acts()}
         <button type="button" class="go" onclick={() => { notices.attempt(playListed(a.tracks)); }}><Icon name="play" fill />Play</button>
-        {#if a.saving !== "looking"}<button type="button" class="quiet" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={18} />Save album</button>{/if}
+        {#if a.saving !== "looking"}<button type="button" class="quiet" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={18} />Save album</button>
+          {#if curation.allowed}<button type="button" class="quiet" onclick={() => { notices.attempt(downloadAlbum(a.at)); }}><Icon name="down" size={18} />Download album</button>{/if}{/if}
         {#if a.ours !== null && a.ours !== undefined}<a class="quiet" href={href({ page: "album", id: a.ours })}>In your library</a>{/if}
       {/snippet}
     </PageHead>
