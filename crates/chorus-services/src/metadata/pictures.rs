@@ -196,6 +196,7 @@ impl Metadata {
                 kind: RecordKind::Artist,
                 facts: Facts { artists: vec![a.name], ..Facts::default() },
                 tracks: a.albums.into_iter().map(album).collect(),
+                partial: false,
             };
             let found = match source.find(&query, 1).await {
                 Ok(found) => found.into_iter().next(),

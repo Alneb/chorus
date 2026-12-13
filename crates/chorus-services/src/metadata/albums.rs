@@ -100,7 +100,7 @@ impl Metadata {
                 Some(isrc) => Facts { isrcs: vec![isrc.clone()], ..Facts::default() },
                 None => Facts { title: track.title.clone(), artists: track.artists.clone(), ..Facts::default() },
             };
-            let asked = Query { kind: RecordKind::Track, facts, tracks: Vec::new() };
+            let asked = Query { kind: RecordKind::Track, facts, tracks: Vec::new(), partial: false };
             let mut albums: BTreeMap<String, bool> = BTreeMap::new();
             for hit in source.find(&asked, MAX_HITS).await? {
                 let fits = align(std::slice::from_ref(track), std::slice::from_ref(&hit.facts)).agreeing() == 1;
