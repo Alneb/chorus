@@ -144,7 +144,7 @@ async fn an_artist_is_found_by_name_only_with_an_album_of_ours() {
     let find = async |albums: &[&str]| {
         let facts = Facts { artists: vec!["Nirvana".into()], ..Facts::default() };
         let album = |a: &&str| Facts { release_title: Some((*a).to_owned()), ..Facts::default() };
-        let query = Query { kind: RecordKind::Artist, facts, tracks: albums.iter().map(album).collect() };
+        let query = Query { kind: RecordKind::Artist, facts, tracks: albums.iter().map(album).collect(), partial: false };
         let found = w.candidates(&query, 1).await.unwrap();
         found.into_iter().map(|r| r.reference.external_id().to_owned()).collect::<Vec<_>>()
     };
