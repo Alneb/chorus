@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 20:05:19 CET
+Last regenerated: 2026-12-13 20:20:10 CET
 
 ## Summary
 
-- Commits: 811
+- Commits: 813
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,8 +13,10 @@ Last regenerated: 2026-12-13 20:05:19 CET
 ## Graph
 
 ```
-* de95e849 2026-12-13 alneb  (HEAD -> main) fix: a catalogue that can't be opened leaves the server running, with a warning; readings measured and kept off
-* 434deb7e 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* d13361da 2026-12-13 alneb  (HEAD -> main) feat(client-core): a login gate's header on every request (API, socket, streams, login); chorus login --gate
+* 09f79ea5 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* de95e849 2026-12-13 alneb  fix: a catalogue that can't be opened leaves the server running, with a warning; readings measured and kept off
+* 434deb7e 2026-12-13 alneb  docs: history
 * be4d6891 2026-12-13 alneb  build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
 * 5022aa1f 2026-12-13 alneb  docs: history
 * 66066dff 2026-12-13 alneb  fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
@@ -1542,6 +1544,42 @@ Last regenerated: 2026-12-13 20:05:19 CET
 ```
 
 ## Commits with stats
+
+### d13361da — feat(client-core): a login gate's header on every request (API, socket, streams, login); chorus login --gate
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-client-core/src/api.rs           |  16 +++-
+ crates/chorus-client-core/src/audio/mod.rs     |  29 +++++-
+ crates/chorus-client-core/src/audio/source.rs  |  17 ++--
+ crates/chorus-client-core/src/connect.rs       |   3 +
+ crates/chorus-client-core/src/credentials.rs   |   9 +-
+ crates/chorus-client-core/src/gate.rs          | 118 +++++++++++++++++++++++++
+ crates/chorus-client-core/src/lib.rs           |   4 +-
+ crates/chorus-client-core/src/login.rs         |  21 ++++-
+ crates/chorus-client-core/src/player/source.rs |   7 +-
+ crates/chorus-client-core/src/player/tests.rs  |   2 +-
+ crates/chorus-client-core/src/session.rs       |   2 +-
+ crates/chorus-client-core/tests/it/audio.rs    |   2 +-
+ crates/chorus-client-core/tests/it/explore.rs  |   1 +
+ crates/chorus-client-core/tests/it/gate.rs     |  59 +++++++++++++
+ crates/chorus-client-core/tests/it/main.rs     |   1 +
+ crates/chorus-client-core/tests/it/plays.rs    |   6 +-
+ crates/chorus-client-core/tests/it/session.rs  |   1 +
+ crates/chorus-tui/src/login.rs                 |  10 ++-
+ crates/chorus-tui/src/main.rs                  |  15 +++-
+ crates/chorus-tui/tests/render.rs              |   1 +
+ docs/DEPLOY.md                                 |  18 ++++
+ 21 files changed, 314 insertions(+), 28 deletions(-)
+
+### 09f79ea5 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 32 +++++++++++++++++++++++++++-----
+ 1 file changed, 27 insertions(+), 5 deletions(-)
 
 ### de95e849 — fix: a catalogue that can't be opened leaves the server running, with a warning; readings measured and kept off
 
@@ -13806,4 +13844,14 @@ Last regenerated: 2026-12-13 20:05:19 CET
 ```
 ## main...origin/main [adelante 1]
  M docs/HISTORY.md
+ M web/package-lock.json
+ M web/package.json
+ M web/src/lib/api/client.ts
+ M web/src/lib/live.svelte.ts
+ M web/src/lib/player/index.ts
+ M web/src/lib/ui/Cover.svelte
+?? docs/design/APP.md
+?? web/src/lib/AppSignIn.svelte
+?? web/src/lib/app.ts
+?? web/src/lib/player/core.svelte.ts
 ```
