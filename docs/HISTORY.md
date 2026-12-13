@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 19:30:26 CET
+Last regenerated: 2026-12-13 19:34:50 CET
 
 ## Summary
 
-- Commits: 807
+- Commits: 809
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-13 19:30:26 CET
 ## Graph
 
 ```
-* 66066dff 2026-12-13 alneb  (HEAD -> main) fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
+* be4d6891 2026-12-13 alneb  (HEAD -> main) build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
+* 5022aa1f 2026-12-13 alneb  docs: history
+* 66066dff 2026-12-13 alneb  fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
 * 01cff9fd 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
 * afe2e029 2026-12-13 alneb  docs: shared songs measured on the real catalogue
 * 4b9058dd 2026-12-13 alneb  feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
@@ -1536,6 +1538,25 @@ Last regenerated: 2026-12-13 19:30:26 CET
 ```
 
 ## Commits with stats
+
+### be4d6891 — build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
+
+- Author: alneb
+- Date: 2026-12-13
+
+ .github/workflows/image.yml            | 6 ++++--
+ Dockerfile                             | 8 ++++----
+ crates/chorus-services/src/loudness.rs | 8 ++++++--
+ docs/DEPLOY.md                         | 4 +++-
+ 4 files changed, 17 insertions(+), 9 deletions(-)
+
+### 5022aa1f — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 4231 +++++++++++++++++++++++++++++--------------------------
+ 1 file changed, 2252 insertions(+), 1979 deletions(-)
 
 ### 66066dff — fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
 
@@ -13761,6 +13782,6 @@ Last regenerated: 2026-12-13 19:30:26 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 1]
+## main...origin/main [adelante 3]
  M docs/HISTORY.md
 ```
