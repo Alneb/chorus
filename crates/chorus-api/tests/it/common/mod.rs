@@ -110,6 +110,7 @@ pub async fn fake_idp_with_tokens() -> FakeIdp {
         "authorization_endpoint": format!("{base}/authorize"),
         "token_endpoint": format!("{base}/token"),
         "jwks_uri": format!("{base}/jwks"),
+        "userinfo_endpoint": format!("{base}/userinfo"),
         "response_types_supported": ["code"],
         "subject_types_supported": ["public"],
         "id_token_signing_alg_values_supported": ["RS256"],
@@ -131,6 +132,14 @@ pub async fn fake_idp_with_tokens() -> FakeIdp {
             axum::routing::get(move || {
                 let k = jwks.clone();
                 async move { ([(CONTENT_TYPE, "application/json")], k) }
+            }),
+        )
+        // What Authelia's userinfo says about `sub-1` (the profile its ID tokens may leave out).
+        .route(
+            "/userinfo",
+            axum::routing::get(|| async {
+                let body = serde_json::json!({"sub": "sub-1", "preferred_username": "owner", "name": "Owner", "groups": ["admin"]});
+                ([(CONTENT_TYPE, "application/json")], body.to_string())
             }),
         )
         .route(
