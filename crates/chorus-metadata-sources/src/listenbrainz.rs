@@ -88,7 +88,7 @@ impl MetadataSource for SimilarArtists {
         })
     }
 
-    async fn candidates(&self, _: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
-        Ok(Vec::new())
+    fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> {
+        std::future::ready(Ok(Vec::new()))
     }
 }

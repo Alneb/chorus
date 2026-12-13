@@ -55,6 +55,8 @@ const SEARCH_WAIT: Duration = Duration::from_secs(3);
 const SOURCE_WAIT: Duration = Duration::from_secs(3);
 /// Albums of an artist of ours read to learn who they are in the catalogue.
 const ALBUMS_READ: usize = 3;
+/// Artists of one name looked at on a provider.
+const NAMESAKES: usize = 3;
 
 /// A text that names no page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -511,7 +513,28 @@ impl Whole<'_> {
             }
         }
         let complete = list.1 != ListFrom::Ours;
+        // Nobody who lists everything knows them (yet): a provider's page has at least the main albums.
+        if !complete && let Some((from, cards)) = self.provider_artist(&row.name, &ours).await {
+            list = (cards, ListFrom::Provider(from));
+        }
         self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await
+    }
+
+    /// The albums on a provider's page of the artist of this name. Names are shared, so the page must
+    /// have an album of ours too.
+    async fn provider_artist(&self, name: &str, ours: &[AlbumRow]) -> Option<(ProviderId, Vec<AlbumCard>)> {
+        let kinds = Kinds { tracks: false, albums: false, artists: true };
+        let answer = self.discover.search(name, kinds, 5, SEARCH_WAIT).await.ok()?;
+        let titles: Vec<_> = ours.iter().map(|a| album_key(&a.name)).collect();
+        for hit in answer.hits.iter().filter(|h| NameKey::artist(&h.title) == NameKey::artist(name)).take(NAMESAKES) {
+            let RemoteRef::Artist(at) = &hit.target else { continue };
+            let Ok(page) = self.discover.artist(at).await else { continue };
+            let cards = remote_cards(page);
+            if cards.iter().any(|c| titles.contains(&album_key(&c.title))) {
+                return Some((at.provider(), cards));
+            }
+        }
+        None
     }
 
     /// The listed albums with ours in place: the same title, and no years that disagree. Albums of ours
