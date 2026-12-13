@@ -208,7 +208,7 @@ None.
 - `crates/chorus-store/src/search.rs:146 search_library (99 lines)`
 - `crates/chorus-subsonic/src/lib.rs:430 dispatch (86 lines)`
 - `crates/chorus-tui/src/action.rs:233 group_of (92 lines)`
-- `crates/chorus-tui/src/app.rs:865 run (104 lines)`
+- `crates/chorus-tui/src/app.rs:865 run (98 lines)`
 - `crates/chorus-tui/src/ui/mod.rs:296 draw_player (109 lines)`
 
 </details>
@@ -221,7 +221,7 @@ None.
 - `crates/chorus-store/src/merge.rs 1378 lines`
 - `crates/chorus-store/src/playlist.rs 1493 lines`
 - `crates/chorus-store/src/scrobble.rs 1579 lines`
-- `crates/chorus-tui/src/app.rs 2234 lines`
+- `crates/chorus-tui/src/app.rs 2236 lines`
 
 ### Layer exemptions (operations excused from a layer or a 2xx test) (59)
 
@@ -378,7 +378,7 @@ None.
 - `crates/chorus-store/src/links.rs:153-166 = crates/chorus-store/src/scrobble.rs:491-504 (14 lines)`
 - `crates/chorus-store/src/links.rs:321-333 = crates/chorus-store/src/scrobble.rs:464-476 (13 lines)`
 - `crates/chorus-perf/src/main.rs:622-633 = crates/chorus-perf/src/scrobbles.rs:517-528 (12 lines)`
-- `crates/chorus-store/src/catalog.rs:188-199 = crates/chorus-wire/src/catalog.rs:215-226 (12 lines)`
+- `crates/chorus-store/src/catalog.rs:188-199 = crates/chorus-wire/src/catalog.rs:218-229 (12 lines)`
 - `crates/chorus-store/src/jobs.rs:184-194 = crates/chorus-store/src/scrobble.rs:1091-1101 (11 lines)`
 - `crates/chorus-store/src/journal.rs:293-303 = crates/chorus-store/src/journal.rs:319-329 (11 lines)`
 - `crates/chorus-lb/src/listenbrainz.rs:355-364 = crates/chorus-lb/src/listenbrainz.rs:515-524 (10 lines)`
@@ -480,7 +480,7 @@ None.
 - `sound::equaliser_label crates/chorus-client-core/src/audio/sound.rs:127`
 - `sound::step_crossfade crates/chorus-client-core/src/audio/sound.rs:133`
 - `ConnectHandle::play_here crates/chorus-client-core/src/connect.rs:91`
-- `PlaylistPage::play_from crates/chorus-client-core/src/explore.rs:324`
+- `PlaylistPage::play_from crates/chorus-client-core/src/explore.rs:325`
 - `Server::password_token crates/chorus-client-core/src/login.rs:241`
 - `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:156`
 - `OfflineSettings::smart_label crates/chorus-client-core/src/offline.rs:165`
@@ -544,13 +544,13 @@ None.
 
 <details><summary>every location</summary>
 
-- `App::run crates/chorus-tui/src/app.rs:865 (CCN 97)`
+- `App::run crates/chorus-tui/src/app.rs:865 (CCN 95)`
 - `App::on_event crates/chorus-tui/src/app.rs:526 (CCN 56)`
 - `Method::parse crates/chorus-subsonic/src/lib.rs:161 (CCN 45)`
 - `title::classify crates/chorus-domain/src/title.rs:194 (CCN 34)`
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:430 (CCN 34)`
 - `ui::draw_player crates/chorus-tui/src/ui/mod.rs:296 (CCN 30)`
-- `App::activate crates/chorus-tui/src/app.rs:1647 (CCN 29)`
+- `App::activate crates/chorus-tui/src/app.rs:1649 (CCN 29)`
 - `WriteTx::edit_because crates/chorus-store/src/edit.rs:250 (CCN 28)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:172 (CCN 27)`
 - `Key::parse crates/chorus-tui/src/action.rs:357 (CCN 27)`
@@ -589,7 +589,7 @@ None.
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
 - `Edit::place crates/chorus-store/src/edit.rs:126 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`
-- `App::overlay_list crates/chorus-tui/src/app.rs:1468 (CCN 16)`
+- `App::overlay_list crates/chorus-tui/src/app.rs:1470 (CCN 16)`
 
 </details>
 

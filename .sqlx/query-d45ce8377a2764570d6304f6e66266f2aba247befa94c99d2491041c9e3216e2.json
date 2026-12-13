@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM source_link WHERE artist_id = ? AND source = 'wikidata' AND method = 'text' AND state = 'linked'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "d45ce8377a2764570d6304f6e66266f2aba247befa94c99d2491041c9e3216e2"
+}

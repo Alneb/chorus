@@ -139,6 +139,9 @@ pub struct EditionTrackDto {
     pub duration_ms: Option<u64>,
     /// Signed `/stream/{track}`; `None` without `stream` or when nothing plays it.
     pub stream_url: Option<String>,
+    /// `false`: its file is gone and no stream of it is known.
+    #[serde(default = "yes")]
+    pub playable: bool,
 }
 
 /// One medium (disc) of an edition.

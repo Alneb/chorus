@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE recording SET owned = 1 - owned\n               WHERE owned <> EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id AND c.kind = 'local' AND c.status = 'present')\n               RETURNING id AS \"id!: i64\", owned AS \"owned!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "owned!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "owned"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "10578b3fe9ca1b461e0464bd295ba503b0f71825e02b1e67294c661ad1ab2af9"
+}

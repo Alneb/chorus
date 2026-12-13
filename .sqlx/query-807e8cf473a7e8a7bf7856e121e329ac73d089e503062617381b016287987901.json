@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id AS \"id!: i64\", n.text AS \"name!: String\", t.text AS \"album!: String\"\n               FROM artist a\n               JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1\n               JOIN artist_credit_part p ON p.artist_id = a.id AND p.position = 0\n               JOIN release r ON r.credit_id = p.credit_id AND r.hidden = 0\n               JOIN release_alias t ON t.release_id = r.id AND t.is_primary = 1\n               WHERE a.hidden = 0\n                 AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)\n                 AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.artist_id = a.id\n                                   AND (l.source = 'wikidata' OR (l.source = 'musicbrainz' AND l.state = 'linked')))\n               GROUP BY a.id, t.text\n               ORDER BY a.id, t.text",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "album!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "807e8cf473a7e8a7bf7856e121e329ac73d089e503062617381b016287987901"
+}

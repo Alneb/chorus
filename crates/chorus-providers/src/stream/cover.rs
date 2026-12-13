@@ -39,9 +39,9 @@ impl CoverUrl {
         // Bandcamp numbers its sizes; 10 is the largest.
         let bandcamp = || {
             let size = match px {
-                ..=150 => 7,
-                ..=350 => 2,
-                ..=700 => 16,
+                0..=150 => 7,
+                151..=350 => 2,
+                351..=700 => 16,
                 _ => 10,
             };
             url.strip_suffix("_10.jpg").map(|of| format!("{of}_{size}.jpg"))

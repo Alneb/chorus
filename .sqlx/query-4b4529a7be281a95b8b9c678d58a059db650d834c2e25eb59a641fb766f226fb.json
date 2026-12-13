@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE artist SET owned = 1 WHERE owned = 0 AND id IN (\n                 SELECT p.artist_id FROM track t JOIN release r ON r.id = t.release_id\n                 JOIN artist_credit_part p ON p.credit_id = r.credit_id WHERE t.id = ?)\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4b4529a7be281a95b8b9c678d58a059db650d834c2e25eb59a641fb766f226fb"
+}

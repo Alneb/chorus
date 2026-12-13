@@ -19,6 +19,13 @@ async fn edition_tracks(m: &Mirror, id: ReleaseUid) -> Vec<(TrackUid, chorus_dom
     p.media.iter().flat_map(|m| &m.tracks).map(|t| (t.id, t.recording, t.title.clone())).collect()
 }
 
+/// A person hides a song.
+async fn hide(store: &chorus_store::Store, id: chorus_domain::id::RecordingId) {
+    let mut tx = store.write().await.unwrap();
+    tx.edit(&chorus_store::Edit::HideRecording(id, true), &chorus_store::Actor::Auto).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
 async fn n(m: &Mirror, kind: DocKind) -> u64 {
     m.count(kind).await.unwrap()
 }
@@ -121,7 +128,8 @@ async fn the_mirror_follows_the_server() {
     let q = Reads::queue(&mirror).await.unwrap();
     assert_eq!((q.version, q.entries.len()), (QueueVersion(1), 1));
 
-    // 5. The third file disappears from disk: its track leaves the album on the next scan.
+    // 5. The third file disappears from disk: its track stays on the album, not owned. Hidden by a
+    // person, it leaves.
     let scan = server.store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let mut tx = server.store.write().await.unwrap();
     for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
@@ -133,6 +141,11 @@ async fn the_mirror_follows_the_server() {
     tx.mark_missing(scan).await.unwrap();
     tx.settle_library().await.unwrap();
     tx.commit().await.unwrap();
+    engine.pass().await.unwrap();
+    assert_eq!(edition_tracks(&mirror, untrue).await.len(), 3);
+    assert!(!mirror.recording(third_rec).await.unwrap().owned);
+    let id = server.store.resolve_uid(third_rec).await.unwrap().id().unwrap();
+    hide(&server.store, id).await;
     engine.pass().await.unwrap();
     assert_eq!(edition_tracks(&mirror, untrue).await.len(), 2);
     assert!(matches!(mirror.recording(third_rec).await, Err(ReadError::NotFound)));
@@ -219,6 +232,8 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
                 tx.mark_missing(scan).await.unwrap();
                 tx.settle_library().await.unwrap();
                 tx.commit().await.unwrap();
+                // The first song indexed: its file is gone, and now it is out of sight too.
+                hide(&store, chorus_domain::id::Id::from_raw(1)).await;
             }
         })
     });

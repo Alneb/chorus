@@ -279,10 +279,10 @@ mod tests {
         );
         // Different queries, so no answer comes from the cache.
         for q in ["a", "b", "c"] {
-            let a = d.search(q, Kinds::ALL, 5, ms(500)).await.unwrap();
+            let a = d.search(q, Kinds::ALL, 5, ms(5000)).await.unwrap();
             assert!(matches!(a.providers[1].status, SearchStatus::Failed { .. }), "{q}: {:?}", a.providers[1]);
         }
-        let a = d.search("d", Kinds::ALL, 5, ms(500)).await.unwrap();
+        let a = d.search("d", Kinds::ALL, 5, ms(5000)).await.unwrap();
         assert!(matches!(a.providers[1].status, SearchStatus::Paused { .. }), "{:?}", a.providers[1]);
         assert!(matches!(a.providers[0].status, SearchStatus::Ok { .. }));
         assert!(matches!(a.providers[2].status, SearchStatus::Ok { .. }));

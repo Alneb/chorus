@@ -223,7 +223,8 @@ pub async fn album_page(
         };
         for m in page.iter().flat_map(|p| &p.media) {
             discs += 1;
-            tracks.extend(m.tracks.iter().map(|t| TrackRow {
+            // A song nothing plays is on the full page, which looks for a stream of it.
+            tracks.extend(m.tracks.iter().filter(|t| t.playable).map(|t| TrackRow {
                 id: t.id,
                 recording: t.recording,
                 disc: m.position,

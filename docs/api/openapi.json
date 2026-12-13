@@ -2875,6 +2875,144 @@
         ]
       }
     },
+    "/api/discover/album": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "An album with every track, whatever part of it is here: one of the library's, a stream provider's\npage, or a metadata source's record. Each song says how it plays.",
+        "operationId": "discover_album",
+        "parameters": [
+          {
+            "name": "at",
+            "in": "query",
+            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullAlbumDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the provider or source can't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/artist": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "An artist with every album, those that aren't in the library included.",
+        "operationId": "discover_artist",
+        "parameters": [
+          {
+            "name": "at",
+            "in": "query",
+            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullArtistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the provider or source can't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/artists/{id}/related": {
       "get": {
         "tags": [
@@ -2968,6 +3106,56 @@
         "responses": {
           "204": {},
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/find": {
+      "post": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Look for a listed song at the stream providers. It changes nothing, and never chooses when it\nisn't sure.",
+        "operationId": "discover_find",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindSong"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongFound"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a song this server listed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3091,6 +3279,74 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/save": {
+      "post": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Save an album: its songs with a known stream get their place here and the album is loved. The\nothers are looked for in the background, and only the sure ones are taken. Nothing is downloaded.",
+        "operationId": "discover_save_album",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAlbum"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the provider or source can't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
             ]
           },
           {
@@ -12353,6 +12609,68 @@
           }
         }
       },
+      "AlbumCardDto": {
+        "type": "object",
+        "description": "An album on an artist's page.",
+        "required": [
+          "at",
+          "title",
+          "held"
+        ],
+        "properties": {
+          "album_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "description": "For `/api/discover/album`."
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its cover, served by chorusd."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "held": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of its songs are here as files.",
+            "minimum": 0
+          },
+          "ours": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "The album in the library."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "AlbumDto": {
         "type": "object",
         "required": [
@@ -12426,6 +12744,46 @@
             }
           }
         }
+      },
+      "AlbumSaved": {
+        "type": "object",
+        "required": [
+          "songs",
+          "left"
+        ],
+        "properties": {
+          "album": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "The album here, now loved; `null`: no song has its place yet, and the album is loved when one has."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "left": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Songs without a known stream: the server looks for them now, and takes only the sure ones.",
+            "minimum": 0
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Songs that have their place here now through a stream.",
+            "minimum": 0
+          }
+        }
+      },
+      "AlbumSavingDto": {
+        "type": "string",
+        "description": "The search for a saved album's songs.",
+        "enum": [
+          "looking",
+          "nothing"
+        ]
       },
       "AlertDto": {
         "oneOf": [
@@ -12761,7 +13119,7 @@
           },
           "hidden": {
             "type": "boolean",
-            "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+            "description": "A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md)."
           },
           "id": {
             "$ref": "#/components/schemas/ArtistUid"
@@ -12784,6 +13142,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
           },
           "relations": {
             "type": "array",
@@ -13954,6 +14316,25 @@
           }
         }
       },
+      "CreditedArtistDto": {
+        "type": "object",
+        "description": "A credited artist, with their page where one is known.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `/api/discover/artist`."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "CuratorDto": {
         "type": "object",
         "description": "A user's curation rights after a change.",
@@ -14068,6 +14449,7 @@
           "pinned",
           "only_edition",
           "visible",
+          "owned",
           "owned_lossless",
           "most_present_copies",
           "most_tracks",
@@ -14535,7 +14917,7 @@
           },
           "hidden": {
             "type": "boolean",
-            "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+            "description": "A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md)."
           },
           "id": {
             "$ref": "#/components/schemas/ReleaseUid"
@@ -14550,6 +14932,10 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
           },
           "packaging": {
             "type": [
@@ -15793,6 +16179,18 @@
           }
         }
       },
+      "FindSong": {
+        "type": "object",
+        "description": "`POST /api/discover/find`: the `id` of a song that plays with `find`.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "FolderDto": {
         "type": "object",
         "required": [
@@ -15838,6 +16236,174 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "FullAlbumDto": {
+        "type": "object",
+        "description": "`GET /api/discover/album`.",
+        "required": [
+          "at",
+          "title",
+          "artists",
+          "tracks",
+          "list_from",
+          "complete"
+        ],
+        "properties": {
+          "album_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`album`, `single`, `ep`…"
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditedArtistDto"
+            }
+          },
+          "at": {
+            "type": "string",
+            "description": "Where this page is: `chorus:<id>`, `ytmusic:<id>`, `catalogue:<id>`, `musicbrainz:<id>`."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "`false`: there may be more songs than these."
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its cover, served by chorusd."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`1997`, `1997-05` or `1997-05-21`."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list_from": {
+            "type": "string",
+            "description": "Who the list comes from: `ours`, a stream provider or a metadata source."
+          },
+          "ours": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "The same album in the library, or streamed before."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saving": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlbumSavingDto",
+                "description": "The caller saved it, and its songs without a known stream are looked for."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FullTrackDto"
+            }
+          }
+        }
+      },
+      "FullArtistDto": {
+        "type": "object",
+        "description": "`GET /api/discover/artist`: their albums, the latest first.",
+        "required": [
+          "at",
+          "name",
+          "albums",
+          "list_from",
+          "complete"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumCardDto"
+            }
+          },
+          "at": {
+            "type": "string"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "list_from": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FullTrackDto": {
+        "type": "object",
+        "description": "One song of an album's list.",
+        "required": [
+          "title",
+          "artists",
+          "play"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "disc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "play": {
+            "$ref": "#/components/schemas/PlayWithDto"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -18228,10 +18794,14 @@
                 },
                 "hidden": {
                   "type": "boolean",
-                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+                  "description": "A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md)."
                 },
                 "id": {
                   "$ref": "#/components/schemas/ReleaseGroupUid"
+                },
+                "owned": {
+                  "type": "boolean",
+                  "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
                 },
                 "primary_type": {
                   "oneOf": [
@@ -18732,6 +19302,68 @@
             "type": "string"
           }
         }
+      },
+      "PlayWithDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "It is here.",
+            "required": [
+              "track",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ours"
+                ]
+              },
+              "track": {
+                "$ref": "#/components/schemas/TrackDto"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A stream to give a place first (`/api/discover/materialise`). Good for a day.",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hit"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "No stream is known: ask `/api/discover/find` when somebody wants to hear it.",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "find"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How a listed song plays."
       },
       "Played": {
         "type": "object",
@@ -20156,7 +20788,7 @@
               "boolean",
               "null"
             ],
-            "description": "`true` keeps the song hidden whatever the scan finds; `false` lets the scan decide again\n(it shows only a song with a present copy)."
+            "description": "`true` hides the song from everyone who doesn't show hidden rows; `false` shows it again."
           },
           "title": {
             "type": [
@@ -20210,7 +20842,7 @@
           },
           "hidden": {
             "type": "boolean",
-            "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+            "description": "A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md)."
           },
           "id": {
             "$ref": "#/components/schemas/RecordingUid"
@@ -20226,6 +20858,10 @@
               "string",
               "null"
             ]
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
           },
           "roles": {
             "type": "array",
@@ -20487,10 +21123,14 @@
           },
           "hidden": {
             "type": "boolean",
-            "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+            "description": "A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md)."
           },
           "id": {
             "$ref": "#/components/schemas/ReleaseGroupUid"
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
           },
           "primary_type": {
             "oneOf": [
@@ -21149,6 +21789,18 @@
           }
         ],
         "description": "What a copy rule reaches (design/COPY-RULES.md); narrower wins: edition, album, artist, all."
+      },
+      "SaveAlbum": {
+        "type": "object",
+        "description": "`POST /api/discover/save`.",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          }
+        }
       },
       "ScanProgress": {
         "type": "object",
@@ -22061,7 +22713,7 @@
                 },
                 "hidden": {
                   "type": "boolean",
-                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+                  "description": "A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md)."
                 },
                 "id": {
                   "$ref": "#/components/schemas/ArtistUid"
@@ -22084,6 +22736,10 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "owned": {
+                  "type": "boolean",
+                  "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
                 },
                 "relations": {
                   "type": "array",
@@ -22258,7 +22914,7 @@
                 },
                 "hidden": {
                   "type": "boolean",
-                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+                  "description": "A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md)."
                 },
                 "id": {
                   "$ref": "#/components/schemas/RecordingUid"
@@ -22274,6 +22930,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "owned": {
+                  "type": "boolean",
+                  "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
                 },
                 "roles": {
                   "type": "array",
@@ -22366,6 +23026,27 @@
             "format": "int32",
             "description": "On the first page (`after` = 0) only: how many of this kind the caller sees, for a\nprogress display (\"albums 120/823\"). Rows added or removed during the walk make it a\nclose estimate, not a promise.",
             "minimum": 0
+          }
+        }
+      },
+      "SongFound": {
+        "type": "object",
+        "description": "What the providers have for it. Nothing is stored or chosen.",
+        "required": [
+          "outcome",
+          "offers"
+        ],
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteHitDto"
+            },
+            "description": "The likeliest first; play one through `/api/discover/materialise`."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/EntryLookup",
+            "description": "`found`: the one offer is the song. `unsure`: a person has to choose."
           }
         }
       },
@@ -23871,7 +24552,7 @@
         "properties": {
           "show_hidden": {
             "type": "boolean",
-            "description": "Show hidden songs, albums and artists (those with no copy present) in library reads."
+            "description": "Show hidden songs, albums and artists (those a person hid) in library reads."
           },
           "shuffle_algorithm": {
             "$ref": "#/components/schemas/Algorithm",
