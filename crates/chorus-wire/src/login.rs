@@ -14,6 +14,10 @@ pub struct Me {
     /// This credential may curate (library-wide changes): the user is an admin or was granted
     /// `curate`, and the credential carries the scope. Clients show the review inbox only then.
     pub curate: bool,
+    /// This credential may manage the server: the user is an admin and the credential carries
+    /// `admin` (a browser always does; a device only when granted). Clients show Server then.
+    #[serde(default)]
+    pub manage: bool,
     pub via: Via,
     /// The device's name, for a device key.
     pub device: Option<String>,
@@ -64,6 +68,10 @@ pub struct TokenRequest {
     pub device_name: String,
     /// Decides the device's scopes and whether it gets a Subsonic app password.
     pub kind: DeviceKind,
+    /// Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable
+    /// under Settings → Apps and devices.
+    #[serde(default)]
+    pub admin: bool,
 }
 
 /// A new device's credentials. **Shown once**: only the key's hash is stored.

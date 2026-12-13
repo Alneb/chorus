@@ -31,6 +31,10 @@ pub struct DeviceStart {
     /// A name the person approving will recognise ("chorus TUI on laptop").
     pub device_name: String,
     pub kind: DeviceKind,
+    /// Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable
+    /// under Settings → Apps and devices.
+    #[serde(default)]
+    pub admin: bool,
 }
 
 /// RFC 8628 §3.2's device authorization response.
@@ -68,6 +72,8 @@ pub struct PendingPairing {
     /// Seconds since the device asked.
     pub age: u64,
     pub expires_in: u64,
+    /// The device asks to manage the server too; approving grants it when you are an admin.
+    pub admin: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,4 +112,8 @@ pub struct DeviceExchange {
     pub id_token: String,
     pub device_name: String,
     pub kind: DeviceKind,
+    /// Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable
+    /// under Settings → Apps and devices.
+    #[serde(default)]
+    pub admin: bool,
 }

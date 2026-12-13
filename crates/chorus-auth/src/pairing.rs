@@ -109,6 +109,8 @@ pub struct PendingInfo {
     /// How long ago the device asked.
     pub age: Duration,
     pub expires_in: Duration,
+    /// The device asks to manage the server too (granted only when the approver is an admin).
+    pub admin: bool,
 }
 
 /// The answer to one poll (RFC 8628 §3.5).
@@ -129,6 +131,8 @@ pub enum Poll {
         user: UserRow,
         device_name: String,
         kind: DeviceKind,
+        /// Asked to manage the server; the caller grants it only to an admin user.
+        admin: bool,
     },
 }
 
@@ -154,6 +158,7 @@ struct Request {
     user_code: UserCode,
     device_name: String,
     kind: DeviceKind,
+    admin: bool,
     from: Option<IpAddr>,
     created: Instant,
     last_poll: Option<Instant>,
@@ -171,6 +176,7 @@ impl Request {
             device_name: self.device_name.clone(),
             kind: self.kind,
             requested_from: self.from,
+            admin: self.admin,
             age: now.saturating_duration_since(self.created),
             expires_in: ttl.saturating_sub(now.saturating_duration_since(self.created)),
         }
@@ -210,13 +216,25 @@ impl Pairings {
         kind: DeviceKind,
         from: Option<IpAddr>,
     ) -> Result<Result<Started, PairingError>, AuthError> {
-        self.start_at(device_name, kind, from, Instant::now())
+        self.start_at(device_name, kind, false, from, Instant::now())
+    }
+
+    /// [`Pairings::start`], for a device that asks to manage the server too.
+    pub fn start_asking(
+        &self,
+        device_name: &str,
+        kind: DeviceKind,
+        admin: bool,
+        from: Option<IpAddr>,
+    ) -> Result<Result<Started, PairingError>, AuthError> {
+        self.start_at(device_name, kind, admin, from, Instant::now())
     }
 
     fn start_at(
         &self,
         device_name: &str,
         kind: DeviceKind,
+        admin: bool,
         from: Option<IpAddr>,
         now: Instant,
     ) -> Result<Result<Started, PairingError>, AuthError> {
@@ -241,6 +259,7 @@ impl Pairings {
                 user_code: user_code.clone(),
                 device_name: name,
                 kind,
+                admin,
                 from,
                 created: now,
                 last_poll: None,
@@ -326,7 +345,9 @@ impl Pairings {
         match r.decision {
             Decision::Pending => Poll::Pending,
             Decision::Denied => Poll::Denied,
-            Decision::Approved(user) => Poll::Approved { user, device_name: r.device_name, kind: r.kind },
+            Decision::Approved(user) => {
+                Poll::Approved { user, device_name: r.device_name, kind: r.kind, admin: r.admin }
+            }
         }
     }
 }
@@ -387,8 +408,10 @@ mod tests {
     fn approve_then_poll_delivers_once() {
         let p = pairings();
         let t0 = Instant::now();
-        let s =
-            p.start_at(" laptop TUI ", DeviceKind::ChorusApp, Some(IpAddr::from([192, 0, 2, 7])), t0).unwrap().unwrap();
+        let s = p
+            .start_at(" laptop TUI ", DeviceKind::ChorusApp, false, Some(IpAddr::from([192, 0, 2, 7])), t0)
+            .unwrap()
+            .unwrap();
         let code = s.device_code.expose().clone();
         assert_eq!(p.poll_at(&code, t0), Poll::Pending);
         let info = p.lookup_at(&s.user_code.to_string().to_lowercase(), t0 + S).unwrap();
@@ -404,7 +427,12 @@ mod tests {
         let got = p.poll_at(&code, t0 + 5 * S);
         assert_eq!(
             got,
-            Poll::Approved { user: owner(), device_name: "laptop TUI".into(), kind: DeviceKind::ChorusApp }
+            Poll::Approved {
+                user: owner(),
+                device_name: "laptop TUI".into(),
+                kind: DeviceKind::ChorusApp,
+                admin: false
+            }
         );
         assert_eq!(p.poll_at(&code, t0 + 10 * S), Poll::Unknown, "one-shot");
         assert_eq!(p.poll("chd_never_issued"), Poll::Unknown);
@@ -414,7 +442,7 @@ mod tests {
     fn denial_is_reported_once() {
         let p = pairings();
         let t0 = Instant::now();
-        let s = p.start_at("tui", DeviceKind::ChorusApp, None, t0).unwrap().unwrap();
+        let s = p.start_at("tui", DeviceKind::ChorusApp, false, None, t0).unwrap().unwrap();
         p.decide_at(&s.user_code.to_string(), None, t0).unwrap();
         assert_eq!(p.poll_at(s.device_code.expose(), t0), Poll::Denied);
         assert_eq!(p.poll_at(s.device_code.expose(), t0 + 10 * S), Poll::Unknown);
@@ -424,7 +452,7 @@ mod tests {
     fn polling_too_fast_slows_the_device_down() {
         let p = pairings();
         let t0 = Instant::now();
-        let s = p.start_at("tui", DeviceKind::ChorusApp, None, t0).unwrap().unwrap();
+        let s = p.start_at("tui", DeviceKind::ChorusApp, false, None, t0).unwrap().unwrap();
         let code = s.device_code.expose();
         assert_eq!(p.poll_at(code, t0), Poll::Pending);
         assert_eq!(p.poll_at(code, t0 + 4 * S), Poll::SlowDown { interval: 10 * S });
@@ -437,7 +465,7 @@ mod tests {
     fn requests_expire() {
         let p = pairings();
         let t0 = Instant::now();
-        let s = p.start_at("tui", DeviceKind::ChorusApp, None, t0).unwrap().unwrap();
+        let s = p.start_at("tui", DeviceKind::ChorusApp, false, None, t0).unwrap().unwrap();
         let typed = s.user_code.to_string();
         let late = t0 + Duration::from_secs(600);
         assert_eq!(p.lookup_at(&typed, late).unwrap_err(), PairingError::UnknownCode);
@@ -451,10 +479,10 @@ mod tests {
     fn a_flood_of_starts_is_bounded() {
         let p = pairings();
         let t0 = Instant::now();
-        let first = p.start_at("first", DeviceKind::ChorusApp, None, t0).unwrap().unwrap();
+        let first = p.start_at("first", DeviceKind::ChorusApp, false, None, t0).unwrap().unwrap();
         for i in 1..=PAIRING_MAX {
             let t = t0 + Duration::from_millis(u64::try_from(i).unwrap());
-            p.start_at("flood", DeviceKind::ChorusApp, None, t).unwrap().unwrap();
+            p.start_at("flood", DeviceKind::ChorusApp, false, None, t).unwrap().unwrap();
         }
         assert_eq!(p.lock().len(), PAIRING_MAX);
         assert_eq!(p.poll_at(first.device_code.expose(), t0 + S), Poll::Unknown, "the oldest was dropped");

@@ -192,7 +192,7 @@ pub(crate) async fn device_start(
     if !dl.starts.hit(client, Instant::now()) {
         return refuse(StatusCode::TOO_MANY_REQUESTS, "too many pairings from this address; wait a minute");
     }
-    let started = match dl.pairings.start(&body.device_name, body.kind, client) {
+    let started = match dl.pairings.start_asking(&body.device_name, body.kind, body.admin, client) {
         Ok(Ok(s)) => s,
         Ok(Err(e)) => return refuse(StatusCode::BAD_REQUEST, e.to_string()),
         Err(e) => return internal(&e),
@@ -218,6 +218,7 @@ fn pending_dto(code: &str, info: PendingInfo) -> PendingPairing {
         device_name: info.device_name,
         kind: info.kind,
         requested_from: info.requested_from.map(|ip| ip.to_string()),
+        admin: info.admin,
         age: info.age.as_secs(),
         expires_in: info.expires_in.as_secs(),
     }
@@ -344,18 +345,28 @@ pub(crate) async fn device_token(State(state): State<Arc<ApiState>>, Json(body):
         Poll::Denied => grant_error(DeviceGrantError::AccessDenied, None),
         Poll::Expired => grant_error(DeviceGrantError::ExpiredToken, None),
         Poll::Unknown => grant_error(DeviceGrantError::InvalidGrant, None),
-        Poll::Approved { user, device_name, kind } => issue(&state, &user, &device_name, kind, "pairing").await,
+        Poll::Approved { user, device_name, kind, admin } => {
+            issue(&state, &user, &device_name, kind, admin, "pairing").await
+        }
     }
 }
 
 /// Register the device and answer with its key (once). A name the user already has gets a
 /// suffix (" (2)" …): the person approved a device, and a name clash must not waste that.
-async fn issue(state: &ApiState, user: &UserRow, device_name: &str, kind: DeviceKind, via: &str) -> Response {
+pub(crate) async fn issue(
+    state: &ApiState,
+    user: &UserRow,
+    device_name: &str,
+    kind: DeviceKind,
+    admin: bool,
+    via: &str,
+) -> Response {
     let mut name = device_name.to_owned();
     for n in 2..=10 {
-        match state.svc().accounts().register_device(user.id, &name, kind).await {
+        match state.svc().accounts().register_device_asking(user, &name, kind, admin).await {
             Ok(new) => {
-                info!(user = %user.name, device = %new.device.name, %kind, via, "device registered");
+                let admin = new.device.scopes.contains(&chorus_domain::scope::Scope::Admin);
+                info!(user = %user.name, device = %new.device.name, %kind, admin, via, "device registered");
                 return Json(new_device_key(&state.key, &new)).into_response();
             }
             Err(AuthError::DeviceNameTaken(_)) => name = format!("{device_name} ({n})"),
@@ -401,7 +412,7 @@ pub(crate) async fn oidc_device_exchange(
         }
     };
     match state.svc().accounts().resolve_oidc_user(&idp.policy, &identity).await {
-        Ok(user) => issue(&state, &user, &name, body.kind, "idp-device-flow").await,
+        Ok(user) => issue(&state, &user, &name, body.kind, body.admin, "idp-device-flow").await,
         Err(OidcError::Auth(e)) => internal(&e),
         Err(e) => refuse(StatusCode::FORBIDDEN, e.to_string()),
     }

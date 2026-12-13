@@ -94,7 +94,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Share a playlist (members by user name) | `set_member` | n/a (Subsonic has only a public flag) | `set_member` | `PlaylistSharing`, `Activate`, `MemberRemove` | `Playlist` | G-202 |
 | Playlist folders | `create_folder`, `patch_folder`, `delete_folder` | n/a (no folders in Subsonic) | `create_folder`, `patch_folder`, `delete_folder` | — | `Playlists` | G-133, G-202 |
 | Restore a deleted imported playlist | `deleted_imports`, `restore_import` | n/a | `deleted_imports`, `restore_import`, `deleted_import_line` | `view:Settings` | `Playlists` | G-202 |
-| Import a folder of playlist files; write playlist files now (admin) | `admin_import_playlist_dir`, `admin_sync_playlist_files` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | `Server` | G-206 |
+| Import a folder of playlist files; write playlist files now (admin) | `admin_import_playlist_dir`, `admin_sync_playlist_files` | n/a | n/a (admin on a device only when granted) | n/a (admin on a device only when granted) | `Server` | G-206 |
 | Star an album or artist | `stars`, `star`, `unstar` | `star`, `unstar`, `getStarred`, `getStarred2` | `stars`, `set_star`, `toggle_album_star` | `StarAlbum` | `Album`, `Artist` | G-203 |
 | Hide a song, album or artist (exclusions) | `exclusions`, `exclude`, `include` | n/a (hidden songs never reach Subsonic apps) | `exclusions`, `set_exclusion`, `toggle_hidden` | `Hide` | `Song`, `Album`, `Artist` | G-203 |
 | My journal of likes, ratings, stars and hides, with undo | `my_journal`, `undo_my_change` | n/a | `my_journal`, `undo_my_change` | `Journal`, `Activate` | `Marks` | G-203 |
@@ -112,12 +112,12 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Merge and split (songs, editions, albums) | `merge_entities`, `split_recording`, `split_release`, `split_release_group` | n/a | `merge`, `split_recording`, `split_release`, `split_release_group` | — | `Edit` | G-133, G-204 |
 | Credit rules (how artist credits are split) | `list_credit_rules`, `put_credit_rule` | n/a | `credit_rules`, `put_credit_rule` | — | `Tidy` | G-133, G-204 |
 | Library scans (start one, see its progress) | `start_scan`, `scan_status` | `startScan`, `getScanStatus` | `start_scan`, `scan_status`, `scan_line` | `view:Settings` | `Server` | G-204 |
-| Users (create, admin, curator, disable, password, log out) | `admin_users`, `admin_create_user`, `admin_set_admin`, `set_curator`, `admin_set_disabled`, `admin_set_password`, `admin_logout_user` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | `Server` | G-206 |
-| Every user's devices (admin) | `admin_devices`, `admin_revoke_device` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | `Server` | G-206 |
-| The extractor's automatic updates: status, history, hold, check now (admin) | `admin_extractor`, `admin_extractor_hold`, `admin_extractor_check` | n/a | `admin_extractor`, `set_extractor_hold`, `check_extractor` | n/a (admin is browser-only) | `Server` | G-187 |
-| Background jobs and every user's scrobble accounts (admin) | `jobs_status`, `admin_sinks` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | `Server` | G-206 |
-| Server settings, with undo (admin) | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a (admin is browser-only) | `Server` | G-092 |
-| Library folders (admin) | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | `getMusicFolders` | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | n/a (admin is browser-only) | `Server` | G-206 |
+| Users (create, admin, curator, disable, password, log out) | `admin_users`, `admin_create_user`, `admin_set_admin`, `set_curator`, `admin_set_disabled`, `admin_set_password`, `admin_logout_user` | n/a | n/a (admin on a device only when granted) | n/a (admin on a device only when granted) | `Server` | G-206 |
+| Every user's devices (admin) | `admin_devices`, `admin_revoke_device` | n/a | n/a (admin on a device only when granted) | n/a (admin on a device only when granted) | `Server` | G-206 |
+| The extractor's automatic updates: status, history, hold, check now (admin) | `admin_extractor`, `admin_extractor_hold`, `admin_extractor_check` | n/a | `admin_extractor`, `set_extractor_hold`, `check_extractor` | n/a (admin on a device only when granted) | `Server` | G-187 |
+| Background jobs and every user's scrobble accounts (admin) | `jobs_status`, `admin_sinks` | n/a | n/a (admin on a device only when granted) | n/a (admin on a device only when granted) | `Server` | G-206 |
+| Server settings, with undo (admin) | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a (admin on a device only when granted) | `Server` | G-092 |
+| Library folders (admin) | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | `getMusicFolders` | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | n/a (admin on a device only when granted) | `Server` | G-206 |
 
 ## Why a table in a doc, not code
 - The owner's third pain is docs vs reality. A table the tests read is a doc that can't drift.
@@ -193,3 +193,4 @@ _Updated in session-017 — 2026-12-12 (copy pins per edition and the copy prefe
 _Updated after session-017 — 2026-12-12 (genre browsing)._
 _Updated after session-017 — 2026-12-12 (artist and album information)._
 _Updated after session-017 — 2026-12-13 (the Discover home, related artists, albums and artists in full)._
+_Updated after session-017 — 2026-12-13 (admin on devices when granted)._

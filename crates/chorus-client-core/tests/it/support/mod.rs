@@ -209,9 +209,7 @@ impl Server {
         d.api_key.expose().clone()
     }
 
-    /// A client whose device holds the `admin` scope (no route mints one today; a device given
-    /// it later is what the admin calls are for).
-    /// A device key whose row lists `admin` (the server must refuse it anyway: admin is browser-only).
+    /// A device key that was granted `admin` (its user is an admin, so it reaches admin routes).
     pub async fn admin_listed_key(&self) -> String {
         let (key, hash) = chorus_auth::new_api_key().unwrap();
         let mut scopes = DeviceKind::ChorusApp.default_scopes().to_vec();

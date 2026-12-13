@@ -74,6 +74,10 @@
       ago from {pending.requested_from ?? "an unknown address"}; the code expires in
       {pending.expires_in} s. Approve only a device you are setting up right now.
     </p>
+    {#if pending.admin}
+      <p class="asks"><strong>It also asks to manage the server</strong> (settings, people, folders).
+        Approving grants that only if you are an administrator; you can take it back under Settings → Apps and devices.</p>
+    {/if}
     <button type="button" onclick={() => void decide(true)}>Approve</button>
     <button type="button" onclick={() => void decide(false)}>Deny</button>
   {/if}

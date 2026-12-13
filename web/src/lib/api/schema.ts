@@ -689,6 +689,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices/{id}/admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let one of one's devices manage the server, or stop it. Only from a browser (a device key
+         *     can't raise itself or another), and only an admin may turn it on; anyone may turn it off.
+         */
+        post: operations["account_device_admin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/devices/{id}/password": {
         parameters: {
             query?: never;
@@ -3662,6 +3682,10 @@ export interface components {
         };
         /** @enum {string} */
         DeliveryState: "pending" | "sent" | "failed" | "held";
+        /** @description Whether one of one's devices may manage the server (`POST /api/devices/{id}/admin`). */
+        DeviceAdmin: {
+            admin: boolean;
+        };
         /** @description A device as its owner (or an admin) sees it. Never its key or app password. */
         DeviceDto: {
             created_at: components["schemas"]["UnixMs"];
@@ -3679,6 +3703,11 @@ export interface components {
             user_id: components["schemas"]["UserUid"];
         };
         DeviceExchange: {
+            /**
+             * @description Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable
+             *     under Settings → Apps and devices.
+             */
+            admin?: boolean;
             device_name: string;
             /** @description The ID token the IdP issued to the device client. */
             id_token: string;
@@ -3698,6 +3727,11 @@ export interface components {
             pairing: boolean;
         };
         DeviceStart: {
+            /**
+             * @description Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable
+             *     under Settings → Apps and devices.
+             */
+            admin?: boolean;
             /** @description A name the person approving will recognise ("chorus TUI on laptop"). */
             device_name: string;
             kind: components["schemas"]["DeviceKind"];
@@ -4785,6 +4819,11 @@ export interface components {
             /** @description The device's name, for a device key. */
             device?: string | null;
             device_id?: components["schemas"]["DeviceUid"] | null;
+            /**
+             * @description This credential may manage the server: the user is an admin and the credential carries
+             *     `admin` (a browser always does; a device only when granted). Clients show Server then.
+             */
+            manage?: boolean;
             user: string;
             via: components["schemas"]["Via"];
         };
@@ -5042,6 +5081,8 @@ export interface components {
         };
         /** @description A pairing waiting for a decision. */
         PendingPairing: {
+            /** @description The device asks to manage the server too; approving grants it when you are an admin. */
+            admin: boolean;
             /**
              * Format: int64
              * @description Seconds since the device asked.
@@ -6627,6 +6668,11 @@ export interface components {
         };
         /** @description Register a new device with a username and password. */
         TokenRequest: {
+            /**
+             * @description Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable
+             *     under Settings → Apps and devices.
+             */
+            admin?: boolean;
             /** @description A name you'll recognise in the device list ("TUI on the laptop"); unique per user. */
             device_name: string;
             /** @description Decides the device's scopes and whether it gets a Subsonic app password. */
@@ -6891,6 +6937,7 @@ export type SchemaDefaultEditionDto = components['schemas']['DefaultEditionDto']
 export type SchemaDefaultReason = components['schemas']['DefaultReason'];
 export type SchemaDeletedImportDto = components['schemas']['DeletedImportDto'];
 export type SchemaDeliveryState = components['schemas']['DeliveryState'];
+export type SchemaDeviceAdmin = components['schemas']['DeviceAdmin'];
 export type SchemaDeviceDto = components['schemas']['DeviceDto'];
 export type SchemaDeviceExchange = components['schemas']['DeviceExchange'];
 export type SchemaDeviceGrantError = components['schemas']['DeviceGrantError'];
@@ -9185,6 +9232,59 @@ export interface operations {
             };
             /** @description not one of your devices */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    account_device_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the device */
+                id: components["schemas"]["DeviceUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceAdmin"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"];
+                };
+            };
+            /** @description a device key, a cross-site request, or not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not one of your devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description revoked */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

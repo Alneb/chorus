@@ -125,7 +125,7 @@
     {:else if route.page === "marks"}<Marks />
     {:else if route.page === "links"}<Links />
     {:else if route.page === "stats"}<Stats />
-    {:else if route.page === "server" && me.admin}<Server user={me.user} />
+    {:else if route.page === "server" && me.manage}<Server user={me.user} />
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
     {:else if route.page === "tidy" && me.curate}<Tidy />
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}

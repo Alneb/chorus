@@ -5,7 +5,8 @@
 //! * no credentials → 401;
 //! * a device key holding every scope but the one the route names → 403;
 //! * a session-only route called with a device key (all scopes) → 403;
-//! * `admin` routes: a non-admin's session → 403, and no device key carries `admin` at all;
+//! * `admin` routes: a non-admin's session → 403; an admin's device key holding `admin` gets
+//!   past the check (the owner, 2026-12-13: "admin in apps too");
 //! * `curate` routes: a session of a user who is neither curator nor admin → 403.
 
 use crate::common;
@@ -145,6 +146,7 @@ async fn every_route_refuses_what_its_security_refuses() {
     }
 
     let mut wrong = Vec::new();
+    let mut refused_admin = Vec::new();
     let mut expect = |op: &Op, who: &str, want: StatusCode, got: (StatusCode, String)| {
         if got.0 != want {
             wrong.push(format!("{} {} with {who}: want {want}, got {} {}", op.method, op.path, got.0, got.1));
@@ -164,12 +166,13 @@ async fn every_route_refuses_what_its_security_refuses() {
                     call(&app, op, &Cred::Key(k)).await,
                 );
                 if s == Scope::Admin {
-                    expect(
-                        op,
-                        "an admin's key holding every scope",
-                        StatusCode::FORBIDDEN,
-                        call(&app, op, &Cred::Key(&all_key)).await,
-                    );
+                    let got = call(&app, op, &Cred::Key(&all_key)).await;
+                    if matches!(got.0, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+                        refused_admin.push(format!(
+                            "{} {} with an admin's key holding `admin`: refused, {} {}",
+                            op.method, op.path, got.0, got.1
+                        ));
+                    }
                 }
                 if matches!(s, Scope::Admin | Scope::Curate) {
                     let c = Cred::Cookie(&plain_session);
@@ -178,6 +181,7 @@ async fn every_route_refuses_what_its_security_refuses() {
             }
         }
     }
+    wrong.extend(refused_admin);
     assert!(wrong.is_empty(), "{} of {} operations answer wrongly:\n{}", wrong.len(), ops.len(), wrong.join("\n"));
 }
 

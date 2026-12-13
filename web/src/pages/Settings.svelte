@@ -41,7 +41,7 @@
   <Listening />
   <CopyRules />
   <Scrobbling />
-  <Devices />
+  <Devices {admin} />
   <Account {user} {admin} />
   <Totals />
 </div>

@@ -1,4 +1,4 @@
-//! The client core's sink and import calls, and the refusal of admin to any device key against a real chorusd (its ports unwired, so
+//! The client core's sink and import calls, and admin on a device key only when granted, against a real chorusd (its ports unwired, so
 //! the calls that reach ListenBrainz/Last.fm or the import pipeline fail the way a server
 //! without them does): every method once, so a route or wire change that breaks a client fails here.
 
@@ -48,12 +48,16 @@ async fn every_sink_and_import_call_round_trips() {
     assert!(api.import(chorus_domain::id::Uid::from_u128(0x7e57_0404)).await.unwrap_err().is_not_found());
 }
 
-/// Admin is browser-only: even a device row that lists `admin` is refused it.
+/// A device key reaches admin routes only when it carries `admin` (granted; the owner,
+/// 2026-12-13: "admin in apps too", replacing session 007's "admin is browser-only"), and its
+/// user is an admin. The first-party key, without the grant, is refused.
 #[tokio::test]
-async fn no_device_key_reaches_an_admin_route() {
+async fn a_device_key_reaches_an_admin_route_only_when_granted() {
     let server = support::start().await;
-    let key = server.admin_listed_key().await;
-    let resp =
-        reqwest::Client::new().get(format!("{}/api/admin/users", server.url)).bearer_auth(key).send().await.unwrap();
-    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    let users = |key: String| {
+        let req = reqwest::Client::new().get(format!("{}/api/admin/users", server.url)).bearer_auth(key);
+        async move { req.send().await.unwrap().status() }
+    };
+    assert_eq!(users(server.key.clone()).await, StatusCode::FORBIDDEN, "not granted");
+    assert_eq!(users(server.admin_listed_key().await).await, StatusCode::OK, "granted");
 }

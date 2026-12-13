@@ -29,8 +29,8 @@ use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
 use chorus_services::model::{DeviceRow, UserRow};
 use chorus_wire::accounts::{
-    AppPassword, ChangePassword, DeviceDto, DeviceStreamQuality, DisabledDto, LoggedOut, NewDevice, NewUser, SetAdmin,
-    SetDisabled, SetPassword, UserDto,
+    AppPassword, ChangePassword, DeviceAdmin, DeviceDto, DeviceStreamQuality, DisabledDto, LoggedOut, NewDevice,
+    NewUser, SetAdmin, SetDisabled, SetPassword, UserDto,
 };
 use chorus_wire::login::NewDeviceKey;
 use tracing::{info, warn};
@@ -290,6 +290,34 @@ pub async fn revoke_device(
     revoke(&state, d.id).await?;
     info!(user = %me.name, device = %id, "device revoked");
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Let one of one's devices manage the server, or stop it. Only from a browser (a device key
+/// can't raise itself or another), and only an admin may turn it on; anyone may turn it off.
+#[utoipa::path(post, operation_id = "account_device_admin", path = "/api/devices/{id}/admin", tag = "accounts",
+    params(("id" = DeviceUid, Path, description = "the device")), request_body = DeviceAdmin, security(("session" = [])),
+    responses((status = 200, body = DeviceDto),
+        (status = 403, body = ErrorBody, description = "a device key, a cross-site request, or not an admin"),
+        (status = 404, body = ErrorBody, description = "not one of your devices"),
+        (status = 409, body = ErrorBody, description = "revoked")))]
+pub async fn device_admin(
+    State(state): State<Arc<ApiState>>,
+    Person(me): Person,
+    Path(id): Path<DeviceUid>,
+    Json(body): Json<DeviceAdmin>,
+) -> Result<Json<DeviceDto>, ApiError> {
+    if body.admin && !me.is_admin {
+        return Err(ApiError::NotAllowed("only an admin can let a device manage the server"));
+    }
+    let d = own_device(&state, me.id, id).await?;
+    if d.revoked {
+        return Err(ApiError::Conflict("this device is revoked".into()));
+    }
+    let accounts = state.svc().accounts();
+    accounts.set_device_admin(d.id, body.admin).await.map_err(service_err)?;
+    info!(user = %me.name, device = %id, admin = body.admin, "a device's admin rights changed");
+    let now = own_device(&state, me.id, id).await?;
+    Ok(Json(device_dto(now)))
 }
 
 /// One of one's devices' stream quality override (`null`: it follows one's own setting). A

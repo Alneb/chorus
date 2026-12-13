@@ -28,7 +28,7 @@
     [{ page: "composers" }, "Composers", "composers"],
     [{ page: "history" }, "History", "history"],
   ];
-  const keeping: Place[] = $derived([...(me.curate ? [[{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []), ...(me.admin ? [[{ page: "server" }, "Server", "server"] satisfies Place] : [])]);
+  const keeping: Place[] = $derived([...(me.curate ? [[{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []), ...(me.manage ? [[{ page: "server" }, "Server", "server"] satisfies Place] : [])]);
   const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = { history: ["stats", "marks", "links"], genres: ["genre"], composers: ["composer"], tidy: ["edit"] };
   /** A place stays lit on the pages inside it. */
   const current = (r: Route): boolean => router.route.page === r.page || (PARTS[r.page]?.includes(router.route.page) ?? false);
