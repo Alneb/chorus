@@ -8,11 +8,16 @@ use chorus_domain::entity::Artist;
 use chorus_domain::id::ArtistUid;
 use chorus_domain::scope::LibraryScope;
 use chorus_domain::time::UnixMs;
+use chorus_services::discover::cover::found_path;
 use chorus_services::recommend::{NamedArtist, Related, RelatedArtist, SuggestedArtist};
+use chorus_services::suggestions::{AlbumToTry, SongToTry};
+use chorus_services::whole::{AlbumAt, Whole};
 use chorus_wire::discover::{
-    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, RelatedArtistDto, RelatedBy, Shelf, SuggestedArtistDto,
+    ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, RelatedArtistDto, RelatedBy, Shelf, SuggestedAlbumDto,
+    SuggestedArtistDto,
 };
 use chorus_wire::plays::HeardSong;
+use chorus_wire::whole::{FullTrackDto, PlayWithDto};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -20,6 +25,7 @@ use crate::extract::{Json, Query};
 use crate::found::Found;
 use crate::library::{Urls, track_dto};
 use crate::service_call::service_err;
+use crate::whole::whole;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// Things on one shelf.
@@ -52,7 +58,32 @@ fn related_dto(r: RelatedArtist) -> RelatedArtistDto {
 }
 
 fn suggested_dto(s: SuggestedArtist) -> SuggestedArtistDto {
-    SuggestedArtistDto { artist: artist_dto(s.artist), because: s.because.into_iter().map(artist_dto).collect() }
+    SuggestedArtistDto {
+        artist: artist_dto(s.artist),
+        because: s.because.into_iter().map(artist_dto).collect(),
+        sources: s.sources.iter().map(|s| s.as_str().to_owned()).collect(),
+    }
+}
+
+/// Nothing is asked of a provider here: the day's albums were found in the background.
+fn album_to_try_dto(state: &ApiState, a: AlbumToTry) -> SuggestedAlbumDto {
+    let from = match a.at.parse() {
+        Ok(AlbumAt::Provider(p)) => Some(p.provider()),
+        Ok(AlbumAt::Ours(_) | AlbumAt::Record(_)) | Err(_) => None,
+    };
+    SuggestedAlbumDto {
+        cover_url: a.thumbnail.zip(from).and_then(|(picture, from)| found_path(&state.key, &picture, from)),
+        at: a.at,
+        title: a.title,
+        artist: a.artist,
+        date: a.date,
+        tracks: a.tracks,
+    }
+}
+
+fn song_to_try_dto(whole: &Whole<'_>, s: SongToTry) -> FullTrackDto {
+    let play = PlayWithDto::Find { id: whole.to_find(&s.title, &s.artist, s.album.as_deref(), s.duration_ms) };
+    FullTrackDto { disc: None, number: None, title: s.title, artists: vec![s.artist], duration_ms: s.duration_ms, play }
 }
 
 /// Who is near an artist of the library: bands and members first, then the artists the same people
@@ -88,6 +119,15 @@ pub async fn home(
     let artists = svc.artists_for(user, now, SHELF).await.map_err(service_err)?;
     if !artists.is_empty() {
         shelves.push(Shelf::ArtistsForYou { artists: artists.into_iter().map(suggested_dto).collect() });
+    }
+    let albums = svc.albums_to_try(user, SHELF).await.map_err(service_err)?;
+    if !albums.is_empty() {
+        shelves.push(Shelf::AlbumsForYou { albums: albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect() });
+    }
+    let songs = svc.songs_to_try(user, SHELF).await.map_err(service_err)?;
+    if !songs.is_empty() {
+        let whole = whole(&state);
+        shelves.push(Shelf::SongsForYou { songs: songs.into_iter().map(|s| song_to_try_dto(&whole, s)).collect() });
     }
     let songs = svc.songs_to_rediscover(user, now, SHELF).await.map_err(service_err)?;
     if !songs.is_empty() {

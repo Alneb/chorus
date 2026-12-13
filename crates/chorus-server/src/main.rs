@@ -431,7 +431,7 @@ async fn serve(
     sweeps.extend(chorus_server::discover::keeping(&api, db).context("preparing the stream cache")?);
     sweeps.extend(measuring.into_iter().chain(hearing.sweep(store, &ears)));
     let weeklies = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
-    sweeps.push(chorus_server::weeklies::bringing(store.clone(), weeklies));
+    sweeps.extend(chorus_server::suggesting::for_people(&api, weeklies));
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;

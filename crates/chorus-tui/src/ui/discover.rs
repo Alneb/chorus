@@ -58,15 +58,13 @@ fn draw_full(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     if v.page.rows.is_empty() {
         return empty(f, rest, "Nothing is known of it.");
     }
-    let line = |r: &FullRow| {
-        let title = if r.here { theme.strong() } else { text() };
-        ListItem::new(Line::from(vec![
-            Span::styled(format!(" {}", r.title), title),
-            Span::styled(format!("   {}", r.more), dim()),
-        ]))
-    };
-    let items = v.page.rows.iter().map(line).collect();
+    let items = v.page.rows.iter().map(|r| ListItem::new(full_line(theme, r, " "))).collect();
     list(f, &mut app.hits, theme, rest, items, &mut v.list);
+}
+
+fn full_line(theme: Theme, r: &FullRow, indent: &str) -> Line<'static> {
+    let title = if r.here { theme.strong() } else { text() };
+    Line::from(vec![Span::styled(format!("{indent}{}", r.title), title), Span::styled(format!("   {}", r.more), dim())])
 }
 
 fn home_line(theme: Theme, r: &HomeRow) -> Line<'static> {
@@ -76,6 +74,7 @@ fn home_line(theme: Theme, r: &HomeRow) -> Line<'static> {
             Span::styled(format!("   {name}"), theme.strong()),
             Span::styled(format!("   {why}"), dim()),
         ]),
+        HomeRow::Listed(r) => full_line(theme, r, "   "),
         HomeRow::Song { track, why } => Line::from(vec![
             Span::styled(format!("   {}", track.title), theme.strong()),
             Span::styled(format!("   {}", track.artist), text()),

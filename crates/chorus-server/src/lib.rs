@@ -19,6 +19,7 @@ pub mod playlists;
 pub mod shuffle_cmd;
 pub mod sink_cmd;
 pub mod sinks;
+pub mod suggesting;
 pub mod sweeping;
 pub mod web_ui;
 pub mod weeklies;

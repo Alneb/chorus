@@ -15,6 +15,7 @@ use chorus_domain::user::UserName;
 use chorus_metadata::lookup::{Record, Related, RelatedRecord};
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Share, Source};
 use chorus_store::testutil::{add_file, file, store};
+use chorus_store::{Suggestion, SuggestionKind};
 use common::req;
 use serde_json::{Value, json};
 
@@ -102,6 +103,27 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     assert_eq!(dismiss(no(false)).await, StatusCode::NO_CONTENT);
     assert_eq!(names(&get(key, "/api/discover/home").await["shelves"][0]).len(), 2);
     assert_eq!(dismiss(json!({"mbid": "x", "dismissed": true})).await, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // What was found for today, an album that opens by its address and a song to look for.
+    let mut tx = store.write().await.unwrap();
+    let kept = |item: &str, shown: Value| Suggestion {
+        item: item.into(),
+        artist: Some(chorus_domain::id::Mbid::parse(KODE9).unwrap()),
+        shown: shown.to_string(),
+        sources: vec!["musicbrainz".into()],
+    };
+    let album = json!({"at": "musicbrainz:x", "title": "Memories of the Future", "artist": "Kode9", "date": "2006"});
+    let song = json!({"mbid": "y", "title": "Samurai", "artist": "Kode9", "duration_ms": 240_000});
+    tx.put_suggestions(user, SuggestionKind::Album, 20_000, &[kept("musicbrainz:x", album)]).await.unwrap();
+    tx.put_suggestions(user, SuggestionKind::Song, 20_000, &[kept("y", song)]).await.unwrap();
+    tx.commit().await.unwrap();
+    let home = get(key, "/api/discover/home").await;
+    let kinds: Vec<_> = home["shelves"].as_array().unwrap().iter().map(|s| s["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["artists_for_you", "albums_for_you", "songs_for_you", "rediscover"]);
+    assert_eq!(home["shelves"][1]["albums"][0]["at"], "musicbrainz:x");
+    assert_eq!(home["shelves"][2]["songs"][0]["play"]["kind"], "find");
+    assert_eq!(dismiss(no(true)).await, StatusCode::NO_CONTENT);
+    assert_eq!(get(key, "/api/discover/home").await["shelves"].as_array().unwrap().len(), 2, "theirs left with them");
 
     // Somebody who played nothing gets nothing, least of all other people's taste.
     assert_eq!(get(theirs.expose(), "/api/discover/home").await, json!({"shelves": []}));
