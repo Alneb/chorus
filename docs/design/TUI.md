@@ -255,7 +255,7 @@ On the Library, **`v`** cycles the filter: all → with a loved song → rated (
 - Not kept between runs yet (it starts at all / by name). Sort options on the other lists are G-118.
 
 ### Play a mix (session 016) [G-259]
-**`g e`** ("gEnres", `genres.rs`) [G-245] opens every genre with its counts; Enter lists one's songs, Enter again plays from there, `e` queues a song, `o` opens its album, `g m` plays a mix of the genre, Esc goes back one step. Online only ([GENRES](GENRES.md)).
+**`g c`** [G-119] opens the same popup with the composers the files' tags name. **`g e`** ("gEnres", `genres.rs`) [G-245] opens every genre with its counts; Enter lists one's songs, Enter again plays from there, `e` queues a song, `o` opens its album, `g m` plays a mix of the genre, Esc goes back one step. Online only ([GENRES](GENRES.md)).
 
 **`g i`** ("info", `info.rs`) [G-247] reads about the open page's or the selection's artist or album (a song's is its album) in the read-only popup: the text with its source, licence and page, the links, the portrait's author. The cover column shows an artist's portrait when the server has one. Online only ([ARTIST-INFO](ARTIST-INFO.md)).
 
@@ -554,6 +554,6 @@ _Updated in session-017 — 2026-12-12 (Discover rows play)._
 _Updated after session-017 — 2026-12-13 (albums and artists in full)._
 _Updated after session-017 — 2026-12-12 (marked rows, G-091)._
 _Updated after session-017 — 2026-12-12 (owner requests, G-314–G-320)._
-_Updated after session-017 — 2026-12-12 (the Genres popup)._
+_Updated after session-017 — 2026-12-12 (the Genres popup; composers)._
 _Updated after session-017 — 2026-12-12 (the information popup)._
 _Updated after session-017 — 2026-12-13 (the Discover home)._

@@ -1205,7 +1205,7 @@ mod tests {
             1,
             "the original's Song 1 is another recording until identification merges them"
         );
-        assert_eq!(detail.roles, Vec::new(), "nothing writes credit_role yet");
+        assert_eq!(detail.roles, Vec::new(), "its tags name no composer");
         let copies = store.recording_copies(rec, HiddenRows::Exclude, None).await.unwrap();
         assert_eq!(copies.iter().map(|c| c.codec).collect::<Vec<_>>(), [Codec::Flac, Codec::Opus]);
         assert_eq!(copies.iter().filter(|c| c.choice.plays).count(), 1);

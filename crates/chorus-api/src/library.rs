@@ -25,6 +25,7 @@ use chorus_services::model::{
     AlbumOrder, AlbumRow, ArtistRow, Editions, PlaySource, RowSource, TrackOrder, TrackRow, Years,
 };
 use chorus_services::playback::{self, PlaybackError, StreamWish};
+use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
     AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, SkipDto, TrackDto, WaveformDto,
 };
@@ -59,6 +60,10 @@ pub struct Paging {
     /// Excludes `order` and `after`.
     #[serde(default)]
     pub saved: bool,
+    /// Albums only: the ones from this year to `to` (this year alone without it), by year. A `to` before
+    /// `from` lists the latest first. Excludes `order`, `saved` and `after`.
+    pub from: Option<i32>,
+    pub to: Option<i32>,
 }
 
 /// How `/api/library/albums` is ordered.
@@ -90,8 +95,10 @@ impl Paging {
     /// The keyset start, when this is a keyset request (refusing a mix of both kinds).
     pub(crate) fn keyset(&self) -> Result<Option<i64>, ApiError> {
         match self.after {
-            Some(_) if self.offset != 0 || self.order.is_some() || self.saved => {
-                Err(ApiError::BadRequest("`after` (keyset paging, id order) excludes `offset`, `order` and `saved`"))
+            Some(_) if self.offset != 0 || self.order.is_some() || self.saved || self.from.is_some() => {
+                Err(ApiError::BadRequest(
+                    "`after` (keyset paging, id order) excludes `offset`, `order`, `saved` and `from`",
+                ))
             }
             Some(a) if a < 0 => Err(ApiError::BadRequest("`after` is an id (0 for the first page)")),
             a => Ok(a),
@@ -227,6 +234,10 @@ pub async fn albums(
         let user = auth.principal.user().id;
         let saved = state.svc().library().saved_albums(user, p.offset, p.limit()).await;
         (saved.map_err(|e| store_err(&e))?, None)
+    } else if let Some(from) = p.from {
+        let years = (from, p.to.unwrap_or(from));
+        let rows = state.svc().library().albums_of_years(years, Editions::Front, p.offset, p.limit()).await;
+        (rows.map_err(|e| store_err(&e))?, None)
     } else {
         let order = p.order.map_or(AlbumOrder::Newest, AlbumOrder::from);
         (
@@ -241,6 +252,18 @@ pub async fn albums(
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|r| album_dto(&state, &urls, r)).collect(), next)))
+}
+
+/// The years the library's albums are from, the latest first.
+#[utoipa::path(get, path = "/api/library/years", tag = "library", operation_id = "album_years",
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = Vec<YearDto>)))]
+pub async fn album_years(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<YearDto>>, ApiError> {
+    let rows = state.svc().library().album_years().await.map_err(|e| store_err(&e))?;
+    Ok(Json(rows.into_iter().map(|y| YearDto { year: y.year, albums: y.albums }).collect()))
 }
 
 /// One album and its tracks.

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The library's title. On a phone its four parts are tabs, since there is no side bar.
   import type { Snippet } from "svelte";
-  const { page, title, children }: { page: "albums" | "artists" | "songs" | "genres" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
-  const parts = { albums: "Albums", artists: "Artists", songs: "Songs", genres: "Genres", playlists: "Playlists" };
+  const { page, title, children }: { page: "albums" | "artists" | "songs" | "genres" | "composers" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
+  const parts = { albums: "Albums", artists: "Artists", songs: "Songs", genres: "Genres", composers: "Composers", playlists: "Playlists" };
 </script>
 
 <header>
@@ -40,8 +40,9 @@
       font-size: 34px;
     }
     nav {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
       margin: 0 18px 14px;
       padding: 3px;
       border-radius: var(--radius-control);
@@ -50,7 +51,9 @@
     a {
       display: grid;
       place-items: center;
+      flex: 1 0 auto;
       height: 38px;
+      padding: 0 12px;
       border-radius: 8px;
       color: var(--ink-soft);
       font-size: 14px;

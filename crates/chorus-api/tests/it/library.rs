@@ -55,6 +55,7 @@ fn odessa() -> NewLocalFile {
             recording_mbid: None,
             release_mbid: None,
             isrcs: Vec::new(),
+            composers: Vec::new(),
             genres: vec!["Indietronica".into()],
         },
     }
