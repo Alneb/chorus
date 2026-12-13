@@ -8,6 +8,7 @@
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { markItems, songMenu } from "../lib/ui/actions";
+  import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Editions from "../lib/ui/Editions.svelte";
@@ -46,7 +47,7 @@
           <Icon name="play" fill />Play
         </button>
         <button type="button" class="quiet" onclick={() => { player.shuffle({ kind: "album", id }, ids); }}><Icon name="shuffle" />Shuffle</button>
-        <Load load={whole}>{#snippet children(of)}<Heart {of} title={a.name} />{/snippet}</Load>
+        <Load load={whole}>{#snippet children(of)}<Heart {of} title={a.name} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
         <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { notices.attempt(more(e, tracks)); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>

@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
+  import { inApp } from "./lib/app";
+  import AppSignIn from "./lib/AppSignIn.svelte";
   import { messageOf } from "./lib/data";
   import PasswordLogin from "./lib/PasswordLogin.svelte";
   import { prefs } from "./lib/prefs.svelte";
@@ -7,10 +10,28 @@
   import Shell from "./Shell.svelte";
 
   let entry: Entry | undefined = $state();
+  /** In the app without a login: its own sign-in screen instead of the server's pages. */
+  let appSignIn = $state(false);
   prefs.apply();
 
   onMount(() => {
-    resolveEntry(window.location.pathname).then(
+    if (inApp) {
+      void invoke<unknown>("account").then(
+        (who) => {
+          if (who === null) appSignIn = true;
+          else void enter();
+        },
+        (e: unknown) => {
+          entry = { kind: "problem", message: messageOf(e) };
+        },
+      );
+    } else {
+      void enter();
+    }
+  });
+
+  async function enter(): Promise<void> {
+    await resolveEntry(window.location.pathname).then(
       (e) => {
         // OIDC modes: no chorus login page, straight to the identity provider.
         if (e.kind === "redirect") window.location.assign(e.to);
@@ -20,11 +41,18 @@
         entry = { kind: "problem", message: messageOf(e) };
       },
     );
-  });
+  }
 </script>
 
 {#if entry?.kind === "signed-in"}
   <Shell me={entry.me} />
+{:else if appSignIn}
+  <main>
+    <div>
+      <h1>chorus</h1>
+      <AppSignIn />
+    </div>
+  </main>
 {:else if entry !== undefined}
   <main>
     <div>

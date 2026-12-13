@@ -1,5 +1,6 @@
 // The one socket to the server: what changed (sync) and the shared player (Connect, CONNECT.md).
 import { api, type ClientMsg, type Push, type Schemas } from "./api/client";
+import { inApp, onPush } from "./app";
 import { changes } from "./changes.svelte";
 import { curation } from "./curation.svelte";
 import { must } from "./data";
@@ -48,9 +49,18 @@ class Live {
 
   start(player: Player): void {
     this.#player = player;
-    this.#open();
+    if (inApp) {
+      // The core holds the socket and is this device on Connect; the page only hears it.
+      this.connected = true;
+      onPush((push) => {
+        this.#take(push);
+      });
+    } else {
+      this.#open();
+    }
   }
 
+  /** The browser's own messages; in the app the core speaks for the device. */
   send(message: ClientMsg): void {
     if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
   }

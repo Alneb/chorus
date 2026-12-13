@@ -7,6 +7,7 @@
   import Devices from "../lib/ui/settings/Devices.svelte";
   import Listening from "../lib/ui/settings/Listening.svelte";
   import Scrobbling from "../lib/ui/settings/Scrobbling.svelte";
+  import ThisDevice from "../lib/ui/settings/ThisDevice.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
   const { user, admin }: { user: string; admin: boolean } = $props();
 </script>
@@ -36,6 +37,7 @@
     <legend>Sound</legend>
     <label class="choice"><input type="checkbox" checked={player.levelling} onchange={(e) => { player.setLevelling(e.currentTarget.checked); }} />Play every song about as loud</label>
   </fieldset>
+  <ThisDevice />
   <Listening />
   <CopyRules />
   <Scrobbling />
