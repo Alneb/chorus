@@ -8,7 +8,11 @@
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import SortBy from "../lib/ui/SortBy.svelte";
+  import { arranged, type Choice } from "../lib/view";
   const { id }: { id: Schemas["ArtistUid"] } = $props();
+
+  let choice: Choice = $state.raw({ by: "year", reversed: false });
 
   async function play(albums: readonly Album[], shuffled: boolean): Promise<void> {
     const pages = await Promise.all(albums.map((a) => album(a.id)));
@@ -21,12 +25,14 @@
 </script>
 
 <Load load={() => artist(id)}>
-  {#snippet children({ artist: a, albums })}
+  {#snippet children({ artist: a, albums: all })}
+    {@const albums = arranged(all, (x) => ({ title: x.name, year: x.year ?? null, songs: x.track_count }), choice)}
     <PageHead title={a.name}>
       <p class="soft">{count(albums.length, "album")}</p>
       {#snippet acts()}
         <button type="button" class="go" onclick={() => { notices.attempt(play(albums, false)); }}><Icon name="play" fill />Play</button>
         <button type="button" class="quiet" onclick={() => { notices.attempt(play(albums, true)); }}><Icon name="shuffle" />Shuffle</button>
+        <SortBy list="artist" {choice} change={(c) => { choice = c; }} without={["added"]} />
       {/snippet}
     </PageHead>
     <div class="grid">

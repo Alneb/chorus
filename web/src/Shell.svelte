@@ -10,6 +10,8 @@
   import type { Me } from "./lib/session";
   import Icon from "./lib/ui/Icon.svelte";
   import type { IconName } from "./lib/ui/icons";
+  import AskHost from "./lib/ui/AskHost.svelte";
+  import { ask } from "./lib/ui/ask.svelte";
   import MenuHost from "./lib/ui/MenuHost.svelte";
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
   import { palette } from "./lib/ui/palette.svelte";
@@ -70,7 +72,7 @@
       palette.open = !palette.open;
       return;
     }
-    if (palette.open) return;
+    if (palette.open || ask.question !== undefined) return;
     if (e.key === "Escape" && typing) on.blur();
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "/") {
@@ -119,7 +121,8 @@
 </div>
 <MenuHost />
 <CommandPalette />
-<div class="notice" role="status">{#if notices.text !== ""}<p>{notices.text}</p>{/if}</div>
+<AskHost />
+<div class="notice" role="status">{#if notices.text !== ""}<p>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
 
 <style>
   .shell {
@@ -204,5 +207,10 @@
     color: var(--panel);
     font-weight: 600;
     translate: -50% 0;
+  }
+  .notice button {
+    margin-inline-start: 16px;
+    font-weight: 700;
+    text-decoration: underline;
   }
 </style>

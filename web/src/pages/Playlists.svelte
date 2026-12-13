@@ -2,13 +2,18 @@
   import { playlists } from "../lib/data";
   import { count } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
+  import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
+  import { newPlaylist } from "../lib/ui/actions";
+  import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
 </script>
 
-<LibraryHead page="playlists" />
+<LibraryHead page="playlists">
+  <button type="button" class="quiet" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" />New playlist</button>
+</LibraryHead>
 {#key changes.playlists}
   <Load load={() => playlists()}>
     {#snippet children(all)}

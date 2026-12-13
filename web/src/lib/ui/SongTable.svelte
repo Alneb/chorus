@@ -13,6 +13,7 @@
   import Cover from "./Cover.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
+  import type { Item } from "./menu.svelte";
 
   interface Props {
     tracks: readonly Track[];
@@ -23,8 +24,12 @@
     /** Near the end of the rows: load more. */
     more?: () => void;
     foot?: Snippet;
+    /** What this list adds to a song's menu. */
+    extra?: (index: number) => Item[];
+    /** The user's own order: rows can be dragged. `to` is the row it goes before (the length: the end). */
+    move?: (from: number, to: number) => void;
   }
-  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot }: Props = $props();
+  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, extra, move }: Props = $props();
 
   let table: HTMLElement | undefined = $state();
   let width = $state(0);
@@ -47,6 +52,24 @@
       "40px",
     ].join(" "),
   );
+
+  const items = (i: number): Item[] => extra?.(i) ?? [];
+
+  let dragged: number | undefined = $state();
+  let over: number | undefined = $state();
+
+  /** The gap nearest to the pointer. */
+  function aim(e: DragEvent): void {
+    if (dragged === undefined || table === undefined) return;
+    e.preventDefault();
+    over = Math.max(0, Math.min(tracks.length, Math.round((e.clientY - table.getBoundingClientRect().top) / height)));
+  }
+
+  function drop(e: DragEvent): void {
+    e.preventDefault();
+    if (dragged !== undefined && over !== undefined && over !== dragged && over !== dragged + 1) move?.(dragged, over);
+    dragged = over = undefined;
+  }
 
   $effect(() => {
     learn(tracks);
@@ -88,16 +111,24 @@
       <span></span>
     </div>
   {/if}
-  <div bind:this={table} class="rows" role="list" style:height="{tracks.length * height}px">
+  <div bind:this={table} class="rows" role="list" style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop}>
+    {#if over !== undefined}<i class="here" style:top="{over * height}px"></i>{/if}
     {#each tracks.slice(first, last) as t, k (first + k)}
       {@const i = first + k}
       {@const now = player.track?.id === t.id}
       <div
         class="row"
         class:now
+        class:dragged={dragged === i}
         role="listitem"
+        draggable={move !== undefined}
+        ondragstart={(e) => {
+          dragged = i;
+          e.dataTransfer?.setData("text/plain", t.title);
+        }}
+        ondragend={() => { dragged = over = undefined; }}
         style:top="{i * height}px"
-        oncontextmenu={(e) => { songMenu(e, [t]); }}
+        oncontextmenu={(e) => { songMenu(e, [t], items(i)); }}
         ondblclick={() => { play(i); }}
       >
         {#if !narrow || !has("cover")}
@@ -132,7 +163,7 @@
         {#if has("format")}<span class="soft cut">{format(t)}</span>{/if}
         <Heart recording={t.recording} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}
-        <button type="button" class="round dots" aria-label="More about {t.title}" onclick={(e) => { songMenu(e, [t]); }}>
+        <button type="button" class="round dots" aria-label="More about {t.title}" onclick={(e) => { songMenu(e, [t], items(i)); }}>
           <Icon name="more" />
         </button>
       </div>
@@ -171,6 +202,19 @@
     inset-inline: 0;
     height: var(--row);
     border-radius: var(--radius-control);
+  }
+  .dragged {
+    opacity: 0.4;
+  }
+  .here {
+    position: absolute;
+    z-index: 1;
+    inset-inline: 10px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+    translate: 0 -50%;
+    pointer-events: none;
   }
   .row:hover {
     background: var(--hover);
