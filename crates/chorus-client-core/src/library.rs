@@ -158,7 +158,7 @@ impl Library {
             let shown = g.group.default_edition.or_else(|| g.editions.first().map(|e| e.id));
             let tracks: Vec<TrackUid> = shown
                 .and_then(|e| editions.get(&e))
-                .map(|p| p.media.iter().flat_map(|m| &m.tracks).map(|t| t.id).collect())
+                .map(|p| p.media.iter().flat_map(|m| &m.tracks).filter(|t| t.playable).map(|t| t.id).collect())
                 .unwrap_or_default();
             // The default edition wins for what a recording plays.
             for t in &tracks {

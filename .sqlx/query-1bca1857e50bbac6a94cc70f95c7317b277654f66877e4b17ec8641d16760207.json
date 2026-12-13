@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release SET hidden = 1 - hidden\n               WHERE hidden = EXISTS (SELECT 1 FROM track t JOIN recording r ON r.id = t.recording_id\n                                      WHERE t.release_id = release.id AND r.hidden = 0)\n               RETURNING id AS \"id!: i64\", hidden AS \"hidden!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "hidden!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "hidden"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1bca1857e50bbac6a94cc70f95c7317b277654f66877e4b17ec8641d16760207"
+}

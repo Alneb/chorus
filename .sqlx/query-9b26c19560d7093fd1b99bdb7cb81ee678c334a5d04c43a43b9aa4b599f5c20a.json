@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release SET owned = 1 - owned\n               WHERE owned <> EXISTS (SELECT 1 FROM track t JOIN copy c ON c.track_id = t.id JOIN recording r ON r.id = t.recording_id\n                                      WHERE t.release_id = release.id AND c.kind = 'local' AND c.status = 'present'\n                                        AND (r.hidden = 0 OR release.hidden = 1))\n               RETURNING id AS \"id!: i64\", owned AS \"owned!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "owned!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "owned"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9b26c19560d7093fd1b99bdb7cb81ee678c334a5d04c43a43b9aa4b599f5c20a"
+}
