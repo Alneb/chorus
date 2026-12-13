@@ -180,6 +180,7 @@ actions! {
     PageDown = "page-down", "page down";
     Activate = "activate", "play · open";
     OpenPage = "open-page", "artist / album page";
+    OpenWhole = "open-whole", "all of an album or artist: every track, missing albums too";
     SongPage = "song-page", "song page: facts, credits, copies (the selected, else playing)";
     Journal = "journal", "journal: my changes, the library's history, the review inbox (undo, decide)";
     JournalNext = "journal-next", "journal: the next book";
@@ -287,6 +288,7 @@ const fn group_of(a: Action) -> Group {
         | A::PageDown
         | A::Activate
         | A::OpenPage
+        | A::OpenWhole
         | A::SongPage
         | A::Sources
         | A::Journal
@@ -509,6 +511,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Li, A::PageDown, &[&[k(KeyCode::PageDown)]]),
     b(Li, A::Activate, &[&[k(KeyCode::Enter)]]),
     b(Li, A::OpenPage, &[&[c('o')]]),
+    // `W`: "whole" [G-366].
+    b(Li, A::OpenWhole, &[&[c('W')]]),
     // `I`: "info" (session 015); `i` is enqueue mode.
     b(G, A::SongPage, &[&[c('I')]]),
     // `M`: "metadata" [G-304].

@@ -32,11 +32,6 @@ pub const MIN_INTERVAL: Duration = Duration::from_secs(1);
 pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
 const SERVICE: &str = "LRCLIB";
 
-/// The User-Agent: the project and its home, nothing about who runs it.
-pub fn user_agent() -> String {
-    format!("chorus/{} (https://github.com/Alneb/chorus)", env!("CARGO_PKG_VERSION"))
-}
-
 /// What to ask about: the song as the library knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Query<'a> {
@@ -72,7 +67,7 @@ pub struct Lrclib {
 impl Lrclib {
     pub fn new(base: &str, interval: Duration) -> Result<Self, ProviderError> {
         Ok(Self {
-            http: http::client_with_agent(&user_agent())?,
+            http: http::client_with_agent(&http::with_contact(None))?,
             base: base.trim_end_matches('/').to_owned(),
             interval,
             gate: Mutex::new(None),
@@ -158,12 +153,6 @@ fn parse(body: &str) -> Result<Found, ProviderError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_user_agent_names_the_project_only() {
-        let ua = user_agent();
-        assert!(ua.starts_with("chorus/") && ua.ends_with("(https://github.com/Alneb/chorus)"), "{ua}");
-    }
 
     #[test]
     fn answers_parse() {

@@ -10,6 +10,8 @@ pub mod catalogue;
 pub mod coverart;
 #[cfg(feature = "fanart")]
 pub mod fanart;
+#[cfg(feature = "listenbrainz")]
+pub mod listenbrainz;
 #[cfg(feature = "musicbrainz")]
 pub mod musicbrainz;
 #[cfg(feature = "web")]

@@ -5,6 +5,8 @@
 //! * A release with a cover of its own (in its files or folder) is never asked about. One without
 //!   is asked for by its MusicBrainz release, then by its album's, whose picture then stands for
 //!   every edition without one.
+//! * An artist no source knows yet is looked for by name, and taken only when an album of theirs here
+//!   tells them from their namesakes (the source's own check).
 //! * An artist's portrait comes from the first source that has one, in the order they are wired.
 //! * "None" is remembered and asked again later (`lookup_cache`). A source that is down or refuses
 //!   us is left alone for the rest of the pass; the others go on.
@@ -12,8 +14,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use chorus_metadata::lookup::SourceError;
-use chorus_metadata::model::{EntityKind, LinkMethod, RecordKind, RecordRef, Source};
+use chorus_domain::id::Id;
+use chorus_domain::retry::RetryClass;
+use chorus_metadata::lookup::{Query, SourceError};
+use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Source};
+use chorus_metadata::normal::NameKey;
 use chorus_metadata::picture::{Picture, PictureSource};
 use chorus_metadata::weblink::WebLink;
 use chorus_store::{LookupAnswer, NewPicture, PictureOf, SourceLink};
@@ -54,6 +59,12 @@ impl Gallery {
         self.sources.iter().map(|s| s.name())
     }
 }
+
+/// How sure a name with one of their albums is: an album may share its title with a namesake's.
+const BY_NAME: f64 = 0.9;
+
+/// Titles sent with an artist's name (said in docs/DEPLOY.md).
+const ALBUMS_SENT: usize = 3;
 
 /// What a pass did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -99,6 +110,7 @@ impl Metadata {
         let mut report = GatherReport::default();
         if self.source(Source::Wikidata).is_ok() {
             self.follow_items(limit, &mut report).await?;
+            self.find_by_name(limit, &mut report).await?;
         }
         if let Some(gallery) = &self.gallery {
             report.lost = self.forget_lost(&gallery.art).await?;
@@ -125,29 +137,92 @@ impl Metadata {
         for (entity, id, value) in self.store.wikidata_named(limit).await? {
             let Some(item) = WebLink::parse(&value).and_then(|l| l.wikidata_id().map(str::to_owned)) else { continue };
             let kind = if entity == EntityKind::Artist { RecordKind::Artist } else { RecordKind::ReleaseGroup };
-            let Ok(reference) = RecordRef::new(Source::Wikidata, kind, item) else { continue };
+            let Ok(record) = RecordRef::new(Source::Wikidata, kind, item) else { continue };
             report.asked += 1;
-            let record = match self.record(&reference).await {
-                Ok(r) => r,
-                Err(MetadataError::Source(e)) => {
-                    if e.class == chorus_domain::retry::RetryClass::Permanent {
-                        warn!(error = %e, "an item can't be read; linked without its article");
-                        None
-                    } else {
-                        report.stopped.push((e.origin, e.message));
-                        return Ok(());
-                    }
-                }
-                Err(e) => return Err(e),
-            };
-            let mut tx = self.store.write().await?;
             // Not a decision: it follows from the MusicBrainz link, and goes with it.
-            let link = SourceLink { entity, id, record: reference, method: LinkMethod::Record, confidence: 1.0 };
-            tx.link_unjournaled(&link).await?;
-            if let Some(record) = record {
-                tx.put_record_claims(&record).await?;
-                report.articles += 1;
+            let link = SourceLink { entity, id, record, method: LinkMethod::Record, confidence: 1.0 };
+            if !self.keep_item(&link, report).await? {
+                return Ok(());
             }
+        }
+        Ok(())
+    }
+
+    /// Link an entity to its item, with what the item says; `false` when the source is down.
+    async fn keep_item(&self, link: &SourceLink, report: &mut GatherReport) -> Result<bool, MetadataError> {
+        let record = match self.record(&link.record).await {
+            Ok(r) => r,
+            Err(MetadataError::Source(e)) if e.class == RetryClass::Permanent => {
+                warn!(error = %e, "an item can't be read; linked without its article");
+                None
+            }
+            Err(MetadataError::Source(e)) => {
+                report.stopped.push((e.origin, e.message));
+                return Ok(false);
+            }
+            Err(e) => return Err(e),
+        };
+        let mut tx = self.store.write().await?;
+        if link.entity == EntityKind::Artist && link.method == LinkMethod::Record {
+            tx.drop_item_found_by_name(Id::from_raw(link.id)).await?;
+        }
+        tx.link_unjournaled(link).await?;
+        if let Some(record) = record {
+            tx.put_record_claims(&record).await?;
+            report.articles += 1;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Look for artists nothing is linked to by their name and albums.
+    async fn find_by_name(&self, limit: u32, report: &mut GatherReport) -> Result<(), MetadataError> {
+        const SOURCE: Source = Source::Wikidata;
+        let source = self.source(SOURCE)?;
+        for mut a in self.store.artists_to_find().await? {
+            a.albums.truncate(ALBUMS_SENT);
+            // The albums are part of the question: two artists of ours may share a name.
+            let albums: Vec<String> = a.albums.iter().map(|t| NameKey::text(t).into_string()).collect();
+            let key = format!("named:{}:{}", NameKey::artist(&a.name).as_str(), albums.join("|"));
+            if report.is_full(limit) || report.is_down(SOURCE) {
+                return Ok(());
+            }
+            if !self.store.lookup_due(SOURCE, &key).await? {
+                continue;
+            }
+            report.asked += 1;
+            let album = |title| Facts { release_title: Some(title), ..Facts::default() };
+            let query = Query {
+                kind: RecordKind::Artist,
+                facts: Facts { artists: vec![a.name], ..Facts::default() },
+                tracks: a.albums.into_iter().map(album).collect(),
+            };
+            let found = match source.find(&query, 1).await {
+                Ok(found) => found.into_iter().next(),
+                Err(e) if e.class == RetryClass::Permanent => {
+                    debug!(error = %e, "an artist can't be looked for by name; treated as not found");
+                    None
+                }
+                Err(e) => {
+                    report.stopped.push((e.origin, e.message));
+                    return Ok(());
+                }
+            };
+            let answer = if found.is_some() { LookupAnswer::Linked } else { LookupAnswer::NotFound };
+            if let Some(found) = found {
+                let link = SourceLink {
+                    entity: EntityKind::Artist,
+                    id: a.artist.raw(),
+                    record: found.reference,
+                    method: LinkMethod::Text,
+                    confidence: BY_NAME,
+                };
+                if !self.keep_item(&link, report).await? {
+                    return Ok(());
+                }
+            }
+            let mut tx = self.store.write().await?;
+            tx.put_lookup(SOURCE, &key, answer).await?;
             tx.commit().await?;
         }
         Ok(())
@@ -230,7 +305,7 @@ impl Metadata {
             report.asked += 1;
             let found = match source.fetch(reference).await {
                 Ok(p) => p,
-                Err(e) if e.class == chorus_domain::retry::RetryClass::Permanent => {
+                Err(e) if e.class == RetryClass::Permanent => {
                     debug!(error = %e, "a picture can't be had; treated as none");
                     None
                 }

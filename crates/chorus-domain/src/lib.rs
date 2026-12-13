@@ -68,6 +68,7 @@ pub mod provider;
 pub mod quality;
 pub mod queue;
 pub mod rating;
+pub mod recommend;
 pub mod release;
 pub mod retry;
 pub mod scope;

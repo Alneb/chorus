@@ -318,7 +318,7 @@ impl Store {
 
     /// Artists and albums whose current links name a Wikidata item they aren't linked to yet:
     /// what they are, and the link's value (`chorus_metadata::weblink`). An item a person refused
-    /// for them is not named again.
+    /// for them is not named again; one only found by name gives way.
     pub async fn wikidata_named(&self, limit: u32) -> Result<Vec<(EntityKind, i64, String)>> {
         let limit = i64::from(limit);
         let rows = sqlx::query!(
@@ -327,7 +327,7 @@ impl Store {
                WHERE c.field = 'link' AND c.superseded_at IS NULL AND c.value LIKE 'wikidata %'
                  AND (c.artist_id IS NOT NULL OR c.release_group_id IS NOT NULL)
                  AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.source = 'wikidata'
-                       AND (l.state = 'linked' OR c.value LIKE '%/' || l.external_id)
+                       AND ((l.state = 'linked' AND l.method <> 'text') OR c.value LIKE '%/' || l.external_id)
                        AND (l.artist_id = c.artist_id OR l.release_group_id = c.release_group_id))
                GROUP BY c.artist_id, c.release_group_id
                ORDER BY c.artist_id, c.release_group_id LIMIT ?"#,

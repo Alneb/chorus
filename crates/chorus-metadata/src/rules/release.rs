@@ -349,6 +349,7 @@ fn agreed_recordings(query: &Query, records: &[Record], judged: &[Judged], sure:
 mod tests {
     use super::*;
     use crate::lookup::RelatedRecord;
+    use crate::model::Share;
     use crate::model::{RecordKind, Source};
     use crate::normal::Length;
     use chorus_domain::release::PartialDate;
@@ -391,6 +392,7 @@ mod tests {
                 reference: reference(RecordKind::ReleaseGroup, group),
                 name: title.into(),
                 credited_as: None,
+                share: Share::FULL,
             }],
             payload: String::new(),
         }

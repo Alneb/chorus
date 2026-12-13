@@ -222,7 +222,7 @@ impl WriteTx {
     /// What `record` says about everything linked to it (module docs). The whole set is replaced:
     /// call it after linking, and when a record was fetched again.
     pub async fn put_record_claims(&mut self, record: &Record) -> Result<()> {
-        let row = self.put_record(&record.reference, &record.payload).await?;
+        let row = self.put_record(record).await?;
         let links = self.links_to(record).await?;
         let mut claims = Vec::new();
         for (entity, id, external) in links {
@@ -245,8 +245,15 @@ impl WriteTx {
         self.put_claims(Origin::Record(row), &claims).await
     }
 
-    /// Keep a source's record; a newer answer replaces the older one. Returns its row id.
-    pub async fn put_record(&mut self, reference: &RecordRef, payload: &str) -> Result<i64> {
+    /// Keep a source's record, with the neighbours an artist's names; a newer answer replaces the
+    /// older one. Returns its row id.
+    pub async fn put_record(&mut self, record: &Record) -> Result<i64> {
+        let row = self.put_payload(&record.reference, &record.payload).await?;
+        self.put_edges(row, record).await?;
+        Ok(row)
+    }
+
+    pub(crate) async fn put_payload(&mut self, reference: &RecordRef, payload: &str) -> Result<i64> {
         let (source, kind, id) = (reference.source.as_str(), reference.kind.as_str(), reference.external_id());
         let (packed, now) = (crate::packed::pack(payload), self.now().0);
         Ok(sqlx::query_scalar!(
@@ -796,6 +803,7 @@ mod tests {
                 reference: mb(RecordKind::ReleaseGroup, GROUP),
                 name: "Untrue".into(),
                 credited_as: None,
+                share: Share::FULL,
             }],
             payload: r#"{"id":"x"}"#.into(),
         }

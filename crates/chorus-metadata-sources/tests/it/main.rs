@@ -8,6 +8,7 @@ mod mock;
 
 mod acoustid;
 mod catalogue;
+mod listenbrainz;
 mod musicbrainz_client;
 mod musicbrainz_source;
 mod pictures;

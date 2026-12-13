@@ -40,11 +40,13 @@ pub mod playlists;
 pub mod plays;
 pub mod ports;
 pub mod queue;
+pub mod recommend;
 mod service_call;
 pub mod settings;
 pub mod sinks;
 mod snapshot;
 pub mod sync;
+pub mod whole;
 
 use std::marker::PhantomData;
 use std::net::{IpAddr, SocketAddr};
@@ -250,6 +252,13 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discover::search))
         .routes(routes!(discover::materialise))
         .routes(routes!(discover::providers))
+        .routes(routes!(recommend::related_artists))
+        .routes(routes!(recommend::home))
+        .routes(routes!(recommend::dismiss_artist))
+        .routes(routes!(whole::album))
+        .routes(routes!(whole::artist))
+        .routes(routes!(whole::find))
+        .routes(routes!(whole::save_album))
         .routes(routes!(discover::admin_extractor))
         .routes(routes!(discover::admin_extractor_hold))
         .routes(routes!(discover::admin_extractor_check))

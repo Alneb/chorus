@@ -2875,6 +2875,150 @@
         ]
       }
     },
+    "/api/discover/artists/{id}/related": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Who is near an artist of the library: bands and members first, then the artists the same people\nplay. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked\nabout yet.",
+        "operationId": "discover_related_artists",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 30, at most 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelatedArtistDto"
+                  }
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/dismiss": {
+      "post": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "\"Not interested\": never suggest this artist to the user again, or take that back.",
+        "operationId": "discover_dismiss_artist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissArtist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/home": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "What to listen to next: shelves made from the user's own listens and marks, each thing with why\nit is there. Never a chart.",
+        "operationId": "discover_home",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverHome"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/materialise": {
       "post": {
         "tags": [
@@ -12655,6 +12799,15 @@
           }
         }
       },
+      "ArtistRelation": {
+        "type": "string",
+        "description": "What a related artist is to the one asked about.",
+        "enum": [
+          "member",
+          "member_of",
+          "similar"
+        ]
+      },
       "ArtistRelationKind": {
         "type": "string",
         "enum": [
@@ -14217,6 +14370,48 @@
           }
         }
       },
+      "DiscoverArtist": {
+        "type": "object",
+        "description": "An artist a recommendation names, in the library or not.",
+        "required": [
+          "mbid",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArtistUid",
+                "description": "The artist's page, when the library has them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mbid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscoverHome": {
+        "type": "object",
+        "description": "`GET /api/discover/home`: the shelves that have something, in the order to show them. A client\nskips a `kind` it doesn't know: more are coming.",
+        "required": [
+          "shelves"
+        ],
+        "properties": {
+          "shelves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Shelf"
+            }
+          }
+        }
+      },
       "DiscoverSearch": {
         "type": "object",
         "description": "`GET /api/discover/search`.",
@@ -14241,6 +14436,22 @@
             "description": "Every configured provider, answered or not."
           },
           "query": {
+            "type": "string"
+          }
+        }
+      },
+      "DismissArtist": {
+        "type": "object",
+        "description": "`POST /api/discover/dismiss`: never suggest this artist again (`dismissed: false` takes it back).",
+        "required": [
+          "mbid",
+          "dismissed"
+        ],
+        "properties": {
+          "dismissed": {
+            "type": "boolean"
+          },
+          "mbid": {
             "type": "string"
           }
         }
@@ -20061,6 +20272,49 @@
           "unknown"
         ]
       },
+      "RelatedArtistDto": {
+        "type": "object",
+        "description": "`GET /api/discover/artists/{id}/related`.",
+        "required": [
+          "artist",
+          "said",
+          "near"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/DiscoverArtist"
+          },
+          "near": {
+            "type": "number",
+            "format": "double",
+            "description": "How near, up to 1."
+          },
+          "said": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedBy"
+            },
+            "description": "Every statement, a band or member before \"similar\"."
+          }
+        }
+      },
+      "RelatedBy": {
+        "type": "object",
+        "description": "One source's statement.",
+        "required": [
+          "relation",
+          "source"
+        ],
+        "properties": {
+          "relation": {
+            "$ref": "#/components/schemas/ArtistRelation"
+          },
+          "source": {
+            "type": "string",
+            "description": "`musicbrainz`, `listenbrainz`."
+          }
+        }
+      },
       "RelatedDto": {
         "type": "object",
         "description": "Another record a record names.",
@@ -21414,6 +21668,70 @@
         ],
         "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, or an optional path (`null` = unset)."
       },
+      "Shelf": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Artists near the ones the user listens to, that they don't know yet.",
+            "required": [
+              "artists",
+              "kind"
+            ],
+            "properties": {
+              "artists": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedArtistDto"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artists_for_you"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Songs the user played a lot and not for long; another few every day.",
+            "required": [
+              "songs",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rediscover"
+                ]
+              },
+              "songs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/HeardSong"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Never sent: what a kind newer than this client reads as.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unknown"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One shelf of the Discover home."
+      },
       "ShuffleOrder": {
         "type": "object",
         "description": "A shuffled context's play order: `slots` index the context's entries.",
@@ -22368,6 +22686,26 @@
           },
           "wifi": {
             "$ref": "#/components/schemas/Quality"
+          }
+        }
+      },
+      "SuggestedArtistDto": {
+        "type": "object",
+        "description": "An artist to try, with the reason to show: \"because you listen to …\".",
+        "required": [
+          "artist",
+          "because"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/DiscoverArtist"
+          },
+          "because": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoverArtist"
+            },
+            "description": "The user's own artists it rests on, the strongest first; at most three."
           }
         }
       },

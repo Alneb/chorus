@@ -36,6 +36,7 @@ pub mod queue;
 pub mod settings;
 pub mod sinks;
 pub mod sync;
+pub mod whole;
 
 /// A present field, `null` included (`Some(None)`); an absent one stays `None` by `default`.
 /// For patch fields where "absent" (leave it) and `null` (clear it) differ.

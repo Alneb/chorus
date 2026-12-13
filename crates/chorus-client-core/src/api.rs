@@ -503,6 +503,52 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/discover/search", &params, None).await
     }
 
+    /// The Discover home: shelves made from the user's own listens and marks, with why [G-314].
+    pub async fn discover_home(&self) -> Result<chorus_wire::discover::DiscoverHome, Failure> {
+        self.get("api/discover/home").await
+    }
+
+    /// Who is near an artist of the library, most of them not in it [G-181].
+    pub async fn related_artists(
+        &self,
+        id: chorus_domain::id::ArtistUid,
+    ) -> Result<Vec<chorus_wire::discover::RelatedArtistDto>, Failure> {
+        self.get(&format!("api/discover/artists/{id}/related")).await
+    }
+
+    /// "Not interested" in a suggested artist, or (`false`) take that back.
+    pub async fn dismiss_artist(
+        &self,
+        mbid: chorus_domain::id::Mbid<chorus_domain::entity::Artist>,
+        dismissed: bool,
+    ) -> Result<(), Failure> {
+        let body = chorus_wire::discover::DismissArtist { mbid, dismissed };
+        self.send_empty(Method::POST, "api/discover/dismiss", Some(&body)).await
+    }
+
+    /// An album with every track, whatever part of it is here. `at` as the server names pages:
+    /// `chorus:<id>`, `ytmusic:<id>`, `catalogue:<id>`, `musicbrainz:<id>`. Online only.
+    pub async fn full_album(&self, at: &str) -> Result<chorus_wire::whole::FullAlbumDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/album", &[("at", at.to_owned())], None).await
+    }
+
+    /// An artist with every album, the missing ones too. Online only.
+    pub async fn full_artist(&self, at: &str) -> Result<chorus_wire::whole::FullArtistDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/artist", &[("at", at.to_owned())], None).await
+    }
+
+    /// Look for a listed song that has no stream yet (its `find` id). Changes nothing.
+    pub async fn find_song(&self, id: &str) -> Result<chorus_wire::whole::SongFound, Failure> {
+        let body = chorus_wire::whole::FindSong { id: id.to_owned() };
+        self.send(Method::POST, "api/discover/find", Some(&body)).await
+    }
+
+    /// Save an album: love it, and give its songs with a known stream a place here.
+    pub async fn save_album(&self, at: &str) -> Result<chorus_wire::whole::AlbumSaved, Failure> {
+        let body = chorus_wire::whole::SaveAlbum { at: at.to_owned() };
+        self.send(Method::POST, "api/discover/save", Some(&body)).await
+    }
+
     /// Give a discovery row (its `hit`) a place in the library, so it plays, is loved or is
     /// playlisted like any track [G-165]. Online only.
     pub async fn materialise(&self, hit: &str) -> Result<chorus_wire::discover::Materialised, Failure> {

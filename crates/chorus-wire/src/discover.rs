@@ -4,12 +4,15 @@
 //! row has a signed id, and [`Materialise`] gives it a place in the library to play, love or
 //! playlist it.
 
+use chorus_domain::entity::Artist;
+use chorus_domain::id::{ArtistUid, Mbid};
 use chorus_domain::stream::{ExtractorHealth, ProviderId, RemoteKind, UpdateStage};
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
 
 use crate::library::TrackDto;
+use crate::plays::HeardSong;
 
 /// One row a provider returned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,4 +220,87 @@ pub struct SetExtractorHold {
     /// `true` pins the active environment; `false` lets updates run again.
     pub hold: bool,
     pub reason: Option<String>,
+}
+
+/// An artist a recommendation names, in the library or not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscoverArtist {
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
+    pub mbid: Mbid<Artist>,
+    pub name: String,
+    /// The artist's page, when the library has them.
+    pub id: Option<ArtistUid>,
+}
+
+/// What a related artist is to the one asked about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ArtistRelation {
+    Member,
+    /// A band they are in.
+    MemberOf,
+    /// The same people listen to both.
+    Similar,
+}
+
+/// One source's statement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RelatedBy {
+    pub relation: ArtistRelation,
+    /// `musicbrainz`, `listenbrainz`.
+    pub source: String,
+}
+
+/// `GET /api/discover/artists/{id}/related`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RelatedArtistDto {
+    pub artist: DiscoverArtist,
+    /// Every statement, a band or member before "similar".
+    pub said: Vec<RelatedBy>,
+    /// How near, up to 1.
+    pub near: f64,
+}
+
+/// An artist to try, with the reason to show: "because you listen to …".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SuggestedArtistDto {
+    pub artist: DiscoverArtist,
+    /// The user's own artists it rests on, the strongest first; at most three.
+    pub because: Vec<DiscoverArtist>,
+}
+
+/// One shelf of the Discover home.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Shelf {
+    /// Artists near the ones the user listens to, that they don't know yet.
+    ArtistsForYou { artists: Vec<SuggestedArtistDto> },
+    /// Songs the user played a lot and not for long; another few every day.
+    Rediscover { songs: Vec<HeardSong> },
+    /// Never sent: what a kind newer than this client reads as.
+    #[serde(other)]
+    Unknown,
+}
+
+/// `GET /api/discover/home`: the shelves that have something, in the order to show them. A client
+/// skips a `kind` it doesn't know: more are coming.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DiscoverHome {
+    pub shelves: Vec<Shelf>,
+}
+
+/// `POST /api/discover/dismiss`: never suggest this artist again (`dismissed: false` takes it back).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DismissArtist {
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
+    pub mbid: Mbid<Artist>,
+    pub dismissed: bool,
 }

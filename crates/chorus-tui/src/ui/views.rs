@@ -37,7 +37,7 @@ pub fn draw(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         View::Queue => queue(f, app, theme, area),
         View::Library => library(f, app, theme, area),
         View::Playlists => playlists(f, app, theme, area),
-        View::Discover => discover(f, app, theme, area),
+        View::Discover => super::discover::draw(f, app, theme, area),
         View::Search => search(f, app, theme, area),
         View::Settings => settings(f, app, theme, area),
         View::Page => page(f, app, theme, area),
@@ -45,7 +45,7 @@ pub fn draw(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
 }
 
 /// Title, a dim line, a blank row; answers the rest.
-fn header(f: &mut Frame, theme: Theme, area: Rect, title: &str, sub: &str) -> Rect {
+pub(super) fn header(f: &mut Frame, theme: Theme, area: Rect, title: &str, sub: &str) -> Rect {
     let [t, s, _, rest] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)])
             .areas(area);
@@ -55,7 +55,7 @@ fn header(f: &mut Frame, theme: Theme, area: Rect, title: &str, sub: &str) -> Re
 }
 
 /// One dim line for what isn't built (no box).
-fn empty(f: &mut Frame, area: Rect, why: &str) {
+pub(super) fn empty(f: &mut Frame, area: Rect, why: &str) {
     f.render_widget(Paragraph::new(why.to_owned()).style(dim()).wrap(Wrap { trim: true }), area);
 }
 
@@ -402,60 +402,6 @@ fn playlists(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         );
     }
     list(f, &mut app.hits, theme, rest, items, &mut app.playlist_list);
-}
-
-/// Discover (phase B1): a search of the stream providers through the server, one row per hit
-/// with its source badge, kind, artists, album and length. Shelves and the why line come later.
-fn discover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
-    let d = &app.discover;
-    let sub = match (&d.answer, d.busy) {
-        (_, true) => "searching…".to_owned(),
-        (Some(a), false) => a.providers.clone(),
-        (None, false) => d.providers.clone().unwrap_or_else(|| "search the sources your server has on".to_owned()),
-    };
-    let rest = header(f, theme, area, "Discover", &app.with_order(&sub));
-    let [input, _, results] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
-    let cursor = if d.typing { "▏" } else { "" };
-    f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(" / ", theme.strong()),
-            Span::styled(format!("{}{cursor}", d.input), bold()),
-        ])),
-        input,
-    );
-    let rows = d.answer.as_ref().map_or(&[][..], |a| a.rows.as_slice());
-    let items: Vec<ListItem> = rows.iter().map(|r| ListItem::new(discover_line(theme, r))).collect();
-    if items.is_empty() {
-        let why = match (&d.answer, d.busy) {
-            (_, true) => "",
-            (Some(_), false) => "No results.",
-            (None, false) => "Press / to search. Results come from the sources your server has on.",
-        };
-        return empty(f, results, why);
-    }
-    list(f, &mut app.hits, theme, results, items, &mut app.discover.list);
-}
-
-fn discover_line(theme: Theme, r: &chorus_client_core::discover::Row) -> Line<'static> {
-    let mut spans = vec![
-        Span::styled(format!(" {:<4}", r.badge), dim()),
-        Span::styled(format!("{:<7}", r.kind.as_str()), dim()),
-        Span::styled(r.title.clone(), theme.strong()),
-    ];
-    if let Some(v) = r.version {
-        spans.push(Span::styled(format!(" [{v}]"), dim()));
-    }
-    if !r.artists.is_empty() {
-        spans.push(Span::styled(format!("   {}", r.artists), text()));
-    }
-    if let Some(a) = &r.album {
-        spans.push(Span::styled(format!(" · {a}"), dim()));
-    }
-    if let Some(d) = &r.duration {
-        spans.push(Span::styled(format!("   {d}"), dim()));
-    }
-    Line::from(spans)
 }
 
 fn search(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {

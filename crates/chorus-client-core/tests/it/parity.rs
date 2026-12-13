@@ -52,6 +52,10 @@ const MIRRORED: &[&str] = &[
 const ONLINE_ONLY: &[(&str, &str)] = &[
     ("alerts", "alerts are what needs the user NOW; a sync change says when to ask again"),
     ("discover_search", "the server makes every provider call; remote hits are stateless (DISCOVERY.md §6)"),
+    ("discover_home", "another list every day, from the server's whole listen history and artist graph"),
+    ("discover_album", "the provider's or a source's list; the mirror holds only what is here"),
+    ("discover_artist", "the provider's or a source's list; the mirror holds only what is here"),
+    ("discover_related_artists", "mostly artists the library, and so the mirror, doesn't have"),
     ("track_waveform", "the server measures the file; offline the bar is plain"),
     ("track_skips", "asked while a stream plays, and streams need the server"),
     ("discover_providers", "live provider and extractor health"),

@@ -24,7 +24,7 @@ pub mod search;
 use std::sync::{Arc, OnceLock};
 
 use chorus_domain::skip::SkipSegment;
-use chorus_domain::stream::{ProviderId, StreamRef};
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 
 pub use chorus_providers::extract::update::layout::EnvName;
 pub use chorus_providers::extract::update::state::StateStore;
@@ -34,7 +34,8 @@ pub use chorus_providers::stream::canned::Canned;
 use chorus_providers::stream::fetch;
 pub use chorus_providers::stream::fetch::{ByteRange, FetchError, RemoteAudio};
 pub use chorus_providers::stream::{
-    Kinds, ProviderHealth, ProviderState, RemoteHit, SearchQuery, StreamError, StreamProvider, Transport,
+    Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, SearchQuery, StreamError,
+    StreamProvider, Transport,
 };
 pub use extractor_state::DbState;
 pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
@@ -52,7 +53,9 @@ struct Inner {
     extractor: Option<Extractor>,
     /// The extractor's updater (G-161), when automatic updates are on.
     updater: Option<Arc<Updater>>,
-    cache: cache::AnswerCache,
+    cache: cache::AnswerCache<cache::Key, Vec<RemoteHit>>,
+    albums: cache::AnswerCache<AlbumRef, RemoteAlbum>,
+    artists: cache::AnswerCache<ArtistRef, RemoteArtist>,
     /// The HTTP client for audio, made on first use.
     audio: OnceLock<fetch::Client>,
     /// Resolve each search's top song in the background (research/19-stream-speed.md), so a
@@ -91,6 +94,8 @@ impl Discover {
                 extractor,
                 updater,
                 cache: cache::AnswerCache::default(),
+                albums: cache::AnswerCache::default(),
+                artists: cache::AnswerCache::default(),
                 audio: OnceLock::new(),
                 pre_resolve: std::sync::atomic::AtomicBool::new(false),
             }),
@@ -124,6 +129,26 @@ impl Discover {
             self.inner.audio.get_or_init(|| c).clone()
         };
         RemoteAudio::resolve(p.clone(), client, stream).await
+    }
+
+    /// A provider's album with all its tracks.
+    pub async fn album(&self, at: &AlbumRef) -> Result<RemoteAlbum, StreamError> {
+        if let Some(known) = self.inner.albums.get(at) {
+            return Ok(known);
+        }
+        let album = self.provider(at.provider())?.album(at).await?;
+        self.inner.albums.put(at.clone(), album.clone());
+        Ok(album)
+    }
+
+    /// A provider's artist page.
+    pub async fn artist(&self, at: &ArtistRef) -> Result<RemoteArtist, StreamError> {
+        if let Some(known) = self.inner.artists.get(at) {
+            return Ok(known);
+        }
+        let artist = self.provider(at.provider())?.artist(at).await?;
+        self.inner.artists.put(at.clone(), artist.clone());
+        Ok(artist)
     }
 
     /// The parts of a stream to skip while it plays (empty when no source knows any).

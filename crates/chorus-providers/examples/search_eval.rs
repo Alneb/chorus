@@ -5,7 +5,7 @@
 //! ```text
 //! cargo run --release -p chorus-providers --example search_eval -- SAMPLE.jsonl CAPTURES_DIR \
 //!     [--out RESULTS.jsonl] [--profile stream|own] [--aliases ALIASES.json] [--labels LABELS.json] \
-//!     [--evidence EVIDENCE.jsonl]
+//!     [--evidence EVIDENCE.jsonl] [--readings READINGS.json]
 //! ```
 //!
 //! **The judge** is strict and separate from the ranker's weights. A row is *correct* when all
@@ -27,7 +27,8 @@
 //! for owning). The aliases and labels reach the ranker through `MatchKnowledge`, the port the
 //! metadata crate will implement (DISCOVERY.md §21). `--evidence` writes the stream evidence of
 //! every top pick (`StreamObservation`) through an `EvidenceSink`: the dry run of what discovery
-//! gives metadata.
+//! gives metadata. `--readings` (`{"<isrc>": [{"title", "artist", "album", "duration_ms"}, …]}`) gives
+//! the ranker, never the judge, the catalogue's names for the songs whose line carries an `isrc`.
 //!
 //! It reports top-1 and top-3 for the provider's own order and for chorus's ranker
 //! (`chorus_domain::stream_match`), with songs whose page has no correct row counted apart
@@ -38,7 +39,7 @@
 #[path = "common/args.rs"]
 mod args;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use args::{Res, value};
@@ -77,6 +78,7 @@ struct Song {
     title: String,
     album: Option<String>,
     duration_ms: u64,
+    isrc: Option<String>,
 }
 
 impl Song {
@@ -88,6 +90,7 @@ impl Song {
             title: v["title"].as_str().unwrap_or("").to_owned(),
             album: v["album"].as_str().map(str::to_owned),
             duration_ms: v["duration_s"].as_u64().ok_or("a song without duration_s")? * 1000,
+            isrc: v["isrc"].as_str().map(str::to_owned),
         })
     }
 
@@ -109,16 +112,17 @@ struct Judge {
     video_sourced: HashSet<u64>,
     /// The (artist, title) of the labelled songs, for `MatchKnowledge::origin`.
     video_titles: HashSet<(String, String)>,
+    readings: HashMap<String, Vec<Reading>>,
 }
 
-/// The eval's files as the metadata port: the alias book and the labels (no catalogue yet).
+/// The eval's files as the metadata port: the alias book, the labels and the readings.
 impl MatchKnowledge for Judge {
     fn names(&self) -> &dyn NameEvidence {
         &self.aliases
     }
 
-    fn readings(&self, _isrc: &str) -> Vec<Reading> {
-        Vec::new()
+    fn readings(&self, isrc: &str) -> Vec<Reading> {
+        self.readings.get(isrc).cloned().unwrap_or_default()
     }
 
     fn origin(&self, title: &str, artist: &str) -> SongOrigin {
@@ -271,6 +275,7 @@ fn args() -> Res<Args> {
         aliases: Aliases::default(),
         video_sourced: HashSet::new(),
         video_titles: HashSet::new(),
+        readings: HashMap::new(),
     };
     while let Some(k) = it.next() {
         match k.as_str() {
@@ -284,6 +289,7 @@ fn args() -> Res<Args> {
                 }
             }
             "--aliases" => j.aliases = load_aliases(Path::new(&value(&mut it, "--aliases FILE")?))?,
+            "--readings" => j.readings = load_readings(Path::new(&value(&mut it, "--readings FILE")?))?,
             "--labels" => {
                 let v: serde_json::Value = serde_json::from_slice(&std::fs::read(value(&mut it, "--labels FILE")?)?)?;
                 j.video_sourced =
@@ -294,6 +300,23 @@ fn args() -> Res<Args> {
     }
     j.video_titles = labelled_titles(&sample, &j.video_sourced)?;
     Ok(Args { sample, captures, out, evidence, judge: j })
+}
+
+fn load_readings(path: &Path) -> Res<HashMap<String, Vec<Reading>>> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+    let one = |r: &serde_json::Value| {
+        Some(Reading {
+            title: r["title"].as_str()?.to_owned(),
+            artist: r["artist"].as_str()?.to_owned(),
+            album: r["album"].as_str().map(str::to_owned),
+            duration_ms: r["duration_ms"].as_u64(),
+        })
+    };
+    let by_isrc = v.as_object().ok_or("--readings: not an object")?;
+    Ok(by_isrc
+        .iter()
+        .map(|(isrc, list)| (isrc.clone(), list.as_array().into_iter().flatten().filter_map(one).collect()))
+        .collect())
 }
 
 /// The whole run's counts.
@@ -345,7 +368,10 @@ impl Run {
         }
         let mut hits = hits_from_items(ProviderId::YtMusic, &items);
         let want = s.wanted(j);
-        let sure_song = hits.iter().any(|h| stream_match::score_with(&want, &offer(h), j.names()).sure(j.profile));
+        let readings = s.isrc.as_deref().map(|i| j.readings(i)).unwrap_or_default();
+        let offers: Vec<Offer<'_>> = hits.iter().map(offer).collect();
+        let ranked = stream_match::rank_with(&want, &readings, &offers, j.names());
+        let sure_song = ranked.iter().any(|(_, score)| score.sure(j.profile));
         if !sure_song {
             self.no_sure.push(s.n);
             if let Some(videos) = page(".videos") {
@@ -353,15 +379,15 @@ impl Run {
                 self.videos_used += 1;
             }
         }
-        let line = self.judge_song(j, s, &hits);
+        let line = self.judge_song(j, s, &readings, &hits);
         self.per_song.push_str(&line.to_string());
         self.per_song.push('\n');
         Ok(())
     }
 
-    fn judge_song(&mut self, j: &Judge, s: &Song, hits: &[RemoteHit]) -> serde_json::Value {
+    fn judge_song(&mut self, j: &Judge, s: &Song, readings: &[Reading], hits: &[RemoteHit]) -> serde_json::Value {
         let offers: Vec<Offer<'_>> = hits.iter().map(offer).collect();
-        let scored = stream_match::rank_with(&s.wanted(j), &offers, j.names());
+        let scored = stream_match::rank_with(&s.wanted(j), readings, &offers, j.names());
         let fails: Vec<Vec<Fail>> = hits.iter().map(|h| judge(j, s, h, true)).collect();
         let close = hits.iter().map(|h| judge(j, s, h, false).is_empty()).collect();
         let any_correct = fails.iter().any(Vec::is_empty);
@@ -431,9 +457,10 @@ fn main() -> Res {
     let a = args()?;
     let j = &a.judge;
     println!(
-        "profile: {:?}; aliases: {}; songs labelled video-sourced: {}",
+        "profile: {:?}; aliases: {}; readings: {}; songs labelled video-sourced: {}",
         j.profile,
         if j.aliases.is_empty() { "none" } else { "loaded" },
+        j.readings.len(),
         j.video_sourced.len()
     );
     let mut run = Run::default();

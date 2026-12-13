@@ -1,6 +1,6 @@
 //! A provider that answers from canned rows, for tests of everything above the adapters (the
 //! discover service, the API routes, client-core and the TUI): no sidecar, no network. Its
-//! search answers every row whose title or artists contain the query (case-folded).
+//! search answers every row whose title and artists hold every word of the query (case-folded).
 
 use chorus_domain::skip::SkipSegment;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef, StreamRef, TrackKind, VideoId};
@@ -17,6 +17,8 @@ pub struct Canned {
     pub rows: Vec<RemoteHit>,
     /// What every stream resolves to; `None`: none can be played.
     pub audio: Option<CannedAudio>,
+    /// The one album page it has: every row, in order.
+    pub album: Option<RemoteAlbum>,
 }
 
 /// The one file a [`Canned`] provider's streams play, and what to skip in it.
@@ -51,12 +53,33 @@ impl Canned {
                 })
             })
             .collect();
-        Self { id: ProviderId::YtMusic, rows, audio: None }
+        Self { id: ProviderId::YtMusic, rows, audio: None, album: None }
     }
 
     #[must_use]
     pub fn playing(self, url: String, container: &str, skips: Vec<SkipSegment>) -> Self {
         Self { audio: Some(CannedAudio { url, container: container.to_owned(), skips }), ..self }
+    }
+}
+
+fn says(h: &RemoteHit, words: &str) -> bool {
+    let row = format!("{} {}", h.title, h.artists.join(" ")).to_lowercase();
+    words.split_whitespace().all(|w| row.contains(w))
+}
+
+fn album_row(a: &RemoteAlbum) -> RemoteHit {
+    RemoteHit {
+        target: RemoteRef::Album(a.target.clone()),
+        title: a.title.clone(),
+        version: Title::parse(&a.title).version(),
+        artists: a.artists.clone(),
+        album: None,
+        duration_ms: None,
+        year: a.year,
+        thumbnail: None,
+        explicit: false,
+        album_type: a.album_type.clone(),
+        plays: None,
     }
 }
 
@@ -68,14 +91,13 @@ impl StreamProvider for Canned {
     fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
         Box::pin(async move {
             let needle = q.text().to_lowercase();
-            Ok(self
-                .rows
+            let named = self.album.iter().filter(|a| kinds.albums && needle.contains(&a.title.to_lowercase()));
+            let albums: Vec<RemoteHit> = named.map(album_row).collect();
+            Ok(albums
                 .iter()
+                .chain(&self.rows)
                 .filter(|h| kinds.tracks || !h.target.kind().is_playable())
-                .filter(|h| {
-                    h.title.to_lowercase().contains(&needle)
-                        || h.artists.iter().any(|a| a.to_lowercase().contains(&needle))
-                })
+                .filter(|h| !h.target.kind().is_playable() || says(h, &needle))
                 .take(usize::from(q.limit()))
                 .cloned()
                 .collect())
@@ -104,8 +126,8 @@ impl StreamProvider for Canned {
         })
     }
 
-    fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
-        Box::pin(async { Err(StreamError::NotFound) })
+    fn album<'a>(&'a self, at: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+        Box::pin(async move { self.album.clone().filter(|a| a.target == *at).ok_or(StreamError::NotFound) })
     }
 
     fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {

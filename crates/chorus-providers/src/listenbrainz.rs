@@ -9,6 +9,9 @@
 //!   -1 hate, 0 remove);
 //! * `GET /1/validate-token` (`{"valid": bool, "user_name": …}`, 200 either way).
 //!
+//! **Who is asking:** LB requires a contact in the User-Agent and blocks clients without one
+//! ([`http::with_contact`]).
+//!
 //! **What counts as accepted:** LB answers a client it blocks with a web page **and status 200**
 //! (seen 2026-12-13). So a 2xx counts only when it is LB's JSON: anything else is transient, and an
 //! unacknowledged listen is sent again (LB takes an identical listen as the same one).
@@ -136,7 +139,7 @@ impl ListenBrainz {
     /// A client for `base` (no trailing `/1/`; [`DEFAULT_BASE_URL`] for the public instance).
     pub fn new(base: &str, token: Secret<String>) -> Result<Self, ProviderError> {
         Ok(Self {
-            http: http::client()?,
+            http: http::client_with_agent(&http::with_contact(None))?,
             base: base.trim_end_matches('/').to_owned(),
             token,
             blocked_until: Mutex::new(None),

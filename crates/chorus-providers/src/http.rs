@@ -1,6 +1,8 @@
 //! The shared HTTP client for outside services, and the error every provider returns.
 //!
-//! * **User-Agent** `chorus/<version>`: no hostname, user or contact (no personal data leaves).
+//! * **User-Agent** `chorus/<version>`: no hostname or user. Services that require a contact
+//!   (ListenBrainz, MusicBrainz, LRCLIB) get [`with_contact`]: the project's public address (owner,
+//!   2026-12-13), never an e-mail or anything about who runs the server.
 //! * **No redirects** are followed, for any method (except by [`follower`], for public pictures): a POST that gets redirected is re-sent as a
 //!   GET by most clients and the body is lost, and a redirect to another host could leak the
 //!   `Authorization` header. A 3xx is a configuration problem (wrong base URL), so it is reported.
@@ -23,12 +25,20 @@ use chorus_domain::time::UnixMs;
 use reqwest::header::{HeaderMap, RETRY_AFTER};
 
 pub const USER_AGENT: &str = concat!("chorus/", env!("CARGO_PKG_VERSION"));
+/// The one contact chorus gives by itself (module docs).
+const PROJECT_URL: &str = "https://github.com/Alneb/chorus";
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Error texts from services are cut to this many characters (logs and the UI, never bodies).
 const MAX_MESSAGE: usize = 200;
 /// Assumed wait after a 429 that says nothing about when to come back.
 pub const DEFAULT_RATE_LIMIT_WAIT_MS: i64 = 60_000;
+
+/// The User-Agent with a contact: `contact` when the operator set one, else the project's address.
+pub fn with_contact(contact: Option<&str>) -> String {
+    let contact = contact.map(str::trim).filter(|c| !c.is_empty()).unwrap_or(PROJECT_URL);
+    format!("{USER_AGENT} ( {contact} )")
+}
 
 /// A failure talking to an outside service: what it means for retrying, and a short text.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -232,6 +242,15 @@ mod tests {
     use reqwest::header::HeaderValue;
 
     use super::*;
+
+    #[test]
+    fn the_contact_is_the_project_or_the_operators_own() {
+        for none in [None, Some(" ")] {
+            let ua = with_contact(none);
+            assert!(ua.starts_with("chorus/") && ua.ends_with("( https://github.com/Alneb/chorus )"), "{ua}");
+        }
+        assert!(with_contact(Some(" https://music.example.org ")).ends_with("( https://music.example.org )"));
+    }
 
     #[test]
     fn retry_after_takes_seconds_or_a_date() {
