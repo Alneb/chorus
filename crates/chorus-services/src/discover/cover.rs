@@ -80,7 +80,9 @@ mod tests {
     /// Only a picture this server found is fetched, and only from a provider's own server.
     #[test]
     fn a_found_pictures_address_opens_to_that_picture_and_nothing_else() {
-        let key = ServerKey::new([7; 32]);
+        let dir = tempfile::tempdir().unwrap();
+        let key = ServerKey::load_or_create(&dir.path().join("a")).unwrap();
+        let other = ServerKey::load_or_create(&dir.path().join("b")).unwrap();
         let picture = "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj";
         let path = found_path(&key, picture, ProviderId::YtMusic).unwrap();
         assert_eq!(
@@ -90,7 +92,7 @@ mod tests {
         );
         let token = path.strip_prefix("/cover/found/").unwrap();
         assert_eq!(open_found(&key, token).unwrap(), CoverUrl::parse(picture, ProviderId::YtMusic).unwrap());
-        assert!(open_found(&ServerKey::new([8; 32]), token).is_err());
+        assert!(open_found(&other, token).is_err());
         assert!(open_found(&key, "bm9wZQ.00").is_err());
         assert_eq!(found_path(&key, "https://example.org/x.jpg", ProviderId::YtMusic), None);
     }
