@@ -102,7 +102,7 @@ async fn repeated_failures_are_rate_limited_per_username_and_peer() {
 async fn password_routes_answer_404_outside_local_mode() {
     let trust = ProxyTrust { trusted_proxies: vec!["10.0.0.2".parse().unwrap()], admin_group: None };
     for deployment in
-        [Deployment::OidcGated(common::fake_oidc("http://127.0.0.1:4533").await), Deployment::ProxyHeader(trust)]
+        [Deployment::OidcGated(common::fake_oidc("http://127.0.0.1:4533").await.into()), Deployment::ProxyHeader(trust)]
     {
         let mode = deployment.mode();
         let dir = tempfile::tempdir().unwrap();

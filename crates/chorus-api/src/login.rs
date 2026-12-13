@@ -88,6 +88,10 @@ pub struct LoginStart {
         (status = 404, body = ErrorBody, description = "not an OIDC mode")))]
 pub async fn oidc_login(State(state): State<Arc<ApiState>>, Query(start): Query<LoginStart>) -> Response {
     let Some(oidc) = state.oidc() else { return not_offered(&state, LoginMethod::Oidc) };
+    let oidc = match oidc.get().await {
+        Ok(o) => o,
+        Err(e) => return idp_unreachable(&e),
+    };
     let return_to = start.return_to.as_deref().and_then(|r| {
         let parsed = ReturnTo::parse(r);
         if parsed.is_none() {
@@ -110,6 +114,16 @@ pub struct Callback {
     state: Option<String>,
     error: Option<String>,
     error_description: Option<String>,
+}
+
+/// The identity provider can't be reached: chorus runs, its logins wait for the IdP.
+fn idp_unreachable(e: &chorus_auth::oidc::OidcError) -> Response {
+    warn!(error = %e, "an OIDC login while the identity provider can't be reached");
+    let body = axum::Json(ErrorBody::new(
+        "the sign-in service can't be reached right now; try again in a minute (apps already signed in keep working)"
+            .to_owned(),
+    ));
+    (StatusCode::SERVICE_UNAVAILABLE, body).into_response()
 }
 
 /// The body of every failed OIDC login: what went wrong stays in the server log.
@@ -136,6 +150,10 @@ pub async fn oidc_callback(
     Query(cb): Query<Callback>,
 ) -> Response {
     let Some(oidc) = state.oidc() else { return not_offered(&state, LoginMethod::Oidc) };
+    let oidc = match oidc.get().await {
+        Ok(o) => o,
+        Err(e) => return idp_unreachable(&e),
+    };
     if let Some(e) = cb.error {
         warn!(error = %e, description = cb.error_description.as_deref().unwrap_or(""), "the IdP refused a login");
         return oidc_refused(&state, StatusCode::UNAUTHORIZED, FAILED);

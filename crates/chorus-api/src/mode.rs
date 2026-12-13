@@ -18,6 +18,9 @@
 use std::net::IpAddr;
 
 use axum::http::HeaderMap;
+use std::sync::Arc;
+
+use chorus_auth::at_idp::AtIdp;
 use chorus_auth::oidc::Oidc;
 use chorus_auth::password::PasswordLogins;
 pub use chorus_domain::login::{AuthMode, LoginMethod};
@@ -68,8 +71,10 @@ impl ProxyTrust {
 pub enum Deployment {
     /// Password logins, with their rate limit and hashing pool.
     Local(PasswordLogins),
-    Oidc(Oidc),
-    OidcGated(Oidc),
+    /// The provider is found at first use, so chorus starts while the IdP is down
+    /// (chorus_auth::at_idp).
+    Oidc(Arc<AtIdp<Oidc>>),
+    OidcGated(Arc<AtIdp<Oidc>>),
     ProxyHeader(ProxyTrust),
 }
 
@@ -89,7 +94,7 @@ impl Deployment {
     }
 
     /// The identity provider, in the OIDC modes.
-    pub const fn oidc(&self) -> Option<&Oidc> {
+    pub const fn oidc(&self) -> Option<&Arc<AtIdp<Oidc>>> {
         match self {
             Self::Oidc(o) | Self::OidcGated(o) => Some(o),
             Self::Local(_) | Self::ProxyHeader(_) => None,

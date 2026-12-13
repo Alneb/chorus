@@ -69,6 +69,13 @@ chorusd --db chorus.db user logout owner          # every browser session + sess
   - scopes `openid profile groups`;
   - the back-channel HTTP client never follows redirects, with a 15 s timeout;
   - pending logins live in memory (TTL 10 min, at most 1,000; one-shot: the state is removed on use, so a replayed callback is refused).
+- **The IdP is found at first use, not at startup** (`chorus-auth::at_idp`, session-017). The owner, 2026-12-13: "chorus should open even if authelia is down". Discovery used to run before the server listened, so an IdP that was down, or a boot where chorus starts first, stopped chorus with `OIDC discovery … failed`. Now:
+  - the browser login (`Oidc`) and the device flow's keys (`DeviceTokens`) are each an `AtIdp`, fetched by the first use that needs them;
+  - a background task keeps trying (5 s, doubling to 5 min). It logs the first failure once, and logs again when the IdP answers;
+  - while the IdP is down, chorus answers everything else, and device keys and Subsonic passwords work. `/auth/oidc/login`, its callback and the device-flow exchange answer **503**: "the sign-in service can't be reached right now";
+  - only bad settings stop startup: no issuer, or an unreadable client secret file;
+  - `GET /api/auth/methods` names the issuer and device client without asking the IdP;
+  - tested by `modes::chorus_serves_while_the_identity_provider_is_down_and_finds_it_later` (503, then 303 once the IdP is up) and by running chorusd with `--oidc-issuer http://127.0.0.1:1`.
 - **Which chorus user a login becomes** (`resolve_user`; rewritten after review finding 3):
   1. a linked `(iss, sub)`;
   2. else refused if not in `--oidc-allowed-group`;
@@ -316,3 +323,4 @@ _Updated in session-004 — 2026-12-08 (device logins)._
 _Updated in session-004 — 2026-12-08 (migrations squashed)._
 _Updated in session-004 — 2026-12-08 (client address behind proxies, return after login)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated after session-017 — 2026-12-13 (the IdP found at first use: chorus starts while it is down)._

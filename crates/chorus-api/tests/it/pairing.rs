@@ -225,10 +225,10 @@ async fn fast_polling_slows_down_and_starts_are_rate_limited() {
 
 #[tokio::test]
 async fn idp_device_flow_tokens_become_device_keys() {
-    let idp = IdpDevice {
-        tokens: DeviceTokens::new(ISSUER, "chorus-tui", jwks()).unwrap(),
-        policy: OidcPolicy { allowed_group: Some("music".into()), admin_group: None, link_existing: true },
-    };
+    let idp = IdpDevice::ready(
+        DeviceTokens::new(ISSUER, "chorus-tui", jwks()).unwrap(),
+        OidcPolicy { allowed_group: Some("music".into()), admin_group: None, link_existing: true },
+    );
     let e = env(DeviceLogin::new(None, Some(idp))).await;
     let (st, m) = send(&e.app, Request::get("/api/auth/methods").body(Body::empty()).unwrap()).await;
     assert_eq!(st, StatusCode::OK);
