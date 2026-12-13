@@ -148,7 +148,8 @@ impl Choice {
 }
 
 /// What a row can be sorted by. Leave out what it doesn't have.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
 pub struct Keys {
     pub title: Option<String>,
     pub artist: Option<String>,

@@ -41,6 +41,8 @@
 
 <style>
   .menu {
+    /* Bits UI gives its wrapper the same: above fixed table headers and the phone's player. */
+    z-index: 35;
     min-width: 210px;
     max-width: 320px;
     max-height: min(420px, 80vh);

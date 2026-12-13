@@ -24,4 +24,5 @@ mod plays;
 mod session;
 mod sync;
 mod tui_deps;
+mod view_examples;
 mod writes;

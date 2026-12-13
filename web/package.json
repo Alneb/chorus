@@ -9,6 +9,7 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "eslint --max-warnings 0 .",
+    "test": "node --test \"src/**/*.test.ts\"",
     "gen:api": "node scripts/gen-api.mjs"
   },
   "devDependencies": {
