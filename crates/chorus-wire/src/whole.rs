@@ -17,7 +17,7 @@ pub enum PlayWithDto {
     Ours { track: Box<TrackDto> },
     /// A stream to give a place first (`/api/discover/materialise`). Good for a day.
     Hit { id: String },
-    /// No stream is known yet: ask `/api/discover/find` when somebody wants to hear it.
+    /// No stream is known: ask `/api/discover/find` when somebody wants to hear it.
     Find { id: String },
 }
 
@@ -62,6 +62,21 @@ pub struct FullAlbumDto {
     pub list_from: String,
     /// `false`: there may be more songs than these.
     pub complete: bool,
+    /// The same album in the library, or streamed before.
+    pub ours: Option<ReleaseUid>,
+    /// The caller saved it, and its songs without a known stream are looked for.
+    pub saving: Option<AlbumSavingDto>,
+}
+
+/// The search for a saved album's songs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AlbumSavingDto {
+    /// Going on in the background.
+    Looking,
+    /// No song was sure, so nothing was saved: a person can choose them one by one.
+    Nothing,
 }
 
 /// An album on an artist's page.
@@ -120,10 +135,10 @@ pub struct SaveAlbum {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AlbumSaved {
-    /// The album here, now loved; `null`: none of its songs has a known stream, so nothing was saved.
+    /// The album here, now loved; `null`: no song has its place yet, and the album is loved when one has.
     pub album: Option<ReleaseUid>,
     /// Songs that have their place here now through a stream.
     pub songs: u32,
-    /// Songs without a known stream: found when somebody plays them.
+    /// Songs without a known stream: the server looks for them now, and takes only the sure ones.
     pub left: u32,
 }

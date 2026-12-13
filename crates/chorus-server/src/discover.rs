@@ -18,6 +18,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use chorus_auth::ServerKey;
 use chorus_domain::skip::DEFAULT_SKIPS;
 use chorus_providers::extract::Extractor;
 use chorus_providers::extract::launch::{DEFAULT_JS, Launch, Sandbox, which};
@@ -35,9 +36,13 @@ use chorus_providers::stream::soundcloud;
 use chorus_providers::stream::sponsorblock::{self, SponsorBlock};
 use chorus_providers::stream::youtube;
 use chorus_providers::stream::ytmusic::YtMusic;
+use chorus_services::Services;
 use chorus_services::discover::{DbState, Discover};
+use chorus_services::metadata::Metadata;
 use chorus_store::Store;
 use tracing::{info, warn};
+
+use crate::sweeping::Sweeping;
 
 /// The baseline environment the container image ships.
 pub const IMAGE_ENV: &str = "/usr/lib/chorus/extract/env";
@@ -444,4 +449,25 @@ async fn print_status(layout: &Layout, state: &DbState) -> anyhow::Result<()> {
         println!("  {at} {:<8}{env} {} {}", s.stage.as_str(), if s.ok { "ok" } else { "FAILED" }, s.detail);
     }
     Ok(())
+}
+
+/// How often to look for the songs of saved albums that a provider didn't answer for; a new one
+/// wakes the search at once.
+const SAVES_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Look for the songs of saved albums in the background (DISCOVERY.md §Saving an album).
+pub fn looking_for_saved(store: Store, discover: Discover, metadata: Metadata, key: Arc<ServerKey>) -> Sweeping {
+    Sweeping::start("saved albums", SAVES_EVERY, discover.saves_wake(), move || {
+        let (store, discover, metadata, key) = (store.clone(), discover.clone(), metadata.clone(), key.clone());
+        async move {
+            let whole = Services::new(&store).whole(&discover, Some(&metadata), &key);
+            match whole.look_for_saved(chorus_services::scrobble::now()).await {
+                Ok(more) => more,
+                Err(e) => {
+                    warn!(error = %e, "looking for a saved album's songs failed; trying again next time");
+                    false
+                }
+            }
+        }
+    })
 }

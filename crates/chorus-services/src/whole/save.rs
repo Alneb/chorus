@@ -44,12 +44,13 @@ impl Whole<'_> {
     /// Save an album for `user`: it is loved as soon as one song has its place here.
     pub async fn save(&self, at: &AlbumAt, user: UserId, now: UnixMs) -> Result<Saved> {
         let album = self.album(at, now).await?;
-        let parts = self.parts(at, &album, now).await?;
+        let parts = self.parts(&album, now).await?;
         let release = self.place(&album, &parts, user, true).await?;
         if !parts.wanted.is_empty() {
             let mut tx = self.store.write().await?;
             tx.look_for_album(user, &at.to_string()).await?;
             tx.commit().await?;
+            self.discover.saves_wake().notify_one();
         }
         let album = match release {
             Some(r) => self.store.uid_of(r).await?,
@@ -65,35 +66,36 @@ impl Whole<'_> {
     /// asked one song at a time.
     pub async fn look_for_saved(&self, now: UnixMs) -> Result<bool> {
         let Some(save) = self.store.next_album_save(now).await? else { return Ok(false) };
-        match self.look_for(&save, now).await {
-            Ok(Search::Over { placed }) => {
-                let mut tx = self.store.write().await?;
-                tx.album_save_done(&save, placed).await?;
-                tx.commit().await?;
+        let found = match self.look_for(&save, now).await {
+            Ok(found) => found,
+            // The address names nothing any more: asking again won't help.
+            Err(e @ (ServiceError::NotFound(_) | ServiceError::Refused(_) | ServiceError::Forbidden(_))) => {
+                warn!(error = %e, "a saved album can't be looked for");
+                Search { placed: false, unanswered: false }
             }
-            Ok(Search::Unanswered) | Err(ServiceError::Conflict(_)) if save.attempts < TRIES => {
-                let mut tx = self.store.write().await?;
-                let wait = i64::try_from(AGAIN.as_millis()).unwrap_or(i64::MAX);
-                tx.album_save_later(&save, UnixMs(now.0.saturating_add(wait))).await?;
-                tx.commit().await?;
+            Err(e @ (ServiceError::Conflict(_) | ServiceError::Store(_))) => {
+                warn!(error = %e, attempts = save.attempts, "looking for a saved album's songs failed");
+                Search { placed: false, unanswered: true }
             }
-            Ok(Search::Unanswered) | Err(_) => {
-                warn!(attempts = save.attempts, "a saved album's songs can't be looked for: giving up");
-                let mut tx = self.store.write().await?;
-                tx.album_save_done(&save, false).await?;
-                tx.commit().await?;
-            }
+        };
+        let mut tx = self.store.write().await?;
+        if found.unanswered && save.attempts < TRIES {
+            let wait = i64::try_from(AGAIN.as_millis()).unwrap_or(i64::MAX);
+            tx.album_save_later(&save, UnixMs(now.0.saturating_add(wait))).await?;
+        } else {
+            tx.album_save_done(&save, found.placed).await?;
         }
+        tx.commit().await?;
         Ok(true)
     }
 
     async fn look_for(&self, save: &AlbumSave, now: UnixMs) -> Result<Search> {
         let at: AlbumAt = save.at.parse().map_err(|_| ServiceError::NotFound("album"))?;
         let album = self.album(&at, now).await?;
-        let mut parts = self.parts(&at, &album, now).await?;
+        let mut parts = self.parts(&album, now).await?;
         let (looked, mut unanswered) = (parts.wanted.len(), false);
         for id in std::mem::take(&mut parts.wanted) {
-            match self.find(&id).await? {
+            match self.find(&id).await?.0 {
                 Identified::Sure(hit) => {
                     let id = sign_hit(self.key, &hit, now).ok_or(ServiceError::NotFound("stream"))?;
                     parts.streams.extend(stream_for(open_hit(self.key, &id, now)?, &album));
@@ -107,14 +109,15 @@ impl Whole<'_> {
         let first = parts.here.is_none();
         let release = self.place(&album, &parts, save.user, first).await?;
         info!(looked, found = parts.streams.len(), unanswered, "looked for a saved album's songs");
-        Ok(if unanswered { Search::Unanswered } else { Search::Over { placed: release.is_some() } })
+        Ok(Search { placed: release.is_some(), unanswered })
     }
 
-    async fn parts(&self, at: &AlbumAt, album: &FullAlbum, now: UnixMs) -> Result<Parts> {
-        let mut parts = Parts { streams: Vec::new(), wanted: Vec::new(), here: album.ours };
-        if let AlbumAt::Ours(uid) = at {
-            parts.here = self.store.resolve_uid(*uid).await?.id();
-        }
+    async fn parts(&self, album: &FullAlbum, now: UnixMs) -> Result<Parts> {
+        let here = match album.ours {
+            Some(uid) => self.store.resolve_uid(uid).await?.id(),
+            None => None,
+        };
+        let mut parts = Parts { streams: Vec::new(), wanted: Vec::new(), here };
         for t in &album.tracks {
             match &t.play {
                 PlayWith::Ours(row) => {
@@ -147,13 +150,12 @@ impl Whole<'_> {
     }
 }
 
-enum Search {
-    /// Everyone answered; `placed`: the album is here.
-    Over {
-        placed: bool,
-    },
+/// What looking for a saved album's songs came to.
+struct Search {
+    /// The album is here now.
+    placed: bool,
     /// A provider didn't answer for some song.
-    Unanswered,
+    unanswered: bool,
 }
 
 /// The stream as a song of this album: a provider's row often leaves the album out, or names another

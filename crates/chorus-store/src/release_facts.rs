@@ -1,10 +1,11 @@
 //! What the library knows about a release, as a question for the sources (METADATA.md §6.4), and
 //! which releases are still to be asked about.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use chorus_domain::entity::{Release, Track};
 use chorus_domain::id::Id;
+use chorus_domain::key::NameKey;
 use chorus_domain::release::PartialDate;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::Query;
@@ -23,6 +24,15 @@ pub struct ReleaseFacts {
     pub recordings: Vec<i64>,
     /// The artists of the release's credit: row id and the name printed.
     pub artists: Vec<(i64, String)>,
+}
+
+/// A release found by its artist's name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedRelease {
+    pub id: Id<Release>,
+    pub title: String,
+    /// A person hid it, or every song of it.
+    pub hidden: bool,
 }
 
 /// A release a source should be asked about, and the key its answer is kept under (it changes
@@ -100,6 +110,41 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         Ok(rows.into_iter().map(|r| ReleaseToAsk { release: r.id, key: r.key }).collect())
+    }
+
+    /// The releases an artist of this name is credited on: those in sight first, then owned ones.
+    pub async fn releases_of_name(&self, artist: &NameKey) -> Result<Vec<NamedRelease>> {
+        let artist = artist.as_str();
+        let rows = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", t.text AS "title!: String", r.hidden AS "hidden!: bool"
+               FROM release r JOIN release_alias t ON t.release_id = r.id AND t.is_primary = 1
+               WHERE r.credit_id IN (
+                 SELECT p.credit_id FROM artist_alias a JOIN artist_credit_part p ON p.artist_id = a.artist_id WHERE a.key = ?)
+               ORDER BY r.hidden, r.owned DESC, r.id"#,
+            artist
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| NamedRelease { id: Id::from_raw(r.id), title: r.title, hidden: r.hidden })
+            .collect())
+    }
+
+    /// How many songs of each of these releases are here as files; one with none is absent.
+    pub async fn files_held(&self, releases: &[Id<Release>]) -> Result<HashMap<Id<Release>, u32>> {
+        let ids: Vec<i64> = releases.iter().map(|r| r.raw()).collect();
+        let list = crate::browse::id_list(&ids)?;
+        let rows = sqlx::query!(
+            r#"SELECT t.release_id AS "release!: i64", COUNT(DISTINCT t.id) AS "n!: i64"
+               FROM track t JOIN recording r ON r.id = t.recording_id AND r.hidden = 0
+               JOIN copy c ON c.track_id = t.id AND c.kind = 'local' AND c.status = 'present'
+               WHERE t.release_id IN (SELECT value FROM json_each(?)) GROUP BY t.release_id"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(|r| (Id::from_raw(r.release), crate::browse::u32_of(r.n))).collect())
     }
 
     /// One release as a question.

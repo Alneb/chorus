@@ -61,6 +61,8 @@ struct Inner {
     /// Resolve each search's top song in the background (research/19-stream-speed.md), so a
     /// play of it starts from the provider's URL cache instead of a 2–3 s resolve.
     pre_resolve: std::sync::atomic::AtomicBool,
+    /// Wakes the search for saved albums' songs (`whole/save.rs`).
+    saves: Arc<tokio::sync::Notify>,
 }
 
 /// What `/api/discover/providers` reports.
@@ -75,6 +77,11 @@ impl Discover {
     /// searches answer nothing, with no provider listed.
     pub fn none() -> Self {
         Self::new(Vec::new(), None)
+    }
+
+    /// Notified when an album was saved whose songs have to be looked for.
+    pub fn saves_wake(&self) -> Arc<tokio::sync::Notify> {
+        self.inner.saves.clone()
     }
 
     pub fn new(providers: Vec<Arc<dyn StreamProvider>>, extractor: Option<Extractor>) -> Self {
@@ -98,6 +105,7 @@ impl Discover {
                 artists: cache::AnswerCache::default(),
                 audio: OnceLock::new(),
                 pre_resolve: std::sync::atomic::AtomicBool::new(false),
+                saves: Arc::default(),
             }),
         }
     }

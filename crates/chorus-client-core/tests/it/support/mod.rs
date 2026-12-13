@@ -88,7 +88,7 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
                     "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
                     "Untrue",
                     "Burial",
-                    &[("Archangel", 200_000)],
+                    &[("Archangel", 200_000), ("Nowhere Here", 1_000)],
                 )
                 .unwrap(),
             )],

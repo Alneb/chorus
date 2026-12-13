@@ -419,12 +419,15 @@ async fn serve(
             .with_lyrics(Arc::new(lyrics))
             .with_metadata(metadata.clone()),
         server_settings: settings.clone(),
-        discover,
+        discover: discover.clone(),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let every = secs(musicbrainz.musicbrainz_sweep_secs);
+    let saves_key = Arc::new(ServerKey::load_or_create(&key_file)?);
+    let saves_metadata = metadata.clone();
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
+    sweeps.push(chorus_server::discover::looking_for_saved(store.clone(), discover, saves_metadata, saves_key));
     sweeps.extend(measuring.into_iter().chain(hearing.sweep(store, &ears)));
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).
