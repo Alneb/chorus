@@ -292,14 +292,13 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
-    use chorus_domain::device::DeviceKind;
+    use chorus_domain::id::{DeviceId, RecordingId};
     use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
-    use chorus_domain::user::UserName;
     use chorus_metadata::lookup::RelatedRecord;
     use chorus_metadata::model::{Facts, RecordRef, Share};
 
     use super::*;
-    use crate::testutil::{add_file, file, store};
+    use crate::testutil::{add_file, file, scrobbler, store};
 
     const BURIAL: &str = "11111111-1111-4111-8111-111111111111";
     const KODE9: &str = "22222222-2222-4222-8222-222222222222";
@@ -347,6 +346,20 @@ mod tests {
         assert_eq!(edges.len(), 2, "{edges:?}");
     }
 
+    async fn listen(
+        tx: &mut WriteTx,
+        (user, client): (UserId, DeviceId),
+        title: &str,
+        recording: Option<RecordingId>,
+        named: Option<&str>,
+        at: i64,
+    ) {
+        let mut text = ListenText::new("as the client wrote it", title, None).unwrap();
+        text.artist_mbids = named.map(id).into_iter().collect();
+        let l = NewListen { user, at: UnixMs(at), text, origin: ListenOrigin::External { client }, recording };
+        tx.insert_listen(&l, None, None).await.unwrap();
+    }
+
     #[tokio::test]
     async fn listens_count_for_the_linked_artist_or_the_one_they_name() {
         let (store, _dir) = store().await;
@@ -356,23 +369,14 @@ mod tests {
         }
         let (recording, _) = add_file(&store, &f).await;
         let mut tx = store.write().await.unwrap();
-        let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
-        let kind = DeviceKind::Scrobbler;
-        let client = tx.create_device(user, "pano", kind, kind.default_scopes(), false).await.unwrap();
-        let now = UnixMs(1_700_000_000_000);
-        let mut listen = async |who: &str, title: &str, recording, named: Option<&str>, ago: i64| {
-            let mut text = ListenText::new(who, title, None).unwrap();
-            text.artist_mbids = named.map(id).into_iter().collect();
-            let (at, origin) = (UnixMs(now.0 - ago), ListenOrigin::External { client });
-            let l = NewListen { user, at, text, origin, recording };
-            tx.insert_listen(&l, None, None).await.unwrap();
-        };
+        let who = scrobbler(&mut tx).await;
+        let (user, now) = (who.0, UnixMs(1_700_000_000_000));
         // The library's song, though the client named somebody else; then an artist it doesn't have,
         // twice long ago; then nobody known.
-        listen("Burial", "Archangel", Some(recording), Some(ACTRESS), 1_000).await;
-        listen("Kode9", "9 Samurai", None, Some(KODE9), HEARD_PERIOD_MS * 2 + 5).await;
-        listen("Kode9", "Black Sun", None, Some(KODE9), HEARD_PERIOD_MS * 2 + 9).await;
-        listen("Nobody", "Nothing", None, None, 5).await;
+        listen(&mut tx, who, "Archangel", Some(recording), Some(ACTRESS), now.0 - 1_000).await;
+        listen(&mut tx, who, "9 Samurai", None, Some(KODE9), now.0 - HEARD_PERIOD_MS * 2 - 5).await;
+        listen(&mut tx, who, "Black Sun", None, Some(KODE9), now.0 - HEARD_PERIOD_MS * 2 - 9).await;
+        listen(&mut tx, who, "Nothing", None, None, now.0 - 5).await;
         tx.commit().await.unwrap();
 
         let mut heard = store.artists_heard(user, now).await.unwrap();
@@ -387,11 +391,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         // Ten minutes apart: closer ones are one listen.
         for n in 0..3 {
-            let mut text = ListenText::new("Kode9", "Ghosts", None).unwrap();
-            text.artist_mbids = vec![id(KODE9)];
-            let (at, origin) = (UnixMs(now.0 - n * 600_000), ListenOrigin::External { client });
-            let l = NewListen { user, at, text, origin, recording: None };
-            tx.insert_listen(&l, None, None).await.unwrap();
+            listen(&mut tx, who, "Ghosts", None, Some(KODE9), now.0 - n * 600_000).await;
         }
         tx.commit().await.unwrap();
         let mut both = [id(BURIAL), id(KODE9)];

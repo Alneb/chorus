@@ -15,6 +15,7 @@
 //!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
 //!   [`StoreError::Corrupt`], never a silent default.
 
+mod artist_find;
 mod artist_graph;
 mod audio_facts;
 mod auth;
@@ -66,6 +67,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
+pub use artist_find::ArtistToFind;
 pub use artist_graph::{ArtistEdge, ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, KnownArtist};
 pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
 pub use auth::{
@@ -274,11 +276,13 @@ pub(crate) fn now() -> UnixMs {
 #[allow(clippy::unwrap_used, clippy::missing_panics_doc)]
 pub mod testutil {
     use chorus_domain::audio::Codec;
-    use chorus_domain::id::{Id, RecordingId, TrackId};
+    use chorus_domain::device::DeviceKind;
+    use chorus_domain::id::{DeviceId, Id, RecordingId, TrackId, UserId};
     use chorus_domain::path::LibPath;
     use chorus_domain::time::{DurationMs, UnixMs};
+    use chorus_domain::user::UserName;
 
-    use super::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+    use super::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts, WriteTx};
 
     pub fn artist(name: &str) -> TagArtist {
         TagArtist { name: name.into(), join: String::new(), mbid: None }
@@ -327,6 +331,14 @@ pub mod testutil {
         .await
         .unwrap();
         (rec, Id::from_raw(track))
+    }
+
+    /// An administrator, and a scrobbling client of theirs to submit listens with.
+    pub async fn scrobbler(tx: &mut WriteTx) -> (UserId, DeviceId) {
+        let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
+        let kind = DeviceKind::Scrobbler;
+        let client = tx.create_device(user, "pano", kind, kind.default_scopes(), false).await.unwrap();
+        (user, client)
     }
 
     /// A fresh store in a temporary directory (kept alive by the returned guard).

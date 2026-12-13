@@ -697,6 +697,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discover/artists/{id}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who is near an artist of the library: bands and members first, then the artists the same people
+         *     play. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked
+         *     about yet.
+         */
+        get: operations["discover_related_artists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discover/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Not interested": never suggest this artist to the user again, or take that back. */
+        post: operations["discover_dismiss_artist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discover/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What to listen to next: shelves made from the user's own listens and marks, each thing with why
+         *     it is there. Never a chart.
+         */
+        get: operations["discover_home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/materialise": {
         parameters: {
             query?: never;
@@ -2930,6 +2988,11 @@ export interface components {
             relations: components["schemas"]["RelationDto"][];
             sort_name?: string | null;
         };
+        /**
+         * @description What a related artist is to the one asked about.
+         * @enum {string}
+         */
+        ArtistRelation: "member" | "member_of" | "similar";
         /** @enum {string} */
         ArtistRelationKind: "member_of" | "subgroup_of" | "renamed_to" | "founder_of" | "supporting_musician_of" | "tribute_to" | "collaboration" | "is_person" | "spin_off";
         /**
@@ -3409,6 +3472,19 @@ export interface components {
             /** Format: int64 */
             sessions_ended: number;
         };
+        /** @description An artist a recommendation names, in the library or not. */
+        DiscoverArtist: {
+            id?: components["schemas"]["ArtistUid"] | null;
+            mbid: string;
+            name: string;
+        };
+        /**
+         * @description `GET /api/discover/home`: the shelves that have something, in the order to show them. A client
+         *     skips a `kind` it doesn't know: more are coming.
+         */
+        DiscoverHome: {
+            shelves: components["schemas"]["Shelf"][];
+        };
         /** @description `GET /api/discover/search`. */
         DiscoverSearch: {
             /**
@@ -3419,6 +3495,11 @@ export interface components {
             /** @description Every configured provider, answered or not. */
             providers: components["schemas"]["ProviderSearchStatus"][];
             query: string;
+        };
+        /** @description `POST /api/discover/dismiss`: never suggest this artist again (`dismissed: false` takes it back). */
+        DismissArtist: {
+            dismissed: boolean;
+            mbid: string;
         };
         Edit: {
             /** @description The version the client last saw. */
@@ -5097,6 +5178,23 @@ export interface components {
         RecordingUid: Brand<string, "RecordingUid">;
         /** @enum {string} */
         RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "a_cappella" | "karaoke" | "dj_mix" | "other" | "cover" | "unknown";
+        /** @description `GET /api/discover/artists/{id}/related`. */
+        RelatedArtistDto: {
+            artist: components["schemas"]["DiscoverArtist"];
+            /**
+             * Format: double
+             * @description How near, up to 1.
+             */
+            near: number;
+            /** @description Every statement, a band or member before "similar". */
+            said: components["schemas"]["RelatedBy"][];
+        };
+        /** @description One source's statement. */
+        RelatedBy: {
+            relation: components["schemas"]["ArtistRelation"];
+            /** @description `musicbrainz`, `listenbrainz`. */
+            source: string;
+        };
         /** @description Another record a record names. */
         RelatedDto: {
             credited_as?: string | null;
@@ -5519,6 +5617,19 @@ export interface components {
          *     a flag, a number, or an optional path (`null` = unset).
          */
         SettingValue: boolean | number | (string | null);
+        /** @description One shelf of the Discover home. */
+        Shelf: {
+            artists: components["schemas"]["SuggestedArtistDto"][];
+            /** @enum {string} */
+            kind: "artists_for_you";
+        } | {
+            /** @enum {string} */
+            kind: "rediscover";
+            songs: components["schemas"]["HeardSong"][];
+        } | {
+            /** @enum {string} */
+            kind: "unknown";
+        };
         /** @description A shuffled context's play order: `slots` index the context's entries. */
         ShuffleOrder: {
             algorithm: components["schemas"]["Algorithm"];
@@ -5843,6 +5954,12 @@ export interface components {
         StreamQuality: {
             mobile: components["schemas"]["Quality"];
             wifi: components["schemas"]["Quality"];
+        };
+        /** @description An artist to try, with the reason to show: "because you listen to …". */
+        SuggestedArtistDto: {
+            artist: components["schemas"]["DiscoverArtist"];
+            /** @description The user's own artists it rests on, the strongest first; at most three. */
+            because: components["schemas"]["DiscoverArtist"][];
         };
         /** @description A link that may be wrong. */
         SuspectDto: {
@@ -6243,6 +6360,7 @@ export type SchemaArtistEdit = components['schemas']['ArtistEdit'];
 export type SchemaArtistKind = components['schemas']['ArtistKind'];
 export type SchemaArtistPage = components['schemas']['ArtistPage'];
 export type SchemaArtistProfile = components['schemas']['ArtistProfile'];
+export type SchemaArtistRelation = components['schemas']['ArtistRelation'];
 export type SchemaArtistRelationKind = components['schemas']['ArtistRelationKind'];
 export type SchemaArtistUid = components['schemas']['ArtistUid'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
@@ -6299,7 +6417,10 @@ export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaDeviceUid = components['schemas']['DeviceUid'];
 export type SchemaDisabledDto = components['schemas']['DisabledDto'];
+export type SchemaDiscoverArtist = components['schemas']['DiscoverArtist'];
+export type SchemaDiscoverHome = components['schemas']['DiscoverHome'];
 export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
+export type SchemaDismissArtist = components['schemas']['DismissArtist'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEditionDto = components['schemas']['EditionDto'];
 export type SchemaEditionPage = components['schemas']['EditionPage'];
@@ -6472,6 +6593,8 @@ export type SchemaRecordingEdit = components['schemas']['RecordingEdit'];
 export type SchemaRecordingPage = components['schemas']['RecordingPage'];
 export type SchemaRecordingUid = components['schemas']['RecordingUid'];
 export type SchemaRecordingVersion = components['schemas']['RecordingVersion'];
+export type SchemaRelatedArtistDto = components['schemas']['RelatedArtistDto'];
+export type SchemaRelatedBy = components['schemas']['RelatedBy'];
 export type SchemaRelatedDto = components['schemas']['RelatedDto'];
 export type SchemaRelationDto = components['schemas']['RelationDto'];
 export type SchemaReleaseEdit = components['schemas']['ReleaseEdit'];
@@ -6525,6 +6648,7 @@ export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
 export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
 export type SchemaSettingLock = components['schemas']['SettingLock'];
 export type SchemaSettingValue = components['schemas']['SettingValue'];
+export type SchemaShelf = components['schemas']['Shelf'];
 export type SchemaShuffleOrder = components['schemas']['ShuffleOrder'];
 export type SchemaSideDto = components['schemas']['SideDto'];
 export type SchemaSideFacts = components['schemas']['SideFacts'];
@@ -6554,6 +6678,7 @@ export type SchemaStars = components['schemas']['Stars'];
 export type SchemaStateCount = components['schemas']['StateCount'];
 export type SchemaStatedDto = components['schemas']['StatedDto'];
 export type SchemaStreamQuality = components['schemas']['StreamQuality'];
+export type SchemaSuggestedArtistDto = components['schemas']['SuggestedArtistDto'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
@@ -8643,6 +8768,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discover_related_artists: {
+        parameters: {
+            query?: {
+                /** @description Default 30, at most 100. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedArtistDto"][];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discover_dismiss_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissArtist"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discover_home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverHome"];
                 };
             };
         };

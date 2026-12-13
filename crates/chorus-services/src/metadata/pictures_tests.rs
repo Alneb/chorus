@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::audio::Codec;
 use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
-use chorus_metadata::lookup::SourceError;
-use chorus_metadata::model::{EntityKind, LinkMethod, RecordKind, RecordRef, Source};
+use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
+use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Source};
 use chorus_metadata::picture::{Picture, PictureSource};
 use chorus_store::testutil::{add_file, file, store};
 use chorus_store::{AlbumOrder, PictureOf, SourceLink, Store};
@@ -127,4 +127,67 @@ async fn the_next_source_answers_for_one_that_is_down_or_gives_no_picture() {
         store.lookup_due(Source::Fanart, &format!("front:artist:{ARTIST}")).await.unwrap(),
         "a failure isn't an answer"
     );
+}
+
+/// Knows one artist by name: `Q2`, when asked with the right album.
+#[derive(Default)]
+struct Namer {
+    asked: Mutex<Vec<(String, Vec<String>)>>,
+}
+
+impl MetadataSource for Namer {
+    fn source(&self) -> Source {
+        Source::Wikidata
+    }
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { kinds: &[RecordKind::Artist], by_isrc: false, by_barcode: false, text_search: false }
+    }
+    async fn by_id(&self, r: &RecordRef) -> Result<Option<Record>, SourceError> {
+        self.decode(r, "{}").map(Some)
+    }
+    fn decode(&self, r: &RecordRef, payload: &str) -> Result<Record, SourceError> {
+        Ok(Record {
+            reference: r.clone(),
+            facts: Facts::default(),
+            tracks: vec![],
+            stated: vec![],
+            related: vec![],
+            payload: payload.to_owned(),
+        })
+    }
+    async fn candidates(&self, q: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
+        let albums: Vec<String> = q.tracks.iter().filter_map(|t| t.release_title.clone()).collect();
+        let known = albums.iter().any(|a| a == "Untrue");
+        self.asked.lock().unwrap().push((q.facts.artists[0].clone(), albums));
+        let q2 = RecordRef::new(Source::Wikidata, RecordKind::Artist, "Q2").unwrap();
+        if known { Ok(vec![self.decode(&q2, "{}")?]) } else { Ok(Vec::new()) }
+    }
+}
+
+#[tokio::test]
+async fn an_artist_nothing_is_linked_to_is_found_by_name_once_and_gives_way_to_musicbrainz() {
+    let (store, dir) = store().await;
+    add_file(&store, &file("Burial/Untrue/1.opus", "Archangel", 1, Codec::Opus)).await;
+    let albums = store.artists_to_find().await.unwrap().remove(0).albums;
+    let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    let namer = Arc::new(Namer::default());
+    let faces = Shelf::new(Source::Wikidata, [("Q2", png(3)), ("Q5", png(4))]);
+    let m = Metadata::new(store.clone(), vec![namer.clone()]).with_pictures(art.clone(), vec![faces]);
+    let r = m.gather_pass(10).await.unwrap();
+    assert_eq!(namer.asked.lock().unwrap().as_slice(), [("Burial".to_owned(), albums)]);
+    assert_eq!(r.portraits, 1, "{r:?}");
+    assert_eq!(m.gather_pass(10).await.unwrap().asked, 0, "asked once");
+
+    // MusicBrainz names another item later: the guess and its face go.
+    let artist = Id::from_raw(1);
+    let mut tx = store.write().await.unwrap();
+    tx.drop_item_found_by_name(artist).await.unwrap();
+    let record = RecordRef::new(Source::Wikidata, RecordKind::Artist, "Q5").unwrap();
+    let link = SourceLink { entity: EntityKind::Artist, id: 1, record, method: LinkMethod::Record, confidence: 1.0 };
+    tx.link_unjournaled(&link).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(store.pictures(PictureOf::Artist(artist)).await.unwrap().is_empty());
+    assert_eq!(m.gather_pass(10).await.unwrap().portraits, 1);
+    let face = art::portrait(&store, &art, artist, None).await.unwrap().unwrap();
+    assert_eq!(std::fs::read(face).unwrap(), png(4));
 }

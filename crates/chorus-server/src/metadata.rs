@@ -70,9 +70,19 @@ pub struct SourceArgs {
     #[arg(long, global = true, env = "CHORUS_COVER_ART_ARCHIVE", value_parser = clap::builder::BoolishValueParser::new())]
     pub cover_art_archive: bool,
     /// Fetch artists' biographies, albums' descriptions (Wikipedia) and portraits (Wikimedia
-    /// Commons) through the Wikidata items MusicBrainz names. Off by default: it sends those
-    /// items' ids out.
-    #[arg(long, global = true, env = "CHORUS_WIKIDATA", value_parser = clap::builder::BoolishValueParser::new())]
+    /// Commons). On by default (owner, 2026-12-13); `--wikidata false` turns it off. It sends the ids of
+    /// the Wikidata items MusicBrainz names and, for an artist MusicBrainz doesn't name yet, the
+    /// artist's name and up to three of their album titles, to Wikimedia.
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_WIKIDATA",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
     pub wikidata: bool,
     /// Ask ListenBrainz which artists are similar, for related artists and suggestions. On by default
     /// (owner, 2026-12-13); `--similar-artists false` turns it off. It sends ListenBrainz the MusicBrainz

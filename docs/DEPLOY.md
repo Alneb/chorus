@@ -119,12 +119,16 @@ artist id: of an artist in the library, or of one that people on this server hav
 times. No user names, listens, counts, times or tokens are sent, but ListenBrainz can see that this
 server asks about these artists. `--similar-artists false` (`CHORUS_SIMILAR_ARTISTS=false`) turns it off.
 
-Three more sources can fill in covers, artists' portraits and texts. All are off by default, because
+**Artists' photos and texts are on by default**, from Wikimedia (Wikidata, Wikipedia, Commons). It is
+sent the ids of the Wikidata items MusicBrainz names; for an artist MusicBrainz doesn't name yet, the
+artist's name and up to three of their album titles from your library; then the article's title and the
+picture's file name. `--wikidata false` (`CHORUS_WIKIDATA=false`) turns it off. `--info-languages en,es`
+(`CHORUS_INFO_LANGUAGES`) sets the languages of the texts.
+
+Two more sources can fill in covers and portraits. Both are off by default, because
 they send ids of what is in your library to another service:
 
 - `--cover-art-archive` (`CHORUS_COVER_ART_ARCHIVE=true`): covers for albums without one.
-- `--wikidata` (`CHORUS_WIKIDATA=true`): biographies and descriptions from Wikipedia, portraits from
-  Wikimedia Commons. `--info-languages en,es` (`CHORUS_INFO_LANGUAGES`) sets the languages.
 - `--fanart-key-file` (`CHORUS_FANART_KEY_FILE`): a file holding a fanart.tv API key, for portraits.
 - `--audio-checks` (`CHORUS_AUDIO_CHECKS`, default on): reads every file once in the background for a checksum of its audio, so a file moved and retagged is recognised. Reads only.
 - `--fpcalc` (`CHORUS_FPCALC`): Chromaprint's `fpcalc`, to fingerprint files too.

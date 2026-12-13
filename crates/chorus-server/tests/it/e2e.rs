@@ -54,12 +54,13 @@ impl Env {
                 c.env_remove(k);
             }
         }
-        // Lookups are on by default: never musicbrainz.org, lrclib.net or listenbrainz.org
+        // Lookups are on by default: never musicbrainz.org, lrclib.net, listenbrainz.org or wikidata.org
         // from a test (the linking test turns MusicBrainz on against its mock with `--musicbrainz`).
         c.env("RUST_LOG", "info")
             .env("CHORUS_MUSICBRAINZ", "false")
             .env("CHORUS_LRCLIB", "false")
             .env("CHORUS_SIMILAR_ARTISTS", "false")
+            .env("CHORUS_WIKIDATA", "false")
             .arg("--db")
             .arg(self.db())
             .args(["--lb-url", &self.lb.base])

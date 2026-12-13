@@ -4,6 +4,7 @@
 //! ([`crate::hit`]) and the cover requests it starts.
 
 mod details;
+mod discover;
 mod genres;
 mod overlay;
 mod views;
