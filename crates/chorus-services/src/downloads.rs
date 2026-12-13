@@ -19,8 +19,9 @@ use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_store::{Actor, Decision, Download, DownloadRow, MergeKind, PlaySource, Store, TrackRow};
 use lofty::config::WriteOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
 use lofty::picture::{MimeType, Picture, PictureType};
+use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag, TagExt};
 use tracing::{info, warn};
 
@@ -192,7 +193,7 @@ impl Fetcher {
         })
         .await
         .map_err(later)
-        .flatten();
+        .and_then(|done| done);
         let _ = tokio::fs::remove_file(&part).await;
         done.map(|()| target)
     }
@@ -253,9 +254,14 @@ fn place(t: &TrackRow, album_artist: &str) -> (PathBuf, String) {
     (Path::new(&safe(album_artist, 80)).join(safe(&album, 80)), safe(&format!("{number}{}", t.title), 72))
 }
 
+/// Read a file by what is in it: while it is made, its name ends in `.part`.
+fn read(path: &Path) -> Result<TaggedFile, Trouble> {
+    Probe::open(path).map_err(later)?.guess_file_type().map_err(later)?.read().map_err(later)
+}
+
 /// Refuse a file that came out cut.
 fn check_length(path: &Path, said: Option<u64>) -> Result<(), Trouble> {
-    let file = lofty::read_from_path(path).map_err(later)?;
+    let file = read(path)?;
     let is = u64::try_from(file.properties().duration().as_millis()).unwrap_or(u64::MAX);
     match said {
         Some(said) if said.abs_diff(is) > NEAR_MS.max(said / 40) => {
@@ -274,7 +280,7 @@ fn tag(
     web: Option<String>,
     cover: Option<&Path>,
 ) -> Result<(), Trouble> {
-    let kind = lofty::read_from_path(path).map_err(later)?.primary_tag_type();
+    let kind = read(path)?.primary_tag_type();
     let mut tag = Tag::new(kind);
     let number = |n: Option<u32>| n.map(|n| n.to_string());
     let facts = [
@@ -310,9 +316,10 @@ mod tests {
     #[test]
     fn a_made_file_is_tagged_and_a_cut_one_refused() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("tone.opus");
+        // Named as `audio` names an unfinished file.
+        let path = dir.path().join(".04 tone.opus.part");
         let made = std::process::Command::new("ffmpeg")
-            .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=8", "-c:a", "libopus"])
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=8", "-c:a", "libopus", "-f", "ogg"])
             .arg(&path)
             .status();
         if made.is_err() {
@@ -344,7 +351,7 @@ mod tests {
         assert!(check_length(&path, Some(8_000)).is_ok());
         assert!(matches!(check_length(&path, Some(180_000)), Err(Trouble::Later(_))));
         tag(&path, &t, "George Harrison", Some("https://example.org/x".into()), None).unwrap();
-        let back = lofty::read_from_path(&path).unwrap();
+        let back = read(&path).unwrap();
         let back = back.primary_tag().unwrap();
         assert_eq!(back.get_string(ItemKey::TrackTitle), Some("What is Life?"));
         assert_eq!(back.get_string(ItemKey::AlbumArtist), Some("George Harrison"));

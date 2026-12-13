@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at,\n                      (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\",\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\"\n               FROM playlist p JOIN user o ON o.id = p.owner_id\n               WHERE (p.owner_id = ?1 OR p.id IN (SELECT playlist_id FROM playlist_member WHERE user_id = ?1))\n                 AND (?2 IS NULL OR p.id = ?2)\n               ORDER BY p.name COLLATE NOCASE, p.id",
+  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at,\n                      (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\",\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\"\n               FROM playlist p JOIN user o ON o.id = p.owner_id\n               WHERE (p.owner_id = ?1 OR p.id IN (SELECT playlist_id FROM playlist_member WHERE user_id = ?1))\n                 AND iif(?2 IS NULL, p.retired = 0, p.id = ?2)\n               ORDER BY p.name COLLATE NOCASE, p.id",
   "describe": {
     "columns": [
       {
@@ -156,5 +156,5 @@
       false
     ]
   },
-  "hash": "0b8983e100adc9606dd0f900f588f124d91f607d812e8bfff8cdb4c1cd65bff4"
+  "hash": "6af24bf897cd9b2ca6231178601e4d040a0ea1d9d22d1fff23be993ac7a3e3e4"
 }

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.release_id AS \"id!: i64\" FROM star s\n               JOIN release_group g ON g.id = s.release_group_id\n               JOIN album_front f ON f.release_group_id = g.id\n               WHERE s.user_id = ? AND f.release_id IS NOT NULL\n                 AND NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1)\n               ORDER BY s.starred_at DESC, g.id DESC LIMIT ? OFFSET ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "5ee52278ad4fd2ced7f6e1cc1f9ffc18e66918dfdd45c1936b6b0630ad1aed7e"
+}
