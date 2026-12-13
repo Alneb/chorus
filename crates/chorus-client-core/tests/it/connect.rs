@@ -58,6 +58,7 @@ async fn client(server: &support::Server, key: String, name: &str) -> Client {
         snapshots: snaps.clone(),
         wake_sync: wake,
         clock: Arc::new(clock),
+        pushes: tokio::sync::broadcast::channel(16).0,
     });
     Client { player, snaps, _ctl: ctl, connect, view, outbox, _dir: dir }
 }

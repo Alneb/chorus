@@ -4784,6 +4784,7 @@ export interface components {
             curate: boolean;
             /** @description The device's name, for a device key. */
             device?: string | null;
+            device_id?: components["schemas"]["DeviceUid"] | null;
             user: string;
             via: components["schemas"]["Via"];
         };

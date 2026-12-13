@@ -146,7 +146,8 @@ impl DecodeFailure for LoginError {
             | Self::Denied
             | Self::Expired
             | Self::Grant(_)
-            | Self::Unsupported(_) => None,
+            | Self::Unsupported(_)
+            | Self::Gated => None,
         }
     }
 }
@@ -382,6 +383,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     // Logins (no key yet).
     let login = LoginServer::new(&server.url).unwrap();
     seen.note(&login.methods().await);
+    seen.note(&login.offers().await);
     seen.note(&login.whoami(&server.key).await);
     seen.note(&login.pair_start("layers", DeviceKind::ChorusApp).await);
     seen.note(&login.pair_poll("no-such-code").await);

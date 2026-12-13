@@ -18,9 +18,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use chorus_wire::sync::Push;
 use thiserror::Error;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, broadcast, watch};
 use tracing::{info, warn};
 
 use crate::api::{Admission, Api, Failure};
@@ -131,6 +132,9 @@ pub enum SessionError {
     Mirror { path: PathBuf, source: MirrorError },
 }
 
+/// How many pushes wait for a slow listener of [`Session::pushes`].
+pub const PUSHES_KEPT: usize = 256;
+
 /// The calls a UI makes; cheap to clone, none of them waits on the network or the disk.
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -157,6 +161,7 @@ pub struct Session {
     copy_choice: player::CopyChoice,
     /// Music kept on this device (`<mirror dir>/files`).
     pub offline: Offline,
+    pushes: broadcast::Sender<Push>,
 }
 
 /// What a UI's event loop listens to.
@@ -216,6 +221,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     });
     let sync_wake = Arc::new(Notify::new());
     let offline_parts = offline::Parts { api: api.clone(), mirror: mirror.clone(), files };
+    let (pushes, _) = broadcast::channel(PUSHES_KEPT);
     let (connect, connect_rx, connect_off) = if opts.connect {
         let (handle, view, _task) = connect::spawn(ConnectParts {
             api,
@@ -224,6 +230,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
             snapshots: snapshots.clone(),
             wake_sync: sync_wake.clone(),
             clock: clock.clone(),
+            pushes: pushes.clone(),
         });
         (Some(handle), view, None)
     } else {
@@ -254,6 +261,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         sync_wake,
         copy_choice,
         offline,
+        pushes,
     };
     Ok((session, Streams { snapshots, connect: connect_rx, sync, problems, _connect_off: connect_off }))
 }
@@ -411,6 +419,12 @@ impl Session {
 
     pub fn connect(&self) -> Option<&ConnectHandle> {
         self.connect.as_ref()
+    }
+
+    /// Every push the server sends from now on (none with Connect off). A listener that falls
+    /// more than [`PUSHES_KEPT`] behind misses the oldest; the sync cursor catches it up.
+    pub fn pushes(&self) -> broadcast::Receiver<Push> {
+        self.pushes.subscribe()
     }
 
     /// Run a sync pass now.

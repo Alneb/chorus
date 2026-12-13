@@ -57,3 +57,26 @@ async fn the_gate_header_goes_with_every_kind_of_request() {
     assert!(plain.fetch_signed("cover/1").await.is_err());
     assert!(!seen.recv().unwrap().iter().any(|l| l.starts_with("x-latchkey-token")));
 }
+
+#[tokio::test]
+async fn a_raw_request_keeps_its_query_and_never_leaves_the_server() {
+    let (url, seen) = listen();
+    let api = Api::gated(&url, "chk_x".into(), None).unwrap();
+    let answer = api.raw(reqwest::Method::GET, "/api/search?q=a%20b", None, Vec::new()).await.unwrap();
+    assert_eq!(answer.status, reqwest::StatusCode::UNAUTHORIZED, "any status is an answer");
+    let lines = seen.recv().unwrap();
+    assert!(lines[0].starts_with("get /api/search?q=a%20b "), "{lines:?}");
+    assert!(lines.iter().any(|l| l == "authorization: bearer chk_x"));
+
+    for elsewhere in ["https://example.com/api/me", "//example.com/api/me"] {
+        let refused = api.raw(reqwest::Method::GET, elsewhere, None, Vec::new()).await;
+        if elsewhere.starts_with("//") {
+            // Leading slashes are dropped: a path on this server, never another host.
+            assert!(refused.is_ok());
+            assert!(seen.recv().unwrap()[0].starts_with("get /example.com/api/me "));
+        } else {
+            assert!(matches!(refused, Err(chorus_client_core::api::Failure::BadUrl(_))), "{elsewhere}");
+        }
+    }
+    assert!(seen.try_recv().is_err(), "nothing else was sent");
+}
