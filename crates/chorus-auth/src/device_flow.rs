@@ -183,7 +183,8 @@ pub mod test_idp {
     }
 
     /// [`mint`] for another issuer (a fake IdP on loopback) and with a `nonce`, as a browser
-    /// login's code exchange returns it.
+    /// login's code exchange returns it. An empty `name` leaves out `preferred_username` and
+    /// `name`, as Authelia 4.39+ does without a claims policy.
     #[allow(clippy::expect_used, clippy::missing_panics_doc)]
     pub fn mint_for(
         issuer: &str,
@@ -194,16 +195,18 @@ pub mod test_idp {
         groups: &[&str],
         iat: DateTime<Utc>,
     ) -> String {
-        let mut display = LocalizedClaim::new();
-        display.insert(None, EndUserName::new(name.to_owned()));
+        let mut standard = StandardClaims::new(SubjectIdentifier::new(sub.into()));
+        if !name.is_empty() {
+            let mut display = LocalizedClaim::new();
+            display.insert(None, EndUserName::new(name.to_owned()));
+            standard = standard.set_preferred_username(Some(EndUserUsername::new(name.into()))).set_name(Some(display));
+        }
         let claims = IdTokenClaims::new(
             IssuerUrl::new(issuer.into()).expect("issuer"),
             vec![Audience::new(aud.into())],
             iat + TimeDelta::minutes(10),
             iat,
-            StandardClaims::new(SubjectIdentifier::new(sub.into()))
-                .set_preferred_username(Some(EndUserUsername::new(name.into())))
-                .set_name(Some(display)),
+            standard,
             GroupsClaim { groups: groups.iter().map(|g| (*g).to_owned()).collect() },
         )
         .set_nonce(nonce.map(|n| openidconnect::Nonce::new(n.to_owned())));

@@ -124,20 +124,23 @@ async fn an_oidc_login_is_bound_to_the_browser_that_started_it() {
 /// One OIDC browser login against the fake IdP, started with `return_to` (raw, URL-encoded by
 /// the caller); the callback's `Location`.
 async fn login_returning_to(return_to: Option<&str>) -> String {
+    login_as(return_to, "owner", chorus_auth::oidc::OidcPolicy::default()).await.0
+}
+
+/// One OIDC browser login whose ID token names `name` (empty: no profile claims at all) under
+/// `policy`; the callback's `Location` and the store it signed in to.
+async fn login_as(
+    return_to: Option<&str>,
+    name: &str,
+    policy: chorus_auth::oidc::OidcPolicy,
+) -> (String, chorus_store::Store, tempfile::TempDir) {
     let idp = common::fake_idp_with_tokens().await;
     let public = "http://127.0.0.1:4533";
     let redirect = format!("{public}/auth/oidc/callback");
-    let oidc = chorus_auth::oidc::Oidc::discover(
-        &idp.issuer,
-        "chorus",
-        None,
-        &redirect,
-        chorus_auth::oidc::OidcPolicy::default(),
-    )
-    .await
-    .unwrap();
+    let oidc = chorus_auth::oidc::Oidc::discover(&idp.issuer, "chorus", None, &redirect, policy).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let app = router(Arc::new(state(store(dir.path()).await, dir.path(), Deployment::Oidc(oidc.into()), false)));
+    let db = store(dir.path()).await;
+    let app = router(Arc::new(state(db.clone(), dir.path(), Deployment::Oidc(oidc.into()), false)));
     let start = return_to.map_or_else(|| "/auth/oidc/login".to_owned(), |r| format!("/auth/oidc/login?return_to={r}"));
     let resp = tower::ServiceExt::oneshot(app.clone(), Request::get(start).body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
@@ -151,7 +154,7 @@ async fn login_returning_to(return_to: Option<&str>) -> String {
         "chorus",
         Some(&nonce),
         "sub-1",
-        "owner",
+        name,
         &[],
         chrono::Utc::now(),
     );
@@ -159,7 +162,23 @@ async fn login_returning_to(return_to: Option<&str>) -> String {
     let cb = Request::get(format!("/auth/oidc/callback?code=c&state={st}")).header(header::COOKIE, cookie);
     let resp = tower::ServiceExt::oneshot(app, cb.body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER, "the login itself succeeds");
-    resp.headers()[header::LOCATION].to_str().unwrap().to_owned()
+    (resp.headers()[header::LOCATION].to_str().unwrap().to_owned(), db, dir)
+}
+
+/// The first real login (2026-12-13) was refused: Authelia 4.39 keeps the username and groups
+/// out of the ID token. The userinfo endpoint fills them in.
+#[tokio::test]
+async fn an_id_token_without_a_profile_is_completed_from_userinfo() {
+    let policy = chorus_auth::oidc::OidcPolicy {
+        allowed_group: Some("admin".into()),
+        admin_group: Some("admin".into()),
+        link_existing: false,
+    };
+    let (to, db, _dir) = login_as(None, "", policy).await;
+    assert_eq!(to, "/");
+    let users = db.users().await.unwrap();
+    let owner = users.iter().map(|s| &s.user).find(|u| u.name == "owner").expect("the account is named from userinfo");
+    assert!(owner.is_admin, "and its groups came from userinfo too");
 }
 
 #[tokio::test]

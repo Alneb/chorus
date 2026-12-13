@@ -37,13 +37,14 @@ use openidconnect::core::{
     CoreRevocableToken, CoreRevocationErrorResponse, CoreTokenIntrospectionResponse, CoreTokenType,
 };
 use openidconnect::{
-    AdditionalClaims, AuthenticationFlow, AuthorizationCode, Client, ClientId, ClientSecret, CsrfToken,
+    AccessToken, AdditionalClaims, AuthenticationFlow, AuthorizationCode, Client, ClientId, ClientSecret, CsrfToken,
     EmptyExtraTokenFields, EndpointMaybeSet, EndpointNotSet, EndpointSet, IdTokenFields, IssuerUrl, Nonce,
-    PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, StandardErrorResponse, StandardTokenResponse,
+    OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, StandardErrorResponse,
+    StandardTokenResponse, SubjectIdentifier, UserInfoClaims,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::AuthError;
 use crate::return_to::ReturnTo;
@@ -141,6 +142,27 @@ impl Identity {
     /// Whether the identity is in `group` (`None` = no group configured = false).
     pub fn in_group(&self, group: Option<&str>) -> bool {
         group.is_some_and(|g| self.groups.iter().any(|x| x == g))
+    }
+
+    /// Whether the ID token left out what `policy` needs: a name for the account, or the groups
+    /// a group rule reads. Authelia 4.39+ sends these only from its userinfo endpoint unless a
+    /// claims policy puts them in the ID token (seen on the first real login, 2026-12-13).
+    pub fn lacks_profile(&self, policy: &OidcPolicy) -> bool {
+        let reads_groups = policy.allowed_group.is_some() || policy.admin_group.is_some();
+        (self.preferred_username.is_none() && self.name.is_none()) || (reads_groups && self.groups.is_empty())
+    }
+
+    /// Fill what the ID token left out from the userinfo answer (never overriding the token).
+    fn fill_from(&mut self, info: &UserInfoClaims<GroupsClaim, CoreGenderClaim>) {
+        if self.preferred_username.is_none() {
+            self.preferred_username = info.preferred_username().map(|u| u.to_string());
+        }
+        if self.name.is_none() {
+            self.name = info.name().and_then(|n| n.get(None)).map(|n| n.to_string());
+        }
+        if self.groups.is_empty() {
+            self.groups.clone_from(&info.additional_claims().groups);
+        }
     }
 }
 
@@ -253,7 +275,7 @@ impl Oidc {
         let claims = id_token
             .claims(&self.client.id_token_verifier(), &pending.nonce)
             .map_err(|e| OidcError::IdToken(e.to_string()))?;
-        let identity = Identity {
+        let mut identity = Identity {
             issuer: self.issuer.clone(),
             subject: claims.subject().to_string(),
             // E-mail is never used.
@@ -261,7 +283,26 @@ impl Oidc {
             name: claims.name().and_then(|n| n.get(None)).map(|n| n.to_string()),
             groups: claims.additional_claims().groups.clone(),
         };
+        if identity.lacks_profile(&self.policy) {
+            self.top_up(&mut identity, tokens.access_token().clone(), claims.subject().clone()).await;
+        }
         Ok(Login { identity, return_to: pending.return_to })
+    }
+
+    /// Ask the userinfo endpoint for what the ID token left out. A failure is logged and the
+    /// login goes on with what it has: the policy then refuses it with the precise reason.
+    async fn top_up(&self, identity: &mut Identity, access: AccessToken, subject: SubjectIdentifier) {
+        let request = match self.client.user_info(access, Some(subject)) {
+            Ok(r) => r,
+            Err(e) => return warn!(error = %e, "the ID token lacks the profile and the IdP has no userinfo endpoint"),
+        };
+        match request.request_async(&self.http).await {
+            Ok(info) => {
+                identity.fill_from(&info);
+                info!(subject = %identity.subject, "profile claims taken from the IdP's userinfo endpoint");
+            }
+            Err(e) => warn!(error = %e, "the IdP's userinfo endpoint failed; logging in with the ID token alone"),
+        }
     }
 }
 
