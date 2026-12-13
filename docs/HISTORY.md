@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 04:39:32 CET
+Last regenerated: 2026-12-13 12:51:23 CET
 
 ## Summary
 
-- Commits: 771
+- Commits: 774
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,7 +13,26 @@ Last regenerated: 2026-12-13 04:39:32 CET
 ## Graph
 
 ```
-* ddf489e 2026-12-13 alneb  (HEAD -> main) feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
+* 5f08d73 2026-12-13 alneb  (HEAD -> main) feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
+* 98a7275 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
+| * 31a6bed 2026-12-13 alneb  (discovery-unified) feat(matcher): other readings of a song help its names, never its version or length [G-170 part]
+| * 8a6fdc1 2026-12-13 alneb  feat: albums and artists in full, a song's stream on demand, one save [G-366]
+| * 7332116 2026-12-13 alneb  feat(metadata): an album's tracks and an artist's albums, from the catalogue and MusicBrainz [G-173 part]
+| * 9a442ab 2026-12-13 alneb  refactor: the terminal's Discover screen in its own file; three copied blocks folded; web client types
+| * ffb7541 2026-12-13 alneb  feat: artists' photos by name, only with an album of ours to tell namesakes apart [G-102]
+| * 1d78a8d 2026-12-13 alneb  docs(api): a malformed artist id in 'not interested' answers 422, as the server does
+| * e8fac83 2026-12-13 alneb  feat: a Discover home from related artists and what a person plays [G-181, G-183, G-314 part]
+| * 32668d7 2026-12-13 alneb  feat: requests name the project's public address as their contact
+| * bdcba37 2026-12-13 alneb  test(server): a failed test no longer leaves its chorusd running
+| * 5ea4151 2026-12-13 alneb  docs: private figures out of the plan; what the blend test said. ci: work branches
+| * a60836c 2026-12-13 alneb  docs: how the catalogue helps to find media, and how that is judged [G-170 part]
+| * 134622b 2026-12-13 alneb  docs: the catalogue names streamed songs: measured, and first in its step [G-173 part]
+| * deb9c0d 2026-12-13 alneb  docs: every recommender proposes, one algorithm picks [G-183 part]
+| * c9001c4 2026-12-13 alneb  docs: discovery, metadata and statistics as one plan, with the catalogue measured
+| * fda1eaf 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
+|/  
+* 71df5bf 2026-12-13 alneb  docs: history
+* ddf489e 2026-12-13 alneb  feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
 * a39a554 2026-12-13 alneb  docs: history
 * 34f250e 2026-12-13 alneb  feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
 * c3cb234 2026-12-13 alneb  docs: history
@@ -503,6 +522,15 @@ Last regenerated: 2026-12-13 04:39:32 CET
 * | 5dcac28 2026-12-10 alneb  feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
 * | 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
 * | 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
+|/  
+| * 7eda4cc 2026-12-13 alneb  (origin/work/discovery) wip: whole albums and artists, for CI
+| * e3850b8 2026-12-13 alneb  wip: artist photos by name, ratchets paid, for CI
+| * 0e965bf 2026-12-13 alneb  wip: the Discover home, for CI
+|/  
+| * ee5e667 2026-12-13 alneb  (origin/work/streams) wip: the gate reports every stage on work branches
+| * d87c604 2026-12-13 alneb  wip: compile fix
+| * c268b37 2026-12-13 alneb  wip: compile fixes; CI builds chorusd for work branches
+| * 5328cf4 2026-12-13 alneb  wip: web pages, one song whatever its source, albums once
 |/  
 | * 4be5662 2026-12-10 dependabot[bot]  (origin/dependabot/cargo/cargo-3e18b63c0e) build(deps): bump the cargo group with 2 updates
 |/  
@@ -1139,6 +1167,211 @@ Last regenerated: 2026-12-13 04:39:32 CET
 ```
 
 ## Commits with stats
+
+### 5f08d73 — feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
+
+- Author: alneb
+- Date: 2026-12-13
+
+ .github/workflows/ci.yml                           |  30 ++-
+ ...aaa14d1f7158ed1da6a4aa3a1505d696c2e87ec18e.json |  12 -
+ ...a86bea3dc02b209d31e1774b0e2b1826fd320a9410.json |  21 ++
+ ...529756f3b08f7925f19bc1ade85b77f0f88e3a72ae.json |  26 --
+ ...d0fd5487aa506e50344e892f833c4d398cf912996.json} |   4 +-
+ ...ccbf2aafdc55a6a066c0e85d90778166b3e146e519.json |  26 ++
+ ...13a2287741ca33ea85cc363490d38189dea17c1a76.json |  40 ++++
+ ...fe4c6bb41023a58cf126b5abb4de8998fee2beea59.json |  28 +++
+ ...f0d409f7f708c8b98e82d6edc3372c758be7bd0ea.json} |   4 +-
+ ...cd099f9701bab7fae7f1578e5540a3da61bf0d416.json} |   6 +-
+ ...c9f1ba6fc6b7adc6e4ffaba0af17dec1b4c749fce7.json |  35 +++
+ ...9cd74184b96c54a48d53f4ece732ab50ec2b0ae409.json |  26 ++
+ ...37abf7d6a6e685e926eb6f7d49f092b89005d0bdd5.json |  28 +++
+ ...bd3408b818a752d183a2771317d9b590635491078.json} |   6 +-
+ ...6e9c5f0f69f00bd046aca73c6e32d8663d7591b90.json} |   4 +-
+ ...287fa41c9c7d0d83fafe340079385fc52e7eb9941.json} |   4 +-
+ ...7562573d4c001f6b55916c4dd29746f0cf38224bf.json} |   6 +-
+ ...8ea7f442696ba337546bde68183475d3e72f474ed8.json |  26 --
+ ...bb51d7a9be9029a518d966adde999a4e09bce7b9c6.json |  12 +
+ ...b739eb8d444d2f3448848ab2c68225dc925c9f738.json} |   6 +-
+ ...26b2c6abbf5b4dc051cea02afc6dcbd777e1e2bf1a.json |  35 ---
+ ...ad71df790226e20447e71acfaec7416369d5a372f3.json |  26 ++
+ ...cc969cc93adfdf8f7f098ff8143d060ff73dd21bcf.json |  49 ++++
+ ...dfd6d6f7ddd1b78fcf6c8b882e3b55400c94bdff9.json} |   4 +-
+ ...bc089362525688ad93296b804fef31e79a4c00a25.json} |   4 +-
+ ...5df944c12701f58f04fdf9b5c9aee1036a36d57efd.json |  26 --
+ ...08dc53fd9dcf6b5de8e6ea72934331fcd07d5a97ef.json |  50 ++++
+ ...808adb73bfe794a504114aa95520bfeaa0e538d36.json} |   4 +-
+ ...ee2bca48b73677a78c97bb0bb2a8725005a4abfb7.json} |  13 +-
+ Cargo.toml                                         |  11 +
+ crates/chorus-api/src/accounts.rs                  |   2 +
+ crates/chorus-api/src/catalog.rs                   |  20 +-
+ crates/chorus-api/src/discover.rs                  |  30 ++-
+ crates/chorus-api/src/heard.rs                     |  67 +++++-
+ crates/chorus-api/src/lib.rs                       |   2 +
+ crates/chorus-api/src/library.rs                   |  21 +-
+ crates/chorus-api/src/lyrics.rs                    |   5 +-
+ crates/chorus-api/src/metadata.rs                  |   2 +-
+ crates/chorus-api/src/playlists.rs                 |   3 +
+ crates/chorus-api/tests/it/ownership.rs            |   2 +
+ crates/chorus-api/tests/it/plays.rs                |  54 ++++-
+ crates/chorus-client-core/src/listens.rs           |  15 +-
+ crates/chorus-client-core/tests/it/layers.rs       |   2 +
+ crates/chorus-client-core/tests/it/parity.rs       |   2 +
+ crates/chorus-domain/src/listen.rs                 |  91 +++++++
+ crates/chorus-domain/src/time.rs                   |   6 +
+ .../chorus-metadata-sources/tests/it/catalogue.rs  |   2 +-
+ .../tests/it/musicbrainz_source.rs                 |   1 +
+ crates/chorus-metadata/src/lookup.rs               |   2 +
+ crates/chorus-metadata/src/rules/release.rs        |  10 +-
+ crates/chorus-providers/src/stream/cover.rs        |  72 ++++++
+ crates/chorus-providers/src/stream/mod.rs          |   1 +
+ crates/chorus-services/src/art/tests.rs            |   6 +-
+ crates/chorus-services/src/catalog.rs              |   6 +-
+ crates/chorus-services/src/discover/cover.rs       |  44 ++++
+ crates/chorus-services/src/discover/hits.rs        |  36 ++-
+ crates/chorus-services/src/discover/mod.rs         |   1 +
+ crates/chorus-services/src/library.rs              |  14 +-
+ crates/chorus-services/src/metadata/catalogue.rs   |   2 +-
+ crates/chorus-services/src/metadata/matching.rs    |  30 ++-
+ .../chorus-services/src/metadata/matching_tests.rs |  33 +++
+ .../chorus-services/src/metadata/pictures_tests.rs |   4 +-
+ crates/chorus-services/src/model.rs                |   8 +-
+ crates/chorus-services/src/per_user.rs             |   6 +-
+ crates/chorus-services/src/rawtags.rs              |   8 +-
+ crates/chorus-services/src/scrobble/mod.rs         |  12 +-
+ crates/chorus-services/src/search.rs               |   4 +-
+ crates/chorus-store/migrations/0001_schema.sql     |  29 ++-
+ crates/chorus-store/src/album_order.rs             | 131 ++++++++++
+ crates/chorus-store/src/browse.rs                  | 107 +++------
+ crates/chorus-store/src/catalog.rs                 |   4 +-
+ crates/chorus-store/src/genre.rs                   |   5 +-
+ crates/chorus-store/src/heard.rs                   |  63 ++++-
+ crates/chorus-store/src/lib.rs                     |  12 +-
+ crates/chorus-store/src/like.rs                    |   2 +-
+ crates/chorus-store/src/listen_stats.rs            | 127 ++++++++++
+ crates/chorus-store/src/lyrics.rs                  |   4 +-
+ crates/chorus-store/src/picture.rs                 |   4 +-
+ crates/chorus-store/src/playlist.rs                |   5 +-
+ crates/chorus-store/src/release_facts.rs           |  42 +++-
+ crates/chorus-store/src/remote.rs                  |   8 +
+ crates/chorus-store/src/scrobble.rs                |  90 ++++++-
+ crates/chorus-store/src/server_settings.rs         |   5 +-
+ crates/chorus-store/src/visiting.rs                |  41 ++++
+ crates/chorus-subsonic/src/lib.rs                  |   6 +-
+ crates/chorus-wire/src/accounts.rs                 |   4 +
+ crates/chorus-wire/src/plays.rs                    |  48 +++-
+ crates/chorus-wire/src/settings.rs                 |   3 +-
+ docs/ARCHITECTURE.md                               |   4 +-
+ docs/CREDITS.md                                    |  10 +-
+ docs/DEBT.md                                       | 162 ++++++-------
+ docs/GAPS.md                                       |  68 +++---
+ docs/INDEX.md                                      |   8 +-
+ docs/PLAN.md                                       |   2 +-
+ docs/REFACTOR-build-setup.md                       |   6 +-
+ docs/REFACTOR-discovery-b1.md                      |   4 +-
+ docs/REFACTOR-discovery-b2.md                      |   2 +-
+ docs/REFACTOR-discovery-speed.md                   |   6 +-
+ docs/ROADMAP.md                                    |   8 +-
+ docs/api/openapi.json                              | 265 ++++++++++++++++++++-
+ docs/debt-baseline.json                            |   2 +-
+ docs/design/API-LIBRARY-MODEL.md                   |   2 +-
+ docs/design/API.md                                 |   4 +-
+ docs/design/CAPABILITIES.md                        |  77 +++---
+ docs/design/CATALOGUE.md                           |   4 +-
+ docs/design/CLIENT-CORE.md                         |  14 +-
+ docs/design/COVER-ART.md                           |   7 +
+ docs/design/DISCOVERY.md                           |  63 ++++-
+ docs/design/IDENTITY.md                            |   2 +-
+ docs/design/LISTEN-MERGE.md                        |   4 +-
+ docs/design/LYRICS.md                              |   2 +-
+ docs/design/METADATA.md                            |   6 +-
+ docs/design/PERF.md                                |  21 ++
+ docs/design/SCROBBLES.md                           |   2 +
+ docs/design/SHUFFLE.md                             |  16 +-
+ docs/design/SINKS-IMPORTS.md                       |   4 +-
+ docs/design/STORE.md                               |   2 +-
+ docs/design/SUBSONIC.md                            |   8 +-
+ docs/design/TAGS-AND-RENAMER.md                    |   2 +-
+ docs/design/TUI.md                                 |  22 +-
+ docs/design/WEB.md                                 |  13 +
+ docs/research/13-discovery.md                      |   2 +-
+ docs/research/17-catalogue-tiers.md                |   4 +-
+ docs/research/18-feature-inventory.md              |   6 +-
+ docs/research/19-stream-speed.md                   |  10 +-
+ docs/scripts/gate.sh                               |  20 +-
+ web/src/Shell.svelte                               |  21 +-
+ web/src/lib/api/schema.ts                          | 159 ++++++++++++-
+ web/src/lib/changes.svelte.ts                      |   8 +
+ web/src/lib/copyRules.ts                           |  40 ++++
+ web/src/lib/curation.svelte.ts                     |  18 ++
+ web/src/lib/data.ts                                |   3 +
+ web/src/lib/live.svelte.ts                         |  28 ++-
+ web/src/lib/playlists.ts                           |  17 ++
+ web/src/lib/router.svelte.ts                       |  18 +-
+ web/src/lib/tidy.ts                                |  64 +++++
+ web/src/lib/ui/HistoryHead.svelte                  |  46 ++++
+ web/src/lib/ui/LibraryHead.svelte                  |   8 +-
+ web/src/lib/ui/Load.svelte                         |   6 +-
+ web/src/lib/ui/Match.svelte                        |  47 +---
+ web/src/lib/ui/SideBar.svelte                      |  70 ++++--
+ web/src/lib/ui/SongTable.svelte                    |  15 +-
+ web/src/lib/ui/Streams.svelte                      | 161 +++++++++----
+ web/src/lib/ui/actions.ts                          |  23 ++
+ web/src/lib/ui/icons.ts                            |   4 +
+ web/src/lib/ui/server/Folders.svelte               | 106 +++++++++
+ web/src/lib/ui/server/Options.svelte               | 108 +++++++++
+ web/src/lib/ui/server/Streams.svelte               |  62 +++++
+ web/src/lib/ui/server/Users.svelte                 |  92 +++++++
+ web/src/lib/ui/server/Work.svelte                  |  51 ++++
+ web/src/lib/ui/settings/CopyRules.svelte           |  52 ++++
+ web/src/lib/ui/settings/Devices.svelte             |  22 +-
+ web/src/lib/ui/settings/Listening.svelte           |   2 +-
+ web/src/lib/ui/settings/Scrobbling.svelte          | 178 ++++++++++++++
+ web/src/lib/ui/tidy/Changes.svelte                 |  65 +++++
+ web/src/lib/ui/tidy/Choose.svelte                  |  63 +++++
+ web/src/lib/ui/tidy/Claims.svelte                  |  85 +++++++
+ web/src/lib/ui/tidy/Credits.svelte                 |  60 +++++
+ web/src/lib/ui/tidy/EditionSongs.svelte            |  68 ++++++
+ web/src/lib/ui/tidy/Fields.svelte                  |  47 ++++
+ web/src/lib/ui/tidy/Lookup.svelte                  |  67 ++++++
+ web/src/lib/ui/tidy/Named.svelte                   |  19 ++
+ web/src/lib/ui/tidy/Questions.svelte               |  98 ++++++++
+ web/src/lib/ui/tidy/Sources.svelte                 |  19 ++
+ web/src/lib/view.test.ts                           |  10 +-
+ web/src/lib/view.ts                                |   9 +
+ web/src/pages/Edit.svelte                          | 165 +++++++++++++
+ web/src/pages/Genre.svelte                         |  63 +++++
+ web/src/pages/Genres.svelte                        |  54 +++++
+ web/src/pages/History.svelte                       |  98 +++++---
+ web/src/pages/Home.svelte                          | 108 ++++-----
+ web/src/pages/Links.svelte                         | 137 +++++++++++
+ web/src/pages/Marks.svelte                         |   7 +-
+ web/src/pages/Playlists.svelte                     | 121 +++++++---
+ web/src/pages/Search.svelte                        |   7 +-
+ web/src/pages/Server.svelte                        |  19 ++
+ web/src/pages/Settings.svelte                      |  37 +--
+ web/src/pages/Song.svelte                          |  88 ++++---
+ web/src/pages/Stats.svelte                         | 181 ++++++++++++++
+ web/src/pages/Tidy.svelte                          |  24 ++
+ web/src/styles/base.css                            | 103 ++++++++
+ 181 files changed, 5068 insertions(+), 985 deletions(-)
+
+### 98a7275 — fix(scrobble): a web page with status 200 is not a delivered listen
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-providers/src/listenbrainz.rs        | 22 +++++++++++++++++++++-
+ .../chorus-providers/tests/it/listenbrainz_sink.rs | 20 ++++++++++++++++++++
+ 2 files changed, 41 insertions(+), 1 deletion(-)
+
+### 71df5bf — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 88 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 84 insertions(+), 4 deletions(-)
 
 ### ddf489e — feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
 
@@ -12347,6 +12580,18 @@ Last regenerated: 2026-12-13 04:39:32 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 426]
+## main...origin/main [adelante 429]
+ M crates/chorus-metadata-sources/src/musicbrainz/records.rs
+ M crates/chorus-metadata-sources/tests/it/musicbrainz_source.rs
+ M crates/chorus-metadata/src/consensus.rs
+ M crates/chorus-metadata/src/model.rs
+ M crates/chorus-store/migrations/0001_schema.sql
+ M crates/chorus-store/src/browse.rs
+ M crates/chorus-store/src/catalog.rs
+ M crates/chorus-store/src/claim.rs
+ M crates/chorus-store/src/source_link.rs
  M docs/HISTORY.md
+ M docs/design/DISCOVERY.md
+ M web/src/lib/ui/Load.svelte
+ M web/src/lib/ui/Streams.svelte
 ```
