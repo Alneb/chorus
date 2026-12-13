@@ -194,8 +194,9 @@ owned song, and the playlist file has both.
   compile error on our side and a typed error on theirs.
 - **It holds:** one `YoutubeDL` object per worker thread, built from **one** `ydl_options()` (the
   coldstore rule: one command builder), and one `YTMusic()` without auth.
-- **Sandbox** (systemd-run or bwrap, whichever the deployment has; the container image ships
-  bwrap):
+- **Sandbox** (systemd-run or bwrap, whichever the deployment has and works; the container image
+  ships bwrap, but inside a container bwrap can't mount `/proc`, so there the container itself is
+  the sandbox):
   - no access to the library, the database, `server.key` or the user's home;
   - a writable cache directory only;
   - network on;
@@ -1378,3 +1379,4 @@ _Updated in session-016 — 2026-12-11 (the owner's three answers as built, §21
 _Updated in session-017 — 2026-12-12 (B3 as built: hits, streaming, playlist entries, skips; G-256)._
 _Updated after session-017 — 2026-12-13 (visiting songs)._
 _Updated after session-017 — 2026-12-13 (`artist_edge`; shared songs)._
+_Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._

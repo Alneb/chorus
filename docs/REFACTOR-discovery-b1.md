@@ -69,6 +69,9 @@ names the store (the `layers` test still holds).
   - Under **bwrap** (`--unshare-all --share-net`) only these are visible: `/usr` and `/etc`
     read-only, the environment and the code read-only, and one writable cache folder. The
     environment is cleared.
+  - bwrap is tried once at start (`auto`): inside a container (podman, Docker) it can't mount
+    a fresh `/proc`, since parts of the container's are masked, so it is passed over with a WARN
+    and the container is the sandbox (found 2026-12-13 in the published image).
   - Without bwrap it uses `systemd-run --user --scope` with `MemoryMax`.
   - Otherwise there is no sandbox, and a WARN line at every start says so.
 - **Deadlines** per kind: search 5 s, resolve and pages 10 s, control 15 s.
@@ -260,3 +263,4 @@ Open questions for the owner, **answered 2026-12-11** and applied in session 014
 
 _Written in session-013 — 2026-12-11 (discovery B1 as built)._
 _Updated in session-014 — 2026-12-11 (the owner's answers applied)._
+_Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._
