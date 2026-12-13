@@ -2,6 +2,8 @@
   import { playlists } from "../data";
   import { changes } from "../changes.svelte";
   import { href, router, type Route } from "../router.svelte";
+  import { notices } from "../notices.svelte";
+  import { newPlaylist } from "./actions";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import Load from "./Load.svelte";
@@ -40,7 +42,10 @@
   {@render places(top)}
   <h2>Your library</h2>
   {@render places(library)}
-  <h2>Playlists</h2>
+  <div class="over">
+    <h2><a href="/playlists">Playlists</a></h2>
+    <button type="button" class="round" aria-label="New playlist" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" size={18} /></button>
+  </div>
   <div class="lists">
     <Load load={lists}>
       {#snippet children(all)}
@@ -51,7 +56,7 @@
             <span class="cut">{p.name}</span>
           </a>
         {:else}
-          <p><small>Nothing here yet. Add a song to a playlist from its menu.</small></p>
+          <p><small>None yet. Make one with the plus above.</small></p>
         {/each}
       {/snippet}
     </Load>
@@ -77,6 +82,15 @@
     margin: 18px 10px 5px;
     color: var(--ink-soft);
     font-size: 13.5px;
+  }
+  .over {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+  }
+  .over .round {
+    width: 30px;
+    height: 30px;
   }
   .place,
   .list {

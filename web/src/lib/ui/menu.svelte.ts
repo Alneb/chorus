@@ -17,11 +17,11 @@ class Menu {
   open(e: MouseEvent, items: Item[]): void {
     e.preventDefault();
     e.stopPropagation();
-    const button = e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined;
-    this.#from = button;
-    const atPointer = e.type === "contextmenu" || button === undefined;
-    this.at = atPointer ? new DOMRect(e.clientX, e.clientY) : button.getBoundingClientRect();
     this.items = items;
+    // A menu that leads to another one: the event is over, and the second opens where the first was.
+    if (!(e.currentTarget instanceof HTMLElement)) return;
+    this.#from = e.currentTarget;
+    this.at = e.type === "contextmenu" ? new DOMRect(e.clientX, e.clientY) : e.currentTarget.getBoundingClientRect();
   }
 
   close(): void {

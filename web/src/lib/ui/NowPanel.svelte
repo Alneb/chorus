@@ -7,6 +7,7 @@
   import { href } from "../router.svelte";
   import Cover from "./Cover.svelte";
   import Load from "./Load.svelte";
+  import Stars from "./Stars.svelte";
   import Lyrics from "./Lyrics.svelte";
   import UpNext from "./UpNext.svelte";
 
@@ -39,6 +40,7 @@
       <Load load={() => recording(t.recording)}>
         {#snippet children(r)}
           <dl>
+            <dt>Rating</dt><dd><Stars recording={t.recording} title={t.title} /></dd>
             <dt>Album</dt><dd><a href={href({ page: "album", id: t.album_id })}>{t.album}</a></dd>
             {#if t.year !== null && t.year !== undefined}<dt>Year</dt><dd>{t.year}</dd>{/if}
             <dt>Format</dt><dd>{format(t)}</dd>

@@ -4,6 +4,8 @@
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
 
+  /** Once this menu has closed: what it does may open the next one. */
+  const after = (act: () => void) => (): void => { setTimeout(act); };
   const anchor = { getBoundingClientRect: () => menu.at };
 </script>
 
@@ -21,8 +23,8 @@
         {#if open}
           <div {...wrapperProps}>
             <div {...props} class="menu">
-              {#each menu.items as item (item.label)}
-                <DropdownMenu.Item onSelect={item.act} textValue={item.label}>
+              {#each menu.items as item, i (i)}
+                <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
                   {#snippet child({ props: row })}
                     <div {...row} class="item" class:checked={item.checked} aria-current={item.checked}>
                       {#if item.icon !== undefined}<Icon name={item.icon} size={18} />{/if}

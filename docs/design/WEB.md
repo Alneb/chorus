@@ -68,6 +68,8 @@ Neither copy can drift alone: both are tested against `crates/chorus-client-core
 | W6 Curation | inbox, edits, merges, sources, tag editor | G-204, G-199, G-305 |
 | W7 Administration (browser) | users, folders, jobs, settings | G-206, G-092, G-096, G-131, G-205 |
 
+**The order changed (owner, 2026-12-13): the web UI is finished first**, then the phone. The Android test app is written and parked in `apps/phone-test` [G-341]. In the emulator (Android 15) it compiled the core unchanged and played through five minutes of forced deep sleep without losing sound, while Android woke the page once a minute. Removing the app from the recent ones ended the music, since Tauri quits with its last window; a fix is written and not tried yet. The hour on a real phone has not been done.
+
 **Main risk, tested before W2:** Android suspends a Tauri app's web view in the background (why ADR 0007 rejected Tauri mobile). The sound must not depend on the web view: a foreground service holds the process and the core plays. The test is a minimal app that plays for an hour with the screen off. If Android stops it, the phone decision goes back to the owner.
 
 ### Where it stands (2026-12-12)
@@ -77,6 +79,8 @@ Neither copy can drift alone: both are tested against `crates/chorus-client-core
 - **Built ahead of the order, from W2:** first versions of Home, the library, album, artist and playlist pages, Search, History and Settings. They were written before the base was finished; the owner asked to return to this plan, so the base and the Android test come next.
 - **The shared rules** [G-339] are in TypeScript, tested with client-core's examples (§2.3). The need was real: the two copies had already drifted (a lyric line lit 150 ms early in the browser, 200 ms elsewhere; the clock rounded up in one and down in the other).
 - **Sorting on a playlist's page**, with the orders and names of the terminal's `O` menu; the songs play in the order shown.
+- **Playlists can be made and changed** [G-202]: create, rename, copy, delete (asked first), add songs from any menu, reorder by dragging or from the song's menu, remove. Adding and removing offer "Undo" at once, and the playlist's menu takes back any of its last ten edits. Dragging works only in the playlist's own order, since a place in a sorted list means nothing.
+- **Star ratings for songs** [G-203], in a song's menu and beside the song that plays. Albums and artists wait for their group's id in the album the API sends.
 - **Compressed files:** the build leaves a `.gz` beside each script and stylesheet and chorusd sends it (94 kB instead of 295 kB).
 - **openapi-fetch stays at 0.15.2:** 0.17's `Readable<T>` rewrites the response types and mangles the branded ids.
 
@@ -105,4 +109,4 @@ Neither copy can drift alone: both are tested against `crates/chorus-client-core
 The waveform needs data no client has yet: peaks per song, measured on the server beside loudness [G-344].
 
 _Updated after session-017 — 2026-12-12 (new)._
-_Updated after session-017 — 2026-12-13 (progress; the shared rules in TypeScript)._
+_Updated after session-017 — 2026-12-13 (progress; shared rules, playlist editing, ratings; the web before the phone)._

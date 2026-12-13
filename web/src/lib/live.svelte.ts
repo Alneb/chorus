@@ -138,7 +138,7 @@ class Live {
   #spread(entities: Set<string>, all: boolean): void {
     const any = (...names: string[]): boolean => all || names.some((n) => entities.has(n));
     if (any("queue")) this.#player?.queueChanged();
-    if (any("like")) void marks.load().catch(() => undefined);
+    if (any("like", "rating")) void marks.load().catch(() => undefined);
     if (any("listen")) changes.saw("history");
     if (any("playlist")) changes.saw("playlists");
     if (any("artist", "release", "recording", "assets")) changes.saw("library");
