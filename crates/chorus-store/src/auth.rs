@@ -232,6 +232,14 @@ impl WriteTx {
         legacy_login: bool,
     ) -> Result<Id<Device>> {
         let (owner, now, k, sc) = (user.raw(), self.now().0, kind.as_str(), scopes_to_text(scopes));
+        // A revoked device stays for its listens, but its name is free again.
+        sqlx::query!(
+            "UPDATE device SET name = name || ' (removed ' || id || ')' WHERE user_id = ? AND name = ? AND revoked_at IS NOT NULL",
+            owner,
+            name
+        )
+        .execute(self.conn())
+        .await?;
         let uuid = crate::library::public_id();
         let id = sqlx::query_scalar!(
             r#"INSERT INTO device (uuid, user_id, name, kind, scopes, legacy_login, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
@@ -841,6 +849,14 @@ mod tests {
         assert_eq!(store.legacy_devices("owner").await.unwrap().len(), 0);
         let dev = store.device(d).await.unwrap().unwrap();
         assert!(dev.revoked && dev.generation == 2 && !dev.allows(Scope::Stream));
+
+        // Its name is free for the next one, however often.
+        for _ in 0..2 {
+            let mut tx = store.write().await.unwrap();
+            let again = tx.create_device(u, "Symfonium", k, k.default_scopes(), true).await.unwrap();
+            assert!(tx.revoke_device(again).await.unwrap());
+            tx.commit().await.unwrap();
+        }
     }
 
     #[tokio::test]

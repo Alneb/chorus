@@ -79,3 +79,66 @@ async function undoLast(id: Uid): Promise<void> {
   const last = (await edits(id))[0];
   if (last !== undefined) await undo(id, last.id);
 }
+
+export type Role = Schemas["Role"];
+export type Folder = Schemas["FolderDto"];
+
+/** Let somebody see or change the list, or (without a role) no longer. */
+export async function share(id: Uid, user: string, role: Role | null): Promise<void> {
+  must(await api.PUT("/api/playlists/{id}/members", { params: at(id), body: { user, role } }));
+  changes.saw("playlists");
+}
+
+export async function giveAway(id: Uid, user: string): Promise<void> {
+  must(await api.PUT("/api/playlists/{id}/owner", { params: at(id), body: { user } }));
+  changes.saw("playlists");
+}
+
+/** "Moods / Night": a folder with the ones it is in. */
+export function folderPath(folders: readonly Folder[], id: Folder["id"]): string {
+  const f = folders.find((x) => x.id === id);
+  if (f === undefined) return "";
+  return f.parent === null || f.parent === undefined ? f.name : `${folderPath(folders, f.parent)} / ${f.name}`;
+}
+
+export async function putIn(id: Uid, folder: Folder["id"] | null): Promise<void> {
+  must(await api.PATCH("/api/playlists/{id}", { params: at(id), body: { folder } }));
+  changes.saw("playlists");
+}
+
+export async function newFolder(name: string, parent: Folder["id"] | null = null): Promise<Folder> {
+  const made = must(await api.POST("/api/playlist-folders", { body: { name, parent } }));
+  changes.saw("playlists");
+  return made;
+}
+
+export async function renameFolder(id: Folder["id"], name: string): Promise<void> {
+  mustBeDone(await api.PATCH("/api/playlist-folders/{id}", { params: { path: { id } }, body: { name } }));
+  changes.saw("playlists");
+}
+
+export async function eraseFolder(id: Folder["id"]): Promise<void> {
+  mustBeDone(await api.DELETE("/api/playlist-folders/{id}", { params: { path: { id } } }));
+  changes.saw("playlists");
+}
+
+/** Say which song of the library an entry is. */
+export async function match(id: Uid, entry: EntryId, recording: Schemas["RecordingUid"]): Promise<void> {
+  must(await api.POST("/api/playlists/{id}/entries/match", { params: at(id), body: { entry, recording } }));
+  changes.saw("playlists");
+  notices.say("Matched", { label: "Undo", act: () => undoLast(id) });
+}
+
+/** Look an entry up at the stream sources; a sure find is kept at once. */
+export async function find(id: Uid, entry: EntryId): Promise<Schemas["EntryFound"]> {
+  const found = must(await api.POST("/api/playlists/{id}/entries/find", { params: at(id), body: { entry } }));
+  if (found.outcome === "found") changes.saw("playlists");
+  return found;
+}
+
+export const deletedImports = async (): Promise<Schemas["DeletedImportDto"][]> => must(await api.GET("/api/playlists/deleted-imports"));
+
+export async function restore(source: string): Promise<void> {
+  must(await api.POST("/api/playlists/deleted-imports/restore", { body: { source } }));
+  changes.saw("playlists");
+}

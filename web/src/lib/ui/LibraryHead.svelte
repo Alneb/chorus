@@ -7,7 +7,7 @@
 
 <header>
   <h1>{parts[page]}</h1>
-  {@render children?.()}
+  {#if children !== undefined}<div class="acts">{@render children()}</div>{/if}
 </header>
 <nav aria-label="Library">
   {#each Object.entries(parts) as [id, label] (id)}
@@ -22,6 +22,12 @@
     justify-content: space-between;
     gap: 16px;
     padding: 26px 28px 14px;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
   }
   nav {
     display: none;

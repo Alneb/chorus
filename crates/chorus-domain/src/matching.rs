@@ -5,7 +5,7 @@
 //! * **Folding** ([`fold`]): chorus's `normalise` (NFKC, lowercase, punctuation as separators)
 //!   plus accents removed, as ListenBrainz's mapper does with `unidecode` ("Beyonce" = "Beyoncé").
 //! * **Edit distance classes** (ListenBrainz's MBID mapper, GPL-2.0-or-later, rules reimplemented):
-//!   artist and title both equal → [`Quality::Exact`]; both within 2 edits → `High`; within 5 →
+//!   artist and title both equal → [`MatchQuality::Exact`]; both within 2 edits → `High`; within 5 →
 //!   `Medium`. A match found only after **detuning** (cutting "feat. …", "(Remastered)", " - Live"
 //!   from the title, or everything after the first "," "&" "feat." from the artist) is `Low`,
 //!   and its similarity counts 0.9.
@@ -29,7 +29,7 @@ use crate::id::{Isrc, Mbid};
 use crate::listen::{ListenText, normalise};
 use crate::time::DurationMs;
 
-/// The weighted score a candidate needs (with a good enough [`Quality`]) to be accepted.
+/// The weighted score a candidate needs (with a good enough [`MatchQuality`]) to be accepted.
 pub const ACCEPT: f64 = 0.85;
 /// Lengths this close count as equal (encodings, silence, rounding to seconds).
 pub const LENGTH_GRACE_MS: u64 = 3_000;
@@ -49,7 +49,7 @@ const W_RELEASE: f64 = 0.10;
 
 crate::wire_enum! {
     /// How closely the names agree, ListenBrainz's match classes, worst first.
-    pub enum Quality {
+    pub enum MatchQuality {
         /// Matched only after cutting decorations ("feat. …", "(Remastered)").
         Low = "low",
         /// Artist and title each within 5 edits.
@@ -61,7 +61,7 @@ crate::wire_enum! {
     }
 }
 
-impl Quality {
+impl MatchQuality {
     const fn rank(self) -> u8 {
         match self {
             Self::Low => 0,
@@ -116,7 +116,7 @@ pub struct Score {
     /// Weighted similarity, 0..=1.
     pub value: f64,
     /// `None`: the names are too far apart, or the lengths veto it.
-    pub quality: Option<Quality>,
+    pub quality: Option<MatchQuality>,
     /// Both lengths known and within [`LENGTH_GRACE_MS`].
     pub length_agrees: bool,
     /// "title exact, artist within 2 edits, length within 3 s, release matches".
@@ -128,8 +128,8 @@ impl Score {
     pub fn accepted(&self) -> bool {
         self.value >= ACCEPT
             && match self.quality {
-                Some(Quality::Low) => self.length_agrees,
-                Some(q) => q.rank() >= Quality::Medium.rank(),
+                Some(MatchQuality::Low) => self.length_agrees,
+                Some(q) => q.rank() >= MatchQuality::Medium.rank(),
                 None => false,
             }
     }
@@ -239,13 +239,13 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
     let quality = if vetoed || worst > MEDIUM_MAX_EDITS {
         None
     } else if t_det || a_det {
-        Some(Quality::Low)
+        Some(MatchQuality::Low)
     } else if worst == 0 {
-        Some(Quality::Exact)
+        Some(MatchQuality::Exact)
     } else if worst <= HIGH_MAX_EDITS {
-        Some(Quality::High)
+        Some(MatchQuality::High)
     } else {
-        Some(Quality::Medium)
+        Some(MatchQuality::Medium)
     };
     let length_agrees = length.is_some_and(|(_, _, d)| d <= LENGTH_GRACE_MS);
 
@@ -316,7 +316,7 @@ mod tests {
             &text("Burial", "Archangel", Some("Untrue"), Some(238)),
             &cand("Burial", "Archangel", "Untrue", Some(239)),
         );
-        assert_eq!(s.quality, Some(Quality::Exact));
+        assert_eq!(s.quality, Some(MatchQuality::Exact));
         assert!(s.accepted());
         assert!(s.value > 0.99, "{}", s.value);
         assert_eq!(s.why, "title exact, artist exact, length within 3 s, release matches");
@@ -325,10 +325,10 @@ mod tests {
     #[test]
     fn typos_and_accents_stay_high_quality() {
         let s = score(&text("Beyonce", "Halo", None, None), &cand("Beyoncé", "Halo", "", None));
-        assert_eq!(s.quality, Some(Quality::Exact), "accents fold away");
+        assert_eq!(s.quality, Some(MatchQuality::Exact), "accents fold away");
         let s =
             score(&text("Radiohed", "Paranoid Android", None, None), &cand("Radiohead", "Paranoid Android", "", None));
-        assert_eq!(s.quality, Some(Quality::High));
+        assert_eq!(s.quality, Some(MatchQuality::High));
         assert!(s.accepted(), "{s:?}");
     }
 
@@ -336,7 +336,7 @@ mod tests {
     fn short_titles_need_more_than_a_lenient_edit_distance() {
         // "help" → "hurt" is 3 edits (Medium by ListenBrainz's count) but shares a quarter of the title.
         let s = score(&text("The Beatles", "Help", None, None), &cand("The Beatles", "Hurt", "", None));
-        assert_eq!(s.quality, Some(Quality::Medium));
+        assert_eq!(s.quality, Some(MatchQuality::Medium));
         assert!(!s.accepted(), "{s:?}");
     }
 
@@ -356,7 +356,7 @@ mod tests {
         let remaster = text("Portishead", "Glory Box (Remastered 2011)", None, None);
         let c = cand("Portishead", "Glory Box", "", Some(305));
         let s = score(&remaster, &c);
-        assert_eq!(s.quality, Some(Quality::Low));
+        assert_eq!(s.quality, Some(MatchQuality::Low));
         assert!(!s.accepted(), "no length: not enough");
         let mut timed = remaster;
         timed.duration = Some(DurationMs(306_000));
@@ -371,7 +371,7 @@ mod tests {
             &text("Metric", "Gimme Sympathy", None, Some(240)),
             &cand("Metric feat. Lou Reed", "Gimme Sympathy", "", Some(241)),
         );
-        assert_eq!(s.quality, Some(Quality::Low));
+        assert_eq!(s.quality, Some(MatchQuality::Low));
         assert!(s.accepted(), "the length confirms it: {s:?}");
     }
 

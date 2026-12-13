@@ -7,7 +7,7 @@
 use chorus_domain::rating::TargetKind;
 use chorus_domain::source::Source;
 use chorus_wire::metadata::{
-    EntitySources, LinkIn, LinkOut, LookupIn, LookupOut, RecordDto, RecordRefDto, SourceStatus, UseClaimIn,
+    EntitySources, LookupIn, LookupOut, RecordDto, RecordRefDto, SourceLinkIn, SourceLinkOut, SourceStatus, UseClaimIn,
 };
 use reqwest::Method;
 
@@ -26,13 +26,18 @@ impl Api {
         kind: TargetKind,
         id: &str,
         record: RecordRefDto,
-    ) -> Result<LinkOut, Failure> {
+    ) -> Result<SourceLinkOut, Failure> {
         let path = format!("api/metadata/{}/{id}/links", kind.as_str());
-        self.send(Method::POST, &path, Some(&LinkIn { record })).await
+        self.send(Method::POST, &path, Some(&SourceLinkIn { record })).await
     }
 
     /// "This match is wrong": lift the entity's links to `source`, for good (curate).
-    pub async fn unlink_entity_source(&self, kind: TargetKind, id: &str, source: Source) -> Result<LinkOut, Failure> {
+    pub async fn unlink_entity_source(
+        &self,
+        kind: TargetKind,
+        id: &str,
+        source: Source,
+    ) -> Result<SourceLinkOut, Failure> {
         let path = format!("api/metadata/{}/{id}/links/{}", kind.as_str(), source.as_str());
         self.send::<(), _>(Method::DELETE, &path, None).await
     }

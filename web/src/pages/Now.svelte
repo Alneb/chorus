@@ -24,7 +24,7 @@
           {#if !phone}<small>{format(t)}</small>{/if}
         {/if}
       </span>
-      {#if t !== undefined && phone}<Heart recording={t.recording} title={t.title} />{/if}
+      {#if t !== undefined && phone}<Heart of={{ kind: "recording", id: t.recording }} title={t.title} />{/if}
     </div>
     {#if phone}
       <Position tall />

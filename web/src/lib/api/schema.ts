@@ -4275,6 +4275,8 @@ export interface components {
             entry: components["schemas"]["PlaylistEntryUid"];
             recording: components["schemas"]["RecordingUid"];
         };
+        /** @enum {string} */
+        MatchQuality: "low" | "medium" | "high" | "exact";
         /** @description `POST /api/discover/materialise`: a search row somebody wants to play or keep. */
         Materialise: {
             /** @description The row's `hit`. */
@@ -4893,7 +4895,7 @@ export interface components {
          */
         Push: components["schemas"]["SyncPush"] | components["schemas"]["ConnectOut"];
         /** @enum {string} */
-        Quality: "low" | "medium" | "high" | "exact";
+        Quality: "original" | "high" | "normal" | "low" | "mp3_high" | "mp3_normal" | "mp3_low";
         /** @description What a person typed. */
         QueryIn: {
             artist?: string | null;
@@ -5754,6 +5756,23 @@ export interface components {
             method: string;
             record: components["schemas"]["RecordRefDto"];
         };
+        /** @description `POST /api/metadata/{kind}/{id}/links`: link the entity to a source's record by hand. */
+        SourceLinkIn: {
+            record: components["schemas"]["RecordRefDto"];
+        };
+        /** @description What a link or unlink did. */
+        SourceLinkOut: {
+            /**
+             * Format: int32
+             * @description Links added (link) or lifted (unlink); 0 when there was nothing to do.
+             */
+            changed: number;
+            /**
+             * Format: int32
+             * @description Link only: the record's MBID is another library entity's already (a duplicate to merge).
+             */
+            taken: number;
+        };
         /** @description `GET /api/metadata/sources`: every source that has said something, or is on. */
         SourceStatus: {
             /** Format: int64 */
@@ -5836,7 +5855,7 @@ export interface components {
             /** Format: int64 */
             listens: number;
             method: components["schemas"]["LinkMethod"];
-            quality?: components["schemas"]["Quality"] | null;
+            quality?: components["schemas"]["MatchQuality"] | null;
             recording: components["schemas"]["RecordingUid"];
             /** @description The recording's credit and first title, as the library has them. */
             recording_artist: string;
@@ -6374,6 +6393,7 @@ export type SchemaMarkDto = components['schemas']['MarkDto'];
 export type SchemaMarkEventDto = components['schemas']['MarkEventDto'];
 export type SchemaMarkPage = components['schemas']['MarkPage'];
 export type SchemaMatchEntry = components['schemas']['MatchEntry'];
+export type SchemaMatchQuality = components['schemas']['MatchQuality'];
 export type SchemaMaterialise = components['schemas']['Materialise'];
 export type SchemaMaterialised = components['schemas']['Materialised'];
 export type SchemaMbLookups = components['schemas']['MbLookups'];
@@ -6522,6 +6542,8 @@ export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPag
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
 export type SchemaSource = components['schemas']['Source'];
 export type SchemaSourceLinkDto = components['schemas']['SourceLinkDto'];
+export type SchemaSourceLinkIn = components['schemas']['SourceLinkIn'];
+export type SchemaSourceLinkOut = components['schemas']['SourceLinkOut'];
 export type SchemaSourceStatus = components['schemas']['SourceStatus'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
@@ -11574,7 +11596,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LinkIn"];
+                "application/json": components["schemas"]["SourceLinkIn"];
             };
         };
         responses: {
@@ -11583,7 +11605,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkOut"];
+                    "application/json": components["schemas"]["SourceLinkOut"];
                 };
             };
             /** @description merged: `Location` names the survivor */
@@ -11640,7 +11662,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkOut"];
+                    "application/json": components["schemas"]["SourceLinkOut"];
                 };
             };
             /** @description merged: `Location` names the survivor */

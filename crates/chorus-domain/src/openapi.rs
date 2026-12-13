@@ -91,7 +91,7 @@ wire_enum_schema!(
     crate::link::LinkMethod,
     crate::source::Source,
     crate::genre::TagSource,
-    crate::matching::Quality,
+    crate::matching::MatchQuality,
     crate::like::Feeling,
     crate::outbox::Sink,
     crate::outbox::AccountState,

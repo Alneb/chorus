@@ -35,8 +35,6 @@
   }
   h2 > :global(button) {
     margin-inline-start: auto;
-    padding: 6px 13px;
-    font-size: 13px;
   }
   small {
     margin-inline: 10px 12px;

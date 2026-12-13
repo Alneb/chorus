@@ -23,8 +23,8 @@ use chorus_services::metadata::explore::{EntityKind, Explored, RecordKind, Recor
 use chorus_services::metadata::{Facts, Heard, Judged, LookedUp, Metadata, MetadataError, Query, Record};
 use chorus_services::model::{Actor, Resolved};
 use chorus_wire::metadata::{
-    CandidateDto, ClaimDto, EntitySources, FactsDto, FieldSources, LinkIn, LinkOut, LookupIn, LookupOut, QueryIn,
-    RecordDto, RecordRefDto, RelatedDto, SourceLinkDto, SourceStatus, StatedDto, UseClaimIn,
+    CandidateDto, ClaimDto, EntitySources, FactsDto, FieldSources, LookupIn, LookupOut, QueryIn, RecordDto,
+    RecordRefDto, RelatedDto, SourceLinkDto, SourceLinkIn, SourceLinkOut, SourceStatus, StatedDto, UseClaimIn,
 };
 
 use crate::extract::Json;
@@ -53,22 +53,22 @@ pub async fn entity_sources(
 /// Link the entity to a source's record by hand: one journaled, undoable decision. A pair refused
 /// before is linked again (a person may). Linking to a MusicBrainz record also fills the entity's
 /// empty MBID.
-#[utoipa::path(post, path = "/api/metadata/{kind}/{id}/links", tag = "curation", operation_id = "link_entity_source", request_body = LinkIn,
+#[utoipa::path(post, path = "/api/metadata/{kind}/{id}/links", tag = "curation", operation_id = "link_entity_source", request_body = SourceLinkIn,
     params(("kind" = TargetKind, Path), ("id" = String, Path, description = "the uuid of a recording, release group, release or artist")),
     security(("device_key" = ["curate"]), ("session" = [])),
-    responses((status = 200, body = LinkOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
+    responses((status = 200, body = SourceLinkOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
         (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn link_entity_source(
     auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
     uri: Uri,
     Path((kind, id)): Path<(TargetKind, String)>,
-    Json(body): Json<LinkIn>,
-) -> Result<Json<LinkOut>, ApiError> {
+    Json(body): Json<SourceLinkIn>,
+) -> Result<Json<SourceLinkOut>, ApiError> {
     let (entity, row) = entity_of(&state, &uri, kind, &id).await?;
     let record = record_of(&body.record)?;
     let done = state.svc().sources().link(entity, row, record, &actor(&auth)).await.map_err(service_err)?;
-    Ok(Json(LinkOut { changed: count(done.added), taken: count(done.taken) }))
+    Ok(Json(SourceLinkOut { changed: count(done.added), taken: count(done.taken) }))
 }
 
 /// "This match is wrong": lift the entity's links to `source` and keep them from coming back
@@ -77,17 +77,17 @@ pub async fn link_entity_source(
 #[utoipa::path(delete, path = "/api/metadata/{kind}/{id}/links/{source}", tag = "curation", operation_id = "unlink_entity_source",
     params(("kind" = TargetKind, Path), ("id" = String, Path, description = "the uuid of a recording, release group, release or artist"), ("source" = Source, Path)),
     security(("device_key" = ["curate"]), ("session" = [])),
-    responses((status = 200, body = LinkOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
+    responses((status = 200, body = SourceLinkOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
         (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn unlink_entity_source(
     auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
     uri: Uri,
     Path((kind, id, source)): Path<(TargetKind, String, Source)>,
-) -> Result<Json<LinkOut>, ApiError> {
+) -> Result<Json<SourceLinkOut>, ApiError> {
     let (entity, row) = entity_of(&state, &uri, kind, &id).await?;
     let events = state.svc().sources().unlink(entity, row, source, &actor(&auth)).await.map_err(service_err)?;
-    Ok(Json(LinkOut { changed: count(events.len()), taken: 0 }))
+    Ok(Json(SourceLinkOut { changed: count(events.len()), taken: 0 }))
 }
 
 /// "Use this value": the field takes what the source says now, as a manual edit (it holds over

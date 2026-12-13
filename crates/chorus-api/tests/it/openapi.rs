@@ -175,3 +175,38 @@ fn path_parameters_are_in_the_path() {
         }
     }
 }
+
+/// Two types of one name would share one schema, and the clients would get the wrong one.
+#[test]
+fn schema_names_are_unique() {
+    let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut defined = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for dir in ["chorus-wire", "chorus-domain"] {
+        for file in walkdir::WalkDir::new(crates.join(dir).join("src")) {
+            let file = file.unwrap();
+            if file.path().extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(file.path()).unwrap();
+            for name in schemas_in(&text) {
+                defined.entry(name).or_default().push(file.path().display().to_string());
+            }
+        }
+    }
+    assert!(defined.len() > 100, "the scan finds the schemas: {}", defined.len());
+    defined.retain(|_, at| at.len() > 1);
+    assert!(defined.is_empty(), "types that share a schema name: {defined:#?}");
+}
+
+/// The types that get a schema: derived, or listed in chorus-domain's `openapi.rs`.
+fn schemas_in(text: &str) -> Vec<String> {
+    let mut derives = false;
+    let mut out = Vec::new();
+    for line in text.lines().map(str::trim) {
+        let listed = line.strip_prefix("crate::").and_then(|l| l.strip_suffix(',')).and_then(|l| l.rsplit("::").next());
+        let defined = line.strip_prefix("pub struct ").or_else(|| line.strip_prefix("pub enum ")).filter(|_| derives);
+        out.extend(listed.or(defined).and_then(|n| n.split(|c: char| !c.is_alphanumeric()).next()).map(str::to_owned));
+        derives = line.contains("ToSchema") || (derives && (line.starts_with('#') || line.starts_with("//")));
+    }
+    out
+}

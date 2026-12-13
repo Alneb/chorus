@@ -1,9 +1,8 @@
 <script lang="ts">
-  import type { Schemas } from "../api/client";
-  import { marks } from "../marks.svelte";
+  import { marks, type Target } from "../marks.svelte";
   import Icon from "./Icon.svelte";
-  const { recording, title }: { recording: Schemas["RecordingUid"]; title: string } = $props();
-  const loved = $derived(marks.loved.has(recording));
+  const { of, title }: { of: Target; title: string } = $props();
+  const loved = $derived(marks.loved(of));
 </script>
 
 <button
@@ -14,7 +13,7 @@
   aria-label="Love {title}"
   onclick={(e) => {
     e.stopPropagation();
-    marks.toggle(recording);
+    marks.love(of, !loved);
   }}
 >
   <Icon name="heart" fill={loved} size={18} />

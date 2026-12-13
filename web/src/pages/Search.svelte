@@ -7,7 +7,11 @@
   import Shelf from "../lib/ui/Shelf.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
   import Streams from "../lib/ui/Streams.svelte";
+  import SortBy from "../lib/ui/SortBy.svelte";
   import { words } from "../lib/ui/words.svelte";
+  import { arranged, OWN, trackKeys, type Choice } from "../lib/view";
+
+  let choice: Choice = $state.raw(OWN);
 </script>
 
 <SearchBox title="Search" hint="Songs, albums, artists" />
@@ -19,6 +23,7 @@
     {@const q = words.settled}
     <Load load={() => search(q)}>
       {#snippet children(r)}
+        {@const tracks = arranged(r.tracks, trackKeys, choice)}
         {#if r.artists.length > 0}
           <section>
             <h2>Artists</h2>
@@ -29,8 +34,8 @@
         {/if}
         <Shelf title="Albums" albums={r.albums} />
         {#if r.tracks.length > 0}
-          <h2 class="songs">Songs</h2>
-          <SongTable tracks={r.tracks} play={(i) => { player.play({ kind: "search", query: q }, r.tracks.map((t) => t.id), i); }} />
+          <h2 class="songs">Songs <SortBy list="search" {choice} change={(c) => { choice = c; }} /></h2>
+          <SongTable {tracks} play={(i) => { player.play({ kind: "search", query: q }, tracks.map((t) => t.id), i); }} />
         {/if}
         {#if r.artists.length + r.albums.length + r.tracks.length === 0}
           <p class="none">Nothing in your library for “{q}”.</p>
@@ -46,6 +51,9 @@
     padding: 8px 28px;
   }
   .songs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     padding: 8px 28px;
   }
   .artists {

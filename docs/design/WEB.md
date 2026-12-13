@@ -81,7 +81,12 @@ Neither copy can drift alone: both are tested against `crates/chorus-client-core
 - **Sorting on a playlist's page**, with the orders and names of the terminal's `O` menu; the songs play in the order shown.
 - **Playlists can be made and changed** [G-202]: create, rename, copy, delete (asked first), add songs from any menu, reorder by dragging or from the song's menu, remove. Adding and removing offer "Undo" at once, and the playlist's menu takes back any of its last ten edits. Dragging works only in the playlist's own order, since a place in a sorted list means nothing.
 - **Home** [G-116]: "Back to these" (the last albums played), the week, "Most played" of the last 30 days with how often and a button that plays its songs, "Not heard for a while" (favourites nobody put on for half a year), newly added, picked at random. The counts come from the server (52 ms over 110,000 listens, 5 ms for a month). Shelves from outside (ListenBrainz weeklies, releases) come with [G-314].
-- **Star ratings for songs** [G-203], in a song's menu and beside the song that plays. Albums and artists wait for their group's id in the album the API sends.
+- **Marks** [G-203]: love, rate and keep out of shuffle a song, album or artist, hate a song; "What you loved and rated" (from History) lists every change with its undo. An album's marks are on its release group, whichever edition is open.
+- **A page per song** [G-200]: who made it, the albums it is on, and the files and streams it can play from, where the user can settle on one. An album's page lists its other editions; an artist's page has the portrait, the text with its source and licence, albums by kind, and related artists.
+- **Sharing, folders, matching** [G-202]: a missing song of a playlist can be looked up at the stream sources or matched to a song of the library by hand.
+- **The queue** [G-155]: what was queued can be reordered by dragging or from the menu, and songs of the list can join it. How to shuffle is on a right click of the shuffle button and in Settings.
+- **Settings**: sound quality for the apps, hidden songs, apps and their passwords, the account's password, signing out everywhere, the library's totals.
+- **Two API types with one name** gave the pages the wrong list of sound qualities (the later one won in `openapi.json`). `schema_names_are_unique` now fails on that.
 - **Compressed files:** the build leaves a `.gz` beside each script and stylesheet and chorusd sends it (94 kB instead of 295 kB).
 - **openapi-fetch stays at 0.15.2:** 0.17's `Readable<T>` rewrites the response types and mangles the branded ids.
 

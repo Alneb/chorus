@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { playlists } from "../data";
+  import { playlists, type Playlist } from "../data";
   import { changes } from "../changes.svelte";
+  import { folderPath } from "../playlists";
   import { href, router, type Route } from "../router.svelte";
   import { notices } from "../notices.svelte";
   import { newPlaylist } from "./actions";
@@ -37,6 +38,14 @@
   {/each}
 {/snippet}
 
+{#snippet list(p: Playlist)}
+  {@const to = href({ page: "playlist", id: p.id })}
+  <a class="list" href={to} aria-current={router.path === to ? "page" : undefined}>
+    <span class="pic"><PlaylistPicture id={p.id} name={p.name} size={32} /></span>
+    <span class="cut">{p.name}</span>
+  </a>
+{/snippet}
+
 <nav class="side" aria-label="Places">
   <a class="brand" href="/">chorus</a>
   {@render places(top)}
@@ -49,15 +58,15 @@
   <div class="lists">
     <Load load={lists}>
       {#snippet children(all)}
-        {#each all.playlists as p (p.id)}
-          {@const to = href({ page: "playlist", id: p.id })}
-          <a class="list" href={to} aria-current={router.path === to ? "page" : undefined}>
-            <span class="pic"><PlaylistPicture id={p.id} name={p.name} size={32} /></span>
-            <span class="cut">{p.name}</span>
-          </a>
-        {:else}
-          <p><small>None yet. Make one with the plus above.</small></p>
+        {@const inside = (id: string): Playlist[] => all.playlists.filter((p) => p.folder === id)}
+        {#each all.folders.filter((f) => inside(f.id).length > 0) as f (f.id)}
+          <details>
+            <summary><span class="cut">{folderPath(all.folders, f.id)}</span></summary>
+            {#each inside(f.id) as p (p.id)}{@render list(p)}{/each}
+          </details>
         {/each}
+        {#each all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) as p (p.id)}{@render list(p)}{/each}
+        {#if all.playlists.length === 0}<p><small>None yet. Make one with the plus above.</small></p>{/if}
       {/snippet}
     </Load>
   </div>
@@ -127,6 +136,25 @@
   }
   .list {
     min-height: 42px;
+  }
+  details {
+    border-radius: var(--radius-control);
+  }
+  details[open] {
+    margin-bottom: 6px;
+    background: var(--hover);
+  }
+  summary {
+    min-height: 38px;
+    padding: 0 10px;
+    line-height: 38px;
+    font-weight: 550;
+    cursor: pointer;
+  }
+  summary span {
+    display: inline-block;
+    max-width: calc(100% - 22px);
+    vertical-align: middle;
   }
   .pic {
     flex: none;

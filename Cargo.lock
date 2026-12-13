@@ -722,6 +722,7 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "uuid",
+ "walkdir",
 ]
 
 [[package]]

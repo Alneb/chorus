@@ -62,7 +62,7 @@
           </small>
           <small class="cut faint">{format(t)}</small>
         </span>
-        <Heart recording={t.recording} title={t.title} />
+        <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
       {:else}
         <small>Nothing playing</small>
       {/if}

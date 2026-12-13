@@ -3,12 +3,15 @@
   import type { Schemas } from "../api/client";
   import { track as fetchTrack, type Track } from "../data";
   import { clock, count } from "../format";
-  import { player } from "../player";
-  import { songMenu } from "./actions";
+  import { player, type EntryId } from "../player";
+  import { queueItems, songMenu } from "./actions";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
 
   let room = $state(30);
+  /** Songs drop before another one the user queued; the list's own order stays as it is. */
+  let dragged: EntryId | undefined = $state();
+  let over: EntryId | undefined = $state();
   const mine = $derived(player.queued.slice(0, room));
   const rest = $derived(player.following.slice(0, room - mine.length));
   const rows = $derived([...mine, ...rest]);
@@ -29,7 +32,16 @@
 
 {#snippet row(e: Schemas["Entry"])}
   {@const t = known.get(e.track)}
-  <li>
+  {@const own = player.queued.some((q) => q.id === e.id)}
+  <li
+    draggable="true"
+    class:over={over === e.id}
+    ondragstart={(ev) => { dragged = e.id; ev.dataTransfer?.setData("text/plain", t?.title ?? ""); }}
+    ondragend={() => { dragged = over = undefined; }}
+    ondragover={(ev) => { if (own && dragged !== undefined && dragged !== e.id) { ev.preventDefault(); over = e.id; } }}
+    ondragleave={() => { over = undefined; }}
+    ondrop={(ev) => { ev.preventDefault(); if (dragged !== undefined) player.move(dragged, e.id); }}
+  >
     <button type="button" class="song" onclick={() => { player.jump(e.id); }} disabled={t === undefined}>
       <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></span>
       <span><b class="cut">{t?.title ?? "…"}</b><small class="cut">{t?.artist ?? ""}</small></span>
@@ -40,7 +52,7 @@
         type="button"
         class="round"
         aria-label="More about {t.title}"
-        onclick={(ev) => { songMenu(ev, [t], [{ label: "Remove from the queue", icon: "close", act: () => { player.remove(e.id); } }]); }}
+        onclick={(ev) => { songMenu(ev, [t], queueItems(e)); }}
       >
         <Icon name="more" />
       </button>
@@ -53,7 +65,7 @@
 {:else}
   <p><small>{count(left, "song")} to come</small></p>
   {#if mine.length > 0}
-    <h3>In your queue</h3>
+    <h3>In your queue <button type="button" onclick={player.clearQueued}>Clear</button></h3>
     <ol>{#each mine as e (e.id)}{@render row(e)}{/each}</ol>
     {#if rest.length > 0}<h3>After that</h3>{/if}
   {/if}
@@ -78,6 +90,14 @@
     align-items: center;
     margin: 0 -8px;
     border-radius: var(--radius-control);
+  }
+  h3 button {
+    margin-inline-start: 10px;
+    font-weight: 600;
+    text-decoration: underline;
+  }
+  .over {
+    box-shadow: 0 -2px 0 var(--accent);
   }
   li:hover {
     background: var(--hover);

@@ -3,7 +3,7 @@
   import type { Snippet } from "svelte";
   interface Props {
     title: string;
-    picture?: Snippet;
+    picture?: Snippet | undefined;
     children?: Snippet;
     acts?: Snippet;
   }

@@ -7,7 +7,7 @@
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
 
-  const { album, note }: { album: Album; note?: string | undefined } = $props();
+  const { album, note }: { album: Pick<Album, "id" | "name" | "artist" | "cover_url">; note?: string | undefined } = $props();
 
   async function play(): Promise<void> {
     const { tracks } = await open(album.id);

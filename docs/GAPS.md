@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 9 | 11 | 22 | 42 |
 | C: TUI (rest of M3) | 33 | 14 | 14 | 61 |
-| D: web (M6) | 5 | 9 | 23 | 37 |
+| D: web (M6) | 7 | 7 | 23 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 88 | 47 | 140 | 275 |
+| **all** | 90 | 45 | 140 | 275 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 35 | 14 | 11 | 60 |
 | M4 | 9 | 7 | 15 | 31 |
 | M5 | 1 | 0 | 17 | 18 |
-| M6 | 1 | 8 | 19 | 28 |
+| M6 | 3 | 6 | 19 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 10 | 11 | 18 | 39 |
 | M9 | 0 | 0 | 6 | 6 |
@@ -222,7 +222,7 @@ would belong to.
 | G-152 | partial | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server **Session 017:** the recency and play-through factors (R, P) built: `Taste` carries the last counted listen's age and the 90-day completed / early-skip counts, read by the same `taste_columns!` for the queue and the mixes. Left: the client mirror's own facts (client-core replays with none, so a shuffled repeat-all wrap may briefly start another first track than the server's; SHUFFLE.md §The player advances), and timing the query on the owner's real listens. | [SHUFFLE](design/SHUFFLE.md) |
 | G-153 | done | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) **Done (session 017):** `getPlayQueue`/`savePlayQueue` and the `indexBasedQueue` forms, flattened per SHUFFLE.md; saving the same list moves only now and the position. | [SHUFFLE](design/SHUFFLE.md) |
 | G-154 | done | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" **Done (session 017):** the Queue view in sections (client-core `queue_view`: Played, Now playing, "Next in queue (n)", "Next from: <album/playlist/artist> · ⇄ spread (n)"), the selection skipping headings and staying on its entry across edits; `r` toggles shuffle (G-224), the player bar shows `⇄ <algorithm>`, `x` removes from either layer (the algorithm picker became a Settings row, G-224). | [SHUFFLE](design/SHUFFLE.md) |
-| G-155 | partial | M6 | D | Web: shuffle and the two-layer queue UI **Built: shuffle, what the user queued before the rest, jump and remove; left: choosing the shuffle, reordering** | [SHUFFLE](design/SHUFFLE.md) |
+| G-155 | done | M6 | D | Web: shuffle and the two-layer queue UI **Built (session 017): shuffle, what the user queued before the rest, jump and remove; then choosing the shuffle (right click, Settings) and reordering what was queued, by dragging or the menu** | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | done | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) **Done (session 017):** `chorusd shuffle-metrics --user NAME [--runs N] [--seed S]` (read-only) over `chorus_domain::shuffle::metrics`; on a scan of the owner's library it reproduces the Python simulation's numbers (SHUFFLE.md §Measured). | [SHUFFLE](design/SHUFFLE.md) |
 | G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-158 | done | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) **Built (session 016):** client-core `imports` (`files_at`: a file or a folder's visible files, the 1 GiB limit checked first; `import_line`/`import_detail`; `step_format`), TUI `imports.rs` + `overlay::imports` from Settings (← → format, path box with paste, re-read every 2 s while running), render test `mix_and_imports` | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -266,10 +266,10 @@ would belong to.
 | G-187 | missing | M6 | D | Web: Discover, merged search with sources, holes, requests | [DISCOVERY](design/DISCOVERY.md) |
 | G-188 | missing | M8 | F | A YouTube Music account integration (owner, 2026-12-11: none now, maybe later, kept separate) | [DISCOVERY](design/DISCOVERY.md) |
 | G-189 | done | M8 | B | Provider and extractor health surfaced to clients: `/api/discover/providers`, alerts for a failed canary or a rollback (with G-033) (B1): built in session 013 — `GET /api/discover/providers` (each provider's state incl. a paused breaker, the extractor's health, versions, sandbox and counters), `extractor_update` alerts for admins in `/api/alerts` (a failed canary, a rollback, a hold), the TUI's Discover header | [DISCOVERY](design/DISCOVERY.md) |
-| G-200 | partial | M6 | D | Web: library browsing (albums and editions, artist pages, a song's details and copies, library totals, covers) and search (API, Subsonic and client-core have them; the capability matrix) **Built: Albums, Artists, Songs, album and artist pages, Search, Home; left: editions, copies, details beyond the basics, totals** | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-200 | partial | M6 | D | Web: library browsing (albums and editions, artist pages, a song's details and copies, library totals, covers) and search (API, Subsonic and client-core have them; the capability matrix) **Built: Albums, Artists, Songs, album pages with their editions, artist pages (portrait, texts, albums by kind, related artists), a page per song with its copies, Search, Home, totals; left: genres** | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-201 | partial | M6 | D | Web: the player (a track's stream, lyrics, listens recorded) and the shared queue with Chorus Connect; the device per browser is G-140, shuffle and the two-layer queue G-155 **Built: the player, lyrics, listens, the queue and remote control; left: the follow settings of Connect** | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-202 | partial | M6 | D | Web: playlists (browse, create, rename, copy, delete, entries, history and undo, members, folders, restoring a deleted import); the transfer control is G-131 **Built: browsing and playing, adding songs from any menu, creating, renaming, copying, deleting, reordering, removing, undo; left: members, folders, matching by hand, restoring a deleted import** | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-203 | partial | M6 | D | Web: a person's marks (love and hate, ratings, stars, hides, the journal with undo, copy pins and copy rules) **Built: loves, song ratings; left: album and artist ratings, hate, hides, the journal, copy pins** | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-202 | done | M6 | D | Web: playlists (browse, create, rename, copy, delete, entries, history and undo, members, folders, restoring a deleted import); the transfer control is G-131 **Built (session 017): browsing and playing, adding songs from any menu, creating, renaming, copying, deleting, reordering, removing, undo, sharing and handing over, folders, matching by hand or at the stream sources, restoring a deleted import** | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-203 | partial | M6 | D | Web: a person's marks (love and hate, ratings, stars, hides, the journal with undo, copy pins and copy rules) **Built: loves, hates, ratings and hides for songs, albums and artists, the journal with undo, choosing the copy a song plays; left: the general copy rules, a copy pinned on one edition only** | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-204 | missing | M6 | D | Web: curation (the review inbox, library history and undo, edits, merges and splits, credit rules, scans) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-205 | missing | M6 | D | Web: the account page (own devices and app passwords, password change, log out everywhere, personal settings, this device's stream quality); scrobble accounts are G-050 | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-206 | missing | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 | [CAPABILITIES](design/CAPABILITIES.md) |

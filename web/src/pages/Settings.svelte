@@ -1,14 +1,12 @@
 <script lang="ts">
-  import { api } from "../lib/api/client";
   import { player } from "../lib/player";
   import { LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../lib/prefs.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import Account from "../lib/ui/settings/Account.svelte";
+  import Devices from "../lib/ui/settings/Devices.svelte";
+  import Listening from "../lib/ui/settings/Listening.svelte";
+  import Totals from "../lib/ui/settings/Totals.svelte";
   const { user, admin }: { user: string; admin: boolean } = $props();
-
-  async function signOut(): Promise<void> {
-    await api.POST("/auth/logout");
-    window.location.assign("/");
-  }
 </script>
 
 <PageHead title="Settings" />
@@ -36,11 +34,10 @@
     <legend>Sound</legend>
     <label class="choice"><input type="checkbox" checked={player.levelling} onchange={(e) => { player.setLevelling(e.currentTarget.checked); }} />Play every song about as loud</label>
   </fieldset>
-  <fieldset>
-    <legend>Account</legend>
-    <p>Signed in as <b>{user}</b>{admin ? ", an administrator" : ""}.</p>
-    <button type="button" class="quiet" onclick={() => void signOut()}>Sign out</button>
-  </fieldset>
+  <Listening />
+  <Devices />
+  <Account {user} {admin} />
+  <Totals />
 </div>
 
 <style>
@@ -49,7 +46,7 @@
     gap: 26px;
     padding: 6px 28px 32px;
   }
-  fieldset {
+  .settings :global(fieldset) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -58,7 +55,7 @@
     padding: 0;
     border: 0;
   }
-  legend {
+  .settings :global(legend) {
     margin-bottom: 10px;
     padding: 0;
     font-size: var(--size-heading);
@@ -103,14 +100,14 @@
     outline: 2px solid currentColor;
     outline-offset: 2px;
   }
-  .choice {
+  .settings :global(.choice) {
     display: flex;
     align-items: center;
     gap: 9px;
     min-height: 32px;
     cursor: pointer;
   }
-  .choice input {
+  .settings :global(.choice input) {
     width: 18px;
     height: 18px;
     margin: 0;

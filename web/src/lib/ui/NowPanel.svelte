@@ -40,7 +40,7 @@
       <Load load={() => recording(t.recording)}>
         {#snippet children(r)}
           <dl>
-            <dt>Rating</dt><dd><Stars recording={t.recording} title={t.title} /></dd>
+            <dt>Rating</dt><dd><Stars of={{ kind: "recording", id: t.recording }} title={t.title} /></dd>
             <dt>Album</dt><dd><a href={href({ page: "album", id: t.album_id })}>{t.album}</a></dd>
             {#if t.year !== null && t.year !== undefined}<dt>Year</dt><dd>{t.year}</dd>{/if}
             <dt>Format</dt><dd>{format(t)}</dd>
@@ -57,6 +57,7 @@
             {/if}
             {#if r.isrc !== null && r.isrc !== undefined}<dt>ISRC</dt><dd class="figures">{r.isrc}</dd>{/if}
           </dl>
+          <p><a class="more" href={href({ page: "song", id: t.recording })}>All about this song</a></p>
         {/snippet}
       </Load>
     {/if}
@@ -102,13 +103,20 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 12px 0 16px;
+    margin: 0 -8px;
+    padding: 12px 8px 16px;
     scrollbar-width: none;
   }
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 9px 16px;
+  }
+  .more {
+    display: inline-block;
+    margin-top: 16px;
+    font-weight: 600;
+    text-decoration: underline;
   }
   dt {
     color: var(--ink-soft);

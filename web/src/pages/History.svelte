@@ -26,7 +26,9 @@
   }
 </script>
 
-<PageHead title="History" />
+<PageHead title="History">
+  {#snippet acts()}<a class="quiet" href="/marks">What you loved and rated</a>{/snippet}
+</PageHead>
 {#key changes.history}
   <Load load={recentListens}>
     {#snippet children(newest)}

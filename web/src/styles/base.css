@@ -120,6 +120,12 @@ b {
   font-weight: 600;
 }
 
+.small {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
 .go:hover {
   filter: brightness(1.07);
 }
@@ -204,4 +210,16 @@ input[type='search']::-webkit-search-cancel-button {
     padding: 8px 18px 20px;
     --cover-radius: 16px;
   }
+}
+
+/* A line to type in. */
+.field {
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--hover);
+  color: inherit;
+  font-size: 15px;
 }

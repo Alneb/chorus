@@ -10,6 +10,7 @@ export type EntryId = Schemas["EntryId"];
 export type DeviceId = Schemas["EndpointId"];
 export type Source = Schemas["ContextRef"];
 export type Repeat = Schemas["Repeat"];
+export type Shuffler = Schemas["Algorithm"];
 
 /** Somewhere the music can play. */
 export interface Device {
@@ -31,6 +32,8 @@ export interface Snapshot {
   /** The sound is late: still loading. */
   readonly waiting: boolean;
   readonly shuffled: boolean;
+  /** How the user wants songs mixed. */
+  readonly shuffler: Shuffler;
   readonly repeat: Repeat;
   /** What follows the current song: first what the user queued, then the rest of the list. */
   readonly queued: readonly QueueEntry[];
@@ -53,12 +56,17 @@ export interface Player extends Snapshot {
   enqueue: (tracks: readonly TrackId[]) => void;
   jump: (entry: EntryId) => void;
   remove: (entry: EntryId) => void;
+  /** Put an entry among those the user queued: before another one, or last. */
+  move: (entry: EntryId, before?: EntryId) => void;
+  /** Forget what the user queued; the list that was playing goes on. */
+  clearQueued: () => void;
   toggle: () => void;
   next: () => void;
   /** Back to the start of the song; to the one before when it has only just begun. */
   previous: () => void;
   seek: (ms: number) => void;
   toggleShuffle: () => void;
+  setShuffler: (how: Shuffler) => void;
   cycleRepeat: () => void;
   setVolume: (percent: number) => void;
   setLevelling: (on: boolean) => void;
