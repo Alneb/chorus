@@ -51,8 +51,8 @@ pub struct Materialise {
     pub hit: String,
 }
 
-/// The row's place in the library: a track like any other (queue, like, playlist it). It shows
-/// among the library's songs only once somebody loves it, stars its album or puts it in a playlist.
+/// The row's place in the library: a track like any other (queue, like, playlist it). The
+/// library's lists leave it out (no file of it is here); love it or put it in a playlist to find it again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Materialised {

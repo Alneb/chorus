@@ -38,6 +38,7 @@ impl Library<'_> {
         fn artist(id: Id<Artist>) -> Option<ArtistRow>;
         fn albums_by_artist(id: Id<Artist>, editions: Editions) -> Vec<AlbumRow>;
         fn albums(order: AlbumOrder, editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
+        fn saved_albums(user: UserId, offset: u32, size: u32) -> Vec<AlbumRow>;
         fn albums_after(after: i64, limit: u32) -> Keyset<AlbumRow>;
         fn album(id: Id<Release>) -> Option<AlbumRow>;
         fn album_tracks(id: Id<Release>) -> Vec<TrackRow>;

@@ -23,6 +23,8 @@ pub enum Filter {
     Rated,
     /// The album is starred.
     Starred,
+    /// The album is starred and no file of it is here.
+    Saved,
     /// Some edition has a lossless copy.
     Lossless,
     /// No edition has a lossless copy.
@@ -32,8 +34,8 @@ pub enum Filter {
 }
 
 impl Filter {
-    pub const ALL: [Self; 7] =
-        [Self::All, Self::Loved, Self::Rated, Self::Starred, Self::Lossless, Self::Lossy, Self::Recent];
+    pub const ALL: [Self; 8] =
+        [Self::All, Self::Loved, Self::Rated, Self::Starred, Self::Saved, Self::Lossless, Self::Lossy, Self::Recent];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -41,6 +43,7 @@ impl Filter {
             Self::Loved => "with a loved song",
             Self::Rated => "rated",
             Self::Starred => "starred",
+            Self::Saved => "saved, not here as files",
             Self::Lossless => "lossless",
             Self::Lossy => "lossy only",
             Self::Recent => "added in the last 30 days",
@@ -107,8 +110,8 @@ impl Library {
     /// The artists to show, each with its albums to show, in the arrangement's order; an artist
     /// with no album left by the filter is left out. Ties keep the name order.
     pub fn arranged(&self, a: Arrangement, now: UnixMs) -> Vec<(ArtistUid, Vec<ReleaseGroupUid>)> {
-        let mut out: Vec<(ArtistUid, Vec<ReleaseGroupUid>)> = self
-            .artists
+        let artists = if a.filter == Filter::Saved { &self.elsewhere } else { &self.artists };
+        let mut out: Vec<(ArtistUid, Vec<ReleaseGroupUid>)> = artists
             .iter()
             .filter_map(|artist| {
                 let mut albums: Vec<&Album> = artist
@@ -151,7 +154,8 @@ impl Library {
                 self.marks.ratings.contains_key(&TargetRef::ReleaseGroup(album.id))
                     || songs().any(|r| self.marks.ratings.contains_key(&TargetRef::Recording(r)))
             }
-            Filter::Starred => self.marks.stars.contains(&TargetRef::ReleaseGroup(album.id)),
+            // Saved: the albums of `elsewhere` already are the ones without a file.
+            Filter::Starred | Filter::Saved => self.marks.stars.contains(&TargetRef::ReleaseGroup(album.id)),
             Filter::Lossless => album.lossless,
             Filter::Lossy => !album.lossless,
             Filter::Recent => album.added.is_some_and(|t| now.0 - t.0 <= RECENT_MS),
@@ -252,6 +256,10 @@ mod tests {
         assert_eq!(shown(&lib, Filter::Starred, Sort::Name), [(10, vec![1])]);
         lib.marks.ratings.insert(TargetRef::Recording(RecordingUid::from_u128(2)), Stars::new(4).unwrap());
         assert_eq!(shown(&lib, Filter::Rated, Sort::Name), [(10, vec![2])]);
+        // Saved albums are the starred ones among those without a file.
+        assert_eq!(shown(&lib, Filter::Saved, Sort::Name), []);
+        lib.elsewhere = vec![lib.artists.remove(0)];
+        assert_eq!(shown(&lib, Filter::Saved, Sort::Name), [(10, vec![1])]);
         let a = Arrangement { filter: Filter::Lossless, sort: Sort::Added, reversed: false };
         assert_eq!(a.label().as_deref(), Some("lossless · by recently added"));
     }
