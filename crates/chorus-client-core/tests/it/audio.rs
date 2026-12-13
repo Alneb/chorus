@@ -23,7 +23,7 @@ fn write_tracks(server: &support::Server, cut: u64, end: u64) {
 async fn stream_url(server: &support::Server, track: TrackUid) -> Source {
     let api = server.api();
     let t = api.track(track).await.unwrap();
-    Source::Url(api.resolve(&t.stream_url.expect("the device key may stream")).unwrap().to_string())
+    Source::Url(api.resolve(&t.stream_url.expect("the device key may stream")).unwrap().to_string().into())
 }
 
 async fn wait_end(events: &mut UnboundedReceiver<BackendEvent>) -> Vec<BackendEvent> {

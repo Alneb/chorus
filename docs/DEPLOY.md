@@ -100,6 +100,23 @@ songs are kept.
 Behind a reverse proxy, pass its address with `--forwarded-for-from` so login limits see the real
 client address. Serve chorus over HTTPS; `--insecure-cookies` is for local development only.
 
+### Apps behind a login gate
+
+When a forward-auth gate (Authelia, Authentik, oauth2-proxy…) stands in front of every path,
+apps can't pass its login page. There are two ways through:
+
+- **The gate lets app routes through** (`/api/`, `/rest/`, `/stream/`, `/cover/`): chorus checks
+  their device keys and signatures itself, so the gate guards only the web pages.
+- **The gate accepts an app token** in a header of its own (an app-token gate, an API gateway).
+  Give that header to each app when it logs in: `chorus login https://music.example.org --gate
+  'X-Token-Header: <token>'` (or `CHORUS_GATE`), or the app's sign-in screen. It is stored with the
+  device key and sent beside it on every request: the API, the event socket, streams, covers and
+  downloads. chorus's own `Authorization` header still carries the device key, so the gate must
+  pass that one on untouched.
+
+Subsonic apps can do neither; they need the first way, or a gate that takes the token as their
+Basic login.
+
 ## Scrobbling
 
 People link their own ListenBrainz and Last.fm accounts (`chorusd sink …` or the API). Last.fm
@@ -159,3 +176,4 @@ _Updated after session-017 — 2026-12-12 (cover, portrait and text sources)._
 _Updated after session-017 — 2026-12-13 (the built-in contact; similar artists)._
 _Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._
 _Updated after session-017 — 2026-12-13 (the image on Debian 13)._
+_Updated after session-017 — 2026-12-13 (apps behind a login gate)._

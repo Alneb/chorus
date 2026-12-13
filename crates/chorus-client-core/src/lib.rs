@@ -5,7 +5,8 @@
 //! playback state; UIs send commands and render snapshots (the fix for tuna's two queues).
 //! Used directly by the TUI and Tauri, through UniFFI by Android.
 //!
-//! * [`login`], [`credentials`]: device pairing, the IdP device flow, keys on disk (M1).
+//! * [`login`], [`credentials`]: device pairing, the IdP device flow, keys on disk (M1);
+//!   [`gate`]: the extra header a login gate in front of the server may want.
 //! * [`api`]: the typed HTTP client and its error admission table.
 //! * [`mirror`]: the local SQLite mirror; [`sync`]: the `/api/sync` engine that feeds it.
 //! * [`player`] with [`audio`]: the actor and the backend trait (a fake for tests).
@@ -41,6 +42,7 @@ pub mod discover;
 pub mod explore;
 pub mod follow;
 pub mod format;
+pub mod gate;
 pub mod genres;
 pub mod imports;
 pub mod info;

@@ -34,6 +34,7 @@ async fn a_session_syncs_browses_searches_and_plays() {
             device_name: "laptop TUI".into(),
             device_id: chorus_domain::id::Uid::from_u128(7),
             api_key: server.key.clone(),
+            gate: None,
         },
     };
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };

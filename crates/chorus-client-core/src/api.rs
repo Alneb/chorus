@@ -11,6 +11,7 @@
 
 use std::time::Duration;
 
+use crate::gate::Gate;
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
 use chorus_domain::id::{
     ArtistUid, DeviceUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, ScrobbleAccountUid, TrackUid,
@@ -103,6 +104,7 @@ pub struct Api {
     base: Url,
     http: reqwest::Client,
     key: std::sync::Arc<Secret<String>>,
+    gate: Option<Gate>,
 }
 
 /// `?before=…&limit=…`, with only what is given.
@@ -115,6 +117,11 @@ pub(crate) fn page_query(before: Option<EventUid>, limit: Option<u32>) -> String
 impl Api {
     /// `server` as the user typed it (`https://music.example.org`), and the device key.
     pub fn new(server: &str, key: String) -> Result<Self, Failure> {
+        Self::gated(server, key, None)
+    }
+
+    /// The same, behind a login gate that wants `gate` on every request ([`crate::gate`]).
+    pub fn gated(server: &str, key: String, gate: Option<Gate>) -> Result<Self, Failure> {
         let mut base = Url::parse(server.trim()).map_err(|_| Failure::BadUrl(server.to_owned()))?;
         if !matches!(base.scheme(), "http" | "https") || base.cannot_be_a_base() {
             return Err(Failure::BadUrl(server.to_owned()));
@@ -126,9 +133,16 @@ impl Api {
             .timeout(TIMEOUT)
             .connect_timeout(Duration::from_secs(10))
             .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
+            .default_headers(Gate::headers(gate.as_ref()))
             .build()
             .map_err(Failure::Unreachable)?;
-        Ok(Self { base, http, key: std::sync::Arc::new(Secret::new(key)) })
+        Ok(Self { base, http, key: std::sync::Arc::new(Secret::new(key)), gate })
+    }
+
+    /// The login gate's header, for connections not made through this client (the event
+    /// socket, the audio engine's streams).
+    pub fn gate(&self) -> Option<&Gate> {
+        self.gate.as_ref()
     }
 
     pub fn server(&self) -> &Url {

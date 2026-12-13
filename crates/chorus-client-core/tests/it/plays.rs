@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_client_core::api::{Admission, Api};
-use chorus_client_core::audio::Source;
 use chorus_client_core::audio::fake::fake;
+use chorus_client_core::audio::{Source, StreamUrl};
 use chorus_client_core::clock::{Clock, ManualClock, SystemClock};
 use chorus_client_core::outbox::{Flushed, Outbox, PlayEventRecord};
 use chorus_client_core::player::{self, Command, PlayerParts, ServerSource, Transport};
@@ -131,7 +131,7 @@ async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
     wait(t1).await;
     // The backend got an absolute, signed stream URL from the real server.
     let (_, source, playing) = ctl.loaded().unwrap();
-    let Source::Url(url) = source else { panic!("{source:?}") };
+    let Source::Url(StreamUrl { url, .. }) = source else { panic!("{source:?}") };
     assert!(url.starts_with(&format!("{}/stream/{}?", server.url, t1)) && url.contains("sig="), "{url}");
     assert!(playing);
     for _ in 0..400 {
@@ -183,7 +183,7 @@ async fn a_chosen_copy_streams_once() {
         let playing = |s: &player::Snapshot| s.transport == Transport::Playing && s.queue.current_track() == Some(t1);
         tokio::time::timeout(Duration::from_secs(5), s.wait_for(playing)).await.expect("timed out").unwrap();
         let (_, source, _) = ctl.loaded().unwrap();
-        let Source::Url(url) = source else { panic!("{source:?}") };
+        let Source::Url(StreamUrl { url, .. }) = source else { panic!("{source:?}") };
         assert!(url.starts_with(&format!("{}/{want}?", server.url)) && url.contains("sig="), "{url}");
         player.send(Command::Stop).await.unwrap();
     };

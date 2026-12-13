@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, bail};
 use chorus_client_core::credentials::{self, Choice};
+use chorus_client_core::gate::Gate;
 use chorus_client_core::login::{Method, Server};
 use chorus_client_core::session::{self, Account, Audio, Options};
 use chorus_tui::action::Keymap;
@@ -42,14 +43,24 @@ enum Cmd {
         /// The device name the server shows ("chorus TUI on <hostname>" by default).
         #[arg(long)]
         name: Option<String>,
+        /// A header a login gate in front of the server wants on every request, as
+        /// `Name: value` (an app token, e.g. `X-Latchkey-Token: lk_…`). Stored with the key.
+        #[arg(long, env = "CHORUS_GATE", hide_env_values = true, value_parser = parse_gate)]
+        gate: Option<Gate>,
     },
+}
+
+fn parse_gate(line: &str) -> Result<Gate, String> {
+    Gate::parse(line).map_err(|e| e.to_string())
 }
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     match cli.cmd {
-        Some(Cmd::Login { server, method, name }) => rt.block_on(login::login(&server, method, name)).map(drop),
+        Some(Cmd::Login { server, method, name, gate }) => {
+            rt.block_on(login::login(&server, gate, method, name)).map(drop)
+        }
         None => {
             let log = init_logging()?;
             let result = rt.block_on(tui(cli.server, cli.audio, !cli.no_connect));
@@ -122,7 +133,7 @@ async fn account(server: Option<String>) -> anyhow::Result<Account> {
         Choice::Use(url) => url,
         Choice::LogIn(url) => {
             println!("No login for {url} yet: pairing this machine first.");
-            login::login(&url, None, None).await?
+            login::login(&url, None, None, None).await?
         }
         Choice::NoLogins => bail!("not logged in to any server: run `chorus login <server-url>` first"),
         Choice::Several(all) => bail!("several servers are logged in ({}); pick one with --server", all.join(", ")),

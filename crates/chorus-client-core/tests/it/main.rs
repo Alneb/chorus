@@ -15,6 +15,7 @@ mod catalog;
 mod client;
 mod connect;
 mod explore;
+mod gate;
 mod layers;
 mod lyrics;
 mod parity;

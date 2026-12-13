@@ -12,15 +12,15 @@ use reqwest::blocking::{Client, Response};
 use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, RANGE};
 use symphonia::core::io::MediaSource;
 
-use super::Source;
 use super::decode::{DecodeError, TrackDecoder};
+use super::{Source, StreamUrl};
 
 pub fn open(source: &Source) -> Result<TrackDecoder, DecodeError> {
     match source {
         Source::File(path) => TrackDecoder::open_file(path),
-        Source::Url(url) => {
-            let http = HttpSource::open(url)?;
-            let ext = extension_of(url);
+        Source::Url(remote) => {
+            let http = HttpSource::open(remote)?;
+            let ext = extension_of(&remote.url);
             TrackDecoder::open(Box::new(http), ext.as_deref())
         }
     }
@@ -54,9 +54,12 @@ impl std::fmt::Debug for HttpSource {
 }
 
 impl HttpSource {
-    fn open(url: &str) -> Result<Self, DecodeError> {
-        let client = Client::builder().build().map_err(|e| DecodeError::Open(e.to_string()))?;
-        let mut s = Self { client, url: url.to_owned(), pos: 0, len: None, ranges: false, body: None };
+    fn open(remote: &StreamUrl) -> Result<Self, DecodeError> {
+        let client = Client::builder()
+            .default_headers(crate::gate::Gate::headers(remote.gate.as_ref()))
+            .build()
+            .map_err(|e| DecodeError::Open(e.to_string()))?;
+        let mut s = Self { client, url: remote.url.clone(), pos: 0, len: None, ranges: false, body: None };
         let resp = s.request(0).map_err(|e| DecodeError::Open(e.to_string()))?;
         s.ranges = resp.status() == StatusCode::PARTIAL_CONTENT;
         s.len = if s.ranges { total_from_content_range(&resp) } else { header_u64(&resp, CONTENT_LENGTH.as_str()) };

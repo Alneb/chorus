@@ -13,8 +13,8 @@ use tracing::warn;
 
 use super::BoxFuture;
 use crate::api::Api;
-use crate::audio::Source;
 use crate::audio::sound::{Place, TrackSound};
+use crate::audio::{Source, StreamUrl};
 
 /// A skip to the end lands this long before it, so the track ends by itself (gaplessly, and as
 /// completed) instead of seeking past its last frame.
@@ -104,7 +104,10 @@ impl TrackSource for ServerSource {
                 (url, t.streamed.is_some())
             };
             Ok(Playable {
-                source: Source::Url(api.resolve(&url).map_err(|e| e.to_string())?.to_string()),
+                source: Source::Url(StreamUrl {
+                    url: api.resolve(&url).map_err(|e| e.to_string())?.to_string(),
+                    gate: api.gate().cloned(),
+                }),
                 streamed,
                 duration,
                 sound,

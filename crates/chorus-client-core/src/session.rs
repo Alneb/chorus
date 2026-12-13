@@ -183,7 +183,7 @@ pub fn mirror_path(data: &Path, server: &str, user: &str) -> PathBuf {
 /// Start everything for `account`.
 pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Streams), SessionError> {
     let user = account.stored.user.as_str();
-    let api = Api::new(&account.server, account.stored.api_key.clone())?;
+    let api = Api::gated(&account.server, account.stored.api_key.clone(), account.stored.gate.clone())?;
     let path = mirror_path(&opts.data_dir, &account.server, user);
     let mirror = Mirror::open(&path, &account.server, user)
         .await

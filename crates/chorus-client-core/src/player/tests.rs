@@ -34,7 +34,7 @@ impl TrackSource for Urls {
         let n = num(track);
         let streamed = n == 50;
         let found = Playable {
-            source: Source::Url(format!("t{n}")),
+            source: Source::Url(format!("t{n}").into()),
             streamed,
             duration: streamed.then_some(DurationMs(60_000)),
             sound: crate::audio::sound::TrackSound::default(),
