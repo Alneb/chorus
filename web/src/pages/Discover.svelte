@@ -9,6 +9,7 @@
   import { player } from "../lib/player";
   import FoundCards, { type FoundCard } from "../lib/ui/FoundCards.svelte";
   import Icon from "../lib/ui/Icon.svelte";
+  import ListedSongs from "../lib/ui/ListedSongs.svelte";
   import Load from "../lib/ui/Load.svelte";
   import SearchBox from "../lib/ui/SearchBox.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
@@ -29,6 +30,13 @@
     title: artist.name,
     note: because.length === 0 ? "" : `because you play ${because.map((b) => b.name).join(", ")}`,
     cover: undefined,
+  });
+
+  const albumCard = (a: Schemas["SuggestedAlbumDto"]): FoundCard => ({
+    to: { page: "found", what: "album", at: a.at },
+    title: a.title,
+    note: [a.artist, a.date?.slice(0, 4) ?? ""].filter((x) => x !== "").join(" · "),
+    cover: a.cover_url,
   });
 
   async function dismiss(a: Suggested["artist"], on: boolean): Promise<void> {
@@ -54,6 +62,11 @@
           {/if}
         {/snippet}
       </FoundCards>
+    {:else if s.kind === "albums_for_you"}
+      <FoundCards title="Albums you don’t have" note="by artists you play" cards={s.albums.map(albumCard)} row />
+    {:else if s.kind === "songs_for_you"}
+      <h2>Songs to try <small>you never played these</small></h2>
+      <ListedSongs tracks={s.songs} cover={undefined} />
     {:else if s.kind === "rediscover" && s.songs.length > 0}
       {@const tracks = s.songs.map((x) => x.track)}
       <h2>Not heard for a while <small>last played {ago(Math.max(...s.songs.map((x) => x.last_at)))} or earlier</small></h2>

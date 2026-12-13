@@ -22,8 +22,7 @@ const EVERY: Duration = Duration::from_secs(6 * 3600);
 const WEEKLY_MS: i64 = 12 * 7 * 24 * 3600 * 1000;
 const FOLDER: &str = "ListenBrainz";
 
-pub fn bringing(store: Store, sealer: Sealer) -> Sweeping {
-    let sealer = Arc::new(sealer);
+pub fn bringing(store: Store, sealer: Arc<Sealer>) -> Sweeping {
     Sweeping::start("weekly playlists", EVERY, Arc::new(Notify::new()), move || {
         let (store, sealer) = (store.clone(), sealer.clone());
         async move {
@@ -47,22 +46,30 @@ async fn pass(store: &Store, sealer: &Sealer) -> anyhow::Result<()> {
         if u.user.disabled || !store.user_settings(u.user.id).await?.lb_weeklies {
             continue;
         }
-        let accounts = store.sink_accounts(u.user.id).await?;
-        let Some(account) = accounts.iter().find(|a| a.protocol == Sink::ListenBrainz) else {
+        let Some(account) = account(store, u.user.id).await? else {
             info!(user = u.user.id.raw(), "wants ListenBrainz's playlists, but has no ListenBrainz account here");
             continue;
         };
         // One person's refused token is no reason to skip the others.
-        if let Err(e) = bring(store, sealer, u.user.id, account, now).await {
+        if let Err(e) = bring(store, sealer, u.user.id, &account, now).await {
             warn!(user = u.user.id.raw(), error = %e, "ListenBrainz's playlists could not be read");
         }
     }
     Ok(())
 }
 
-async fn bring(store: &Store, sealer: &Sealer, user: UserId, a: &SinkAccount, now: UnixMs) -> anyhow::Result<()> {
+/// The person's own ListenBrainz account.
+pub(crate) async fn account(store: &Store, user: UserId) -> anyhow::Result<Option<SinkAccount>> {
+    Ok(store.sink_accounts(user).await?.into_iter().find(|a| a.protocol == Sink::ListenBrainz))
+}
+
+pub(crate) fn client(sealer: &Sealer, a: &SinkAccount) -> anyhow::Result<ListenBrainz> {
     let token = sealer.open_sink(a.user, a.protocol, &a.base_url, &a.sealed)?;
-    let lb = ListenBrainz::new(a.base_url.as_str(), token)?;
+    Ok(ListenBrainz::new(a.base_url.as_str(), token)?)
+}
+
+async fn bring(store: &Store, sealer: &Sealer, user: UserId, a: &SinkAccount, now: UnixMs) -> anyhow::Result<()> {
+    let lb = client(sealer, a)?;
     for list in lb.created_for(&a.account_name).await? {
         let Some(until) = stays(&list, now) else { continue };
         if !made::is_new(store, user, &list.uri).await? {

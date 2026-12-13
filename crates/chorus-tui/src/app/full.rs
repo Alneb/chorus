@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use chorus_client_core::whole::{Does, FullPage, Place};
+use chorus_client_core::whole::{Does, FullPage, FullRow, Place};
 use chorus_domain::stream::RemoteKind;
 use chorus_wire::whole::PlayWithDto;
 use ratatui::widgets::ListState;
@@ -78,7 +78,14 @@ impl App {
     /// Do `then` with the selected row of the open page; `false`: no page is open.
     pub(super) fn use_full_row(&mut self, then: HitUse) -> bool {
         let Some(v) = self.discover.pages.last() else { return false };
-        let Some(row) = v.list.selected().and_then(|i| v.page.rows.get(i)).cloned() else { return true };
+        if let Some(row) = v.list.selected().and_then(|i| v.page.rows.get(i)).cloned() {
+            self.use_listed(row, then);
+        }
+        true
+    }
+
+    /// Do `then` with an album, artist or song a list names, here or not.
+    pub(super) fn use_listed(&mut self, row: FullRow, then: HitUse) {
         match row.does {
             Does::Open(place) if then == HitUse::Play => self.services.open_full(place),
             Does::Open(_) => self.say("Enter opens it; songs are played, queued and loved one by one".into()),
@@ -89,7 +96,6 @@ impl App {
                 self.services.find_song(id, row.title, then);
             }
         }
-        true
     }
 
     /// `S` on an open album: save it. `false`: no album is open there.

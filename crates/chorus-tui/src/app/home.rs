@@ -61,6 +61,7 @@ impl App {
                     self.say("Enter looks for this artist's songs".into());
                 }
             },
+            Some(HomeRow::Listed(row)) => self.use_listed(row, then),
             Some(HomeRow::Shelf(_)) | None => {}
         }
     }

@@ -38,7 +38,7 @@ macro_rules! area {
         $(#[$m])*
         #[derive(Debug, Clone, Copy)]
         pub struct $name<'a> {
-            store: &'a chorus_store::Store,
+            pub(crate) store: &'a chorus_store::Store,
         }
 
         impl<'a> $crate::services::Services<'a> {

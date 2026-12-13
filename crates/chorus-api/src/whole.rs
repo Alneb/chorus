@@ -33,7 +33,7 @@ pub struct PageAt {
     pub at: String,
 }
 
-fn whole(state: &ApiState) -> Whole<'_> {
+pub(crate) fn whole(state: &ApiState) -> Whole<'_> {
     state.svc().whole(&state.discover, state.ports.metadata.as_ref(), &state.art, &state.key)
 }
 

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::TrackDto;
 use crate::plays::HeardSong;
+use crate::whole::FullTrackDto;
 
 /// One row a provider returned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -272,6 +273,24 @@ pub struct SuggestedArtistDto {
     pub artist: DiscoverArtist,
     /// The user's own artists it rests on, the strongest first; at most three.
     pub because: Vec<DiscoverArtist>,
+    /// Who proposed them: `listenbrainz`, `musicbrainz`.
+    #[serde(default)]
+    pub sources: Vec<String>,
+}
+
+/// An album the library doesn't have, by an artist the user plays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SuggestedAlbumDto {
+    /// For `/api/discover/album`.
+    pub at: String,
+    pub title: String,
+    pub artist: String,
+    /// `1997`, `1997-05` or `1997-05-21`.
+    pub date: Option<String>,
+    pub tracks: Option<u32>,
+    /// Its cover, served by chorusd.
+    pub cover_url: Option<String>,
 }
 
 /// One shelf of the Discover home.
@@ -281,6 +300,11 @@ pub struct SuggestedArtistDto {
 pub enum Shelf {
     /// Artists near the ones the user listens to, that they don't know yet.
     ArtistsForYou { artists: Vec<SuggestedArtistDto> },
+    /// Albums the library doesn't have, by artists the user plays; others every day.
+    AlbumsForYou { albums: Vec<SuggestedAlbumDto> },
+    /// Songs the user never played; others every day. They play like an album page's
+    /// (`/api/discover/find`).
+    SongsForYou { songs: Vec<FullTrackDto> },
     /// Songs the user played a lot and not for long; another few every day.
     Rediscover { songs: Vec<HeardSong> },
     /// Never sent: what a kind newer than this client reads as.
