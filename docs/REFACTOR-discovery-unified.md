@@ -159,7 +159,18 @@ weights are to be set again from what is shown and played (point 7).
 **Built** (2026-12-13, `chorus_domain::recommend::blend`, `chorus_services::suggestions`, the server's
 `suggesting.rs`):
 
-- **Artists** are blended when the home is read: ListenBrainz (2), MusicBrainz' bands and members (½).
+- **Artists** are blended when the home is read: ListenBrainz (2), MusicBrainz' bands and members (½),
+  the catalogue's shared songs (½).
+- **Shared songs** (`chorus_metadata::neighbours`, `Metadata::shared_songs_pass`, beside the similar
+  artists in the server's "neighbouring artists" sweep): the artist's Spotify page comes from its
+  MusicBrainz record; the catalogue counts who is credited on the same tracks (the 20 with most in common;
+  none for an artist with more than 5,000 credited tracks, where a house band or "Various Artists" shares
+  with everybody and the count takes seconds); MusicBrainz' `/ws/2/url` says which of its artists those
+  pages are, 25 in one request (a page tied to two artists says nothing and is left out). Kept as the
+  catalogue's artist record under our MusicBrainz id, relation `shared_songs`, its nearest at 1: so it
+  needs the catalogue file and MusicBrainz, and costs two MusicBrainz requests per artist a month at most
+  (none when its record is kept). A neighbour MusicBrainz doesn't know is dropped, never matched by name.
+  Tested on fakes only: no catalogue file on the development machine on 2026-12-13.
 - **Albums and songs** are found once a day in the background and kept in `suggestion`, so the home waits
   for nobody. A day without an answer leaves the last good one. What was shown in the last 14 days goes to
   the end of the next list.
@@ -173,9 +184,7 @@ weights are to be set again from what is shown and played (point 7).
 - A song to try plays like a listed song without a known stream: it is looked for when somebody wants to
   hear it, and never guessed.
 
-**Not built yet:** the catalogue's shared songs. Its artists have Spotify ids, the others MusicBrainz ids;
-MusicBrainz' `/ws/2/url` resolves many Spotify artist links in one request, so they can be joined by id.
-Shared genres: the test gave them no more than shared songs, and a genre has up to hundreds of thousands of
+**Not built yet:** shared genres: the test gave them no more than shared songs, and a genre has up to hundreds of thousands of
 artists to weigh, so they wait until what is shown says they are worth it.
 
 The test cannot judge point 3's limit for "known": its targets are artists never heard before, so leaving
@@ -338,4 +347,4 @@ say that the search is still going on. An edition is chosen by rule (the first o
 - The list above of what to resume stands for step 2: tests of store, providers, api, client-core, server, tui; clippy; the gate; then commit the
   guard, the contact and step 2 apart. Then the artists' photos (drafted, not applied).
 
-_Updated after session-017 — 2026-12-13 (written: the unified plan and its measurements)._
+_Updated after session-017 — 2026-12-13 (written: the unified plan and its measurements; shared songs built)._

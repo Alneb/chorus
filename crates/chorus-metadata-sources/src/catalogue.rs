@@ -5,6 +5,7 @@
 //! * Exact: by ISRC, by Spotify id, an album by UPC with its tracks.
 //! * An album with its tracks, and an artist's albums. The file may leave out tracks nobody plays, so
 //!   an album can have fewer here than its `track_count` says.
+//! * An artist's neighbours: those credited on the same tracks ([`SharedSongs`]), keyed by Spotify id.
 //! * Text: the artist's tracks filtered by title; the full-text index only for an artist the file
 //!   doesn't know by that name or one with very many tracks (never `ORDER BY rank`, §6).
 //! * Nothing outside the file ever holds its rowids: they change with each snapshot. References are
@@ -16,11 +17,12 @@ use std::time::Duration;
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
 use chorus_metadata::model::{RecordKind, RecordRef, Source};
+use chorus_metadata::neighbours::{Neighbour, SharedSongs};
 use chorus_metadata::normal::{NameKey, Title};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use tracing::{info, warn};
 
-use document::{Document, Row, album_record, isrc_number, spotify_bytes};
+use document::{Document, Row, album_record, isrc_number, spotify_bytes, spotify_id};
 
 mod document;
 
@@ -31,6 +33,11 @@ const SCHEMA_VERSION: &str = "2";
 pub const NAME_KEY_FIXTURE: &str = "9afedfe67c3f9b7d51c6a052aebdc2d1e0cc4937a658988c920a8304eee41d00";
 /// Above this many credited tracks an artist's walk costs more than the text index.
 const HUGE_ARTIST: i64 = 20_000;
+/// Above this many credited tracks an artist shares songs with too many to mean much (a label's
+/// house band, "Various Artists"), and counting them costs seconds: such an artist has no neighbours.
+const CROWDED_ARTIST: i64 = 5_000;
+/// Neighbours by shared songs kept per artist.
+const NEIGHBOURS: i64 = 20;
 /// Rows a text lookup reads before sorting by popularity.
 const MAX_ROWS: i64 = 200;
 
@@ -107,6 +114,48 @@ impl Catalogue {
         let mut albums = self.by_spotify_id(&tail, artist).await?;
         albums.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| a.album_id.cmp(&b.album_id)));
         Ok(albums)
+    }
+
+    /// The artists credited on the same tracks as this one, the most shared first; `None` when the
+    /// file doesn't have the artist.
+    async fn shared_songs(&self, artist: &str) -> Result<Option<SharedSongs>, SourceError> {
+        let Some(id) = spotify_bytes(artist) else { return Ok(None) };
+        let rowid: Option<i64> = sqlx::query_scalar("SELECT rowid FROM artist WHERE sp_id = ?")
+            .bind(id.to_vec())
+            .fetch_optional(&self.db)
+            .await
+            .map_err(|e| failed(&e))?;
+        let Some(rowid) = rowid else { return Ok(None) };
+        let credits: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM (SELECT 1 FROM track_artist WHERE artist = ? LIMIT ?)")
+                .bind(rowid)
+                .bind(CROWDED_ARTIST + 1)
+                .fetch_one(&self.db)
+                .await
+                .map_err(|e| failed(&e))?;
+        let mut songs =
+            SharedSongs { spotify: artist.to_owned(), credits: u32::try_from(credits).unwrap_or(0), near: Vec::new() };
+        if credits > CROWDED_ARTIST {
+            return Ok(Some(songs));
+        }
+        let sql = format!(
+            "SELECT {id}, a.name, count(*) AS shared
+             FROM track_artist m JOIN track_artist x ON x.track = m.track AND x.artist <> m.artist
+             JOIN artist a ON a.rowid = x.artist
+             WHERE m.artist = ? GROUP BY x.artist ORDER BY shared DESC, a.popularity DESC, a.rowid LIMIT {NEIGHBOURS}",
+            id = typed("a.sp_id"),
+        );
+        let rows: Vec<(String, String, i64)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(rowid).fetch_all(&self.db).await.map_err(|e| failed(&e))?;
+        songs.near = rows
+            .into_iter()
+            .map(|(id, name, shared)| Neighbour {
+                id: spotify_id(&id),
+                name,
+                shared: u32::try_from(shared).unwrap_or(0),
+            })
+            .collect();
+        Ok(Some(songs))
     }
 
     /// Tracks that may be this song: artist first, the text index as the fallback (module docs).
@@ -202,7 +251,7 @@ impl MetadataSource for Catalogue {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities {
-            kinds: &[RecordKind::Track, RecordKind::Album],
+            kinds: &[RecordKind::Track, RecordKind::Album, RecordKind::Artist],
             by_isrc: true,
             by_barcode: false,
             text_search: true,
@@ -217,13 +266,16 @@ impl MetadataSource for Catalogue {
                 Ok(found.into_iter().next().and_then(Document::record))
             }
             RecordKind::Album => self.album(id).await,
+            RecordKind::Artist => Ok(self.shared_songs(id).await?.map(|s| s.record(reference.clone()))),
             other => Err(refused(format!("{other} records aren't looked up in the catalogue"))),
         }
     }
 
     fn decode(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError> {
         let unreadable = |e: serde_json::Error| refused(format!("unreadable record: {e}"));
-        let record = if reference.kind == RecordKind::Album {
+        let record = if reference.kind == RecordKind::Artist {
+            Some(SharedSongs::read(payload).map_err(unreadable)?.record(reference.clone()))
+        } else if reference.kind == RecordKind::Album {
             album_record(serde_json::from_str(payload).map_err(unreadable)?)
         } else {
             serde_json::from_str::<Document>(payload).map_err(unreadable)?.record()

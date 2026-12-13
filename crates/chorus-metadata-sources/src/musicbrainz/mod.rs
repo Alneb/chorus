@@ -7,6 +7,9 @@
 //!   the answer carries the current MBID);
 //! * `GET /ws/2/isrc/<isrc>?inc=artist-credits+releases` (404 = no recording has it).
 //! * `GET /ws/2/release/<mbid>` and `/artist/<mbid>` with everything a record keeps;
+//! * `GET /ws/2/url?resource=…&resource=…&inc=artist-rels`: which artists several web pages belong
+//!   to, in one request (checked 2026-12-13: pages it doesn't know are left out of `urls`; a
+//!   single `resource` is answered with the page itself, not a list);
 //! * `GET /ws/2/release?query=…` by barcode, or title and artist; `recording?query=isrc:…` with all of
 //!   an album's ISRCs in one request.
 //!
@@ -56,6 +59,8 @@ pub const MAX_INLINE_WAIT: Duration = Duration::from_secs(60);
 pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
 /// Search hits asked for: enough for MusicBrainz's duplicates of one song, few enough to read.
 pub const SEARCH_LIMIT: u32 = 10;
+/// Web pages asked about in one request.
+const PAGES_ASKED: usize = 25;
 /// Release titles kept per recording (a hit on 200 compilations needs only a few to compare).
 const MAX_RELEASES: usize = 8;
 const SERVICE: &str = "MusicBrainz";
@@ -115,6 +120,29 @@ impl MusicBrainz {
             }
         }
         Ok(out)
+    }
+
+    /// Which artist each of these web pages belongs to: `(page, artist MBID)`. A page tied to several
+    /// artists says nothing about any one of them and is left out.
+    pub async fn artists_at(&self, pages: &[String]) -> Result<Vec<(String, String)>, ProviderError> {
+        let mut found = Vec::new();
+        for some in pages.chunks(PAGES_ASKED) {
+            let url = format!("{}/ws/2/url", self.base);
+            let mut query: Vec<(&str, &str)> = some.iter().map(|p| ("resource", p.as_str())).collect();
+            query.extend([("inc", "artist-rels"), ("fmt", "json")]);
+            let Some(body) = self.send(self.http.get(url).query(&query)).await? else { continue };
+            let urls = match parse::<UrlAnswer>(&body)? {
+                UrlAnswer::Many { urls } => urls,
+                UrlAnswer::One(url) => vec![url],
+            };
+            for u in urls {
+                let mut artists = u.relations.into_iter().filter_map(|r| r.artist).map(|a| a.id);
+                if let (Some(artist), None) = (artists.next(), artists.next()) {
+                    found.push((u.resource, artist));
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// One entity's document, or `None` when MusicBrainz has no such id.
@@ -243,6 +271,31 @@ fn error_text(body: &str) -> String {
 
 // ───────────────────────────── the web service's JSON ─────────────────────────────
 
+/// `/ws/2/url`: a list for several pages, the page itself for one.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum UrlAnswer {
+    Many { urls: Vec<WsUrl> },
+    One(WsUrl),
+}
+
+#[derive(Debug, Deserialize)]
+struct WsUrl {
+    resource: String,
+    #[serde(default)]
+    relations: Vec<WsUrlRelation>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WsUrlRelation {
+    artist: Option<WsArtistId>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WsArtistId {
+    id: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct SearchPage {
     #[serde(default)]
@@ -342,5 +395,20 @@ mod tests {
             "artist-credit":[{"name":"Burial","joinphrase":""}],"isrcs":["GBAYE0601498"]}"#;
         let r = serde_json::from_str::<WsRecording>(lookup).unwrap().into_domain().unwrap();
         assert_eq!((r.length, r.isrcs.len(), r.releases.len()), (None, 1, 0));
+    }
+
+    /// Both shapes of `/ws/2/url`, as MusicBrainz answered on 2026-12-13 (shortened).
+    #[test]
+    fn web_pages_are_read_as_a_list_or_one() {
+        let many = r#"{"url-offset":0,"url-count":2,"urls":[
+            {"resource":"https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb","id":"6e039c97-4476-4ddc-ab54-d226e8db5fb4",
+             "relations":[{"target-type":"artist","type":"free streaming","artist":{"id":"a74b1b7f-71a5-4011-9441-d0b5e4122711","name":"Radiohead"}}]},
+            {"resource":"https://open.spotify.com/artist/7jy3rLJdDQY21OgRLCZ9sD","relations":[]}]}"#;
+        let UrlAnswer::Many { urls } = serde_json::from_str(many).unwrap() else { panic!("a list") };
+        assert_eq!(urls.len(), 2);
+        assert_eq!(urls[0].relations[0].artist.as_ref().unwrap().id, "a74b1b7f-71a5-4011-9441-d0b5e4122711");
+        let one = r#"{"resource":"https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb",
+            "relations":[{"target-type":"artist","artist":{"id":"a74b1b7f-71a5-4011-9441-d0b5e4122711"}}]}"#;
+        assert!(matches!(serde_json::from_str(one).unwrap(), UrlAnswer::One(u) if u.relations.len() == 1));
     }
 }

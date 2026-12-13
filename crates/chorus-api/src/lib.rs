@@ -254,6 +254,12 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discover::found_cover))
         .routes(routes!(info::artist_image))
         .merge(curation_routes())
+        .merge(discover_routes())
+}
+
+/// Discover: searching the providers, suggestions, whole albums and artists from outside the library.
+fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
+    OpenApiRouter::new()
         .routes(routes!(discover::search))
         .routes(routes!(discover::materialise))
         .routes(routes!(discover::providers))

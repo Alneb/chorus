@@ -47,6 +47,7 @@ fn related_dto(r: RelatedArtist) -> RelatedArtistDto {
         Related::Member => Some(ArtistRelation::Member),
         Related::MemberOf => Some(ArtistRelation::MemberOf),
         Related::Similar => Some(ArtistRelation::Similar),
+        Related::SharedSongs => Some(ArtistRelation::SharedSongs),
         // What records are to each other, never two artists.
         Related::Group | Related::CreditedArtist => None,
     };

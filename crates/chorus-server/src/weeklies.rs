@@ -71,25 +71,40 @@ pub(crate) fn client(sealer: &Sealer, a: &SinkAccount) -> anyhow::Result<ListenB
 async fn bring(store: &Store, sealer: &Sealer, user: UserId, a: &SinkAccount, now: UnixMs) -> anyhow::Result<()> {
     let lb = client(sealer, a)?;
     for list in lb.created_for(&a.account_name).await? {
-        let Some(until) = stays(&list, now) else { continue };
+        let until = match stays(&list, now) {
+            Stay::Not => continue,
+            Stay::Until(at) => Some(at),
+            Stay::ForGood => None,
+        };
         if !made::is_new(store, user, &list.uri).await? {
             continue;
         }
         let jspf = lb.playlist(&list).await?;
-        match made::take(store, user, FOLDER, (&list.uri, &jspf), until).await? {
-            Some(_) => info!(user = user.raw(), maker = list.maker, "a playlist from ListenBrainz"),
-            None => warn!(user = user.raw(), maker = list.maker, "an empty playlist from ListenBrainz; left out"),
+        if made::take(store, user, FOLDER, (&list.uri, &jspf), until).await?.is_some() {
+            info!(user = user.raw(), maker = list.maker, "a playlist from ListenBrainz");
+        } else {
+            warn!(user = user.raw(), maker = list.maker, "an empty playlist from ListenBrainz; left out");
         }
     }
     Ok(())
 }
 
-/// How long a list stays: `None` is not taken (a new one every day is too much), `Some(None)` for good.
-fn stays(list: &MadePlaylist, now: UnixMs) -> Option<Option<UnixMs>> {
+/// How long a list made for somebody stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stay {
+    /// Not taken: a new one every day is too much.
+    Not,
+    Until(UnixMs),
+    ForGood,
+}
+
+fn stays(list: &MadePlaylist, now: UnixMs) -> Stay {
     if list.maker.starts_with("daily") {
-        None
+        Stay::Not
+    } else if list.maker.starts_with("weekly") {
+        Stay::Until(UnixMs(now.0.saturating_add(WEEKLY_MS)))
     } else {
-        Some(list.maker.starts_with("weekly").then(|| UnixMs(now.0.saturating_add(WEEKLY_MS))))
+        Stay::ForGood
     }
 }
 
@@ -100,8 +115,8 @@ mod tests {
     #[test]
     fn weeks_go_years_stay_and_days_dont_come() {
         let of = |maker: &str| stays(&MadePlaylist { uri: String::new(), maker: maker.into() }, UnixMs(0));
-        assert_eq!(of("daily-jams"), None);
-        assert_eq!(of("weekly-exploration"), Some(Some(UnixMs(WEEKLY_MS))));
-        assert_eq!(of("top-discoveries-of-2026-for-year"), Some(None));
+        assert_eq!(of("daily-jams"), Stay::Not);
+        assert_eq!(of("weekly-exploration"), Stay::Until(UnixMs(WEEKLY_MS)));
+        assert_eq!(of("top-discoveries-of-2026-for-year"), Stay::ForGood);
     }
 }
