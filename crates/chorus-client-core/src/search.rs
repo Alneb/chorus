@@ -139,6 +139,7 @@ mod tests {
                 tracks: vec![t],
                 added: None,
                 lossless: false,
+                owned: true,
             },
         );
         lib.by_edition.extend([(e1, g), (e2, g)]);

@@ -7,7 +7,7 @@
 //! * **maybe** one → a recording of its own, and a question for the owner (a review item);
 //! * otherwise a new artist, release and recording, as the provider names them.
 //!
-//! A song that is only a stream stays hidden until somebody keeps it (`recording_shown`).
+//! A song that is only a stream is not owned: the library's lists leave it out.
 
 use chorus_domain::asset::{CopyKind, Provenance};
 use chorus_domain::change::Change;
@@ -127,7 +127,6 @@ impl WriteTx {
         }
         let copy = self.insert_stream_copy(s, recording, track).await?;
         self.record(Change::Assets { recording });
-        self.settle_kept_streams().await?;
         Ok(Materialised { recording, track: Id::from_raw(track), copy, placed })
     }
 
@@ -170,7 +169,7 @@ impl WriteTx {
         Ok(sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN release r ON r.id = t.release_id
                WHERE t.recording_id = ?
-               ORDER BY EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, r.hidden, t.id LIMIT 1"#,
+               ORDER BY EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, r.hidden, r.owned DESC, t.id LIMIT 1"#,
             raw
         )
         .fetch_optional(self.conn())
@@ -311,7 +310,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_new_stream_is_hidden_until_somebody_keeps_it() {
+    async fn a_stream_stays_out_of_the_lists_whoever_loves_it() {
         let (store, _dir) = store().await;
         add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
         let mut tx = store.write().await.unwrap();
@@ -327,23 +326,28 @@ mod tests {
         // In every other way a song like the rest: its pages open, and the sources are asked.
         let album = store.album(row.album_id).await.unwrap().expect("its album's page");
         assert_eq!((album.song_count, store.album_tracks(row.album_id).await.unwrap().len()), (1, 1));
-        assert!(store.is_visiting(crate::Visitor::Recording(m.recording)).await.unwrap());
+        let page = store.recording_detail(m.recording, chorus_domain::catalog::HiddenRows::Exclude).await.unwrap();
+        assert!(!page.expect("its own page").owned);
         let words = chorus_domain::lyrics::LyricsSource::Lrclib;
         assert!(
             store.lyrics_candidates(words, chorus_domain::time::UnixMs(0), 10).await.unwrap().contains(&m.recording)
         );
 
-        let feel = async |f| {
-            let mut tx = store.write().await.unwrap();
-            tx.set_like(user, &crate::LikeKey { recording: Some(m.recording), text: None, recording_mbid: None }, f)
-                .await
-                .unwrap();
-            tx.commit().await.unwrap();
-        };
-        feel(Some(Feeling::Love)).await;
-        assert_eq!(shown(&store).await, (before.0 + 1, before.1 + 1));
-        feel(Some(Feeling::Hate)).await;
+        // Loved, it is among the loved songs (owner, 2026-12-13), and still in no library list.
+        let mut tx = store.write().await.unwrap();
+        let key = crate::LikeKey { recording: Some(m.recording), text: None, recording_mbid: None };
+        tx.set_like(user, &key, Some(Feeling::Love)).await.unwrap();
+        tx.commit().await.unwrap();
         assert_eq!(shown(&store).await, before);
+        assert_eq!(store.tracks_page(10, 0).await.unwrap().len(), 1);
+        assert_eq!(store.artists().await.unwrap().len(), 1);
+
+        // Its file arrives: now it is the library's.
+        let mut f = file("a/moth.flac", "Moth", 1, Codec::Flac);
+        f.tags.artists = vec![crate::testutil::artist("Four Tet")];
+        f.tags.album_artists = f.tags.artists.clone();
+        add_file(&store, &f).await;
+        assert_eq!(shown(&store).await, (before.0 + 1, before.1 + 1));
     }
 
     #[tokio::test]

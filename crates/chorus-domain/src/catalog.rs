@@ -76,12 +76,11 @@ crate::wire_enum! {
     }
 }
 
-/// Whether a read returns hidden rows (a recording with no present copy, a release with no
-/// visible recording, an artist no visible release credits; REFACTOR-base-schema.md §2.6).
+/// Whether a read returns hidden rows: a recording a person hid, a release whose every recording
+/// is, an artist whose every release is (DISCOVERY.md §Reachable, owned, hidden).
 ///
-/// Every library read takes one, so the per-user "show hidden songs" setting (owner decision,
-/// not built yet) only has to pick the value. Until then every route passes [`Self::Exclude`]:
-/// a hidden row reads as deleted (404), as the sync log already presents it.
+/// Every library read takes one, from the caller's "show hidden songs" setting. With
+/// [`Self::Exclude`] a hidden row reads as deleted (404), as the sync log presents it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HiddenRows {
     #[default]
@@ -107,6 +106,8 @@ pub struct EditionRank<K> {
     /// The release; editions are given oldest first (by row id), the rule's last tie-break.
     pub key: K,
     pub hidden: bool,
+    /// A file of one of its tracks is here.
+    pub owned: bool,
     /// At least one present local lossless copy on one of its tracks.
     pub owned_lossless: bool,
     /// Present copies (any kind) found on its tracks.
@@ -122,8 +123,10 @@ crate::wire_enum! {
         Pinned = "pinned",
         /// The group has one edition.
         OnlyEdition = "only_edition",
-        /// The others are hidden (none of their recordings has a copy).
+        /// A person hid the others.
         Visible = "visible",
+        /// A file of it is here, and none of the others.
+        Owned = "owned",
         /// It has an owned lossless copy and the others don't.
         OwnedLossless = "owned_lossless",
         /// It has the most present copies.
@@ -146,11 +149,12 @@ pub struct DefaultChoice<K> {
     pub pick: K,
 }
 
-/// The rule's order: visible first, then owned lossless, most present copies, most tracks, and
+/// The rule's order: visible first, then owned, owned lossless, most present copies, most tracks, and
 /// the oldest (the editions' given order) last. `Less` = better.
 fn rank<K>(a: &EditionRank<K>, b: &EditionRank<K>) -> Ordering {
     a.hidden
         .cmp(&b.hidden)
+        .then(b.owned.cmp(&a.owned))
         .then(b.owned_lossless.cmp(&a.owned_lossless))
         .then(b.present_copies.cmp(&a.present_copies))
         .then(b.tracks.cmp(&a.tracks))
@@ -160,6 +164,8 @@ fn rank<K>(a: &EditionRank<K>, b: &EditionRank<K>) -> Ordering {
 fn deciding_step<K>(w: &EditionRank<K>, r: &EditionRank<K>) -> DefaultReason {
     if w.hidden != r.hidden {
         DefaultReason::Visible
+    } else if w.owned != r.owned {
+        DefaultReason::Owned
     } else if w.owned_lossless != r.owned_lossless {
         DefaultReason::OwnedLossless
     } else if w.present_copies != r.present_copies {
@@ -196,7 +202,7 @@ mod tests {
     use super::*;
 
     fn ed(key: u8, hidden: bool, owned_lossless: bool, present_copies: u32, tracks: u32) -> EditionRank<u8> {
-        EditionRank { key, hidden, owned_lossless, present_copies, tracks }
+        EditionRank { key, hidden, owned: true, owned_lossless, present_copies, tracks }
     }
 
     fn why(stored: Option<u8>, pinned: bool, eds: &[EditionRank<u8>]) -> Option<(DefaultReason, u8)> {
@@ -235,6 +241,14 @@ mod tests {
         assert_eq!(why(None, false, &eds), Some((DefaultReason::Stale, 1)), "never settled");
         assert_eq!(why(None, true, &eds), Some((DefaultReason::Stale, 1)), "a pin whose edition is gone");
         assert_eq!(why(None, false, &[]), None);
+    }
+
+    /// A streamed edition with more songs never stands for the one whose file is here.
+    #[test]
+    fn an_owned_edition_comes_before_a_streamed_one() {
+        let streamed = EditionRank { owned: false, ..ed(1, false, false, 12, 12) };
+        let eds = [streamed, ed(2, false, false, 1, 1)];
+        assert_eq!(why(Some(2), false, &eds), Some((DefaultReason::Owned, 2)));
     }
 
     #[test]

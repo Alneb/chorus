@@ -57,8 +57,11 @@ pub fn recording_facts(r: &RecordingPage) -> Vec<Fact> {
     push(&mut out, "Version", r.version.map(|v| words(v.as_str())));
     push(&mut out, "ISRC", r.isrc.clone());
     push(&mut out, "MusicBrainz", r.mbid.clone());
+    if !r.owned {
+        out.push(fact("In the library", "no file of it is here"));
+    }
     if r.hidden {
-        out.push(fact("Hidden", "no copy plays (shown because hidden songs are on)"));
+        out.push(fact("Hidden", "yes (shown because hidden songs are on)"));
     }
     out
 }
@@ -349,6 +352,7 @@ mod tests {
                 source: FactSource::MusicBrainz,
             }],
             hidden: false,
+            owned: true,
         };
         let p = song(&r, &[copy()]);
         assert_eq!(value(&p.facts, "ISRC"), Some("GBAAA0000001"));

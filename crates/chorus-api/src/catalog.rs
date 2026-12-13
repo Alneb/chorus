@@ -18,7 +18,6 @@ use chorus_domain::catalog::{EditionRank, HiddenRows, explain_default};
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::scope::LibraryScope;
-use chorus_services::model::Visitor;
 use chorus_services::model::{
     ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail,
 };
@@ -48,15 +47,6 @@ impl View {
         let settings = state.svc().settings().user_settings(user).await.map_err(|e| store_err(&e))?;
         Ok(Self { urls: Urls::for_principal(principal), hidden: settings.hidden_rows(), user })
     }
-
-    /// The caller's view of one thing's own page: a visiting song's answers although no list has it.
-    pub(crate) async fn on(state: &ApiState, principal: &Principal, what: Visitor) -> Result<Self, ApiError> {
-        let mut view = Self::of(state, principal).await?;
-        if !view.hidden.include() && state.svc().catalog().is_visiting(what).await.map_err(|e| store_err(&e))? {
-            view.hidden = HiddenRows::Include;
-        }
-        Ok(view)
-    }
 }
 
 fn credit_dto(parts: &[CreditPartRow]) -> Vec<CreditPartDto> {
@@ -83,12 +73,13 @@ fn group_dto(state: &ApiState, urls: &Urls, g: &GroupRow) -> ReleaseGroupDto {
         default_edition: g.default_release_uid,
         cover_url: g.default_release_uid.and_then(|r| urls.signed(state, "cover", r)),
         hidden: g.hidden,
+        owned: g.owned,
         added_at: Some(g.added),
     }
 }
 
 fn edition_dto(state: &ApiState, urls: &Urls, e: &EditionRow) -> EditionDto {
-    let EditionRank { owned_lossless, present_copies, tracks, hidden, .. } = e.rank;
+    let EditionRank { owned_lossless, present_copies, tracks, hidden, owned, .. } = e.rank;
     EditionDto {
         id: e.uid,
         group: e.group_uid,
@@ -106,6 +97,7 @@ fn edition_dto(state: &ApiState, urls: &Urls, e: &EditionRow) -> EditionDto {
         rank: EditionRankDto { owned_lossless, present_copies, tracks },
         cover_url: urls.signed(state, "cover", e.uid),
         hidden,
+        owned,
     }
 }
 
@@ -249,7 +241,7 @@ pub async fn release_group(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<ReleaseGroup>,
 ) -> Result<Json<ReleaseGroupPage>, ApiError> {
-    let view = View::on(&state, &auth.principal, Visitor::ReleaseGroup(id)).await?;
+    let view = View::of(&state, &auth.principal).await?;
     Ok(Json(release_group_page(&state, &view, id).await?))
 }
 
@@ -306,7 +298,7 @@ pub async fn release(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Release>,
 ) -> Result<Json<EditionPage>, ApiError> {
-    let view = View::on(&state, &auth.principal, Visitor::Release(id)).await?;
+    let view = View::of(&state, &auth.principal).await?;
     Ok(Json(edition_page(&state, &view, id).await?))
 }
 
@@ -349,7 +341,7 @@ pub async fn recording(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<Json<RecordingPage>, ApiError> {
-    let view = View::on(&state, &auth.principal, Visitor::Recording(id)).await?;
+    let view = View::of(&state, &auth.principal).await?;
     Ok(Json(recording_page(&state, &view, id).await?))
 }
 
@@ -367,6 +359,7 @@ pub(crate) async fn recording_pages(
 fn recording_page_of(r: RecordingDetail) -> RecordingPage {
     RecordingPage {
         hidden: r.hidden,
+        owned: r.owned,
         id: r.uid,
         title: r.title,
         credit: credit_dto(&r.credit),
@@ -413,7 +406,7 @@ pub async fn recording_copies(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<Json<CopyList>, ApiError> {
-    let view = View::on(&state, &auth.principal, Visitor::Recording(id)).await?;
+    let view = View::of(&state, &auth.principal).await?;
     Ok(Json(copy_list(&state, &view, id).await?))
 }
 
@@ -450,7 +443,7 @@ pub async fn artist_profile(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Artist>,
 ) -> Result<Json<ArtistProfile>, ApiError> {
-    let view = View::on(&state, &auth.principal, Visitor::Artist(id)).await?;
+    let view = View::of(&state, &auth.principal).await?;
     Ok(Json(artist_profile_page(&state, &view, id).await?))
 }
 
@@ -472,6 +465,7 @@ pub(crate) async fn artist_profile_pages(
 fn profile_of(state: &ApiState, view: &View, a: ArtistProfileRow) -> ArtistProfile {
     ArtistProfile {
         hidden: a.hidden,
+        owned: a.owned,
         id: a.uid,
         name: a.name,
         sort_name: a.sort_name,

@@ -513,6 +513,9 @@ impl WriteTx {
                 self.move_refs(rf, from, into, steps).await?;
             }
             self.touch_claimed(kind.claimed(), into).await?;
+            if matches!(kind, MergeKind::Recording | MergeKind::Release | MergeKind::Artist) {
+                self.keep_owned(kind.table(), from, into, steps).await?;
+            }
             if kind == MergeKind::Artist {
                 self.rekey_credits(into, steps).await?;
                 self.keep_artist_mbid(from, into, steps).await?;
@@ -689,6 +692,19 @@ impl WriteTx {
             keys.iter().filter_map(|k| serde_json::from_str::<Map<String, Value>>(k).ok()).collect();
         if !keys.is_empty() {
             steps.push(Step::Inserted { table: "recording_key".into(), keys });
+        }
+        Ok(())
+    }
+
+    /// The survivor has the merged row's files now, so it is owned if that one was.
+    async fn keep_owned(&mut self, table: &'static str, from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
+        let sql = format!(
+            "UPDATE \"{table}\" SET owned = 1 WHERE id = ? AND owned = 0 AND (SELECT owned FROM \"{table}\" WHERE id = ?) = 1"
+        );
+        let done = sqlx::query(audited(sql)).bind(into).bind(from).execute(self.conn()).await?;
+        if done.rows_affected() > 0 {
+            let one = |k: &str, v: i64| [(k.to_owned(), Value::from(v))].into_iter().collect::<Map<String, Value>>();
+            steps.push(Step::Updated { table: table.into(), key: one("id", into), before: one("owned", 0) });
         }
         Ok(())
     }

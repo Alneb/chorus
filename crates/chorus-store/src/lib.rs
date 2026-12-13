@@ -58,7 +58,6 @@ mod sink;
 mod sync;
 mod track_order;
 mod uid;
-mod visiting;
 mod write;
 
 use std::path::Path;
@@ -123,7 +122,6 @@ pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSum
 pub use sync::{ChangeEntry, SyncWindow};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
-pub use visiting::Visitor;
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.

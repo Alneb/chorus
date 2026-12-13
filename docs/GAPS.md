@@ -55,23 +55,23 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
-| B: discovery (M8 stream tier) | 10 | 15 | 22 | 47 |
+| B: discovery (M8 stream tier) | 12 | 15 | 20 | 47 |
 | C: TUI (rest of M3) | 33 | 14 | 14 | 61 |
 | D: web (M6) | 12 | 8 | 17 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 96 | 50 | 134 | 280 |
+| **all** | 98 | 50 | 132 | 280 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 23 | 40 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 14 | 11 | 60 |
-| M4 | 9 | 7 | 17 | 33 |
+| M4 | 10 | 7 | 16 | 33 |
 | M5 | 1 | 0 | 17 | 18 |
 | M6 | 7 | 8 | 13 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 11 | 13 | 18 | 42 |
+| M8 | 12 | 13 | 17 | 42 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
@@ -332,7 +332,7 @@ would belong to.
 | G-306 | missing | M4 | E | C-day: the rule files (`key`, `title`, `split`, `identity`, `matching`, release parsers, discovery's `stream_match`) moved into `chorus-metadata` after the discovery and metadata merges; one feature extractor under the four judges, one length table, `lookup_cache` replacing `mb_lookup` and `lyrics_lookup`, the MusicBrainz and LRCLIB clients moved; no verdict may change | [METADATA](design/METADATA.md) |
 | G-307 | missing | M8 | B | The two-way discovery contract: `Wanted` built by metadata (with the catalogue's reading), the `AliasBook` without YouTube channel names (owner, 2026-12-11), `StreamObservation` intake as evidence claims, expected versions and lengths | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | `docs/scripts/metadata-report.py`: coverage per source, disagreements per field, auto / review / none, the wrong-link audit on the hand-labelled holdout (MD1.9) **Built (session 017):** the script and its test (in the gate). Left: the committed report on the owner's library. | [METADATA](design/METADATA.md) |
-| G-310 | missing | M8 | B | A kept stream shows per user: today one member loving or playlisting a stream shows it in everybody's library (the view `recording_shown` has no user; session 009 wants the user who kept it only) | [DISCOVERY](design/DISCOVERY.md) |
+| G-310 | done | M8 | B | A kept stream shows per user: today one member loving or playlisting a stream shows it in everybody's library (the view `recording_shown` has no user; session 009 wants the user who kept it only) | [DISCOVERY](design/DISCOVERY.md) |
 | G-311 | done | M8 | B | Cover art for streams: the provider's thumbnail is dropped when a hit is materialised, so a kept stream has no cover. **Built (session 017):** kept when the song gets its place; `discover/cover.rs` | [DISCOVERY](design/DISCOVERY.md) |
 | G-312 | missing | M8 | B | Streams nobody kept: their rows stay (hidden) after a play; clear those without a listen, like or playlist entry in housekeeping | [DISCOVERY](design/DISCOVERY.md) |
 | G-313 | missing | M8 | B | A materialised video keeps "(Official Video)" and the like in its title; strip them by the title rules when the metadata branch's rules are in | [DISCOVERY](design/DISCOVERY.md) |
@@ -356,7 +356,7 @@ would belong to.
 | G-360 | missing | M4 | B | A scan reads each file's tags twice, once for the library and once for the raw copy: read them once | [PERF](design/PERF.md) |
 | G-361 | missing | M8 | B | Streams aren't levelled: loudness is measured on files only, so a streamed song may jump in volume beside an owned one | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | missing | M8 | B | A streamed song whose service names no album (a YouTube video) is its own single and finds its album only if a single of that name exists: ask by song, through the catalogue and MusicBrainz's recordings | [DISCOVERY](design/DISCOVERY.md) |
-| G-363 | missing | M4 | B | `hidden` means two things in the schema: what a person hid, and what isn't in the library's lists (streams not kept, files gone). Split them, so that a song whose file is gone stays a song and plays from a provider (owner, 2026-12-13) | [DISCOVERY](design/DISCOVERY.md) |
+| G-363 | done | M4 | B | `hidden` means two things in the schema: what a person hid, and what isn't in the library's lists (streams not kept, files gone). Split them, so that a song whose file is gone stays a song and plays from a provider (owner, 2026-12-13) | [DISCOVERY](design/DISCOVERY.md) |
 | G-330 | missing | M4 | E | Genres from the other sources: the catalogue's artist genres, ListenBrainz, Last.fm, Discogs and Bandcamp tags as `genre` claims, each kept apart | [GENRES](design/GENRES.md) |
 | G-331 | missing | M4 | E | Curating genres: rename, hide and merge genres, MusicBrainz's genre tree with its ids, `map_genre` reviews, and a person's own tags | [GENRES](design/GENRES.md) |
 | G-332 | missing | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre | [GENRES](design/GENRES.md) |

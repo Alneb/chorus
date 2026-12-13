@@ -64,10 +64,10 @@ CREATE TABLE artist (
     kind        TEXT CHECK (kind IN ('person','group','orchestra','choir','character','other')),
     -- Tells two artists of one name apart ("Nirvana (US grunge)"); never merged on the name alone.
     disambiguation TEXT CHECK (disambiguation IS NULL OR length(trim(disambiguation)) > 0),
-    -- Maintained by the scan's settle step (`WriteTx::settle`): 1 when no visible release or recording credits it
-    -- (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data points at it).
-    -- Clients see a hidden row as deleted until they learn the "show hidden" setting.
+    -- 1 when a person hid every release that credits it (`WriteTx::settle_library`).
     hidden      INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    -- 1 while an owned release credits it: the library's artist list (as `recording.owned`).
+    owned       INTEGER NOT NULL DEFAULT 0 CHECK (owned IN (0, 1)),
     -- Which source each shown value came from: {"date": "file_tag", …}, written with the value by
     -- the consensus (`claim.rs`); `user` when an override holds it. Clients mirror it (METADATA.md §11).
     sources     TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(sources)),
@@ -163,10 +163,10 @@ CREATE TABLE release (
     -- Evidence, not identity: normalised (album artist credit, title) from the tags. Files with
     -- the same key are grouped into one release today; A3 makes it one input of the grouping.
     tag_key           TEXT,
-    -- Maintained by the scan's settle step (`WriteTx::settle_library`): 1 when none of its
-    -- recordings is visible (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data
-    -- points at it). Clients see a hidden row as deleted until they learn the "show hidden" setting.
+    -- 1 when a person hid all its recordings (`WriteTx::settle_library`).
     hidden            INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    -- 1 while a file of one of its tracks is here: the library's album lists (as `recording.owned`).
+    owned             INTEGER NOT NULL DEFAULT 0 CHECK (owned IN (0, 1)),
     -- As `artist.sources`.
     sources TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(sources)),
     created_at        INTEGER NOT NULL
@@ -189,7 +189,7 @@ CREATE UNIQUE INDEX release_alias_one_primary ON release_alias(release_id) WHERE
 -- per-album columns (credit, track count, duration).
 
 -- "newest" order: created_at DESC, id DESC, read backwards.
-CREATE INDEX release_by_created ON release(created_at, id) WHERE hidden = 0;
+CREATE INDEX release_by_created ON release(created_at, id) WHERE owned = 1 AND hidden = 0;
 CREATE INDEX release_by_credit ON release(credit_id, id);
 
 -- "name" order: the primary alias, case-insensitively (the same collation the query sorts by).
@@ -214,10 +214,12 @@ CREATE TABLE recording (
     -- Same idea as release.tag_key: normalised (artist credit, title, release key) for
     -- recordings known only from tags.
     tag_key      TEXT,
-    -- Maintained by the scan's settle step (`WriteTx::settle`): 1 when no copy of it is present
-    -- (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data points at it).
-    -- Clients see a hidden row as deleted until they learn the "show hidden" setting.
+    -- A person hid it, and nothing else ever does (DISCOVERY.md §Reachable, owned, hidden): it
+    -- reads as deleted to everyone who doesn't show hidden rows.
     hidden       INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    -- 1 while a file of it is here; kept by `WriteTx::settle_library`. The library's lists read
+    -- it. A song only streamed, or whose file is gone, still has its page, history and playlists.
+    owned        INTEGER NOT NULL DEFAULT 0 CHECK (owned IN (0, 1)),
     created_at   INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX recording_by_tag_key ON recording(tag_key) WHERE tag_key IS NOT NULL;
@@ -444,17 +446,6 @@ CREATE INDEX copy_by_stream ON copy(recording_id) WHERE kind = 'remote';
 CREATE UNIQUE INDEX copy_one_per_segment ON copy(file_id, ifnull(segment_start_ms, -1), ifnull(stream_index, -1)) WHERE file_id IS NOT NULL;
 -- One copy per stream (and segment): playing the same video twice never makes two copies.
 CREATE UNIQUE INDEX copy_one_per_stream ON copy(provider, provider_ref, ifnull(segment_start_ms, -1)) WHERE file_id IS NULL;
--- Which recordings the library shows (`recording.hidden` follows it, `settle_library`): one with an
--- owned copy always, one that is only a stream while somebody keeps it (loves it, has it in a
--- playlist or starred its album; owner, session 009).
-CREATE VIEW recording_shown (id) AS
-SELECT c.recording_id FROM copy c
-WHERE c.status = 'present'
-  AND (c.kind <> 'remote'
-       OR EXISTS (SELECT 1 FROM liked k WHERE k.recording_id = c.recording_id AND k.feeling = 'love')
-       OR EXISTS (SELECT 1 FROM playlist_entry e WHERE e.recording_id = c.recording_id)
-       OR EXISTS (SELECT 1 FROM track t JOIN release r ON r.id = t.release_id
-                  JOIN star s ON s.release_group_id = r.release_group_id WHERE t.recording_id = c.recording_id));
 -- Deleting a copy sets `provenance_of` to NULL in the copies made from it.
 CREATE INDEX copy_by_source ON copy(provenance_of) WHERE provenance_of IS NOT NULL;
 
@@ -1171,28 +1162,12 @@ CREATE TABLE artist_image (
     PRIMARY KEY (artist_id, image_hash)
 ) STRICT, WITHOUT ROWID;
 
--- The one edition that stands for its album in lists: the default one, else the oldest shown.
+-- The one edition that stands for its album in lists: an owned one, the default first, else the oldest.
 CREATE VIEW album_front AS
     SELECT g.id AS release_group_id,
            (SELECT r.id FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0
-            ORDER BY r.id IS g.default_release_id DESC, r.id LIMIT 1) AS release_id
+            ORDER BY r.owned DESC, r.id IS g.default_release_id DESC, r.id LIMIT 1) AS release_id
     FROM release_group g;
-
--- Songs somebody streamed and nobody kept, with the albums and artists only they brought: hidden
--- from the library's lists, but not from their own page, and looked up like every other song. A
--- song a person hid, or whose files are gone, is not one of them.
-CREATE VIEW recording_visiting (id) AS
-    SELECT r.id FROM recording r
-    WHERE r.hidden = 1 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.playable = 1)
-      AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id AND o.field = 'hidden');
-CREATE VIEW release_visiting (id) AS
-    SELECT r.id FROM release r
-    WHERE r.hidden = 1 AND EXISTS (SELECT 1 FROM track t JOIN recording_visiting v ON v.id = t.recording_id
-                                   WHERE t.release_id = r.id);
-CREATE VIEW artist_visiting (id) AS
-    SELECT a.id FROM artist a
-    WHERE a.hidden = 1 AND EXISTS (SELECT 1 FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
-                                   JOIN recording_visiting v ON v.id = r.id WHERE p.artist_id = a.id);
 
 -- A concert video (Blu-ray) tied to its live release; each chapter becomes a `copy` with
 -- media = 'video' and a segment (owner: full playback, lowest priority).

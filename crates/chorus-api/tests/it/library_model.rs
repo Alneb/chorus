@@ -79,6 +79,15 @@ impl World {
         Self { key, scrobbler, ..w }
     }
 
+    /// A person hides a song.
+    async fn hide(&self, recording: &str) {
+        let uid = Uid::<chorus_domain::entity::Recording>::parse(recording).unwrap();
+        let id = self.store.resolve_uid(uid).await.unwrap().id().unwrap();
+        let mut tx = self.store.write().await.unwrap();
+        tx.edit(&chorus_store::Edit::HideRecording(id, true), &chorus_store::Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
     /// One full scan of exactly `files`: what isn't listed goes missing, then the library settles.
     async fn scan(&self, files: &[NewLocalFile]) {
         let scan = self.store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
@@ -245,9 +254,13 @@ async fn merged_ids_redirect_and_unknown_or_hidden_ones_are_404() {
     assert_eq!(w.get(&format!("/api/library/recordings/{unknown}")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(w.get("/api/library/release-groups/42").await.0, StatusCode::BAD_REQUEST, "row ids are not ids");
 
-    // Song 3 loses its only copy: hidden, it reads as absent, copies included.
+    // Song 3 loses its only copy: it keeps its page, as a song nobody owns. Hidden by a person, it
+    // reads as absent, copies included.
     let song3 = edition_recording(&w, "Song 3").await;
     w.scan(&[deluxe(1), deluxe(2), original(), kindred()]).await;
+    let page = w.ok(&format!("/api/library/recordings/{song3}")).await;
+    assert_eq!((page["owned"].as_bool(), page["hidden"].as_bool()), (Some(false), Some(false)));
+    w.hide(&song3).await;
     for tail in ["", "/copies"] {
         assert_eq!(w.get(&format!("/api/library/recordings/{song3}{tail}")).await.0, StatusCode::NOT_FOUND, "{tail}");
     }

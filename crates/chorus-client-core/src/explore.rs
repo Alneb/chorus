@@ -426,6 +426,7 @@ mod tests {
             default_edition: None,
             cover_url: None,
             hidden: false,
+            owned: true,
             added_at: None,
         }
     }

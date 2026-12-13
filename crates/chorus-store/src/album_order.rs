@@ -32,7 +32,7 @@ impl Store {
         let ids = match order {
             AlbumOrder::Newest => {
                 sqlx::query_scalar!(
-                    r#"SELECT r.id AS "id!: i64" FROM release r WHERE r.hidden = 0
+                    r#"SELECT r.id AS "id!: i64" FROM release r WHERE r.hidden = 0 AND r.owned = 1
                        AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
                        ORDER BY r.created_at DESC, r.id DESC LIMIT ?1 OFFSET ?2"#,
                     size,
@@ -45,7 +45,7 @@ impl Store {
             AlbumOrder::AlphabeticalByName => {
                 sqlx::query_scalar!(
                     r#"SELECT ra.release_id AS "id!: i64" FROM release_alias ra JOIN release r ON r.id = ra.release_id
-                       WHERE ra.is_primary = 1 AND r.hidden = 0
+                       WHERE ra.is_primary = 1 AND r.hidden = 0 AND r.owned = 1
                          AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
                        ORDER BY ra.text COLLATE NOCASE, ra.release_id LIMIT ?1 OFFSET ?2"#,
                     size,
@@ -61,7 +61,7 @@ impl Store {
                 // missing from this order.
                 sqlx::query_scalar!(
                     r#"SELECT r.id AS "id!: i64" FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id
-                       WHERE c.position = 0 AND r.hidden = 0
+                       WHERE c.position = 0 AND r.hidden = 0 AND r.owned = 1
                          AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
                        ORDER BY c.credited_as COLLATE NOCASE, c.credit_id, r.id LIMIT ?1 OFFSET ?2"#,
                     size,
@@ -73,7 +73,7 @@ impl Store {
             }
             AlbumOrder::Random => {
                 sqlx::query_scalar!(
-                    r#"SELECT r.id AS "id!: i64" FROM release r WHERE r.hidden = 0
+                    r#"SELECT r.id AS "id!: i64" FROM release r WHERE r.hidden = 0 AND r.owned = 1
                        AND (?2 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
                        ORDER BY random() LIMIT ?1"#,
                     size,

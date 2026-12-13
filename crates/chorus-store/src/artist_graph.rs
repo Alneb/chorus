@@ -161,7 +161,7 @@ impl Store {
         let ids = list(ids);
         sqlx::query!(
             r#"SELECT a.mbid AS "mbid!: String", a.uuid AS "uid!: String", al.text AS "name!: String"
-               FROM json_each(?) j JOIN artist a ON a.mbid = j.value AND a.hidden = 0
+               FROM json_each(?) j JOIN artist a ON a.mbid = j.value AND a.hidden = 0 AND a.owned = 1
                JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1"#,
             ids
         )
@@ -191,7 +191,7 @@ impl Store {
         let source = source.as_str();
         let due = sqlx::query_scalar!(
             r#"WITH wanted(mbid) AS (
-                   SELECT mbid FROM artist WHERE mbid IS NOT NULL AND hidden = 0
+                   SELECT mbid FROM artist WHERE mbid IS NOT NULL AND hidden = 0 AND owned = 1
                    UNION
                    SELECT artist_mbids ->> 0 FROM listen WHERE artist_mbids <> '[]'
                    GROUP BY artist_mbids ->> 0 HAVING count(*) >= ?3

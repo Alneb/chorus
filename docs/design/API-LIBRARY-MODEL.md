@@ -61,7 +61,7 @@ A store test checks the Rust rule against the SQL settle on real rows, so the tw
 apart silently; domain unit tests cover every reason.
 
 ### Hidden rows: excluded, as every existing library read
-Every existing read filters `hidden = 0` and a hidden row looks deleted (the sync log presents it
+*(Since 2026-12-13 `hidden` is only what a person hid, and `owned` says a file is here: the lists name owned albums, the pages answer the rest.)* Every existing read filters `hidden = 0` and a hidden row looks deleted (the sync log presents it
 the same way). The new reads do the same — a hidden release group, edition, recording or artist is
 a `404`, a hidden track is left out of its medium, and the copy list of a visible recording shows
 only present copies — but each store read takes a `HiddenRows` (`Exclude`/`Include`) so the

@@ -127,8 +127,8 @@ impl Store {
                FROM genre g
                JOIN track_genre tg ON tg.genre_id = g.id
                JOIN track t ON t.id = tg.track_id
-               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0
-               JOIN release r ON r.id = t.release_id AND r.hidden = 0
+               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
+               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE g.hidden = 0
                GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id"#
         )
@@ -168,8 +168,8 @@ impl Store {
         let ids = sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t
                JOIN medium m ON m.id = t.medium_id
-               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0
-               JOIN release r ON r.id = t.release_id AND r.hidden = 0
+               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
+               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE t.id IN (SELECT track_id FROM track_genre WHERE genre_id = ?1)
                  AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
                ORDER BY t.release_id, m.position, COALESCE(t.position, 0), t.id LIMIT ?2 OFFSET ?3"#,
@@ -188,7 +188,7 @@ impl Store {
         let ids = sqlx::query_scalar!(
             r#"SELECT r.id AS "id!: i64" FROM release r
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE r.hidden = 0
+               WHERE r.hidden = 0 AND r.owned = 1
                  AND r.id IN (SELECT t.release_id FROM track_genre tg JOIN track t ON t.id = tg.track_id
                               WHERE tg.genre_id = ?1)
                ORDER BY ra.text COLLATE NOCASE, r.id LIMIT ?2 OFFSET ?3"#,

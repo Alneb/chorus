@@ -394,11 +394,9 @@ becomes rows, in one write transaction:
   from (owner: "stream looked up on play").
 
 ### Visiting songs
-A song somebody streamed and nobody kept is out of the library's lists (the owner's rule of session
-009) and, in every other way, a song like the rest (the owner, 2026-12-13: "everything else we use the
-providers to give a seamless experience"). The schema names such songs once, in the views
-`recording_visiting`, `release_visiting` and `artist_visiting`; a song a person hid, or whose files are
-gone, is not one of them.
+A streamed song is out of the library's lists (it has no file here) and, in every other way, a song like
+the rest (the owner, 2026-12-13: "everything else we use the providers to give a seamless
+experience"). It is simply not `owned` (below); nothing marks it as hidden.
 
 - Their pages open (song, copies, lyrics, album, artist), and they count in recently and most played.
 - Lyrics, MusicBrainz, the catalogue and the picture sources are asked about them as about owned songs.
@@ -414,23 +412,25 @@ gone, is not one of them.
 Not built: how loud a stream is, since the sweep measures files only [G-361]; and an album for a song
 whose service names none, such as a YouTube video [G-362].
 
-Next [G-363]: `hidden` shall mean only what a person hid, and being in the library's lists is its own
-fact. A song whose file is gone then stays a song, and plays from a provider.
-
 ### Reachable, owned, hidden [G-363]
 
-*Design; not built.* One flag (`hidden`) carries three facts today. They become separate (owner,
-2026-12-13):
+One flag (`hidden`) used to carry three facts. They are separate (owner, 2026-12-13):
 
 | Fact | Means | Who reads it |
 |---|---|---|
 | **hidden by a person** | a `user_override` says so | everything: the song answers nowhere but in the hidden list |
-| **reachable** | something can play it, or somebody loves it, lists it or heard it | its own page, search, Loved songs, playlists, history, the clients' mirror |
-| **owned** | a file of it is here | Albums, Artists, Songs, Genres, shuffle of the library |
+| **reachable** | it has a row and nobody hid it | its own page, search, Loved songs, playlists, history, the clients' mirror |
+| **owned** | a file of it is here (`recording.owned`, `release.owned`, `artist.owned`) | Albums, Artists, Songs, Genres, shuffle of the library |
 
 - A loved stream is reachable and not owned: it is under Loved songs, in playlists and in the
   history, and no library list names it. This **replaces** the earlier rule that a kept stream joins
   the library's lists.
+- Who keeps `owned`: indexing a file sets it, and `settle_library` takes it back when the last file
+  goes. Who keeps `hidden`: a person's edit, and for an album or artist whose every song is hidden,
+  `settle_library`. Nothing else writes either.
+- Search on the server names what can be played; the whole library and the mirror hold the rest.
+- Two people don't fill each other's library: a stream is in nobody's lists, and who loves or saves
+  it sees it under their own marks [G-310].
 - `owned` goes out on recordings, releases and artists, and the mirror keeps it. Without it a client
   would either list streams among the albums or lose loved ones, since it drops what is not sent.
 - An album is owned when at least one of its songs is. Its page still shows the **whole** album:
@@ -1017,9 +1017,8 @@ search, materialise, play whole and by range, love, playlist beside an owned son
 - **A hit is a track like any other** once materialised, so the queue, likes, playlists, Subsonic
   and scrobbles needed no second kind of song. `Materialised` says when it attached to an owned
   song (which then plays its own file).
-- **Kept or hidden:** the view `recording_shown` holds the rule. A stream-only recording shows when
-  somebody loved it, starred its album or put it in a playlist; a play alone leaves it hidden. The
-  rule is per household so far, not per user [G-310].
+- **Kept or hidden:** the first rule (a loved or listed stream joined the library) is replaced by
+  §Reachable, owned, hidden [G-363].
 - **Fetching:** the server asks for 10 MiB parts (YouTube slows longer ones), waits for
   `available_at`, resolves again on 403/404/410, and continues a cut connection where it stopped.
   It passes the bytes on untouched; HLS is remuxed to `.m4a` by ffmpeg with `-c copy`, and a client
