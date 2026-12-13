@@ -2533,6 +2533,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playlists/{id}/like-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Love every song of the playlist (anyone who may see it; the likes are the caller's). Songs not
+         *     in the library are liked by their title and artist and linked when they arrive.
+         */
+        post: operations["like_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlists/{id}/members": {
         parameters: {
             query?: never;
@@ -4657,6 +4677,14 @@ export interface components {
             /** Format: int64 */
             releases: number;
         };
+        /** @description Love every song of a playlist (`POST /api/playlists/{id}/like-all`). */
+        LikeAll: {
+            /**
+             * @description Also send the loves to the person's ListenBrainz and Last.fm (off: songs brought in at once
+             *     would arrive there as a flood of loves).
+             */
+            forward?: boolean;
+        };
         /** @description One like as clients see it. */
         LikeDto: {
             /** @description What the like was made with (always there unless it came as a bare MBID). */
@@ -4678,6 +4706,24 @@ export interface components {
             changed: boolean;
             feeling?: components["schemas"]["Feeling"] | null;
             recording: components["schemas"]["RecordingUid"];
+        };
+        /** @description What liking a playlist's songs did, counted by entry. */
+        LikedAll: {
+            /**
+             * Format: int32
+             * @description Loved already, or hated (a hate stays).
+             */
+            kept: number;
+            /**
+             * Format: int32
+             * @description Newly loved (a song not in the library by its title and artist, linked when it arrives).
+             */
+            liked: number;
+            /**
+             * Format: int32
+             * @description Entries without a title and artist to name them by.
+             */
+            skipped: number;
         };
         LinkIn: {
             recording: components["schemas"]["RecordingUid"];
@@ -7223,9 +7269,11 @@ export type SchemaLibraryEntity = components['schemas']['LibraryEntity'];
 export type SchemaLibraryRef = components['schemas']['LibraryRef'];
 export type SchemaLibrarySize = components['schemas']['LibrarySize'];
 export type SchemaLibraryStats = components['schemas']['LibraryStats'];
+export type SchemaLikeAll = components['schemas']['LikeAll'];
 export type SchemaLikeDto = components['schemas']['LikeDto'];
 export type SchemaLikeIn = components['schemas']['LikeIn'];
 export type SchemaLikeOut = components['schemas']['LikeOut'];
+export type SchemaLikedAll = components['schemas']['LikedAll'];
 export type SchemaLinkIn = components['schemas']['LinkIn'];
 export type SchemaLinkMethod = components['schemas']['LinkMethod'];
 export type SchemaLinkOut = components['schemas']['LinkOut'];
@@ -14079,6 +14127,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    like_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LikeAll"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LikedAll"];
                 };
             };
             403: {

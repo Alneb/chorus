@@ -152,6 +152,28 @@ pub struct PlaylistPatch {
     pub folder: Option<Within>,
 }
 
+/// Love every song of a playlist (`POST /api/playlists/{id}/like-all`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LikeAll {
+    /// Also send the loves to the person's ListenBrainz and Last.fm (off: songs brought in at once
+    /// would arrive there as a flood of loves).
+    #[serde(default)]
+    pub forward: bool,
+}
+
+/// What liking a playlist's songs did, counted by entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LikedAll {
+    /// Newly loved (a song not in the library by its title and artist, linked when it arrives).
+    pub liked: u32,
+    /// Loved already, or hated (a hate stays).
+    pub kept: u32,
+    /// Entries without a title and artist to name them by.
+    pub skipped: u32,
+}
+
 /// Add library recordings (a merged-away uuid is followed to its survivor).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

@@ -89,7 +89,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Sync the library and per-user data into the mirror | `changes`, `snapshot_artists`, `snapshot_release_groups`, `snapshot_releases`, `snapshot_recordings`, `snapshot_recording_copies` | n/a (Subsonic apps keep their own cache) | `sync`, `snapshot_artists`, `snapshot_release_groups`, `snapshot_releases`, `snapshot_recordings`, `snapshot_recording_copies`, `pass` | n/a (automatic: the session syncs at start and on every change push) | n/a (the browser reads the server; the desktop web UI goes through client-core) | |
 | Browse playlists | `list_playlists`, `get_playlist` | `getPlaylists`, `getPlaylist` | `playlists`, `playlist`, `playlist_page` | `ShowPlaylists`, `view:Playlists` | `Playlists`, `Playlist` | |
 | Create, rename, copy or delete a playlist | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `createPlaylist`, `updatePlaylist`, `deletePlaylist` | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `AddToPlaylist`, `PlaylistRename`, `PlaylistCopy`, `PlaylistDelete` | `Playlists`, `Playlist` | |
-| A playlist's entries (add, remove, move, match an unmatched entry) | `add_entries`, `remove_entries`, `move_entry`, `match_entry`, `find_entry` | `updatePlaylist` | `add_entries`, `add_entries_as`, `remove_entries`, `move_entry`, `match_entry`, `find_entry` | `AddToPlaylist`, `MoveDown`, `MoveUp`, `Remove`, `Activate` | `Playlist` | G-202 |
+| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_entries`, `remove_entries`, `move_entry`, `match_entry`, `find_entry`, `like_all` | `updatePlaylist` | `add_entries`, `add_entries_as`, `remove_entries`, `move_entry`, `match_entry`, `find_entry`, `like_all` | `AddToPlaylist`, `MoveDown`, `MoveUp`, `Remove`, `Activate` | `Playlist` | G-202 |
 | A playlist's history and undo | `playlist_history`, `undo_playlist_edit` | n/a (no history in Subsonic) | `playlist_history`, `undo_playlist_edit` | `PlaylistHistory`, `Activate` | `Playlist` | |
 | Share a playlist (members by user name) | `set_member` | n/a (Subsonic has only a public flag) | `set_member` | `PlaylistSharing`, `Activate`, `MemberRemove` | `Playlist` | G-202 |
 | Playlist folders | `create_folder`, `patch_folder`, `delete_folder` | n/a (no folders in Subsonic) | `create_folder`, `patch_folder`, `delete_folder` | — | `Playlists` | G-133, G-202 |
@@ -194,4 +194,4 @@ _Updated in session-017 — 2026-12-12 (copy pins per edition and the copy prefe
 _Updated after session-017 — 2026-12-12 (genre browsing)._
 _Updated after session-017 — 2026-12-12 (artist and album information)._
 _Updated after session-017 — 2026-12-13 (the Discover home, related artists, albums and artists in full)._
-_Updated after session-017 — 2026-12-13 (admin on devices when granted)._
+_Updated after session-017 — 2026-12-13 (admin on devices when granted; liking a playlist's songs)._

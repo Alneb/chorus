@@ -2,6 +2,7 @@
 import { api, type Schemas } from "./api/client";
 import { changes } from "./changes.svelte";
 import { learn, must, type Track } from "./data";
+import { download, ownable } from "./downloads";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
 import { player } from "./player";
@@ -51,4 +52,21 @@ export async function saveAlbum(at: string): Promise<void> {
   changes.saw("library");
   if (s.left > 0) notices.say(`Saved. Looking for ${count(s.left, "more song")} in the background.`);
   else notices.say("Saved. It’s under Albums, Saved.");
+}
+
+/** Save an album and download every song of it that has a stream now, in one go (the owner,
+ *  2026-12-13: "can we easily download whole albums?"). Songs still being looked for are said. */
+export async function downloadAlbum(at: string): Promise<void> {
+  const s = must(await api.POST("/api/discover/save", { body: { at } }));
+  changes.saw("library");
+  const later = s.left > 0 ? ` ${count(s.left, "song")} still being looked for: download them when they appear.` : "";
+  if (s.album === null || s.album === undefined) {
+    notices.say(`None of its songs has a stream yet.${later}`);
+    return;
+  }
+  const { tracks } = must(await api.GET("/api/library/albums/{id}", { params: { path: { id: s.album } } }));
+  const own = ownable(tracks);
+  if (own.length > 0) await download(own);
+  else notices.say(`All of it is here already.${later}`);
+  if (own.length > 0 && later !== "") notices.say(later.trim());
 }

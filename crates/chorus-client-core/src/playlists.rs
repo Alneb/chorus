@@ -67,6 +67,13 @@ impl Api {
         self.send(Method::POST, &format!("api/playlists/{id}/entries"), Some(&body)).await
     }
 
+    /// Love every song of the playlist (by title and artist for those not in the library);
+    /// `forward` also sends the loves to the caller's ListenBrainz and Last.fm.
+    pub async fn like_all(&self, id: PlaylistUid, forward: bool) -> Result<chorus_wire::playlists::LikedAll, Failure> {
+        let body = chorus_wire::playlists::LikeAll { forward };
+        self.send(Method::POST, &format!("api/playlists/{id}/like-all"), Some(&body)).await
+    }
+
     /// Move an entry before `before`, or (`None`) to the end.
     pub async fn move_entry(
         &self,

@@ -29,6 +29,13 @@ fn corrupt(column: &'static str, value: impl Into<String>) -> StoreError {
     StoreError::Corrupt { table: "liked", column, value: value.into() }
 }
 
+/// Whether a like change is also queued for the user's scrobble services.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Forward {
+    Sinks,
+    Not,
+}
+
 /// What to like, as the store keeps it: the recording if known, and always whatever text and
 /// MBID identify it outside the library (for linking later and for the services).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -358,7 +365,13 @@ impl WriteTx {
     /// corrupt input (the services layer never builds one).
     /// The change goes into the user's own journal (`mark.rs`) when it is about a library recording.
     pub async fn set_like(&mut self, user: UserId, key: &LikeKey, wish: Option<Feeling>) -> Result<LikeSet> {
-        self.set_like_as(user, key, wish, Journal::Write).await
+        self.set_like_as(user, key, wish, Journal::Write, Forward::Sinks).await
+    }
+
+    /// [`Self::set_like`] without queuing feedback: likes brought in from elsewhere (a playlist's
+    /// songs made likes at once) would otherwise reach ListenBrainz and Last.fm as a flood of loves.
+    pub async fn set_like_here_only(&mut self, user: UserId, key: &LikeKey, wish: Option<Feeling>) -> Result<LikeSet> {
+        self.set_like_as(user, key, wish, Journal::Write, Forward::Not).await
     }
 
     pub(crate) async fn set_like_as(
@@ -367,6 +380,7 @@ impl WriteTx {
         key: &LikeKey,
         wish: Option<Feeling>,
         journal: Journal,
+        forward: Forward,
     ) -> Result<LikeSet> {
         let subject = key.subject().ok_or_else(|| corrupt("target", "a like without recording, text or MBID"))?;
         let existing = self.find_like(user, key).await?;
@@ -431,14 +445,28 @@ impl WriteTx {
                 self.journal_mark(user, Mark::Like { recording, before, after: wish }, None).await?;
             }
         }
+        if forward == Forward::Sinks {
+            self.queue_feedback(user, key, &subject, wish).await?;
+        }
+        Ok(LikeSet { before, changed: true })
+    }
+
+    /// Queue a like change for each of the user's enabled scrobble services.
+    async fn queue_feedback(
+        &mut self,
+        user: UserId,
+        key: &LikeKey,
+        subject: &str,
+        wish: Option<Feeling>,
+    ) -> Result<()> {
         let job = Job::Feedback {
             feeling: wish,
             recording_mbid: key.recording_mbid.or_else(|| key.text.as_ref().and_then(|t| t.recording_mbid)),
             artist: key.text.as_ref().map(|t| t.artist().to_owned()),
             title: key.text.as_ref().map(|t| t.title().to_owned()),
         };
-        self.queue_job_for_enabled(user, &subject, &job).await?;
-        Ok(LikeSet { before, changed: true })
+        self.queue_job_for_enabled(user, subject, &job).await?;
+        Ok(())
     }
 
     /// Link an unlinked like to a library recording (the sweep found it). If the user already

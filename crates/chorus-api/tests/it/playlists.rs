@@ -457,3 +457,32 @@ async fn an_admin_hands_any_playlist_over() {
     // To its current owner: refused.
     assert_eq!(w.call("PUT", &owner_url, &admin, to("stranger")).await.0, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn like_all_loves_every_song_once_and_keeps_earlier_feelings() {
+    let w = World::new().await;
+    let url = w.night().await;
+    // A feeling set before is kept, not overwritten.
+    let (status, _) =
+        w.call("PUT", &format!("/api/likes/{}", w.recs[1]), &w.keys.owner, Some(json!({"feeling": "hate"}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let like_all = format!("{url}/like-all");
+    let (status, done) = w.call("POST", &like_all, &w.keys.owner, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done, json!({"liked": 2, "kept": 1, "skipped": 0}));
+    let (_, likes) = w.call("GET", "/api/likes", &w.keys.owner, None).await;
+    let feelings: std::collections::BTreeMap<String, String> = likes
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| (l["recording"].as_str().unwrap().to_owned(), l["feeling"].as_str().unwrap().to_owned()))
+        .collect();
+    assert_eq!(feelings[&w.recs[0]], "love");
+    assert_eq!(feelings[&w.recs[1]], "hate");
+    assert_eq!(feelings[&w.recs[2]], "love");
+    // Again: nothing new.
+    let (_, again) = w.call("POST", &like_all, &w.keys.owner, Some(json!({}))).await;
+    assert_eq!(again, json!({"liked": 0, "kept": 3, "skipped": 0}));
+    // A stranger can't see the playlist, so can't like through it.
+    assert_eq!(w.call("POST", &like_all, &w.keys.stranger, Some(json!({}))).await.0, StatusCode::NOT_FOUND);
+}

@@ -7,14 +7,26 @@
 //! The store keeps the row, logs the change and queues the feedback jobs in one transaction;
 //! the outbox task is then woken so the services hear about it soon.
 
-use chorus_domain::id::{ArtistId, ListenId, RecordingId, ReleaseId, TrackId, UserId};
+use chorus_domain::id::{ArtistId, ListenId, PlaylistId, RecordingId, ReleaseId, TrackId, UserId};
 use chorus_domain::like::{Feeling, LikeTarget, after_unstar};
 use chorus_domain::listen::{ListenText, MessyKey};
+use chorus_domain::playlist::{EntryHints, EntryMatch};
 use chorus_domain::rating::{Stars, Target};
 use chorus_store::{DeletedListen, LikeKey, Mark, Store};
 use tracing::info;
 
 use super::{ScrobbleError, Scrobbles, resolve};
+
+/// What [`Scrobbles::like_playlist`] did, counted by entry.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlaylistLikes {
+    /// Newly loved.
+    pub liked: u32,
+    /// Loved already, or hated (a hate is the person's own word and stays).
+    pub kept: u32,
+    /// Without a title and artist to name them by.
+    pub skipped: u32,
+}
 
 /// What setting a like did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +85,49 @@ impl Scrobbles {
         wish: Option<Feeling>,
     ) -> Result<LikeResult, ScrobbleError> {
         self.change_like(user, target, |_| wish).await
+    }
+
+    /// Love every song of `playlist` (one `user` may see) in one transaction: a song in the
+    /// library by its recording, any other by its title and artist (linked when it arrives, as an
+    /// old Last.fm love is). The owner, 2026-12-13: their all-time-hits playlist "should be likes".
+    /// `forward` false keeps them here: brought-in likes would reach ListenBrainz and Last.fm as a
+    /// flood of loves.
+    pub async fn like_playlist(
+        &self,
+        user: UserId,
+        playlist: PlaylistId,
+        forward: bool,
+    ) -> Result<PlaylistLikes, ScrobbleError> {
+        let mut keys = Vec::new();
+        let mut done = PlaylistLikes::default();
+        for entry in self.store.playlist_entries(user, playlist).await? {
+            match entry_target(entry.matched, &entry.hints) {
+                Some(target) => keys.push(self.like_key(user, target).await?),
+                None => done.skipped += 1,
+            }
+        }
+        let mut tx = self.store.write().await?;
+        for key in &keys {
+            if tx.feeling_of(user, key).await?.is_some() {
+                done.kept += 1;
+                continue;
+            }
+            let set = if forward {
+                tx.set_like(user, key, Some(Feeling::Love)).await?
+            } else {
+                tx.set_like_here_only(user, key, Some(Feeling::Love)).await?
+            };
+            if let (true, Some(song)) = (set.changed, key.recording) {
+                tx.own_loved(user, song).await?;
+            }
+            done.liked += u32::from(set.changed);
+        }
+        tx.commit().await?;
+        if forward && done.liked > 0 {
+            self.outbox_wake.notify_one();
+        }
+        info!(user = user.raw(), playlist = playlist.raw(), ?done, forward, "a playlist's songs liked");
+        Ok(done)
     }
 
     /// "No longer loved" (Subsonic `unstar`, Last.fm `track.unlove`): clears a love, leaves a
@@ -241,4 +296,14 @@ pub async fn link_unlinked_likes(store: &Store, user: UserId, limit: u32) -> Res
         }
     }
     Ok(linked)
+}
+
+/// What a playlist entry names: its recording, else its title and artist (with the MBID if any).
+fn entry_target(matched: EntryMatch, hints: &EntryHints) -> Option<LikeTarget> {
+    if let EntryMatch::Resolved(recording) = matched {
+        return Some(LikeTarget::Recording(recording));
+    }
+    let mut text = ListenText::new(hints.artist.as_deref()?, hints.title.as_deref()?, hints.album.as_deref()).ok()?;
+    text.recording_mbid = hints.recording_mbid.as_deref().and_then(|m| chorus_domain::id::Mbid::parse(m).ok());
+    Some(LikeTarget::Text(Box::new(text)))
 }
