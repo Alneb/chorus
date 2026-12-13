@@ -12,12 +12,14 @@ pub mod connect;
 pub mod copies;
 pub mod curation;
 pub mod discover;
-mod disk_cache;
+pub mod disk_cache;
 pub mod downloads;
 pub mod edits;
 pub mod error;
 pub mod genres;
 pub mod hearing;
+/// How the outside services have answered (chorus-providers; the Server page reads it).
+pub use chorus_providers::health;
 pub mod ids;
 pub mod imports;
 pub mod info;

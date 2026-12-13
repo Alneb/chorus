@@ -1,0 +1,114 @@
+//! The admin routes (`/api/admin/*`): server settings, library folders, the extractor, and the Server
+//! page's reads (docs/design/SERVER-PAGE.md). Split from api.rs, which had grown past 1000 lines.
+
+use chorus_wire::discover::{ExtractorAdmin, SetExtractorHold};
+use chorus_wire::settings::{ServerSettingsPage, ServerSettingsPatch};
+use reqwest::Method;
+
+use super::{Api, Failure};
+
+impl Api {
+    /// The server's settings and their latest changes (admins).
+    pub async fn admin_settings(&self) -> Result<ServerSettingsPage, Failure> {
+        self.get("api/admin/settings").await
+    }
+
+    /// Change some server settings (admins); applied live, journaled.
+    pub async fn set_admin_settings(&self, patch: &ServerSettingsPatch) -> Result<ServerSettingsPage, Failure> {
+        self.send(Method::PATCH, "api/admin/settings", Some(patch)).await
+    }
+
+    /// The server at a glance (admins; docs/design/SERVER-PAGE.md).
+    pub async fn admin_overview(&self) -> Result<chorus_wire::status::ServerOverview, Failure> {
+        self.get("api/admin/overview").await
+    }
+
+    /// The database and each cache (admins).
+    pub async fn admin_storage(&self) -> Result<chorus_wire::status::Storage, Failure> {
+        self.get("api/admin/storage").await
+    }
+
+    /// Empty one cache (admins); answers the storage after.
+    pub async fn admin_empty_cache(
+        &self,
+        cache: chorus_wire::status::CacheName,
+    ) -> Result<chorus_wire::status::Storage, Failure> {
+        use chorus_wire::status::CacheName;
+        let name = match cache {
+            CacheName::Streams => "streams",
+            CacheName::Transcodes => "transcodes",
+            CacheName::Art => "art",
+        };
+        self.send::<(), _>(Method::POST, &format!("api/admin/storage/{name}/empty"), None).await
+    }
+
+    /// The outside services' health since the server started (admins).
+    pub async fn admin_sources(&self) -> Result<Vec<chorus_wire::status::SourceHealth>, Failure> {
+        self.get("api/admin/sources").await
+    }
+
+    /// The server's recent warnings and errors, newest first (admins); `Some(Error)` for errors only.
+    pub async fn admin_log(
+        &self,
+        level: Option<chorus_wire::status::LogLevel>,
+    ) -> Result<Vec<chorus_wire::status::LogLine>, Failure> {
+        let q: Vec<(&str, String)> = match level {
+            Some(chorus_wire::status::LogLevel::Error) => vec![("level", "error".to_owned())],
+            Some(chorus_wire::status::LogLevel::Warn) => vec![("level", "warn".to_owned())],
+            None => Vec::new(),
+        };
+        self.with_query::<(), _>(Method::GET, "api/admin/log", &q, None).await
+    }
+
+    /// The extractor, its environments and its update history (admins) [G-161].
+    pub async fn admin_extractor(&self) -> Result<ExtractorAdmin, Failure> {
+        self.get("api/admin/extractor").await
+    }
+
+    /// Pin the active extractor environment (`hold`), or let updates run again (admins).
+    pub async fn set_extractor_hold(&self, hold: bool, reason: Option<String>) -> Result<ExtractorAdmin, Failure> {
+        self.send(Method::POST, "api/admin/extractor/hold", Some(&SetExtractorHold { hold, reason })).await
+    }
+
+    /// Ask the server to check for a newer extractor now (admins); the steps show in the history.
+    pub async fn check_extractor(&self) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::POST, "api/admin/extractor/check", None).await
+    }
+
+    /// Take back one server-setting change (admins), by its history entry's `id`.
+    pub async fn undo_admin_setting(&self, id: &str) -> Result<ServerSettingsPage, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/admin/settings/history/{id}/undo"), None).await
+    }
+
+    /// The library directories (admin).
+    pub async fn admin_library_dirs(&self) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
+        self.get("api/admin/library-dirs").await
+    }
+
+    /// Add a library directory (admin); answers them all.
+    pub async fn admin_add_library_dir(
+        &self,
+        dir: &chorus_wire::settings::NewLibraryDir,
+    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
+        self.send(Method::POST, "api/admin/library-dirs", Some(dir)).await
+    }
+
+    /// Change a library directory (admin); answers them all.
+    pub async fn admin_set_library_dir(
+        &self,
+        id: chorus_domain::id::LibraryDirUid,
+        patch: &chorus_wire::settings::LibraryDirPatch,
+    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
+        self.send(Method::PATCH, &format!("api/admin/library-dirs/{id}"), Some(patch)).await
+    }
+
+    /// Remove a library directory (admin; `forget` drops its files); answers the rest.
+    pub async fn admin_remove_library_dir(
+        &self,
+        id: chorus_domain::id::LibraryDirUid,
+        forget: bool,
+    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
+        let q = [("forget", forget.to_string())];
+        self.with_query::<(), _>(Method::DELETE, &format!("api/admin/library-dirs/{id}"), &q, None).await
+    }
+}

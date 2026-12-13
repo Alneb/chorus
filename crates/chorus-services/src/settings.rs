@@ -23,6 +23,8 @@ impl Settings<'_> {
         /// The latest server-setting changes, newest first.
         fn setting_events(limit: u32) -> Vec<SettingEvent>;
         fn library_dirs() -> Vec<LibraryDirRow>;
+        /// The database file (`None` in memory), for the Server page's storage.
+        fn database_file() -> Option<std::path::PathBuf>;
     }
 
     pass_write! {

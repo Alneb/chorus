@@ -80,7 +80,9 @@ impl ProviderError {
     pub fn from_transport(e: &reqwest::Error, service: &str) -> Self {
         // `without_url`: the URL may hold an API key (Last.fm reads).
         let text = format!("{service}: {}", strip_url(e));
-        if e.is_builder() || e.is_redirect() { Self::permanent(text) } else { Self::transient(text) }
+        let err = if e.is_builder() || e.is_redirect() { Self::permanent(text) } else { Self::transient(text) };
+        crate::health::failed(service, err.class, &err.message);
+        err
     }
 }
 
@@ -188,6 +190,7 @@ pub async fn read_body(resp: reqwest::Response, answer: Answer, service: &str) -
 /// [`read_body`] as bytes (pictures).
 pub async fn read_bytes(mut resp: reqwest::Response, answer: Answer, service: &str) -> Result<Vec<u8>, ProviderError> {
     let success = resp.status().is_success();
+    note_status(&resp, service);
     let limit = if success { answer.limit() } else { ERROR_BODY_LIMIT };
     let oversize = || {
         ProviderError::new(
@@ -211,6 +214,23 @@ pub async fn read_bytes(mut resp: reqwest::Response, answer: Answer, service: &s
         buf.extend_from_slice(&chunk);
     }
     Ok(buf)
+}
+
+/// Count an answer in [`crate::health`]: a success, a wait (429/503 with `Retry-After`), or a failure.
+/// A 404 is an answer, not a fault (an unknown id).
+fn note_status(resp: &reqwest::Response, service: &str) {
+    let status = resp.status();
+    if status.is_success() || status == reqwest::StatusCode::NOT_FOUND {
+        crate::health::ok(service);
+    } else if let Some(until) = retry_after(resp.headers(), now()) {
+        crate::health::failed(
+            service,
+            RetryClass::RateLimited { until },
+            &format!("asked to wait (HTTP {})", status.as_u16()),
+        );
+    } else {
+        crate::health::failed(service, RetryClass::Transient, &format!("HTTP {}", status.as_u16()));
+    }
 }
 
 /// The wall clock as [`UnixMs`].

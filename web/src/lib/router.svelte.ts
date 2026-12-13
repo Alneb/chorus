@@ -3,6 +3,10 @@ import type { Schemas } from "./api/client";
 
 export type Route =
   | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" }
+  /** Tidy up on one of its tabs (`/tidy` is what needs you). */
+  | { page: "tidy"; tab: TidyTab }
+  /** The Server page on one of its tabs (`/server` is the Library tab). */
+  | { page: "server"; tab: Schemas["ServerTab"] }
   | { page: "album"; id: Schemas["ReleaseUid"] }
   | { page: "artist"; id: Schemas["ArtistUid"] }
   | { page: "playlist"; id: Schemas["PlaylistUid"] }
@@ -14,6 +18,10 @@ export type Route =
   /** An album or artist in full by its address anywhere: `ytmusic:…`, `musicbrainz:…`. */
   | { page: "found"; what: "album" | "artist"; at: string }
   | { page: "lost" };
+
+export const TIDY_TABS = ["todo", "changes", "names", "sources"] as const;
+export type TidyTab = (typeof TIDY_TABS)[number];
+const SERVER_TABS: readonly Schemas["ServerTab"][] = ["library", "people", "sources", "settings", "activity"];
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** The address names the kind of thing, so a uuid there is an id of that kind. */
@@ -40,6 +48,10 @@ export function parse(path: string): Route {
     const plain = PLAIN.find((p) => p === first);
     return plain === undefined ? { page: "lost" } : { page: plain };
   }
+  const tab = SERVER_TABS.find((t) => t === second);
+  if (first === "server" && tab !== undefined) return { page: "server", tab };
+  const tidy = TIDY_TABS.find((t) => t === second);
+  if (first === "tidy" && tidy !== undefined) return { page: "tidy", tab: tidy };
   if (first === "album" && isUid<Schemas["ReleaseUid"]>(second)) return { page: "album", id: second };
   if (first === "artist" && isUid<Schemas["ArtistUid"]>(second)) return { page: "artist", id: second };
   if (first === "playlist" && isUid<Schemas["PlaylistUid"]>(second)) return { page: "playlist", id: second };
@@ -60,6 +72,8 @@ export function parse(path: string): Route {
 export function href(r: Route): string {
   if (r.page === "home") return "/";
   if (r.page === "edit") return `/edit/${r.of.kind}/${r.of.id}`;
+  if (r.page === "tidy" && "tab" in r) return r.tab === "todo" ? "/tidy" : `/tidy/${r.tab}`;
+  if (r.page === "server" && "tab" in r) return r.tab === "library" ? "/server" : `/server/${r.tab}`;
   if (r.page === "found") return `/found/${r.what}/${encodeURIComponent(r.at)}`;
   return "id" in r ? `/${r.page}/${r.id}` : `/${r.page}`;
 }

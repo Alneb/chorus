@@ -56,6 +56,11 @@ impl<T: Send + Sync + 'static> AtIdp<T> {
         }
     }
 
+    /// The provider has been found (the Server page shows it as a source).
+    pub fn found(&self) -> bool {
+        self.cell.initialized()
+    }
+
     /// The value, asking the IdP now if it isn't known yet. Concurrent callers share one fetch.
     pub async fn get(&self) -> Result<&T, OidcError> {
         self.cell.get_or_try_init(|| (self.fetch)()).await

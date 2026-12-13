@@ -70,7 +70,16 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
 ];
 
 /// Admin operations with no command, and why.
-const NO_COMMAND: &[(&str, &str)] = &[("scan_status", "`chorusd scan` reports its own progress as it runs")];
+const NO_COMMAND: &[(&str, &str)] = &[
+    ("scan_status", "`chorusd scan` reports its own progress as it runs"),
+    // The Server page's reads describe the running server's memory (its uptime, the services it
+    // asked, its log): a separate `chorusd` process has none of it. The shell has `df`, `du` and the log.
+    ("admin_overview", "the running server's state; a new process has none"),
+    ("admin_sources", "what the running server heard from outside services"),
+    ("admin_log", "the running server's log: the shell reads the log itself"),
+    ("admin_storage", "`du` on the data directory"),
+    ("admin_empty_cache", "`rm` in the cache directory (caches may be deleted at any time)"),
+];
 
 /// Leaf command paths ("user add"), without clap's generated `help`.
 fn leaves(cmd: &clap::Command, prefix: &str, out: &mut BTreeSet<String>) {

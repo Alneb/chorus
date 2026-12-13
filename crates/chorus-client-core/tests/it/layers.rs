@@ -329,6 +329,11 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let added = added.expect("the granted key added a library folder");
     seen.note(&granted.admin_set_library_dir(added.id, &de(json!({"label": "Extra"}))).await);
     seen.note(&granted.admin_remove_library_dir(added.id, false).await);
+    seen.note(&granted.admin_overview().await);
+    seen.note(&granted.admin_storage().await);
+    seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);
+    seen.note(&granted.admin_sources().await);
+    seen.note(&granted.admin_log(Some(chorus_wire::status::LogLevel::Error)).await);
     let changed = granted.set_admin_settings(&de(json!({"stream_cache_gb": 7}))).await;
     let change = changed.ok().and_then(|p| p.history.into_iter().next()).expect("the granted key changed a setting");
     seen.note(&granted.undo_admin_setting(&change.id.to_string()).await);

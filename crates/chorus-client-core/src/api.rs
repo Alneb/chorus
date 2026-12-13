@@ -11,6 +11,8 @@
 
 use std::time::Duration;
 
+mod admin;
+
 use crate::gate::Gate;
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
 use chorus_domain::id::{
@@ -27,7 +29,6 @@ use chorus_wire::curation::{
     BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef, LibraryStats,
     MergeRequest, ReviewDto, ReviewPage, ScanStatus,
 };
-use chorus_wire::discover::{ExtractorAdmin, SetExtractorHold};
 use chorus_wire::imports::{ImportId, ImportStatus};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SkipDto, TrackDto};
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
@@ -36,7 +37,7 @@ use chorus_wire::per_user::{
 };
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
-use chorus_wire::settings::{ServerSettingsPage, ServerSettingsPatch, UserSettingsDto, UserSettingsPatch};
+use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use chorus_wire::sync::SyncPage;
 use reqwest::{Method, StatusCode, Url};
@@ -441,36 +442,6 @@ impl Api {
         self.get("api/queue").await
     }
 
-    /// The server's settings and their latest changes (admins).
-    pub async fn admin_settings(&self) -> Result<ServerSettingsPage, Failure> {
-        self.get("api/admin/settings").await
-    }
-
-    /// Change some server settings (admins); applied live, journaled.
-    pub async fn set_admin_settings(&self, patch: &ServerSettingsPatch) -> Result<ServerSettingsPage, Failure> {
-        self.send(Method::PATCH, "api/admin/settings", Some(patch)).await
-    }
-
-    /// The extractor, its environments and its update history (admins) [G-161].
-    pub async fn admin_extractor(&self) -> Result<ExtractorAdmin, Failure> {
-        self.get("api/admin/extractor").await
-    }
-
-    /// Pin the active extractor environment (`hold`), or let updates run again (admins).
-    pub async fn set_extractor_hold(&self, hold: bool, reason: Option<String>) -> Result<ExtractorAdmin, Failure> {
-        self.send(Method::POST, "api/admin/extractor/hold", Some(&SetExtractorHold { hold, reason })).await
-    }
-
-    /// Ask the server to check for a newer extractor now (admins); the steps show in the history.
-    pub async fn check_extractor(&self) -> Result<(), Failure> {
-        self.send_empty::<()>(Method::POST, "api/admin/extractor/check", None).await
-    }
-
-    /// Take back one server-setting change (admins), by its history entry's `id`.
-    pub async fn undo_admin_setting(&self, id: &str) -> Result<ServerSettingsPage, Failure> {
-        self.send::<(), _>(Method::POST, &format!("api/admin/settings/history/{id}/undo"), None).await
-    }
-
     /// The user's copy pins (which copy of a recording plays for them).
     pub async fn copy_pins(&self) -> Result<Vec<chorus_wire::per_user::CopyPinDto>, Failure> {
         self.get("api/copy-pins").await
@@ -491,38 +462,6 @@ impl Api {
             let path = edition.map_or(path.clone(), |e| format!("{path}?edition={e}"));
             self.send::<(), _>(Method::DELETE, &path, None).await
         }
-    }
-
-    /// The library directories (admin).
-    pub async fn admin_library_dirs(&self) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
-        self.get("api/admin/library-dirs").await
-    }
-
-    /// Add a library directory (admin); answers them all.
-    pub async fn admin_add_library_dir(
-        &self,
-        dir: &chorus_wire::settings::NewLibraryDir,
-    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
-        self.send(Method::POST, "api/admin/library-dirs", Some(dir)).await
-    }
-
-    /// Change a library directory (admin); answers them all.
-    pub async fn admin_set_library_dir(
-        &self,
-        id: chorus_domain::id::LibraryDirUid,
-        patch: &chorus_wire::settings::LibraryDirPatch,
-    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
-        self.send(Method::PATCH, &format!("api/admin/library-dirs/{id}"), Some(patch)).await
-    }
-
-    /// Remove a library directory (admin; `forget` drops its files); answers the rest.
-    pub async fn admin_remove_library_dir(
-        &self,
-        id: chorus_domain::id::LibraryDirUid,
-        forget: bool,
-    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
-        let q = [("forget", forget.to_string())];
-        self.with_query::<(), _>(Method::DELETE, &format!("api/admin/library-dirs/{id}"), &q, None).await
     }
 
     /// The streamed songs being fetched into the library, and what became of them [G-168].

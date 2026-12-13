@@ -20,9 +20,11 @@
   }
 </script>
 
-<p>“Download” in a streamed song’s menu brings its file here, into the folder Downloads.</p>
 <Load on={[turn, changes.library]} load={async () => must(await api.GET("/api/downloads"))}>
   {#snippet children(all)}
+    {#if all.items.length > 0 || all.read_only}
+    <h2>Downloads</h2>
+    <p class="soft">Streamed songs on their way into the folder Downloads (“Download” in a song’s menu).</p>
     {#if all.read_only}<p role="status">The music folder is read-only, so downloads wait. An administrator can change that under Server.</p>{/if}
     <ul>
       {#each all.items as d (d.recording)}
@@ -33,5 +35,6 @@
         </li>
       {/each}
     </ul>
+    {/if}
   {/snippet}
 </Load>

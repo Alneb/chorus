@@ -164,6 +164,8 @@ pub struct Ports {
     /// The metadata sources `chorusd` wired (MusicBrainz, the catalogue file): none until
     /// [`Ports::with_metadata`].
     pub metadata: Option<chorus_services::metadata::Metadata>,
+    /// The server's recent warnings and errors (`chorusd`'s log layer fills it: [`Ports::with_log`]).
+    pub log: crate::status::LogRing,
     /// Last.fm web-auths started, by request token.
     lastfm_pending: Mutex<HashMap<String, PendingLastFm>>,
 }
@@ -181,6 +183,7 @@ impl Ports {
             lyrics: Arc::new(Unwired),
             spool: std::env::temp_dir().join("chorus-imports"),
             metadata: None,
+            log: crate::status::LogRing::default(),
             lastfm_pending: Mutex::default(),
         }
     }
@@ -196,6 +199,13 @@ impl Ports {
     #[must_use]
     pub fn with_metadata(mut self, metadata: chorus_services::metadata::Metadata) -> Self {
         self.metadata = Some(metadata);
+        self
+    }
+
+    /// Show the server's warnings and errors from `log` on the Server page.
+    #[must_use]
+    pub fn with_log(mut self, log: crate::status::LogRing) -> Self {
+        self.log = log;
         self
     }
 

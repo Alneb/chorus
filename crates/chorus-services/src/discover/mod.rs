@@ -163,6 +163,11 @@ impl Discover {
         let _ = self.inner.kept.set(cache);
     }
 
+    /// The played songs' cache, when this server keeps them.
+    pub fn stream_cache(&self) -> Option<&StreamCache> {
+        self.inner.kept.get()
+    }
+
     /// A song played before, if it is still here.
     pub fn kept(&self, stream: &StreamRef) -> Option<Kept> {
         self.inner.kept.get()?.kept(stream)

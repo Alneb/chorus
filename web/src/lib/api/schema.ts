@@ -152,6 +152,40 @@ export interface paths {
         patch: operations["admin_set_library_dir"];
         trace?: never;
     };
+    "/api/admin/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's recent warnings and errors, newest first (at most 500, since it started). */
+        get: operations["admin_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server at a glance. */
+        get: operations["admin_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/playlist-files/sync": {
         parameters: {
             query?: never;
@@ -264,6 +298,57 @@ export interface paths {
         get: operations["admin_sinks"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Each outside service chorus talked to since it started, and the sign-in service. */
+        get: operations["admin_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The database and each cache. */
+        get: operations["admin_storage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/storage/{cache}/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Empty one cache (it fills again on demand); answers the storage after. */
+        post: operations["admin_empty_cache"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3316,6 +3401,23 @@ export interface components {
             id: components["schemas"]["ReviewUid"];
             verdict: components["schemas"]["Verdict"];
         };
+        /**
+         * @description chorus's disk caches; each can be emptied at any time (it is filled again on demand).
+         * @enum {string}
+         */
+        CacheName: "streams" | "transcodes" | "art";
+        CacheUse: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            files: number;
+            /**
+             * Format: int64
+             * @description Its size limit; `None` when chorus doesn't run this cache.
+             */
+            limit_bytes?: number | null;
+            name: components["schemas"]["CacheName"];
+        };
         /** @description One candidate, judged when the lookup was about one of our releases. */
         CandidateDto: {
             /**
@@ -3812,6 +3914,14 @@ export interface components {
             /** @description Every configured provider, answered or not. */
             providers: components["schemas"]["ProviderSearchStatus"][];
             query: string;
+        };
+        DiskSpace: {
+            /** Format: int64 */
+            free_bytes: number;
+            /** @description What lives there ("Music", "chorus's data"). */
+            label: string;
+            /** Format: int64 */
+            total_bytes: number;
         };
         /** @description `POST /api/discover/dismiss`: never suggest this artist again (`dismissed: false` takes it back). */
         DismissArtist: {
@@ -4524,6 +4634,16 @@ export interface components {
             /** @enum {string} */
             kind: "recording";
         };
+        LibrarySize: {
+            /** Format: int64 */
+            albums: number;
+            /** Format: int64 */
+            artists: number;
+            /** Format: int64 */
+            files: number;
+            /** Format: int64 */
+            songs: number;
+        };
         /** @description `GET /api/library/stats`: what `chorusd stats` prints. */
         LibraryStats: {
             /** Format: int64 */
@@ -4630,6 +4750,18 @@ export interface components {
             /** @description The flag as typed on the command line (`--read-only-library`), for display. */
             flag: string;
             key: components["schemas"]["ServerSettingKey"];
+        };
+        /** @enum {string} */
+        LogLevel: "warn" | "error";
+        /** @description `GET /api/admin/log`: the server's recent warnings and errors, newest first. */
+        LogLine: {
+            at: components["schemas"]["UnixMs"];
+            /** @description Its other fields, `key=value`, as the log file shows them. */
+            fields: string;
+            level: components["schemas"]["LogLevel"];
+            message: string;
+            /** @description The part of chorus that wrote it (`chorus_api::login`). */
+            target: string;
         };
         /** @description What a "log out everywhere" ended. */
         LoggedOut: {
@@ -5379,6 +5511,13 @@ export interface components {
         };
         /** @enum {string} */
         PrimaryType: "album" | "single" | "ep" | "broadcast" | "other";
+        /** @description One thing that needs looking at, in plain words. */
+        Problem: {
+            detail: string;
+            /** @description Which tab of the Server page deals with it. */
+            tab: components["schemas"]["ServerTab"];
+            title: string;
+        };
         /** @enum {string} */
         Provenance: "rip" | "rip_verified" | "transcode" | "download" | "purchase" | "stream_cache" | "stream" | "upload" | "capture" | "unknown";
         /** @enum {string} */
@@ -5955,6 +6094,27 @@ export interface components {
          *     offline intent gives the same order when the server replays it).
          */
         Seed: number;
+        /** @description `GET /api/admin/overview`: the server at a glance. */
+        ServerOverview: {
+            /**
+             * Format: int64
+             * @description Apps and devices not revoked, everybody's.
+             */
+            apps: number;
+            /** @description Free space where the music and chorus's own data are (one entry when they share a disk). */
+            disks: components["schemas"]["DiskSpace"][];
+            library: components["schemas"]["LibrarySize"];
+            /** Format: int64 */
+            people: number;
+            /** @description What needs looking at, most important first; empty when all is well. */
+            problems: components["schemas"]["Problem"][];
+            /** @description A library scan is running now. */
+            scanning: boolean;
+            /** @description When this server process started. */
+            started_at: components["schemas"]["UnixMs"];
+            /** @description chorus's version (`CARGO_PKG_VERSION`). */
+            version: string;
+        };
         /** @enum {string} */
         ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
@@ -6020,6 +6180,11 @@ export interface components {
             /** Format: int32 */
             stream_cache_gb?: number | null;
         };
+        /**
+         * @description The Server page's tabs.
+         * @enum {string}
+         */
+        ServerTab: "library" | "people" | "sources" | "settings" | "activity";
         /** @description Grant or withdraw admin. */
         SetAdmin: {
             admin: boolean;
@@ -6334,6 +6499,21 @@ export interface components {
         };
         /** @enum {string} */
         Source: "user" | "file_tag" | "file_path" | "sidecar" | "audio" | "cd" | "musicbrainz" | "discogs" | "wikidata" | "catalogue" | "spotify" | "deezer" | "itunes" | "bandcamp" | "acoustid" | "songrec" | "listenbrainz" | "lastfm" | "scrobble" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp_stream" | "mixcloud" | "soulseek" | "chorus_peer" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "coverart_archive" | "fanart" | "provider" | "inferred" | "auto";
+        /** @description `GET /api/admin/sources`: each outside service chorus talked to since it started. */
+        SourceHealth: {
+            /** Format: int64 */
+            failed_count: number;
+            /** @description The last failure, in the service's words (never a URL or a key). */
+            failure?: string | null;
+            last_failure?: components["schemas"]["UnixMs"] | null;
+            last_ok?: components["schemas"]["UnixMs"] | null;
+            /** @description As chorus names it ("MusicBrainz", "Last.fm", "the identity provider"). */
+            name: string;
+            /** Format: int64 */
+            ok_count: number;
+            state: components["schemas"]["SourceState"];
+            waiting_until?: components["schemas"]["UnixMs"] | null;
+        };
         /** @description A link between the entity and a source's record. */
         SourceLinkDto: {
             /** @description A person (or an undo) said these two are not the same: no rule links them again. */
@@ -6364,6 +6544,8 @@ export interface components {
              */
             taken: number;
         };
+        /** @enum {string} */
+        SourceState: "ok" | "failing" | "waiting" | "unused" | "off";
         /** @description `GET /api/metadata/sources`: every source that has said something, or is on. */
         SourceStatus: {
             /** Format: int64 */
@@ -6441,6 +6623,15 @@ export interface components {
          * @enum {string}
          */
         StatsStep: "day" | "month";
+        /** @description `GET /api/admin/storage`: the database and each cache. */
+        Storage: {
+            caches: components["schemas"]["CacheUse"][];
+            /**
+             * Format: int64
+             * @description The database file with its write-ahead log.
+             */
+            database_bytes: number;
+        };
         /** @description A preset for each network. */
         StreamQuality: {
             mobile: components["schemas"]["Quality"];
@@ -6898,6 +7089,8 @@ export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaBaseUrl = components['schemas']['BaseUrl'];
 export type SchemaBatchDecided = components['schemas']['BatchDecided'];
 export type SchemaBatchDecision = components['schemas']['BatchDecision'];
+export type SchemaCacheName = components['schemas']['CacheName'];
+export type SchemaCacheUse = components['schemas']['CacheUse'];
 export type SchemaCandidateDto = components['schemas']['CandidateDto'];
 export type SchemaChangeDto = components['schemas']['ChangeDto'];
 export type SchemaChangePassword = components['schemas']['ChangePassword'];
@@ -6953,6 +7146,7 @@ export type SchemaDisabledDto = components['schemas']['DisabledDto'];
 export type SchemaDiscoverArtist = components['schemas']['DiscoverArtist'];
 export type SchemaDiscoverHome = components['schemas']['DiscoverHome'];
 export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
+export type SchemaDiskSpace = components['schemas']['DiskSpace'];
 export type SchemaDismissArtist = components['schemas']['DismissArtist'];
 export type SchemaDownloadDto = components['schemas']['DownloadDto'];
 export type SchemaDownloadStateDto = components['schemas']['DownloadStateDto'];
@@ -7027,6 +7221,7 @@ export type SchemaLibraryDirPatch = components['schemas']['LibraryDirPatch'];
 export type SchemaLibraryDirUid = components['schemas']['LibraryDirUid'];
 export type SchemaLibraryEntity = components['schemas']['LibraryEntity'];
 export type SchemaLibraryRef = components['schemas']['LibraryRef'];
+export type SchemaLibrarySize = components['schemas']['LibrarySize'];
 export type SchemaLibraryStats = components['schemas']['LibraryStats'];
 export type SchemaLikeDto = components['schemas']['LikeDto'];
 export type SchemaLikeIn = components['schemas']['LikeIn'];
@@ -7039,6 +7234,8 @@ export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenStats = components['schemas']['ListenStats'];
 export type SchemaListenUid = components['schemas']['ListenUid'];
 export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
+export type SchemaLogLevel = components['schemas']['LogLevel'];
+export type SchemaLogLine = components['schemas']['LogLine'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaLookupIn = components['schemas']['LookupIn'];
@@ -7112,6 +7309,7 @@ export type SchemaPlaylistUid = components['schemas']['PlaylistUid'];
 export type SchemaPosition = components['schemas']['Position'];
 export type SchemaPreferDto = components['schemas']['PreferDto'];
 export type SchemaPrimaryType = components['schemas']['PrimaryType'];
+export type SchemaProblem = components['schemas']['Problem'];
 export type SchemaProvenance = components['schemas']['Provenance'];
 export type SchemaProviderId = components['schemas']['ProviderId'];
 export type SchemaProviderSearchStatus = components['schemas']['ProviderSearchStatus'];
@@ -7179,10 +7377,12 @@ export type SchemaSearchOutcome = components['schemas']['SearchOutcome'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSecondaryType = components['schemas']['SecondaryType'];
 export type SchemaSeed = components['schemas']['Seed'];
+export type SchemaServerOverview = components['schemas']['ServerOverview'];
 export type SchemaServerSettingKey = components['schemas']['ServerSettingKey'];
 export type SchemaServerSettingsDto = components['schemas']['ServerSettingsDto'];
 export type SchemaServerSettingsPage = components['schemas']['ServerSettingsPage'];
 export type SchemaServerSettingsPatch = components['schemas']['ServerSettingsPatch'];
+export type SchemaServerTab = components['schemas']['ServerTab'];
 export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetDisabled = components['schemas']['SetDisabled'];
@@ -7211,9 +7411,11 @@ export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPag
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
 export type SchemaSongFound = components['schemas']['SongFound'];
 export type SchemaSource = components['schemas']['Source'];
+export type SchemaSourceHealth = components['schemas']['SourceHealth'];
 export type SchemaSourceLinkDto = components['schemas']['SourceLinkDto'];
 export type SchemaSourceLinkIn = components['schemas']['SourceLinkIn'];
 export type SchemaSourceLinkOut = components['schemas']['SourceLinkOut'];
+export type SchemaSourceState = components['schemas']['SourceState'];
 export type SchemaSourceStatus = components['schemas']['SourceStatus'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
@@ -7225,6 +7427,7 @@ export type SchemaStateCount = components['schemas']['StateCount'];
 export type SchemaStatedDto = components['schemas']['StatedDto'];
 export type SchemaStatsPoint = components['schemas']['StatsPoint'];
 export type SchemaStatsStep = components['schemas']['StatsStep'];
+export type SchemaStorage = components['schemas']['Storage'];
 export type SchemaStreamQuality = components['schemas']['StreamQuality'];
 export type SchemaSuggestedAlbumDto = components['schemas']['SuggestedAlbumDto'];
 export type SchemaSuggestedArtistDto = components['schemas']['SuggestedArtistDto'];
@@ -7684,6 +7887,79 @@ export interface operations {
             };
         };
     };
+    admin_log: {
+        parameters: {
+            query?: {
+                /** @description Only errors (`error`), or warnings and errors (left out). */
+                level?: components["schemas"]["LogLevel"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogLine"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerOverview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     admin_sync_playlist_files: {
         parameters: {
             query?: never;
@@ -8021,6 +8297,122 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceHealth"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_storage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Storage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_empty_cache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache: components["schemas"]["CacheName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Storage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server runs no such cache */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

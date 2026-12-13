@@ -47,6 +47,7 @@ mod service_call;
 pub mod settings;
 pub mod sinks;
 mod snapshot;
+pub mod status;
 pub mod sync;
 pub mod whole;
 
@@ -308,6 +309,11 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::device_admin))
         .routes(routes!(accounts::users, accounts::create_user))
         .routes(routes!(settings::server_get, settings::server_patch))
+        .routes(routes!(status::overview))
+        .routes(routes!(status::storage))
+        .routes(routes!(status::empty_cache))
+        .routes(routes!(status::sources))
+        .routes(routes!(status::log))
         .routes(routes!(settings::server_undo))
         .routes(routes!(accounts::admin_set_password))
         .routes(routes!(accounts::admin_logout))
@@ -357,6 +363,7 @@ pub fn openapi_spec() -> utoipa::openapi::OpenApi {
 }
 
 pub fn router(state: Arc<ApiState>) -> Router {
+    std::sync::LazyLock::force(&status::STARTED);
     let (router, spec) = documented().split_for_parts();
     // Rendered once; the document is static for the process's life.
     let json = spec.to_pretty_json().unwrap_or_else(|e| {

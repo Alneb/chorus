@@ -9,6 +9,25 @@ export function span(ms: number): string {
   return count(Math.round(minutes / 60), "hour");
 }
 
+/** "512 KB", "3.4 GB", "1.2 TB" (powers of 1000, as disks are sold). */
+export function size(bytes: number): string {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let n = bytes;
+  let unit = 0;
+  while (n >= 1000 && unit < units.length - 1) {
+    n /= 1000;
+    unit += 1;
+  }
+  return `${n.toLocaleString(undefined, { maximumFractionDigits: n < 10 && unit > 0 ? 1 : 0 })} ${units[unit] ?? ""}`;
+}
+
+/** "for 3 days", "for 5 hours": how long something has been going since `at`. */
+export function since(at: number, now = Date.now()): string {
+  const ms = Math.max(now - at, 0);
+  if (ms < 86_400_000) return span(ms);
+  return count(Math.floor(ms / 86_400_000), "day");
+}
+
 export function count(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }

@@ -76,6 +76,11 @@ fn name_of(stream: &StreamRef) -> String {
 }
 
 impl StreamCache {
+    /// The played songs' cache, without the kept ones (its size, emptying it: the Server page).
+    pub fn cache(&self) -> &Budget {
+        &self.inner.budget
+    }
+
     /// `limit` bytes; 0 keeps nothing new.
     pub fn new(dir: impl Into<PathBuf>, limit: u64) -> std::io::Result<Self> {
         let dir = dir.into();
