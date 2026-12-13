@@ -371,6 +371,9 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now; G-220) |
 | `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |
 | `list_reviews` | `GET /api/reviews` | online | `reviews` |
+| `downloads` | `GET /api/downloads` | online | `downloads` [G-168] |
+| `ask_downloads` | `POST /api/downloads` | online | `ask_downloads` (the server fetches in the background) [G-168] |
+| `forget_download` | `DELETE /api/downloads/{id}` | online | `forget_download` [G-168] |
 | `logout` | `POST /auth/logout` | online | — (browser only, or a person's own account action) |
 | `logout_everywhere` | `POST /api/me/logout` | online | — (browser only, or a person's own account action) |
 | `match_entry` | `POST /api/playlists/{id}/entries/match` | online | `match_entry` |

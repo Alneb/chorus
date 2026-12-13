@@ -57,6 +57,8 @@ crate::wire_enum! {
         /// Import the playlist files found in each library directory after a scan, as the
         /// oldest enabled admin's (design/SETTINGS.md §Read-only library).
         PlaylistImportAtScan = "playlist_import_at_scan",
+        /// GB of songs played from providers kept on the server; 0 keeps none (DISCOVERY.md §7).
+        StreamCacheGb = "stream_cache_gb",
     }
 }
 
@@ -159,7 +161,7 @@ enum ValueKind {
 impl ServerSettingKey {
     const fn kind(self) -> ValueKind {
         match self {
-            Self::OutboxIntervalSecs | Self::PlaylistSyncSecs => ValueKind::Number,
+            Self::OutboxIntervalSecs | Self::PlaylistSyncSecs | Self::StreamCacheGb => ValueKind::Number,
             Self::PlaylistDir => ValueKind::Path,
             Self::LibraryReadOnly | Self::PlaylistImportAtScan => ValueKind::Flag,
         }
@@ -220,6 +222,8 @@ pub struct ServerSettings {
     /// Import the library's playlist files after each scan (on by default, as Navidrome's
     /// `AutoImportPlaylists`).
     pub playlist_import_at_scan: bool,
+    /// 0 keeps no streams. Songs people keep are not counted.
+    pub stream_cache_gb: u32,
 }
 
 impl Default for ServerSettings {
@@ -230,19 +234,21 @@ impl Default for ServerSettings {
             playlist_dir: None,
             library_writes: LibraryWrites::Allowed,
             playlist_import_at_scan: true,
+            stream_cache_gb: 25,
         }
     }
 }
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 5] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 6] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(self.playlist_sync_secs)),
             (ServerSettingKey::PlaylistDir, SettingValue::Path(self.playlist_dir.clone())),
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(self.library_writes.is_read_only())),
             (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(self.playlist_import_at_scan)),
+            (ServerSettingKey::StreamCacheGb, SettingValue::Number(self.stream_cache_gb)),
         ]
     }
 
@@ -259,6 +265,7 @@ impl ServerSettings {
                 self.library_writes = LibraryWrites::from_read_only(b);
             }
             (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => self.playlist_import_at_scan = b,
+            (ServerSettingKey::StreamCacheGb, SettingValue::Number(n)) => self.stream_cache_gb = n,
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(())
@@ -271,6 +278,9 @@ impl ServerSettings {
         }
         if self.playlist_sync_secs > 86_400 {
             return Some("playlist_sync_secs is 0..=86400 (0 = off)");
+        }
+        if self.stream_cache_gb > 100_000 {
+            return Some("stream_cache_gb is 0..=100000 (0 = keep none)");
         }
         if let Some(d) = &self.playlist_dir
             && (!d.starts_with('/') || d.len() < 2)
@@ -290,6 +300,7 @@ pub struct ServerSettingsPatch {
     pub playlist_dir: Option<Option<String>>,
     pub library_writes: Option<LibraryWrites>,
     pub playlist_import_at_scan: Option<bool>,
+    pub stream_cache_gb: Option<u32>,
 }
 
 impl ServerSettingsPatch {
@@ -307,6 +318,7 @@ impl ServerSettingsPatch {
                 p.library_writes = Some(LibraryWrites::from_read_only(b));
             }
             (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => p.playlist_import_at_scan = Some(b),
+            (ServerSettingKey::StreamCacheGb, SettingValue::Number(n)) => p.stream_cache_gb = Some(n),
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(p)
@@ -325,13 +337,14 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 5] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 6] {
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
             (ServerSettingKey::PlaylistSyncSecs, self.playlist_sync_secs.map(SettingValue::Number)),
             (ServerSettingKey::PlaylistDir, self.playlist_dir.map(SettingValue::Path)),
             (ServerSettingKey::LibraryReadOnly, self.library_writes.map(|w| SettingValue::Flag(w.is_read_only()))),
             (ServerSettingKey::PlaylistImportAtScan, self.playlist_import_at_scan.map(SettingValue::Flag)),
+            (ServerSettingKey::StreamCacheGb, self.stream_cache_gb.map(SettingValue::Number)),
         ]
     }
 }

@@ -35,7 +35,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use crate::art::{self, Request};
 use crate::config::{Config, Files};
 use crate::event::{Encoded, Event, HitUse};
-use crate::genres::{Kind, Of};
+use crate::genres::{Kind as GroupKind, Of};
 use crate::page::{Kind, Page};
 
 mod playlists;
@@ -277,6 +277,18 @@ impl Services {
         let client = self.session.client.clone();
         self.spawn(async move {
             Event::Notice(whole::save(client.api(), &at).await.unwrap_or_else(|e| format!("can't save it: {e}")))
+        });
+    }
+
+    /// Ask for the song's file [G-168].
+    pub fn download(&self, song: RecordingUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::Notice(match client.api().ask_downloads(vec![song]).await {
+                Ok(0) => "on its way already, or here".to_owned(),
+                Ok(_) => "fetching it into the library".to_owned(),
+                Err(e) => format!("can't fetch it: {e}"),
+            })
         });
     }
 
@@ -663,12 +675,12 @@ impl Services {
     }
 
     /// The genres or composers (online only) [G-245, G-119].
-    pub fn load_genres(&self, kind: Kind) {
+    pub fn load_genres(&self, kind: GroupKind) {
         let client = self.session.client.clone();
         self.spawn(async move {
             let list = match kind {
-                Kind::Genres => client.api().genres().await.map(|l| l.into_iter().map(Into::into).collect()),
-                Kind::Composers => client.api().composers().await.map(|l| l.into_iter().map(Into::into).collect()),
+                GroupKind::Genres => client.api().genres().await.map(|l| l.into_iter().map(Into::into).collect()),
+                GroupKind::Composers => client.api().composers().await.map(|l| l.into_iter().map(Into::into).collect()),
             };
             Event::Genres(kind, list.map_err(|e| e.to_string()))
         });

@@ -13,6 +13,7 @@ pub mod copies;
 pub mod curation;
 pub mod discover;
 mod disk_cache;
+pub mod downloads;
 pub mod edits;
 pub mod error;
 pub mod genres;

@@ -11,7 +11,7 @@ use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::skip::{SkipKind, SkipSegment};
-use chorus_services::discover::{Canned, Discover};
+use chorus_services::discover::{Canned, Discover, StreamCache};
 use chorus_store::testutil::{add_file, file, store};
 use common::{json_of, req};
 use http_body_util::BodyExt;
@@ -115,6 +115,8 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
     let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
     let canned = Canned::ytmusic(&[("4IJI6soiQhI", "Karma Police", "Radiohead", 264)]).playing(url, "webm", vec![talk]);
     state.discover = Discover::new(vec![Arc::new(canned)], None);
+    let kept = StreamCache::new(dir.path().join("kept"), 1_000_000).unwrap();
+    state.discover.keep_streams(kept.clone());
     let app = router(Arc::new(state));
     let call = async |method: &str, uri: &str, body: Option<serde_json::Value>| {
         let (status, text) = common::call(&app, req(method, uri, &key, body.as_ref())).await;
@@ -142,6 +144,14 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
         let resp = app.clone().oneshot(r.body(axum::body::Body::empty()).unwrap()).await.unwrap();
         (resp.status(), resp.into_body().collect().await.unwrap().to_bytes().to_vec())
     };
+    assert_eq!(get(None).await, (StatusCode::OK, bytes.clone()));
+    assert_eq!(get(Some("bytes=40000-")).await, (StatusCode::PARTIAL_CONTENT, bytes[40_000..].to_vec()));
+    // Played once, it is here: the provider isn't needed again.
+    let song_here = "ytmusic:4IJI6soiQhI".parse().unwrap();
+    while kept.kept(&song_here).is_none() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    std::fs::remove_file(dir.path().join("song.webm")).unwrap();
     assert_eq!(get(None).await, (StatusCode::OK, bytes.clone()));
     assert_eq!(get(Some("bytes=40000-")).await, (StatusCode::PARTIAL_CONTENT, bytes[40_000..].to_vec()));
     let skips = call("GET", &format!("/api/library/tracks/{}/skips", track["id"].as_str().unwrap()), None).await;

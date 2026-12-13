@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
-| B: discovery (M8 stream tier) | 13 | 14 | 20 | 47 |
+| B: discovery (M8 stream tier) | 14 | 16 | 17 | 47 |
 | C: TUI (rest of M3) | 33 | 14 | 14 | 61 |
 | D: web (M6) | 14 | 9 | 14 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 101 | 50 | 129 | 280 |
+| **all** | 102 | 52 | 126 | 280 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 1 | 0 | 17 | 18 |
 | M6 | 9 | 9 | 10 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 13 | 12 | 17 | 42 |
+| M8 | 14 | 14 | 14 | 42 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
@@ -243,15 +243,15 @@ would belong to.
 | G-164 | partial | M8 | B | SoundCloud adapter (B2). **Done (session 014):** search through SoundCloud's API via yt-dlp's extractor (unplayable DRM/preview tracks dropped), HLS AAC 160 resolve (`resolve_item`), numeric ids, a canary probe; REFACTOR-discovery-b2.md. **Left:** playlists as albums, user pages | [DISCOVERY](design/DISCOVERY.md) |
 | G-165 | done | M8 | B | Signed hit ids and materialising a hit into recording + `copy(kind=remote)` on play/like/playlist/pin/scrobble, matched by ISRC or name + duration, idempotent (B3). **Built (session 017):** `services::discover::hits`, `store::remote`, `POST /api/discover/materialise`; the ISRC match comes with the catalogue (G-172) | [DISCOVERY](design/DISCOVERY.md) |
 | G-166 | done | M8 | B | Remote streaming: resolve, URL cache until expiry, ranged fetch, tee into the cache, remux without re-encoding, re-resolve on expiry, pre-resolve of the next items (B3). **Built (session 017):** `providers::stream::fetch`, `playback::deliver_stream`; the tee is G-167's | [DISCOVERY](design/DISCOVERY.md) |
-| G-167 | missing | M8 | B | The stream cache: `stream_cache_bytes` default 25 GB, LRU eviction, pins outside the cap (owner, 2026-12-11), cached copy evictable when a local copy appears (B4) | [DISCOVERY](design/DISCOVERY.md) |
-| G-168 | missing | M8 | B | Owning a song downloads it into the normal library (owner, 2026-12-11): the downloads library directory, Picard-compatible tags, scanner merge (B8) | [DISCOVERY](design/DISCOVERY.md) |
+| G-167 | done | M8 | B | The stream cache: `stream_cache_bytes` default 25 GB, LRU eviction, pins outside the cap (owner, 2026-12-11), cached copy evictable when a local copy appears (B4) **Built (session 017):** `stream_cache_gb`; played songs are kept beside the database, loved and playlisted ones outside the limit. | [DISCOVERY](design/DISCOVERY.md) |
+| G-168 | partial | M8 | B | Owning a song downloads it into the normal library (owner, 2026-12-11): the downloads library directory, Picard-compatible tags, scanner merge (B8) **Built (session 017):** songs are fetched, tagged, filed under `Downloads/` and joined with their song after a scan; TUI `g d`, the web's song menu. **Missing:** `like_owns`. | [DISCOVERY](design/DISCOVERY.md) |
 | G-169 | missing | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | Search-quality work item; target top-1 **> 95 %** tracks (owner, 2026-12-11), ≥ 90 % releases, 0 confident-wrong. **Done (session 014):** `chorus_domain::stream_match` (title cores and shape rules, typed versions, credit parts and containment, uploads, length, album, kind, plays; `sure()`), measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong (research/19 §5). **Also done (owner feedback):** `MatchProfile::{Stream, Own}`, proportional length tolerance, the `Aliases` evidence book (any source), album as weak evidence; re-measured Stream 93.4 % / Own 92.2 % top-1, 0 confident-wrong. **Also done (session 016, owner's answers):** video-origin songs from any uploader stream without asking and are owned only on the user's explicit confirmation (`Pick::Confirm`, `OwnPermit`); no channel-name aliases (`AliasSource::YouTube` removed); soundtrack-rip wrappers stripped by shape; MusicBrainz aliases gathered; the `NameEvidence`/`MatchKnowledge`/`EvidenceSink` ports for metadata (DISCOVERY §21); re-measured Stream 94.6 % / Own 93.2 % top-1, 0 confident-wrong. **Left:** feed the ports from the metadata crate (aliases, catalogue readings, video origin); wire the matcher into merged search / on-play lookup (B5); catalogue ISRC evidence; release alignment; a second query for soundtrack tracks; capture Bandcamp/SoundCloud rows in the eval for the 5.4 % absent | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | partial | M8 | B | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5). **Done (session 014):** the private eval over the owner's history (`docs/scripts/search-eval-sample.py`, `examples/search_capture.rs`, `examples/search_eval.rs`; captures and results outside the repo). **Left:** a public, library-based corpus whose captures can live in `tests/fixtures` and the replaying gate | [DISCOVERY](design/DISCOVERY.md) |
 | G-172 | done | M8 | B | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file) and ≥ 10 (12.4M, ≈ 3 GB); resumable per part, shared name-key fixture (B6) **Built (catalogue branch, session 015; commits 2b7c0fa–c2432a6, merged into `metadata` in session 016):** the preparation script and the compact format, rebuilt and checked (`quick_check`) on the home server. ≥ 10: 12.45 M tracks, 5.20 GB with extras, 97.2 % of the library's ISRCs. ≥ 1: 47.40 M tracks (2.19 M new popularity-0 releases by artists with popularity ≥ 20, March 2025 on), 18.80 GB with extras, 99.2 %. Extras: audio features, track info and roles, artist–album links, images. Search: artist first, falling back to unranked full-text; warm p95 0.73 ms (≥ 10), 2.4 ms (≥ 1). Format and search in design/CATALOGUE.md, measurements in research/17 | [DISCOVERY](design/DISCOVERY.md), [research/17](research/17-catalogue-tiers.md) |
 | G-173 | partial | M8 | B | The catalogue reader (re-homed, owner 2026-12-11: a source inside `chorus-metadata`, not its own crate; METADATA.md §9.2): import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) **Built (session 017, MD1.7):** the reader (`chorus-metadata-sources::catalogue`), `rules::recording`, the link pass (`--catalogue`, `chorusd metadata link-catalogue`). Left: the owner-library check. | [DISCOVERY](design/DISCOVERY.md), [METADATA](design/METADATA.md) |
 | G-174 | missing | M8 | B | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) | [DISCOVERY](design/DISCOVERY.md) |
-| G-175 | missing | M8 | B | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) | [DISCOVERY](design/DISCOVERY.md) |
+| G-175 | partial | M8 | B | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) **Built (session 017):** the table `download` for songs a person asks for. **Missing:** captures, wants, holes. | [DISCOVERY](design/DISCOVERY.md) |
 | G-176 | missing | M8 | B | Fill holes from the catalogue's album track lists; lossy-only and transcode-suspect reports (B9) | [DISCOVERY](design/DISCOVERY.md) |
 | G-177 | missing | M8 | B | Listened-not-owned list matched to the catalogue, stream looked up on play (owner, 2026-12-11); the discovery half of G-082 (B9) | [DISCOVERY](design/DISCOVERY.md) |
 | G-178 | done | M8 | B | Remote entries in playlist files: provider URL as the location + `remote=` on the `#EXTCHORUS:` line; read by key and by URL shape (B3). **Built (session 017):** `playlist_files` (m3u8, XSPF, JSPF), `Store::recording_of_stream` | [DISCOVERY](design/DISCOVERY.md) |

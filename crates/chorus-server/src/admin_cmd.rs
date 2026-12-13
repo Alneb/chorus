@@ -20,7 +20,7 @@ pub enum SettingsCmd {
     /// `chorusd serve` start's flags (`--read-only-library`) is refused until a start without it.
     Set {
         /// outbox_interval_secs | playlist_sync_secs | playlist_dir | library_read_only |
-        /// playlist_import_at_scan
+        /// playlist_import_at_scan | stream_cache_gb
         key: String,
         /// A number, or for playlist_dir an existing absolute folder (`none` unsets it).
         value: String,

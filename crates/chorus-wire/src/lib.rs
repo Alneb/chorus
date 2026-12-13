@@ -17,6 +17,7 @@ pub mod catalog;
 pub mod connect;
 pub mod curation;
 pub mod discover;
+pub mod downloads;
 pub mod edits;
 pub mod error;
 pub mod genres;

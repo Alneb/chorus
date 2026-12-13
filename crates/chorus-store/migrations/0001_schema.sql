@@ -901,6 +901,25 @@ CREATE TABLE album_save (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX album_save_due ON album_save(next_at) WHERE state = 'looking';
 
+-- Streamed songs somebody wants as files (`download.rs`). One per song: the library is shared.
+CREATE TABLE download (
+    id            INTEGER PRIMARY KEY,
+    recording_id  INTEGER NOT NULL UNIQUE REFERENCES recording(id) ON DELETE CASCADE,
+    user_id       INTEGER REFERENCES user(id) ON DELETE SET NULL,
+    -- `filed`: the file is in its folder, and a scan adds it to the library.
+    state         TEXT    NOT NULL CHECK (state IN ('waiting','filed','done','failed')),
+    -- Where it was filed (absolute), until the library has it.
+    path          TEXT,
+    attempts      INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_at       INTEGER,
+    reason        TEXT,
+    asked_at      INTEGER NOT NULL,
+    CHECK ((state = 'waiting') = (next_at IS NOT NULL)),
+    CHECK ((state = 'filed') = (path IS NOT NULL))
+) STRICT;
+CREATE INDEX download_due ON download(next_at) WHERE state = 'waiting';
+CREATE INDEX download_by_user ON download(user_id) WHERE user_id IS NOT NULL;
+
 -- Outbox jobs other than listens (`chorus_domain::outbox::Job`), on the same state machine as
 -- `outbox` (`Delivery`; same states, CHECKs and lease). A separate table because a job must not
 -- depend on a listen row: a delete job outlives the listen it deletes, and `outbox` is keyed by

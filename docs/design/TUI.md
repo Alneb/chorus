@@ -257,6 +257,8 @@ On the Library, **`v`** cycles the filter: all → with a loved song → rated (
 ### Play a mix (session 016) [G-259]
 **`g c`** [G-119] opens the same popup with the composers the files' tags name. **`g e`** ("gEnres", `genres.rs`) [G-245] opens every genre with its counts; Enter lists one's songs, Enter again plays from there, `e` queues a song, `o` opens its album, `g m` plays a mix of the genre, Esc goes back one step. Online only ([GENRES](GENRES.md)).
 
+**`g d`** ("get, download") [G-168] asks the server to fetch the selected streamed song, or the playing one, into the library as a file.
+
 **`g i`** ("info", `info.rs`) [G-247] reads about the open page's or the selection's artist or album (a song's is its album) in the read-only popup: the text with its source, licence and page, the links, the portrait's author. The cover column shows an artist's portrait when the server has one. Online only ([ARTIST-INFO](ARTIST-INFO.md)).
 
 **`g m`** ("go mix", beside `g r`) asks the server for 60 songs picked by the user's shuffler (`GET /api/library/random-tracks`, SHUFFLE.md §Random mixes) and plays them as the context, in the server's order: client-core's `play_mix` turns shuffle off first (the queue would otherwise reshuffle the mix) and starts a `ContextRef::Mix` context with the mix's seed. Songs this device's mirror doesn't hold yet are left out. Offline it says that a mix needs the server and that `g r` shuffles this device's library.

@@ -229,6 +229,7 @@ fn evidence_word(e: &Evidence) -> String {
         Evidence::Tracks { agreeing, of } => format!("{agreeing} of {of} tracks agree"),
         Evidence::Barcode { .. } => "same barcode".to_owned(),
         Evidence::User => "a person decided".to_owned(),
+        Evidence::Download => "the file was made from its stream".to_owned(),
         Evidence::Claim { source, .. } => format!("{source}'s value"),
     }
 }

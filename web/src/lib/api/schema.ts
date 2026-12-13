@@ -3028,6 +3028,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The songs asked for, whoever asked, the last first. */
+        get: operations["downloads"];
+        put?: never;
+        /** Fetch these songs into the library as files, in the background. */
+        post: operations["ask_downloads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a song off the list. A file it already became stays. */
+        delete: operations["forget_download"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3956,6 +3991,9 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "user";
+        } | {
+            /** @enum {string} */
+            kind: "download";
         } | {
             /** @enum {string} */
             kind: "claim";
@@ -5835,7 +5873,7 @@ export interface components {
          */
         Seed: number;
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -5869,6 +5907,8 @@ export interface components {
              * @description Seconds between playlist file syncs (0–86400; 0 = the mirror is off).
              */
             playlist_sync_secs: number;
+            /** Format: int32 */
+            stream_cache_gb?: number;
         };
         /** @description `GET /api/admin/settings`: the settings in force and their latest changes. */
         ServerSettingsPage: {
@@ -5890,6 +5930,8 @@ export interface components {
             playlist_import_at_scan?: boolean | null;
             /** Format: int32 */
             playlist_sync_secs?: number | null;
+            /** Format: int32 */
+            stream_cache_gb?: number | null;
         };
         /** @description Grant or withdraw admin. */
         SetAdmin: {
@@ -6707,6 +6749,33 @@ export interface components {
             /** Format: int32 */
             albums: number;
         };
+        /** @description The songs to own. Those with a file here already are left out. */
+        AskDownloads: {
+            recordings: components["schemas"]["RecordingUid"][];
+        };
+        DownloadsAsked: {
+            /**
+             * Format: int32
+             * @description Songs that wait now because of this.
+             */
+            waiting: number;
+        };
+        DownloadStateDto: "waiting" | "filed" | "done" | "failed";
+        DownloadDto: {
+            /** Format: int64 */
+            asked_at: number;
+            /** @description Why the last try failed. */
+            reason?: string | null;
+            recording: components["schemas"]["RecordingUid"];
+            state: components["schemas"]["DownloadStateDto"];
+            track?: null | components["schemas"]["TrackDto"];
+        };
+        DownloadsDto: {
+            /** @description The last asked for first. */
+            items: components["schemas"]["DownloadDto"][];
+            /** @description The library is read-only, so nothing is fetched until an admin changes that. */
+            read_only: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -7100,6 +7169,11 @@ export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaComposerDto = components['schemas']['ComposerDto'];
 export type SchemaYearDto = components['schemas']['YearDto'];
+export type SchemaAskDownloads = components['schemas']['AskDownloads'];
+export type SchemaDownloadsAsked = components['schemas']['DownloadsAsked'];
+export type SchemaDownloadStateDto = components['schemas']['DownloadStateDto'];
+export type SchemaDownloadDto = components['schemas']['DownloadDto'];
+export type SchemaDownloadsDto = components['schemas']['DownloadsDto'];
 export type $defs = Record<string, never>;
 export interface operations {
     admin_devices: {
@@ -15155,6 +15229,115 @@ export interface operations {
             };
             /** @description bad, expired or revoked signature */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadsDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ask_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskDownloads"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadsAsked"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    forget_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

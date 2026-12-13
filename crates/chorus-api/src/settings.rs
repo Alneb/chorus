@@ -73,6 +73,7 @@ fn server_dto(s: ServerSettings, locks: Vec<SettingLock>) -> ServerSettingsDto {
         playlist_dir: s.playlist_dir,
         library_read_only: s.library_writes.is_read_only(),
         playlist_import_at_scan: s.playlist_import_at_scan,
+        stream_cache_gb: s.stream_cache_gb,
         locked: locks.into_iter().map(LockedSettingDto::from).collect(),
     }
 }
@@ -146,6 +147,7 @@ pub async fn server_patch(
         playlist_dir,
         library_writes: body.library_read_only.map(LibraryWrites::from_read_only),
         playlist_import_at_scan: body.playlist_import_at_scan,
+        stream_cache_gb: body.stream_cache_gb,
     };
     state.svc().settings().set_server_settings(patch, &actor).await.map_err(service_err)?;
     apply_live(&state).await?;

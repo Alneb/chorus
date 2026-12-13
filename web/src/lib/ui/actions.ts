@@ -3,6 +3,7 @@ import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wis
 import { changes } from "../changes.svelte";
 import { curation } from "../curation.svelte";
 import { playlists, type Track } from "../data";
+import { download, ownable } from "../downloads";
 import { count } from "../format";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices } from "../notices.svelte";
@@ -97,10 +98,12 @@ export function songMenu(e: MouseEvent, tracks: readonly Track[], more: Item[] =
   const ids = tracks.map((t) => t.id);
   const only = tracks.length === 1 ? tracks[0] : undefined;
   const artist = only?.artist_id;
+  const own = ownable(tracks);
   menu.open(e, [
     { label: "Play next", icon: "queue", act: () => { player.playNext(ids); } },
     { label: "Add to queue", icon: "list", act: () => { player.enqueue(ids); } },
     { label: "Add to a playlist…", icon: "plus", act: () => { notices.attempt(choosePlaylist(e, tracks)); } },
+    ...(own.length === 0 ? [] : [{ label: "Download into the library", icon: "down", act: () => { notices.attempt(download(own)); } } satisfies Item]),
     ...(only === undefined
       ? []
       : [...markItems(e, { kind: "recording", id: only.recording }),
