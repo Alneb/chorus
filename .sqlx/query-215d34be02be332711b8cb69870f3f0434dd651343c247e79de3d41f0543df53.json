@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE artist SET owned = 1 - owned\n               WHERE owned <> EXISTS (SELECT 1 FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id\n                                      WHERE p.artist_id = artist.id AND r.owned = 1 AND (r.hidden = 0 OR artist.hidden = 1))\n               RETURNING id AS \"id!: i64\", owned AS \"owned!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "owned!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "owned"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "215d34be02be332711b8cb69870f3f0434dd651343c247e79de3d41f0543df53"
+}

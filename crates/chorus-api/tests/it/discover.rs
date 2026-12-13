@@ -150,7 +150,7 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
     let (status, text) = common::call(&app, req("POST", "/api/queue", &key, Some(&edit))).await;
     assert_eq!(status, StatusCode::OK, "{text}");
 
-    // Kept: loved, and in a playlist beside an owned song. Only now does the library list it.
+    // Kept: loved, and in a playlist beside an owned song. The library's lists stay files only.
     let artists = async || {
         let v = call("GET", "/api/library/artists", None).await;
         v["items"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
@@ -158,7 +158,7 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
     assert_eq!(artists().await, ["Burial"]);
     let song = track["recording"].as_str().unwrap();
     call("PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
-    assert_eq!(artists().await, ["Burial", "Radiohead"]);
+    assert_eq!(artists().await, ["Burial"]);
     let list = call("POST", "/api/playlists", Some(json!({"name": "Night"}))).await;
     let entries = format!("/api/playlists/{}/entries", list["id"].as_str().unwrap());
     call("POST", &entries, Some(json!({"recordings": [owned, song]}))).await;

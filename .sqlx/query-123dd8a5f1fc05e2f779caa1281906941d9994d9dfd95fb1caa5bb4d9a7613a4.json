@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE album_save SET state = 'nothing', next_at = NULL WHERE user_id = ? AND at = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "123dd8a5f1fc05e2f779caa1281906941d9994d9dfd95fb1caa5bb4d9a7613a4"
+}

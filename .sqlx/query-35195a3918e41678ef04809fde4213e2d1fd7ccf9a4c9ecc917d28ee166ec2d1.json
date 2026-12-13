@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\", t.text AS \"title!: String\", r.hidden AS \"hidden!: bool\"\n               FROM release r JOIN release_alias t ON t.release_id = r.id AND t.is_primary = 1\n               WHERE r.credit_id IN (\n                 SELECT p.credit_id FROM artist_alias a JOIN artist_credit_part p ON p.artist_id = a.artist_id WHERE a.key = ?)\n               ORDER BY r.hidden, r.owned DESC, r.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "hidden!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "hidden"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "35195a3918e41678ef04809fde4213e2d1fd7ccf9a4c9ecc917d28ee166ec2d1"
+}

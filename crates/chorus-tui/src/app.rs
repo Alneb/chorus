@@ -868,13 +868,7 @@ impl App {
             Action::ShowQueue => self.show(View::Queue),
             Action::ShowLibrary => self.show(View::Library),
             Action::ShowPlaylists => self.show(View::Playlists),
-            Action::ShowDiscover => {
-                self.show(View::Discover);
-                if self.discover.answer.is_none() && self.sync.status != SyncStatus::Offline {
-                    self.services.discover_providers();
-                    self.services.discover_home();
-                }
-            }
+            Action::ShowDiscover => self.show_discover(),
             Action::NextView => self.show(self.view.cycle(true)),
             Action::PrevView => self.show(self.view.cycle(false)),
             Action::Home => self.home(),
@@ -964,6 +958,14 @@ impl App {
             Action::AccountRemove => self.remove_account(),
             Action::ImportFormatNext => self.step_import_format(true),
             Action::ImportFormatPrev => self.step_import_format(false),
+        }
+    }
+
+    fn show_discover(&mut self) {
+        self.show(View::Discover);
+        if self.discover.answer.is_none() && self.sync.status != SyncStatus::Offline {
+            self.services.discover_providers();
+            self.services.discover_home();
         }
     }
 

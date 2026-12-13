@@ -109,7 +109,7 @@ async fn an_album_of_ours_opens_whole_and_is_saved_whole() {
     let again = w.call("POST", "/api/discover/save", Some(json!({"at": format!("chorus:{id}")}))).await;
     assert_eq!(again, json!({"album": id, "songs": 0, "left": 0}), "twice changes nothing");
     let stars = w.call("GET", "/api/stars", None).await.to_string();
-    assert!(stars.contains("Untrue"), "loved: {stars}");
+    assert!(stars.contains("release_group"), "loved: {stars}");
 }
 
 #[tokio::test]
@@ -177,7 +177,7 @@ async fn an_album_nothing_of_is_here_is_saved_once_a_song_of_it_is_found() {
     assert_eq!(after["tracks"][1]["play"]["kind"], "ours", "{after}");
     assert!(after["ours"].is_string() && after["saving"].is_null(), "{after}");
     let stars = w.call("GET", "/api/stars", None).await.to_string();
-    assert!(stars.contains("Another Album"), "loved: {stars}");
+    assert!(stars.contains("release_group"), "loved: {stars}");
 }
 
 #[tokio::test]

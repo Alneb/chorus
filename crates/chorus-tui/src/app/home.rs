@@ -49,13 +49,14 @@ impl App {
                     self.services.dismiss_artist(mbid);
                     self.say(format!("{name} won't be suggested again"));
                 }
-                HitUse::Play => match id {
-                    Some(id) => self.open(Subject::Hit(Hit::Artist(id))),
-                    None => {
+                HitUse::Play => {
+                    if let Some(id) = id {
+                        self.open(Subject::Hit(Hit::Artist(id)));
+                    } else {
                         self.discover.input = name;
                         self.run_discover();
                     }
-                },
+                }
                 HitUse::Append | HitUse::PlayNext | HitUse::Feel(Feeling::Love) => {
                     self.say("Enter looks for this artist's songs".into());
                 }

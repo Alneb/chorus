@@ -1701,8 +1701,8 @@ mod tests {
         tx.commit().await.unwrap();
     }
 
-    /// An artist nothing credits any more goes, unless a user marked it: then it stays hidden
-    /// with the mark (the schema's rule; before, the star was deleted with it).
+    /// An artist nothing credits any more goes, unless a user marked it: then it stays
+    /// with the mark, not owned (the schema's rule; before, the star was deleted with it).
     #[tokio::test]
     async fn settle_keeps_an_uncredited_artist_a_user_starred() {
         let (store, _dir) = store().await;
@@ -1721,13 +1721,13 @@ mod tests {
         tx.star_artist(user, Id::from_raw(ids[0]), true).await.unwrap();
         tx.settle_library().await.unwrap();
         let left: Vec<(i64, i64)> =
-            sqlx::query_as("SELECT id, hidden FROM artist ORDER BY id").fetch_all(tx.conn()).await.unwrap();
-        assert_eq!(left, [(ids[0], 1)], "the starred one stays, hidden; the other goes");
+            sqlx::query_as("SELECT id, owned FROM artist ORDER BY id").fetch_all(tx.conn()).await.unwrap();
+        assert_eq!(left, [(ids[0], 0)], "the starred one stays, not owned; the other goes");
         let stars: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM star").fetch_one(tx.conn()).await.unwrap();
         assert_eq!(stars, 1);
     }
 
-    /// A recording left without a file stays (hidden) while a user's data names it: deleting it
+    /// A recording left without a file stays (not owned) while a user's data names it: deleting it
     /// would drop their rating, or unlink a playlist entry (which the schema refuses: the 500 the
     /// mirror parity test found, session 008).
     #[tokio::test]
@@ -1758,8 +1758,8 @@ mod tests {
         sqlx::query("DELETE FROM copy").execute(tx.conn()).await.unwrap();
         tx.settle_library().await.unwrap();
         let left: Vec<(i64, i64)> =
-            sqlx::query_as("SELECT id, hidden FROM recording ORDER BY id").fetch_all(tx.conn()).await.unwrap();
-        assert_eq!(left, [(raw(0), 1), (raw(1), 1)], "the rated and the overridden stay, hidden; the third goes");
+            sqlx::query_as("SELECT id, owned FROM recording ORDER BY id").fetch_all(tx.conn()).await.unwrap();
+        assert_eq!(left, [(raw(0), 0), (raw(1), 0)], "the rated and the overridden stay, not owned; the third goes");
         tx.commit().await.unwrap();
     }
 
