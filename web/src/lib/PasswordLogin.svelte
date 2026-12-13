@@ -21,7 +21,7 @@
   }
 </script>
 
-<form onsubmit={(e) => void submit(e)}>
+<form class="sign-in" onsubmit={(e) => void submit(e)}>
   <label>Username <input name="username" autocomplete="username" required bind:value={username} /></label>
   <label>Password <input name="password" type="password" autocomplete="current-password" required bind:value={password} /></label>
   {#if error !== ""}<p role="alert">{error}</p>{/if}
@@ -29,24 +29,6 @@
 </form>
 
 <style>
-  form {
-    display: grid;
-    gap: 14px;
-  }
-  label {
-    display: grid;
-    gap: 5px;
-    color: var(--ink-soft);
-    font-weight: 600;
-  }
-  input {
-    height: 46px;
-    padding: 0 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    background: var(--hover);
-    color: var(--ink);
-  }
   .go {
     justify-content: center;
     padding: 0 22px;

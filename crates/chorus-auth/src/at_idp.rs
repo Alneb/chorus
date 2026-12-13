@@ -61,10 +61,6 @@ impl<T: Send + Sync + 'static> AtIdp<T> {
         self.cell.get_or_try_init(|| (self.fetch)()).await
     }
 
-    pub fn is_ready(&self) -> bool {
-        self.cell.initialized()
-    }
-
     /// Fetch in the background until it works, logging the first failure and the success.
     pub fn keep_trying(self: &Arc<Self>) {
         let this = Arc::clone(self);
@@ -123,7 +119,6 @@ mod tests {
             }
         });
         assert!(at.get().await.is_err());
-        assert!(!at.is_ready());
         assert_eq!(*at.get().await.unwrap(), 1);
         assert_eq!(*at.get().await.unwrap(), 1, "kept, not fetched again");
         assert_eq!(calls.load(Ordering::SeqCst), 2);

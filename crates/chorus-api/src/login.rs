@@ -87,10 +87,9 @@ pub struct LoginStart {
     responses((status = 303, description = "to the identity provider; sets the login-binding cookie"),
         (status = 404, body = ErrorBody, description = "not an OIDC mode")))]
 pub async fn oidc_login(State(state): State<Arc<ApiState>>, Query(start): Query<LoginStart>) -> Response {
-    let Some(oidc) = state.oidc() else { return not_offered(&state, LoginMethod::Oidc) };
-    let oidc = match oidc.get().await {
+    let oidc = match provider(&state).await {
         Ok(o) => o,
-        Err(e) => return idp_unreachable(&e),
+        Err(r) => return r,
     };
     let return_to = start.return_to.as_deref().and_then(|r| {
         let parsed = ReturnTo::parse(r);
@@ -114,6 +113,12 @@ pub struct Callback {
     state: Option<String>,
     error: Option<String>,
     error_description: Option<String>,
+}
+
+/// The OIDC provider, or the answer when this mode has none or it can't be reached yet.
+async fn provider(state: &ApiState) -> Result<&chorus_auth::oidc::Oidc, Response> {
+    let Some(oidc) = state.oidc() else { return Err(not_offered(state, LoginMethod::Oidc)) };
+    oidc.get().await.map_err(|e| idp_unreachable(&e))
 }
 
 /// The identity provider can't be reached: chorus runs, its logins wait for the IdP.
@@ -149,10 +154,9 @@ pub async fn oidc_callback(
     headers: HeaderMap,
     Query(cb): Query<Callback>,
 ) -> Response {
-    let Some(oidc) = state.oidc() else { return not_offered(&state, LoginMethod::Oidc) };
-    let oidc = match oidc.get().await {
+    let oidc = match provider(&state).await {
         Ok(o) => o,
-        Err(e) => return idp_unreachable(&e),
+        Err(r) => return r,
     };
     if let Some(e) = cb.error {
         warn!(error = %e, description = cb.error_description.as_deref().unwrap_or(""), "the IdP refused a login");

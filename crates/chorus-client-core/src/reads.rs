@@ -210,48 +210,75 @@ const DEFAULT_LIKES: u32 = 500;
 /// (the album list's sorting and filters): those need the server.
 pub async fn answer<R: Reads + Sync>(reads: &R, path_and_query: &str) -> Option<Answer> {
     let (path, query) = path_and_query.split_once('?').unwrap_or((path_and_query, ""));
-    let mut params = Vec::new();
-    for pair in query.split('&').filter(|p| !p.is_empty()) {
-        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-        params.push((k, v));
-    }
-    let only = |allowed: &[&str]| params.iter().all(|(k, _)| allowed.contains(k));
-    let number = |name: &str| params.iter().find(|(k, _)| *k == name).map(|(_, v)| v.parse::<u32>());
+    let query = Query::parse(query);
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
-    let body = match segments.as_slice() {
-        ["api", "library", "release-groups"] => {
-            if !only(&["offset", "limit"]) {
-                return None;
-            }
-            let offset = number("offset").transpose().ok()?.unwrap_or(0);
-            let limit = number("limit").transpose().ok()?;
-            json(reads.release_groups(offset, limit).await)
+    match segments.as_slice() {
+        ["api", "library", rest @ ..] => library(reads, rest, &query).await,
+        ["api", rest @ ..] => personal(reads, rest, &query).await,
+        _ => None,
+    }
+}
+
+/// A request's query, as `(name, value)` pairs (the mirrored routes take plain values only).
+struct Query<'a>(Vec<(&'a str, &'a str)>);
+
+impl<'a> Query<'a> {
+    fn parse(query: &'a str) -> Self {
+        Self(query.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, ""))).collect())
+    }
+
+    /// Every parameter is one of `allowed` (another one may change the answer: leave it to the server).
+    fn only(&self, allowed: &[&str]) -> bool {
+        self.0.iter().all(|(k, _)| allowed.contains(k))
+    }
+
+    fn get(&self, name: &str) -> Option<&'a str> {
+        self.0.iter().find(|(k, _)| *k == name).map(|(_, v)| *v)
+    }
+
+    /// `Ok(None)` when absent, an error when it isn't a number.
+    fn number(&self, name: &str) -> Result<Option<u32>, std::num::ParseIntError> {
+        self.get(name).map(str::parse).transpose()
+    }
+}
+
+/// `/api/library/…`: the catalogue's pages.
+async fn library<R: Reads + Sync>(reads: &R, path: &[&str], query: &Query<'_>) -> Option<Answer> {
+    Some(match path {
+        ["release-groups"] if query.only(&["offset", "limit"]) => {
+            json(reads.release_groups(query.number("offset").ok()?.unwrap_or(0), query.number("limit").ok()?).await)
         }
-        ["api", "library", "release-groups", id] => json(reads.release_group(id.parse().ok()?).await),
-        ["api", "library", "releases", id] => json(reads.release(id.parse().ok()?).await),
-        ["api", "library", "recordings", id] => json(reads.recording(id.parse().ok()?).await),
-        ["api", "library", "recordings", id, "copies"] => json(reads.recording_copies(id.parse().ok()?).await),
-        ["api", "library", "artists", id, "profile"] => json(reads.artist_profile(id.parse().ok()?).await),
-        ["api", "playlists"] => json(reads.playlists().await),
-        ["api", "playlists", id] => json(reads.playlist(id.parse().ok()?).await),
-        ["api", "likes"] if only(&["limit"]) => {
-            json(reads.likes(number("limit").transpose().ok()?.unwrap_or(DEFAULT_LIKES)).await)
+        ["release-groups", id] => json(reads.release_group(id.parse().ok()?).await),
+        ["releases", id] => json(reads.release(id.parse().ok()?).await),
+        ["recordings", id] => json(reads.recording(id.parse().ok()?).await),
+        ["recordings", id, "copies"] => json(reads.recording_copies(id.parse().ok()?).await),
+        ["artists", id, "profile"] => json(reads.artist_profile(id.parse().ok()?).await),
+        _ => return None,
+    })
+}
+
+/// The person's own things: playlists, marks, the queue, settings.
+async fn personal<R: Reads + Sync>(reads: &R, path: &[&str], query: &Query<'_>) -> Option<Answer> {
+    Some(match path {
+        ["playlists"] => json(reads.playlists().await),
+        ["playlists", id] => json(reads.playlist(id.parse().ok()?).await),
+        ["likes"] if query.only(&["limit"]) => {
+            json(reads.likes(query.number("limit").ok()?.unwrap_or(DEFAULT_LIKES)).await)
         }
-        ["api", "stars"] => json(reads.stars().await),
-        ["api", "ratings"] => json(reads.ratings().await),
-        ["api", "exclusions"] if only(&["scope"]) => {
-            let scope = match params.iter().find(|(k, _)| *k == "scope") {
-                Some((_, v)) => Some(ExclusionScope::parse(v)?),
+        ["stars"] => json(reads.stars().await),
+        ["ratings"] => json(reads.ratings().await),
+        ["exclusions"] if query.only(&["scope"]) => {
+            let scope = match query.get("scope") {
+                Some(v) => Some(ExclusionScope::parse(v)?),
                 None => None,
             };
             json(reads.exclusions(scope).await)
         }
-        ["api", "queue"] => json(reads.queue().await),
-        ["api", "me", "settings"] => json(reads.my_settings().await),
-        ["api", "copy-rules"] => json(reads.copy_rules().await),
+        ["queue"] => json(reads.queue().await),
+        ["me", "settings"] => json(reads.my_settings().await),
+        ["copy-rules"] => json(reads.copy_rules().await),
         _ => return None,
-    };
-    Some(body)
+    })
 }
 
 fn json<T: serde::Serialize>(read: ReadResult<T>) -> Answer {
