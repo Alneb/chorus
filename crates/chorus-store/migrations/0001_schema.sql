@@ -1694,6 +1694,25 @@ CREATE TABLE dismissed_artist (
     PRIMARY KEY (user_id, mbid)
 ) STRICT, WITHOUT ROWID;
 
+-- What was suggested to a user on a day (`suggestion.rs`): prepared in the background, so the Discover
+-- home waits for no source. Old days stay a while, so the next ones bring something else and the sources'
+-- weights can be judged by what became of it.
+CREATE TABLE suggestion (
+    user_id      INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    kind         TEXT    NOT NULL CHECK (kind IN ('album','song')),
+    -- Days since 1970.
+    day          INTEGER NOT NULL,
+    place        INTEGER NOT NULL CHECK (place >= 0),
+    -- An album's page address; a song's MusicBrainz recording.
+    item         TEXT    NOT NULL CHECK (length(item) > 0),
+    artist_mbid  TEXT    CHECK (length(artist_mbid) = 36),
+    -- Everything a shelf shows of it (`chorus_services::suggestions`).
+    shown        TEXT    NOT NULL CHECK (json_valid(shown)),
+    -- Who proposed it, a JSON list.
+    sources      TEXT    NOT NULL CHECK (json_valid(sources)),
+    PRIMARY KEY (user_id, kind, day, place)
+) STRICT, WITHOUT ROWID;
+
 -- One field's value as one source states it about one of our entities. The shown value is the
 -- consensus of the current claims by the field's policy (`chorus_metadata::consensus`), written into
 -- the entity's column when the transaction commits; `user_override` beats it. An index, not a primary

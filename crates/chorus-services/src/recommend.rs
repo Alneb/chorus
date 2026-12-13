@@ -6,7 +6,9 @@ use std::collections::HashMap;
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{ArtistId, Mbid, UserId};
-use chorus_domain::recommend::{ArtistTaste, Neighbour, Played, favourites, rediscover, suggest};
+use chorus_domain::recommend::{
+    ArtistTaste, Neighbour, Played, Suggestion, Voice, blend, favourites, rediscover, spread, suggest,
+};
 use chorus_domain::time::UnixMs;
 pub use chorus_metadata::lookup::Related;
 use chorus_metadata::model::Source;
@@ -46,7 +48,17 @@ pub struct RelatedArtist {
 pub struct SuggestedArtist {
     pub artist: NamedArtist,
     pub because: Vec<NamedArtist>,
+    /// Who proposed them.
+    pub sources: Vec<Source>,
 }
+
+/// The sources of near artists, each with its say (REFACTOR-discovery-unified.md §5a): ListenBrainz
+/// alone found the most artists somebody took up later, so it leads.
+const VOICES: [(Source, f64); 2] = [(Source::ListenBrainz, 2.0), (Source::MusicBrainz, 0.5)];
+/// Artists each of them may propose.
+const PROPOSED: usize = 100;
+/// Suggestions led by the same favourite, whoever proposed them.
+const MOST_PER_REASON: usize = 3;
 
 area!(
     /// What to listen to next, and why.
@@ -123,14 +135,25 @@ impl Recommend<'_> {
         let order = Mbid::uuid;
         let edges = self.store.artist_edges(&favourites(&taste, order, SEEDS)).await?;
         let name_of: HashMap<Mbid<Artist>, &str> = edges.iter().map(|e| (e.to, e.name.as_str())).collect();
-        let near = edges.iter().map(|e: &ArtistEdge| Neighbour {
-            from: e.from,
-            to: e.to,
-            near: e.share * strength(e.relation),
+        let near = |source| {
+            let its = edges.iter().filter(move |e: &&ArtistEdge| e.source == source);
+            its.map(|e| Neighbour { from: e.from, to: e.to, near: e.share * strength(e.relation) })
+        };
+        let mut why: HashMap<Mbid<Artist>, Vec<Mbid<Artist>>> = HashMap::new();
+        let voices = VOICES.map(|(source, weight)| {
+            let ranked = suggest(&taste, near(source), order, PROPOSED).into_iter().map(|s: Suggestion<_>| {
+                // The reasons of the source that leads.
+                why.entry(s.artist).or_insert(s.because);
+                s.artist
+            });
+            Voice { source, weight, ranked: ranked.collect() }
         });
-        let found = suggest(&taste, near, order, most);
+        let because = |artist: &Mbid<Artist>| why.get(artist).map(Vec::as_slice).unwrap_or_default();
+        let mut found = blend(&voices, PROPOSED);
+        spread(&mut found, MOST_PER_REASON, |p| because(&p.item).first().copied());
+        found.truncate(most);
         let named: Vec<Mbid<Artist>> =
-            found.iter().flat_map(|s| std::iter::once(s.artist).chain(s.because.iter().copied())).collect();
+            found.iter().flat_map(|p| std::iter::once(p.item).chain(because(&p.item).iter().copied())).collect();
         let known = self.store.known_artists(&named).await?;
         // A favourite outside the library may have no name here; the suggestion then has one reason less.
         let name = |mbid: Mbid<Artist>| {
@@ -141,8 +164,8 @@ impl Recommend<'_> {
         Ok(found
             .into_iter()
             .filter_map(|s| {
-                let because = s.because.into_iter().filter_map(name).collect();
-                Some(SuggestedArtist { artist: name(s.artist)?, because })
+                let because = because(&s.item).iter().copied().filter_map(name).collect();
+                Some(SuggestedArtist { artist: name(s.item)?, because, sources: s.sources })
             })
             .collect())
     }

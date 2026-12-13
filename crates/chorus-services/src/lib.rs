@@ -42,6 +42,7 @@ pub mod search;
 mod services;
 pub mod settings;
 pub mod sinks;
+pub mod suggestions;
 pub mod sync;
 pub mod transcode;
 pub mod whole;

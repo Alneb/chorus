@@ -456,8 +456,24 @@ impl Whole<'_> {
             isrc: song.isrcs.first().cloned(),
             ..EntryHints::default()
         };
-        let wanted = Wanted { hints, at: listed.place(song) };
-        sign_token(self.key, PURPOSE, &serde_json::to_vec(&wanted).unwrap_or_default())
+        self.sign_wanted(&Wanted { hints, at: listed.place(song) })
+    }
+
+    /// The id to look for a song with ([`Self::find`]) that no page listed.
+    pub fn to_find(&self, title: &str, artist: &str, album: Option<&str>, duration_ms: Option<u64>) -> String {
+        let hints = EntryHints {
+            title: Some(title.to_owned()),
+            artist: Some(artist.to_owned()),
+            album: album.map(str::to_owned),
+            duration_ms,
+            ..EntryHints::default()
+        };
+        let at = Listing { album: hints.album.clone(), ..Listing::default() };
+        self.sign_wanted(&Wanted { hints, at })
+    }
+
+    fn sign_wanted(&self, wanted: &Wanted) -> String {
+        sign_token(self.key, PURPOSE, &serde_json::to_vec(wanted).unwrap_or_default())
     }
 
     /// Look for a listed song at the providers. It changes nothing: a sure row is given to play, the
