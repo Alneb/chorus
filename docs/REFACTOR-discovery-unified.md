@@ -170,7 +170,10 @@ weights are to be set again from what is shown and played (point 7).
   catalogue's artist record under our MusicBrainz id, relation `shared_songs`, its nearest at 1: so it
   needs the catalogue file and MusicBrainz, and costs two MusicBrainz requests per artist a month at most
   (none when its record is kept). A neighbour MusicBrainz doesn't know is dropped, never matched by name.
-  Tested on fakes only: no catalogue file on the development machine on 2026-12-13.
+  Measured on 2026-12-13 on the home server's popularity ≥ 1 file: 22–74 ms an artist (367 to 2,173
+  credited tracks); the neighbours read right (Massive Attack: Shara Nelson, Elizabeth Fraser, Horace Andy,
+  Tracey Thorn, Tricky; Burial: Kode9, Four Tet, The Spaceape). MusicBrainz named about 85 % of them by
+  their Spotify page (101 of 120 for six artists); "Various Artists" has one credit here and nobody named.
 - **Albums and songs** are found once a day in the background and kept in `suggestion`, so the home waits
   for nobody. A day without an answer leaves the last good one. What was shown in the last 14 days goes to
   the end of the next list.
