@@ -9,26 +9,34 @@
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Sort from "../lib/ui/Sort.svelte";
+  import Years from "../lib/ui/Years.svelte";
 
   const { kind }: { kind: "albums" | "artists" } = $props();
   const SIZE = 60;
   let order: Order = $state("name");
   /** Only the loved albums that aren't here as files. */
   let saved = $state(false);
+  /** Only these years, the latest first. */
+  let span: { from: number; to: number } | null = $state(null);
   let albums: Album[] = $state.raw([]);
   let artists: Artist[] = $state.raw([]);
   let done = $state(false);
   let loading = false;
   let end: HTMLElement | undefined = $state();
 
+  function asked(): { saved: boolean } | { from: number; to: number } | { order: Order } {
+    if (saved) return { saved };
+    return span ?? { order };
+  }
+
   async function more(): Promise<void> {
     if (loading || done) return;
     loading = true;
     try {
       if (kind === "albums") {
-        const { items } = must(await api.GET("/api/library/albums", { params: { query: saved ? { saved, limit: SIZE, offset: albums.length } : { order, limit: SIZE, offset: albums.length } } }));
+        const { items } = must(await api.GET("/api/library/albums", { params: { query: { ...asked(), limit: SIZE, offset: albums.length } } }));
         albums = [...albums, ...items];
-        done = items.length < SIZE || (order === "random" && !saved);
+        done = items.length < SIZE || (order === "random" && !saved && span === null);
       } else {
         const { items } = must(await api.GET("/api/library/artists", { params: { query: { limit: SIZE, offset: artists.length } } }));
         artists = [...artists, ...items];
@@ -74,9 +82,10 @@
 <LibraryHead page={kind}>
   {#if kind === "albums"}
     <button type="button" class="quiet small" aria-pressed={saved} title="Albums you saved that aren’t here as files" onclick={() => { saved = !saved; again(); }}><Icon name="heart" fill={saved} size={16} />Saved</button>
-    {#if !saved}<Sort {order} change={sortBy} />{/if}
+    {#if !saved && span === null}<Sort {order} change={sortBy} />{/if}
   {/if}
 </LibraryHead>
+{#if kind === "albums" && !saved}<Years {span} choose={(s) => { span = s; again(); }} />{/if}
 <div class="grid">
   {#if kind === "albums"}
     {#each albums as a (a.id)}<AlbumCard album={a} />{/each}

@@ -130,6 +130,8 @@ export const fullArtist = kept("library", async (at: string) => must(await api.G
 
 const genreLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres")));
 export const genres = (): Promise<Schemas["GenreDto"][]> => genreLists("all");
+const composerLists = kept<"all", Schemas["ComposerDto"][]>("library", async () => must(await api.GET("/api/composers")));
+export const composers = (): Promise<Schemas["ComposerDto"][]> => composerLists("all");
 
 export const randomTracks = async (size: number): Promise<Track[]> =>
   must(await api.GET("/api/library/random-tracks", { params: { query: { size } } })).items;

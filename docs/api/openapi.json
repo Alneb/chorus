@@ -3763,6 +3763,72 @@
         ]
       }
     },
+    "/api/composers": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Everyone who wrote a song of the library, by name.",
+        "operationId": "composers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ComposerDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/years": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The years the library's albums are from, the latest first.",
+        "operationId": "album_years",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/YearDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/genres/{id}/albums": {
       "get": {
         "tags": [
@@ -3847,6 +3913,76 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/GenreUid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TrackDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/composers/{id}/tracks": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The songs a composer wrote, album by album in track order.",
+        "operationId": "composer_tracks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -4338,6 +4474,30 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
             }
           }
         ],
@@ -24660,6 +24820,54 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "ComposerDto": {
+        "type": "object",
+        "description": "A genre of the library's list.",
+        "required": [
+          "id",
+          "name",
+          "songs",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Editions with at least one song of it.",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/ArtistUid"
+          },
+          "name": {
+            "type": "string",
+            "description": "MusicBrainz's spelling when it names the genre, else the first one a file used."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "YearDto": {
+        "type": "object",
+        "required": [
+          "year",
+          "albums"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "albums": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       }

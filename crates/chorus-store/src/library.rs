@@ -70,6 +70,8 @@ pub struct TagFacts {
     pub release_mbid: Option<Mbid<Release>>,
     /// Every ISRC the tags carry (one recording may have several; research/09 A4).
     pub isrcs: Vec<Isrc>,
+    /// Who wrote the song; empty when the tags don't say.
+    pub composers: Vec<TagArtist>,
     /// The genre field's values, as written (several per file are common).
     pub genres: Vec<String>,
 }
@@ -284,6 +286,7 @@ impl WriteTx {
         let provenance = Provenance::infer(&f.path, f.codec);
         self.upsert_whole_file_copy(f, file, rec, track, provenance).await?;
         self.own(rec, track).await?;
+        self.set_composers(rec, &f.tags.composers).await?;
         let rel = release.raw();
         let on_it = sqlx::query_scalar!(
             r#"SELECT COUNT(*) AS "n!: i64" FROM track WHERE id = ? AND release_id = ?"#,
@@ -1124,6 +1127,7 @@ impl WriteTx {
         // hidden (REFACTOR-base-schema.md §2.6), so the user's marks survive a retag.
         let artists = sqlx::query_scalar!(
             r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = artist.id)
+                                    AND NOT EXISTS (SELECT 1 FROM credit_role c WHERE c.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM star s WHERE s.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.artist_id = artist.id)

@@ -59,6 +59,7 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
             recording_mbid: None,
             release_mbid: None,
             isrcs: Vec::new(),
+            composers: Vec::new(),
             genres: vec!["Indietronica".into(), "House".into()],
         },
     };
@@ -517,6 +518,7 @@ async fn a_merged_away_id_is_followed_to_the_survivor() {
             recording_mbid: None,
             release_mbid: None,
             isrcs: Vec::new(),
+            composers: Vec::new(),
             genres: Vec::new(),
         },
     };

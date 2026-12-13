@@ -750,6 +750,8 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
         .map(|t| t.get_strings(ItemKey::MusicBrainzArtistId).filter_map(|s| Mbid::parse(s.trim()).ok()).collect())
         .unwrap_or_default();
     let artists = credit(&texts(tag, ItemKey::TrackArtist), &texts(tag, ItemKey::TrackArtists), &artist_mbids);
+    let composer = texts(tag, ItemKey::Composer);
+    let composers = if composer.is_empty() { Vec::new() } else { credit(&composer, &[], &[]) };
     let album_artist = texts(tag, ItemKey::AlbumArtist);
     let album_artists = if album_artist.is_empty() { artists.clone() } else { credit(&album_artist, &[], &[]) };
 
@@ -773,6 +775,7 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
                 }
                 all
             }),
+        composers,
         genres: texts(tag, ItemKey::Genre)
             .iter()
             .flat_map(|v| chorus_domain::genre::split_genres(v))
@@ -932,6 +935,7 @@ mod tests {
         let mut tag = Tag::new(TagType::VorbisComments);
         tag.insert_text(ItemKey::TrackTitle, " Archangel ".into());
         tag.insert_text(ItemKey::TrackArtist, "Burial".into());
+        tag.insert_text(ItemKey::Composer, "William Bevan".into());
         tag.insert_text(ItemKey::TrackNumber, "02/13".into());
         tag.insert_text(ItemKey::DiscNumber, "1".into());
         tag.insert_text(ItemKey::RecordingDate, "2007-10-29".into());

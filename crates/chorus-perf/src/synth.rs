@@ -196,6 +196,7 @@ pub fn plan(tracks: usize) -> (Vec<Planned>, SynthCounts) {
                                 recording_mbid: None,
                                 release_mbid: None,
                                 isrcs: Vec::new(),
+                                composers: Vec::new(),
                                 genres: Vec::new(),
                             },
                         },

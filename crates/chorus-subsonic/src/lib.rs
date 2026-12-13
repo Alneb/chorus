@@ -396,6 +396,10 @@ fn need_device<'d>(device: Option<&'d DeviceRow>, why: &'static str) -> Result<&
     device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, why))
 }
 
+fn year(p: &Params, name: &'static str) -> Result<i32, SubsonicError> {
+    p.require(name)?.parse().map_err(|_| SubsonicError::new(ErrorCode::Generic, format!("`{name}` is not a year")))
+}
+
 /// The albums `getAlbumList2` and `getAlbumList` list: one page in the order `type` names
 /// (`starred` is the user's starred albums).
 async fn album_page(
@@ -414,12 +418,16 @@ async fn album_page(
         "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
         "random" => AlbumOrder::Random,
         "byGenre" => return genres::albums(svc, p, offset, size).await,
+        "byYear" => {
+            let years = (year(p, "fromYear")?, year(p, "toYear")?);
+            return svc.library().albums_of_years(years, Editions::Every, offset, size).await.map_err(|e| internal(&e));
+        }
         other => {
-            // `highest` and `byYear` are left out.
+            // `highest` is left out.
             return Err(SubsonicError::new(
                 ErrorCode::Generic,
                 format!(
-                    "album list type `{other}` is not supported yet; use newest, recent, frequent, random, starred, byGenre or alphabeticalByName"
+                    "album list type `{other}` is not supported yet; use newest, recent, frequent, random, starred, byGenre, byYear or alphabeticalByName"
                 ),
             ));
         }

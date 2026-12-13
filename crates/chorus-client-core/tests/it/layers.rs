@@ -227,6 +227,9 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.genres().await);
     seen.note(&api.genre_tracks(fake.cast(), 0, 10).await);
     seen.note(&api.genre_albums(fake.cast(), 0, 10).await);
+    seen.note(&api.composers().await);
+    seen.note(&api.composer_tracks(artist, 0, 10).await);
+    seen.note(&api.album_years().await);
     seen.note(&api.artist_info(fake.cast()).await);
     seen.note(&api.release_group_info(fake.cast()).await);
     seen.note(&api.search("archangel", Some(5)).await);

@@ -25,6 +25,7 @@ mod browse;
 mod browser_device;
 mod catalog;
 mod claim;
+mod composer;
 mod copy_pin;
 mod copy_rule;
 mod extractor;
@@ -70,7 +71,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
-pub use album_order::{AlbumOrder, Editions};
+pub use album_order::{AlbumOrder, Editions, YearRow};
 pub use album_save::{AlbumSave, SaveState};
 pub use artist_find::ArtistToFind;
 pub use artist_graph::{ArtistEdge, ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, KnownArtist};
@@ -84,6 +85,7 @@ pub use catalog::{
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
 };
 pub use claim::{ClaimCount, NewClaim};
+pub use composer::ComposerRow;
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
@@ -315,6 +317,7 @@ pub mod testutil {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                composers: Vec::new(),
                 genres: Vec::new(),
             },
         }

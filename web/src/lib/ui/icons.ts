@@ -17,6 +17,7 @@ export const ICONS = {
   genres: "M4 4h8l8 8-8 8-8-8zM8 8h.01",
   history: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21",
+  composers: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
   discover: "M12 4l2.2 5.3L20 10l-4.3 3.8L17 19.5 12 16.5 7 19.5l1.3-5.7L4 10l5.8-.7z",
   volume: "M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 0 1 0 8",
   lyrics: "M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12.5h5",

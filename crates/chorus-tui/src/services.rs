@@ -13,6 +13,7 @@ use chorus_client_core::client::Client;
 use chorus_client_core::details;
 use chorus_client_core::discover;
 use chorus_client_core::explore;
+use chorus_client_core::genres::PAGE;
 use chorus_client_core::imports;
 use chorus_client_core::library::{self, Library};
 use chorus_client_core::lyrics;
@@ -34,6 +35,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use crate::art::{self, Request};
 use crate::config::{Config, Files};
 use crate::event::{Encoded, Event, HitUse};
+use crate::genres::{Kind, Of};
 use crate::page::{Kind, Page};
 
 mod playlists;
@@ -660,18 +662,27 @@ impl Services {
         });
     }
 
-    /// The genres (online only) [G-245].
-    pub fn load_genres(&self) {
-        let client = self.session.client.clone();
-        self.spawn(async move { Event::Genres(client.api().genres().await.map_err(|e| e.to_string())) });
-    }
-
-    /// A genre's songs, the first page of them: enough to pick one to start from.
-    pub fn load_genre_songs(&self, genre: chorus_domain::id::GenreUid) {
+    /// The genres or composers (online only) [G-245, G-119].
+    pub fn load_genres(&self, kind: Kind) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            let songs = client.api().genre_tracks(genre, 0, chorus_client_core::genres::PAGE).await;
-            Event::GenreSongs(genre, songs.map(|p| p.items).map_err(|e| e.to_string()))
+            let list = match kind {
+                Kind::Genres => client.api().genres().await.map(|l| l.into_iter().map(Into::into).collect()),
+                Kind::Composers => client.api().composers().await.map(|l| l.into_iter().map(Into::into).collect()),
+            };
+            Event::Genres(kind, list.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// The songs of one, the first page of them: enough to pick one to start from.
+    pub fn load_genre_songs(&self, of: Of) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let songs = match of {
+                Of::Genre(id) => client.api().genre_tracks(id, 0, PAGE).await,
+                Of::Composer(id) => client.api().composer_tracks(id, 0, PAGE).await,
+            };
+            Event::GenreSongs(of, songs.map(|p| p.items).map_err(|e| e.to_string()))
         });
     }
 

@@ -128,8 +128,8 @@
     {:else if route.page === "server" && me.admin}<Server user={me.user} />
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
     {:else if route.page === "tidy" && me.curate}<Tidy />
-    {:else if route.page === "genres"}<Genres />
-    {:else if route.page === "genre"}{#key route.id}<Genre id={route.id} />{/key}
+    {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
+    {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}
     {:else if route.page === "playlist"}{#key route.id}<Playlist id={route.id} />{/key}
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>
