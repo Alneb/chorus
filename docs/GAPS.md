@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 14 | 16 | 17 | 47 |
 | C: TUI (rest of M3) | 33 | 14 | 14 | 61 |
-| D: web (M6) | 14 | 9 | 14 | 37 |
+| D: web (M6) | 15 | 8 | 14 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 102 | 52 | 126 | 280 |
+| **all** | 103 | 51 | 126 | 280 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 35 | 14 | 11 | 60 |
 | M4 | 10 | 7 | 16 | 33 |
 | M5 | 1 | 0 | 17 | 18 |
-| M6 | 9 | 9 | 10 | 28 |
+| M6 | 10 | 8 | 10 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 14 | 14 | 14 | 42 |
 | M9 | 0 | 2 | 4 | 6 |
@@ -271,7 +271,7 @@ would belong to.
 | G-202 | done | M6 | D | Web: playlists (browse, create, rename, copy, delete, entries, history and undo, members, folders, restoring a deleted import); the transfer control is G-131 **Built (session 017): browsing and playing, adding songs from any menu, creating, renaming, copying, deleting, reordering, removing, undo, sharing and handing over, folders, matching by hand or at the stream sources, restoring a deleted import** | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-203 | partial | M6 | D | Web: a person's marks (love and hate, ratings, stars, hides, the journal with undo, copy pins and copy rules) **Built: loves, hates, ratings and hides for songs, albums and artists, the journal with undo, choosing the copy a song plays, copy rules for everything, an artist or an album; left: a copy pinned on one edition only, rules per network** | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-204 | done | M6 | D | Web: curation (the review inbox, library history and undo, edits, merges and splits, credit rules, scans) **Built (session 017):** Tidy up (questions, changes with undo, credit rules, sources) and a page to correct a song, edition, album or artist: details, merge, split, moving songs, hiding. | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-205 | partial | M6 | D | Web: the account page (own devices and app passwords, password change, log out everywhere, personal settings, this device's stream quality); scrobble accounts are G-050 **Built (session 017):** Settings; left: one device’s own stream quality. | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-205 | done | M6 | D | Web: the account page (own devices and app passwords, password change, log out everywhere, personal settings, this device's stream quality); scrobble accounts are G-050 **Built (session 017):** Settings, with each device’s own sound quality in its list. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-206 | done | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 **Built (session 017):** the Server page. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-210 | done | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-211 | done | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
