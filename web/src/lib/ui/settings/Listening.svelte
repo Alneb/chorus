@@ -2,6 +2,7 @@
   // What the server keeps for this user on every device: how to shuffle, how songs are sent.
   import { api, type Schemas } from "../../api/client";
   import { changes } from "../../changes.svelte";
+  import { curation } from "../../curation.svelte";
   import { must } from "../../data";
   import { notices } from "../../notices.svelte";
   import { player } from "../../player";
@@ -47,7 +48,9 @@
     </fieldset>
     <fieldset>
       <legend>Library</legend>
-      <label class="choice"><input type="checkbox" checked={s.show_hidden} onchange={(e) => { notices.attempt(set({ show_hidden: e.currentTarget.checked })); }} />Show songs and albums whose files are gone</label>
+      <label class="choice"><input type="checkbox" checked={s.show_hidden} onchange={(e) => { notices.attempt(set({ show_hidden: e.currentTarget.checked })); }} />Show songs and albums I hid</label>
+      {#if curation.allowed}<label class="choice"><input type="checkbox" checked={s.like_owns} onchange={(e) => { notices.attempt(set({ like_owns: e.currentTarget.checked })); }} />Download a streamed song when I love it</label>{/if}
+      <label class="choice"><input type="checkbox" checked={s.lb_weeklies} onchange={(e) => { notices.attempt(set({ lb_weeklies: e.currentTarget.checked })); }} />Bring the playlists ListenBrainz makes for me</label>
     </fieldset>
   {/if}
 </Load>

@@ -13,6 +13,10 @@ crate::wire_enum! {
         /// Which shuffler `r` (and every client's shuffle button) turns on (`Algorithm`, a
         /// string; owner, 2026-12-11: the algorithm is a setting, the key only toggles).
         ShuffleAlgorithm = "shuffle_algorithm",
+        /// Bring the playlists ListenBrainz makes for the user (DISCOVERY.md §12).
+        LbWeeklies = "lb_weeklies",
+        /// Loving a streamed song also fetches its file into the library (DISCOVERY.md §7).
+        LikeOwns = "like_owns",
     }
 }
 
@@ -24,6 +28,9 @@ pub struct UserSettings {
     pub stream_quality: crate::quality::StreamQuality,
     /// The shuffler a client turns on (spread unless the user picked another).
     pub shuffle_algorithm: crate::shuffle::Algorithm,
+    pub lb_weeklies: bool,
+    /// Only counts for those who may curate: the files are everybody's.
+    pub like_owns: bool,
 }
 
 impl UserSettings {
@@ -39,6 +46,8 @@ pub struct SettingsPatch {
     pub show_hidden: Option<bool>,
     pub stream_quality: Option<crate::quality::StreamQuality>,
     pub shuffle_algorithm: Option<crate::shuffle::Algorithm>,
+    pub lb_weeklies: Option<bool>,
+    pub like_owns: Option<bool>,
 }
 
 crate::wire_enum! {

@@ -9,6 +9,7 @@ pub mod import;
 pub mod jspf;
 mod links;
 pub mod m3u8;
+pub mod made;
 pub mod places;
 pub mod relocate;
 pub mod sync;

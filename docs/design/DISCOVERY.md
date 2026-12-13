@@ -467,8 +467,8 @@ and not owned, so it is under Loved albums and not among the library's own.
 
 **Owning a song = a real file in the library** (owner: "should be DOWNLOADED INTO THE NORMAL
 MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`) [G-168, G-175]:
-- **Trigger:** a person's click, never a love (`like_owns`, a per-user switch that is off by default,
-  is still to come). It takes the curate scope: the files land in everybody's library.
+- **Trigger:** a person's click; or a love, for those who switched on `like_owns` (per user, off by
+  default). It takes the curate scope: the files land in everybody's library.
 - **The list** is the table `download`, one row per song: `waiting` → `filed` → `done`, or `failed` with
   the reason. A failure that may pass is tried four times, ten minutes apart.
 - **The audio** comes from the cache, else it is fetched through it. ffmpeg copies it into its usual
@@ -853,7 +853,15 @@ the same features and no new data needed [G-183].
 <a id="lb-playlists"></a>
 ## 12. ListenBrainz personalised playlists
 
-A port of tuna's F8 (research/13 §3), on the server, per user:
+**As built** (`chorus-server` `weeklies.rs`, `chorus-services` `playlist_files/made.rs`) [G-180]: for
+users who switched on `lb_weeklies` (off by default), with their own ListenBrainz account, every
+six hours. Each list comes once, into the folder `ListenBrainz`, as an `external` playlist; its songs are
+matched like an import's, and the others are looked up when they are played. Weekly lists leave the
+playlist list twelve weeks after they came (`playlist.retired`); their entries stay. Yearly lists stay,
+daily ones are not taken. Deleting one keeps it away. Not built: the sync on demand, ISRCs from the
+catalogue, the week folders, and feeding the ranker (6).
+
+The design was a port of tuna's F8 (research/13 §3), on the server, per user:
 1. **Weekly**, on Monday after LB's generation, and on demand (`POST /api/discover/lb-playlists/sync`):
    `GET /1/user/{u}/playlists/createdfor` with the user's LB token (from their sealed sink
    account; a user without one is skipped with a notice).

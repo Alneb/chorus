@@ -29,6 +29,8 @@ const fn dto(s: UserSettings) -> UserSettingsDto {
         show_hidden: s.show_hidden,
         stream_quality: s.stream_quality,
         shuffle_algorithm: s.shuffle_algorithm,
+        lb_weeklies: s.lb_weeklies,
+        like_owns: s.like_owns,
     }
 }
 
@@ -59,6 +61,8 @@ pub async fn patch(
         show_hidden: body.show_hidden,
         stream_quality: body.stream_quality,
         shuffle_algorithm: body.shuffle_algorithm,
+        lb_weeklies: body.lb_weeklies,
+        like_owns: body.like_owns,
     };
     let s = state.svc().settings().set_user_settings(user, patch).await.map_err(service_err)?;
     Ok(Json(dto(s)))

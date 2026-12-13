@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
-| B: discovery (M8 stream tier) | 14 | 16 | 17 | 47 |
+| B: discovery (M8 stream tier) | 15 | 16 | 16 | 47 |
 | C: TUI (rest of M3) | 33 | 14 | 14 | 61 |
 | D: web (M6) | 15 | 8 | 14 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 103 | 51 | 126 | 280 |
+| **all** | 104 | 51 | 125 | 280 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 1 | 0 | 17 | 18 |
 | M6 | 10 | 8 | 10 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 14 | 14 | 14 | 42 |
+| M8 | 15 | 14 | 13 | 42 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
@@ -244,7 +244,7 @@ would belong to.
 | G-165 | done | M8 | B | Signed hit ids and materialising a hit into recording + `copy(kind=remote)` on play/like/playlist/pin/scrobble, matched by ISRC or name + duration, idempotent (B3). **Built (session 017):** `services::discover::hits`, `store::remote`, `POST /api/discover/materialise`; the ISRC match comes with the catalogue (G-172) | [DISCOVERY](design/DISCOVERY.md) |
 | G-166 | done | M8 | B | Remote streaming: resolve, URL cache until expiry, ranged fetch, tee into the cache, remux without re-encoding, re-resolve on expiry, pre-resolve of the next items (B3). **Built (session 017):** `providers::stream::fetch`, `playback::deliver_stream`; the tee is G-167's | [DISCOVERY](design/DISCOVERY.md) |
 | G-167 | done | M8 | B | The stream cache: `stream_cache_bytes` default 25 GB, LRU eviction, pins outside the cap (owner, 2026-12-11), cached copy evictable when a local copy appears (B4) **Built (session 017):** `stream_cache_gb`; played songs are kept beside the database, loved and playlisted ones outside the limit. | [DISCOVERY](design/DISCOVERY.md) |
-| G-168 | partial | M8 | B | Owning a song downloads it into the normal library (owner, 2026-12-11): the downloads library directory, Picard-compatible tags, scanner merge (B8) **Built (session 017):** songs are fetched, tagged, filed under `Downloads/` and joined with their song after a scan; TUI `g d`, the web's song menu. **Missing:** `like_owns`. | [DISCOVERY](design/DISCOVERY.md) |
+| G-168 | done | M8 | B | Owning a song downloads it into the normal library (owner, 2026-12-11): the downloads library directory, Picard-compatible tags, scanner merge (B8) **Built (session 017):** songs are fetched, tagged, filed under `Downloads/` and joined with their song after a scan; TUI `g d`, the web's song menu. `like_owns` (off by default) downloads what is loved. | [DISCOVERY](design/DISCOVERY.md) |
 | G-169 | missing | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | Search-quality work item; target top-1 **> 95 %** tracks (owner, 2026-12-11), ≥ 90 % releases, 0 confident-wrong. **Done (session 014):** `chorus_domain::stream_match` (title cores and shape rules, typed versions, credit parts and containment, uploads, length, album, kind, plays; `sure()`), measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong (research/19 §5). **Also done (owner feedback):** `MatchProfile::{Stream, Own}`, proportional length tolerance, the `Aliases` evidence book (any source), album as weak evidence; re-measured Stream 93.4 % / Own 92.2 % top-1, 0 confident-wrong. **Also done (session 016, owner's answers):** video-origin songs from any uploader stream without asking and are owned only on the user's explicit confirmation (`Pick::Confirm`, `OwnPermit`); no channel-name aliases (`AliasSource::YouTube` removed); soundtrack-rip wrappers stripped by shape; MusicBrainz aliases gathered; the `NameEvidence`/`MatchKnowledge`/`EvidenceSink` ports for metadata (DISCOVERY §21); re-measured Stream 94.6 % / Own 93.2 % top-1, 0 confident-wrong. **Left:** feed the ports from the metadata crate (aliases, catalogue readings, video origin); wire the matcher into merged search / on-play lookup (B5); catalogue ISRC evidence; release alignment; a second query for soundtrack tracks; capture Bandcamp/SoundCloud rows in the eval for the 5.4 % absent | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | partial | M8 | B | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5). **Done (session 014):** the private eval over the owner's history (`docs/scripts/search-eval-sample.py`, `examples/search_capture.rs`, `examples/search_eval.rs`; captures and results outside the repo). **Left:** a public, library-based corpus whose captures can live in `tests/fixtures` and the replaying gate | [DISCOVERY](design/DISCOVERY.md) |
@@ -256,7 +256,7 @@ would belong to.
 | G-177 | missing | M8 | B | Listened-not-owned list matched to the catalogue, stream looked up on play (owner, 2026-12-11); the discovery half of G-082 (B9) | [DISCOVERY](design/DISCOVERY.md) |
 | G-178 | done | M8 | B | Remote entries in playlist files: provider URL as the location + `remote=` on the `#EXTCHORUS:` line; read by key and by URL shape (B3). **Built (session 017):** `playlist_files` (m3u8, XSPF, JSPF), `Store::recording_of_stream` | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | missing | M8 | B | Subsonic `search3` remote results, opt-in per device (owner, 2026-12-11) (B5) | [DISCOVERY](design/DISCOVERY.md) |
-| G-180 | missing | M8 | B | ListenBrainz personalised playlists (Weekly Exploration, Weekly Jams…) imported as external playlists, tuna's F8 ported (owner, 2026-12-11) (B10) | [DISCOVERY](design/DISCOVERY.md) |
+| G-180 | partial | M8 | B | ListenBrainz personalised playlists (Weekly Exploration, Weekly Jams…) imported as external playlists, tuna's F8 ported (owner, 2026-12-11) (B10) **Built (session 017):** `lb_weeklies`, retired after 12 weeks. **Missing:** a sync on demand, feeding the ranker. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | The artist graph: MB relationships, LB similar artists, YouTube Music related, Last.fm similar, catalogue genres/co-credits; `artist_similarity` (B10) **Built (2026-12-13):** `artist_edge`, filled from the kept MusicBrainz records (bands, members) and ListenBrainz' similar artists (`--similar-artists`, on by default), `GET /api/discover/artists/{id}/related`. Left: YouTube Music related, catalogue co-credits, Last.fm | [REFACTOR](REFACTOR-discovery-unified.md), [DISCOVERY](design/DISCOVERY.md) |
 | G-182 | missing | M10 | B | Release radar from followed artists: LB fresh releases, MB release-group browse, YouTube Music artist pages; the `release_radar` playlist (B10) | [DISCOVERY](design/DISCOVERY.md) |
 | G-183 | partial | M9 | B | Our own recommender (owner: no charts, real discovery): candidate generators, personal ranker with source priors learned from outcomes, diversity and exploration, `discover_item`, then a logistic-regression ranker (B11) **Built (2026-12-13):** the artist taste and artist suggestions with reasons (`recommend.rs`), "not interested". Left: songs, learned source priors, outcomes, the dial, exploration | [REFACTOR](REFACTOR-discovery-unified.md), [DISCOVERY](design/DISCOVERY.md) |

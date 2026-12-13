@@ -184,7 +184,7 @@ impl Store {
                       (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS "unresolved!: i64"
                FROM playlist p JOIN user o ON o.id = p.owner_id
                WHERE (p.owner_id = ?1 OR p.id IN (SELECT playlist_id FROM playlist_member WHERE user_id = ?1))
-                 AND (?2 IS NULL OR p.id = ?2)
+                 AND iif(?2 IS NULL, p.retired = 0, p.id = ?2)
                ORDER BY p.name COLLATE NOCASE, p.id"#,
             u,
             only
@@ -377,6 +377,27 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         self.tell_everyone(playlist, op).await
+    }
+
+    /// Let a playlist leave the lists at `at` (its entries stay).
+    pub async fn retire_playlist_at(&mut self, playlist: PlaylistId, at: UnixMs) -> Result<()> {
+        let p = playlist.raw();
+        sqlx::query!("UPDATE playlist SET retire_at = ? WHERE id = ?", at.0, p).execute(self.conn()).await?;
+        Ok(())
+    }
+
+    /// Take the playlists whose time has come out of the lists. How many.
+    pub async fn retire_playlists(&mut self, now: UnixMs) -> Result<usize> {
+        let due = sqlx::query_scalar!(
+            r#"UPDATE playlist SET retired = 1 WHERE retired = 0 AND retire_at <= ? RETURNING id AS "id!: i64""#,
+            now.0
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for p in &due {
+            self.tell_everyone(Id::from_raw(*p), Op::Delete).await?;
+        }
+        Ok(due.len())
     }
 
     async fn tell_everyone(&mut self, playlist: PlaylistId, op: Op) -> Result<()> {

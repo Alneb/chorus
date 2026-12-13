@@ -135,6 +135,32 @@ struct ValidateBody {
     user_name: Option<String>,
 }
 
+/// A playlist ListenBrainz made for somebody.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MadePlaylist {
+    /// `https://listenbrainz.org/playlist/<uuid>`.
+    pub uri: String,
+    /// What made it: `weekly-jams`, `weekly-exploration`, `top-discoveries-of-2026-for-year`…
+    pub maker: String,
+}
+
+/// The `createdfor` answer. A playlist without a plain id is left out: its id goes into an address.
+fn made_playlists(body: &str) -> Result<Vec<MadePlaylist>, serde_json::Error> {
+    let v: Value = serde_json::from_str(body)?;
+    let lists = v.get("playlists").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let one = |p: &Value| {
+        let p = p.get("playlist")?;
+        let uri = p.get("identifier")?.as_str()?.to_owned();
+        let id = uri.trim_end_matches('/').rsplit('/').next()?;
+        let plain = id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+        let maker = p
+            .pointer("/extension/https:~1~1musicbrainz.org~1doc~1jspf#playlist/additional_metadata/algorithm_metadata/source_patch")
+            .and_then(Value::as_str);
+        plain.then(|| MadePlaylist { uri, maker: maker.unwrap_or_default().to_owned() })
+    };
+    Ok(lists.iter().filter_map(one).collect())
+}
+
 impl ListenBrainz {
     /// A client for `base` (no trailing `/1/`; [`DEFAULT_BASE_URL`] for the public instance).
     pub fn new(base: &str, token: Secret<String>) -> Result<Self, ProviderError> {
@@ -155,6 +181,25 @@ impl ListenBrainz {
             (true, Some(user_name)) => TokenStatus::Valid { user_name },
             _ => TokenStatus::Invalid,
         })
+    }
+
+    /// The playlists ListenBrainz made for `user` (Weekly Jams, Weekly Exploration, the year's
+    /// lists), the newest first.
+    pub async fn created_for(&self, user: &str) -> Result<Vec<MadePlaylist>, ProviderError> {
+        let mut url = reqwest::Url::parse(&self.base)
+            .map_err(|e| ProviderError::new(RetryClass::Permanent, format!("{SERVICE}: {e}")))?;
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().extend(["1", "user", user, "playlists", "createdfor"]);
+        }
+        let body = self.send(self.http.get(url), Answer::Page).await?;
+        made_playlists(&body)
+            .map_err(|e| ProviderError::transient(format!("{SERVICE}: unreadable list of playlists: {e}")))
+    }
+
+    /// One of those playlists with its songs, as JSPF.
+    pub async fn playlist(&self, made: &MadePlaylist) -> Result<String, ProviderError> {
+        let id = made.uri.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
+        self.send(self.http.get(format!("{}/1/playlist/{id}", self.base)), Answer::Page).await
     }
 
     /// `playing_now` for one track.
@@ -483,5 +528,16 @@ mod tests {
         // Review (session 004, night): a nonsense header must not overflow (debug panic).
         h.insert("x-ratelimit-reset-in", i64::MAX.to_string().parse().unwrap());
         assert_eq!(rate_limit_reset(&h, UnixMs(1_000)).reset_at, Some(UnixMs(i64::MAX)));
+    }
+
+    #[test]
+    fn the_playlists_made_for_somebody_name_their_maker() {
+        let body = r#"{"playlists":[
+            {"playlist":{"identifier":"https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c","title":"Weekly Jams","track":[],
+              "extension":{"https://musicbrainz.org/doc/jspf#playlist":{"additional_metadata":{"algorithm_metadata":{"source_patch":"weekly-jams"}}}}}},
+            {"playlist":{"identifier":"https://listenbrainz.org/playlist/../user","title":"Odd"}}]}"#;
+        let made = made_playlists(body).unwrap();
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].maker, "weekly-jams");
     }
 }

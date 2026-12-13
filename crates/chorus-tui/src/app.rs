@@ -210,12 +210,40 @@ pub struct DiscoverState {
     pub pages: Vec<full::FullView>,
 }
 
+/// A setting of the user's that is on or off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    ShowHidden,
+    /// Loving a streamed song downloads it [G-168].
+    LikeOwns,
+    /// ListenBrainz's weekly playlists [G-180].
+    LbWeeklies,
+}
+
+impl Switch {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::ShowHidden => "Show hidden songs",
+            Self::LikeOwns => "Download what I love",
+            Self::LbWeeklies => "ListenBrainz playlists",
+        }
+    }
+
+    pub const fn of(self, u: &UserSettingsDto) -> bool {
+        match self {
+            Self::ShowHidden => u.show_hidden,
+            Self::LikeOwns => u.like_owns,
+            Self::LbWeeklies => u.lb_weeklies,
+        }
+    }
+}
+
 /// The Settings screen's rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingRow {
     Quality(Net),
     DeviceQuality,
-    ShowHidden,
+    Switch(Switch),
     Shuffler,
     /// The general copy preference (which copy plays) [G-212].
     CopyPreference,
@@ -236,11 +264,13 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
-        Self::ShowHidden,
+        Self::Switch(Switch::ShowHidden),
+        Self::Switch(Switch::LikeOwns),
+        Self::Switch(Switch::LbWeeklies),
         Self::Shuffler,
         Self::CopyPreference,
         Self::Scrobbling,
@@ -1436,11 +1466,7 @@ impl App {
     fn download(&mut self) {
         let Some(track) = self.mark_target("download") else { return };
         let Some(t) = self.library.track(track) else { return };
-        if t.streamed.is_none() {
-            self.say("this song is a file already".to_owned());
-        } else {
-            self.services.download(t.recording);
-        }
+        self.services.download(t.recording);
     }
 
     /// Hide the track from shuffle and radio, or show it again (G-211).

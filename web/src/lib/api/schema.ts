@@ -6691,6 +6691,10 @@ export interface components {
             name: string;
         };
         UserSettingsDto: {
+            /** @description Bring the playlists ListenBrainz makes for the user; weekly ones leave the list after 12 weeks. */
+            lb_weeklies?: boolean;
+            /** @description Loving a streamed song also fetches its file into the library. Only for those who may curate. */
+            like_owns?: boolean;
             /** @description Show hidden songs, albums and artists (those a person hid) in library reads. */
             show_hidden: boolean;
             /** @description The shuffler a client turns on when the user turns shuffle on (spread by default). */
@@ -6704,6 +6708,8 @@ export interface components {
         };
         /** @description A change to some settings: a field left out stays as it is. */
         UserSettingsPatch: {
+            lb_weeklies?: boolean | null;
+            like_owns?: boolean | null;
             show_hidden?: boolean | null;
             shuffle_algorithm?: components["schemas"]["Algorithm"] | null;
             stream_quality?: components["schemas"]["StreamQuality"] | null;
