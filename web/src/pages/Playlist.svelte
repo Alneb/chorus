@@ -10,6 +10,7 @@
   import { ask } from "../lib/ui/ask.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { menu, type Item } from "../lib/ui/menu.svelte";
+  import KeepHere from "../lib/ui/KeepHere.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Match from "../lib/ui/Match.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
@@ -125,6 +126,7 @@
         <button type="button" class="quiet" disabled={ids.length === 0} onclick={() => { player.shuffle({ kind: "playlist", id }, ids); }}>
           <Icon name="shuffle" />Shuffle
         </button>
+        <KeepHere kind="playlist" {id} title={p.name} />
         <SortBy list="playlist" {choice} change={(c) => { choice = c; }} />
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { more(e, p); }}><Icon name="more" /></button>
       {/snippet}

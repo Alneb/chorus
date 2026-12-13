@@ -34,6 +34,7 @@ export const ICONS = {
   trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
   up: "M12 19V5M6 11l6-6 6 6",
   down: "M12 5v14M6 13l6 6 6-6",
+  keep: "M12 3v11M7 9l5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
 } as const;
 
 export type IconName = keyof typeof ICONS;

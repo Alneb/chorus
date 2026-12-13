@@ -2,14 +2,16 @@
 // server's OpenAPI document; see web/scripts/gen-api.mjs); requests go through openapi-fetch,
 // which checks paths, parameters and bodies against those types at compile time.
 //
-// The browser authenticates with its session cookie (same origin), so no header is set here.
+// The browser authenticates with its session cookie (same origin), so no header is set here. In
+// the app the core sends each request with the device key instead (../app.ts).
 import createClient from "openapi-fetch";
+import { appFetch, inApp } from "../app";
 import type { components, paths } from "./schema";
 
 export type Schemas = components["schemas"];
 
 /** `api.GET("/api/library/albums/{id}", { params: { path: { id } } })` and so on. */
-export const api = createClient<paths>({ credentials: "same-origin" });
+export const api = createClient<paths>(inApp ? { fetch: appFetch } : { credentials: "same-origin" });
 
 /** One frame from `/api/events` (server → client). */
 export type Push = Schemas["Push"];

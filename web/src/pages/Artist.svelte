@@ -6,6 +6,7 @@
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { markItems } from "../lib/ui/actions";
+  import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
   import Cover from "../lib/ui/Cover.svelte";
@@ -78,6 +79,7 @@
             <button type="button" class="go" onclick={() => { notices.attempt(play(albums, false)); }}><Icon name="play" fill />Play</button>
             <button type="button" class="quiet" onclick={() => { notices.attempt(play(albums, true)); }}><Icon name="shuffle" />Shuffle</button>
             <Heart {of} title={a.name} />
+            <KeepHere kind="artist" {id} title={a.name} />
             <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { menu.open(e, markItems(e, of)); }}><Icon name="more" /></button>
             <SortBy list="artist" {choice} change={(c) => { choice = c; }} without={["songs"]} />
           {/snippet}
