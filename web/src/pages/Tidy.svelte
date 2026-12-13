@@ -1,22 +1,43 @@
 <script lang="ts">
-  // For those who may correct the library: open questions, what was changed, and rules.
+  // For those who may correct the library: what needs a decision first, then the tools, one tab each.
   import { curation } from "../lib/curation.svelte";
   import { count } from "../lib/format";
+  import { href, type TidyTab } from "../lib/router.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Changes from "../lib/ui/tidy/Changes.svelte";
   import Credits from "../lib/ui/tidy/Credits.svelte";
   import Downloads from "../lib/ui/tidy/Downloads.svelte";
   import Questions from "../lib/ui/tidy/Questions.svelte";
   import Sources from "../lib/ui/tidy/Sources.svelte";
+  const { tab }: { tab: TidyTab } = $props();
+  const TABS: [TidyTab, string][] = $derived([
+    ["todo", curation.open > 0 ? `To decide (${curation.open.toLocaleString()})` : "To decide"],
+    ["changes", "Changes"],
+    ["names", "Artist names"],
+    ["sources", "Sources"],
+  ]);
 </script>
 
-<PageHead title="Tidy up"><p class="soft">{curation.open === 0 ? "Nothing needs you right now." : count(curation.open, "open question")}</p></PageHead>
+<PageHead title="Tidy up"><p class="soft">{curation.open === 0 ? "Nothing needs you right now." : `${count(curation.open, "question")} for you.`}</p></PageHead>
 <div class="settings">
-  <fieldset><legend>Questions</legend><Questions /></fieldset>
-  <fieldset><legend>Downloads</legend><Downloads /></fieldset>
-  <fieldset><legend>Changes</legend><Changes /></fieldset>
-  <fieldset><legend>Who a line of artists names</legend><Credits /></fieldset>
-  <fieldset><legend>Where facts come from</legend><Sources /></fieldset>
+  <nav class="tabs" aria-label="Tidy up">
+    {#each TABS as [t, name] (t)}
+      <a href={href({ page: "tidy", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
+    {/each}
+  </nav>
+  {#if tab === "todo"}
+    <section aria-label="Questions"><Questions /></section>
+    <section aria-label="Downloads"><Downloads /></section>
+  {:else if tab === "changes"}
+    <p class="soft">Everything chorus or a person changed in the library, newest first. Each change can be taken back.</p>
+    <Changes />
+  {:else if tab === "names"}
+    <p class="soft">How a line of artists is read: “Simon &amp; Garfunkel” is one artist, “Burial + Four Tet” are two. A rule here decides the lines chorus can’t.</p>
+    <Credits />
+  {:else}
+    <p class="soft">What each place chorus asks about the music (MusicBrainz, the catalogue…) has answered so far.</p>
+    <Sources />
+  {/if}
 </div>
 
 <style>

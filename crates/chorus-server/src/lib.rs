@@ -11,6 +11,7 @@ pub mod hearing;
 pub mod housekeeping;
 pub mod import;
 pub mod listens_cmd;
+pub mod log_ring;
 pub mod loudness;
 pub mod lyrics;
 pub mod metadata;

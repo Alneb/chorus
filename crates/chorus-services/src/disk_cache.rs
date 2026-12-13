@@ -38,15 +38,8 @@ pub fn write_entry(entry: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// left. `.part` files (writes in progress) are neither counted nor deleted. Blocking: call from
 /// a blocking task.
 pub fn trim(dir: &Path, budget: u64, what: &'static str) -> u64 {
-    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
-    let mut entries: Vec<(SystemTime, u64, PathBuf)> = rd
-        .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|x| x != "part"))
-        .filter_map(|e| {
-            let m = e.metadata().ok()?;
-            Some((m.modified().ok()?, m.len(), e.path()))
-        })
-        .collect();
+    let mut entries: Vec<(SystemTime, u64, PathBuf)> =
+        entries(dir).filter_map(|(p, m)| Some((m.modified().ok()?, m.len(), p))).collect();
     let mut total: u64 = entries.iter().map(|(_, n, _)| n).sum();
     entries.sort_by_key(|(t, _, _)| *t);
     for (_, n, p) in entries {
@@ -59,6 +52,24 @@ pub fn trim(dir: &Path, budget: u64, what: &'static str) -> u64 {
         }
     }
     total
+}
+
+/// The cache's own entries in `dir`: its files, without writes in progress (`.part`) or
+/// subdirectories (the stream cache's `pinned/`, songs people keep).
+fn entries(dir: &Path) -> impl Iterator<Item = (PathBuf, std::fs::Metadata)> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.path().extension().is_some_and(|x| x != "part"))
+        .filter_map(|e| Some((e.path(), e.metadata().ok().filter(std::fs::Metadata::is_file)?)))
+}
+
+/// What a cache holds now: bytes and files.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub bytes: u64,
+    pub files: u64,
 }
 
 /// A cache directory's byte budget, with the directory's size kept in memory. Before (research/16
@@ -82,6 +93,36 @@ impl Budget {
 
     pub fn limit(&self) -> u64 {
         self.limit.load(Ordering::Relaxed)
+    }
+
+    /// Its size now (one walk on a blocking thread; nothing is trimmed).
+    pub async fn usage(&self) -> Usage {
+        let dir = self.dir.clone();
+        tokio::task::spawn_blocking(move || {
+            entries(&dir).fold(Usage::default(), |u, (_, m)| Usage { bytes: u.bytes + m.len(), files: u.files + 1 })
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// Delete every entry (the admin's "Empty"; it fills again on demand). Answers what went.
+    pub async fn empty(&self) -> Usage {
+        let (dir, what) = (self.dir.clone(), self.what);
+        let gone = tokio::task::spawn_blocking(move || {
+            let mut gone = Usage::default();
+            for (path, meta) in entries(&dir) {
+                if std::fs::remove_file(&path).is_ok() {
+                    gone.bytes += meta.len();
+                    gone.files += 1;
+                }
+            }
+            tracing::info!(cache = what, files = gone.files, bytes = gone.bytes, "cache emptied");
+            gone
+        })
+        .await
+        .unwrap_or_default();
+        self.walk().await;
+        gone
     }
 
     /// A new limit; what is over it goes at once.

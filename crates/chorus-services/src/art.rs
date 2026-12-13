@@ -179,6 +179,11 @@ pub async fn portrait(
 }
 
 impl ArtCache {
+    /// The cover cache (its size, emptying it: the Server page).
+    pub fn cache(&self) -> &disk_cache::Budget {
+        &self.budget
+    }
+
     /// Use (creating if needed) `dir`, trimmed to `budget_bytes`.
     pub fn new(dir: impl Into<PathBuf>, budget_bytes: u64) -> std::io::Result<Self> {
         let dir = dir.into();

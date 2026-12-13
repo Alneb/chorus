@@ -184,6 +184,11 @@ pub struct Transcoder {
 }
 
 impl Transcoder {
+    /// The transcode cache (its size, emptying it: the Server page).
+    pub fn cache(&self) -> &disk_cache::Budget {
+        &self.budget
+    }
+
     pub fn new(
         ffmpeg: impl Into<PathBuf>,
         cache_dir: impl Into<PathBuf>,

@@ -3,7 +3,8 @@
 //! * **Pins** ([`Pin`]: an album, an artist, a playlist, a song, the loved songs) are kept in
 //!   full. What a pin means is read from the mirror after every sync, so a playlist that grows
 //!   or an album that gains a song downloads the new ones, and a song no pin wants any more goes.
-//! * **The smart cache** (off until switched on) fetches the next [`AHEAD`] queued songs and
+//! * **The smart cache** (on by default, owner 2026-12-13: "the latest music is always available
+//!   even when offline", owned or streamed) fetches the next [`AHEAD`] queued songs and
 //!   keeps what was played, within a byte budget, least recently played out first.
 //! * Files live only in `<mirror dir>/files/`, named `<track>.audio`: chorus never writes
 //!   anywhere else on a client. The audio format is read from the bytes.
@@ -146,7 +147,7 @@ pub struct OfflineSettings {
 
 impl Default for OfflineSettings {
     fn default() -> Self {
-        Self { quality: Quality::Original, smart: false, smart_bytes: SMART_BYTES }
+        Self { quality: Quality::Original, smart: true, smart_bytes: SMART_BYTES }
     }
 }
 
@@ -335,7 +336,9 @@ mod tests {
 
     #[test]
     fn the_smart_cache_steps_through_off_and_every_budget() {
-        let mut s = OfflineSettings::default();
+        let on = OfflineSettings::default();
+        assert!(on.smart, "on until switched off");
+        let mut s = OfflineSettings { smart: false, ..on };
         assert_eq!(s.smart_label(), "off");
         let mut seen = Vec::new();
         for _ in 0..BUDGETS.len() {

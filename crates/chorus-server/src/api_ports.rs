@@ -24,7 +24,9 @@ use crate::sinks::{SinkConfig, lastfm_endpoint};
 /// The API's ports for `chorusd serve`: `/api/sinks` checks credentials with the same clients
 /// that forward, and `/api/imports` runs `chorusd import`'s pipeline, spooling uploads in `spool`.
 pub fn ports(sinks: &Arc<SinkConfig>, scrobbles: &Scrobbles, spool: PathBuf) -> Ports {
-    Ports::new(Arc::new(Links(sinks.clone())), Arc::new(Imports(scrobbles.clone()))).with_spool(spool)
+    Ports::new(Arc::new(Links(sinks.clone())), Arc::new(Imports(scrobbles.clone())))
+        .with_spool(spool)
+        .with_log(crate::log_ring::LOG.clone())
 }
 
 /// [`SinkLinks`] over the configured services.

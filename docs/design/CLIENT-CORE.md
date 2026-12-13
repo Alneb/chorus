@@ -292,6 +292,11 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `admin_extractor` | `GET /api/admin/extractor` | online | `admin_extractor` (`chorusd extract status`) [G-161] |
 | `admin_extractor_hold` | `POST /api/admin/extractor/hold` | online | `set_extractor_hold` (`chorusd extract hold`/`release`) [G-161] |
 | `admin_extractor_check` | `POST /api/admin/extractor/check` | online | `check_extractor` (`chorusd extract update`) [G-161] |
+| `admin_overview` | `GET /api/admin/overview` | online | `admin_overview` (SERVER-PAGE.md) |
+| `admin_storage` | `GET /api/admin/storage` | online | `admin_storage` |
+| `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |
+| `admin_sources` | `GET /api/admin/sources` | online | `admin_sources` |
+| `admin_log` | `GET /api/admin/log` | online | `admin_log` |
 | `admin_import_playlist_dir` | `POST /api/admin/playlists/imports` | online | — (browser only, or a person's own account action) |
 | `admin_library_dirs` | `GET /api/admin/library-dirs` | online | `admin_library_dirs` |
 | `admin_logout_user` | `POST /api/admin/users/{user}/logout` | online | — (browser only, or a person's own account action) |
@@ -463,7 +468,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 
 ## Offline manager (designed, not built in M3) [G-012]
 - **Pins** (album, playlist, liked) download the original file, or a transcode per network profile (`wifi: original`, `metered: opus 96`), into `<data dir>/chorus/<server>/files/` — never anywhere else (tuna's "never move files" rule extends to "never write outside our cache").
-- **Smart cache:** recently played and the next N queued tracks, within a byte budget, evicted least-recently-played; pins never evicted.
+- **Smart cache:** recently played and the next N queued tracks, owned or streamed, within a byte budget (2 GB unless changed), evicted least-recently-played; pins never evicted. **On by default** (owner, 2026-12-13: "cache music, both owned and not owned, with a budget, so that the latest music is always available even when offline").
 - A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests, checked by size (and a hash once the server exposes one).
 - `TrackSource` prefers a local file, so offline playback needs no change in the player.
 

@@ -615,6 +615,116 @@
         ]
       }
     },
+    "/api/admin/log": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The server's recent warnings and errors, newest first (at most 500, since it started).",
+        "operationId": "admin_log",
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "description": "Only errors (`error`), or warnings and errors (left out).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LogLevel"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogLine"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/overview": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The server at a glance.",
+        "operationId": "admin_overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/playlist-files/sync": {
       "post": {
         "tags": [
@@ -1069,6 +1179,173 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/sources": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Each outside service chorus talked to since it started, and the sign-in service.",
+        "operationId": "admin_sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SourceHealth"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/storage": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The database and each cache.",
+        "operationId": "admin_storage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Storage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/storage/{cache}/empty": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Empty one cache (it fills again on demand); answers the storage after.",
+        "operationId": "admin_empty_cache",
+        "parameters": [
+          {
+            "name": "cache",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CacheName"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Storage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "this server runs no such cache",
             "content": {
               "application/json": {
                 "schema": {
@@ -13759,6 +14036,47 @@
           }
         }
       },
+      "CacheName": {
+        "type": "string",
+        "description": "chorus's disk caches; each can be emptied at any time (it is filled again on demand).",
+        "enum": [
+          "streams",
+          "transcodes",
+          "art"
+        ]
+      },
+      "CacheUse": {
+        "type": "object",
+        "required": [
+          "name",
+          "bytes",
+          "files"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "limit_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its size limit; `None` when chorus doesn't run this cache.",
+            "minimum": 0
+          },
+          "name": {
+            "$ref": "#/components/schemas/CacheName"
+          }
+        }
+      },
       "CandidateDto": {
         "type": "object",
         "description": "One candidate, judged when the lookup was about one of our releases.",
@@ -15363,6 +15681,30 @@
           },
           "query": {
             "type": "string"
+          }
+        }
+      },
+      "DiskSpace": {
+        "type": "object",
+        "required": [
+          "label",
+          "free_bytes",
+          "total_bytes"
+        ],
+        "properties": {
+          "free_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "label": {
+            "type": "string",
+            "description": "What lives there (\"Music\", \"chorus's data\")."
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -17764,6 +18106,37 @@
         ],
         "description": "A library entity of any mergeable kind, by its public id: `{\"kind\": \"recording\", \"id\": \"…\"}`."
       },
+      "LibrarySize": {
+        "type": "object",
+        "required": [
+          "artists",
+          "albums",
+          "songs",
+          "files"
+        ],
+        "properties": {
+          "albums": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "artists": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "LibraryStats": {
         "type": "object",
         "description": "`GET /api/library/stats`: what `chorusd stats` prints.",
@@ -18131,6 +18504,43 @@
           },
           "key": {
             "$ref": "#/components/schemas/ServerSettingKey"
+          }
+        }
+      },
+      "LogLevel": {
+        "type": "string",
+        "enum": [
+          "warn",
+          "error"
+        ]
+      },
+      "LogLine": {
+        "type": "object",
+        "description": "`GET /api/admin/log`: the server's recent warnings and errors, newest first.",
+        "required": [
+          "at",
+          "level",
+          "target",
+          "message",
+          "fields"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "fields": {
+            "type": "string",
+            "description": "Its other fields, `key=value`, as the log file shows them."
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "description": "The part of chorus that wrote it (`chorus_api::login`)."
           }
         }
       },
@@ -20595,6 +21005,27 @@
           "other"
         ]
       },
+      "Problem": {
+        "type": "object",
+        "description": "One thing that needs looking at, in plain words.",
+        "required": [
+          "title",
+          "detail",
+          "tab"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "tab": {
+            "$ref": "#/components/schemas/ServerTab",
+            "description": "Which tab of the Server page deals with it."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Provenance": {
         "type": "string",
         "enum": [
@@ -22688,6 +23119,62 @@
         "description": "A shuffle's seed: 64 random bits chosen by the client that turned shuffle on (so a queued\noffline intent gives the same order when the server replays it).",
         "minimum": 0
       },
+      "ServerOverview": {
+        "type": "object",
+        "description": "`GET /api/admin/overview`: the server at a glance.",
+        "required": [
+          "version",
+          "started_at",
+          "library",
+          "disks",
+          "people",
+          "apps",
+          "scanning",
+          "problems"
+        ],
+        "properties": {
+          "apps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Apps and devices not revoked, everybody's.",
+            "minimum": 0
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiskSpace"
+            },
+            "description": "Free space where the music and chorus's own data are (one entry when they share a disk)."
+          },
+          "library": {
+            "$ref": "#/components/schemas/LibrarySize"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "description": "What needs looking at, most important first; empty when all is well."
+          },
+          "scanning": {
+            "type": "boolean",
+            "description": "A library scan is running now."
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/UnixMs",
+            "description": "When this server process started."
+          },
+          "version": {
+            "type": "string",
+            "description": "chorus's version (`CARGO_PKG_VERSION`)."
+          }
+        }
+      },
       "ServerSettingKey": {
         "type": "string",
         "enum": [
@@ -22820,6 +23307,17 @@
             "minimum": 0
           }
         }
+      },
+      "ServerTab": {
+        "type": "string",
+        "description": "The Server page's tabs.",
+        "enum": [
+          "library",
+          "people",
+          "sources",
+          "settings",
+          "activity"
+        ]
       },
       "SetAdmin": {
         "type": "object",
@@ -23814,6 +24312,73 @@
           "auto"
         ]
       },
+      "SourceHealth": {
+        "type": "object",
+        "description": "`GET /api/admin/sources`: each outside service chorus talked to since it started.",
+        "required": [
+          "name",
+          "state",
+          "ok_count",
+          "failed_count"
+        ],
+        "properties": {
+          "failed_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last failure, in the service's words (never a URL or a key)."
+          },
+          "last_failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_ok": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "As chorus names it (\"MusicBrainz\", \"Last.fm\", \"the identity provider\")."
+          },
+          "ok_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/SourceState"
+          },
+          "waiting_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "Asked to wait (rate limited) until then."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "SourceLinkDto": {
         "type": "object",
         "description": "A link between the entity and a source's record.",
@@ -23875,6 +24440,16 @@
             "minimum": 0
           }
         }
+      },
+      "SourceState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "failing",
+          "waiting",
+          "unused",
+          "off"
+        ]
       },
       "SourceStatus": {
         "type": "object",
@@ -24076,6 +24651,28 @@
           "day",
           "month"
         ]
+      },
+      "Storage": {
+        "type": "object",
+        "description": "`GET /api/admin/storage`: the database and each cache.",
+        "required": [
+          "database_bytes",
+          "caches"
+        ],
+        "properties": {
+          "caches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CacheUse"
+            }
+          },
+          "database_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The database file with its write-ahead log.",
+            "minimum": 0
+          }
+        }
       },
       "StreamQuality": {
         "type": "object",

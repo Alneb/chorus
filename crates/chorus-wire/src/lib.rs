@@ -36,6 +36,7 @@ pub mod plays;
 pub mod queue;
 pub mod settings;
 pub mod sinks;
+pub mod status;
 pub mod sync;
 pub mod whole;
 

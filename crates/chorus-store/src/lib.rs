@@ -265,6 +265,14 @@ impl Store {
         &self.reader
     }
 
+    /// The database file on disk (`None` in memory): its size on the Server page.
+    pub async fn database_file(&self) -> Result<Option<std::path::PathBuf>> {
+        let row: Option<(String,)> = sqlx::query_as("SELECT file FROM pragma_database_list WHERE name = 'main'")
+            .fetch_optional(self.reader())
+            .await?;
+        Ok(row.map(|(f,)| f).filter(|f| !f.is_empty()).map(std::path::PathBuf::from))
+    }
+
     /// Close both pools (flushes WAL, runs `PRAGMA optimize` on the writer).
     pub async fn close(&self) {
         self.reader.close().await;

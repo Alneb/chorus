@@ -637,9 +637,16 @@ enum DeviceCmd {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .init();
+    {
+        use tracing_subscriber::layer::SubscriberExt;
+        use tracing_subscriber::util::SubscriberInitExt;
+        let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+        tracing_subscriber::registry()
+            .with(filter)
+            .with(tracing_subscriber::fmt::layer())
+            .with(chorus_server::log_ring::Copy(chorus_server::log_ring::LOG.clone()))
+            .init();
+    }
     let cli = Cli::parse();
     let store = Store::open(&cli.db, &StoreOptions::default())
         .await

@@ -69,7 +69,7 @@ Each login is written to a file of its own (`credentials.new.json`) and renamed 
 - `PlaybackService` is a foreground service of type `mediaPlayback` that holds a `MediaSession`.
   - Play, pause, next, previous and seek call Rust through JNI (`Java_org_chorus_app_Native_*`). Rust calls back with the title, artist, cover, position and state.
   - It starts when playback starts. It may leave the foreground after a pause of ten minutes, as Android's guidance says.
-- Kept offline: the core's `offline` module (pins, the smart cache) with a size limit. Downloads run on Wi-Fi only unless the user says otherwise.
+- Kept offline: the core's `offline` module (pins, and the smart cache, on by default with 2 GB: what played lately and what plays next, owned or streamed). Downloads run on Wi-Fi only unless the user says otherwise.
 - Distribution: a signed APK on GitHub releases. **One release key, the same for every build** (owner, 2026-12-13). Android installs an update only over an app signed with the same key, so a lost or changed key means uninstalling and losing the app's downloads.
   - The keystore is made once and backed up by the owner, and never goes in the repository.
   - CI signs with it from a secret (the keystore as base64, its password).
