@@ -49,11 +49,24 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
     ("listens link", &["link"], ""),
     ("listens unlink", &["unlink"], ""),
     ("listens resolve", &["resolve"], ""),
+    (
+        "metadata match",
+        &[],
+        "runs the server's own background sweep once; on demand over the API one release at a time",
+    ),
+    ("metadata link-catalogue", &[], "runs the server's own background pass once; the file is on the server"),
+    ("metadata gather", &[], "runs the server's own background pass once"),
+    ("metadata stats", &[], "the API's counterpart comes with the sources routes (MD1.8)"),
+    ("shuffle-metrics", &[], "a developer's measurement over a real database (SHUFFLE.md §Measured)"),
     ("playlist import", &["admin_import_playlist_dir"], ""),
     ("playlist sync", &["admin_sync_playlist_files"], ""),
     ("playlist deleted", &["deleted_imports"], ""),
     ("playlist restore", &["restore_import"], ""),
     ("import", &["import_start"], ""),
+    ("extract status", &["admin_extractor"], ""),
+    ("extract hold", &["admin_extractor_hold"], ""),
+    ("extract release", &["admin_extractor_hold"], ""),
+    ("extract update", &["admin_extractor_check"], ""),
 ];
 
 /// Admin operations with no command, and why.

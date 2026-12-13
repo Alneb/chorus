@@ -25,34 +25,35 @@ use std::time::Duration;
 use chorus_domain::id::TrackUid;
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
 use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, QueueVersion, Repeat};
+use chorus_domain::skip::SkipSegment;
 use chorus_domain::time::{Position, UnixMs};
 use chorus_wire::queue::QueueDto;
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
-use tracing::warn;
+use tracing::{info, warn};
 
-use crate::api::{Admission, Api, QueueEditError};
-use crate::audio::{AudioBackend, BackendEvent, LoadId, Source, Volume};
+use crate::api::{Api, QueueEditError};
+use crate::audio::{AudioBackend, BackendEvent, LoadId, Volume};
 use crate::clock::Clock;
 use crate::outbox::{Outbox, PlayEventRecord};
-use crate::queue_sync::{QueueSync, Remap, queue_of};
+use crate::queue_sync::QueueSync;
+
+mod edits;
+mod pending;
+mod source;
+pub use pending::{PendingQueue, PendingStore};
+use source::Skips;
+pub(crate) use source::sound_of;
+pub use source::{CopyChoice, Playable, ServerSource, TrackSource};
 
 /// `Previous` restarts the track when more than this was played (Spotify's and ncspot's rule).
 pub const RESTART_AFTER: Position = Position(3_000);
 /// While playing, a snapshot is republished this often so the UI's extrapolation stays honest.
 const TICK: Duration = Duration::from_secs(1);
-/// Queue edits that failed to reach the server are retried after this, doubling up to
-/// [`RETRY_MAX`] (offline edits wait as intents meanwhile).
-const RETRY_FIRST: Duration = Duration::from_secs(1);
-const RETRY_MAX: Duration = Duration::from_secs(60);
-
+/// How often a track with parts to skip is looked at: at most this much of one is heard.
+const SKIP_TICK: Duration = Duration::from_millis(250);
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
-
-/// Turns a track into something the backend can play (an offline file, else a signed URL).
-pub trait TrackSource: Send + Sync + Debug {
-    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>>;
-}
 
 /// Where play events go (the outbox; a list in tests).
 pub trait EventSink: Send + Sync + Debug {
@@ -74,29 +75,6 @@ impl QueueRemote for Api {
     fn edit(&self, expect: QueueVersion, op: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
         let api = self.clone();
         Box::pin(async move { api.edit_queue(expect, &op).await })
-    }
-}
-
-/// Plays tracks from the server: a freshly signed stream URL per play (never stored).
-#[derive(Debug, Clone)]
-pub struct ServerSource {
-    api: Api,
-}
-
-impl ServerSource {
-    pub fn new(api: Api) -> Self {
-        Self { api }
-    }
-}
-
-impl TrackSource for ServerSource {
-    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>> {
-        let api = self.api.clone();
-        Box::pin(async move {
-            let t = api.track(track).await.map_err(|e| e.to_string())?;
-            let url = t.stream_url.ok_or("this device's key may not stream (no `stream` scope)")?;
-            Ok(Source::Url(api.resolve(&url).map_err(|e| e.to_string())?.to_string()))
-        })
     }
 }
 
@@ -211,6 +189,8 @@ pub struct PlayerParts {
     pub clock: Arc<dyn Clock>,
     /// `None`: local-only (edits are final at once).
     pub queue_remote: Option<Arc<dyn QueueRemote>>,
+    /// Where unconfirmed queue edits survive a restart (G-009); `None`: in memory only.
+    pub pending: Option<Arc<dyn PendingStore>>,
 }
 
 /// Start the actor.
@@ -228,6 +208,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         pending_edits: 0,
     };
     let (snap_tx, snap_rx) = watch::channel(first);
+    let kept = parts.pending.as_ref().map(|store| (store.clone(), pending::writer(store.clone())));
     let actor = Actor {
         queue: Arc::new(Queue::default()),
         qs: QueueSync::default(),
@@ -250,6 +231,8 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         next_load: 0,
         resolved_tx,
         snapshots: snap_tx,
+        kept,
+        kept_revision: 0,
     };
     let task = tokio::spawn(actor.run(rx, parts.backend_events, resolved_rx, queue_rx));
     (PlayerHandle { tx }, snap_rx, task)
@@ -278,6 +261,14 @@ struct Current {
     /// Where to start when loaded.
     start_at: Position,
     play: Option<Play>,
+    skips: Skips,
+}
+
+/// What a track's lookups answer, off the actor's loop.
+#[derive(Debug)]
+enum Found {
+    Source(Result<Playable, String>),
+    Skips(Vec<SkipSegment>),
 }
 
 /// The queue writer's messages back to the actor.
@@ -294,6 +285,7 @@ struct Preload {
     entry: EntryId,
     track: TrackUid,
     handed: bool,
+    skips: Skips,
 }
 
 struct Actor {
@@ -322,8 +314,12 @@ struct Actor {
     current: Option<Current>,
     preload: Option<Preload>,
     next_load: u64,
-    resolved_tx: UnboundedSender<(LoadId, Result<Source, String>)>,
+    resolved_tx: UnboundedSender<(LoadId, Found)>,
     snapshots: watch::Sender<Snapshot>,
+    /// The pending edits' store and its writer (G-009).
+    kept: Option<(Arc<dyn PendingStore>, pending::Writer)>,
+    /// The `qs` revision last handed to the writer.
+    kept_revision: u64,
 }
 
 impl Actor {
@@ -331,11 +327,14 @@ impl Actor {
         mut self,
         mut commands: mpsc::Receiver<Msg>,
         mut backend: UnboundedReceiver<BackendEvent>,
-        mut resolved: UnboundedReceiver<(LoadId, Result<Source, String>)>,
+        mut resolved: UnboundedReceiver<(LoadId, Found)>,
         mut queue_answers: UnboundedReceiver<QueueMsg>,
     ) {
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut skip_tick = tokio::time::interval(SKIP_TICK);
+        skip_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        self.restore_kept().await;
         loop {
             tokio::select! {
                 msg = commands.recv() => match msg {
@@ -360,20 +359,50 @@ impl Actor {
                     self.backend_event(ev).await;
                     self.publish();
                 }
-                Some((load, res)) = resolved.recv() => {
-                    self.resolved(load, res);
+                Some((load, found)) = resolved.recv() => {
+                    self.found(load, found);
                     self.publish();
                 }
                 Some(msg) = queue_answers.recv() => {
                     self.queue_msg(msg).await;
                     self.publish();
                 }
+                _ = skip_tick.tick(), if self.may_skip() => self.skip().await,
                 _ = tick.tick(), if self.transport == Transport::Playing => self.publish(),
             }
         }
     }
 
-    fn publish(&self) {
+    /// Edits kept from before a restart become pending again (and are sent).
+    async fn restore_kept(&mut self) {
+        let Some((store, _)) = &self.kept else { return };
+        let Some(kept) = pending::restore(store.as_ref()).await else { return };
+        let (qs, dropped) = QueueSync::restore(kept.base, kept.ops);
+        if let Some((op, e)) = dropped.first() {
+            warn!(?op, error = %e, dropped = dropped.len(), "player: kept queue edits no longer fit");
+        }
+        info!(pending = qs.pending(), "player: queue edits kept from the last run");
+        self.qs = qs;
+        self.kept_revision = self.qs.revision();
+        self.queue = Arc::new(self.qs.local().clone());
+        self.pump();
+        self.publish();
+    }
+
+    /// Hand the pending edits to the writer when they changed since the last time.
+    fn keep_pending(&mut self) {
+        let Some((_, writer)) = &self.kept else { return };
+        if self.qs.revision() == self.kept_revision {
+            return;
+        }
+        self.kept_revision = self.qs.revision();
+        let (base, ops) = self.qs.kept();
+        let pending = (!ops.is_empty()).then(|| PendingQueue { base: base.clone(), ops });
+        writer.send_replace(pending);
+    }
+
+    fn publish(&mut self) {
+        self.keep_pending();
         self.snapshots.send_replace(Snapshot {
             queue: self.queue.clone(),
             transport: self.transport,
@@ -426,6 +455,25 @@ impl Actor {
         }
     }
 
+    /// Move on from `from` (it `completed`, or was skipped): an `Advance` the queue applies itself,
+    /// so the user queue goes first and a repeat-all wrap draws the next pass's shuffle with the
+    /// boundary rule (G-151). `None` at the end: then no edit is sent and `from` stays current, so
+    /// Play starts it again. Repeat-one replays `from`; an advance the queue refuses (`from` is
+    /// no longer what it plays) falls back to the flat view's next entry, made current by a `Jump`.
+    fn advance_from(&mut self, from: EntryId, completed: bool) -> Option<EntryId> {
+        let next = self.after(from, completed)?;
+        if next == from {
+            return Some(from);
+        }
+        if self.queue.current() == Some(from)
+            && self.local_edit(QueueOp::Advance { from: Some(from) }).is_ok()
+            && let Some(now) = self.queue.current()
+        {
+            return Some(now);
+        }
+        Some(next)
+    }
+
     /// Make `entry` the queue's current entry (a `Jump`, sent to the server like any edit).
     fn mark_current(&mut self, entry: EntryId) {
         if self.queue.current() != Some(entry)
@@ -433,138 +481,6 @@ impl Actor {
         {
             warn!(error = %e, "player: could not mark the playing entry current");
         }
-    }
-
-    // ---- queue sync ----
-
-    /// Apply an edit here at once and queue it for the server.
-    fn local_edit(&mut self, op: QueueOp) -> Result<(), QueueError> {
-        self.qs.edit(op)?;
-        if self.remote.is_none() {
-            self.qs.settle_locally();
-        }
-        self.queue = Arc::new(self.qs.local().clone());
-        self.pump();
-        Ok(())
-    }
-
-    /// Send the next intent, unless one is in flight, a retry is pending or we're held.
-    fn pump(&mut self) {
-        if self.in_flight.is_some() || self.hold || self.retry.is_some() {
-            return;
-        }
-        let (Some(remote), Some((seq, expect, op))) = (&self.remote, self.qs.next_to_send()) else { return };
-        self.in_flight = Some(seq);
-        let fut = remote.edit(expect, op);
-        let tx = self.queue_tx.clone();
-        tokio::spawn(async move {
-            let _ = tx.send(QueueMsg::Answer(seq, fut.await));
-        });
-    }
-
-    async fn queue_msg(&mut self, msg: QueueMsg) {
-        match msg {
-            QueueMsg::Retry => {
-                // Keep the delay for the next failure; a success resets it.
-                self.retry = None;
-                self.pump();
-            }
-            QueueMsg::Answer(seq, res) => {
-                self.in_flight = None;
-                let mut backoff = None;
-                match res {
-                    Ok(dto) => match queue_of(&dto) {
-                        Ok(q) => {
-                            let r = self.qs.confirmed(seq, q);
-                            self.rebased(r).await;
-                        }
-                        Err(e) => self.refuse(seq, format!("the server's queue is unreadable: {e}")).await,
-                    },
-                    Err(QueueEditError::Conflict(dto)) => match queue_of(&dto) {
-                        Ok(q) => {
-                            if let Some(r) = self.qs.adopt(q) {
-                                self.rebased(r).await;
-                            }
-                        }
-                        Err(e) => self.refuse(seq, format!("the server's queue is unreadable: {e}")).await,
-                    },
-                    Err(QueueEditError::Failed(f)) => match f.admission() {
-                        Admission::Retry => backoff = Some(f),
-                        Admission::HoldForCredentials => {
-                            self.hold = true;
-                            self.error = Some(format!("queue edits wait: log in again ({f})"));
-                        }
-                        Admission::Refused => self.refuse(seq, f.to_string()).await,
-                    },
-                }
-                if let Some(stash) = self.stash.take()
-                    && let Some(r) = self.qs.adopt(stash)
-                {
-                    self.rebased(r).await;
-                }
-                if let Some(f) = backoff {
-                    let delay = self.retry.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_MAX));
-                    warn!(error = %f, retry_in = ?delay, "player: a queue edit didn't reach the server");
-                    self.retry = Some(delay);
-                    let tx = self.queue_tx.clone();
-                    tokio::spawn(async move {
-                        tokio::time::sleep(delay).await;
-                        let _ = tx.send(QueueMsg::Retry);
-                    });
-                } else {
-                    self.pump();
-                }
-            }
-        }
-    }
-
-    async fn refuse(&mut self, seq: u64, why: String) {
-        warn!(error = %why, "player: the server refused a queue edit");
-        self.error = Some(format!("queue edit refused: {why}"));
-        let r = self.qs.refused(seq);
-        self.rebased(r).await;
-    }
-
-    /// A newer server queue to replay our intents on (someone else's edit, from sync).
-    async fn adopt(&mut self, dto: &QueueDto) {
-        let q = match queue_of(dto) {
-            Ok(q) => q,
-            Err(e) => {
-                warn!(error = %e, "player: ignoring an unreadable server queue");
-                return;
-            }
-        };
-        if self.in_flight.is_some() {
-            if self.stash.as_ref().is_none_or(|s| s.version() < q.version()) {
-                self.stash = Some(q);
-            }
-        } else if let Some(r) = self.qs.adopt(q) {
-            self.rebased(r).await;
-        }
-    }
-
-    /// The local queue was re-derived: follow the ids, report dropped intents, and play what is
-    /// current now if that changed under us.
-    async fn rebased(&mut self, r: Remap) {
-        if let Some(c) = self.current.as_mut() {
-            c.entry = r.id(c.entry);
-        }
-        if let Some(p) = self.preload.as_mut() {
-            p.entry = r.id(p.entry);
-        }
-        if let Some((op, e)) = r.dropped.first() {
-            warn!(?op, error = %e, dropped = r.dropped.len(), "player: queue edits no longer fit the server's queue");
-            self.error = Some(format!("{} queue edit(s) no longer fit: {e}", r.dropped.len()));
-        }
-        self.queue = Arc::new(self.qs.local().clone());
-        let want = self.queue.current();
-        if let Some(c) = &self.current
-            && Some(c.entry) != want
-        {
-            let play = c.want_play;
-            self.start_or(want, play, EndReason::Skipped, Transport::Idle).await;
-        }
-        self.refresh_preload();
     }
 
     // ---- play events ----
@@ -633,7 +549,16 @@ impl Actor {
             self.backend.cancel_preload();
         }
         let load = self.new_load();
-        self.current = Some(Current { load, entry, track, loaded: false, want_play: play, start_at: at, play: None });
+        self.current = Some(Current {
+            load,
+            entry,
+            track,
+            loaded: false,
+            want_play: play,
+            start_at: at,
+            play: None,
+            skips: Skips::default(),
+        });
         self.transport = Transport::Loading;
         self.error = None;
         self.resolve(load, track);
@@ -655,18 +580,69 @@ impl Actor {
         let fut = self.source.source(track);
         let tx = self.resolved_tx.clone();
         tokio::spawn(async move {
-            let _ = tx.send((load, fut.await));
+            let _ = tx.send((load, Found::Source(fut.await)));
         });
     }
 
-    fn resolved(&mut self, load: LoadId, res: Result<Source, String>) {
+    /// Ask what to skip in a streamed track; the answer comes back as a message.
+    fn ask_skips(&self, load: LoadId, track: TrackUid) {
+        let fut = self.source.skips(track);
+        let tx = self.resolved_tx.clone();
+        tokio::spawn(async move {
+            let segments = fut.await;
+            if !segments.is_empty() {
+                let _ = tx.send((load, Found::Skips(segments)));
+            }
+        });
+    }
+
+    fn found(&mut self, load: LoadId, found: Found) {
+        match found {
+            Found::Source(res) => self.resolved(load, res),
+            Found::Skips(segments) => self.skips_found(load, segments),
+        }
+    }
+
+    fn skips_found(&mut self, load: LoadId, segments: Vec<SkipSegment>) {
+        if let Some(c) = self.current.as_mut().filter(|c| c.load == load) {
+            c.skips.segments = segments;
+        } else if let Some(p) = self.preload.as_mut().filter(|p| p.load == load) {
+            p.skips.segments = segments;
+        }
+    }
+
+    fn may_skip(&self) -> bool {
+        self.transport == Transport::Playing
+            && self.current.as_ref().is_some_and(|c| c.loaded && !c.skips.segments.is_empty())
+    }
+
+    /// Jump over the part being played, if it isn't music.
+    async fn skip(&mut self) {
+        let from = self.backend.position();
+        let Some(to) = self.current.as_mut().and_then(|c| c.skips.take(from)) else { return };
+        self.seek(from, to).await;
+        self.publish();
+    }
+
+    async fn seek(&mut self, from: Position, to: Position) {
+        self.backend.seek(to);
+        self.emit(PlayEventKind::Seeked { from, to }).await;
+    }
+
+    fn resolved(&mut self, load: LoadId, res: Result<Playable, String>) {
         if let Some(cur) = self.current.as_mut().filter(|c| c.load == load && !c.loaded) {
             match res {
-                Ok(src) => {
-                    self.backend.load(load, src, cur.start_at, cur.want_play);
+                Ok(found) => {
+                    cur.skips.duration = found.duration;
+                    let ask = found.streamed.then_some(cur.track);
+                    self.backend.describe(load, found.sound);
+                    self.backend.load(load, found.source, cur.start_at, cur.want_play);
                     if !cur.want_play {
                         cur.loaded = true;
                         self.transport = Transport::Paused;
+                    }
+                    if let Some(track) = ask {
+                        self.ask_skips(load, track);
                     }
                 }
                 Err(e) => {
@@ -678,9 +654,15 @@ impl Actor {
             }
         } else if let Some(p) = self.preload.as_mut().filter(|p| p.load == load) {
             match res {
-                Ok(src) => {
-                    self.backend.preload(load, src);
+                Ok(found) => {
+                    self.backend.describe(load, found.sound);
+                    self.backend.preload(load, found.source);
                     p.handed = true;
+                    p.skips.duration = found.duration;
+                    let ask = found.streamed.then_some(p.track);
+                    if let Some(track) = ask {
+                        self.ask_skips(load, track);
+                    }
                 }
                 // The next track will be tried again when it becomes current.
                 Err(_) => self.preload = None,
@@ -704,7 +686,7 @@ impl Actor {
             && let Some(track) = self.track_of(entry)
         {
             let load = self.new_load();
-            self.preload = Some(Preload { load, entry, track, handed: false });
+            self.preload = Some(Preload { load, entry, track, handed: false, skips: Skips::default() });
             self.resolve(load, track);
         }
     }
@@ -730,6 +712,11 @@ impl Actor {
                     self.transport = Transport::Stopped;
                     return;
                 };
+                // The queue advances itself; should it pick another entry than the preloaded one
+                // (a new pass reshuffled), what already plays is made current instead.
+                if let Some(ended) = self.current.as_ref().map(|c| c.entry) {
+                    let _ = self.advance_from(ended, true);
+                }
                 self.mark_current(p.entry);
                 self.current = Some(Current {
                     load,
@@ -739,6 +726,7 @@ impl Actor {
                     want_play: true,
                     start_at: Position(0),
                     play: None,
+                    skips: p.skips,
                 });
                 self.transport = Transport::Playing;
                 self.begin_play(Position(0)).await;
@@ -747,7 +735,7 @@ impl Actor {
             BackendEvent::Ended { load, at } if Some(load) == current => {
                 self.end_play_at(at, EndReason::Completed).await;
                 let entry = self.current.as_ref().map(|c| c.entry);
-                let next = entry.and_then(|e| self.after(e, true));
+                let next = entry.and_then(|e| self.advance_from(e, true));
                 self.start_or(next, true, EndReason::Completed, Transport::Stopped).await;
             }
             BackendEvent::Failed { load, at, error } if Some(load) == current => {
@@ -780,8 +768,8 @@ impl Actor {
                 _ => self.play().await,
             },
             Command::Next => {
-                if let Some(c) = &self.current {
-                    let (play, next) = (c.want_play, self.after(c.entry, false));
+                if let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) {
+                    let next = self.advance_from(entry, false);
                     self.start_or(next, play, EndReason::Skipped, Transport::Stopped).await;
                 }
             }
@@ -796,8 +784,7 @@ impl Actor {
             Command::Seek(to) => {
                 if self.current.as_ref().is_some_and(|c| c.loaded) {
                     let from = self.backend.position();
-                    self.backend.seek(to);
-                    self.emit(PlayEventKind::Seeked { from, to }).await;
+                    self.seek(from, to).await;
                 }
             }
             Command::SetVolume(v) => {
@@ -875,7 +862,8 @@ impl Actor {
     async fn edit(&mut self, op: QueueOp) -> Result<(), PlayerError> {
         // A remote (another endpoint plays, nothing here) only edits: the player follows.
         let remote = self.other_active && self.current.is_none();
-        let starts = matches!(op, QueueOp::Replace { .. } | QueueOp::Jump { .. }) && !remote;
+        let starts =
+            matches!(op, QueueOp::Replace { .. } | QueueOp::PlayContext { .. } | QueueOp::Jump { .. }) && !remote;
         let clears = matches!(op, QueueOp::Clear);
         self.local_edit(op)?;
         if clears {

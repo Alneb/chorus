@@ -1,0 +1,52 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id\n                       WHERE t.recording_id = c.id AND r.hidden = 0 ORDER BY t.id LIMIT 1) AS \"track?: i64\",\n                      p.artist_id AS \"artist?: i64\", count(*) AS \"plays!: i64\", max(l.listened_at) AS \"last!: i64\"\n               FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               JOIN recording c ON c.id = k.recording_id AND c.hidden = 0\n               LEFT JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0\n               WHERE l.user_id = ?1\n                 AND NOT EXISTS (SELECT 1 FROM liked f WHERE f.user_id = ?1 AND f.recording_id = c.id AND f.feeling = 'hate')\n                 AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.user_id = ?1 AND x.scope = 'shuffle_radio'\n                                 AND (x.recording_id = c.id OR x.artist_id = p.artist_id))\n               GROUP BY c.id HAVING count(*) >= ?2 AND max(l.listened_at) < ?3\n               ORDER BY 3 DESC, 4 DESC LIMIT ?4",
+  "describe": {
+    "columns": [
+      {
+        "name": "track?: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "artist?: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "plays!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "last!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "8e24c4a30c35bd5a4024e048e61d57a2441191270a7d3ee01bccdb11f0b753c1"
+}

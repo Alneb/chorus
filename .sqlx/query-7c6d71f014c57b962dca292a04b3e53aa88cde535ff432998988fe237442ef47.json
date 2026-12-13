@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO lyrics_lookup (recording_id, source, outcome, looked_up_at) VALUES (?, ?, ?, ?)\n             ON CONFLICT (recording_id, source) DO UPDATE SET outcome = excluded.outcome, looked_up_at = excluded.looked_up_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "7c6d71f014c57b962dca292a04b3e53aa88cde535ff432998988fe237442ef47"
+}

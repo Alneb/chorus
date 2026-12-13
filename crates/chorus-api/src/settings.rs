@@ -10,20 +10,26 @@ use crate::extract::Json;
 use axum::extract::State;
 use chorus_domain::entity::Event;
 use chorus_domain::scope::{AdminScope, LibraryScope};
-use chorus_domain::settings::{ServerSettings, ServerSettingsPatch as Patch, SettingsPatch, UserSettings};
-use chorus_store::{Actor, SettingEvent};
+use chorus_domain::settings::{
+    LibraryWrites, ServerSettings, ServerSettingsPatch as Patch, SettingLock, SettingsPatch, UserSettings,
+};
+use chorus_services::model::{Actor, SettingEvent};
 use chorus_wire::settings::{
-    ServerSettingsDto, ServerSettingsPage, ServerSettingsPatch, SettingChangeDto, SettingEventDto, UserSettingsDto,
-    UserSettingsPatch,
+    LockedSettingDto, ServerSettingsDto, ServerSettingsPage, ServerSettingsPatch, SettingChangeDto, SettingEventDto,
+    UserSettingsDto, UserSettingsPatch,
 };
 
 use crate::found::Found;
 
-use crate::store_call::{store_err, write};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 const fn dto(s: UserSettings) -> UserSettingsDto {
-    UserSettingsDto { show_hidden: s.show_hidden }
+    UserSettingsDto {
+        show_hidden: s.show_hidden,
+        stream_quality: s.stream_quality,
+        shuffle_algorithm: s.shuffle_algorithm,
+    }
 }
 
 /// The caller's settings, defaults filled in.
@@ -34,7 +40,7 @@ pub async fn get(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<UserSettingsDto>, ApiError> {
-    let s = state.store.user_settings(auth.principal.user().id).await.map_err(store_err)?;
+    let s = state.svc().settings().user_settings(auth.principal.user().id).await.map_err(service_err)?;
     Ok(Json(dto(s)))
 }
 
@@ -49,18 +55,25 @@ pub async fn patch(
     Json(body): Json<UserSettingsPatch>,
 ) -> Result<Json<UserSettingsDto>, ApiError> {
     let user = auth.principal.user().id;
-    let patch = SettingsPatch { show_hidden: body.show_hidden };
-    let s = write(&state, async |tx| tx.set_user_settings(user, patch).await).await?;
+    let patch = SettingsPatch {
+        show_hidden: body.show_hidden,
+        stream_quality: body.stream_quality,
+        shuffle_algorithm: body.shuffle_algorithm,
+    };
+    let s = state.svc().settings().set_user_settings(user, patch).await.map_err(service_err)?;
     Ok(Json(dto(s)))
 }
 
 const HISTORY: u32 = 50;
 
-fn server_dto(s: ServerSettings) -> ServerSettingsDto {
+fn server_dto(s: ServerSettings, locks: Vec<SettingLock>) -> ServerSettingsDto {
     ServerSettingsDto {
         outbox_interval_secs: s.outbox_interval_secs,
         playlist_sync_secs: s.playlist_sync_secs,
         playlist_dir: s.playlist_dir,
+        library_read_only: s.library_writes.is_read_only(),
+        playlist_import_at_scan: s.playlist_import_at_scan,
+        locked: locks.into_iter().map(LockedSettingDto::from).collect(),
     }
 }
 
@@ -76,14 +89,18 @@ fn event_dto(e: SettingEvent) -> SettingEventDto {
 }
 
 async fn server_page(state: &ApiState) -> Result<ServerSettingsPage, ApiError> {
-    let settings = state.store.server_settings().await.map_err(store_err)?;
-    let history = state.store.setting_events(HISTORY).await.map_err(store_err)?;
-    Ok(ServerSettingsPage { settings: server_dto(settings), history: history.into_iter().map(event_dto).collect() })
+    let settings = state.svc().settings().server_settings().await.map_err(service_err)?;
+    let locks = state.svc().settings().server_setting_locks().await.map_err(service_err)?;
+    let history = state.svc().settings().setting_events(HISTORY).await.map_err(service_err)?;
+    Ok(ServerSettingsPage {
+        settings: server_dto(settings, locks),
+        history: history.into_iter().map(event_dto).collect(),
+    })
 }
 
 /// Tell the background loops (outbox, playlist mirror) what is in force now.
 async fn apply_live(state: &ApiState) -> Result<(), ApiError> {
-    let now = state.store.server_settings().await.map_err(store_err)?;
+    let now = state.svc().settings().server_settings().await.map_err(service_err)?;
     state.server_settings.send_if_modified(|s| {
         let changed = *s != now;
         *s = now;
@@ -104,10 +121,12 @@ pub async fn server_get(
 }
 
 /// Change some server settings (a field left out stays): one journal entry, applied at once.
+/// A change away from a value a start flag holds (`locked`) is refused whole with 409.
 #[utoipa::path(patch, path = "/api/admin/settings", tag = "admin", operation_id = "set_admin_settings",
     request_body = ServerSettingsPatch,
     security(("device_key" = ["admin"]), ("session" = [])),
-    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range, or a playlist folder that does not exist"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range, or a playlist folder that does not exist"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "a setting locked by a start flag (`--read-only-library`)")))]
 pub async fn server_patch(
     auth: Authed<AdminScope>,
     State(state): State<Arc<ApiState>>,
@@ -125,8 +144,10 @@ pub async fn server_patch(
         outbox_interval_secs: body.outbox_interval_secs,
         playlist_sync_secs: body.playlist_sync_secs,
         playlist_dir,
+        library_writes: body.library_read_only.map(LibraryWrites::from_read_only),
+        playlist_import_at_scan: body.playlist_import_at_scan,
     };
-    write(&state, async |tx| tx.set_server_settings(patch, &actor).await).await?;
+    state.svc().settings().set_server_settings(patch, &actor).await.map_err(service_err)?;
     apply_live(&state).await?;
     Ok(Json(server_page(&state).await?))
 }
@@ -135,14 +156,15 @@ pub async fn server_patch(
 #[utoipa::path(post, path = "/api/admin/settings/history/{id}/undo", tag = "admin", operation_id = "undo_admin_setting",
     params(("id" = chorus_domain::id::EventUid, Path)),
     security(("device_key" = ["admin"]), ("session" = [])),
-    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "already undone"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "already undone"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "it would move a setting locked by a start flag")))]
 pub async fn server_undo(
     auth: Authed<AdminScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Event>,
 ) -> Result<Json<ServerSettingsPage>, ApiError> {
     let actor = Actor::User(auth.principal.user().id);
-    write(&state, async |tx| tx.undo_setting(id.raw(), &actor).await).await?;
+    state.svc().settings().undo_setting(id.raw(), &actor).await.map_err(service_err)?;
     apply_live(&state).await?;
     Ok(Json(server_page(&state).await?))
 }

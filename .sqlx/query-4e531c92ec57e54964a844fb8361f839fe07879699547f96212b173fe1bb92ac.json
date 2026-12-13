@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"track!: i64\", q.level AS \"level!: String\", q.network AS \"network!: String\",\n                  q.prefer AS \"prefer!: String\", q.codec, q.provenance\n           FROM json_each(?1) j\n           JOIN track t ON t.id = j.value JOIN release rl ON rl.id = t.release_id JOIN recording rc ON rc.id = t.recording_id\n           JOIN copy_rule q ON q.user_id = ?2\n             AND (q.level = 'all'\n               OR (q.level = 'edition' AND q.release_id = t.release_id)\n               OR (q.level = 'album' AND q.release_group_id = rl.release_group_id)\n               OR (q.level = 'artist' AND q.artist_id IN\n                     (SELECT artist_id FROM artist_credit_part WHERE credit_id IN (t.credit_id, rc.credit_id, rl.credit_id))))\n           ORDER BY t.id, q.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "track!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "level!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "name": "network!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "network"
+          }
+        }
+      },
+      {
+        "name": "prefer!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "prefer"
+          }
+        }
+      },
+      {
+        "name": "codec",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "name": "provenance",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "provenance"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "4e531c92ec57e54964a844fb8361f839fe07879699547f96212b173fe1bb92ac"
+}

@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
+use chorus_metadata::model::EntityKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::Row;
@@ -52,8 +53,10 @@ const fn r(table: &'static str, column: &'static str) -> Ref {
 
 /// Everything that points at a recording (checked against the schema by a test).
 pub(crate) const RECORDING_REFS: &[Ref] = &[
+    r("source_link", "recording_id"),
     r("track", "recording_id"),
     r("copy", "recording_id"),
+    r("claim", "recording_id"),
     r("copy_preference", "recording_id"),
     r("credit_role", "recording_id"),
     r("entity_tag", "recording_id"),
@@ -62,6 +65,7 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
     r("liked", "recording_id"),
     r("listen_link", "recording_id"),
     r("lyrics", "recording_id"),
+    r("lyrics_lookup", "recording_id"),
     r("play", "recording_id"),
     r("playlist_entry", "recording_id"),
     r("rating", "recording_id"),
@@ -75,17 +79,21 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
 /// Everything that points at a release group.
 pub(crate) const GROUP_REFS: &[Ref] = &[
     r("entity_tag", "release_group_id"),
+    r("claim", "release_group_id"),
     r("copy_rule", "release_group_id"),
     r("exclusion", "release_group_id"),
     r("external_id", "release_group_id"),
     r("rating", "release_group_id"),
     r("release", "release_group_id"),
+    r("release_group_image", "release_group_id"),
     r("release_group_series", "release_group_id"),
+    r("source_link", "release_group_id"),
     r("star", "release_group_id"),
 ];
 
 /// Everything that points at a release (a tagless file's guessed album joining its folder's).
 pub(crate) const RELEASE_REFS: &[Ref] = &[
+    r("claim", "release_id"),
     r("copy_rule", "release_id"),
     r("copy_preference", "release_id"),
     r("credit_role", "release_id"),
@@ -96,6 +104,7 @@ pub(crate) const RELEASE_REFS: &[Ref] = &[
     r("release_image", "release_id"),
     r("release_label", "release_id"),
     r("release_video", "release_id"),
+    r("source_link", "release_id"),
     r("track", "release_id"),
 ];
 
@@ -107,12 +116,14 @@ pub(crate) const ARTIST_REFS: &[Ref] = &[
     r("artist_image", "artist_id"),
     r("artist_relation", "from_artist"),
     r("artist_relation", "to_artist"),
+    r("claim", "artist_id"),
     r("copy_rule", "artist_id"),
     r("credit_role", "artist_id"),
     r("entity_tag", "artist_id"),
     r("exclusion", "artist_id"),
     r("external_id", "artist_id"),
     r("rating", "artist_id"),
+    r("source_link", "artist_id"),
     r("star", "artist_id"),
 ];
 
@@ -133,7 +144,7 @@ pub(crate) const CREDIT_REFS: &[Ref] = &[
 const OTHER_MOVES: &[Ref] = &[r("track", "medium_id"), r("release", "release_group_id")];
 
 /// Everything that points at a track (two tracks of one release merge with their recordings).
-pub(crate) const TRACK_REFS: &[Ref] = &[r("copy", "track_id"), r("credit_role", "track_id")];
+pub(crate) const TRACK_REFS: &[Ref] = &[r("claim", "track_id"), r("copy", "track_id"), r("credit_role", "track_id")];
 
 chorus_domain::wire_enum! {
     /// What can be merged (`redirect.entity`).
@@ -154,6 +165,17 @@ impl MergeKind {
             Self::Release => "release",
             Self::Track => "track",
             Self::Artist => "artist",
+        }
+    }
+
+    /// The entity whose claims a merge of this kind moves.
+    const fn claimed(self) -> EntityKind {
+        match self {
+            Self::Recording => EntityKind::Recording,
+            Self::ReleaseGroup => EntityKind::ReleaseGroup,
+            Self::Release => EntityKind::Release,
+            Self::Track => EntityKind::Track,
+            Self::Artist => EntityKind::Artist,
         }
     }
 
@@ -223,9 +245,22 @@ pub struct Decision {
     pub features: Option<Value>,
 }
 
+impl Decision {
+    /// A person's decision, made by hand: no score, the person is the evidence.
+    pub fn by_hand(actor: &Actor) -> Self {
+        Self { actor: actor.clone(), evidence: vec![Evidence::User], confidence: None, scorer: None, features: None }
+    }
+}
+
 #[path = "edit.rs"]
 mod edit;
 pub use edit::Edit;
+#[path = "separate.rs"]
+mod separate;
+pub use separate::Separate;
+#[path = "playlist_journal.rs"]
+mod playlist_journal;
+pub use playlist_journal::{EntryEdit, PlaylistEditRow};
 #[path = "credit_rule.rs"]
 mod credit_rule;
 pub use credit_rule::CreditRuleRow;
@@ -233,9 +268,13 @@ pub use credit_rule::CreditRuleRow;
 mod mark;
 #[path = "server_settings.rs"]
 mod server_settings;
+#[path = "source_link.rs"]
+mod source_link;
 pub(crate) use mark::Journal;
 pub use mark::{Mark, MarkEvent};
 pub use server_settings::SettingEvent;
+
+pub use source_link::{LinkCandidate, Linked, LookupAnswer, SourceCounts, SourceLink, StoredSourceLink};
 
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -314,7 +353,7 @@ const ALL_REFS: [&[Ref]; 7] =
     [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, ARTIST_REFS, CREDIT_REFS, OTHER_MOVES];
 
 /// Tables a merge deletes rows of without moving them (a folded credit).
-const OTHER_TABLES: &[&str] = &["artist_credit", "server_setting"];
+const OTHER_TABLES: &[&str] = &["artist_credit", "server_setting", "match_label"];
 
 fn known_table(name: &str) -> Option<&'static str> {
     ALL_REFS
@@ -392,9 +431,15 @@ impl WriteTx {
         let event = self.write_event(&crate::library::public_id(), "merge", &why.actor, &payload, why, None).await?;
         let mut steps = Vec::new();
         self.merge_rows(kind, from, into, event, &mut steps).await?;
-        let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        self.save_steps(event, &steps).await?;
         Ok(event)
+    }
+
+    /// The undo log of an event, once its steps are known.
+    async fn save_steps(&mut self, event: i64, steps: &[Step]) -> Result<()> {
+        let undo = serde_json::to_string(steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        Ok(())
     }
 
     /// Check foreign keys at commit, not per statement: a track moves to another release in two
@@ -467,6 +512,7 @@ impl WriteTx {
             for rf in kind.refs() {
                 self.move_refs(rf, from, into, steps).await?;
             }
+            self.touch_claimed(kind.claimed(), into).await?;
             if kind == MergeKind::Artist {
                 self.rekey_credits(into, steps).await?;
                 self.keep_artist_mbid(from, into, steps).await?;
@@ -708,8 +754,12 @@ impl WriteTx {
     }
 
     /// Undo a server-setting change (admins; design/SETTINGS.md). Other events are "not found".
+    /// An undo that would move a locked setting is refused (`Conflict`; nothing is written once
+    /// the caller drops the transaction).
     pub async fn undo_setting(&mut self, event: i64, actor: &Actor) -> Result<i64> {
-        self.undo_any(event, actor, true).await
+        let undone = self.undo_any(event, actor, true).await?;
+        self.refuse_if_locked_settings_moved().await?;
+        Ok(undone)
     }
 
     async fn undo_any(&mut self, event: i64, actor: &Actor, only_settings: bool) -> Result<i64> {
@@ -721,7 +771,11 @@ impl WriteTx {
                 .ok_or(StoreError::NotFound("event"))?;
         // A user's own mark undoes through `undo_mark`, by its owner (semantic, with sink jobs);
         // a server setting through `undo_setting`, by an admin.
-        let wanted = if only_settings { row.kind == "setting" } else { row.kind != "mark" && row.kind != "setting" };
+        let wanted = if only_settings {
+            row.kind == "setting"
+        } else {
+            !matches!(row.kind.as_str(), "mark" | "setting" | "playlist")
+        };
         if !wanted {
             return Err(StoreError::NotFound("event"));
         }
@@ -734,8 +788,19 @@ impl WriteTx {
         if row.kind == "merge" {
             self.refuse_if_survivor_moved(&payload).await?;
         }
-        for step in steps.iter().rev() {
-            self.reverse(step).await?;
+        if row.kind == "separate" {
+            // The split-off entity goes last, once nothing else points at it.
+            for step in steps.iter().skip(1).rev() {
+                self.reverse(step).await?;
+            }
+            self.refuse_if_split_used(&payload).await?;
+            if let Some(first) = steps.first() {
+                self.reverse(first).await?;
+            }
+        } else {
+            for step in steps.iter().rev() {
+                self.reverse(step).await?;
+            }
         }
         let why = Decision {
             actor: actor.clone(),
@@ -757,11 +822,23 @@ impl WriteTx {
         sqlx::query!("UPDATE event SET undone_by = ? WHERE id = ?", split, event).execute(self.conn()).await?;
         if row.kind == "merge" {
             self.label_pair(&payload, &row.evidence, row.features.as_deref()).await?;
+            if let Some(kind) = payload["entity"].as_str().and_then(MergeKind::parse) {
+                for id in ["from", "into"].into_iter().filter_map(|side| payload[side].as_i64()) {
+                    self.touch_claimed(kind.claimed(), id).await?;
+                }
+            }
             self.record_unmerge(&payload);
             self.record_artist_unmerge(&payload).await?;
         }
+        if row.kind == "link_source" {
+            self.after_link_undo(&payload).await?;
+        }
         if edit::is_edit(&row.kind) {
             self.after_edit_undo(&payload).await?;
+        }
+        if row.kind == "separate" {
+            self.settle_library().await?;
+            self.record_separated(&payload);
         }
         Ok(split)
     }
@@ -1088,6 +1165,8 @@ pub(crate) mod tests {
             "artist_credit",
             "artist_credit_part",
             "artist_relation",
+            "claim",
+            "source_link",
         ] {
             let shape = tx.shape(t).await.unwrap();
             let sql = format!("SELECT {} FROM \"{t}\"", shape.row_json());

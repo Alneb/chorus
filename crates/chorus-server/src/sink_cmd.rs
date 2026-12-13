@@ -1,5 +1,6 @@
-//! `chorusd sink …`: connect, inspect and switch a user's ListenBrainz and Last.fm accounts from
-//! the server's shell (the settings page comes with the web UI in M6).
+//! `chorusd sink …`: connect, inspect and switch a user's scrobble accounts from the server's
+//! shell. An account is a protocol at an address (docs/REFACTOR-scrobble-accounts.md): `--url`
+//! names a server other than the protocol's default (a self-hosted ListenBrainz, Koito, Libre.fm).
 //!
 //! Credentials are checked against the service before anything is saved, sealed under the
 //! server key (chorus-auth `seal`) and never printed. A running `chorusd serve` picks the change
@@ -11,15 +12,16 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 use chorus_auth::ServerKey;
 use chorus_auth::seal::Sealer;
-use chorus_domain::id::UserId;
-use chorus_domain::outbox::{AccountState, DeliveryState, Sink};
+use chorus_domain::id::{ScrobbleAccountId, UserId};
+use chorus_domain::outbox::{AccountState, BaseUrl, DeliveryState, Sink};
 use chorus_domain::secret::Secret;
+use chorus_domain::time::UnixMs;
 use chorus_providers::lastfm::LastFm;
 use chorus_providers::listenbrainz::{ListenBrainz, TokenStatus};
-use chorus_store::{SinkSummary, Store};
+use chorus_store::{NewAccount, SinkSummary, Store};
 use clap::Subcommand;
 
-use crate::sinks::SinkConfig;
+use crate::sinks::{SinkConfig, lastfm_endpoint};
 
 #[derive(Debug, Subcommand)]
 pub enum SinkCmd {
@@ -35,15 +37,45 @@ pub enum SinkCmd {
         #[command(subcommand)]
         cmd: LastFmCmd,
     },
-    /// Stop forwarding to this service (queued listens wait; nothing new is queued).
-    Disable { user: String, sink: SinkName },
+    /// Stop forwarding to this account (queued listens wait; nothing new is queued).
+    Disable(Which),
     /// Forward again; also clears "needs new credentials" (after fixing it at the service) and
     /// releases held deliveries.
-    Enable { user: String, sink: SinkName },
-    /// Forget the account and stop forwarding. Queued listens wait for a new account.
-    Remove { user: String, sink: SinkName },
+    Enable(Which),
+    /// Forget the account and its queue.
+    Remove(Which),
     /// Try every waiting delivery now instead of at its next retry time.
-    Retry { user: String, sink: SinkName },
+    Retry(Which),
+}
+
+/// One account: whose, which protocol, and where (default: the protocol's usual server).
+#[derive(Debug, clap::Args)]
+pub struct Which {
+    user: String,
+    sink: SinkName,
+    #[command(flatten)]
+    at: At,
+}
+
+/// Where an account lives and what it starts with.
+#[derive(Debug, clap::Args)]
+pub struct At {
+    /// The server's API address (default: listenbrainz.org's, or Last.fm's).
+    #[arg(long)]
+    url: Option<String>,
+}
+
+/// Also send past listens from this day on (YYYY-MM-DD, UTC); default: only new ones.
+#[derive(Debug, clap::Args)]
+pub struct Backfill {
+    #[arg(long, value_name = "YYYY-MM-DD")]
+    backfill_since: Option<chrono::NaiveDate>,
+}
+
+impl Backfill {
+    fn since(&self) -> Option<UnixMs> {
+        self.backfill_since.map(|d| UnixMs(d.and_time(chrono::NaiveTime::MIN).and_utc().timestamp_millis()))
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -55,6 +87,10 @@ pub enum LbCmd {
         /// Read the token from the first line of stdin.
         #[arg(long)]
         token_stdin: bool,
+        #[command(flatten)]
+        at: At,
+        #[command(flatten)]
+        backfill: Backfill,
     },
 }
 
@@ -64,6 +100,10 @@ pub enum LastFmCmd {
     /// approval (Last.fm's web-auth flow; chorus never sees the Last.fm password).
     Link {
         user: String,
+        #[command(flatten)]
+        at: At,
+        #[command(flatten)]
+        backfill: Backfill,
         /// Seconds between checks for the approval.
         #[arg(long, default_value_t = 5)]
         poll_secs: u64,
@@ -98,6 +138,24 @@ async fn user_id(store: &Store, name: &str) -> anyhow::Result<UserId> {
     Ok(store.user_by_name(name).await?.with_context(|| format!("no user `{name}`"))?.id)
 }
 
+/// The address `at` names for `sink`, or the configured default.
+fn base_url(config: &SinkConfig, sink: Sink, at: &At) -> anyhow::Result<BaseUrl> {
+    let raw = match (&at.url, sink) {
+        (Some(u), _) => u.as_str(),
+        (None, Sink::ListenBrainz) => config.lb_url.as_str(),
+        (None, Sink::LastFm) => config.lastfm.as_ref().map_or("https://ws.audioscrobbler.com/2.0", |a| a.url.as_str()),
+    };
+    BaseUrl::parse(raw).with_context(|| format!("`{raw}` is not an http(s) address"))
+}
+
+/// The account `which` names.
+async fn account(store: &Store, config: &SinkConfig, which: &Which) -> anyhow::Result<ScrobbleAccountId> {
+    let SinkName(sink) = which.sink;
+    let (user, url) = (user_id(store, &which.user).await?, base_url(config, sink, &which.at)?);
+    let found = store.find_sink_account(user, sink, &url).await?;
+    Ok(found.with_context(|| format!("{} has no {sink} account at {url}", which.user))?.id)
+}
+
 pub async fn run(store: &Store, key: &ServerKey, config: &SinkConfig, cmd: SinkCmd) -> anyhow::Result<()> {
     match cmd {
         SinkCmd::List => {
@@ -111,23 +169,25 @@ pub async fn run(store: &Store, key: &ServerKey, config: &SinkConfig, cmd: SinkC
                 println!("{}", summary_line(s));
             }
         }
-        SinkCmd::Lb { cmd: LbCmd::Set { user, token_stdin } } => {
+        SinkCmd::Lb { cmd: LbCmd::Set { user, token_stdin, at, backfill } } => {
             let id = user_id(store, &user).await?;
+            let url = base_url(config, Sink::ListenBrainz, &at)?;
             let token = read_token(token_stdin)?;
-            let lb = ListenBrainz::new(&config.lb_url, Secret::new(token.expose().clone()))?;
-            let name = match lb.validate_token().await.context("checking the token with ListenBrainz")? {
+            let lb = ListenBrainz::new(url.as_str(), Secret::new(token.expose().clone()))?;
+            let name = match lb.validate_token().await.context("checking the token with the server")? {
                 TokenStatus::Valid { user_name } => user_name,
-                TokenStatus::Invalid => anyhow::bail!("ListenBrainz says this token is not valid; nothing saved"),
+                TokenStatus::Invalid => anyhow::bail!("{url} says this token is not valid; nothing saved"),
             };
-            save(store, key, id, Sink::ListenBrainz, &name, &token).await?;
-            println!("{user}: ListenBrainz account `{name}` connected; listens from now on are forwarded");
+            save(store, key, id, Sink::ListenBrainz, &url, &name, &token, backfill.since()).await?;
+            println!("{user}: ListenBrainz account `{name}` at {url} connected; {}", forwarded(&backfill));
         }
-        SinkCmd::Lastfm { cmd: LastFmCmd::Link { user, poll_secs, timeout_secs } } => {
+        SinkCmd::Lastfm { cmd: LastFmCmd::Link { user, at, backfill, poll_secs, timeout_secs } } => {
             let id = user_id(store, &user).await?;
             let app = config.lastfm.as_ref().context(
                 "Last.fm needs the installation's API account: --lastfm-api-key and --lastfm-secret-file (docs/DEPLOY.md)",
             )?;
-            let lfm = LastFm::new(&app.url, &app.auth_url, app.account(), None)?;
+            let url = base_url(config, Sink::LastFm, &at)?;
+            let lfm = LastFm::new(&lastfm_endpoint(&url), &app.auth_url_for(&url), app.account(), None)?;
             let token = lfm.get_token().await.context("asking Last.fm for a request token")?;
             println!("Open this page, log in to Last.fm as the account to connect, and allow chorus:");
             println!("  {}", lfm.auth_url(&token));
@@ -144,60 +204,70 @@ pub async fn run(store: &Store, key: &ServerKey, config: &SinkConfig, cmd: SinkC
                 anyhow::ensure!(Instant::now() < deadline, "no approval within {timeout_secs} s; nothing saved");
                 tokio::time::sleep(Duration::from_secs(poll_secs)).await;
             };
-            save(store, key, id, Sink::LastFm, &session.name, &session.key).await?;
-            println!("{user}: Last.fm account `{}` connected; listens from now on are forwarded", session.name);
+            save(store, key, id, Sink::LastFm, &url, &session.name, &session.key, backfill.since()).await?;
+            println!("{user}: Last.fm account `{}` at {url} connected; {}", session.name, forwarded(&backfill));
         }
-        SinkCmd::Disable { user, sink: SinkName(sink) } => {
-            let id = user_id(store, &user).await?;
-            anyhow::ensure!(store.sink_account(id, sink).await?.is_some(), "{user} has no {sink} account");
+        SinkCmd::Disable(which) => {
+            let id = account(store, config, &which).await?;
             let mut tx = store.write().await?;
-            tx.set_sink(id, sink, false).await?;
+            tx.disable_sink_account(id).await?;
             tx.commit().await?;
-            println!("{user}: forwarding to {sink} is off (queued listens wait; `chorusd sink enable` resumes)");
-        }
-        SinkCmd::Enable { user, sink: SinkName(sink) } => {
-            let id = user_id(store, &user).await?;
-            let mut tx = store.write().await?;
-            let found = tx.enable_sink_account(id, sink).await?;
-            tx.commit().await?;
-            anyhow::ensure!(found, "{user} has no {sink} account; set one first");
-            println!("{user}: forwarding to {sink} is on");
-        }
-        SinkCmd::Remove { user, sink: SinkName(sink) } => {
-            let id = user_id(store, &user).await?;
-            let mut tx = store.write().await?;
-            let found = tx.remove_sink_account(id, sink).await?;
-            tx.commit().await?;
-            anyhow::ensure!(found, "{user} has no {sink} account");
             println!(
-                "{user}: {sink} account removed (its credential is deleted; queued listens wait for a new account)"
+                "{}: forwarding to this account is off (queued listens wait; `chorusd sink enable` resumes)",
+                which.user
             );
         }
-        SinkCmd::Retry { user, sink: SinkName(sink) } => {
-            let id = user_id(store, &user).await?;
+        SinkCmd::Enable(which) => {
+            let id = account(store, config, &which).await?;
             let mut tx = store.write().await?;
-            let n = tx.retry_sink_now(id, sink).await?;
+            tx.enable_sink_account(id).await?;
+            tx.commit().await?;
+            println!("{}: forwarding to this account is on", which.user);
+        }
+        SinkCmd::Remove(which) => {
+            let id = account(store, config, &which).await?;
+            let mut tx = store.write().await?;
+            tx.remove_sink_account(id).await?;
+            tx.commit().await?;
+            println!("{}: account removed with its credential and its queue", which.user);
+        }
+        SinkCmd::Retry(which) => {
+            let id = account(store, config, &which).await?;
+            let mut tx = store.write().await?;
+            let n = tx.retry_sink_now(id).await?;
             tx.commit().await?;
             println!(
-                "{user}: {n} waiting {sink} deliveries are due now (a running server sends them on its next pass)"
+                "{}: {n} waiting deliveries are due now (a running server sends them on its next pass)",
+                which.user
             );
         }
     }
     Ok(())
 }
 
+fn forwarded(backfill: &Backfill) -> String {
+    match backfill.backfill_since {
+        Some(d) => format!("listens since {d} are queued, and new ones forwarded"),
+        None => "listens from now on are forwarded".to_owned(),
+    }
+}
+
 /// Seal and store a checked credential.
+#[allow(clippy::too_many_arguments)] // one call per protocol; a struct would only rename them
 async fn save(
     store: &Store,
     key: &ServerKey,
     user: UserId,
-    sink: Sink,
+    protocol: Sink,
+    base_url: &BaseUrl,
     account_name: &str,
     secret: &Secret<String>,
+    backfill_since: Option<UnixMs>,
 ) -> anyhow::Result<()> {
-    let sealed = Sealer::for_sinks(key).seal_sink(user, sink, secret)?;
+    let sealed = Sealer::for_sinks(key).seal_sink(user, protocol, base_url, secret)?;
     let mut tx = store.write().await?;
-    tx.put_sink_account(user, sink, account_name, &sealed).await?;
+    let new = NewAccount { user, protocol, base_url, account_name, sealed: &sealed, backfill_since };
+    tx.put_sink_account(&new).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -225,9 +295,10 @@ pub fn summary_line(s: &SinkSummary) -> String {
     };
     let count = |st: DeliveryState| s.deliveries.iter().find(|(d, _)| *d == st).map_or(0, |(_, n)| *n);
     let mut line = format!(
-        "{:<10} {:<12} account {:<16} {:<3} {:<21} sent {} pending {} held {} failed {}",
+        "{:<10} {:<12} {:<32} account {:<16} {:<3} {:<21} sent {} pending {} held {} failed {}",
         s.user_name,
-        s.sink.as_str(),
+        s.account.protocol.as_str(),
+        s.account.base_url.as_str(),
         s.account_name,
         switch,
         state,

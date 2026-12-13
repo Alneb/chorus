@@ -8,7 +8,8 @@ license.workspace = true
 
 [dependencies]
 chorus-domain.workspace = true
-chorus-store.workspace = true
+# No chorus-store: every read and write goes through chorus-services (docs/REFACTOR-services.md;
+# tests/layers.rs). It stays a dev-dependency, for test fixtures.
 axum.workspace = true
 tokio.workspace = true
 serde.workspace = true
@@ -20,6 +21,7 @@ thiserror.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]
+chorus-store = { workspace = true, features = ["test-util"] }
 tempfile = "3"
 http-body-util = "0.1"
 tower.workspace = true

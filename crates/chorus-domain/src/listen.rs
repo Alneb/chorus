@@ -298,6 +298,54 @@ pub fn judge(events: &[PlayEvent], track: Option<DurationMs>) -> PlayVerdict {
     }
 }
 
+/// How far a play may start from where another one stood and still be the same playthrough moved
+/// to another device: clocks differ, and the sound needs a moment to start.
+pub const HANDOVER_SLACK_MS: u64 = 10_000;
+/// A song left half way is picked up again within this time, or it is a new playthrough.
+pub const HANDOVER_WITHIN_MS: i64 = 24 * 3600 * 1000;
+
+/// Where a play stood at wall time `at`. Both slices are in `seq` order.
+fn stood_at(events: &[PlayEvent], at: UnixMs) -> Option<Position> {
+    let (past, future) = events.split_at(events.partition_point(|e| e.at <= at));
+    let last = past.last()?;
+    let (from, moving) = match last.kind {
+        PlayEventKind::Started { at } | PlayEventKind::Resumed { at } => (at, true),
+        PlayEventKind::Seeked { to, .. } => (to, true),
+        // A finished song stands nowhere: playing it again is a new playthrough.
+        PlayEventKind::Ended { reason: EndReason::Completed, .. } => return None,
+        PlayEventKind::Paused { at } | PlayEventKind::Ended { at, .. } => (at, false),
+    };
+    if !moving {
+        return Some(from);
+    }
+    let ran = from.0.saturating_add(at.since(last.at).0);
+    // It can't have run past the place its next event names.
+    let until = future.first().map_or(u64::MAX, |e| match e.kind {
+        PlayEventKind::Started { at }
+        | PlayEventKind::Paused { at }
+        | PlayEventKind::Resumed { at }
+        | PlayEventKind::Ended { at, .. } => at.0,
+        PlayEventKind::Seeked { from, .. } => from.0,
+    });
+    Some(Position(ran.min(until.max(from.0))))
+}
+
+/// Whether `next` took the same song over from `before` (another device, another browser tab, a
+/// restarted app): it starts mid-song, where `before` stood. One playthrough in two plays is
+/// judged as one, or a ten-minute song moved half way would count twice.
+/// Both are the same person's plays of one recording, in `seq` order.
+pub fn continues(before: &[PlayEvent], next: &[PlayEvent]) -> bool {
+    let Some(&PlayEvent { kind: PlayEventKind::Started { at: start }, at: when, .. }) = next.first() else {
+        return false;
+    };
+    let Some(begun) = before.first() else { return false };
+    let Some(last) = before.iter().map(|e| e.at).filter(|t| *t <= when).max() else { return false };
+    start.0 > HANDOVER_SLACK_MS
+        && begun.at <= when
+        && when.0.saturating_sub(last.0) <= HANDOVER_WITHIN_MS
+        && stood_at(before, when).is_some_and(|p| p.0.abs_diff(start.0) <= HANDOVER_SLACK_MS)
+}
+
 /// When the `n`-th listen (0-based) of a play happened: the start, then one track length later
 /// per extra listen of a split play.
 pub fn split_listen_at(started_at: UnixMs, n: u32, track: Option<DurationMs>) -> UnixMs {
@@ -432,9 +480,44 @@ crate::wire_enum! {
     pub enum ImportSource {
         ListenBrainz = "listenbrainz",
         LastFm = "lastfm",
+        LibreFm = "librefm",
         Maloja = "maloja",
+        Koito = "koito",
+        Navidrome = "navidrome",
+        Jellyfin = "jellyfin",
+        /// Google Takeout's YouTube Music history.
+        YouTubeMusic = "youtube_music",
         /// Spotify's Extended Streaming History (account-data download).
         Spotify = "spotify",
+        /// Another chorus server's export.
+        Chorus = "chorus",
+        /// A generic CSV file.
+        Csv = "csv",
+    }
+}
+
+crate::wire_enum! {
+    /// An export file chorus can read (`chorusd import`, `POST /api/imports`): the formats with a
+    /// parser today. Each names the `ImportSource` its listens are stored with; the stored list is
+    /// longer, so sources whose importer comes later need no schema change.
+    pub enum ImportFormat {
+        ListenBrainz = "listenbrainz",
+        LastFm = "lastfm",
+        Maloja = "maloja",
+        /// Spotify's Extended Streaming History (a folder of `Streaming_History_Audio_*.json`).
+        Spotify = "spotify",
+    }
+}
+
+impl ImportFormat {
+    /// The source its listens are stored with.
+    pub const fn source(self) -> ImportSource {
+        match self {
+            Self::ListenBrainz => ImportSource::ListenBrainz,
+            Self::LastFm => ImportSource::LastFm,
+            Self::Maloja => ImportSource::Maloja,
+            Self::Spotify => ImportSource::Spotify,
+        }
     }
 }
 
@@ -561,6 +644,23 @@ pub fn same_listen(a: &ListenFacts<'_>, b: &ListenFacts<'_>) -> bool {
     a.duration.or(b.duration).is_some_and(|len| gap < len.0)
 }
 
+/// A deleted listen's mark (SCROBBLES.md Q15): what a resubmission is compared with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tombstone<'a> {
+    pub at: UnixMs,
+    pub key: &'a MessyKey,
+    pub title_key: &'a MessyKey,
+}
+
+/// Whether `new` is a deleted listen submitted again: of the same text (the full key, or artist
+/// and title when one side lacks the album) within [`SAME_LISTEN_WINDOW_MS`]. Narrower than
+/// [`same_listen`] on purpose: a tombstone has no recording or source, and a wrongly buried
+/// listen is lost silently, so only the unmistakable resubmission is ignored.
+pub fn buried(tomb: &Tombstone<'_>, new: &ListenFacts<'_>) -> bool {
+    (tomb.key == new.key || tomb.title_key == new.title_key)
+        && tomb.at.0.abs_diff(new.at.0) <= SAME_LISTEN_WINDOW_MS.unsigned_abs()
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -614,6 +714,49 @@ mod tests {
         acc.push(PlayEventKind::Ended { at: at(240_000), reason: EndReason::Completed }, UnixMs(20_000));
         assert_eq!(acc.heard().get(), 20_000);
         assert!(!counts_as_listen(acc.heard(), Some(DurationMs(240_000))));
+    }
+
+    /// The plays of a 9:57 song that moved to a second browser tab at 5:42 and back again.
+    #[test]
+    fn a_song_handed_to_another_device_is_one_playthrough() {
+        let play = |events: &[(i64, PlayEventKind)]| -> Vec<PlayEvent> {
+            let id = PlayId::parse("0b6b1f4e-2f0e-4d7e-b8f7-2b1f0a4f5c11").unwrap();
+            events
+                .iter()
+                .zip(0..)
+                .map(|(&(t, kind), seq)| PlayEvent {
+                    device: Id::from_raw(1),
+                    play: id,
+                    seq: EventSeq(seq),
+                    at: UnixMs(t),
+                    kind,
+                })
+                .collect()
+        };
+        let at = Position;
+        let first = play(&[
+            (64_531, PlayEventKind::Started { at: at(0) }),
+            (409_940, PlayEventKind::Paused { at: at(342_668) }),
+            (415_085, PlayEventKind::Ended { at: at(342_668), reason: EndReason::Skipped }),
+        ]);
+        let second = play(&[
+            (409_887, PlayEventKind::Started { at: at(342_547) }),
+            (415_089, PlayEventKind::Paused { at: at(347_233) }),
+        ]);
+        let third = play(&[
+            (415_086, PlayEventKind::Started { at: at(347_550) }),
+            (672_546, PlayEventKind::Ended { at: at(597_780), reason: EndReason::Completed }),
+        ]);
+        assert!(continues(&first, &second) && continues(&second, &third));
+        assert!(!continues(&second, &first), "the first began before the second");
+        // Known before the other device's pause arrived.
+        assert!(continues(&first[..1], &second));
+        // From the start again, from elsewhere in the song, after the end, or days later: not.
+        let again = |t: i64, p: u64| play(&[(t, PlayEventKind::Started { at: at(p) })]);
+        assert!(!continues(&first, &again(415_100, 0)));
+        assert!(!continues(&first, &again(415_100, 60_000)));
+        assert!(!continues(&third, &again(672_600, 597_000)));
+        assert!(!continues(&first, &again(415_085 + HANDOVER_WITHIN_MS + 1, 342_668)));
     }
 
     #[test]
@@ -748,6 +891,26 @@ mod tests {
         // The phone sent the album, Pano didn't: still one play.
         let phone = ListenFacts { key: &with_album, recording: None, origin: symfonium, ..first };
         assert!(same_listen(&ListenFacts { recording: None, ..first }, &phone));
+    }
+
+    #[test]
+    fn a_tombstone_buries_only_the_same_text_within_the_window() {
+        let key = MessyKey::of("Burial", "Archangel", Some("Untrue"));
+        let bare = MessyKey::of("Burial", "Archangel", None);
+        let other = MessyKey::of("Burial", "Near Dark", Some("Untrue"));
+        let tomb = Tombstone { at: UnixMs(1_000_000), key: &key, title_key: &bare };
+        let new = |at, key, title_key| ListenFacts {
+            at: UnixMs(at),
+            key,
+            title_key,
+            recording: None,
+            origin: ListenOrigin::External { client: Id::from_raw(1) },
+            duration: Some(DurationMs(240_000)),
+        };
+        assert!(buried(&tomb, &new(1_000_000, &key, &bare)), "the same listen again");
+        assert!(buried(&tomb, &new(1_029_000, &bare, &bare)), "without the album, 29 s later");
+        assert!(!buried(&tomb, &new(1_031_000, &key, &bare)), "a later play of the same song stays");
+        assert!(!buried(&tomb, &new(1_000_000, &other, &other)), "another song at the same time stays");
     }
 
     fn kind() -> impl Strategy<Value = PlayEventKind> {

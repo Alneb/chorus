@@ -1,0 +1,91 @@
+//! Per-user marks (design/API-PER-USER.md): stars, ratings, exclusions, likes as stored, and the
+//! journal of one's own marks. Always the caller's own: every call is keyed by their user.
+//! Likes and listen deletes that are mirrored to scrobble services go through
+//! [`crate::scrobble::Scrobbles`]; this area holds the rest.
+
+use chorus_domain::id::{ArtistId, ListenId, ReleaseGroupId, ReleaseId, TrackId, UserId};
+use chorus_domain::listen::MessyKey;
+use chorus_domain::rating::{ExclusionScope, Stars, Target};
+use chorus_domain::time::UnixMs;
+use chorus_store::{
+    AlbumRow, ArtistRow, Heard, HeardQuery, ListenRange, ListenStats, Mark, MarkEvent, Personal, StatsQuery,
+    StoredLike, StoredListen, TrackRow,
+};
+
+use crate::services::{area, pass, pass_write};
+
+/// [`PerUser::personal`], cached per user (research/16 finding 6): Subsonic needs it on every
+/// media request, and it reads every love, star and rating the user has (10–30 ms with 10k
+/// loves). The entry is keyed by the user's newest private change and the library generation,
+/// two single-row index reads, so a like, a star, a rating or a scan makes it stale at once.
+#[derive(Debug, Default)]
+pub struct PersonalCache {
+    by_user: std::sync::Mutex<CachedPersonal>,
+}
+
+/// Each user's marks with the key they were read at: (newest private change, library generation).
+type CachedPersonal = std::collections::HashMap<UserId, ((i64, i64), std::sync::Arc<Personal>)>;
+
+impl PersonalCache {
+    /// The user's marks, from the cache when nothing of theirs (or the library) changed since.
+    pub async fn get(&self, svc: crate::Services<'_>, user: UserId) -> crate::error::Result<std::sync::Arc<Personal>> {
+        let key = (svc.store.user_change_seq(user).await?, svc.store.library_generation().await?);
+        if let Some((k, p)) = self.lock().get(&user)
+            && *k == key
+        {
+            return Ok(p.clone());
+        }
+        let fresh = std::sync::Arc::new(svc.store.personal(user).await?);
+        self.lock().insert(user, (key, fresh.clone()));
+        Ok(fresh)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, CachedPersonal> {
+        // The map stays consistent between statements, so a panic elsewhere doesn't spoil it.
+        self.by_user.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+area!(
+    /// Stars, ratings, exclusions and one's own marks.
+    PerUser,
+    per_user
+);
+
+impl PerUser<'_> {
+    pass! {
+        /// What the user starred and liked, with dates (Subsonic's `starred` fields).
+        fn personal(user: UserId) -> Personal;
+        fn stars(user: UserId) -> Vec<(Target, UnixMs)>;
+        fn ratings(user: UserId) -> Vec<(Target, Stars, UnixMs)>;
+        fn exclusions(user: UserId, scope: ExclusionScope) -> Vec<Target>;
+        fn likes(user: UserId, limit: u32) -> Vec<StoredLike>;
+        /// The albums the user played, recently or most [G-116].
+        fn heard_albums(user: UserId, q: HeardQuery) -> Vec<Heard<AlbumRow>>;
+        fn heard_songs(user: UserId, q: HeardQuery) -> Vec<Heard<TrackRow>>;
+        fn heard_artists(user: UserId, q: HeardQuery) -> Vec<Heard<ArtistRow>>;
+        /// What the user's listens add up to over a time [G-086].
+        fn listen_stats(user: UserId, q: StatsQuery) -> ListenStats;
+        /// The user's listens in `range`, newest first.
+        fn recent_listens(user: UserId, range: ListenRange, count: u32) -> Vec<StoredListen>;
+        /// The user's listen of this text key in the second `at_s` (ListenBrainz `delete-listen`
+        /// names a listen by time and MSID).
+        fn listen_at_second(user: UserId, at_s: i64, key: &MessyKey) -> Option<ListenId>;
+        /// The user's own mark events, newest first, before the event `before`.
+        fn marks(user: UserId, before: Option<i64>, limit: u32) -> Vec<MarkEvent>;
+        /// One of the user's own mark events (another user's is `NotFound`).
+        fn own_mark(user: UserId, event: i64) -> Mark;
+        /// What a rating of this track lands on (its recording).
+        fn track_target(track: TrackId) -> Option<Target>;
+        /// What a rating or star of this release lands on (its release group).
+        fn release_target(release: ReleaseId) -> Option<Target>;
+    }
+
+    pass_write! {
+        /// Set (`Some`) or clear a rating; `false` if nothing changed.
+        fn set_rating(user: UserId, target: Target, stars: Option<Stars>) -> bool;
+        fn star_release_group(user: UserId, group: ReleaseGroupId, on: bool) -> bool;
+        fn star_artist(user: UserId, artist: ArtistId, on: bool) -> bool;
+        fn set_exclusion(user: UserId, scope: ExclusionScope, target: Target, on: bool) -> bool;
+    }
+}

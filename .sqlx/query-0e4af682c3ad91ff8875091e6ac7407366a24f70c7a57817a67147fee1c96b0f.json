@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT o.state, COUNT(*) AS \"n!: i64\" FROM outbox o JOIN scrobble_account a ON a.id = o.account_id\n               WHERE a.protocol = ? GROUP BY o.state ORDER BY o.state",
+  "describe": {
+    "columns": [
+      {
+        "name": "state",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0e4af682c3ad91ff8875091e6ac7407366a24f70c7a57817a67147fee1c96b0f"
+}

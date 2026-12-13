@@ -15,16 +15,17 @@ PLAN §3.5 promises these budgets at **100k tracks**:
 ## The harness (`crates/chorus-perf`)
 
 ```sh
-bash docs/scripts/perf.sh                 # release build + 100k-track run; exit 1 if a budget is missed
+bash docs/scripts/perf.sh                 # `perf-release` profile build (release opt, thin LTO) + 100k-track run; exit 1 if a budget is missed
+PERF_PROFILE=release bash docs/scripts/perf.sh   # the deploy build (fat LTO, ~2.5 min more to build)
 bash docs/scripts/perf.sh --tracks 5000   # a quick shakedown
-./target/release/chorus-perf --help       # --requests, --concurrency, --rebuild, --work-dir, --chorusd
+./target/perf-release/chorus-perf --help       # --requests, --concurrency, --rebuild, --work-dir, --chorusd
 ```
 
 **Why not criterion** (which the plan named): criterion benchmarks functions inside one
 process. These budgets are about a whole process (cold start, peak RSS) and about HTTP as
 clients see it (p99 under concurrent load, the first audio byte). The runner therefore drives
-the **real release `chorusd` binary** over real HTTP. criterion can still come later for
-micro-benchmarks of hot functions, if a regression needs one.
+the **real release `chorusd` binary** over real HTTP. criterion stays an option for
+micro-benchmarks of hot functions, if a regression ever needs one.
 
 **Stages** (each logged with its name):
 
@@ -284,7 +285,7 @@ runs on each build:
 - **Unwinding and symbols are kept,** so a panicking request task stays isolated and crash
   backtraces still name their functions.
 
-Levers not yet tried, in order of expected value:
+Levers not yet tried, in order of expected value: [G-028]
 1. **Query shape:** see search, below.
 2. **PGO**, using this harness as the training load.
 3. **`target-cpu`:** `x86-64-v3` only if homeserver's CPU supports it.
@@ -373,6 +374,115 @@ Import 100k: **327 s**, peak PSS 93 MiB. Outbox: 10k in **30.8 s (325/s)**, 10 r
 - **Unlinked page, 74 ms under 8 clients** (40 ms alone): still one aggregate over all of a user's listens per request, O(listens). A real history links most texts, so this synthetic case (98 % unlinked) is the worst. Next step if it matters: a per-key summary table kept by the writer (count, first, last, newest id), which makes the page O(page).
 - **`submit-listens` p99 125 ms** (p50 9.7 ms): 8 clients share the one writer with an outbox that wakes on every new listen and settles 503s during the outage, and each submit also runs the text step (the same `LIKE` scan) before its transaction. The tail is queueing; the same normalised-title index would remove most of the per-submit read.
 
+## First sync (session 012, 2026-12-10)
+
+The owner: "in the TUI test it takes a while before the library is visible". The causes and the fixes are in MIRROR.md §"First sync speed and progressive display". The numbers below were taken on the owner's laptop over loopback, with the owner's own library (453 artists, 812 albums, 823 editions, 2,706 recordings, 2,729 tracks): a copy of the demo's index, served by `chorusd` on another port. The TUI ran in a pseudo-terminal with a fresh mirror. Every walk was timed after a warm-up walk.
+
+### Server: one walk of every snapshot route (debug `chorusd`)
+
+| route | before: 200-row page | before: whole walk | after: 200-row page | after: 500-row page | after: whole walk (500) |
+|---|---:|---:|---:|---:|---:|
+| `release-groups` (812) | 0.29 s | 1.18 s | 0.055 s | 0.083 s | 0.13 s |
+| `releases` (823) | 0.28–0.31 s | 1.19 s | 0.07 s | 0.117 s | 0.18 s |
+| `artists` (453) | 0.25 s | 0.59 s | 0.05 s | 0.061 s | 0.06 s |
+| `recordings` (2,706) | 0.16 s | 2.12 s | 0.02 s | 0.027 s | 0.15 s |
+| `recording-copies` (2,706) | 0.36–0.45 s | 5.64 s | 0.03–0.046 s | 0.07 s | 0.38 s |
+| **all five** | | **10.7 s** (41 pages) | | | **0.90 s** (17 pages) |
+
+- **Statements per page**, before: 4 to 11 per item (1,203 for 200 albums, 2,203 for 200 copy lists); after: 8 to 12 per page at any size (`crates/chorus-api/tests/snapshot_queries.rs` pins it).
+- **Same answers:** the whole snapshot from the old server and from the new one (200- and 500-row pages), with the URLs' signatures cut, hash the same (SHA-256 `aba8b05a…`).
+- The target set for this work, "a 200-row page well under 50 ms in debug", is met for recordings and copy lists and nearly met for albums, editions and artists (50–90 ms). Those pages carry the most JSON per item, and in a debug build serialising it costs about as much as the queries do now.
+
+### Server: release `chorusd`
+
+A 200-row page takes 11–24 ms (copy lists 11–16 ms, recordings 5–6 ms), a 500-row page 11–47 ms; all five walks at 500 rows take 0.35–0.41 s. No "before" release build was measured: the old code's per-item queries scale the same way, and /home was too full (10 GB free) for a second release build.
+
+### Client: the whole first sync in the TUI
+
+Timed from the TUI's log: "session starting", the first "library read from the mirror" that holds albums, "snapshot starts" → "snapshot done". The TUI is the debug `chorus` in every row.
+
+| | before (debug server) | batched server (debug) | + `put_many` (debug server) | + `put_many` (release server) |
+|---|---:|---:|---:|---:|
+| "snapshot starts" → "snapshot done" | 17.2 s | 3.1 s | **2.45 s** | **1.71 s** |
+| session start → the first albums on screen | 17.2 s + the library read (nothing until the end) | 0.45 s | **0.50 s** | **0.32 s** |
+| a second start: the library read from the kept mirror | (no snapshot) | 0.16 s | **0.12 s** | **0.13 s** |
+
+Per kind (client wall time, server walk included), batched server only → with `put_many`, both debug: albums 0.41 → 0.36 s, editions 0.50 → 0.48 s, artists 0.25 → 0.20 s, recordings 1.08 → 0.56 s, copy lists 0.84 → 0.66 s. With the server's share at 0.9 s, about 2 s had been the mirror's writes at three statements per document; `put_many` writes a page in three statements.
+
+- The target "the whole first sync in about 2 s in debug", is reached with a release server (1.7 s) and missed by about 0.5 s with everything in debug (2.45 s). What remains is the debug client: decoding about 6 MB of JSON and building every document's body and search rows at opt-level 0. The library is on screen after 0.3–0.5 s either way, which was the owner's complaint.
+- **Noise:** these runs shared the laptop with three agents' builds (load average 5–18, swap 12 of 14 GB used). One second start took 2.7 s (a 10.8 s stall before the session even began, in code that doesn't touch the server); a rerun took 0.13 s. Read single numbers within ±30 %.
+- **How to rerun:** the walks are plain `GET /api/sync/snapshot/{kind}?after=&limit=` timed per page after a warm-up walk; the first sync is `chorus --audio none --no-connect` in a pseudo-terminal with fresh `XDG_*` dirs, then the same again for the second start, with the timings read from `tui.log`.
+
+
+## A7 rerun at 100k (session 013, 2026-12-11)
+The first 100k run since session 004, after the public-ids, lyrics, covers and first-sync work. The
+harness had rotted and was repaired first (research/16 finding 8):
+- it still asked for integer ids (`/api/library/artists/2183`): 600 of 2,200 requests failed. It now
+  samples 2,000 public uuids per kind from the run database (read-only) before the load stage;
+- the synthetic rows lived under a made-up root (`/perf-library`) while the real tone files were
+  under `target/perf/lib`, so their streams 404ed. Generator v3 seeds the real canonical root;
+- it now builds the `perf-release` profile (thin LTO): a 15 s incremental rebuild instead of a
+  ~2.5 min fat-LTO link (research/16 B3). The profile isn't called `perf` because `target/perf/` is the
+  harness's work directory.
+
+Laptop (Fedora 44), loopback, `perf-release` chorusd, 100,003 tracks / 7,723 releases / 2,951 artists:
+
+| endpoint | p50 ms | p95 ms | p99 ms | max ms |
+|---|---:|---:|---:|---:|
+| album | 1.4 | 3.6 | 14.4 | 18.2 |
+| albums page | 4.0 | 20.8 | 28.1 | 31.4 |
+| artist | 0.6 | 1.3 | 6.1 | 15.2 |
+| artists page | 6.3 | 17.0 | 22.1 | 26.5 |
+| queue | 0.2 | 0.4 | 0.5 | 4.4 |
+| search | 4.9 | 16.3 | **787.2** | 803.7 |
+| subsonic album | 2.1 | 4.7 | 16.3 | 18.8 |
+| subsonic albumList2 | 3.0 | 5.0 | 16.4 | 19.8 |
+| subsonic search3 | 6.2 | 17.0 | **780.8** | 792.0 |
+| sync page | 4.1 | 11.5 | 19.6 | 21.1 |
+| track | 0.5 | 0.8 | 4.9 | 14.8 |
+| **all** (2,200 req, 1,184 req/s) | 2.9 | 13.8 | 21.7 | 803.7 |
+
+| budget | limit | measured | |
+|---|---:|---:|---|
+| cold start | 1000 ms | 219 ms | ok |
+| p99 API latency (all) | 30 ms | 21.7 ms | ok |
+| first audio byte, direct | 150 ms | 1.3 ms | ok |
+| first audio byte, transcoded | 400 ms | 108 ms | ok |
+| peak memory (PSS) | 256 MiB | **282 MiB** | missed |
+
+Owner (2026-12-11): **perf budgets are measured only, not a gate.** Two things to look at:
+- **Search tail (~790 ms p99, both APIs):** the p50 is 5–6 ms, so this is a few requests waiting
+  on something. The likely cause is the in-memory index being (re)built while the load runs:
+  the cold start answers before the index is ready, and the first searches wait for the build
+  (SEARCH.md "Building the index": ~0.7 s at 100k). **Confirmed by reading the code:**
+  `chorus-services/src/search.rs` serves at once and builds the first index in the background,
+  and a search before that build ends *waits for it* (`snapshot()`: `wait_for(Option::is_some)`).
+  The load stage starts right after the cold start, so its first searches wait for the build. It's
+  a start-up cost, not steady state; the steady-state p95 is 16–17 ms. A user searching in the
+  first second after a restart waits up to ~0.8 s. Acceptable; noted.
+- **Memory 282 MiB PSS (was under 256 in session 004):** grew with the art cache, lyrics and the
+  search index's packed reads. To profile with `heaptrack` before deciding: raise the budget, or cut.
+
+## The first scan
+A real library of 2,739 files (16 GB, mostly Ogg/Opus with ~650 KB covers inside, 2,345 lyrics files).
+The work is the processor's, not the disk's. Development build, as the demo runs it:
+
+| | Before | After |
+|---|---|---|
+| Whole scan | 53 s | 23 s, then 15 s (two runs, other builds running beside them) |
+| Again, nothing changed | 3 s | 0.5 s |
+
+What cost the time:
+- **Covers inside Ogg files** are base64 text in the header. Each file's raw tags were read without a
+  buffer and decoded by unoptimised code: 48 ms a file, against 1.4 ms in a release build and
+  0.9 ms with a 64 KB buffer. The crates that do that work (lofty, data-encoding, blake3, SQLite)
+  are now optimised in the development build too, and the read is buffered.
+- **Lyrics** had no index by file, so attaching each one walked the whole table: quadratic in the size
+  of the library. `lyrics_by_file` ends that.
+- A release build needed 25 s before both fixes.
+
+Still open [G-360]: a file's tags are read twice, once for the library and once for the raw copy.
+
 ## RSS vs PSS (why the memory budget is measured as PSS)
 
 The 767 MiB baseline was not chorusd's own memory:
@@ -398,3 +508,8 @@ _Updated in session-002 — 2026-12-08._
 _Updated in session-003 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (M1 wrap-up rerun)._
 _Updated in session-004 — 2026-12-09 (scrobbles at 100k: harness mode, proposed budgets, outbox/unlinked/import fixes, before/after)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in session-012 — 2026-12-10 (first sync: snapshot pages before/after, whole first sync, time to first visible library)._
+_Updated in session-013 — 2026-12-11 (perf.sh builds the `perf` profile: thin LTO, research/16 B3)._
+_Updated in session-013 — 2026-12-11 (A7 rerun at 100k, harness repaired)._
+_Updated after session-017 — 2026-12-13 (the first scan)._

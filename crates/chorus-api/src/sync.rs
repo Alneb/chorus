@@ -41,7 +41,7 @@ use chorus_domain::rating::Target;
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
 use chorus_services::connect::SavePosition;
-use chorus_store::ChangeEntry;
+use chorus_services::model::ChangeEntry;
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId};
 use chorus_wire::sync::{ChangeDto, Push, SyncChange, SyncPage, SyncPush, TargetUid};
 use serde::Deserialize;
@@ -51,6 +51,7 @@ use tracing::{debug, warn};
 use utoipa::IntoParams;
 use uuid::Uuid;
 
+use crate::service_call::internal;
 use crate::{ApiError, ApiState, Authed, Principal, principal};
 
 /// Default and maximum page size of `/api/sync`.
@@ -84,14 +85,11 @@ pub async fn changes(
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SyncQuery>,
 ) -> Result<Json<SyncPage>, ApiError> {
-    let internal = |e: chorus_store::StoreError| {
-        warn!(error = %e, "sync read failed");
-        ApiError::Internal
-    };
+    let read_failed = internal("sync read failed");
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     // The window is read first: every seq <= window.latest was committed before the page query
     // starts, so jumping the cursor to it (below) can't skip a change the page didn't see.
-    let window = state.store.sync_window().await.map_err(internal)?;
+    let window = state.svc().sync().sync_window().await.map_err(|e| read_failed(&e))?;
     if !window.admits(q.since) {
         debug!(since = q.since, floor = window.floor, latest = window.latest, "sync cursor needs a reset");
         return Ok(Json(SyncPage {
@@ -103,7 +101,7 @@ pub async fn changes(
         }));
     }
     let p = &auth.principal;
-    let entries = state.store.changes_since(p.user().id, q.since, limit).await.map_err(internal)?;
+    let entries = state.svc().sync().changes_since(p.user().id, q.since, limit).await.map_err(|e| read_failed(&e))?;
     let more = entries.len() == limit as usize;
     let last = entries.last().map_or(q.since, |e| e.seq);
     // A short page means nothing visible remains up to `window.latest`.
@@ -128,7 +126,15 @@ fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
 fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
     use SyncChange as S;
     if uid.is_none()
-        && !matches!(c, Change::Listen { .. } | Change::Queue { .. } | Change::Request { .. } | Change::Settings { .. })
+        && !matches!(
+            c,
+            Change::Listen { .. }
+                | Change::Queue { .. }
+                | Change::Request { .. }
+                | Change::Settings { .. }
+                | Change::CopyRules { .. }
+                | Change::Alerts { .. }
+        )
     {
         warn!(?c, "a library change without a uuid; skipped");
     }
@@ -151,13 +157,14 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         Change::ArtistStar { op, .. } => S::ArtistStar { artist: Uid::from_uuid(uid?), op },
         Change::Rating { target: t, op, .. } => S::Rating { target: target(t)?, op },
         Change::Exclusion { target: t, op, .. } => S::Exclusion { target: target(t)?, op },
-        Change::Listen { id, op, .. } => S::Listen { id, op },
+        Change::Listen { op, .. } => S::Listen { id: Uid::from_uuid(uid?), op },
         Change::Queue { version, .. } => S::Queue { version },
         Change::Device { op, .. } => S::Device { id: Uid::from_uuid(uid?), op },
         Change::Request { id, op, .. } => S::Request { id, op },
         Change::Settings { .. } => S::Settings,
         Change::CopyPin { .. } => S::CopyPin { recording: Uid::from_uuid(uid?) },
         Change::CopyRules { .. } => S::CopyRules,
+        Change::Alerts { .. } => S::Alerts,
     })
 }
 
@@ -187,7 +194,7 @@ pub async fn events(
         debug!(%user, "event socket opened");
         let uid = auth.principal.user().id;
         let device = match &auth.principal {
-            Principal::Device(d) => Some(d.id),
+            Principal::Device(d) => Some(d.uid),
             Principal::Session(_) | Principal::Proxy(_) => None,
         };
         let (endpoint, outbox) = state.connect.join(uid, device);
@@ -226,7 +233,7 @@ async fn push_loop(
 ) -> Result<(), Closed> {
     let user = who.user().id;
     let mut logouts = state.logouts.subscribe();
-    let mut seqs = state.store.subscribe();
+    let mut seqs = state.svc().sync().subscribe();
     let mut pushed = *seqs.borrow_and_update();
     send(&mut socket, &Push::Sync(SyncPush::Hello { latest: pushed })).await?;
     let mut curation = Curation { open: None, scans: state.scans.subscribe() };
@@ -241,7 +248,7 @@ async fn push_loop(
                 let latest = *seqs.borrow_and_update();
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                 checked = Instant::now();
-                let visible = state.store.has_changes_since(user, pushed).await.map_err(|e| {
+                let visible = state.svc().sync().has_changes_since(user, pushed).await.map_err(|e| {
                     warn!(error = %e, "event socket: change lookup failed");
                     "store error"
                 })?;
@@ -303,7 +310,7 @@ impl Curation {
         if !who.allows(Scope::Curate) {
             return Ok(());
         }
-        let open = state.store.open_reviews().await.map_err(|e| {
+        let open = state.svc().curation().open_reviews().await.map_err(|e| {
             warn!(error = %e, "event socket: review count failed");
             "store error"
         })?;
@@ -336,12 +343,7 @@ async fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId,
 /// Persist the player's position (pauses, handoffs, a player leaving). A failure is logged, not
 /// fatal: the live state is in the hub; only a restart would lose the position.
 async fn save_position(state: &ApiState, user: Id<User>, ms: u64) {
-    let saved = async {
-        let mut tx = state.store.write().await?;
-        tx.set_queue_position(user, ms).await?;
-        tx.commit().await
-    };
-    if let Err(e) = saved.await {
+    if let Err(e) = state.svc().queue().set_queue_position(user, ms).await {
         warn!(error = %e, "could not save the playback position");
     }
 }
@@ -384,7 +386,7 @@ mod tests {
     use chorus_domain::id::Id;
     use chorus_domain::scope::Scope;
     use chorus_domain::time::UnixMs;
-    use chorus_store::{DeviceRow, UserRow};
+    use chorus_services::model::{DeviceRow, UserRow};
 
     use super::*;
 

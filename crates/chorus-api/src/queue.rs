@@ -16,8 +16,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chorus_domain::queue::Queue;
 use chorus_domain::scope::PlaylistsScope;
-use chorus_store::{QueueRefusal, StoredQueue};
-use tracing::warn;
+use chorus_services::model::{QueueRefusal, StoredQueue};
 
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto, QueueRejected};
 
@@ -26,10 +25,11 @@ use crate::{ApiError, ApiState, Authed, ErrorBody};
 fn queue_dto(queue: &Queue, position_ms: u64) -> QueueDto {
     QueueDto {
         version: queue.version(),
-        entries: queue.entries().to_vec(),
+        entries: queue.entries(),
         current: queue.current(),
         repeat: queue.repeat(),
         position_ms,
+        state: Some(Box::new(queue.clone())),
     }
 }
 
@@ -37,9 +37,8 @@ fn stored_dto(s: &StoredQueue) -> QueueDto {
     queue_dto(&s.queue, s.position_ms)
 }
 
-fn internal(e: &chorus_store::StoreError) -> ApiError {
-    warn!(error = %e, "queue storage failed");
-    ApiError::Internal
+fn internal(e: &chorus_services::ServiceError) -> ApiError {
+    crate::service_call::internal("queue storage failed")(e)
 }
 
 /// The user's play queue (shared by all their devices).
@@ -47,9 +46,24 @@ fn internal(e: &chorus_store::StoreError) -> ApiError {
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = QueueDto), (status = 403, body = ErrorBody)))]
 pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<QueueDto>, ApiError> {
-    let stored = state.store.queue(auth.principal.user().id).await.map_err(|e| internal(&e))?;
+    let stored = state.svc().queue().queue(auth.principal.user().id).await.map_err(|e| internal(&e))?;
     Ok(Json(stored_dto(&stored)))
 }
+
+/// Resolve the streams about to play in the background, so they start at once [G-166].
+fn prepare_next(state: &Arc<ApiState>, user: chorus_domain::id::UserId, queue: &Queue) {
+    let next = queue.upcoming(NEXT_RESOLVED);
+    let state = state.clone();
+    tokio::spawn(async move {
+        match state.svc().library().streams_of(&next, user).await {
+            Ok(streams) => state.discover.prepare(streams),
+            Err(e) => tracing::warn!(error = %e, "could not read what plays next"),
+        }
+    });
+}
+
+/// The playing entry and the two after it (DISCOVERY.md §6).
+const NEXT_RESOLVED: usize = 3;
 
 /// `POST /api/queue` with `{"expect": 3, "op": {"op": "append", "tracks": ["0190…", "0190…"]}}`.
 /// 200 + the new queue; 409 + the current queue when stale; 422 when the op doesn't fit.
@@ -62,16 +76,15 @@ pub async fn edit(
     Json(edit): Json<Edit>,
 ) -> Result<Response, ApiError> {
     let user = auth.principal.user().id;
-    let mut tx = state.store.write().await.map_err(|e| internal(&e))?;
-    let outcome = tx.edit_queue(user, edit.expect, edit.op).await.map_err(|e| internal(&e))?;
+    let outcome = state.svc().queue().edit(user, edit.expect, edit.op).await.map_err(|e| internal(&e))?;
     let resp = match outcome {
         Ok(stored) => {
-            tx.commit().await.map_err(|e| internal(&e))?;
+            prepare_next(&state, user, &stored.queue);
             (StatusCode::OK, Json(stored_dto(&stored))).into_response()
         }
-        // Nothing was written; dropping `tx` rolls back the (empty) transaction.
+        // Nothing was written (the service commits only an edit that applies).
         Err(QueueRefusal::Stale(current)) => {
-            let position_ms = state.store.queue(user).await.map_err(|e| internal(&e))?.position_ms;
+            let position_ms = state.svc().queue().queue(user).await.map_err(|e| internal(&e))?.position_ms;
             let body = QueueConflict {
                 error: "the queue changed since your version; re-apply on top of this one".to_owned(),
                 queue: queue_dto(&current, position_ms),

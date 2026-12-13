@@ -251,7 +251,7 @@ TUI ── POST /api/auth/oidc/device-exchange {id_token, device_name, kind} ─
 - By default it uses the IdP flow when the server offers one, otherwise pairing.
 - It prints the code and the page, polls, and stores the key in `<config dir>/chorus/credentials.json` (Linux: `~/.config/chorus/`), keyed by server URL. The file is written mode 0600 to a temp file and renamed into place.
 
-### Authelia client for the device grant (deploy-time snippet, not yet tested against Authelia)
+### Authelia client for the device grant (deploy-time snippet, not yet tested against Authelia) [G-008]
 ```yaml
 identity_providers:
   oidc:
@@ -315,3 +315,4 @@ _Updated in session-004 — 2026-12-08 (modes built, password login, review fixe
 _Updated in session-004 — 2026-12-08 (device logins)._
 _Updated in session-004 — 2026-12-08 (migrations squashed)._
 _Updated in session-004 — 2026-12-08 (client address behind proxies, return after login)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

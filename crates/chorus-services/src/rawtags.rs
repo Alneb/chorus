@@ -13,16 +13,19 @@
 //! payload isn't text (stored by name only for now). Pictures are stored by blake3 hash.
 //!
 //! This is a second, cheap read of the file (headers and tags; audio frames are not decoded),
-//! done only for files whose size or mtime changed.
+//! done only for files whose size or mtime changed. The same read collects the file's embedded
+//! **lyrics** ([`EmbeddedLyrics`], docs/design/LYRICS.md §5): keys matched by shape in every
+//! format, plus ID3v2 `SYLT`, whose binary frame becomes LRC text.
 
 use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
 
 use lofty::ape::{ApeFile, ApeTag};
 use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, FileType};
 use lofty::flac::FlacFile;
-use lofty::id3::v2::{Frame, Id3v2Tag, Id3v2Version};
+use lofty::id3::v2::{Frame, Id3v2Tag, Id3v2Version, SyncTextContentType, SynchronizedTextFrame, TimestampFormat};
 use lofty::iff::aiff::AiffFile;
 use lofty::iff::wav::WavFile;
 use lofty::mp4::{AtomData, AtomIdent, Ilst, Mp4File};
@@ -31,6 +34,7 @@ use lofty::musepack::MpcFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::picture::Picture;
+use lofty::probe::Probe;
 use lofty::tag::{ItemValue, Tag};
 use lofty::wavpack::WavPackFile;
 use serde::Serialize;
@@ -41,6 +45,24 @@ pub use chorus_store::RawTagsJson;
 struct RawTags {
     tags: Vec<RawTag>,
     pictures: Vec<RawPicture>,
+    /// ID3v2 `SYLT` frames turned into LRC text (the raw JSON keeps them by name only).
+    #[serde(skip)]
+    synced: Vec<EmbeddedLyrics>,
+}
+
+/// One lyrics text found in a file's tags: LRC or plain, as the tag holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmbeddedLyrics {
+    pub text: String,
+    /// The tag's own language field or key suffix (`USLT`'s `eng`, `LYRICS-es`), unparsed.
+    pub language: Option<String>,
+}
+
+/// Everything [`read_raw`] found.
+#[derive(Debug)]
+pub struct RawRead {
+    pub tags: RawTagsJson,
+    pub lyrics: Vec<EmbeddedLyrics>,
 }
 
 #[derive(Debug, Serialize)]
@@ -114,9 +136,10 @@ macro_rules! id3_ape {
     }};
 }
 
-pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawTagsJson, String> {
+pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawRead, String> {
     let err = |e: &dyn std::fmt::Display| format!("{}: {e}", abs.display());
-    let mut f = File::open(abs).map_err(|e| err(&e))?;
+    // Ogg headers are read page by page, and a cover fills a hundred of them.
+    let mut f = BufReader::with_capacity(1 << 16, File::open(abs).map_err(|e| err(&e))?);
     let opts = ParseOptions::new().read_properties(false).read_cover_art(true).parsing_mode(ParsingMode::Relaxed);
     let mut raw = RawTags::default();
     match ft {
@@ -174,7 +197,8 @@ pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawTagsJson, String> {
         }
         _ => {
             // AAC (ADTS), DSF and the rest: the generic view of every tag lofty found.
-            let tagged = lofty::read_from(&mut f).map_err(|e| err(&e))?;
+            let probe = Probe::new(&mut f).guess_file_type().map_err(|e| err(&e))?;
+            let tagged = probe.read().map_err(|e| err(&e))?;
             for t in lofty::file::TaggedFileExt::tags(&tagged) {
                 generic(&mut raw, format_name(t.tag_type()), t);
             }
@@ -182,7 +206,71 @@ pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawTagsJson, String> {
     }
     let json = serde_json::to_string(&raw).map_err(|e| err(&e))?;
     let hash = *blake3::hash(json.as_bytes()).as_bytes();
-    Ok(RawTagsJson { json, hash })
+    let lyrics = lyrics_of(&mut raw);
+    Ok(RawRead { tags: RawTagsJson { json, hash }, lyrics })
+}
+
+/// A tag key that holds lyrics, by shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LyricsKey {
+    /// `LYRICS`, `UNSYNCEDLYRICS`, `USLT`, `©lyr`: no language in the key.
+    Bare,
+    /// `LYRICS-es` / `LYRICS:es` / `LYRICS_es`: the suffix.
+    Language(String),
+}
+
+/// Whether a key holds lyrics (`None` for any other key). ID3 `TXXX` passes its description.
+/// Vorbis `SYLT` is not here on purpose: the owner's files hold path junk under that name.
+fn lyrics_key(key: &str) -> Option<LyricsKey> {
+    let k = key.to_uppercase();
+    let bare = k.replace([' ', '_'], "");
+    if matches!(bare.as_str(), "LYRICS" | "UNSYNCEDLYRICS" | "USLT" | "©LYR") {
+        return Some(LyricsKey::Bare);
+    }
+    let rest = k.strip_prefix("LYRICS")?;
+    let lang = rest.strip_prefix(['-', ':', '_'])?;
+    (!lang.is_empty()).then(|| LyricsKey::Language(lang.to_owned()))
+}
+
+/// The lyrics texts of every tag read, in tag order, then the `SYLT` ones.
+fn lyrics_of(raw: &mut RawTags) -> Vec<EmbeddedLyrics> {
+    let mut out = Vec::new();
+    for item in raw.tags.iter().flat_map(|t| &t.items) {
+        let named = if item.key == "TXXX" { item.desc.as_deref() } else { Some(item.key.as_str()) };
+        let language = match named.and_then(lyrics_key) {
+            None => continue,
+            Some(LyricsKey::Language(l)) => Some(l),
+            Some(LyricsKey::Bare) => item.lang.clone(),
+        };
+        for v in item.values.iter().filter(|v| !v.trim().is_empty()) {
+            out.push(EmbeddedLyrics { text: v.clone(), language: language.clone() });
+        }
+    }
+    out.append(&mut raw.synced);
+    out
+}
+
+/// An ID3v2 `SYLT` frame as LRC text (one line per entry), when it holds lyrics stamped in
+/// milliseconds. MPEG-frame stamps need the frame duration and are skipped [G-095].
+fn sylt(data: &[u8], flags: lofty::id3::v2::FrameFlags) -> Result<Option<EmbeddedLyrics>, String> {
+    let f = SynchronizedTextFrame::parse(data, ParsingMode::Relaxed, flags).map_err(|e| e.to_string())?;
+    if f.content_type != SyncTextContentType::Lyrics {
+        return Ok(None);
+    }
+    if f.timestamp_format != TimestampFormat::MS {
+        return Err("SYLT stamped in MPEG frames, not read (G-095)".into());
+    }
+    let text = f
+        .content
+        .iter()
+        .map(|(ms, t)| {
+            let (m, s, r) = (ms / 60_000, ms / 1000 % 60, ms % 1000);
+            format!("[{m:02}:{s:02}.{r:03}]{}", t.trim_matches(['\n', '\r']))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let language = String::from_utf8_lossy(&f.language).into_owned();
+    Ok(Some(EmbeddedLyrics { text, language: Some(language) }))
 }
 
 fn vorbis(raw: &mut RawTags, t: &VorbisComments) {
@@ -226,6 +314,13 @@ fn id3v2(raw: &mut RawTags, t: &Id3v2Tag) {
                 items.push(id, Some(&f.owner), None, Some(&ident));
             }
             Frame::Picture(f) => raw.pictures.push(picture(&f.picture)),
+            Frame::Binary(f) if id == "SYLT" => {
+                items.opaque(id);
+                match sylt(&f.data, f.flags()) {
+                    Ok(found) => raw.synced.extend(found),
+                    Err(e) => tracing::warn!(stage = "read", error = %e, "synchronised lyrics frame skipped"),
+                }
+            }
             _ => items.opaque(id),
         }
     }
@@ -325,6 +420,60 @@ mod tests {
     }
 
     #[test]
+    fn lyrics_keys_by_shape() {
+        for k in ["LYRICS", "lyrics", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "Unsynced_Lyrics", "USLT", "©lyr"] {
+            assert_eq!(lyrics_key(k), Some(LyricsKey::Bare), "{k}");
+        }
+        assert_eq!(lyrics_key("LYRICS-es"), Some(LyricsKey::Language("ES".into())));
+        assert_eq!(lyrics_key("lyrics:ja-Latn"), Some(LyricsKey::Language("JA-LATN".into())));
+        for k in ["SYLT", "LYRICIST", "LYRICS-", "TITLE", "COMMENT"] {
+            assert_eq!(lyrics_key(k), None, "{k}");
+        }
+    }
+
+    #[test]
+    fn lyrics_come_from_every_tag_shape() {
+        let mut items = Items(Vec::new());
+        items.text("LYRICS", "[00:01.00] one");
+        items.text("LYRICIST", "not lyrics");
+        items.push("USLT", None, Some("eng".into()), Some("two"));
+        items.push("TXXX", Some("UNSYNCEDLYRICS"), None, Some("three"));
+        items.text("LYRICS-es", "  ");
+        let mut raw = RawTags { tags: vec![RawTag { format: "x", items: items.0 }], ..RawTags::default() };
+        let found = lyrics_of(&mut raw);
+        let texts: Vec<_> = found.iter().map(|l| (l.text.as_str(), l.language.as_deref())).collect();
+        assert_eq!(texts, [("[00:01.00] one", None), ("two", Some("eng")), ("three", None)]);
+    }
+
+    #[test]
+    fn sylt_in_milliseconds_becomes_lrc() {
+        use lofty::TextEncoding;
+        use lofty::config::WriteOptions;
+        use lofty::id3::v2::FrameFlags;
+        let frame = SynchronizedTextFrame::new(
+            TextEncoding::UTF8,
+            *b"eng",
+            TimestampFormat::MS,
+            SyncTextContentType::Lyrics,
+            None,
+            vec![(1_500, "\nHello".into()), (62_250, "World".into())],
+        );
+        let bytes = frame.as_bytes(WriteOptions::default()).unwrap();
+        let got = sylt(&bytes, FrameFlags::default()).unwrap().unwrap();
+        assert_eq!(got.text, "[00:01.500]Hello\n[01:02.250]World");
+        assert_eq!(got.language.as_deref(), Some("eng"));
+        let mpeg = SynchronizedTextFrame::new(
+            TextEncoding::UTF8,
+            *b"eng",
+            TimestampFormat::MPEG,
+            SyncTextContentType::Lyrics,
+            None,
+            vec![(10, "x".into())],
+        );
+        assert!(sylt(&mpeg.as_bytes(WriteOptions::default()).unwrap(), FrameFlags::default()).is_err());
+    }
+
+    #[test]
     fn repeated_keys_merge_and_nul_separated_values_split() {
         let mut items = Items(Vec::new());
         items.text("ARTIST", "Alcalá Norte");
@@ -354,7 +503,7 @@ mod tests {
                 continue;
             }
             let Some(ft) = FileType::from_ext(&ext) else { continue };
-            let raw = read_raw(p, ft).unwrap_or_else(|e| panic!("{e}"));
+            let raw = read_raw(p, ft).unwrap_or_else(|e| panic!("{e}")).tags;
             let v: serde_json::Value = serde_json::from_str(&raw.json).unwrap();
             let items: usize = v["tags"].as_array().unwrap().iter().map(|t| t["items"].as_array().unwrap().len()).sum();
             println!(
@@ -384,7 +533,7 @@ mod tests {
             let p = e.path();
             let Some(ext) = p.extension().and_then(|x| x.to_str()).map(str::to_lowercase) else { continue };
             let Some(ft) = FileType::from_ext(&ext) else { continue };
-            let raw = read_raw(&p, ft).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            let raw = read_raw(&p, ft).unwrap_or_else(|e| panic!("{}: {e}", p.display())).tags;
             let v: serde_json::Value = serde_json::from_str(&raw.json).unwrap();
             let formats: Vec<&str> =
                 v["tags"].as_array().unwrap().iter().map(|t| t["format"].as_str().unwrap()).collect();

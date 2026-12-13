@@ -5,7 +5,7 @@
 //! the read pool and never take the writer.
 //!
 //! A "song" in Subsonic terms is a [`TrackRow`]: a recording as it appears on a release. Which
-//! file plays is decided by [`Store::best_file`] (several files can back one track: the Spotify
+//! file plays is decided by [`Store::best_source`] (several files can back one track: the Spotify
 //! and YT copies of one album).
 
 use std::collections::HashMap;
@@ -15,9 +15,11 @@ use chorus_domain::audio::Codec;
 use chorus_domain::copy_rule::{Candidate, Held, Network, Prefer, Rule, RuleLevel, resolve};
 use chorus_domain::entity::{Artist, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
+use chorus_domain::loudness::Loudness;
 use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::stream::{ProviderId, StreamRef};
 
-use crate::{Result, Store, StoreError};
+use crate::{Editions, Result, Store, StoreError};
 
 /// An artist with how many releases credit them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +28,8 @@ pub struct ArtistRow {
     pub uid: Uid<Artist>,
     pub name: String,
     pub album_count: u32,
+    /// A fetched portrait is kept for them.
+    pub has_image: bool,
 }
 
 /// A release as listed.
@@ -43,6 +47,8 @@ pub struct AlbumRow {
     pub song_count: u32,
     pub duration_ms: u64,
     pub created_ms: i64,
+    /// What most of its tracks are, first (at most five).
+    pub genres: Vec<String>,
 }
 
 /// A track ("song") as listed, with its best file's technical facts.
@@ -65,19 +71,18 @@ pub struct TrackRow {
     pub year: Option<i32>,
     pub duration_ms: Option<u64>,
     pub codec: Codec,
-    pub size: u64,
     pub bitrate_kbps: Option<u32>,
-    pub path: String,
+    pub loudness: Option<Loudness>,
+    pub source: RowSource,
+    /// The strongest first (at most five).
+    pub genres: Vec<String>,
 }
 
-/// The order of an album list (Subsonic `getAlbumList2` types that chorus supports).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AlbumOrder {
-    /// Recently added first.
-    Newest,
-    AlphabeticalByName,
-    AlphabeticalByArtist,
-    Random,
+/// What a listed track's best copy is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowSource {
+    File { path: String, size: u64 },
+    Stream(ProviderId),
 }
 
 /// One keyset page: the rows, and the `after` for the next page (`None`: this was the last).
@@ -94,6 +99,38 @@ impl<T> Keyset<T> {
     pub(crate) fn next_of(ids: &[i64], limit: i64) -> Option<i64> {
         if i64::try_from(ids.len()).is_ok_and(|n| n >= limit) { ids.last().copied() } else { None }
     }
+}
+
+/// The copy chosen to play a track: a file here, or a provider's stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaySource {
+    File(PlayableFile),
+    Stream(PlayableStream),
+}
+
+impl PlaySource {
+    pub const fn codec(&self) -> Codec {
+        match self {
+            Self::File(f) => f.codec,
+            Self::Stream(s) => s.codec,
+        }
+    }
+
+    pub const fn bitrate_kbps(&self) -> Option<u32> {
+        match self {
+            Self::File(f) => f.bitrate_kbps,
+            Self::Stream(s) => s.bitrate_kbps,
+        }
+    }
+}
+
+/// A remote copy to play. Its codec is what the provider usually serves; the answer's own
+/// content type says what it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayableStream {
+    pub stream: StreamRef,
+    pub codec: Codec,
+    pub bitrate_kbps: Option<u32>,
 }
 
 /// The file chosen to play a track.
@@ -116,12 +153,28 @@ impl PlayableFile {
     }
 }
 
+/// A release's file as a cover art source ([`Store::release_art_files`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtFile {
+    pub dir: LibRoot,
+    pub path: LibPath,
+    /// The `pictures` array of the file's latest raw tags (`[{"kind","mime","hash","size"}]`,
+    /// JSON); `None` when its tags were never read.
+    pub pictures: Option<String>,
+}
+
+impl ArtFile {
+    pub fn abs(&self) -> std::path::PathBuf {
+        self.dir.join(&self.path)
+    }
+}
+
 /// A `library_dir.path` read back (absolute by the schema's CHECK).
 pub(crate) fn lib_dir(path: String) -> Result<LibRoot> {
     LibRoot::new(&path).map_err(|_| StoreError::Corrupt { table: "library_dir", column: "path", value: path })
 }
 
-fn u32_of(v: i64) -> u32 {
+pub(crate) fn u32_of(v: i64) -> u32 {
     u32::try_from(v).unwrap_or(0)
 }
 fn u64_of(v: i64) -> u64 {
@@ -184,8 +237,9 @@ impl Store {
         let list = id_list(ids)?;
         let rows = sqlx::query!(
             r#"SELECT al.artist_id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
-                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS "albums!: i64"
-               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
+                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS "albums!: i64",
+                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS "pictured!: i64"
+               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting))
                WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
             list
         )
@@ -194,7 +248,16 @@ impl Store {
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let uid = uid_of("artist", r.uid)?;
-            out.push((r.id, ArtistRow { id: Id::from_raw(r.id), uid, name: r.name, album_count: u32_of(r.albums) }));
+            out.push((
+                r.id,
+                ArtistRow {
+                    id: Id::from_raw(r.id),
+                    uid,
+                    name: r.name,
+                    album_count: u32_of(r.albums),
+                    has_image: r.pictured != 0,
+                },
+            ));
         }
         Ok(in_order(ids, out))
     }
@@ -203,80 +266,41 @@ impl Store {
         let raw = id.raw();
         let row = sqlx::query!(
             r#"SELECT al.text AS "name!: String", a.uuid AS "uid!: String",
-                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0) AS "albums!: i64"
-               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
+                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0) AS "albums!: i64",
+                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS "pictured!: i64"
+               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting))
                WHERE al.artist_id = ?1 AND al.is_primary = 1"#,
             raw
         )
         .fetch_optional(self.reader())
         .await?;
-        row.map(|r| Ok(ArtistRow { id, uid: uid_of("artist", r.uid)?, name: r.name, album_count: u32_of(r.albums) }))
-            .transpose()
+        row.map(|r| {
+            Ok(ArtistRow {
+                id,
+                uid: uid_of("artist", r.uid)?,
+                name: r.name,
+                album_count: u32_of(r.albums),
+                has_image: r.pictured != 0,
+            })
+        })
+        .transpose()
     }
 
     /// Releases crediting an artist, oldest first.
-    pub async fn albums_by_artist(&self, id: Id<Artist>) -> Result<Vec<AlbumRow>> {
-        let raw = id.raw();
+    pub async fn albums_by_artist(&self, id: Id<Artist>, editions: Editions) -> Result<Vec<AlbumRow>> {
+        let (raw, every) = (id.raw(), editions == Editions::Every);
         let ids = sqlx::query_scalar!(
             r#"SELECT r.id AS "id!: i64" FROM release r
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE r.hidden = 0 AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?)
+               WHERE (r.hidden = 0 OR (r.id IN (SELECT id FROM release_visiting) AND EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.hidden = 1)))
+                 AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?1)
+                 AND (?2 OR r.hidden = 1 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
                ORDER BY r.date_year, ra.text COLLATE NOCASE, r.id"#,
-            raw
+            raw,
+            every
         )
         .fetch_all(self.reader())
         .await?;
-        self.album_rows(&ids).await
-    }
-
-    /// One page of albums in the given order.
-    ///
-    /// Ids first, then [`Self::album_rows`] for just that page. Each order is its own static
-    /// query so SQLite can walk an index (`release_by_created` and friends in the schema) instead of sorting every release with
-    /// its computed columns (docs/design/PERF.md).
-    pub async fn albums(&self, order: AlbumOrder, offset: u32, size: u32) -> Result<Vec<AlbumRow>> {
-        let (offset, size) = (i64::from(offset), i64::from(size));
-        let ids = match order {
-            AlbumOrder::Newest => {
-                sqlx::query_scalar!(
-                    r#"SELECT id AS "id!: i64" FROM release WHERE hidden = 0 ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"#,
-                    size,
-                    offset
-                )
-                .fetch_all(self.reader())
-                .await?
-            }
-            AlbumOrder::AlphabeticalByName => {
-                sqlx::query_scalar!(
-                    r#"SELECT ra.release_id AS "id!: i64" FROM release_alias ra JOIN release r ON r.id = ra.release_id
-                       WHERE ra.is_primary = 1 AND r.hidden = 0
-                       ORDER BY ra.text COLLATE NOCASE, ra.release_id LIMIT ? OFFSET ?"#,
-                    size,
-                    offset
-                )
-                .fetch_all(self.reader())
-                .await?
-            }
-            AlbumOrder::AlphabeticalByArtist => {
-                // By the first credited artist, walking a partial index (`artist_credit_part_first_by_name`). Every
-                // release has a first credit (the store refuses uncredited files), so none is
-                // missing from this order.
-                sqlx::query_scalar!(
-                    r#"SELECT r.id AS "id!: i64" FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id
-                       WHERE c.position = 0 AND r.hidden = 0
-                       ORDER BY c.credited_as COLLATE NOCASE, c.credit_id, r.id LIMIT ? OFFSET ?"#,
-                    size,
-                    offset
-                )
-                .fetch_all(self.reader())
-                .await?
-            }
-            AlbumOrder::Random => {
-                sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE hidden = 0 ORDER BY random() LIMIT ?"#, size)
-                    .fetch_all(self.reader())
-                    .await?
-            }
-        };
         self.album_rows(&ids).await
     }
 
@@ -292,14 +316,16 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", ra.text AS "name!: String", r.date_year AS year, r.created_at AS "created!: i64",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist: String",
-                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
-                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid: String",
-                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "songs!: i64",
-                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "duration!: i64"
+            r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", ra.text AS "name!: String", ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER) FROM release_group g WHERE g.id = r.release_group_id)) AS "year?: i64", r.created_at AS "created!: i64",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist?: String",
+                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
+                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
+                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND (rec.hidden = 0 OR r.hidden = 1)) AS "songs!: i64",
+                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND (rec.hidden = 0 OR r.hidden = 1)) AS "duration!: i64",
+                      (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+                        JOIN track t ON t.id = tg.track_id WHERE t.release_id = r.id GROUP BY g.id ORDER BY SUM(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
                FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE r.hidden = 0 AND r.id IN (SELECT value FROM json_each(?1))"#,
+               WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting)) AND r.id IN (SELECT value FROM json_each(?1))"#,
             list
         )
         .fetch_all(self.reader())
@@ -317,6 +343,7 @@ impl Store {
                 song_count: u32_of(r.songs),
                 duration_ms: u64_of(r.duration),
                 created_ms: r.created,
+                genres: crate::genre::names(&r.genres)?,
             };
             out.push((r.id, row));
         }
@@ -331,20 +358,22 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", r.date_year AS year,
+            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER) FROM release_group g WHERE g.id = r.release_group_id)) AS "year?: i64",
                       t.title AS "title!: String", rec.duration_ms,
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist: String",
-                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
-                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid: String",
-                      c.codec AS "codec!: String", f.size AS "size!: i64", c.bitrate_kbps, f.path AS "path!: String"
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist?: String",
+                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
+                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
+                      c.codec AS "codec!: String", c.bitrate_kbps, c.loudness, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String",
+                      (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+                        WHERE tg.track_id = t.id GROUP BY g.id ORDER BY MAX(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN release r ON r.id = t.release_id
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN recording rec ON rec.id = t.recording_id
-               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.kind = 'local' AND c2.status = 'present' AND c2.segment_start_ms IS NULL
+               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.playable = 1
                                       ORDER BY c2.pick_rank DESC, c2.id LIMIT 1)
-               JOIN file f ON f.id = c.file_id
+               LEFT JOIN file f ON f.id = c.file_id
                WHERE t.id IN (SELECT value FROM json_each(?1))"#,
             list
         )
@@ -369,9 +398,13 @@ impl Store {
                 year: year_of(r.year),
                 duration_ms: r.duration_ms.map(u64_of),
                 codec: codec_of(r.codec)?,
-                size: u64_of(r.size),
                 bitrate_kbps: r.bitrate_kbps.map(u32_of),
-                path: r.path,
+                loudness: crate::loudness::loudness_of(r.loudness)?,
+                source: match (r.path, r.provider) {
+                    (Some(path), _) => RowSource::File { path, size: u64_of(r.size.unwrap_or(0)) },
+                    (None, provider) => RowSource::Stream(provider_of(provider)?),
+                },
+                genres: crate::genre::names(&r.genres)?,
             };
             out.push((r.id, row));
         }
@@ -383,7 +416,8 @@ impl Store {
         let raw = id.raw();
         let ids = sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN medium m ON m.id = t.medium_id
-               WHERE t.release_id = ?
+               JOIN recording rec ON rec.id = t.recording_id JOIN release r ON r.id = t.release_id
+               WHERE t.release_id = ? AND (rec.hidden = 0 OR r.hidden = 1)
                ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id"#,
             raw
         )
@@ -392,8 +426,8 @@ impl Store {
         self.track_rows(&ids).await
     }
 
-    /// The track to play for each recording: the one with the best present local copy
-    /// (`copy.pick_rank`: lossless first, the owner's default pick; delivery may transcode it).
+    /// The track to play for each recording: the one with the best playable copy
+    /// (`copy.pick_rank`: an owned file before a stream, then lossless first, the owner's default pick; delivery may transcode it).
     /// A recording with no playable copy is absent.
     /// Playlist entries and their mirror files name recordings; this turns them into tracks.
     pub async fn playable_tracks(&self, recordings: &[Id<Recording>]) -> Result<HashMap<Id<Recording>, TrackRow>> {
@@ -403,8 +437,8 @@ impl Store {
         let raw: Vec<i64> = recordings.iter().map(|r| r.raw()).collect();
         let list = id_list(&raw)?;
         let ids = sqlx::query_scalar!(
-            r#"SELECT (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
-                       WHERE t.recording_id = r.value AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+            r#"SELECT (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id
+                       WHERE t.recording_id = r.value AND c.playable = 1
                        ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "track?: i64"
                FROM json_each(?) r"#,
             list
@@ -475,16 +509,44 @@ impl Store {
         Ok(Keyset { items: self.track_rows(&ids).await?, next })
     }
 
-    /// The file to play for a track, for `user` on `network`: the copy [`served_copy`] picks.
-    pub async fn best_file(
+    /// The file or stream to play for a track, for `user` on `network`: the copy [`served_copy`] picks.
+    pub async fn best_source(
         &self,
         id: Id<Track>,
         user: Option<UserId>,
         network: Network,
-    ) -> Result<Option<PlayableFile>> {
+    ) -> Result<Option<PlaySource>> {
         let mut conn = self.reader().acquire().await?;
         let Some(copy) = served_copy(&mut conn, id, user, network).await? else { return Ok(None) };
-        self.copy_file(Id::from_raw(copy)).await
+        self.copy_source(Id::from_raw(copy)).await
+    }
+
+    /// A release's present local audio files in track order, each with the pictures its latest
+    /// raw tags list. Embedded cover art is chosen from these (design/COVER-ART.md); a file that
+    /// backs several tracks (a CUE image) appears once per track.
+    pub async fn release_art_files(&self, id: Id<Release>) -> Result<Vec<ArtFile>> {
+        let raw = id.raw();
+        let rows = sqlx::query!(
+            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String",
+                      (SELECT json_extract(ft.tags, '$.pictures') FROM file_tags ft WHERE ft.file_id = f.id
+                       ORDER BY ft.seen_at DESC LIMIT 1) AS "pictures: String"
+               FROM track t
+               JOIN medium m ON m.id = t.medium_id
+               JOIN copy c ON c.track_id = t.id AND c.kind = 'local' AND c.status = 'present'
+               JOIN file f ON f.id = c.file_id
+               JOIN library_dir d ON d.id = f.dir_id
+               WHERE t.release_id = ?
+               ORDER BY m.position, t.position, c.pick_rank DESC, f.id"#,
+            raw
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            let Ok(path) = LibPath::existing(r.path) else { continue };
+            out.push(ArtFile { dir: lib_dir(r.dir)?, path, pictures: r.pictures });
+        }
+        Ok(out)
     }
 
     /// One file of a release, with its directory (its folder is where cover art lives).
@@ -508,7 +570,7 @@ impl Store {
 
 /// The copy a track streams as for `user` on `network` (design/COPY-RULES.md): their song pin
 /// (`copy_preference`) when that copy can play, else their copy rules (`copy_rule`, narrowest
-/// level first), else the best copy by `copy.pick_rank`. Only present local whole files play.
+/// level first), else the best copy by `copy.pick_rank`. Only playable copies (`copy.playable`) are considered.
 /// The decision is [`chorus_domain::copy_rule::resolve`]; this gathers its inputs. Shared by the
 /// streams, plays (the copy heard) and copy lists. `None` user: the default pick.
 pub(crate) async fn served_copy(
@@ -517,102 +579,138 @@ pub(crate) async fn served_copy(
     user: Option<UserId>,
     network: Network,
 ) -> Result<Option<i64>> {
-    let (raw, u) = (track.raw(), user.map(Id::raw));
-    let pin = match u {
-        None => None,
-        Some(u) => {
-            sqlx::query_scalar!(
-                // The pin for this track's edition beats the every-edition pin.
-                r#"SELECT p.copy_id AS "c!: i64" FROM copy_preference p JOIN track t ON t.id = ?1
-               WHERE p.user_id = ?2 AND p.recording_id = t.recording_id
-                 AND (p.release_id IS NULL OR p.release_id = t.release_id)
-               ORDER BY p.release_id IS NULL LIMIT 1"#,
-                raw,
-                u
-            )
-            .fetch_optional(&mut *conn)
-            .await?
+    Ok(served_copies(conn, &[track.raw()], user, network).await?.remove(&track.raw()))
+}
+
+/// [`served_copy`] for many tracks in three queries (pins, candidate copies, rules), whatever
+/// their number: the bulk snapshot's copy lists ask for a page of recordings at once. A track
+/// with nothing to play is absent. [`served_copy`] is this with one track, so the two can't drift.
+pub(crate) async fn served_copies(
+    conn: &mut sqlx::SqliteConnection,
+    tracks: &[i64],
+    user: Option<UserId>,
+    network: Network,
+) -> Result<HashMap<i64, i64>> {
+    if tracks.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let (list, u) = (id_list(tracks)?, user.map(Id::raw));
+    // The pin for a track's edition beats the every-edition pin: the first row per track wins.
+    let mut pins: HashMap<i64, i64> = HashMap::new();
+    if let Some(u) = u {
+        let rows = sqlx::query!(
+            r#"SELECT t.id AS "track!: i64", p.copy_id AS "c!: i64"
+               FROM json_each(?1) j JOIN track t ON t.id = j.value
+               JOIN copy_preference p ON p.user_id = ?2 AND p.recording_id = t.recording_id
+                                     AND (p.release_id IS NULL OR p.release_id = t.release_id)
+               ORDER BY t.id, p.release_id IS NULL"#,
+            list,
+            u
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        for r in rows {
+            pins.entry(r.track).or_insert(r.c);
         }
-    };
-    // The track's playable copies, and the pinned copy (it may be another track's copy of the
-    // same recording) when it can play.
+    }
+    // Each track's playable copies, and its pinned copy (it may be another track's copy of the
+    // same recording) when that can play.
+    let pairs: Vec<(i64, Option<i64>)> = tracks.iter().map(|t| (*t, pins.get(t).copied())).collect();
+    let pairs = serde_json::to_string(&pairs).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))?;
     let rows = sqlx::query!(
-        r#"SELECT c.id AS "id!: i64", c.codec AS "codec!: String", c.bitrate_kbps, c.provenance AS "provenance!: String",
-                  lr.path AS "root?: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
-           FROM copy c JOIN file f ON f.id = c.file_id LEFT JOIN library_root lr ON lr.id = f.root_id
-           WHERE (c.track_id = ?1 OR c.id = ?2)
-             AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL"#,
-        raw,
-        pin
+        r#"SELECT json_extract(j.value, '$[0]') AS "track!: i64", c.id AS "id!: i64", c.codec AS "codec!: String",
+                  c.bitrate_kbps, c.provenance AS "provenance!: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
+           FROM json_each(?1) j
+           JOIN copy c ON (c.track_id = json_extract(j.value, '$[0]') OR c.id = json_extract(j.value, '$[1]'))
+           WHERE c.playable = 1
+           ORDER BY 1, c.id"#,
+        pairs
     )
     .fetch_all(&mut *conn)
     .await?;
-    let copies = rows
-        .into_iter()
-        .map(|r| {
-            Ok(Candidate {
-                id: r.id,
-                codec: Codec::parse(&r.codec).ok_or_else(|| corrupt("copy", "codec", &r.codec))?,
-                bitrate_kbps: r.bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
-                provenance: Provenance::parse(&r.provenance)
-                    .ok_or_else(|| corrupt("copy", "provenance", &r.provenance))?,
-                root: r.root,
-                held: if matches!(r.kind.as_str(), "cached" | "remote") { Held::Streamed } else { Held::Owned },
-                rank: r.rank,
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let rules = match u {
-        None => Vec::new(),
-        Some(u) => copy_rules_for(conn, raw, u).await?,
+    let mut candidates: HashMap<i64, Vec<Candidate>> = HashMap::new();
+    for r in rows {
+        candidates.entry(r.track).or_default().push(Candidate {
+            id: r.id,
+            codec: Codec::parse(&r.codec).ok_or_else(|| corrupt("copy", "codec", &r.codec))?,
+            bitrate_kbps: r.bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
+            provenance: Provenance::parse(&r.provenance).ok_or_else(|| corrupt("copy", "provenance", &r.provenance))?,
+            held: if matches!(r.kind.as_str(), "cached" | "remote") { Held::Streamed } else { Held::Owned },
+            rank: r.rank,
+        });
+    }
+    let mut rules = match u {
+        None => HashMap::new(),
+        Some(u) => copy_rules_for(conn, &list, u).await?,
     };
-    Ok(resolve(&copies, pin, &rules, network))
+    let mut out = HashMap::with_capacity(tracks.len());
+    for t in tracks {
+        let copies = candidates.remove(t).unwrap_or_default();
+        let rules = rules.remove(t).unwrap_or_default();
+        if let Some(c) = resolve(&copies, pins.get(t).copied(), &rules, network) {
+            out.insert(*t, c);
+        }
+    }
+    Ok(out)
+}
+
+/// A remote copy's provider, read back.
+fn provider_of(provider: Option<String>) -> Result<ProviderId> {
+    let text = provider.unwrap_or_default();
+    ProviderId::parse(&text).ok_or_else(|| corrupt("copy", "provider", &text))
+}
+
+/// A remote copy's stream, read back.
+pub(crate) fn stream_of(provider: Option<String>, key: Option<String>) -> Result<StreamRef> {
+    let key = key.unwrap_or_default();
+    StreamRef::parse(provider_of(provider)?, &key).map_err(|_| corrupt("copy", "provider_ref", &key))
 }
 
 fn corrupt(table: &'static str, column: &'static str, value: &str) -> StoreError {
     StoreError::Corrupt { table, column, value: value.to_owned() }
 }
 
-/// `user`'s copy rules that reach `track`: its edition, its album, any artist credited on the
-/// track, its recording or its edition, and the user's rules for everything.
-async fn copy_rules_for(conn: &mut sqlx::SqliteConnection, track: i64, user: i64) -> Result<Vec<Rule>> {
+/// `user`'s copy rules that reach each track (`tracks`: a JSON id list): its edition, its album,
+/// any artist credited on the track, its recording or its edition, and the user's rules for
+/// everything. Keyed by track.
+async fn copy_rules_for(conn: &mut sqlx::SqliteConnection, tracks: &str, user: i64) -> Result<HashMap<i64, Vec<Rule>>> {
     let rows = sqlx::query!(
-        r#"SELECT q.level AS "level!: String", q.network AS "network!: String", q.prefer AS "prefer!: String",
-                  q.codec, q.provenance, lr.path AS "root?: String"
-           FROM copy_rule q LEFT JOIN library_root lr ON lr.id = q.root_id
-           JOIN track t ON t.id = ?1 JOIN release rl ON rl.id = t.release_id JOIN recording rc ON rc.id = t.recording_id
-           WHERE q.user_id = ?2
+        r#"SELECT t.id AS "track!: i64", q.level AS "level!: String", q.network AS "network!: String",
+                  q.prefer AS "prefer!: String", q.codec, q.provenance
+           FROM json_each(?1) j
+           JOIN track t ON t.id = j.value JOIN release rl ON rl.id = t.release_id JOIN recording rc ON rc.id = t.recording_id
+           JOIN copy_rule q ON q.user_id = ?2
              AND (q.level = 'all'
                OR (q.level = 'edition' AND q.release_id = t.release_id)
                OR (q.level = 'album' AND q.release_group_id = rl.release_group_id)
                OR (q.level = 'artist' AND q.artist_id IN
-                     (SELECT artist_id FROM artist_credit_part WHERE credit_id IN (t.credit_id, rc.credit_id, rl.credit_id))))"#,
-        track,
+                     (SELECT artist_id FROM artist_credit_part WHERE credit_id IN (t.credit_id, rc.credit_id, rl.credit_id))))
+           ORDER BY t.id, q.id"#,
+        tracks,
         user
     )
     .fetch_all(&mut *conn)
     .await?;
-    rows.into_iter()
-        .map(|r| {
-            let bad = |column: &'static str| corrupt("copy_rule", column, "?");
-            let prefer = match r.prefer.as_str() {
-                "codec" => Prefer::Codec(r.codec.as_deref().and_then(Codec::parse).ok_or_else(|| bad("codec"))?),
-                "lossless" => Prefer::Lossless,
-                "smallest" => Prefer::Smallest,
-                "provenance" => Prefer::Provenance(
-                    r.provenance.as_deref().and_then(Provenance::parse).ok_or_else(|| bad("provenance"))?,
-                ),
-                "root" => Prefer::Root(r.root.ok_or_else(|| bad("root"))?),
-                "stream" => Prefer::Stream,
-                other => return Err(corrupt("copy_rule", "prefer", other)),
-            };
-            Ok(Rule {
-                level: RuleLevel::parse(&r.level).ok_or_else(|| bad("level"))?,
-                network: Network::parse(&r.network).ok_or_else(|| bad("network"))?,
-                prefer,
-            })
-        })
-        .collect()
+    let mut out: HashMap<i64, Vec<Rule>> = HashMap::new();
+    for r in rows {
+        let bad = |column: &'static str| corrupt("copy_rule", column, "?");
+        let prefer = match r.prefer.as_str() {
+            "codec" => Prefer::Codec(r.codec.as_deref().and_then(Codec::parse).ok_or_else(|| bad("codec"))?),
+            "lossless" => Prefer::Lossless,
+            "smallest" => Prefer::Smallest,
+            "provenance" => Prefer::Provenance(
+                r.provenance.as_deref().and_then(Provenance::parse).ok_or_else(|| bad("provenance"))?,
+            ),
+            "stream" => Prefer::Stream,
+            other => return Err(corrupt("copy_rule", "prefer", other)),
+        };
+        out.entry(r.track).or_default().push(Rule {
+            level: RuleLevel::parse(&r.level).ok_or_else(|| bad("level"))?,
+            network: Network::parse(&r.network).ok_or_else(|| bad("network"))?,
+            prefer,
+        });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -641,16 +739,20 @@ mod tests {
         }
         tx.commit().await.unwrap();
         let names = |rows: Vec<AlbumRow>| rows.into_iter().map(|r| r.name).collect::<Vec<_>>();
-        let by_name = names(store.albums(AlbumOrder::AlphabeticalByName, 0, 10).await.unwrap());
+        let by_name = names(store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 10).await.unwrap());
         assert_eq!(by_name, ["Alpha", "Mid", "zeta"], "case-insensitive");
-        let by_artist = names(store.albums(AlbumOrder::AlphabeticalByArtist, 0, 10).await.unwrap());
+        let by_artist = names(store.albums(AlbumOrder::AlphabeticalByArtist, Editions::Every, 0, 10).await.unwrap());
         assert_eq!(by_artist, ["zeta", "Mid", "Alpha"], "Abba, Mika, zola");
-        let newest = names(store.albums(AlbumOrder::Newest, 0, 10).await.unwrap());
+        let newest = names(store.albums(AlbumOrder::Newest, Editions::Every, 0, 10).await.unwrap());
         assert_eq!(newest.len(), 3);
-        let mut random = names(store.albums(AlbumOrder::Random, 0, 10).await.unwrap());
+        let mut random = names(store.albums(AlbumOrder::Random, Editions::Every, 0, 10).await.unwrap());
         random.sort();
         assert_eq!(random, ["Alpha", "Mid", "zeta"]);
-        assert_eq!(names(store.albums(AlbumOrder::AlphabeticalByName, 1, 1).await.unwrap()), ["Mid"], "paging");
+        assert_eq!(
+            names(store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 1, 1).await.unwrap()),
+            ["Mid"],
+            "paging"
+        );
     }
 
     /// Keyset pages walk every row once in id order even when rows before the cursor are
@@ -730,6 +832,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::AlbumOrder;
     use crate::library::{EditionFacts, NewLocalFile, TagArtist, TagFacts};
     use crate::testutil::store;
 
@@ -760,12 +863,13 @@ mod tests {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                genres: Vec::new(),
             },
         }
     }
 
     #[tokio::test]
-    async fn browse_album_tracks_search_and_best_file() {
+    async fn browse_album_tracks_search_and_best_source() {
         let (store, _dir) = store().await;
         let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
@@ -774,7 +878,7 @@ mod tests {
         tx.upsert_local_file(&file("Sync/b-hq.opus", "Black Sheep", 2, 256), scan).await.unwrap();
         tx.commit().await.unwrap();
 
-        let albums = store.albums(AlbumOrder::AlphabeticalByName, 0, 10).await.unwrap();
+        let albums = store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 10).await.unwrap();
         assert_eq!(albums.len(), 1);
         let album = &albums[0];
         assert_eq!(album.artist, "Metric feat. Brie Larson"); // derived from ordered parts
@@ -783,9 +887,10 @@ mod tests {
         let tracks = store.album_tracks(album.id).await.unwrap();
         let titles: Vec<_> = tracks.iter().map(|t| t.title.as_str()).collect();
         assert_eq!(titles, ["Intro", "Black Sheep"]); // track order, not insertion order
-        assert_eq!(tracks[1].path, "Sync/b-hq.opus"); // the better copy is the one listed
+        assert_eq!(tracks[1].source, RowSource::File { path: "Sync/b-hq.opus".into(), size: 10 }); // the better copy is the one listed
 
-        let best = store.best_file(tracks[1].id, None, Network::Any).await.unwrap().unwrap();
+        let best = store.best_source(tracks[1].id, None, Network::Any).await.unwrap().unwrap();
+        let PlaySource::File(best) = best else { panic!("a file") };
         assert_eq!(best.path.as_path(), std::path::Path::new("Sync/b-hq.opus"));
 
         let idx = index(&store).await;

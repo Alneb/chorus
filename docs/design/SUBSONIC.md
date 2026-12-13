@@ -5,17 +5,25 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 ## What works
 | Method | Notes |
 |---|---|
-| `ping`, `getLicense`, `getMusicFolders` | one folder, "Music" |
+| `ping`, `getLicense`, `getMusicFolders` | one virtual folder, "Music", by design (below) |
 | `getOpenSubsonicExtensions` | no auth needed (spec). Advertises `apiKeyAuthentication` v1 |
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
-| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`. Other types return a clear error (they need listens, ratings, genres: M2+) |
+| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`, `recent` and `frequent` (the last and the most played, G-116), `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`, `byGenre`. Other types return a clear error (they need listens and ratings: M2+) |
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
+| `getRandomSongs` | G-246, session 016: `size` (default 10, at most 500) songs picked by the user's shuffler (Settings) over the library, within `fromYear`/`toYear` (bounds leave out undated releases); songs hidden from shuffle never appear, and weighted never picks a hated one. `musicFolderId` changes nothing (one folder). `genre` (any spelling) keeps to its songs; one the library lacks answers none. The native `GET /api/library/random-tracks` is the same service call |
+| `getGenres`, `getSongsByGenre` | G-245, session 017: every genre with its counts; a genre's songs (`count` default 10, at most 500; `offset`). Songs and albums carry `genre` and `genres` ([GENRES](GENRES.md)) |
+| `getAlbumList`, `search2`, `search` | the older non-ID3 forms (G-244, session 016), answered by the same reads: albums come as directories (`isDir`, `title`, `parent` = the album artist, as on Navidrome); `search2` takes `search3`'s parameters; `search` (1.0) lists songs as `match`, searching `any` or `artist`+`album`+`title` together, paged by `count`/`offset`; `totalHits` is offset plus the page (chorus doesn't count the whole result); `newerThan` is ignored |
 | `stream` | the original (`ServeFile`: Range → 206, conditional requests), or an ffmpeg transcode when `maxBitRate`/`format` ask for it (see Transcoding). `timeOffset` supported (extension `transcodeOffset`) |
 | `download` | always the original file |
-| `getCoverArt` | the album folder's `cover|folder|front.{jpg,jpeg,png,webp}`; `Cache-Control: public, max-age=86400`. `size` is ignored (thumbnails come with the art pipeline) |
+| `getArtistInfo(2)`, `getAlbumInfo(2)` | G-247, session 017: `biography` or `notes` (ending with the page and licence it came from) and `musicBrainzId`; an album's or song's id names its artist or album. No image URLs [G-333], no similar artists [G-181] ([ARTIST-INFO](ARTIST-INFO.md)) |
+| `getCoverArt` | an artist's id gives their portrait, when one was fetched; else: the embedded front cover of the album's tracks, else another embedded picture, else the folder's `cover|folder|front.{jpg,jpeg,png,webp}`, served from the server's art cache; `size` gives a JPEG thumbnail rounded up to 64/128/256/512/1024 px (never upscaled); `Cache-Control: public, max-age=86400`. See design/COVER-ART.md |
 | `scrobble` | `submission=true` (default): a listen of each `id`, at `time` (ms) or one track length before now, linked to the track at once; `submission=false`: "now playing" only. Repeats are deduplicated. See [SCROBBLES.md](SCROBBLES.md) |
 | `star`, `unstar` | `id` (songs) = love / clear the love (a hate set elsewhere is kept), `albumId`, `artistId` = stars; repeatable; every id checked first. Needs the `playlists` scope. Loves reach ListenBrainz and Last.fm through the outbox. See [SCROBBLES.md §Likes and deletes](SCROBBLES.md#likes-and-deletes) |
 | `getStarred2`, `getStarred` | starred artists, albums, songs (same payload, `starred2` / `starred`) |
+| `getLyricsBySongId` | OpenSubsonic `songLyrics` (advertised, v1): `lyricsList.structuredLyrics[]`, best version first (original before translations, synced before plain, the owner's files before LRCLIB), `lang` `und` when unknown, `line[{start?, value}]`; an instrumental verdict is left out (an empty list says the same). See [LYRICS.md](LYRICS.md) §7 |
+| `getLyrics` | classic: `artist` + `title` → the best version of the best-ranked song whose title and artist match (case ignored) as plain text (`value`); no match, an empty `lyrics` |
+| `startScan`, `getScanStatus` | G-218, session 017: the native API's library scan (one at a time, whoever asks; `startScan` while one runs answers its state). `scanStatus` has `scanning`, `count` (files handled in the running stage; between scans, the files the last one saw) and `lastScan` (also sent by Navidrome and gonic). Needs the `curate` scope, which no Subsonic app has by default: without it, error 50 |
+| `getPlayQueue`, `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex` | G-153, session 017: chorus's two-layer queue (context + the person's queue, design/SHUFFLE.md) flattened into one list: the context already played, now, the person's queue, the rest of the context. Saving **the same list** moves only now (a jump) and the position, so apps that save every few seconds to keep the position don't flatten the layers; saving **another list** makes it the context, in the app's order with shuffle off, and empties the person's queue (its songs are in the list); no `id` clears the queue. OpenSubsonic's `indexBasedQueue` (listed in `getOpenSubsonicExtensions`) adds the `ByIndex` forms, whose `currentIndex` tells a song queued twice apart. `changed` is the queue's last edit or position save; `changedBy` is always `chorus` (the server doesn't keep which app saved). **What Subsonic loses:** the layer split, the context's name and source, the shuffle algorithm, seed and un-shuffle, repeat, the history, and entry ids. Needs the `playlists` scope (as the native queue) |
 | `starred` field | an ISO date on every song, album and artist listed anywhere, when starred (how Symfonium and Feishin show hearts) |
 
 Unknown methods answer **HTTP 404** with a Subsonic error saying "`<name>` is not implemented by chorus yet".
@@ -84,3 +92,23 @@ Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's a
 _Updated in session-001 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (scrobble)._
 _Updated in session-004 — 2026-12-08 (star/unstar, getStarred2, starred fields)._
+
+## One music folder, by design (session 010)
+`getMusicFolders` answers one folder even with several library directories. Chorus merges a
+song's copies across directories (one album can have its FLAC in one and its Opus in another),
+and the copy rules pick which copy plays, so a Subsonic folder filter has no clean meaning: it
+would split albums the library shows as one. Directories are also storage, not identity (the
+files will be reorganised on disk). `musicFolderId` is therefore ignored. Per-user folder access
+(a later `user_library_dir` table) is the case that would revisit this: then the folder list
+becomes "what this person may see", still one entry per person.
+
+_Updated in session-010 — 2026-12-10 (one virtual music folder, by design)._
+_Updated in session-012 — 2026-12-10 (lyrics: getLyricsBySongId with songLyrics, getLyrics)._
+_Updated in session-012 — 2026-12-10 (getCoverArt: embedded art first, the art cache, `size` thumbnails)._
+_Updated in session-016 — 2026-12-11 (getAlbumList, search2, search: G-244)._
+_Updated in session-016 — 2026-12-11 (getRandomSongs: G-246)._
+
+_Updated in session-017 — 2026-12-12 (startScan and getScanStatus: G-218)._
+_Updated in session-017 — 2026-12-12 (the play queue: G-153)._
+_Updated after session-017 — 2026-12-12 (genres: G-245)._
+_Updated after session-017 — 2026-12-12 (artist and album info, portraits)._

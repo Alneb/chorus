@@ -128,8 +128,8 @@ mod tests {
     async fn users_see_shared_changes_and_only_their_own_private_ones() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let ann = tx.create_user("ann", false).await.unwrap();
-        let bob = tx.create_user("bob", false).await.unwrap();
+        let ann = tx.create_user(&chorus_domain::user::UserName::parse("ann").unwrap(), false).await.unwrap();
+        let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
 
         let mut tx = store.write().await.unwrap();

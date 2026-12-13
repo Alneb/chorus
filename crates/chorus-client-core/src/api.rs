@@ -12,19 +12,23 @@
 use std::time::Duration;
 
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
-use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, TrackUid};
+use chorus_domain::id::{
+    ArtistUid, DeviceUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, ScrobbleAccountUid, TrackUid,
+};
 use chorus_domain::like::Feeling;
-use chorus_domain::listen::ImportSource;
-use chorus_domain::outbox::Sink;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
+use chorus_wire::accounts::DeviceStreamQuality;
+use chorus_wire::alerts::Alerts;
 use chorus_wire::curation::{
     BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef, LibraryStats,
     MergeRequest, ReviewDto, ReviewPage, ScanStatus,
 };
+use chorus_wire::discover::{ExtractorAdmin, SetExtractorHold};
 use chorus_wire::imports::{ImportId, ImportStatus};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SkipDto, TrackDto};
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
 use chorus_wire::per_user::{
     ExclusionDto, ExclusionOut, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
@@ -32,7 +36,7 @@ use chorus_wire::per_user::{
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
 use chorus_wire::settings::{ServerSettingsPage, ServerSettingsPatch, UserSettingsDto, UserSettingsPatch};
-use chorus_wire::sinks::{LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
+use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use chorus_wire::sync::SyncPage;
 use reqwest::{Method, StatusCode, Url};
 use serde::Serialize;
@@ -41,6 +45,8 @@ use thiserror::Error;
 
 /// Requests that take longer are treated as unreachable (and retried later).
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// A download's ceiling (an hour-long lossless mix over a thin connection).
+const LONG: Duration = Duration::from_secs(6 * 3600);
 
 /// Why a request failed.
 #[derive(Debug, Error)]
@@ -97,6 +103,13 @@ pub struct Api {
     base: Url,
     http: reqwest::Client,
     key: std::sync::Arc<Secret<String>>,
+}
+
+/// `?before=…&limit=…`, with only what is given.
+pub(crate) fn page_query(before: Option<EventUid>, limit: Option<u32>) -> String {
+    let parts = [before.map(|b| format!("before={b}")), limit.map(|l| format!("limit={l}"))];
+    let given: Vec<String> = parts.into_iter().flatten().collect();
+    if given.is_empty() { String::new() } else { format!("?{}", given.join("&")) }
 }
 
 impl Api {
@@ -207,6 +220,33 @@ impl Api {
         Ok((status, resp.bytes().await.map_err(Failure::Unreachable)?.to_vec()))
     }
 
+    /// The body behind a signed URL the server returned (`/cover/…`): no key is sent, the
+    /// signature is the credential. A 404 is `Ok(None)`.
+    pub async fn fetch_signed(&self, url: &str) -> Result<Option<Vec<u8>>, Failure> {
+        let (status, bytes) = self.request(self.http.get(self.resolve(url)?)).await?;
+        match status {
+            StatusCode::NOT_FOUND => Ok(None),
+            s if s.is_success() => Ok(Some(bytes)),
+            status => Err(Failure::Status { status, message: error_message(&bytes) }),
+        }
+    }
+
+    /// The body behind a signed URL, from byte `from`, to be read as it arrives (a download). No
+    /// overall timeout: the caller gives up when the bytes stop coming.
+    pub async fn open_signed(&self, url: &str, from: u64) -> Result<reqwest::Response, Failure> {
+        let mut req = self.http.get(self.resolve(url)?).timeout(LONG);
+        if from > 0 {
+            req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
+        }
+        let resp = req.send().await.map_err(Failure::Unreachable)?;
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(resp);
+        }
+        let bytes = resp.bytes().await.map_err(Failure::Unreachable)?;
+        Err(Failure::Status { status, message: error_message(&bytes) })
+    }
+
     /// The event socket's URL (`ws`/`wss` for `http`/`https`) and the `Authorization` value.
     pub fn events(&self) -> Result<(Url, String), Failure> {
         let mut url = self.at("api/events")?;
@@ -299,15 +339,7 @@ impl Api {
 
     /// The user's own journal of mark changes (likes, stars, ratings, exclusions), newest first.
     pub async fn my_journal(&self, before: Option<EventUid>, limit: Option<u32>) -> Result<MarkPage, Failure> {
-        let mut q: Vec<String> = Vec::new();
-        if let Some(b) = before {
-            q.push(format!("before={b}"));
-        }
-        if let Some(l) = limit {
-            q.push(format!("limit={l}"));
-        }
-        let sep = if q.is_empty() { "" } else { "?" };
-        self.get(&format!("api/me/journal{sep}{}", q.join("&"))).await
+        self.get(&format!("api/me/journal{}", page_query(before, limit))).await
     }
 
     /// Take back one of the user's own mark changes (refused once undone or changed since).
@@ -360,6 +392,21 @@ impl Api {
     /// Change some server settings (admins); applied live, journaled.
     pub async fn set_admin_settings(&self, patch: &ServerSettingsPatch) -> Result<ServerSettingsPage, Failure> {
         self.send(Method::PATCH, "api/admin/settings", Some(patch)).await
+    }
+
+    /// The extractor, its environments and its update history (admins) [G-161].
+    pub async fn admin_extractor(&self) -> Result<ExtractorAdmin, Failure> {
+        self.get("api/admin/extractor").await
+    }
+
+    /// Pin the active extractor environment (`hold`), or let updates run again (admins).
+    pub async fn set_extractor_hold(&self, hold: bool, reason: Option<String>) -> Result<ExtractorAdmin, Failure> {
+        self.send(Method::POST, "api/admin/extractor/hold", Some(&SetExtractorHold { hold, reason })).await
+    }
+
+    /// Ask the server to check for a newer extractor now (admins); the steps show in the history.
+    pub async fn check_extractor(&self) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::POST, "api/admin/extractor/check", None).await
     }
 
     /// Take back one server-setting change (admins), by its history entry's `id`.
@@ -444,6 +491,108 @@ impl Api {
         self.get("api/me/settings").await
     }
 
+    /// Search the stream providers through the server (YouTube Music, YouTube; online only).
+    /// `wait_ms` is how long the server waits for slow providers (it reports the rest `late`).
+    pub async fn discover_search(
+        &self,
+        query: &str,
+        limit: u8,
+        wait_ms: u32,
+    ) -> Result<chorus_wire::discover::DiscoverSearch, Failure> {
+        let params = [("q", query.to_owned()), ("limit", limit.to_string()), ("wait_ms", wait_ms.to_string())];
+        self.with_query::<(), _>(Method::GET, "api/discover/search", &params, None).await
+    }
+
+    /// The Discover home: shelves made from the user's own listens and marks, with why [G-314].
+    pub async fn discover_home(&self) -> Result<chorus_wire::discover::DiscoverHome, Failure> {
+        self.get("api/discover/home").await
+    }
+
+    /// Who is near an artist of the library, most of them not in it [G-181].
+    pub async fn related_artists(
+        &self,
+        id: chorus_domain::id::ArtistUid,
+    ) -> Result<Vec<chorus_wire::discover::RelatedArtistDto>, Failure> {
+        self.get(&format!("api/discover/artists/{id}/related")).await
+    }
+
+    /// "Not interested" in a suggested artist, or (`false`) take that back.
+    pub async fn dismiss_artist(
+        &self,
+        mbid: chorus_domain::id::Mbid<chorus_domain::entity::Artist>,
+        dismissed: bool,
+    ) -> Result<(), Failure> {
+        let body = chorus_wire::discover::DismissArtist { mbid, dismissed };
+        self.send_empty(Method::POST, "api/discover/dismiss", Some(&body)).await
+    }
+
+    /// An album with every track, whatever part of it is here. `at` as the server names pages:
+    /// `chorus:<id>`, `ytmusic:<id>`, `catalogue:<id>`, `musicbrainz:<id>`. Online only.
+    pub async fn full_album(&self, at: &str) -> Result<chorus_wire::whole::FullAlbumDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/album", &[("at", at.to_owned())], None).await
+    }
+
+    /// An artist with every album, the missing ones too. Online only.
+    pub async fn full_artist(&self, at: &str) -> Result<chorus_wire::whole::FullArtistDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/artist", &[("at", at.to_owned())], None).await
+    }
+
+    /// Look for a listed song that has no stream yet (its `find` id). Changes nothing.
+    pub async fn find_song(&self, id: &str) -> Result<chorus_wire::whole::SongFound, Failure> {
+        let body = chorus_wire::whole::FindSong { id: id.to_owned() };
+        self.send(Method::POST, "api/discover/find", Some(&body)).await
+    }
+
+    /// Save an album: love it, and give its songs with a known stream a place here.
+    pub async fn save_album(&self, at: &str) -> Result<chorus_wire::whole::AlbumSaved, Failure> {
+        let body = chorus_wire::whole::SaveAlbum { at: at.to_owned() };
+        self.send(Method::POST, "api/discover/save", Some(&body)).await
+    }
+
+    /// Give a discovery row (its `hit`) a place in the library, so it plays, is loved or is
+    /// playlisted like any track [G-165]. Online only.
+    pub async fn materialise(&self, hit: &str) -> Result<chorus_wire::discover::Materialised, Failure> {
+        let body = chorus_wire::discover::Materialise { hit: hit.to_owned() };
+        self.send(Method::POST, "api/discover/materialise", Some(&body)).await
+    }
+
+    /// The parts of a streamed track that aren't the music (empty for files) [G-256].
+    pub async fn track_skips(&self, id: TrackUid) -> Result<Vec<SkipDto>, Failure> {
+        self.get(&format!("api/library/tracks/{id}/skips")).await
+    }
+
+    /// How loud the song is along its length (empty for streams) [G-344].
+    pub async fn track_waveform(&self, id: TrackUid) -> Result<Vec<u8>, Failure> {
+        let w: chorus_wire::library::WaveformDto = self.get(&format!("api/library/tracks/{id}/waveform")).await?;
+        Ok(w.levels)
+    }
+
+    /// Each stream provider's state and the extractor's health (online only) [G-189].
+    pub async fn discover_providers(&self) -> Result<chorus_wire::discover::ProvidersStatus, Failure> {
+        self.get("api/discover/providers").await
+    }
+
+    /// What needs the user now (online only; a `Change::Alerts` says when to ask again) [G-033].
+    pub async fn alerts(&self) -> Result<Alerts, Failure> {
+        self.get("api/alerts").await
+    }
+
+    /// A device's stream-quality override (`None` inside: it follows the account's setting). A
+    /// device key reads its OWN device's only (owner, session 012).
+    pub async fn device_stream_quality(&self, device: DeviceUid) -> Result<DeviceStreamQuality, Failure> {
+        self.get(&format!("api/devices/{device}/stream-quality")).await
+    }
+
+    /// Set (or, with `None`, clear) a device's stream-quality override; this device's only.
+    pub async fn set_device_stream_quality(
+        &self,
+        device: DeviceUid,
+        quality: Option<chorus_domain::quality::StreamQuality>,
+    ) -> Result<DeviceStreamQuality, Failure> {
+        let body = DeviceStreamQuality { quality };
+        self.send(Method::PUT, &format!("api/devices/{device}/stream-quality"), Some(&body)).await
+    }
+
     /// Change some of the user's settings; answers all of them.
     pub async fn set_my_settings(&self, patch: &UserSettingsPatch) -> Result<UserSettingsDto, Failure> {
         self.send(Method::PATCH, "api/me/settings", Some(patch)).await
@@ -469,6 +618,20 @@ impl Api {
     pub async fn post_plays(&self, events: &[PlayEventIn]) -> Result<PlayEventsOut, Failure> {
         let body = PlayEventsIn { events: events.to_vec() };
         self.send(Method::POST, "api/plays", Some(&body)).await
+    }
+
+    /// `GET /api/library/random-tracks`: a random mix of `size` tracks by the user's shuffler;
+    /// `genre` keeps to one genre's songs, `seed` repeats a mix (G-246; the TUI's "play a mix"
+    /// is G-259).
+    pub async fn random_tracks(
+        &self,
+        size: u32,
+        genre: Option<chorus_domain::id::GenreUid>,
+        seed: Option<u64>,
+    ) -> Result<RandomTracks, Failure> {
+        let genre = genre.map(|g| format!("&genre={g}")).unwrap_or_default();
+        let seed = seed.map(|s| format!("&seed={s}")).unwrap_or_default();
+        self.get(&format!("api/library/random-tracks?size={size}{genre}{seed}")).await
     }
 
     /// `GET /api/library/stats`: library totals and files per codec.
@@ -548,7 +711,7 @@ impl Api {
     // Administration (scope `admin`) is browser-only (owner, session 007): the server refuses
     // `admin` to every device key, so this client has no admin methods.
 
-    // ── sinks (scope `scrobble`): the user's ListenBrainz and Last.fm accounts ──
+    // ── sinks (scope `scrobble`): the user's scrobble accounts, named by uuid ──
     // Devices, one's password and "log out everywhere" are session-only routes: a device key
     // (this client) is refused there by design, so they have no method here.
 
@@ -557,15 +720,17 @@ impl Api {
         self.get("api/sinks").await
     }
 
-    /// Connect (or replace) the ListenBrainz account; the token is checked by the server first.
-    pub async fn set_listenbrainz_token(&self, token: &str) -> Result<SinkDto, Failure> {
-        let body = LbToken { token: token.to_owned() };
+    /// Connect a ListenBrainz-protocol account at `target` (or replace the token of the one
+    /// already there); the token is checked by the server first.
+    pub async fn set_listenbrainz_token(&self, token: &str, target: AccountTarget) -> Result<SinkDto, Failure> {
+        let body = LbToken { token: token.to_owned(), target };
         self.send(Method::PUT, "api/sinks/listenbrainz/token", Some(&body)).await
     }
 
-    /// Start linking Last.fm: open `url`, approve, then [`Self::lastfm_finish`].
-    pub async fn lastfm_start(&self) -> Result<LastFmStarted, Failure> {
-        self.send::<(), _>(Method::POST, "api/sinks/lastfm/start", None).await
+    /// Start linking a Last.fm-protocol account at `target`: open `url`, approve, then
+    /// [`Self::lastfm_finish`].
+    pub async fn lastfm_start(&self, target: AccountTarget) -> Result<LastFmStarted, Failure> {
+        self.send(Method::POST, "api/sinks/lastfm/start", Some(&target)).await
     }
 
     /// Finish linking Last.fm; a 409 means "not approved yet" (ask again later).
@@ -574,20 +739,21 @@ impl Api {
         self.send(Method::POST, "api/sinks/lastfm/finish", Some(&body)).await
     }
 
-    /// Switch forwarding to `sink` on or off.
-    pub async fn set_sink_enabled(&self, sink: Sink, on: bool) -> Result<SinkDto, Failure> {
+    /// Switch forwarding to `account` on or off.
+    pub async fn set_sink_enabled(&self, account: ScrobbleAccountUid, on: bool) -> Result<SinkDto, Failure> {
         let action = if on { "enable" } else { "disable" };
-        self.json_at::<(), _>(Method::POST, &["api", "sinks", sink.as_str(), action], None).await
+        let id = account.to_string();
+        self.json_at::<(), _>(Method::POST, &["api", "sinks", &id, action], None).await
     }
 
-    /// Forget the account at `sink` (queued listens wait for a new one).
-    pub async fn remove_sink(&self, sink: Sink) -> Result<(), Failure> {
-        self.no_content::<()>(Method::DELETE, &["api", "sinks", sink.as_str()], None).await
+    /// Forget `account`, with its queue.
+    pub async fn remove_sink(&self, account: ScrobbleAccountUid) -> Result<(), Failure> {
+        self.no_content::<()>(Method::DELETE, &["api", "sinks", &account.to_string()], None).await
     }
 
-    /// Send every waiting delivery to `sink` now.
-    pub async fn retry_sink(&self, sink: Sink) -> Result<Retried, Failure> {
-        self.json_at::<(), _>(Method::POST, &["api", "sinks", sink.as_str(), "retry"], None).await
+    /// Send every waiting delivery to `account` now.
+    pub async fn retry_sink(&self, account: ScrobbleAccountUid) -> Result<Retried, Failure> {
+        self.json_at::<(), _>(Method::POST, &["api", "sinks", &account.to_string(), "retry"], None).await
     }
 
     // ── imports ──
@@ -596,7 +762,7 @@ impl Api {
     /// the server, poll [`Self::import`].
     pub async fn start_import(
         &self,
-        format: ImportSource,
+        format: ImportFormat,
         files: Vec<(String, Vec<u8>)>,
     ) -> Result<ImportStatus, Failure> {
         let mut form = reqwest::multipart::Form::new();

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\" FROM file\n               WHERE dir_id = (SELECT dir_id FROM scan WHERE id = ?1) AND kind = 'lyrics' AND seen_scan <> ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f71a0c4d2a64cef606b87b10937096269cec3ab20c50775a72cc13f251620ebb"
+}

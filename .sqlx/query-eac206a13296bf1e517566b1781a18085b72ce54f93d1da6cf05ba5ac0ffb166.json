@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE event SET payload = ?, undo = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "eac206a13296bf1e517566b1781a18085b72ce54f93d1da6cf05ba5ac0ffb166"
+}

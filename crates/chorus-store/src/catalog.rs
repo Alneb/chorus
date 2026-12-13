@@ -27,7 +27,8 @@ use chorus_domain::path::LibPath;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType};
 use chorus_domain::title::RecordingVersion;
 
-use crate::browse::{PlayableFile, id_list, served_copy, uid_of};
+use crate::browse::u32_of;
+use crate::browse::{PlaySource, PlayableFile, PlayableStream, id_list, served_copies, uid_of};
 use crate::{Result, Store, StoreError};
 
 /// The catalogue entities a bulk snapshot walks ([`Store::catalog_ids_after`]).
@@ -70,6 +71,8 @@ pub struct GroupRow {
     pub mbid: Option<String>,
     /// Every edition is hidden.
     pub hidden: bool,
+    /// When the library first held it (its row was made: the first scan that found it).
+    pub added: chorus_domain::time::UnixMs,
 }
 
 /// One edition (release) of a group.
@@ -243,9 +246,6 @@ pub struct ArtistProfileRow {
     pub groups: Vec<GroupRow>,
 }
 
-fn u32_of(v: i64) -> u32 {
-    u32::try_from(v).unwrap_or(0)
-}
 fn u64_of(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
@@ -385,6 +385,39 @@ impl Store {
         Ok(crate::Keyset { items: ids, next })
     }
 
+    /// How many ids [`Self::catalog_ids_after`] walks for `kind` in all (the same filters): a
+    /// snapshot's progress total.
+    pub async fn catalog_count(&self, kind: CatalogKind, hidden: HiddenRows) -> Result<u32> {
+        let all = hidden.include();
+        let n = match kind {
+            CatalogKind::ReleaseGroup => {
+                sqlx::query_scalar!(
+                    r#"SELECT COUNT(*) AS "n!: i64" FROM release_group g
+                       WHERE ?1 OR EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0)"#,
+                    all
+                )
+                .fetch_one(self.reader())
+                .await?
+            }
+            CatalogKind::Release => {
+                sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM release WHERE ?1 OR hidden = 0"#, all)
+                    .fetch_one(self.reader())
+                    .await?
+            }
+            CatalogKind::Recording => {
+                sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM recording WHERE ?1 OR hidden = 0"#, all)
+                    .fetch_one(self.reader())
+                    .await?
+            }
+            CatalogKind::Artist => {
+                sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM artist WHERE ?1 OR hidden = 0"#, all)
+                    .fetch_one(self.reader())
+                    .await?
+            }
+        };
+        Ok(u32_of(n))
+    }
+
     /// Release groups with an id above `after`, by id (keyset paging for full copies).
     pub async fn release_groups_after(
         &self,
@@ -411,6 +444,12 @@ impl Store {
         Ok(self.group_rows(&[id.raw()], hidden).await?.into_iter().next())
     }
 
+    /// Release groups by id, in the order given; absent (or hidden, unless included) ones are
+    /// skipped.
+    pub async fn release_groups(&self, ids: &[Id<ReleaseGroup>], hidden: HiddenRows) -> Result<Vec<GroupRow>> {
+        self.group_rows(&raw_ids(ids), hidden).await
+    }
+
     /// The full rows of these groups, in the order given; hidden groups only with `Include`.
     async fn group_rows(&self, ids: &[i64], hidden: HiddenRows) -> Result<Vec<GroupRow>> {
         if ids.is_empty() {
@@ -421,10 +460,10 @@ impl Store {
             r#"SELECT g.id AS "id!: i64", g.uuid AS "uid!: String", g.mbid, g.credit_id AS "credit!: i64",
                       g.primary_type, g.secondary_types AS "secondary!: String",
                       g.default_release_id AS "default_id?: i64", dr.uuid AS "default_uid?: String",
-                      g.default_pinned AS "pinned!: i64",
+                      g.default_pinned AS "pinned!: i64", g.created_at AS "added!: i64",
                       (SELECT ra.text FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                        WHERE r.release_group_id = g.id ORDER BY (r.id = g.default_release_id) DESC, r.id LIMIT 1) AS "title!: String",
-                      (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id) AS "first_year?: i64",
+                      ifnull(CAST(substr(g.first_date, 1, 4) AS INTEGER), (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id)) AS "first_year?: i64",
                       (SELECT COUNT(*) FROM release r WHERE r.release_group_id = g.id AND (?2 OR r.hidden = 0)) AS "editions!: i64",
                       NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS "hidden!: bool"
                FROM release_group g LEFT JOIN release dr ON dr.id = g.default_release_id
@@ -452,6 +491,7 @@ impl Store {
                 pinned: r.pinned == 1,
                 mbid: r.mbid,
                 hidden: r.hidden,
+                added: chorus_domain::time::UnixMs(r.added),
             };
             out.push((r.id, row));
         }
@@ -461,17 +501,39 @@ impl Store {
     /// Every edition of a group, oldest first, **hidden ones included** (the default-edition
     /// rule ranks them all; callers filter what they show).
     pub async fn group_editions(&self, id: Id<ReleaseGroup>) -> Result<Vec<EditionRow>> {
-        let raw = id.raw();
-        let ids =
-            sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id = ? ORDER BY id"#, raw)
-                .fetch_all(self.reader())
-                .await?;
-        self.edition_rows(&ids).await
+        Ok(self.groups_editions(&[id]).await?.remove(&id).unwrap_or_default())
+    }
+
+    /// [`Self::group_editions`] for many groups, in a fixed number of queries.
+    pub async fn groups_editions(
+        &self,
+        groups: &[Id<ReleaseGroup>],
+    ) -> Result<HashMap<Id<ReleaseGroup>, Vec<EditionRow>>> {
+        if groups.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let list = id_list(&raw_ids(groups))?;
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id IN (SELECT value FROM json_each(?1)) ORDER BY id"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut out: HashMap<Id<ReleaseGroup>, Vec<EditionRow>> = HashMap::new();
+        for e in self.edition_rows(&ids).await? {
+            out.entry(e.group).or_default().push(e);
+        }
+        Ok(out)
     }
 
     /// One edition, hidden or not (the caller applies its [`HiddenRows`]).
     pub async fn edition(&self, id: Id<Release>) -> Result<Option<EditionRow>> {
-        Ok(self.edition_rows(&[id.raw()]).await?.into_iter().next())
+        Ok(self.editions(&[id]).await?.into_iter().next())
+    }
+
+    /// Editions by id, in the order given, hidden or not; ids with no row are skipped.
+    pub async fn editions(&self, ids: &[Id<Release>]) -> Result<Vec<EditionRow>> {
+        self.edition_rows(&raw_ids(ids)).await
     }
 
     async fn edition_rows(&self, ids: &[i64]) -> Result<Vec<EditionRow>> {
@@ -552,27 +614,40 @@ impl Store {
     /// An edition's media with their tracks, in disc and track order; tracks of hidden
     /// recordings only with `Include`.
     pub async fn edition_media(&self, id: Id<Release>, hidden: HiddenRows) -> Result<Vec<MediumRow>> {
-        let (raw, all) = (id.raw(), hidden.include());
+        Ok(self.editions_media(&[id], hidden).await?.remove(&id).unwrap_or_default())
+    }
+
+    /// [`Self::edition_media`] for many editions, in a fixed number of queries. An edition with
+    /// no track the read shows is absent.
+    pub async fn editions_media(
+        &self,
+        ids: &[Id<Release>],
+        hidden: HiddenRows,
+    ) -> Result<HashMap<Id<Release>, Vec<MediumRow>>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
         let rows = sqlx::query!(
-            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", rec.uuid AS "rec_uid!: String",
+            r#"SELECT t.release_id AS "release!: i64", t.id AS "id!: i64", t.uuid AS "uid!: String", rec.uuid AS "rec_uid!: String",
                       m.position AS "disc!: i64", m.format, m.title AS mtitle,
                       t.position, t.number, t.title AS "title!: String", t.credit_id AS "credit!: i64",
                       COALESCE(t.duration_ms, rec.duration_ms) AS "duration?: i64", rec.hidden AS "hidden!: bool",
-                      EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local' AND c.status = 'present'
-                                                       AND c.segment_start_ms IS NULL) AS "playable!: bool"
+                      EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) AS "playable!: bool"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
-               WHERE t.release_id = ?1 AND (?2 OR rec.hidden = 0)
-               ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id"#,
-            raw,
+               WHERE t.release_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rec.hidden = 0)
+               ORDER BY t.release_id, m.position, COALESCE(t.position, 0), t.title, t.id"#,
+            list,
             all
         )
         .fetch_all(self.reader())
         .await?;
         let credits = self.credits(&rows.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
-        let mut media: Vec<MediumRow> = Vec::new();
+        let mut out: HashMap<Id<Release>, Vec<MediumRow>> = HashMap::new();
         for r in rows {
+            let media = out.entry(Id::from_raw(r.release)).or_default();
             let disc = u32_of(r.disc);
             if media.last().is_none_or(|m| m.position != disc) {
                 media.push(MediumRow {
@@ -598,95 +673,130 @@ impl Store {
                 m.tracks.push(track);
             }
         }
-        Ok(media)
+        Ok(out)
     }
 
     /// A recording with its appearances (editions the read shows) and roles.
     pub async fn recording_detail(&self, id: Id<Recording>, hidden: HiddenRows) -> Result<Option<RecordingDetail>> {
-        let (raw, all) = (id.raw(), hidden.include());
-        let Some(r) = sqlx::query!(
-            r#"SELECT rec.uuid AS "uid!: String", al.text AS "title!: String", rec.credit_id AS "credit!: i64",
+        Ok(self.recording_details(&[id], hidden).await?.into_iter().next())
+    }
+
+    /// [`Self::recording_detail`] for many recordings, in the order given and in a fixed number
+    /// of queries; absent (or hidden, unless included) ones are skipped.
+    pub async fn recording_details(&self, ids: &[Id<Recording>], hidden: HiddenRows) -> Result<Vec<RecordingDetail>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
+        let heads = sqlx::query!(
+            r#"SELECT rec.id AS "id!: i64", rec.uuid AS "uid!: String", al.text AS "title!: String", rec.credit_id AS "credit!: i64",
                       rec.duration_ms, rec.isrc, rec.mbid, rec.version, rec.hidden AS "hidden!: bool"
                FROM recording rec JOIN recording_alias al ON al.recording_id = rec.id AND al.is_primary = 1
-               WHERE rec.id = ?"#,
-            raw
+               WHERE rec.id IN (SELECT value FROM json_each(?1))"#,
+            list
         )
-        .fetch_optional(self.reader())
-        .await?
-        else {
-            return Ok(None);
-        };
-        if !hidden.shows(r.hidden) {
-            return Ok(None);
+        .fetch_all(self.reader())
+        .await?;
+        let heads: Vec<_> = heads.into_iter().filter(|r| hidden.shows(r.hidden)).collect();
+        if heads.is_empty() {
+            return Ok(Vec::new());
         }
-        let apps = sqlx::query!(
-            r#"SELECT t.uuid AS "track!: String", rel.uuid AS "release!: String", ra.text AS "release_title!: String",
-                      g.uuid AS "group_uid!: String", m.position AS "disc!: i64", t.position, t.number, t.title AS "title!: String"
+        let shown = id_list(&heads.iter().map(|r| r.id).collect::<Vec<_>>())?;
+        let mut appearances: HashMap<i64, Vec<AppearanceRow>> = HashMap::new();
+        for a in sqlx::query!(
+            r#"SELECT t.recording_id AS "rec!: i64", t.uuid AS "track!: String", rel.uuid AS "release!: String",
+                      ra.text AS "release_title!: String", g.uuid AS "group_uid!: String", m.position AS "disc!: i64",
+                      t.position, t.number, t.title AS "title!: String"
                FROM track t
                JOIN release rel ON rel.id = t.release_id
                JOIN release_group g ON g.id = rel.release_group_id
                JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1
                JOIN medium m ON m.id = t.medium_id
-               WHERE t.recording_id = ?1 AND (?2 OR rel.hidden = 0)
-               ORDER BY rel.date_year IS NULL, rel.date_year, rel.id"#,
-            raw,
-            all
-        )
-        .fetch_all(self.reader())
-        .await?;
-        let appearances = apps
-            .into_iter()
-            .map(|a| {
-                Ok(AppearanceRow {
-                    track_uid: uid_of("track", a.track)?,
-                    release_uid: uid_of("release", a.release)?,
-                    release_title: a.release_title,
-                    group_uid: uid_of("release_group", a.group_uid)?,
-                    disc: u32_of(a.disc),
-                    position: a.position.map(u32_of),
-                    number: a.number,
-                    title: a.title,
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let roles = sqlx::query!(
-            r#"SELECT a.uuid AS "uid!: String", al.text AS "name!: String", cr.role AS "role!: String",
-                      cr.credited_as, cr.source AS "source!: String"
-               FROM credit_role cr
-               JOIN artist a ON a.id = cr.artist_id
-               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
-               WHERE cr.recording_id = ?1 AND (?2 OR a.hidden = 0)
-               ORDER BY cr.role, al.sort_key, cr.id"#,
-            raw,
+               WHERE t.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rel.hidden = 0)
+               ORDER BY t.recording_id, rel.date_year IS NULL, rel.date_year, rel.id, t.id"#,
+            shown,
             all
         )
         .fetch_all(self.reader())
         .await?
-        .into_iter()
-        .map(|x| {
-            Ok(RoleRow {
+        {
+            appearances.entry(a.rec).or_default().push(AppearanceRow {
+                track_uid: uid_of("track", a.track)?,
+                release_uid: uid_of("release", a.release)?,
+                release_title: a.release_title,
+                group_uid: uid_of("release_group", a.group_uid)?,
+                disc: u32_of(a.disc),
+                position: a.position.map(u32_of),
+                number: a.number,
+                title: a.title,
+            });
+        }
+        let mut roles: HashMap<i64, Vec<RoleRow>> = HashMap::new();
+        for x in sqlx::query!(
+            r#"SELECT cr.recording_id AS "rec!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
+                      cr.role AS "role!: String", cr.credited_as, cr.source AS "source!: String"
+               FROM credit_role cr
+               JOIN artist a ON a.id = cr.artist_id
+               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+               WHERE cr.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR a.hidden = 0)
+               ORDER BY cr.recording_id, cr.role, al.sort_key, cr.id"#,
+            shown,
+            all
+        )
+        .fetch_all(self.reader())
+        .await?
+        {
+            roles.entry(x.rec).or_default().push(RoleRow {
                 artist_uid: uid_of("artist", x.uid)?,
                 name: x.name,
                 role: wire("credit_role", "role", x.role, CreditRole::parse)?,
                 credited_as: x.credited_as,
                 source: wire("credit_role", "source", x.source, FactSource::parse)?,
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-        let credit = self.credits(&[r.credit]).await?.remove(&r.credit).unwrap_or_default();
-        Ok(Some(RecordingDetail {
-            id,
-            uid: uid_of("recording", r.uid)?,
-            title: r.title,
-            credit,
-            duration_ms: r.duration_ms.map(u64_of),
-            isrc: r.isrc,
-            mbid: r.mbid,
-            version: opt_wire("recording", "version", r.version, RecordingVersion::parse)?,
-            hidden: r.hidden,
-            appearances,
-            roles,
-        }))
+            });
+        }
+        let credits = self.credits(&heads.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
+        let mut out = HashMap::with_capacity(heads.len());
+        for r in heads {
+            let detail = RecordingDetail {
+                id: Id::from_raw(r.id),
+                uid: uid_of("recording", r.uid)?,
+                title: r.title,
+                credit: credits.get(&r.credit).cloned().unwrap_or_default(),
+                duration_ms: r.duration_ms.map(u64_of),
+                isrc: r.isrc,
+                mbid: r.mbid,
+                version: opt_wire("recording", "version", r.version, RecordingVersion::parse)?,
+                hidden: r.hidden,
+                appearances: appearances.remove(&r.id).unwrap_or_default(),
+                roles: roles.remove(&r.id).unwrap_or_default(),
+            };
+            out.insert(detail.id, detail);
+        }
+        Ok(take_in_order(ids, out))
+    }
+
+    /// The recordings among `ids` the read shows (hidden ones only with `Include`), with their
+    /// public ids: the cheap existence check of a copy list.
+    pub async fn recordings_shown(
+        &self,
+        ids: &[Id<Recording>],
+        hidden: HiddenRows,
+    ) -> Result<HashMap<Id<Recording>, Uid<Recording>>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
+        sqlx::query!(
+            r#"SELECT id AS "id!: i64", uuid AS "uid!: String" FROM recording
+               WHERE id IN (SELECT value FROM json_each(?1)) AND (?2 OR hidden = 0)"#,
+            list,
+            all
+        )
+        .fetch_all(self.reader())
+        .await?
+        .into_iter()
+        .map(|r| Ok((Id::from_raw(r.id), uid_of("recording", r.uid)?)))
+        .collect()
     }
 
     /// A recording's copies, best first (present, lossless, higher bitrate); with `Exclude`
@@ -697,31 +807,47 @@ impl Store {
         hidden: HiddenRows,
         reader: Option<UserId>,
     ) -> Result<Vec<CopyRow>> {
-        let (raw, all) = (id.raw(), hidden.include());
+        Ok(self.recordings_copies(&[id], hidden, reader).await?.remove(&id).unwrap_or_default())
+    }
+
+    /// [`Self::recording_copies`] for many recordings, in a fixed number of queries. A recording
+    /// with no copy is absent.
+    pub async fn recordings_copies(
+        &self,
+        ids: &[Id<Recording>],
+        hidden: HiddenRows,
+        reader: Option<UserId>,
+    ) -> Result<HashMap<Id<Recording>, Vec<CopyRow>>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
         let rows = sqlx::query!(
-            r#"SELECT c.id AS "id!: i64", c.uuid AS "uid!: String", c.kind AS "kind!: String", c.media AS "media!: String",
-                      c.codec AS "codec!: String", c.lossless AS "lossless!: bool", c.bitrate_kbps, c.sample_rate, c.bit_depth,
-                      c.channels, c.duration_ms, c.provenance AS "provenance!: String", c.status AS "status!: String",
-                      c.segment_start_ms, c.segment_end_ms, f.path AS "path?: String", c.provider,
+            r#"SELECT c.recording_id AS "rec!: i64", c.id AS "id!: i64", c.uuid AS "uid!: String", c.kind AS "kind!: String",
+                      c.media AS "media!: String", c.codec AS "codec!: String", c.lossless AS "lossless!: bool", c.bitrate_kbps,
+                      c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS "provenance!: String",
+                      c.status AS "status!: String", c.segment_start_ms, c.segment_end_ms, f.path AS "path?: String", c.provider, c.playable AS "playable!: bool",
                       t.uuid AS "track_uid?: String", rel.uuid AS "release_uid?: String", c.added_at AS "added!: i64"
                FROM copy c
                LEFT JOIN file f ON f.id = c.file_id
                LEFT JOIN track t ON t.id = c.track_id
                LEFT JOIN release rel ON rel.id = t.release_id
-               WHERE c.recording_id = ?1 AND (?2 OR c.status = 'present')
-               ORDER BY c.status = 'present' DESC, c.pick_rank DESC, c.id"#,
-            raw,
+               WHERE c.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR c.status = 'present')
+               ORDER BY c.recording_id, c.status = 'present' DESC, c.pick_rank DESC, c.id"#,
+            list,
             all
         )
         .fetch_all(self.reader())
         .await?;
-        let default = self.default_copy(id, reader).await?;
+        let defaults = self.default_copies(ids, reader).await?;
         let pins = match reader {
-            Some(u) => self.copy_pins_of(u, id).await?,
-            None => Vec::new(),
+            Some(u) => self.copy_pins_of(u, ids).await?,
+            None => HashMap::new(),
         };
-        let mut out = Vec::with_capacity(rows.len());
+        let mut out: HashMap<Id<Recording>, Vec<CopyRow>> = HashMap::new();
         for r in rows {
+            let rec = Id::from_raw(r.rec);
+            let pins = pins.get(&rec).map_or(&[][..], Vec::as_slice);
             let kind = wire("copy", "kind", r.kind, CopyKind::parse)?;
             let status = wire("copy", "status", r.status, CopyStatus::parse)?;
             let segment = r.segment_start_ms.map(|s| (u64_of(s), r.segment_end_ms.map(u64_of)));
@@ -729,7 +855,7 @@ impl Store {
                 (Some(t), Some(rel)) => Some((uid_of("track", t)?, uid_of("release", rel)?)),
                 _ => None,
             };
-            out.push(CopyRow {
+            out.entry(rec).or_default().push(CopyRow {
                 id: Id::from_raw(r.id),
                 uid: uid_of("copy", r.uid)?,
                 kind,
@@ -744,13 +870,13 @@ impl Store {
                 provenance: wire("copy", "provenance", r.provenance, Provenance::parse)?,
                 status,
                 segment,
-                streamable: streamable(kind, status, segment.is_some(), r.path.is_some()),
+                streamable: r.playable,
                 path: r.path,
                 provider: r.provider,
                 found_on,
                 added_at: r.added,
                 choice: CopyChoice {
-                    plays: default == Some(r.id),
+                    plays: defaults.get(&rec) == Some(&r.id),
                     pinned: pins.iter().any(|(e, c)| e.is_none() && c.raw() == r.id),
                     pinned_on: pins.iter().filter(|(_, c)| c.raw() == r.id).filter_map(|(e, _)| *e).collect(),
                 },
@@ -759,22 +885,29 @@ impl Store {
         Ok(out)
     }
 
-    /// The copy the plain stream plays for a recording: its playable track's served copy (the
-    /// same two rules playlists and `/stream/{track}` use).
-    async fn default_copy(&self, id: Id<Recording>, reader: Option<UserId>) -> Result<Option<i64>> {
-        let Some(track) = self.playable_tracks(&[id]).await?.remove(&id) else { return Ok(None) };
+    /// The copy the plain stream plays for each recording: its playable track's served copy
+    /// (the same two rules playlists and `/stream/{track}` use).
+    async fn default_copies(
+        &self,
+        ids: &[Id<Recording>],
+        reader: Option<UserId>,
+    ) -> Result<HashMap<Id<Recording>, i64>> {
+        let tracks = self.playable_tracks(ids).await?;
+        let raw: Vec<i64> = tracks.values().map(|t| t.id.raw()).collect();
         let mut conn = self.reader().acquire().await?;
-        served_copy(&mut conn, track.id, reader, Network::Any).await
+        let served = served_copies(&mut conn, &raw, reader, Network::Any).await?;
+        Ok(tracks.into_iter().filter_map(|(rec, t)| served.get(&t.id.raw()).map(|c| (rec, *c))).collect())
     }
 
-    /// The file a chosen copy plays from: a present local whole-file copy, else `None`
-    /// (segments, streams and discs aren't served this way yet).
-    pub async fn copy_file(&self, id: Id<entity::Copy>) -> Result<Option<PlayableFile>> {
+    /// What a chosen copy plays from: its whole file or its stream, else `None` (a missing file;
+    /// segments and discs aren't served yet).
+    pub async fn copy_source(&self, id: Id<entity::Copy>) -> Result<Option<PlaySource>> {
         let raw = id.raw();
         let Some(r) = sqlx::query!(
-            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String", c.codec AS "codec!: String", f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64", c.bitrate_kbps
-               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
-               WHERE c.id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL"#,
+            r#"SELECT d.path AS "dir?: String", f.path AS "path?: String", c.codec AS "codec!: String", f.size AS "size?: i64", f.mtime_ms AS "mtime?: i64", c.bitrate_kbps,
+                      c.provider, c.provider_ref
+               FROM copy c LEFT JOIN file f ON f.id = c.file_id LEFT JOIN library_dir d ON d.id = f.dir_id
+               WHERE c.id = ? AND c.playable = 1"#,
             raw
         )
         .fetch_optional(self.reader())
@@ -782,72 +915,71 @@ impl Store {
         else {
             return Ok(None);
         };
-        let path = LibPath::existing(&r.path).map_err(|_| StoreError::Corrupt {
+        let (codec, bitrate_kbps) = (wire("copy", "codec", r.codec, Codec::parse)?, r.bitrate_kbps.map(u32_of));
+        let (Some(dir), Some(path)) = (r.dir, r.path) else {
+            let stream = crate::browse::stream_of(r.provider, r.provider_ref)?;
+            return Ok(Some(PlaySource::Stream(PlayableStream { stream, codec, bitrate_kbps })));
+        };
+        let path = LibPath::existing(&path).map_err(|_| StoreError::Corrupt {
             table: "file",
             column: "path",
-            value: r.path.clone(),
+            value: path.clone(),
         })?;
-        Ok(Some(PlayableFile {
-            dir: crate::browse::lib_dir(r.dir)?,
+        Ok(Some(PlaySource::File(PlayableFile {
+            dir: crate::browse::lib_dir(dir)?,
             path,
-            codec: wire("copy", "codec", r.codec, Codec::parse)?,
-            size: u64_of(r.size),
-            mtime_ms: r.mtime,
-            bitrate_kbps: r.bitrate_kbps.map(u32_of),
-        }))
+            codec,
+            size: u64_of(r.size.unwrap_or(0)),
+            mtime_ms: r.mtime.unwrap_or(0),
+            bitrate_kbps,
+        })))
     }
 
     /// An artist's profile: names, relations (to artists the read shows), and albums.
     pub async fn artist_profile(&self, id: Id<Artist>, hidden: HiddenRows) -> Result<Option<ArtistProfileRow>> {
-        let (raw, all) = (id.raw(), hidden.include());
-        let Some(a) = sqlx::query!(
-            r#"SELECT a.uuid AS "uid!: String", al.text AS "name!: String", a.sort_name, a.kind, a.disambiguation, a.mbid,
-                      a.hidden AS "hidden!: bool"
-               FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
-               WHERE a.id = ?"#,
-            raw
-        )
-        .fetch_optional(self.reader())
-        .await?
-        else {
-            return Ok(None);
-        };
-        if !hidden.shows(a.hidden) {
-            return Ok(None);
+        Ok(self.artist_profiles(&[id], hidden).await?.into_iter().next())
+    }
+
+    /// [`Self::artist_profile`] for many artists, in the order given and in a fixed number of
+    /// queries; absent (or hidden, unless included) ones are skipped.
+    pub async fn artist_profiles(&self, ids: &[Id<Artist>], hidden: HiddenRows) -> Result<Vec<ArtistProfileRow>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
         }
-        let aliases = sqlx::query!(
-            r#"SELECT text AS "text!: String", kind AS "kind!: String", source AS "source!: String", is_primary AS "primary!: bool"
-               FROM artist_alias WHERE artist_id = ? ORDER BY is_primary DESC, sort_key, text"#,
-            raw
+        let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
+        let heads = sqlx::query!(
+            r#"SELECT a.id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String", a.sort_name, a.kind,
+                      a.disambiguation, a.mbid, a.hidden AS "hidden!: bool"
+               FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+               WHERE a.id IN (SELECT value FROM json_each(?1))"#,
+            list
         )
         .fetch_all(self.reader())
-        .await?
-        .into_iter()
-        .map(|x| {
-            Ok(AliasRow {
-                text: x.text,
-                kind: wire("artist_alias", "kind", x.kind, AliasKind::parse)?,
-                source: wire("artist_alias", "source", x.source, AliasSource::parse)?,
-                primary: x.primary,
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-        let relations = sqlx::query!(
-            r#"SELECT r.kind AS "kind!: String", (r.from_artist = ?1) AS "outgoing!: bool", o.uuid AS "uid!: String",
-                      oal.text AS "name!: String", r.begin_date, r.end_date, r.source AS "source!: String"
-               FROM artist_relation r
-               JOIN artist o ON o.id = CASE WHEN r.from_artist = ?1 THEN r.to_artist ELSE r.from_artist END
+        .await?;
+        let heads: Vec<_> = heads.into_iter().filter(|a| hidden.shows(a.hidden)).collect();
+        if heads.is_empty() {
+            return Ok(Vec::new());
+        }
+        let shown = id_list(&heads.iter().map(|a| a.id).collect::<Vec<_>>())?;
+        let mut aliases = self.aliases_of(&shown).await?;
+        // A relation between two artists of the page is listed under each, as each one reads it.
+        let mut relations: HashMap<i64, Vec<RelationRow>> = HashMap::new();
+        for x in sqlx::query!(
+            r#"SELECT me.id AS "me!: i64", r.kind AS "kind!: String", (r.from_artist = me.id) AS "outgoing!: bool",
+                      o.uuid AS "uid!: String", oal.text AS "name!: String", r.begin_date, r.end_date, r.source AS "source!: String"
+               FROM artist me
+               JOIN artist_relation r ON r.from_artist = me.id OR r.to_artist = me.id
+               JOIN artist o ON o.id = CASE WHEN r.from_artist = me.id THEN r.to_artist ELSE r.from_artist END
                JOIN artist_alias oal ON oal.artist_id = o.id AND oal.is_primary = 1
-               WHERE (r.from_artist = ?1 OR r.to_artist = ?1) AND (?2 OR o.hidden = 0)
-               ORDER BY r.kind, oal.sort_key, r.id"#,
-            raw,
+               WHERE me.id IN (SELECT value FROM json_each(?1)) AND (?2 OR o.hidden = 0)
+               ORDER BY me.id, r.kind, oal.sort_key, r.id"#,
+            shown,
             all
         )
         .fetch_all(self.reader())
         .await?
-        .into_iter()
-        .map(|x| {
-            Ok(RelationRow {
+        {
+            relations.entry(x.me).or_default().push(RelationRow {
                 kind: wire("artist_relation", "kind", x.kind, ArtistRelationKind::parse)?,
                 outgoing: x.outgoing,
                 other_uid: uid_of("artist", x.uid)?,
@@ -855,37 +987,82 @@ impl Store {
                 begin: x.begin_date,
                 end: x.end_date,
                 source: wire("artist_relation", "source", x.source, FactSource::parse)?,
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-        let group_ids = sqlx::query_scalar!(
-            r#"SELECT r.release_group_id AS "id!: i64" FROM release r
-               WHERE r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id = ?1)
-               GROUP BY r.release_group_id
-               ORDER BY MIN(r.date_year) IS NULL, MIN(r.date_year), r.release_group_id"#,
-            raw
+            });
+        }
+        // Each artist's albums, oldest first; the group rows are built once for the whole page.
+        let credited = sqlx::query!(
+            r#"SELECT p.artist_id AS "artist!: i64", r.release_group_id AS "group!: i64"
+               FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id
+               WHERE p.artist_id IN (SELECT value FROM json_each(?1))
+               GROUP BY p.artist_id, r.release_group_id
+               ORDER BY p.artist_id, MIN(r.date_year) IS NULL, MIN(r.date_year), r.release_group_id"#,
+            shown
         )
         .fetch_all(self.reader())
         .await?;
-        Ok(Some(ArtistProfileRow {
-            id,
-            uid: uid_of("artist", a.uid)?,
-            name: a.name,
-            sort_name: a.sort_name,
-            kind: opt_wire("artist", "kind", a.kind, ArtistKind::parse)?,
-            disambiguation: a.disambiguation,
-            mbid: a.mbid,
-            hidden: a.hidden,
-            aliases,
-            relations,
-            groups: self.group_rows(&group_ids, hidden).await?,
-        }))
+        let mut group_ids: Vec<i64> = credited.iter().map(|c| c.group).collect();
+        group_ids.sort_unstable();
+        group_ids.dedup();
+        let groups: HashMap<i64, GroupRow> =
+            self.group_rows(&group_ids, hidden).await?.into_iter().map(|g| (g.id.raw(), g)).collect();
+        let mut albums: HashMap<i64, Vec<GroupRow>> = HashMap::new();
+        for c in credited {
+            if let Some(g) = groups.get(&c.group) {
+                albums.entry(c.artist).or_default().push(g.clone());
+            }
+        }
+        let mut out = HashMap::with_capacity(heads.len());
+        for a in heads {
+            let row = ArtistProfileRow {
+                id: Id::from_raw(a.id),
+                uid: uid_of("artist", a.uid)?,
+                name: a.name,
+                sort_name: a.sort_name,
+                kind: opt_wire("artist", "kind", a.kind, ArtistKind::parse)?,
+                disambiguation: a.disambiguation,
+                mbid: a.mbid,
+                hidden: a.hidden,
+                aliases: aliases.remove(&a.id).unwrap_or_default(),
+                relations: relations.remove(&a.id).unwrap_or_default(),
+                groups: albums.remove(&a.id).unwrap_or_default(),
+            };
+            out.insert(row.id, row);
+        }
+        Ok(take_in_order(ids, out))
+    }
+
+    /// The aliases of the artists in `list` (a JSON id list), primary first, by artist id.
+    async fn aliases_of(&self, list: &str) -> Result<HashMap<i64, Vec<AliasRow>>> {
+        let mut aliases: HashMap<i64, Vec<AliasRow>> = HashMap::new();
+        for x in sqlx::query!(
+            r#"SELECT artist_id AS "artist!: i64", text AS "text!: String", kind AS "kind!: String",
+                      source AS "source!: String", is_primary AS "primary!: bool"
+               FROM artist_alias WHERE artist_id IN (SELECT value FROM json_each(?1))
+               ORDER BY artist_id, is_primary DESC, sort_key, text"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?
+        {
+            aliases.entry(x.artist).or_default().push(AliasRow {
+                text: x.text,
+                kind: wire("artist_alias", "kind", x.kind, AliasKind::parse)?,
+                source: wire("artist_alias", "source", x.source, AliasSource::parse)?,
+                primary: x.primary,
+            });
+        }
+        Ok(aliases)
     }
 }
 
-/// Whether `/stream/copies/{id}` can serve a copy (the same conditions as [`Store::copy_file`]).
-const fn streamable(kind: CopyKind, status: CopyStatus, segment: bool, file: bool) -> bool {
-    matches!(kind, CopyKind::Local) && matches!(status, CopyStatus::Present) && !segment && file
+/// The raw ids of typed ids, for an `IN (SELECT value FROM json_each(?))` list.
+fn raw_ids<T>(ids: &[Id<T>]) -> Vec<i64> {
+    ids.iter().map(|i| i.raw()).collect()
+}
+
+/// Rows keyed by id, in the order of `ids`; ids with no row are skipped.
+fn take_in_order<K: Eq + std::hash::Hash, T>(ids: &[K], mut rows: HashMap<K, T>) -> Vec<T> {
+    ids.iter().filter_map(|id| rows.remove(id)).collect()
 }
 
 #[cfg(test)]
@@ -1002,15 +1179,19 @@ mod tests {
         tx.commit().await.unwrap();
         let detail = store.recording_detail(rec, HiddenRows::Exclude).await.unwrap().unwrap();
         assert_eq!(detail.title, "Song 1");
-        assert_eq!(detail.appearances.len(), 1, "the original's Song 1 is another recording until A3 merges them");
+        assert_eq!(
+            detail.appearances.len(),
+            1,
+            "the original's Song 1 is another recording until identification merges them"
+        );
         assert_eq!(detail.roles, Vec::new(), "nothing writes credit_role yet");
         let copies = store.recording_copies(rec, HiddenRows::Exclude, None).await.unwrap();
         assert_eq!(copies.iter().map(|c| c.codec).collect::<Vec<_>>(), [Codec::Flac, Codec::Opus]);
         assert_eq!(copies.iter().filter(|c| c.choice.plays).count(), 1);
         assert!(copies[0].choice.plays, "the lossless copy is the default pick, bitrate tag or not");
         assert!(copies.iter().all(|c| c.streamable && c.found_on.is_some()));
-        let flac = store.copy_file(copies[0].id).await.unwrap().unwrap();
-        assert_eq!(flac.codec, Codec::Flac);
+        let flac = store.copy_source(copies[0].id).await.unwrap().unwrap();
+        assert_eq!(flac.codec(), Codec::Flac);
     }
 
     #[tokio::test]

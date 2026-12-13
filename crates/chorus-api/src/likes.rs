@@ -13,17 +13,19 @@ use crate::extract::Json;
 use crate::extract::{Path, Query};
 use axum::extract::State;
 use chorus_domain::entity::Recording;
-use chorus_domain::id::{Id, ListenId, RecordingUid};
+use chorus_domain::id::{Id, ListenUid, RecordingUid};
 use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::scope::{PlaylistsScope, ScrobbleScope};
 use chorus_services::scrobble::ScrobbleError;
 use chorus_services::scrobble::likes::LikeResult;
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut, ListenDeleted};
+use chorus_wire::sinks::AccountAt;
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, uid_map};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
@@ -48,7 +50,7 @@ pub async fn list(
     Query(q): Query<LikesQuery>,
 ) -> Result<Json<Vec<LikeDto>>, ApiError> {
     let limit = q.limit.unwrap_or(500).min(10_000);
-    let rows = state.store.likes(auth.principal.user().id, limit).await.map_err(|e| {
+    let rows = state.svc().per_user().likes(auth.principal.user().id, limit).await.map_err(|e| {
         warn!(error = %e, "reading likes failed");
         ApiError::Internal
     })?;
@@ -116,16 +118,26 @@ pub async fn delete(
 
 /// Delete one of the user's listens.
 #[utoipa::path(delete, path = "/api/listens/{id}", tag = "scrobbles",
-    params(("id" = ListenId, Path)),
+    params(("id" = ListenUid, Path)),
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = ListenDeleted), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete_listen(
     auth: Authed<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
-    Path(id): Path<ListenId>,
+    Path(id): Path<ListenUid>,
 ) -> Result<Json<ListenDeleted>, ApiError> {
-    match state.scrobbles.delete_listen(auth.principal.user().id, id).await {
-        Ok(Some(d)) => Ok(Json(ListenDeleted { id, deleting_at: d.deleting_at, kept_at: d.kept_at })),
+    // Someone else's listen and an unknown uuid look the same: not found.
+    let chorus_services::model::Resolved::Live(listen) = state.svc().ids().resolve(id).await.map_err(service_err)?
+    else {
+        return Err(ApiError::NotFound("listen"));
+    };
+    match state.scrobbles.delete_listen(auth.principal.user().id, listen).await {
+        Ok(Some(d)) => {
+            let at = |v: Vec<chorus_services::model::AccountRef>| -> Vec<AccountAt> {
+                v.into_iter().map(|a| AccountAt { id: a.uid, protocol: a.protocol, base_url: a.base_url }).collect()
+            };
+            Ok(Json(ListenDeleted { id, deleting_at: at(d.deleting_at), kept_at: at(d.kept_at) }))
+        }
         Ok(None) => Err(ApiError::NotFound("listen")),
         Err(e) => Err(internal(&e)),
     }

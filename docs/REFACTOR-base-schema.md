@@ -1,6 +1,6 @@
 # Refactor: the base schema (identity, copies, playlists)
 
-**Status:** design for the owner's review (session 005, 2026-12-09). Nothing is built yet.
+**Status:** built (A1–A6, sessions 005–008; §14 records each step as built). Written as the design for the owner's review (session 005, 2026-12-09).
 **Replaces:** migrations `0001`–`0006` of `chorus-store`, folded into one new `0001` (owner's decision: nothing is deployed, dev databases are rebuilt by a rescan).
 **Inputs:**
 - [design/IDENTITY.md](design/IDENTITY.md): the proposal (corrected in §11 below);
@@ -317,7 +317,7 @@ Deferred:
   - Same-named playlists (or names differing only in case, which a FAT phone folds) get the later one's uuid block appended, so two playlists never share files.
 - **Pairing without ids:** a file entry with no chorus entry id (an imported or hand-written file) is paired with an existing entry by `EntryHints::identity` (MBID, then location, then artist + title), so a refresh keeps matched entries' ids.
 - **Import** (`playlist_files/import.rs`, `chorusd playlist import <user> <dir>`): JSPF > XSPF > M3U8 among same-name siblings; an http(s) `identifier` makes it `external` with that `source_uri`; folders follow the library path; idempotent by `playlist_file` and, for a moved external file, by `source_uri`. Measured in research/11.
-- **When files are written:** `chorusd serve` runs the mirror at startup (after `--scan`) and every `--playlist-sync-secs` (default 60; 0 turns it off). `chorusd playlist sync` runs it once. `chorusd scan` never writes to the library.
+- **When files are written:** `chorusd serve` runs the mirror at startup (after `--scan`) and every `--playlist-sync-secs` (default 60; 0 turns it off). `chorusd playlist sync` runs it once. `chorusd scan` never writes to the library. Since session 012 the mirror also stops in read-only library mode, and the library's playlist files are imported after each `serve` scan (design/SETTINGS.md §Slice 5).
 - **Left for A6:** the playlist HTTP routes and the Subsonic playlist methods (API-SURFACE.md), and re-matching unresolved entries after a scan.
 - **Deleted imports stay deleted** (owner): `delete_playlist` writes a `playlist_import_tombstone` row per source (its files outside `Playlists/`, and its `source_uri`), and the import skips them. `chorusd playlist deleted <user>` lists them; `chorusd playlist restore <user> <source>` lets one come back. The owner's plan is to import, delete the originals by hand, and keep only chorus' files (decisions_owner.md).
 
@@ -334,3 +334,7 @@ _Updated in session-005 — 2026-12-09 (§3.1 as built)._
 _Updated in session-006 — 2026-12-09 (A3 as built)._
 _Updated in session-006 — 2026-12-09 (A4 as built)._
 _Updated in session-006 — 2026-12-09 (A5 as built)._
+
+_Updated in session-010 — 2026-12-10 (status: built)._
+
+_Updated in session-012 — 2026-12-10 (pointer to read-only library mode)._

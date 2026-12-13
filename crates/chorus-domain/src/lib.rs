@@ -16,6 +16,7 @@
 //! | [`pipeline`] | placing a track that was never reviewed |
 //! | [`why`] | a recommendation or match without an explanation |
 //! | [`time`], [`listen`] | counting seeked-over time as heard; mixing raw events with counted listens; a listen without its origin |
+//! | [`lyrics`] | synced lyrics out of order or empty; an LRC header (`[length: 03:21]`) shown as a lyric line; a stored row whose timing disagrees with its text |
 //! | [`like`] | a third, stored "no feeling" state; a Subsonic unstar erasing a hate |
 //! | [`playlist`] | a viewer editing a shared playlist; a playlist entry dropped because it didn't match; a reorder rewriting every row |
 //! | [`rating`] | a zero-star rating stored as a rating; a rating aimed at an edition instead of its album |
@@ -27,9 +28,11 @@
 //! | [`scope`] | an API route without an authorisation requirement |
 //! | [`change`] | an entity whose changes never reach the clients' sync |
 //! | [`queue`] | a queue edit hitting the wrong entry, a dangling "now playing", two devices overwriting each other |
+//! | [`stream`] | a stream id of the wrong shape (a URL where a video id belongs); a provider spelled differently in SQL and JSON; extractor warnings reported as healthy |
 //! | [`title`] | a remaster counted as another recording; a real title suffix ("Part One") cut away as decoration |
 //! | [`identity`] | a merge without typed evidence; two MusicBrainz-split recordings merged on their names |
 //! | [`catalog`] | a default edition shown without the reason the rule picked it; a read that forgets hidden rows exist |
+//! | [`source`] | a value whose source can't be named ("some provider"); a narrow source list drifting from the one vocabulary |
 //! | [`wire`] | an enum spelled one way in SQL and another in JSON |
 //! | `openapi` (feature) | a generated client whose ids are interchangeable integers |
 
@@ -42,6 +45,7 @@ pub mod credit;
 pub mod curation;
 pub mod device;
 pub mod entity;
+pub mod genre;
 pub mod id;
 pub mod identity;
 pub mod key;
@@ -49,8 +53,11 @@ pub mod like;
 pub mod link;
 pub mod listen;
 pub mod login;
+pub mod loudness;
+pub mod lyrics;
 pub mod matching;
 pub mod name;
+pub mod num;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub mod outbox;
@@ -58,15 +65,24 @@ pub mod path;
 pub mod pipeline;
 pub mod playlist;
 pub mod provider;
+pub mod quality;
 pub mod queue;
 pub mod rating;
+pub mod recommend;
 pub mod release;
 pub mod retry;
 pub mod scope;
 pub mod secret;
 pub mod settings;
+pub mod shuffle;
+pub mod skip;
+pub mod source;
 pub mod split;
+pub mod stream;
+pub mod stream_evidence;
+pub mod stream_match;
 pub mod time;
 pub mod title;
+pub mod user;
 pub mod why;
 pub mod wire;

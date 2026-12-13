@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO image (hash, mime, width, height, page, credit, licence) VALUES (?, ?, ?, ?, ?, ?, ?)\n             ON CONFLICT (hash) DO UPDATE SET page = excluded.page, credit = excluded.credit, licence = excluded.licence",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "856a6be4a705ae597e37162881d2c864c7f7e5c203365fa11ee166eb3196b937"
+}

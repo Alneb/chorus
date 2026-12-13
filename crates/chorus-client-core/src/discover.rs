@@ -1,0 +1,291 @@
+//! Discovery for clients (docs/design/DISCOVERY.md §15): searching the stream providers through
+//! the server and turning the answer into rows a client draws as is. Phase B1: provider rows
+//! only (B5 merges owned results in). A song row carries a signed `hit`: [`Api::materialise`]
+//! turns it into a track to play, love or playlist.
+//!
+//! The server makes every provider call; this module only asks chorusd (online only: offline,
+//! discovery has nothing to show, and says so).
+
+use chorus_domain::entity::Artist;
+use chorus_domain::id::{ArtistUid, Mbid};
+use chorus_domain::stream::ExtractorHealth;
+use chorus_domain::stream::{ProviderId, RemoteKind};
+use chorus_domain::title::RecordingVersion;
+use chorus_wire::discover::{
+    DiscoverArtist, DiscoverHome, DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus,
+    RemoteHitDto, SearchOutcome, Shelf,
+};
+use chorus_wire::library::TrackDto;
+
+use crate::api::{Api, Failure};
+use crate::format::clock;
+
+/// Rows per provider and kind a client asks for.
+pub const LIMIT: u8 = 20;
+/// How long the server waits for slow providers before answering. Longer than its 1.5 s
+/// default, so a cold extractor (a few seconds to start) still answers the first search.
+pub const WAIT_MS: u32 = 4000;
+
+/// One row, ready to draw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// What to send to play or keep it; `None` for albums and artists.
+    pub hit: Option<String>,
+    /// `YTM`, `YT`, `SC`, `BC`.
+    pub badge: &'static str,
+    pub kind: RemoteKind,
+    pub title: String,
+    /// Artists joined with ", " (an album row: its artists; an artist row: empty).
+    pub artists: String,
+    pub album: Option<String>,
+    /// `m:ss`, when known.
+    pub duration: Option<String>,
+    pub duration_ms: Option<u64>,
+    /// The version word when it isn't the original ("live", "remix"…).
+    pub version: Option<&'static str>,
+    pub provider: ProviderId,
+    pub provider_ref: String,
+}
+
+impl Row {
+    pub fn of(h: &RemoteHitDto) -> Self {
+        Self {
+            hit: h.hit.clone(),
+            badge: h.badge(),
+            kind: h.kind,
+            title: h.title.clone(),
+            artists: h.artists.join(", "),
+            album: h.album.clone(),
+            duration: h.duration_ms.map(clock),
+            duration_ms: h.duration_ms,
+            version: (!matches!(h.version, RecordingVersion::Original | RecordingVersion::Unknown))
+                .then(|| h.version.as_str()),
+            provider: h.provider,
+            provider_ref: h.provider_ref.clone(),
+        }
+    }
+}
+
+/// A search's rows and one line about the providers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub query: String,
+    pub rows: Vec<Row>,
+    /// "YouTube Music 20 · YouTube late": how each provider did.
+    pub providers: String,
+    /// Whether some provider was late: asking again soon may add rows.
+    pub incomplete: bool,
+}
+
+/// One provider's part of the status line.
+fn status(p: &ProviderSearchStatus) -> String {
+    let name = p.provider.display_name();
+    match p.outcome {
+        SearchOutcome::Ok => format!("{name} {}", p.hits),
+        SearchOutcome::Late => format!("{name} late"),
+        SearchOutcome::Paused => format!("{name} paused"),
+        SearchOutcome::Failed => format!("{name} failed"),
+    }
+}
+
+impl Answer {
+    pub fn of(s: &DiscoverSearch) -> Self {
+        Self {
+            query: s.query.clone(),
+            rows: s.hits.iter().map(Row::of).collect(),
+            providers: if s.providers.is_empty() {
+                "no stream providers on this server".to_owned()
+            } else {
+                s.providers.iter().map(status).collect::<Vec<_>>().join(" · ")
+            },
+            incomplete: s.providers.iter().any(|p| p.outcome == SearchOutcome::Late),
+        }
+    }
+}
+
+/// Search the stream providers (through the server) and shape the answer for drawing.
+pub async fn search(api: &Api, query: &str) -> Result<Answer, Failure> {
+    let s = api.discover_search(query, LIMIT, WAIT_MS).await?;
+    Ok(Answer::of(&s))
+}
+
+/// One line of the Discover home, ready to draw.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HomeRow {
+    Shelf(&'static str),
+    /// An artist to try; `id` when the library has them.
+    Artist {
+        name: String,
+        mbid: Mbid<Artist>,
+        id: Option<ArtistUid>,
+        why: String,
+    },
+    Song {
+        track: Box<TrackDto>,
+        why: String,
+    },
+}
+
+impl HomeRow {
+    /// Whether a cursor has anything to do on it.
+    pub const fn is_thing(&self) -> bool {
+        !matches!(self, Self::Shelf(_))
+    }
+}
+
+/// The home's shelves as rows, each shelf under its name.
+pub fn home_rows(home: DiscoverHome) -> Vec<HomeRow> {
+    let mut rows = Vec::new();
+    for shelf in home.shelves {
+        match shelf {
+            Shelf::ArtistsForYou { artists } => {
+                rows.push(HomeRow::Shelf("Artists for you"));
+                rows.extend(artists.into_iter().map(|s| HomeRow::Artist {
+                    why: because(&s.because),
+                    name: s.artist.name,
+                    mbid: s.artist.mbid,
+                    id: s.artist.id,
+                }));
+            }
+            Shelf::Rediscover { songs } => {
+                rows.push(HomeRow::Shelf("Not heard for long"));
+                rows.extend(songs.into_iter().map(|h| HomeRow::Song {
+                    why: format!("{} plays, the last on {}", h.plays, h.last_at.date()),
+                    track: Box::new(h.track),
+                }));
+            }
+            Shelf::Unknown => {}
+        }
+    }
+    rows
+}
+
+/// "because you listen to Burial, Four Tet and Kode9".
+fn because(artists: &[DiscoverArtist]) -> String {
+    let names: Vec<&str> = artists.iter().map(|a| a.name.as_str()).collect();
+    match names.split_last() {
+        None => String::new(),
+        Some((one, [])) => format!("because you listen to {one}"),
+        Some((last, others)) => format!("because you listen to {} and {last}", others.join(", ")),
+    }
+}
+
+/// The Discover home from the server, as rows.
+pub async fn home(api: &Api) -> Result<Vec<HomeRow>, Failure> {
+    Ok(home_rows(api.discover_home().await?))
+}
+
+/// The providers' health as one line: "YouTube Music ok · YouTube paused · extractor ok
+/// (yt-dlp 2026.12.06, bwrap)".
+pub fn providers_line(p: &ProvidersStatus) -> String {
+    if p.providers.is_empty() {
+        return "no stream providers on this server".to_owned();
+    }
+    let mut parts: Vec<String> = p
+        .providers
+        .iter()
+        .map(|s| {
+            let state = match s.state {
+                ProviderStateKind::Ok => "ok",
+                ProviderStateKind::Degraded => "degraded",
+                ProviderStateKind::Paused => "paused",
+                ProviderStateKind::Broken => "broken",
+            };
+            format!("{} {state}", s.provider.display_name())
+        })
+        .collect();
+    if let Some(x) = &p.extractor {
+        let version = x.versions.as_ref().and_then(|v| v.yt_dlp.clone()).map(|v| format!("yt-dlp {v}, "));
+        let health = match &x.health {
+            ExtractorHealth::Ok => "ok",
+            ExtractorHealth::Degraded { .. } => "degraded",
+            ExtractorHealth::Broken { .. } => "broken",
+        };
+        parts.push(format!("extractor {health} ({}{})", version.unwrap_or_default(), x.sandbox));
+    }
+    parts.join(" · ")
+}
+
+/// The providers' health line, from the server.
+pub async fn providers(api: &Api) -> Result<String, Failure> {
+    Ok(providers_line(&api.discover_providers().await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chorus_wire::discover::RemoteHitDto;
+
+    #[test]
+    fn the_home_says_why_and_skips_a_shelf_it_does_not_know() {
+        let home: DiscoverHome = serde_json::from_value(serde_json::json!({ "shelves": [
+            { "kind": "from_the_future", "things": [1] },
+            { "kind": "artists_for_you", "artists": [{
+                "artist": { "mbid": "9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6", "name": "Kode9" },
+                "because": [
+                    { "mbid": "69d9c5ba-7bba-4cb7-ab32-8ccc48ad4f97", "name": "Burial" },
+                    { "mbid": "664c3e0e-42d8-48c1-b209-1efca19c0325", "name": "Four Tet" },
+                ],
+            }] },
+        ] }))
+        .unwrap();
+        let rows = home_rows(home);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows[0], HomeRow::Shelf("Artists for you"));
+        assert!(
+            matches!(&rows[1], HomeRow::Artist { name, why, id: None, .. }
+                if name == "Kode9" && why == "because you listen to Burial and Four Tet"),
+            "{rows:?}"
+        );
+        assert!(!rows[0].is_thing() && rows[1].is_thing());
+    }
+
+    #[test]
+    fn rows_and_the_status_line() {
+        let hit = RemoteHitDto {
+            hit: None,
+            provider: ProviderId::YtMusic,
+            kind: RemoteKind::Song,
+            provider_ref: "4IJI6soiQhI".into(),
+            title: "Karma Police (Live)".into(),
+            artists: vec!["Radiohead".into(), "Someone".into()],
+            album: Some("OK Computer".into()),
+            duration_ms: Some(264_000),
+            year: None,
+            cover_url: None,
+            explicit: false,
+            version: RecordingVersion::Live,
+            album_type: None,
+            web_url: None,
+        };
+        let s = DiscoverSearch {
+            query: "karma".into(),
+            hits: vec![hit],
+            providers: vec![
+                ProviderSearchStatus {
+                    provider: ProviderId::YtMusic,
+                    outcome: SearchOutcome::Ok,
+                    hits: 1,
+                    took_ms: Some(300),
+                    message: None,
+                    retry_at: None,
+                },
+                ProviderSearchStatus {
+                    provider: ProviderId::YouTube,
+                    outcome: SearchOutcome::Late,
+                    hits: 0,
+                    took_ms: None,
+                    message: None,
+                    retry_at: None,
+                },
+            ],
+        };
+        let a = Answer::of(&s);
+        assert_eq!(a.rows[0].badge, "YTM");
+        assert_eq!(a.rows[0].artists, "Radiohead, Someone");
+        assert_eq!(a.rows[0].duration.as_deref(), Some("4:24"));
+        assert_eq!(a.rows[0].version, Some("live"));
+        assert_eq!(a.providers, "YouTube Music 1 · YouTube late");
+        assert!(a.incomplete);
+    }
+}

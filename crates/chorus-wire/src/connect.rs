@@ -1,7 +1,7 @@
 //! Chorus Connect's messages on the event socket (CONNECT.md). The live state machine that
 //! sends and receives them is chorus-services' `connect::Hub`.
 
-use chorus_domain::id::DeviceId;
+use chorus_domain::id::DeviceUid;
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -80,7 +80,7 @@ pub struct EndpointView {
     pub id: EndpointId,
     pub name: String,
     /// The registered device behind it (`None` for a browser session).
-    pub device: Option<DeviceId>,
+    pub device: Option<DeviceUid>,
     pub can_play: bool,
 }
 

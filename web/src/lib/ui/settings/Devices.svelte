@@ -1,0 +1,94 @@
+<script lang="ts">
+  // The apps and phones that use this account.
+  import { api, type Schemas } from "../../api/client";
+  import { must, mustBeDone } from "../../data";
+  import { ago } from "../../format";
+  import { notices } from "../../notices.svelte";
+  import { ask } from "../ask.svelte";
+  import Load from "../Load.svelte";
+  type Device = Schemas["DeviceDto"];
+  type Kind = Device["kind"];
+  const KINDS: Record<Kind, string> = {
+    chorus_app: "chorus app", subsonic_app: "music app", scrobbler: "scrobbler", capture: "recorder", jellyfin_app: "Jellyfin app", server: "server",
+  };
+
+  let devices: Device[] = $state.raw([]);
+  /** Shown once, right after making it, or when asked for. */
+  let secret: { name: string; user: string; password: string } | { name: string; key: string } | undefined = $state.raw();
+  let name = $state("");
+  let kind: "subsonic_app" | "scrobbler" = $state("subsonic_app");
+
+  const load = async (): Promise<void> => {
+    devices = must(await api.GET("/api/devices")).filter((d) => !d.revoked);
+  };
+
+  async function show(d: { id: Device["id"]; name: string }): Promise<void> {
+    const p = must(await api.GET("/api/devices/{id}/password", { params: { path: { id: d.id } } }));
+    secret = { name: d.name, user: p.username, password: p.app_password };
+  }
+
+  async function add(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    const made = must(await api.POST("/api/devices", { body: { name: name.trim(), kind } }));
+    if (made.app_password === null || made.app_password === undefined) secret = { name: made.device_name, key: made.api_key };
+    else await show({ id: made.device_id, name: made.device_name });
+    name = "";
+    await load();
+  }
+
+  async function remove(d: Device): Promise<void> {
+    if (!(await ask.sure({ title: `Remove “${d.name}”?`, text: "It can no longer sign in. What it played stays in your history.", action: "Remove" }))) return;
+    mustBeDone(await api.DELETE("/api/devices/{id}", { params: { path: { id: d.id } } }));
+    if (secret?.name === d.name) secret = undefined;
+    await load();
+  }
+</script>
+
+<fieldset>
+  <legend>Apps and devices</legend>
+  <Load {load}>
+    <ul>
+      {#each devices as d (d.id)}
+        <li>
+          <b class="cut">{d.name}</b><small>{KINDS[d.kind]} · {d.last_seen_at === null || d.last_seen_at === undefined ? "never used" : `used ${ago(d.last_seen_at)}`}</small>
+          {#if d.legacy_login}<button type="button" class="quiet small" onclick={() => { notices.attempt(show(d)); }}>Show password</button>{/if}
+          <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(d)); }}>Remove</button>
+        </li>
+      {:else}
+        <li><small>None yet.</small></li>
+      {/each}
+    </ul>
+    {#if secret !== undefined}
+      <div class="secret" role="status">
+        <p>For <b>{secret.name}</b>:</p>
+        {#if "key" in secret}<p>Key <code>{secret.key}</code></p><p><small>Copy it now; it is not shown again.</small></p>
+        {:else}<p>Server <code>{window.location.origin}</code></p><p>User <code>{secret.user}</code></p><p>Password <code>{secret.password}</code></p>{/if}
+        <button type="button" class="quiet small" onclick={() => { secret = undefined; }}>Done</button>
+      </div>
+    {/if}
+    <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+      <input class="field" aria-label="Name of the app or device" placeholder="Symfonium on my phone" maxlength="80" bind:value={name} />
+      <select class="field" aria-label="Kind" bind:value={kind}><option value="subsonic_app">Music app (Subsonic)</option><option value="scrobbler">Scrobbler</option></select>
+      <button type="submit" class="quiet" disabled={name.trim() === ""}>Add</button>
+    </form>
+  </Load>
+</fieldset>
+
+<style>
+  li small {
+    flex: 1;
+  }
+  .secret {
+    flex-basis: 100%;
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    padding: 14px 16px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-control);
+  }
+  code {
+    font-size: 15px;
+    user-select: all;
+  }
+</style>

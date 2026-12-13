@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE file SET audio_hash = ? WHERE id = ? AND size = ? AND mtime_ms = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "f2b887270f38c18da5785daf44ee33dc18df5901ced21afc35c58d239f21a258"
+}

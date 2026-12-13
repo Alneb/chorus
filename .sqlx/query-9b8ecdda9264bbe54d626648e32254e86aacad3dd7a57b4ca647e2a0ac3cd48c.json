@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO tag_genre (tag_id, genre_id) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "9b8ecdda9264bbe54d626648e32254e86aacad3dd7a57b4ca647e2a0ac3cd48c"
+}

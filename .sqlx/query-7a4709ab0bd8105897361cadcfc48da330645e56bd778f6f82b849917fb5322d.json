@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO extractor_step (at, stage, env, ok, detail) VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "7a4709ab0bd8105897361cadcfc48da330645e56bd778f6f82b849917fb5322d"
+}

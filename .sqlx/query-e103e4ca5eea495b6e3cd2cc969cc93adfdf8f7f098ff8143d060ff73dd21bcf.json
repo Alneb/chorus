@@ -1,0 +1,49 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT count(*) AS \"listens!: i64\", count(DISTINCT COALESCE(k.recording_id, l.messy_key)) AS \"songs!: i64\",\n                      count(DISTINCT lower(l.artist)) AS \"artists!: i64\",\n                      COALESCE(sum(COALESCE(l.duration_ms, r.duration_ms)), 0) AS \"heard!: i64\", min(l.listened_at) AS \"first?: i64\"\n               FROM listen l LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               LEFT JOIN recording r ON r.id = k.recording_id\n               WHERE l.user_id = ? AND l.listened_at >= ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "listens!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "songs!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "artists!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "heard!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "first?: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "e103e4ca5eea495b6e3cd2cc969cc93adfdf8f7f098ff8143d060ff73dd21bcf"
+}

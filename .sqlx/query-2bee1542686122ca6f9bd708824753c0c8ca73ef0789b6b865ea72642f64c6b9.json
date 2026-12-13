@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO recording (uuid, credit_id, duration_ms, version, hidden, created_at)\n               SELECT ?, t.credit_id, t.duration_ms, r.version, r.hidden, ? FROM recording r JOIN track t ON t.id = ?\n               WHERE r.id = ?\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2bee1542686122ca6f9bd708824753c0c8ca73ef0789b6b865ea72642f64c6b9"
+}

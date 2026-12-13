@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM artist_edge WHERE record_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "22307b7c6b6513e95925b552931df0a8d65f9938117a5c49ad5f56dbd3139614"
+}

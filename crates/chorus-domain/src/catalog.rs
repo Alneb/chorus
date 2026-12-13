@@ -54,10 +54,15 @@ crate::wire_enum! {
     pub enum CreditRole {
         Composer = "composer",
         Lyricist = "lyricist",
+        /// Music and words, not told apart (Discogs' "Written-By").
+        Writer = "writer",
+        Librettist = "librettist",
         Arranger = "arranger",
+        Orchestrator = "orchestrator",
         Producer = "producer",
         Engineer = "engineer",
         Mixer = "mixer",
+        Mastering = "mastering",
         Remixer = "remixer",
         Conductor = "conductor",
         Performer = "performer",
@@ -65,6 +70,8 @@ crate::wire_enum! {
         Choir = "choir",
         Featured = "featured",
         DjMixer = "dj_mixer",
+        /// Who chose the tracks of a compilation.
+        Compiler = "compiler",
         Other = "other",
     }
 }

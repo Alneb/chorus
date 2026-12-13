@@ -5,6 +5,10 @@
 
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid};
+use chorus_domain::loudness::Loudness;
+use chorus_domain::shuffle::{Algorithm, Seed};
+use chorus_domain::skip::{SkipKind, SkipSegment};
+use chorus_domain::stream::ProviderId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,8 +53,59 @@ pub struct TrackDto {
     /// Codec of the file that plays by default.
     pub codec: Codec,
     pub bitrate_kbps: Option<u32>,
+    /// The provider it streams from; absent when a file here plays. Only such a track may have
+    /// parts to skip (`GET /api/library/tracks/{id}/skips`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streamed: Option<ProviderId>,
+    /// How loud it and its album are, once the server measured them: the player levels with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loudness: Option<Loudness>,
+    /// Its album's cover, signed; `None` without `stream` (or from a server before session 017).
+    #[serde(default)]
+    pub cover_url: Option<String>,
     /// Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`.
     pub stream_url: Option<String>,
+}
+
+/// How loud a song is along its length [G-344].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct WaveformDto {
+    /// 200 levels of 0–100, relative to the loudest part; empty when there is nothing to draw.
+    pub levels: Vec<u8>,
+}
+
+/// A part of a stream that isn't the music: players jump over it [G-256].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SkipDto {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub kind: SkipKind,
+}
+
+impl From<SkipSegment> for SkipDto {
+    fn from(s: SkipSegment) -> Self {
+        let SkipSegment { start_ms, end_ms, kind } = s;
+        Self { start_ms, end_ms, kind }
+    }
+}
+
+impl From<SkipDto> for SkipSegment {
+    fn from(s: SkipDto) -> Self {
+        let SkipDto { start_ms, end_ms, kind } = s;
+        Self { start_ms, end_ms, kind }
+    }
+}
+
+/// A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and
+/// seed that picked them (send the seed back to get the same mix while the library is unchanged).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RandomTracks {
+    pub algorithm: Algorithm,
+    pub seed: Seed,
+    pub items: Vec<TrackDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

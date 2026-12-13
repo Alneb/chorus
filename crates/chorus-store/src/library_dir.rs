@@ -33,7 +33,7 @@ impl Store {
     pub async fn library_dirs(&self) -> Result<Vec<LibraryDirRow>> {
         let rows = sqlx::query!(
             r#"SELECT d.id AS "id!: i64", d.uuid AS "uuid!: String", d.path, d.label, d.enabled AS "enabled!: bool",
-                      (SELECT COUNT(*) FROM file f WHERE f.dir_id = d.id AND f.missing_since IS NULL) AS "files!: i64"
+                      (SELECT COUNT(*) FROM file f WHERE f.dir_id = d.id AND f.kind = 'audio' AND f.missing_since IS NULL) AS "files!: i64"
                FROM library_dir d ORDER BY d.id"#
         )
         .fetch_all(self.reader())
@@ -125,9 +125,10 @@ impl WriteTx {
     /// if the directory is added again.
     pub async fn remove_library_dir(&mut self, dir: LibraryDirId, forget: bool) -> Result<Removed> {
         let d = dir.raw();
-        let files = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM file WHERE dir_id = ?"#, d)
-            .fetch_one(self.conn())
-            .await?;
+        let files =
+            sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM file WHERE dir_id = ? AND kind = 'audio'"#, d)
+                .fetch_one(self.conn())
+                .await?;
         let files = u64::try_from(files).unwrap_or(0);
         if files > 0 && !forget {
             return Ok(Removed::HasFiles(files));

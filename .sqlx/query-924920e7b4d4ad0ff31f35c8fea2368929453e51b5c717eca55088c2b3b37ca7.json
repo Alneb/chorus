@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT playlist_id AS \"id!: i64\" FROM playlist_file\n               WHERE place = 'playlist_dir' AND path = ? COLLATE NOCASE LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "playlist_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "924920e7b4d4ad0ff31f35c8fea2368929453e51b5c717eca55088c2b3b37ca7"
+}

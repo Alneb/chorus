@@ -1,0 +1,394 @@
+//! Covers, fetched from the server and kept on disk (TUI.md §Cover art). Every client that shows
+//! art needs the same: a fresh signed URL (the mirror keeps URLs without signatures, MIRROR.md),
+//! the bytes, a cache that works offline, the decoded image and its accent ([`crate::accent`]).
+//!
+//! * **Key** ([`Of`]): an edition (`/cover/{id}` serves an edition's cover; an album shows its
+//!   default edition's), or an artist, whose portrait it is, else one of their albums' covers.
+//! * **Fetch:** `GET /api/library/releases/{id}` answers a freshly signed `cover_url`; its body
+//!   is fetched without the key (the signature is the credential).
+//!   An artist's portrait URL comes from `…/artists/{id}/info`.
+//! * **Cache:** `<dir>/<edition>.<jpg|png|webp>` (`artist-<uuid>` for an artist), the extension sniffed from the bytes (MPRIS
+//!   consumers and file managers go by the name; session 012 first stored `<edition>.img`, which
+//!   is renamed on first read). Written atomically (temp file, rename). A cover the server
+//!   doesn't have is remembered as `<edition>.none` for [`NEGATIVE_FOR`] (a later scan may find
+//!   one). [`prune`] keeps the directory under a byte budget, oldest first.
+//! * **Decoded size:** the server sends the cover file as it is (the owner's library: mostly
+//!   about 1000 px, a few 3000 px). The decoded image is shrunk once to at most [`MAX_EDGE`]
+//!   pixels a side before anyone keeps it: a terminal cover box is a few hundred pixels, and
+//!   every later resize and encode costs in proportion to the source (TUI.md §Cover art has the
+//!   timings).
+//! * **Offline:** a cached cover loads without the network; an uncached one is an error the
+//!   caller may retry later (never cached as "none").
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
+
+use chorus_domain::id::{ArtistUid, ReleaseUid};
+use image::{DynamicImage, ImageFormat};
+use thiserror::Error;
+
+use crate::accent::{self, Rgb};
+use crate::api::{Api, Failure};
+
+/// How long "the server has no cover for this edition" is believed.
+pub const NEGATIVE_FOR: Duration = Duration::from_secs(3600);
+/// The cache's default budget.
+pub const DEFAULT_BUDGET: u64 = 256 * 1024 * 1024;
+/// The longest side a decoded cover is kept at (pixels). A 42-column cover box is under 900 px
+/// even with 20-pixel-wide cells, so nothing a terminal draws needs more.
+pub const MAX_EDGE: u32 = 1024;
+/// The side of the thumbnail the accent is picked from (pixels). Only the accent uses it; it is
+/// never what gets drawn.
+const SAMPLE: u32 = 48;
+/// The cache's image extensions, in the order a lookup tries them.
+const EXTENSIONS: [&str; 3] = ["jpg", "png", "webp"];
+/// The first cache's extension-less name, renamed to the sniffed extension on first read.
+const LEGACY: &str = "img";
+
+/// What a cover is of. Its text form names the cached file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Of {
+    Edition(ReleaseUid),
+    /// Their portrait; `otherwise` this edition's cover stands for them.
+    Artist {
+        artist: ArtistUid,
+        otherwise: ReleaseUid,
+    },
+}
+
+impl std::fmt::Display for Of {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Edition(e) => e.fmt(f),
+            Self::Artist { artist, .. } => write!(f, "artist-{artist}"),
+        }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum CoverError {
+    /// The server couldn't be asked (offline, refused): try again later.
+    #[error(transparent)]
+    Api(#[from] Failure),
+    #[error("cover cache: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("cover of {0} isn't an image: {1}")]
+    Decode(Of, String),
+    #[error("cover task: {0}")]
+    Task(String),
+}
+
+/// Where a loaded cover's bytes came from (for the timing log).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Disk,
+    Server,
+}
+
+/// A decoded cover.
+#[derive(Debug, Clone)]
+pub struct Cover {
+    /// What was asked for (an artist's may be an album's cover).
+    pub of: Of,
+    /// At most [`MAX_EDGE`] pixels a side.
+    pub image: DynamicImage,
+    /// The cached file, with its real extension (MPRIS art wants a `file://` URL).
+    pub path: PathBuf,
+    /// The cover's dominant colour, before any contrast adjustment ([`accent::pick`]).
+    pub pick: Option<Rgb>,
+}
+
+/// The cover cache of one server.
+#[derive(Debug, Clone)]
+pub struct Covers {
+    api: Api,
+    dir: PathBuf,
+}
+
+impl Covers {
+    pub fn new(api: Api, dir: PathBuf) -> Self {
+        Self { api, dir }
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// The cached cover file, if there is one (a first-cache `.img` is renamed to its
+    /// real extension first, or dropped when it isn't an image).
+    pub fn cached(&self, of: Of) -> std::io::Result<Option<PathBuf>> {
+        cached_in(&self.dir, of)
+    }
+
+    fn none_path(&self, of: Of) -> PathBuf {
+        self.dir.join(format!("{of}.none"))
+    }
+
+    /// The cover: from the cache, else from the server (then cached). `Ok(None)`: the server has
+    /// none. An artist without a portrait (or whose portrait can't be had now) gets the album's.
+    pub async fn load(&self, of: Of) -> Result<Option<Cover>, CoverError> {
+        match (of, self.load_own(of).await) {
+            (Of::Artist { otherwise, .. }, Ok(None) | Err(_)) => {
+                Ok(self.load_own(Of::Edition(otherwise)).await?.map(|c| Cover { of, ..c }))
+            }
+            (_, own) => own,
+        }
+    }
+
+    /// Logs (debug) where it came from and how long each step took.
+    async fn load_own(&self, of: Of) -> Result<Option<Cover>, CoverError> {
+        let started = Instant::now();
+        let (path, bytes, source) = match self.cached(of)? {
+            Some(p) => {
+                let b = std::fs::read(&p)?;
+                (p, b, Source::Disk)
+            }
+            None if recently(&self.none_path(of)) => return Ok(None),
+            None => {
+                let Some(b) = self.fetch(of).await? else {
+                    write_atomically(&self.none_path(of), b"")?;
+                    tracing::debug!(%of, "cover: the server has none");
+                    return Ok(None);
+                };
+                // Never cache what isn't an image (an HTML error page from a proxy): a decode
+                // error, so the caller retries later instead of drawing nothing for good.
+                let ext = extension(&b).ok_or_else(|| CoverError::Decode(of, "not a JPEG, PNG or WebP".into()))?;
+                let p = self.dir.join(format!("{of}.{ext}"));
+                write_atomically(&p, &b)?;
+                (p, b, Source::Server)
+            }
+        };
+        let fetched = started.elapsed();
+        let size = bytes.len();
+        let decoding = Instant::now();
+        let (image, pick) = tokio::task::spawn_blocking(move || decode(&bytes))
+            .await
+            .map_err(|e| CoverError::Task(e.to_string()))?
+            .map_err(|e| CoverError::Decode(of, e))?;
+        tracing::debug!(
+            %of,
+            ?source,
+            bytes = size,
+            fetch_ms = fetched.as_millis(),
+            decode_ms = decoding.elapsed().as_millis(),
+            width = image.width(),
+            height = image.height(),
+            "cover loaded"
+        );
+        Ok(Some(Cover { of, image, path, pick }))
+    }
+
+    /// A freshly signed URL. Something gone, or a server without portraits, has none.
+    async fn url(&self, of: Of) -> Result<Option<String>, Failure> {
+        let url = match of {
+            Of::Edition(e) => self.api.release(e).await.map(|p| p.edition.cover_url),
+            Of::Artist { artist, .. } => self.api.artist_info(artist).await.map(|i| i.picture.and_then(|p| p.url)),
+        };
+        match url {
+            Err(f) if f.is_not_found() => Ok(None),
+            other => other,
+        }
+    }
+
+    async fn fetch(&self, of: Of) -> Result<Option<Vec<u8>>, Failure> {
+        match self.url(of).await? {
+            Some(url) => self.api.fetch_signed(&url).await,
+            None => Ok(None),
+        }
+    }
+}
+
+/// [`Covers::cached`] in `dir`.
+fn cached_in(dir: &Path, of: Of) -> std::io::Result<Option<PathBuf>> {
+    for ext in EXTENSIONS {
+        let p = dir.join(format!("{of}.{ext}"));
+        if p.is_file() {
+            return Ok(Some(p));
+        }
+    }
+    let legacy = dir.join(format!("{of}.{LEGACY}"));
+    let Some(bytes) = read_if_exists(&legacy)? else { return Ok(None) };
+    let Some(ext) = extension(&bytes) else {
+        // Not an image we read: drop it, the next load fetches the cover again.
+        std::fs::remove_file(&legacy)?;
+        return Ok(None);
+    };
+    let p = dir.join(format!("{of}.{ext}"));
+    std::fs::rename(&legacy, &p)?;
+    Ok(Some(p))
+}
+
+/// The cache extension for these bytes, sniffed from the magic numbers (not trusted from the
+/// server's file name or headers); `None` for anything but JPEG, PNG and WebP.
+pub fn extension(bytes: &[u8]) -> Option<&'static str> {
+    match image::guess_format(bytes).ok()? {
+        ImageFormat::Jpeg => Some("jpg"),
+        ImageFormat::Png => Some("png"),
+        ImageFormat::WebP => Some("webp"),
+        _ => None,
+    }
+}
+
+/// The image, shrunk to at most [`MAX_EDGE`] a side, and the colour picked from a small
+/// thumbnail of it.
+pub fn decode(bytes: &[u8]) -> Result<(DynamicImage, Option<Rgb>), String> {
+    let image = cap(image::load_from_memory(bytes).map_err(|e| e.to_string())?);
+    let pick = accent::pick(&sample(&image));
+    Ok((image, pick))
+}
+
+/// `image` with its longest side at most [`MAX_EDGE`] (aspect kept; smaller ones untouched).
+/// `thumbnail` averages areas in integer maths: much faster than a filtered resize, and as
+/// sharp for a downscale.
+fn cap(image: DynamicImage) -> DynamicImage {
+    if image.width().max(image.height()) <= MAX_EDGE {
+        return image;
+    }
+    image.thumbnail(MAX_EDGE, MAX_EDGE)
+}
+
+/// The thumbnail's pixels, for [`accent::pick`].
+pub fn sample(image: &DynamicImage) -> Vec<Rgb> {
+    image.thumbnail(SAMPLE, SAMPLE).to_rgb8().pixels().map(|p| Rgb(p[0], p[1], p[2])).collect()
+}
+
+pub(crate) fn read_if_exists(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(b) => Ok(Some(b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Whether `path` exists and is younger than [`NEGATIVE_FOR`].
+fn recently(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .is_ok_and(|t| SystemTime::now().duration_since(t).unwrap_or_default() < NEGATIVE_FOR)
+}
+
+/// Write to a temp file beside `path`, then rename: a reader never sees half a cover.
+pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Delete the oldest cached files until the directory holds at most `budget` bytes. Answers
+/// how many were deleted. A missing directory is empty.
+pub fn prune(dir: &Path, budget: u64) -> std::io::Result<usize> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e),
+    };
+    let mut files = Vec::new();
+    for e in entries {
+        let e = e?;
+        let m = e.metadata()?;
+        if m.is_file() {
+            files.push((m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), e.path()));
+        }
+    }
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    files.sort_by_key(|f| f.0);
+    let mut deleted = 0;
+    for (_, len, path) in files {
+        if total <= budget {
+            break;
+        }
+        std::fs::remove_file(&path)?;
+        total -= len;
+        deleted += 1;
+    }
+    Ok(deleted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encoded(colour: [u8; 3], side: (u32, u32), format: ImageFormat) -> Vec<u8> {
+        let img = image::RgbImage::from_pixel(side.0, side.1, image::Rgb(colour));
+        let mut out = std::io::Cursor::new(Vec::new());
+        DynamicImage::ImageRgb8(img).write_to(&mut out, format).unwrap();
+        out.into_inner()
+    }
+
+    fn png(colour: [u8; 3]) -> Vec<u8> {
+        encoded(colour, (8, 8), ImageFormat::Png)
+    }
+
+    #[test]
+    fn decode_picks_the_colour() {
+        let (img, pick) = decode(&png([200, 20, 20])).unwrap();
+        assert_eq!(img.width(), 8);
+        assert_eq!(pick, Some(Rgb(200, 20, 20)));
+        assert!(decode(b"not an image").is_err());
+    }
+
+    /// A 3000 px cover (the owner's library has some) is kept at `MAX_EDGE`, aspect intact; a
+    /// small one is untouched. The accent's 48 px sample is never what's kept.
+    #[test]
+    fn big_covers_are_shrunk_once_when_decoded() {
+        let (img, pick) = decode(&encoded([20, 120, 200], (3000, 1500), ImageFormat::Jpeg)).unwrap();
+        assert_eq!((img.width(), img.height()), (MAX_EDGE, MAX_EDGE / 2));
+        assert!(pick.is_some(), "the accent still comes from the cover");
+        let (small, _) = decode(&encoded([20, 120, 200], (600, 600), ImageFormat::Png)).unwrap();
+        assert_eq!((small.width(), small.height()), (600, 600));
+    }
+
+    #[test]
+    fn the_extension_is_sniffed_from_the_bytes() {
+        assert_eq!(extension(&encoded([1, 2, 3], (4, 4), ImageFormat::Jpeg)), Some("jpg"));
+        assert_eq!(extension(&png([1, 2, 3])), Some("png"));
+        assert_eq!(extension(&encoded([1, 2, 3], (4, 4), ImageFormat::WebP)), Some("webp"));
+        assert_eq!(extension(b"<html>not found</html>"), None);
+    }
+
+    /// The first cache wrote `<edition>.img`; a lookup renames it to its real extension (so
+    /// MPRIS gets `.jpg`), and drops one that isn't an image.
+    #[test]
+    fn legacy_img_files_get_their_real_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (Of::Edition(ReleaseUid::from_u128(1)), Of::Edition(ReleaseUid::from_u128(2)));
+        std::fs::write(dir.path().join(format!("{a}.img")), encoded([9, 9, 9], (4, 4), ImageFormat::Jpeg)).unwrap();
+        std::fs::write(dir.path().join(format!("{b}.img")), b"junk").unwrap();
+        let found = cached_in(dir.path(), a).unwrap().unwrap();
+        assert_eq!(found, dir.path().join(format!("{a}.jpg")));
+        assert!(!dir.path().join(format!("{a}.img")).exists());
+        assert_eq!(cached_in(dir.path(), a).unwrap(), Some(found), "found again under the new name");
+        assert_eq!(cached_in(dir.path(), b).unwrap(), None);
+        assert!(!dir.path().join(format!("{b}.img")).exists(), "junk is dropped, to be fetched again");
+    }
+
+    #[test]
+    fn prune_deletes_the_oldest_first() {
+        let dir = tempfile::tempdir().unwrap();
+        for (n, name) in ["a", "b", "c"].iter().enumerate() {
+            let p = dir.path().join(name);
+            std::fs::write(&p, vec![0u8; 100]).unwrap();
+            let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000 + n as u64);
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+        }
+        assert_eq!(prune(dir.path(), 250).unwrap(), 1);
+        assert!(!dir.path().join("a").exists() && dir.path().join("c").exists());
+        assert_eq!(prune(dir.path(), 1_000).unwrap(), 0);
+        assert_eq!(prune(&dir.path().join("missing"), 0).unwrap(), 0);
+    }
+
+    #[test]
+    fn writes_are_atomic_and_negatives_expire() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x/y.img");
+        write_atomically(&p, b"abc").unwrap();
+        assert_eq!(read_if_exists(&p).unwrap().as_deref(), Some(&b"abc"[..]));
+        assert!(recently(&p));
+        std::fs::File::options().write(true).open(&p).unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        assert!(!recently(&p));
+        assert!(read_if_exists(&dir.path().join("nope")).unwrap().is_none());
+    }
+}

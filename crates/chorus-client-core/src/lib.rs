@@ -11,22 +11,62 @@
 //! * [`player`] with [`audio`]: the actor and the backend trait (a fake for tests).
 //! * [`outbox`]: raw play events, stored first, then sent to `/api/plays`.
 //!
-//! Designed, not built yet: the Connect client, the offline manager, the cpal backend.
+//! * [`session`]: all of the above wired for one login (the sync loop, restore, the audio
+//!   output); [`library`]: the mirror as a browsable library in memory, with search;
+//!   [`playing`]: what a UI reads off a player snapshot; [`format`]: credits and durations.
+//!
+//! * What a UI shows beyond lists (TUI redesign, session 012): [`cover`] (covers fetched and
+//!   cached on disk) with [`accent`] (a readable accent from a cover), [`search`] (the server's
+//!   ranked search online, the mirror's offline), [`explore`] (artist, album and playlist
+//!   pages), [`account_settings`] (playback quality, show hidden), [`prefs`] (a client's TOML
+//!   files), [`upkeep`] (library scans, deleted imports), [`sleep`] (the sleep timer) and
+//!   [`media_keys`] (MPRIS / media keys, feature `media-keys`).
+//!
+//! * [`offline`]: music kept on this device (pins, the smart cache), played before the server's.
 
+pub mod accent;
+pub mod account_settings;
 pub mod api;
+pub mod arrange;
 pub mod audio;
 pub mod catalog;
 pub mod client;
 pub mod clock;
 pub mod connect;
+pub mod copy_rules;
+pub mod cover;
 pub mod credentials;
+pub mod details;
+pub mod discover;
+pub mod explore;
+pub mod follow;
+pub mod format;
+pub mod genres;
+pub mod imports;
+pub mod info;
+pub mod journal;
+pub mod library;
 pub mod listens;
 pub mod login;
+pub mod lyrics;
+#[cfg(feature = "media-keys")]
+pub mod media_keys;
 pub mod mirror;
+pub mod offline;
 pub mod outbox;
 pub mod player;
+pub mod playing;
 pub mod playlists;
+pub mod prefs;
 pub mod queue_sync;
+pub mod queue_view;
 pub mod reads;
+pub mod search;
+pub mod session;
+pub mod sleep;
+pub mod sorting;
+pub mod sources;
 pub mod sync;
+pub mod upkeep;
+pub mod whole;
 pub mod writes;

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO import_file (job_id, ordinal, name) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "867dff81b4144d05c1bf0296fa1eaaffcbcc9c15e0280ea20c34a5ca9cef34ba"
+}
