@@ -24904,6 +24904,14 @@
           "show_hidden"
         ],
         "properties": {
+          "lb_weeklies": {
+            "type": "boolean",
+            "description": "Bring the playlists ListenBrainz makes for the user; weekly ones leave the list after 12 weeks."
+          },
+          "like_owns": {
+            "type": "boolean",
+            "description": "Loving a streamed song also fetches its file into the library. Only for those who may curate."
+          },
           "show_hidden": {
             "type": "boolean",
             "description": "Show hidden songs, albums and artists (those a person hid) in library reads."
@@ -24922,6 +24930,18 @@
         "type": "object",
         "description": "A change to some settings: a field left out stays as it is.",
         "properties": {
+          "lb_weeklies": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "like_owns": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "show_hidden": {
             "type": [
               "boolean",

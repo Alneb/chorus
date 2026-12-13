@@ -1,0 +1,75 @@
+//! Playlists another service made for a user (ListenBrainz's weeklies, DISCOVERY.md §12) [G-180]:
+//! taken once each, as external playlists in a folder of their own. Their songs are matched like any
+//! import's; what the library lacks is looked up when it is played.
+
+use chorus_domain::id::{PlaylistId, UserId};
+use chorus_domain::time::UnixMs;
+use chorus_store::{NewEntry, Place, Store};
+
+use super::sync::{SyncError, match_hints};
+use super::{Format, read};
+use crate::scrobble::resolve::FindCache;
+
+/// Whether `owner` neither has nor deleted the playlist of this address.
+pub async fn is_new(store: &Store, owner: UserId, uri: &str) -> Result<bool, SyncError> {
+    Ok(store.playlist_by_source(owner, uri).await?.is_none() && !store.import_deleted(owner, &[uri, ""]).await?)
+}
+
+/// Take the playlist `jspf` of address `uri`. It leaves the lists at `until`. `None`: there is nothing
+/// in it, or it isn't JSPF.
+pub async fn take(
+    store: &Store,
+    owner: UserId,
+    folder: &str,
+    (uri, jspf): (&str, &str),
+    until: Option<UnixMs>,
+) -> Result<Option<PlaylistId>, SyncError> {
+    let Some(doc) = read(Format::Jspf, jspf.as_bytes()).filter(|d| !d.entries.is_empty()) else { return Ok(None) };
+    let (mut cache, mut entries) = (FindCache::default(), Vec::with_capacity(doc.entries.len()));
+    for e in doc.entries {
+        entries.push(NewEntry { matched: match_hints(store, &e.hints, &mut cache).await?, hints: e.hints });
+    }
+    let name = doc.title.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(folder).replace('/', "∕");
+    let mut tx = store.write().await?;
+    let at = tx.ensure_playlist_folders(owner, &[folder]).await?;
+    let playlist = tx.create_external_playlist(owner, at, &name, uri).await?;
+    tx.add_playlist_entries(owner, playlist, Place::End, &entries).await?;
+    if let Some(until) = until {
+        tx.retire_playlist_at(playlist, until).await?;
+    }
+    tx.commit().await?;
+    Ok(Some(playlist))
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_store::testutil::store;
+
+    use super::*;
+
+    /// A week's list is there for its time and then leaves; nothing brings it back.
+    #[tokio::test]
+    async fn a_weekly_playlist_comes_once_and_retires() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let me = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap();
+        tx.commit().await.unwrap();
+        let uri = "https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c";
+        let jspf = r#"{"playlist":{"title":"Weekly Jams","track":[{"title":"Raver","creator":"Burial"}]}}"#;
+        assert!(is_new(&store, me, uri).await.unwrap());
+        let until = UnixMs(1_000);
+        let p = take(&store, me, "ListenBrainz", (uri, jspf), Some(until)).await.unwrap().unwrap();
+        assert!(!is_new(&store, me, uri).await.unwrap());
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.retire_playlists(UnixMs(999)).await.unwrap(), 0);
+        tx.commit().await.unwrap();
+        assert_eq!(store.playlists(me).await.unwrap().len(), 1);
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.retire_playlists(until).await.unwrap(), 1);
+        assert_eq!(tx.retire_playlists(until).await.unwrap(), 0, "once");
+        tx.commit().await.unwrap();
+        assert_eq!(store.playlists(me).await.unwrap().len(), 0);
+        assert_eq!(store.playlist_entries(me, p).await.unwrap().len(), 1, "what was in it stays");
+        assert!(!is_new(&store, me, uri).await.unwrap());
+    }
+}

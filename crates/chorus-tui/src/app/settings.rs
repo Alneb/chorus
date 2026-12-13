@@ -3,12 +3,27 @@
 use chorus_client_core::account_settings::{self, Net};
 use chorus_domain::quality::StreamQuality;
 use chorus_domain::shuffle::Algorithm;
+use chorus_wire::settings::UserSettingsPatch;
 
-use super::{App, SettingRow, View};
+use super::{App, SettingRow, Switch, View};
 use crate::config::{Art as ArtChoice, Theme};
 use crate::reading::Topic;
 
 impl App {
+    /// Turn one of the user's on/off settings around: shown at once, the server's answer follows.
+    fn flip(&mut self, which: Switch) {
+        let Some(user) = self.settings.user.as_mut() else { return };
+        let mut patch = UserSettingsPatch::default();
+        let (now, wish) = match which {
+            Switch::ShowHidden => (&mut user.show_hidden, &mut patch.show_hidden),
+            Switch::LikeOwns => (&mut user.like_owns, &mut patch.like_owns),
+            Switch::LbWeeklies => (&mut user.lb_weeklies, &mut patch.lb_weeklies),
+        };
+        *now = !*now;
+        *wish = Some(*now);
+        self.services.change_settings(patch);
+    }
+
     pub(super) fn open_settings(&mut self) {
         self.show(View::Settings);
         self.services.load_settings();
@@ -46,12 +61,7 @@ impl App {
                 self.settings.device = Some(Ok(next));
                 self.services.set_device_quality(next);
             }
-            SettingRow::ShowHidden => {
-                let Some(user) = self.settings.user.as_mut() else { return };
-                user.show_hidden = !user.show_hidden;
-                let on = user.show_hidden;
-                self.services.set_show_hidden(on);
-            }
+            SettingRow::Switch(which) => self.flip(which),
             SettingRow::Shuffler => {
                 let Some(user) = self.settings.user.as_mut() else { return };
                 user.shuffle_algorithm = account_settings::step_algorithm(user.shuffle_algorithm, forward);

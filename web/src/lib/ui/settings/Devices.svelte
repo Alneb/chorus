@@ -4,8 +4,10 @@
   import { must, mustBeDone } from "../../data";
   import { ago } from "../../format";
   import { notices } from "../../notices.svelte";
+  import { QUALITIES } from "../../quality";
   import { ask } from "../ask.svelte";
   import Load from "../Load.svelte";
+  import { menu } from "../menu.svelte";
   type Device = Schemas["DeviceDto"];
   type Kind = Device["kind"];
   const KINDS: Record<Kind, string> = {
@@ -36,6 +38,21 @@
     await load();
   }
 
+  /** Its own sound quality, for an app that can't choose one itself. */
+  async function choose(e: MouseEvent, d: Device): Promise<void> {
+    // The button is only known now, not after the answer.
+    menu.open(e, []);
+    const params = { path: { id: d.id } };
+    const { quality: own } = must(await api.GET("/api/devices/{id}/stream-quality", { params }));
+    const set = (quality: Schemas["StreamQuality"] | null): void => {
+      notices.attempt(api.PUT("/api/devices/{id}/stream-quality", { params, body: { quality } }).then(must));
+    };
+    menu.open(e, [
+      { label: "As in Sound quality", checked: own === null || own === undefined, act: () => { set(null); } },
+      ...QUALITIES.map(([q, label]) => ({ label, checked: own?.wifi === q && own.mobile === q, act: () => { set({ wifi: q, mobile: q }); } })),
+    ]);
+  }
+
   async function remove(d: Device): Promise<void> {
     if (!(await ask.sure({ title: `Remove “${d.name}”?`, text: "It can no longer sign in. What it played stays in your history.", action: "Remove" }))) return;
     mustBeDone(await api.DELETE("/api/devices/{id}", { params: { path: { id: d.id } } }));
@@ -52,6 +69,7 @@
         <li>
           <b class="cut">{d.name}</b><small>{KINDS[d.kind]} · {d.last_seen_at === null || d.last_seen_at === undefined ? "never used" : `used ${ago(d.last_seen_at)}`}</small>
           {#if d.legacy_login}<button type="button" class="quiet small" onclick={() => { notices.attempt(show(d)); }}>Show password</button>{/if}
+          {#if d.kind !== "scrobbler"}<button type="button" class="quiet small" onclick={(e) => { notices.attempt(choose(e, d)); }}>Sound quality…</button>{/if}
           <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(d)); }}>Remove</button>
         </li>
       {:else}

@@ -1459,6 +1459,10 @@ CREATE TABLE playlist (
     rules       TEXT    CHECK (rules IS NULL OR json_valid(rules)),
     -- Where an external playlist comes from (a ListenBrainz "created for" URI), refreshed.
     source_uri  TEXT,
+    -- When it leaves the lists (a week's playlist of ListenBrainz), and whether it did. Its entries
+    -- stay, and its page still opens.
+    retire_at   INTEGER,
+    retired     INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0,1)),
     -- Bumped by every change of name, folder or entries; a mirror file is current when it was
     -- written (or read) at this revision.
     revision    INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),

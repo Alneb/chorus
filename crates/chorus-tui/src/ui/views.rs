@@ -491,7 +491,7 @@ fn setting_label(row: SettingRow) -> String {
     match row {
         SettingRow::Quality(net) => format!("Quality on {}", net.title()),
         SettingRow::DeviceQuality => "This device's quality".into(),
-        SettingRow::ShowHidden => "Show hidden songs".into(),
+        SettingRow::Switch(s) => s.label().into(),
         SettingRow::Shuffler => "Shuffle with".into(),
         SettingRow::CopyPreference => "Prefer copies".into(),
         SettingRow::Scrobbling => "Scrobble accounts".into(),
@@ -522,7 +522,7 @@ fn server_setting(app: &App, row: SettingRow) -> Option<String> {
             Some(Ok(q)) => account_settings::device_label(*q),
             Some(Err(_)) => "needs the server".to_owned(),
         },
-        SettingRow::ShowHidden => of(&|u| on(u.show_hidden)),
+        SettingRow::Switch(s) => of(&|u| on(s.of(u))),
         SettingRow::Shuffler => of(&|u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned()),
         SettingRow::CopyPreference => match &app.settings.copy_rules {
             None => "…".to_owned(),
@@ -575,7 +575,7 @@ fn local_setting(app: &App, row: SettingRow) -> String {
         SettingRow::Mouse => on(app.config.mouse),
         SettingRow::Quality(_)
         | SettingRow::DeviceQuality
-        | SettingRow::ShowHidden
+        | SettingRow::Switch(_)
         | SettingRow::Shuffler
         | SettingRow::CopyPreference
         | SettingRow::Scrobbling

@@ -21,6 +21,7 @@ pub mod sink_cmd;
 pub mod sinks;
 pub mod sweeping;
 pub mod web_ui;
+pub mod weeklies;
 
 use std::path::Path;
 
