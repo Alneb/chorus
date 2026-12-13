@@ -23,7 +23,7 @@
 //! here: guessing wrong ("AC/DC", "Simon & Garfunkel") is worse than one combined artist. Files
 //! with multi-valued ARTISTS tags give real parts; MusicBrainz matching (M4) fixes the rest.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use chorus_domain::asset::{CopyKind, FileKind, Provenance};
 use chorus_domain::audio::Codec;
@@ -1006,6 +1006,18 @@ impl WriteTx {
         }
         n += (recordings.len() + flipped.iter().filter(|r| !r.owned).count()) as u64;
 
+        let songs: Vec<i64> = flipped.iter().map(|r| r.id).collect();
+        let mut changed: BTreeSet<i64> = touched.into_iter().collect();
+        changed.extend(self.releases_of(&songs).await?);
+        n += self.settle_releases(changed).await?;
+        n += self.settle_groups().await?;
+        n += self.settle_artists().await?;
+        Ok(n)
+    }
+
+    /// Releases without a track go; the rest are hidden and owned as their tracks say. `changed`:
+    /// those whose tracks or songs changed, which clients refetch unless gone for them.
+    async fn settle_releases(&mut self, mut changed: BTreeSet<i64>) -> Result<u64> {
         let releases = sqlx::query_scalar!(
             r#"DELETE FROM release WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.release_id = release.id)
                RETURNING id AS "id!: i64""#
@@ -1034,21 +1046,13 @@ impl WriteTx {
         for id in releases.iter().chain(&newly) {
             self.record(Change::Release { id: Id::from_raw(*id), op: Op::Delete });
         }
-        // Clients refetch a release whose tracks or songs changed, unless it is gone for them.
-        let gone: std::collections::BTreeSet<i64> = releases.iter().chain(&newly).copied().collect();
-        let songs: Vec<i64> = flipped.iter().map(|r| r.id).collect();
-        let mut changed: std::collections::BTreeSet<i64> = touched.into_iter().collect();
+        let gone: BTreeSet<i64> = releases.iter().chain(&newly).copied().collect();
         changed.extend(rel_hidden.iter().map(|r| r.id));
         changed.extend(rel_owned.iter().map(|r| r.id));
-        changed.extend(self.releases_of(&songs).await?);
         for id in changed.into_iter().filter(|id| !gone.contains(id)) {
             self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
         }
-        n += (releases.len() + newly.len() + rel_owned.iter().filter(|r| !r.owned).count()) as u64;
-
-        n += self.settle_groups().await?;
-        n += self.settle_artists().await?;
-        Ok(n)
+        Ok((releases.len() + newly.len() + rel_owned.iter().filter(|r| !r.owned).count()) as u64)
     }
 
     /// Media left without tracks and groups left without releases go; every unpinned group with
@@ -1143,7 +1147,7 @@ impl WriteTx {
         )
         .fetch_all(self.conn())
         .await?;
-        let newly: std::collections::BTreeSet<i64> = hidden.iter().filter(|a| a.hidden).map(|a| a.id).collect();
+        let newly: BTreeSet<i64> = hidden.iter().filter(|a| a.hidden).map(|a| a.id).collect();
         for id in artists.iter().chain(&newly) {
             self.record(Change::Artist { id: Id::from_raw(*id), op: Op::Delete });
         }

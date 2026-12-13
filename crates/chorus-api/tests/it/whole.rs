@@ -8,6 +8,8 @@ use chorus_api::ports::Ports;
 use chorus_api::router;
 use chorus_domain::audio::Codec;
 use chorus_domain::stream::{AlbumRef, ProviderId};
+use chorus_domain::time::UnixMs;
+use chorus_services::Services;
 use chorus_services::discover::{Canned, Discover, RemoteAlbum};
 use chorus_services::metadata::Metadata;
 use chorus_services::metadata::fixed::FixedSource;
@@ -17,20 +19,29 @@ use serde_json::{Value, json};
 use crate::common::{self, json_of, req};
 
 const PAGE: &str = "ytmusic:MPREb_untrue01";
+/// Later than anything waits.
+const FAR: UnixMs = UnixMs(i64::MAX / 2);
 const MBID: &str = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
 
 /// A library with one song of Untrue, and a provider whose album page has two.
 struct World {
     app: axum::Router,
+    state: Arc<chorus_api::ApiState>,
+    archangel: chorus_domain::id::RecordingId,
     key: String,
     _dir: tempfile::TempDir,
 }
 
 impl World {
     async fn new(source: bool) -> Self {
+        Self::listing(source.then_some("Untrue")).await
+    }
+
+    /// With a metadata source that lists an album of this title.
+    async fn listing(source: Option<&str>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = common::store(dir.path()).await;
-        add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus)).await;
+        let (archangel, _) = add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus)).await;
         let mut tx = store.write().await.unwrap();
         let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
@@ -49,16 +60,24 @@ impl World {
             tracks: canned.rows.clone(),
         });
         state.discover = Discover::new(vec![Arc::new(canned)], None);
-        if source {
+        if let Some(title) = source {
             let songs = [("Archangel", 200_000), ("Raver", 310_000), ("Nobody Has This", 1_000)];
-            let fixed = FixedSource::release(MBID, "Untrue", "Burial", &songs).unwrap();
+            let fixed = FixedSource::release(MBID, title, "Burial", &songs).unwrap();
             state.ports = Ports::none().with_metadata(Metadata::new(store, vec![Arc::new(fixed)]));
         }
-        Self { app: router(Arc::new(state)), key, _dir: dir }
+        let state = Arc::new(state);
+        Self { app: router(state.clone()), state, archangel, key, _dir: dir }
     }
 
     async fn try_call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, String) {
         common::call(&self.app, req(method, uri, &self.key, body.as_ref())).await
+    }
+
+    /// One pass of the search for saved albums' songs.
+    async fn look(&self, now: UnixMs) -> bool {
+        let s = &self.state;
+        let whole = Services::new(&s.store).whole(&s.discover, s.ports.metadata.as_ref(), &s.key);
+        whole.look_for_saved(now).await.unwrap()
     }
 
     async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> Value {
@@ -119,7 +138,7 @@ async fn a_song_only_a_source_lists_is_looked_for_and_never_chosen() {
     let w = World::new(true).await;
     let at = format!("musicbrainz:{MBID}");
     let album = w.call("GET", &format!("/api/discover/album?at={at}"), None).await;
-    assert_eq!(rows(&album), ["Archangel: find", "Raver: find", "Nobody Has This: find"], "{album}");
+    assert_eq!(rows(&album), ["Archangel: ours", "Raver: find", "Nobody Has This: find"], "{album}");
     assert_eq!((&album["list_from"], &album["complete"]), (&json!("musicbrainz"), &json!(true)));
 
     let find = async |row: usize| {
@@ -134,7 +153,41 @@ async fn a_song_only_a_source_lists_is_looked_for_and_never_chosen() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "only songs this server listed");
 
     let saved = w.call("POST", "/api/discover/save", Some(json!({ "at": at }))).await;
-    assert_eq!(saved, json!({"album": null, "songs": 0, "left": 3}), "no stream is known");
+    assert_eq!((&saved["album"], &saved["songs"], &saved["left"]), (&album["ours"], &json!(0), &json!(2)), "{saved}");
+    let page = format!("/api/discover/album?at={at}");
+    assert_eq!(w.call("GET", &page, None).await["saving"], "looking");
+    assert!(w.look(FAR).await, "one album waited");
+    assert!(!w.look(FAR).await, "and no other");
+    let album = w.call("GET", &page, None).await;
+    assert_eq!(rows(&album), ["Archangel: ours", "Raver: ours", "Nobody Has This: find"], "only the sure one: {album}");
+    assert!(album["saving"].is_null(), "{album}");
+}
+
+#[tokio::test]
+async fn an_album_nothing_of_is_here_is_saved_once_a_song_of_it_is_found() {
+    let w = World::listing(Some("Another Album")).await;
+    let page = format!("/api/discover/album?at=musicbrainz:{MBID}");
+    let before = w.call("GET", &page, None).await;
+    assert_eq!((&before["ours"], &before["tracks"][1]["play"]["kind"]), (&Value::Null, &json!("find")), "{before}");
+    let body = json!({ "at": format!("musicbrainz:{MBID}") });
+    let saved = w.call("POST", "/api/discover/save", Some(body)).await;
+    assert_eq!((&saved["album"], &saved["left"]), (&Value::Null, &json!(3)), "{saved}");
+    assert!(w.look(FAR).await);
+    let after = w.call("GET", &page, None).await;
+    assert_eq!(after["tracks"][1]["play"]["kind"], "ours", "{after}");
+    assert!(after["ours"].is_string() && after["saving"].is_null(), "{after}");
+    let stars = w.call("GET", "/api/stars", None).await.to_string();
+    assert!(stars.contains("Another Album"), "loved: {stars}");
+}
+
+#[tokio::test]
+async fn a_song_a_person_hid_stays_away_from_its_albums_page() {
+    let w = World::new(true).await;
+    let mut tx = w.state.store.write().await.unwrap();
+    tx.edit(&chorus_store::Edit::HideRecording(w.archangel, true), &chorus_store::Actor::Auto).await.unwrap();
+    tx.commit().await.unwrap();
+    let album = w.call("GET", &format!("/api/discover/album?at=musicbrainz:{MBID}"), None).await;
+    assert!(!rows(&album).iter().any(|r| r.starts_with("Archangel")), "{album}");
 }
 
 #[tokio::test]

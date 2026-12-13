@@ -11,12 +11,18 @@
 //!   for it at the providers when somebody wants to hear it, and only a sure answer is taken without
 //!   asking ([`super::discover::identify`]).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+mod save;
+
+pub use chorus_store::SaveState;
+pub use save::Saved;
+
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 use std::time::Duration;
 
 use chorus_auth::{ServerKey, open_token, sign_token};
+use chorus_domain::catalog::HiddenRows;
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::{ArtistUid, Id, Isrc, RecordingId, ReleaseUid, UserId};
 use chorus_domain::playlist::EntryHints;
@@ -28,11 +34,11 @@ use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, ReleaseField
 use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteArtist, RemoteHit, StreamError};
-use chorus_store::{AlbumRow, RowSource, Store, TrackRow};
+use chorus_store::{AlbumRow, Editions, ReleaseFacts, Store, TrackRow};
 use tracing::{info, warn};
 
 use crate::discover::Discover;
-use crate::discover::hits::{open_hit, sign_hit};
+use crate::discover::hits::sign_hit;
 use crate::discover::identify::Identified;
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
@@ -157,6 +163,8 @@ pub struct FullAlbum {
     pub list: ListFrom,
     /// Whether these are all its songs, as far as the list's source knows.
     pub complete: bool,
+    /// The same album here, wherever the page is.
+    pub ours: Option<ReleaseUid>,
 }
 
 /// An album on an artist's page.
@@ -183,16 +191,6 @@ pub struct FullArtist {
     pub complete: bool,
 }
 
-/// What saving an album did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Saved {
-    /// The album here; `None` when no song of it could be placed yet.
-    pub album: Option<ReleaseUid>,
-    pub songs: u32,
-    /// Songs whose stream isn't known: found when somebody plays them.
-    pub left: u32,
-}
-
 /// An album as its source lists it, before it meets what is here.
 struct Listed {
     title: String,
@@ -204,6 +202,31 @@ struct Listed {
     tracks: Vec<(Facts, Option<RemoteHit>)>,
     total: Option<u32>,
     from: ListFrom,
+}
+
+/// A song of an album of ours.
+enum Mine {
+    Plays(Box<TrackRow>),
+    /// Its file is gone and no stream of it is known.
+    Gone,
+    /// A person hid it: it stays away from its album's page, whoever lists it.
+    Hidden,
+}
+
+/// An album of ours, with its songs in the order of its facts.
+struct Ours {
+    id: Id<Release>,
+    /// A person hid it, or every song of it: its page isn't named.
+    hidden: bool,
+    query: Query,
+    songs: Vec<Mine>,
+}
+
+/// Listed songs that are here already, by their place in the list.
+#[derive(Default)]
+struct Here {
+    rows: HashMap<usize, TrackRow>,
+    hidden: HashSet<usize>,
 }
 
 /// Full albums and artists, over what this server has and asks.
@@ -223,18 +246,25 @@ impl<'a> Services<'a> {
 }
 
 impl Whole<'_> {
+    /// What the search for a saved album's songs has to say to `user`. That it found nothing is old
+    /// news once the album is here another way.
+    pub async fn saving(&self, album: &FullAlbum, user: UserId) -> Result<Option<SaveState>> {
+        let state = self.store.album_save_state(user, &album.at.to_string()).await?;
+        Ok(state.filter(|s| *s == SaveState::Looking || album.ours.is_none()))
+    }
+
     /// An album with every track.
     pub async fn album(&self, at: &AlbumAt, now: UnixMs) -> Result<FullAlbum> {
         match at {
             AlbumAt::Ours(uid) => self.album_of_ours(*uid, now).await,
             AlbumAt::Provider(p) => {
                 let album = self.discover.album(p).await.map_err(unanswered)?;
-                self.joined(at.clone(), Listed::provider(album), None, now).await
+                self.joined_by_name(at.clone(), Listed::provider(album), now).await
             }
             AlbumAt::Record(r) => {
                 let Some(m) = self.metadata else { return Err(ServiceError::NotFound("album")) };
                 let record = m.album_of_record(r).await.map_err(unknown)?.ok_or(ServiceError::NotFound("album"))?;
-                self.joined(at.clone(), Listed::record(record), None, now).await
+                self.joined_by_name(at.clone(), Listed::record(record), now).await
             }
         }
     }
@@ -242,16 +272,6 @@ impl Whole<'_> {
     async fn album_of_ours(&self, uid: ReleaseUid, now: UnixMs) -> Result<FullAlbum> {
         let id = self.store.resolve_uid(uid).await?.id().ok_or(ServiceError::NotFound("album"))?;
         let ours = self.store.release_facts(id.raw()).await?.ok_or(ServiceError::NotFound("album"))?;
-        let rows = self.store.album_tracks(id).await?;
-        let rows: HashMap<RecordingId, TrackRow> = rows.into_iter().map(|t| (t.recording, t)).collect();
-        // Only what is shown: a song somebody hid stays away from its album's page too.
-        let (facts, mine): (Vec<Facts>, Vec<TrackRow>) = ours
-            .query
-            .tracks
-            .iter()
-            .zip(&ours.recordings)
-            .filter_map(|(f, r)| Some((f.clone(), rows.get(&Id::from_raw(*r))?.clone())))
-            .unzip();
         let found = match self.metadata {
             Some(m) => {
                 let (m, ours) = (m.clone(), ours.clone());
@@ -261,12 +281,44 @@ impl Whole<'_> {
         };
         let listed = match found {
             Some(l) => l,
-            None => match self.provider_album(&ours.query).await {
-                Some(l) => l,
-                None => Listed::ours(&ours.query.facts),
+            None => match tokio::time::timeout(SEARCH_WAIT, self.provider_album(&ours.query)).await {
+                Ok(Some(l)) => l,
+                Ok(None) | Err(_) => Listed::ours(&ours.query.facts),
             },
         };
-        self.joined(AlbumAt::Ours(uid), listed, Some((facts, mine)), now).await
+        let ours = self.ours(id, ours).await?;
+        self.joined(AlbumAt::Ours(uid), listed, Some(ours), now).await
+    }
+
+    async fn ours(&self, id: Id<Release>, facts: ReleaseFacts) -> Result<Ours> {
+        let rows = self.store.album_tracks(id).await?;
+        let mut rows: HashMap<RecordingId, TrackRow> = rows.into_iter().map(|t| (t.recording, t)).collect();
+        let songs: Vec<RecordingId> = facts.recordings.iter().map(|r| Id::from_raw(*r)).collect();
+        let shown = self.store.recordings_shown(&songs, HiddenRows::Exclude).await?;
+        let songs = songs.into_iter().map(|r| match rows.remove(&r) {
+            Some(row) => Mine::Plays(Box::new(row)),
+            None if shown.contains_key(&r) => Mine::Gone,
+            None => Mine::Hidden,
+        });
+        Ok(Ours { id, hidden: false, query: facts.query, songs: songs.collect() })
+    }
+
+    /// A page that isn't ours, joined with the album of ours that has its name and at least half its
+    /// songs in the list (one artist may have two albums of one name).
+    async fn joined_by_name(&self, at: AlbumAt, listed: Listed, now: UnixMs) -> Result<FullAlbum> {
+        let mut ours = None;
+        if let Some(artist) = listed.artists.first() {
+            let title = album_key(&listed.title);
+            let named = self.store.releases_of_name(&NameKey::artist(&artist.0)).await?;
+            for r in named.into_iter().filter(|r| album_key(&r.title) == title) {
+                let Some(facts) = self.store.release_facts(r.id.raw()).await? else { continue };
+                if listed.has_half(&facts.query.tracks) {
+                    ours = Some(Ours { hidden: r.hidden, ..self.ours(r.id, facts).await? });
+                    break;
+                }
+            }
+        }
+        self.joined(at, listed, ours, now).await
     }
 
     /// A provider's album of this title and artist that has our songs.
@@ -280,53 +332,29 @@ impl Whole<'_> {
         };
         let RemoteRef::Album(at) = &answer.hits.iter().find(same)?.target else { return None };
         let listed = Listed::provider(self.discover.album(at).await.ok()?);
-        let theirs: Vec<Facts> = listed.tracks.iter().map(|t| t.0.clone()).collect();
-        (align(&ours.tracks, &theirs).agreeing() * 2 >= ours.tracks.len()).then_some(listed)
+        listed.has_half(&ours.tracks).then_some(listed)
     }
 
-    /// The list with what is here in place. `ours` is the album's own songs, when it is one of ours.
-    async fn joined(
-        &self,
-        at: AlbumAt,
-        listed: Listed,
-        ours: Option<(Vec<Facts>, Vec<TrackRow>)>,
-        now: UnixMs,
-    ) -> Result<FullAlbum> {
-        let (facts, mine) = ours.unwrap_or_default();
+    /// The list with what is here in place. `ours` is the album here.
+    async fn joined(&self, at: AlbumAt, listed: Listed, ours: Option<Ours>, now: UnixMs) -> Result<FullAlbum> {
         let mut here = self.here(&listed).await?;
-        let listed_here: HashSet<RecordingId> = here.values().map(|row| row.recording).collect();
-        let theirs: Vec<Facts> = listed.tracks.iter().map(|t| t.0.clone()).collect();
-        let mut extra: BTreeMap<usize, TrackRow> = mine.into_iter().enumerate().collect();
-        for pair in align(&facts, &theirs).pairs {
-            if let Some(row) = extra.remove(&pair.ours) {
-                here.insert(pair.theirs, row);
-            }
-        }
-        extra.retain(|_, row| !listed_here.contains(&row.recording));
+        let ours_uid = match &ours {
+            Some(o) if !o.hidden => self.store.uid_of(o.id).await?,
+            Some(_) | None => None,
+        };
+        let extra = ours.map(|o| self.settle_ours(o, &listed, &mut here)).unwrap_or_default();
         let known = u32::try_from(listed.tracks.len()).unwrap_or(u32::MAX);
         let complete = listed.from != ListFrom::Ours && known > 0 && listed.total.is_none_or(|t| t <= known);
-        let main = listed.artists.first().map(|a| a.0.clone());
         let mut tracks = Vec::with_capacity(listed.tracks.len() + extra.len());
-        for (i, (song, hit)) in listed.tracks.into_iter().enumerate() {
-            let title = song.title.clone().unwrap_or_default();
-            let artists = if song.artists.is_empty() { main.iter().cloned().collect() } else { song.artists.clone() };
-            let duration_ms = song.length.map(|l| l.ms);
-            let signed = hit.and_then(|h| sign_hit(self.key, &h, now));
-            let play = match (here.remove(&i), signed) {
+        for (i, (song, hit)) in listed.tracks.iter().enumerate().filter(|(i, _)| !here.hidden.contains(i)) {
+            let play = match (here.rows.remove(&i), hit.as_ref().and_then(|h| sign_hit(self.key, h, now))) {
                 (Some(row), _) => PlayWith::Ours(Box::new(row)),
                 (None, Some(id)) => PlayWith::Hit(id),
-                (None, None) => PlayWith::Find(self.wanted(&song, &artists, &listed.title)),
+                (None, None) => PlayWith::Find(self.wanted(song, &listed)),
             };
-            tracks.push(FullTrack { disc: song.disc, number: song.track_position, title, artists, duration_ms, play });
+            tracks.push(full_track(song, &listed, play));
         }
-        tracks.extend(extra.into_values().map(|row| FullTrack {
-            disc: row.disc,
-            number: row.number,
-            title: row.title.clone(),
-            artists: vec![row.artist.clone()],
-            duration_ms: row.duration_ms,
-            play: PlayWith::Ours(Box::new(row)),
-        }));
+        tracks.extend(extra);
         Ok(FullAlbum {
             at,
             title: listed.title,
@@ -338,11 +366,37 @@ impl Whole<'_> {
             tracks,
             list: listed.from,
             complete,
+            ours: ours_uid,
         })
     }
 
+    /// Put an album's own songs at their place in the list, and take out those a person hid. Returns
+    /// the songs the list lacks.
+    fn settle_ours(&self, ours: Ours, listed: &Listed, here: &mut Here) -> Vec<FullTrack> {
+        let elsewhere: HashSet<RecordingId> = here.rows.values().map(|row| row.recording).collect();
+        let facts = ours.query.tracks;
+        let mut songs: Vec<Option<Mine>> = ours.songs.into_iter().map(Some).collect();
+        for pair in align(&facts, &listed.facts()).pairs {
+            match songs.get_mut(pair.ours).and_then(Option::take) {
+                Some(Mine::Plays(row)) => drop(here.rows.insert(pair.theirs, *row)),
+                Some(Mine::Hidden) => {
+                    here.rows.remove(&pair.theirs);
+                    here.hidden.insert(pair.theirs);
+                }
+                Some(Mine::Gone) | None => {}
+            }
+        }
+        let left = facts.iter().zip(songs).filter_map(|(song, mine)| match mine? {
+            Mine::Plays(row) if elsewhere.contains(&row.recording) => None,
+            Mine::Plays(row) => Some(full_track(song, listed, PlayWith::Ours(row))),
+            Mine::Gone => Some(full_track(song, listed, PlayWith::Find(self.wanted(song, listed)))),
+            Mine::Hidden => None,
+        });
+        left.collect()
+    }
+
     /// Listed songs that are here already, by their stream or ISRC.
-    async fn here(&self, listed: &Listed) -> Result<HashMap<usize, TrackRow>> {
+    async fn here(&self, listed: &Listed) -> Result<Here> {
         let mut found: Vec<(usize, RecordingId)> = Vec::new();
         for (i, (song, hit)) in listed.tracks.iter().enumerate() {
             let stream = hit.as_ref().and_then(|h| match &h.target {
@@ -358,21 +412,25 @@ impl Whole<'_> {
         }
         let recordings: Vec<RecordingId> = found.iter().map(|f| f.1).collect();
         let rows = self.store.playable_tracks(&recordings).await?;
-        let mut out = HashMap::new();
+        let shown = self.store.recordings_shown(&recordings, HiddenRows::Exclude).await?;
+        let mut here = Here::default();
         for (i, recording) in found {
-            if let Some(row) = rows.get(&recording) {
-                out.entry(i).or_insert_with(|| row.clone());
+            if !shown.contains_key(&recording) {
+                here.hidden.insert(i);
+            } else if let Some(row) = rows.get(&recording) {
+                here.rows.entry(i).or_insert_with(|| row.clone());
             }
         }
-        Ok(out)
+        here.hidden.retain(|i| !here.rows.contains_key(i));
+        Ok(here)
     }
 
     /// The signed description of a song to look for.
-    fn wanted(&self, song: &Facts, artists: &[String], album: &str) -> String {
+    fn wanted(&self, song: &Facts, listed: &Listed) -> String {
         let hints = EntryHints {
             title: song.title.clone(),
-            artist: artists.first().cloned(),
-            album: Some(album.to_owned()),
+            artist: song.artists.first().or_else(|| listed.artists.first().map(|a| &a.0)).cloned(),
+            album: Some(listed.title.clone()),
             duration_ms: song.length.map(|l| l.ms),
             isrc: song.isrcs.first().cloned(),
             ..EntryHints::default()
@@ -381,59 +439,13 @@ impl Whole<'_> {
     }
 
     /// Look for a listed song at the providers. It changes nothing: a sure row is given to play, the
-    /// others to choose from.
-    pub async fn find(&self, id: &str) -> Result<Identified> {
+    /// others to choose from. Also the album it is listed on: whichever row is taken belongs there,
+    /// whatever album the provider files it under.
+    pub async fn find(&self, id: &str) -> Result<(Identified, Option<String>)> {
         let hints: EntryHints = open_token(self.key, PURPOSE, id)
             .and_then(|p| serde_json::from_slice(&p).ok())
             .ok_or_else(|| ServiceError::Refused("not a song this server listed".into()))?;
-        self.discover.identify(&hints).await
-    }
-
-    /// Save an album for `user`: its songs with a known stream get their place here, in one step, and
-    /// the album is loved. Downloads nothing, and asks nobody about the other songs.
-    pub async fn save(&self, at: &AlbumAt, user: UserId, now: UnixMs) -> Result<Saved> {
-        let album = self.album(at, now).await?;
-        let mut new = Vec::new();
-        let (mut left, mut owned) = (0, None);
-        for t in &album.tracks {
-            match &t.play {
-                PlayWith::Ours(row) => {
-                    let same = album_key(&row.album) == album_key(&album.title);
-                    owned = owned.or_else(|| same.then_some(row.album_id));
-                }
-                PlayWith::Hit(id) => {
-                    let mut stream = open_hit(self.key, id, now)?;
-                    // A row of an album's page often leaves the album out: it is this one.
-                    stream.album = Some(album.title.clone());
-                    stream.year = stream.year.or_else(|| album.date.map(PartialDate::year));
-                    if stream.artists.is_empty() { left += 1 } else { new.push(stream) }
-                }
-                PlayWith::Find(_) => left += 1,
-            }
-        }
-        if let AlbumAt::Ours(uid) = at {
-            owned = self.store.resolve_uid(*uid).await?.id();
-        }
-        let title = album_key(&album.title);
-        let mut tx = self.store.write().await?;
-        for stream in &new {
-            let placed = tx.materialise_stream(stream).await?;
-            if owned.is_none() {
-                let (release, name) = tx.release_of_track(placed.track).await?;
-                owned = (album_key(&name) == title).then_some(release);
-            }
-        }
-        if let Some(release) = owned {
-            tx.star_album(user, release, true).await?;
-        }
-        tx.commit().await?;
-        let uid = match owned {
-            Some(release) => self.store.uid_of(release).await?,
-            None => None,
-        };
-        let songs = u32::try_from(new.len()).unwrap_or(u32::MAX);
-        info!(songs, left, "album saved");
-        Ok(Saved { album: uid, songs, left })
+        Ok((self.discover.identify(&hints).await?, hints.album))
     }
 
     /// An artist with every album.
@@ -466,7 +478,7 @@ impl Whole<'_> {
     async fn artist_of_ours(&self, uid: ArtistUid) -> Result<FullArtist> {
         let id = self.store.resolve_uid(uid).await?.id().ok_or(ServiceError::NotFound("artist"))?;
         let row = self.store.artist(id).await?.ok_or(ServiceError::NotFound("artist"))?;
-        let ours = self.store.albums_by_artist(id).await?;
+        let ours = self.store.albums_by_artist(id, Editions::Front).await?;
         let mut list = (Vec::new(), ListFrom::Ours);
         if let Some(m) = self.metadata {
             let (store, m) = (self.store.clone(), m.clone());
@@ -494,10 +506,10 @@ impl Whole<'_> {
         ours: Option<Vec<AlbumRow>>,
         complete: bool,
     ) -> Result<FullArtist> {
-        for row in ours.unwrap_or_default() {
-            let held = self.store.album_tracks(row.id).await?;
-            let held = held.iter().filter(|t| matches!(t.source, RowSource::File { .. })).count();
-            let held = u32::try_from(held).unwrap_or(u32::MAX);
+        let ours = ours.unwrap_or_default();
+        let files = self.store.files_held(&ours.iter().map(|r| r.id).collect::<Vec<_>>()).await?;
+        for row in ours {
+            let held = files.get(&row.id).copied().unwrap_or(0);
             let year = |c: &AlbumCard| c.date.map(PartialDate::year);
             let near = |c: &AlbumCard| year(c).zip(row.year).is_none_or(|(a, b)| (a - b).abs() <= 1);
             let same = |c: &&mut AlbumCard| c.ours.is_none() && album_key(&c.title) == album_key(&row.name) && near(c);
@@ -524,7 +536,29 @@ impl Whole<'_> {
     }
 }
 
+/// A row of an album's page.
+fn full_track(song: &Facts, listed: &Listed, play: PlayWith) -> FullTrack {
+    let main = || listed.artists.first().map(|a| a.0.clone()).into_iter().collect();
+    FullTrack {
+        disc: song.disc,
+        number: song.track_position,
+        title: song.title.clone().unwrap_or_default(),
+        artists: if song.artists.is_empty() { main() } else { song.artists.clone() },
+        duration_ms: song.length.map(|l| l.ms),
+        play,
+    }
+}
+
 impl Listed {
+    fn facts(&self) -> Vec<Facts> {
+        self.tracks.iter().map(|t| t.0.clone()).collect()
+    }
+
+    /// Whether at least half of these songs are in the list.
+    fn has_half(&self, songs: &[Facts]) -> bool {
+        align(songs, &self.facts()).agreeing() * 2 >= songs.len()
+    }
+
     fn provider(a: RemoteAlbum) -> Self {
         let tracks = a.tracks.into_iter().enumerate().map(|(i, h)| {
             let facts = Facts {

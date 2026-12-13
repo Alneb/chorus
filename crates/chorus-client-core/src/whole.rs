@@ -3,7 +3,9 @@
 //! what opening or playing it needs.
 
 use chorus_wire::playlists::EntryLookup;
-use chorus_wire::whole::{AlbumCardDto, FullAlbumDto, FullArtistDto, FullTrackDto, PlayWithDto, SongFound};
+use chorus_wire::whole::{
+    AlbumCardDto, AlbumSavingDto, FullAlbumDto, FullArtistDto, FullTrackDto, PlayWithDto, SongFound,
+};
 
 use crate::api::{Api, Failure};
 use crate::format::clock;
@@ -79,6 +81,10 @@ pub fn album_page(a: FullAlbumDto) -> FullPage {
         a.album_type.clone(),
         a.label.clone(),
         (!a.complete).then(|| "only the songs we know of".to_owned()),
+        a.saving.map(|s| match s {
+            AlbumSavingDto::Looking => "looking for its songs".to_owned(),
+            AlbumSavingDto::Nothing => "no song of it was surely found: choose them one by one".to_owned(),
+        }),
     ]);
     let people = a.artists.iter().filter_map(|c| {
         let place = Place::Artist(c.at.clone()?);
@@ -161,10 +167,10 @@ pub fn found(f: SongFound, title: &str) -> Found {
 /// Save the album, and say in one line what came of it.
 pub async fn save(api: &Api, at: &str) -> Result<String, Failure> {
     let s = api.save_album(at).await?;
-    let left = if s.left == 0 { String::new() } else { format!("; {} songs are looked for when played", s.left) };
+    let left = if s.left == 0 { String::new() } else { format!("; looking for {} more songs", s.left) };
     Ok(match s.album {
         Some(_) => format!("album loved, {} streams added{left}", s.songs),
-        None => "not saved: no stream is known for its songs yet. Play one first".to_owned(),
+        None => format!("looking for its {} songs: the album is loved when one is found", s.left),
     })
 }
 

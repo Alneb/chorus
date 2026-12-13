@@ -16,6 +16,7 @@
 //!   [`StoreError::Corrupt`], never a silent default.
 
 mod album_order;
+mod album_save;
 mod artist_find;
 mod artist_graph;
 mod audio_facts;
@@ -70,6 +71,7 @@ use thiserror::Error;
 use tokio::sync::watch;
 
 pub use album_order::{AlbumOrder, Editions};
+pub use album_save::{AlbumSave, SaveState};
 pub use artist_find::ArtistToFind;
 pub use artist_graph::{ArtistEdge, ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, KnownArtist};
 pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
@@ -108,7 +110,7 @@ pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseTo
 pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
-pub use release_facts::{RecordingToAsk, ReleaseFacts, ReleaseToAsk};
+pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{Materialised, NewStream, Placed};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};

@@ -887,6 +887,20 @@ CREATE UNIQUE INDEX star_one_per_target ON star(user_id, ifnull(release_group_id
 CREATE INDEX star_by_group ON star(release_group_id) WHERE release_group_id IS NOT NULL;
 CREATE INDEX star_by_artist ON star(artist_id) WHERE artist_id IS NOT NULL;
 
+-- Saved albums whose songs are still looked for at the providers (`album_save.rs`).
+CREATE TABLE album_save (
+    user_id   INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    -- The album's address: `chorus:<uuid>`, `ytmusic:<id>`, `catalogue:<id>`, `musicbrainz:<id>`.
+    at        TEXT    NOT NULL CHECK (length(at) > 0),
+    -- `nothing`: everyone answered and no song was sure, so nothing was saved.
+    state     TEXT    NOT NULL CHECK (state IN ('looking','nothing')),
+    attempts  INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_at   INTEGER,
+    PRIMARY KEY (user_id, at),
+    CHECK ((state = 'looking') = (next_at IS NOT NULL))
+) STRICT, WITHOUT ROWID;
+CREATE INDEX album_save_due ON album_save(next_at) WHERE state = 'looking';
+
 -- Outbox jobs other than listens (`chorus_domain::outbox::Job`), on the same state machine as
 -- `outbox` (`Delivery`; same states, CHECKs and lease). A separate table because a job must not
 -- depend on a listen row: a delete job outlives the listen it deletes, and `outbox` is keyed by
