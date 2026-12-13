@@ -19,7 +19,7 @@ const ID: &str = "11111111-1111-4111-8111-111111111111";
 const RELEASE: &str = r#"{"id":"11111111-1111-4111-8111-111111111111","title":"Rival Dealer","status":"Official",
  "date":"2013-12-11","country":"GB","barcode":"5055300379146","disambiguation":"",
  "artist-credit":[{"name":"Burial","joinphrase":"","artist":{"id":"22222222-2222-4222-8222-222222222222","name":"Burial"}}],
- "release-group":{"id":"33333333-3333-4333-8333-333333333333","title":"Rival Dealer","primary-type":"EP","secondary-types":["Mixtape/Street"]},
+ "release-group":{"id":"33333333-3333-4333-8333-333333333333","title":"Rival Dealer","primary-type":"EP","secondary-types":["Mixtape/Street"],"first-release-date":"2013-12"},
  "label-info":[{"catalog-number":"HDB080","label":{"id":"x","name":"Hyperdub"}}],
  "media":[{"position":1,"format":"CD","track-count":2,"tracks":[
    {"position":1,"number":"1","title":"Rival Dealer","length":646000,"artist-credit":[{"name":"Burial"}],
@@ -48,6 +48,7 @@ async fn a_release_document_is_a_full_record() {
     assert_eq!(value(FieldId::Release(ReleaseField::Status)), ["official"]);
     assert_eq!(value(FieldId::ReleaseGroup(ReleaseGroupField::PrimaryType)), ["ep"]);
     assert_eq!(value(FieldId::ReleaseGroup(ReleaseGroupField::SecondaryType)), ["mixtape"]);
+    assert_eq!(value(FieldId::ReleaseGroup(ReleaseGroupField::FirstDate)), ["2013-12"]);
     assert_eq!(r.group().unwrap().name, "Rival Dealer");
     assert_eq!(r.tracks.len(), 2);
     assert_eq!(r.tracks[0].isrcs, ["GBPVV1300001"]);

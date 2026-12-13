@@ -127,9 +127,11 @@ CREATE TABLE release_group (
     primary_type        TEXT CHECK (primary_type IN ('album','single','ep','broadcast','other')),
     -- JSON array of secondary type wire names, e.g. ["soundtrack","live"].
     secondary_types     TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(secondary_types) AND json_type(secondary_types) = 'array'),
+    -- When the album first came out (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), as a source says. Shown for an
+    -- edition without a date of its own, such as a streamed one whose edition nobody can tell.
+    first_date          TEXT CHECK (first_date GLOB '[0-9][0-9][0-9][0-9]*'),
     -- The edition shown by default: owned lossless, then most present copies, then most tracks
-    -- (maintained by `settle_library` unless pinned by the owner). Its first date is computed
-    -- on read from its releases, not stored.
+    -- (maintained by `settle_library` unless pinned by the owner).
     default_release_id  INTEGER REFERENCES release(id) ON DELETE SET NULL,
     default_pinned      INTEGER NOT NULL DEFAULT 0 CHECK (default_pinned IN (0, 1)),
     -- As `artist.sources`.

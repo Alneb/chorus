@@ -316,7 +316,7 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", ra.text AS "name!: String", r.date_year AS year, r.created_at AS "created!: i64",
+            r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", ra.text AS "name!: String", ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER) FROM release_group g WHERE g.id = r.release_group_id)) AS "year?: i64", r.created_at AS "created!: i64",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
@@ -358,7 +358,7 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", r.date_year AS year,
+            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER) FROM release_group g WHERE g.id = r.release_group_id)) AS "year?: i64",
                       t.title AS "title!: String", rec.duration_ms,
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",

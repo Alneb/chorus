@@ -94,6 +94,7 @@ const fn shown_in(field: FieldId) -> Shown {
         FieldId::Release(f) => release_shown_in(f),
         FieldId::ReleaseGroup(f) => match f {
             ReleaseGroupField::PrimaryType => Shown::Column("primary_type"),
+            ReleaseGroupField::FirstDate => Shown::Column("first_date"),
             ReleaseGroupField::SecondaryType => Shown::Array("secondary_types"),
             ReleaseGroupField::Genre => Shown::Tags,
             ReleaseGroupField::Title

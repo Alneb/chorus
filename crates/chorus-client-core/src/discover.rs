@@ -158,7 +158,7 @@ mod tests {
             album: Some("OK Computer".into()),
             duration_ms: Some(264_000),
             year: None,
-            thumbnail: None,
+            cover_url: None,
             explicit: false,
             version: RecordingVersion::Live,
             album_type: None,

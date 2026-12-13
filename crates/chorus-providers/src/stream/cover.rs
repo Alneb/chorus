@@ -26,6 +26,19 @@ impl CoverUrl {
         known.then_some(Self { url, from })
     }
 
+    /// The address as the provider named it, for a token that is opened again with [`Self::parse`].
+    pub fn address(&self) -> &str {
+        self.url.as_str()
+    }
+
+    /// The same picture about `px` wide, where the provider makes sizes.
+    #[must_use]
+    pub fn at(&self, px: u32) -> Self {
+        let sized = self.url.as_str().rsplit_once("=w1000-h1000").map(|(of, rest)| format!("{of}=w{px}-h{px}{rest}"));
+        let url = sized.and_then(|u| Url::parse(&u).ok()).unwrap_or_else(|| self.url.clone());
+        Self { url, from: self.from }
+    }
+
     pub async fn fetch(&self) -> Result<Vec<u8>, ProviderError> {
         const WHAT: &str = "the cover";
         let got = http::client()?.get(self.url.clone()).send().await;
@@ -58,6 +71,12 @@ mod tests {
             of("https://yt3.googleusercontent.com/abc=w120-h120-l90-rj").as_deref(),
             Some("https://yt3.googleusercontent.com/abc=w1000-h1000-l90-rj")
         );
+        let small = |u: &str| CoverUrl::parse(u, ProviderId::YtMusic).unwrap().at(128).url.to_string();
+        assert_eq!(
+            small("https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"),
+            "https://yt3.googleusercontent.com/abc=w128-h128-l90-rj"
+        );
+        assert_eq!(small("https://i.ytimg.com/vi/x/hq720.jpg"), "https://i.ytimg.com/vi/x/hq720.jpg");
         assert_eq!(of("https://i.ytimg.com/vi/x/hq720.jpg").as_deref(), Some("https://i.ytimg.com/vi/x/hq720.jpg"));
         for no in [
             "http://i.ytimg.com/x",

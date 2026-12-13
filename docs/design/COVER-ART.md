@@ -107,6 +107,10 @@ is given its place in the library (`discover/cover.rs`). The picture's address t
 signed search hit, so a client can't name one, and only the providers' own picture servers are asked
 (`stream/cover.rs`). The song waits for it 1.5 s at most. An edition that has a cover keeps it.
 
+**Search rows** show their picture before anybody plays them: `RemoteHitDto.cover_url` is
+`/cover/found/{token}`, the provider's address signed by this server. chorusd fetches it at thumbnail
+size and passes it on with a week's cache time; nothing is kept on disk, and browsers talk to chorusd only.
+
 ## Thumbnails (`size`)
 `?size=N` (Subsonic `getCoverArt`, and the native `/cover/{id}` URL) serves a JPEG (quality 85)
 whose longest side is the next of **64, 128, 256, 512, 1024** at or above N; above 1024, or no

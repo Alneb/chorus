@@ -1,6 +1,8 @@
 //! The cover of a song that is only a stream: its provider's picture, fetched once when the song
-//! gets its place in the library and kept with the fetched pictures (COVER-ART.md §Streams).
+//! gets its place in the library and kept with the fetched pictures (COVER-ART.md §Streams). Rows
+//! of a search show theirs through the server too ([`found_path`]); nothing of those is kept.
 
+use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
 use chorus_domain::source::Source;
@@ -10,6 +12,34 @@ use chorus_store::{NewPicture, PictureOf, Store};
 use tracing::debug;
 
 use crate::art::{self, ArtCache};
+use crate::error::{Result as ServiceResult, ServiceError};
+
+const PURPOSE: &str = "found-cover";
+
+/// Where this server shows a picture a provider named; `None` when it isn't from a provider's own
+/// server. The address carries the picture's, signed: the server fetches nothing it didn't find
+/// itself. The same picture has the same address, so browsers keep it.
+pub fn found_path(key: &ServerKey, picture: &str, from: ProviderId) -> Option<String> {
+    let cover = CoverUrl::parse(picture, from)?;
+    let claims = serde_json::to_vec(&(from, cover.address())).ok()?;
+    Some(format!("/cover/found/{}", sign_token(key, PURPOSE, &claims)))
+}
+
+/// The picture behind a [`found_path`] token.
+pub fn open_found(key: &ServerKey, token: &str) -> ServiceResult<CoverUrl> {
+    open_token(key, PURPOSE, token)
+        .and_then(|p| serde_json::from_slice::<(ProviderId, String)>(&p).ok())
+        .and_then(|(from, url)| CoverUrl::parse(&url, from))
+        .ok_or_else(|| ServiceError::Refused("not a picture this server found".into()))
+}
+
+/// Its bytes and type, at the thumbnail size that covers `size`.
+pub async fn fetch_found(cover: &CoverUrl, size: Option<u32>) -> Result<(Vec<u8>, &'static str), String> {
+    let cover = art::thumb_edge(size).map_or_else(|| cover.clone(), |px| cover.at(px));
+    let bytes = cover.fetch().await.map_err(|e| e.message)?;
+    let mime = art::mime_of(&bytes).ok_or("not a picture")?;
+    Ok((bytes, mime))
+}
 
 const fn source(p: ProviderId) -> Source {
     match p {
@@ -41,4 +71,27 @@ async fn fetch(store: &Store, art: &ArtCache, release: Id<Release>, cover: &Cove
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only a picture this server found is fetched, and only from a provider's own server.
+    #[test]
+    fn a_found_pictures_address_opens_to_that_picture_and_nothing_else() {
+        let key = ServerKey::new([7; 32]);
+        let picture = "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj";
+        let path = found_path(&key, picture, ProviderId::YtMusic).unwrap();
+        assert_eq!(
+            found_path(&key, picture, ProviderId::YtMusic).as_ref(),
+            Some(&path),
+            "one address, so browsers keep it"
+        );
+        let token = path.strip_prefix("/cover/found/").unwrap();
+        assert_eq!(open_found(&key, token).unwrap(), CoverUrl::parse(picture, ProviderId::YtMusic).unwrap());
+        assert!(open_found(&ServerKey::new([8; 32]), token).is_err());
+        assert!(open_found(&key, "bm9wZQ.00").is_err());
+        assert_eq!(found_path(&key, "https://example.org/x.jpg", ProviderId::YtMusic), None);
+    }
 }

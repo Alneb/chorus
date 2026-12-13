@@ -197,6 +197,7 @@ struct Group {
     primary_type: Option<String>,
     #[serde(default)]
     secondary_types: Vec<String>,
+    first_release_date: Option<String>,
     #[serde(default)]
     genres: Vec<Voted>,
     /// Only in a release group's own document.
@@ -469,6 +470,8 @@ impl Group {
         say(ReleaseGroupField::Title, Some(self.title.clone()));
         say(ReleaseGroupField::Mbid, Some(self.id.clone()));
         say(ReleaseGroupField::PrimaryType, primary.map(|p| p.as_str().to_owned()));
+        let dated = |d: &String| d.len() >= 4 && d.bytes().take(4).all(|b| b.is_ascii_digit());
+        say(ReleaseGroupField::FirstDate, self.first_release_date.clone().filter(dated));
         for s in secondary {
             say(ReleaseGroupField::SecondaryType, Some(s.as_str().to_owned()));
         }
