@@ -34,7 +34,22 @@ impl CoverUrl {
     /// The same picture about `px` wide, where the provider makes sizes.
     #[must_use]
     pub fn at(&self, px: u32) -> Self {
-        let sized = self.url.as_str().rsplit_once("=w1000-h1000").map(|(of, rest)| format!("{of}=w{px}-h{px}{rest}"));
+        let url = self.url.as_str();
+        let google = || url.rsplit_once("=w1000-h1000").map(|(of, rest)| format!("{of}=w{px}-h{px}{rest}"));
+        // Bandcamp numbers its sizes; 10 is the largest.
+        let bandcamp = || {
+            let size = match px {
+                ..=150 => 7,
+                ..=350 => 2,
+                ..=700 => 16,
+                _ => 10,
+            };
+            url.strip_suffix("_10.jpg").map(|of| format!("{of}_{size}.jpg"))
+        };
+        let sized = match self.from {
+            ProviderId::Bandcamp => bandcamp(),
+            ProviderId::YtMusic | ProviderId::YouTube | ProviderId::SoundCloud => google(),
+        };
         let url = sized.and_then(|u| Url::parse(&u).ok()).unwrap_or_else(|| self.url.clone());
         Self { url, from: self.from }
     }
@@ -76,6 +91,8 @@ mod tests {
             small("https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"),
             "https://yt3.googleusercontent.com/abc=w128-h128-l90-rj"
         );
+        let album = CoverUrl::parse("https://f4.bcbits.com/img/a3001_10.jpg", ProviderId::Bandcamp).unwrap();
+        assert_eq!(album.at(256).url.as_str(), "https://f4.bcbits.com/img/a3001_2.jpg");
         assert_eq!(small("https://i.ytimg.com/vi/x/hq720.jpg"), "https://i.ytimg.com/vi/x/hq720.jpg");
         assert_eq!(of("https://i.ytimg.com/vi/x/hq720.jpg").as_deref(), Some("https://i.ytimg.com/vi/x/hq720.jpg"));
         for no in [
