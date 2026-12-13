@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 19:34:50 CET
+Last regenerated: 2026-12-13 20:05:19 CET
 
 ## Summary
 
-- Commits: 809
+- Commits: 811
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,10 +13,14 @@ Last regenerated: 2026-12-13 19:34:50 CET
 ## Graph
 
 ```
-* be4d6891 2026-12-13 alneb  (HEAD -> main) build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
+* de95e849 2026-12-13 alneb  (HEAD -> main) fix: a catalogue that can't be opened leaves the server running, with a warning; readings measured and kept off
+* 434deb7e 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* be4d6891 2026-12-13 alneb  build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
 * 5022aa1f 2026-12-13 alneb  docs: history
 * 66066dff 2026-12-13 alneb  fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
-* 01cff9fd 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+| * cd82fd5f 2026-12-13 alneb  (origin/work/image) snapshot: image on Debian 13, loudness on ffmpeg 5.1, sandbox in containers
+|/  
+* 01cff9fd 2026-12-13 alneb  docs: history
 * afe2e029 2026-12-13 alneb  docs: shared songs measured on the real catalogue
 * 4b9058dd 2026-12-13 alneb  feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
 * 64c6872c 2026-12-13 alneb  docs: the blend as built; the API description by hand
@@ -1538,6 +1542,24 @@ Last regenerated: 2026-12-13 19:34:50 CET
 ```
 
 ## Commits with stats
+
+### de95e849 — fix: a catalogue that can't be opened leaves the server running, with a warning; readings measured and kept off
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-server/src/metadata.rs |  9 ++--
+ docs/REFACTOR-discovery-unified.md   |  9 ++++
+ docs/scripts/catalogue-readings.py   | 91 ++++++++++++++++++++++++++++++++++++
+ 3 files changed, 106 insertions(+), 3 deletions(-)
+
+### 434deb7e — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 29 +++++++++++++++++++++++++----
+ 1 file changed, 25 insertions(+), 4 deletions(-)
 
 ### be4d6891 — build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
 
@@ -13782,6 +13804,6 @@ Last regenerated: 2026-12-13 19:34:50 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 3]
+## main...origin/main [adelante 1]
  M docs/HISTORY.md
 ```
