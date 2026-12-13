@@ -58,6 +58,7 @@ mod scrobble;
 mod search;
 mod settings;
 mod sink;
+mod suggestion;
 mod sync;
 mod track_order;
 mod uid;
@@ -125,6 +126,7 @@ pub use scrobble::{
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
+pub use suggestion::{Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};

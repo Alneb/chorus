@@ -40,7 +40,8 @@ impl ArtistTaste {
         self.listens
     }
 
-    fn is_no(&self) -> bool {
+    /// A hard no: nothing of theirs is suggested.
+    pub fn is_no(&self) -> bool {
         self.refused || self.stars == Some(1)
     }
 
