@@ -7,8 +7,11 @@
 //! the `change` table inside the same transaction: either the data and its change rows land
 //! together, or neither does. Dropping a `WriteTx` without committing rolls everything back.
 
+use std::collections::HashSet;
+
 use chorus_domain::change::{Change, Visibility};
 use chorus_domain::time::UnixMs;
+use chorus_metadata::model::FieldId;
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 use tokio::sync::watch;
 
@@ -22,12 +25,18 @@ pub struct WriteTx {
     now: UnixMs,
     /// Changes to append on commit, de-duplicated (a scan touching one artist 40 times logs it once).
     changes: Vec<Change>,
+    /// The same changes as a set, for the dedup in [`WriteTx::record`]: a `Vec::contains` there
+    /// was quadratic, and a moved library root records ~200k changes in one transaction
+    /// (research/16 finding 1). The `Vec` keeps the order the change log is written in.
+    seen: HashSet<Change>,
+    /// Fields whose claims changed: their shown values are recomputed on commit (`claim.rs`).
+    touched: HashSet<(FieldId, i64)>,
     latest_seq: watch::Sender<i64>,
 }
 
 impl WriteTx {
     pub(crate) fn new(tx: Transaction<'static, Sqlite>, now: UnixMs, latest_seq: watch::Sender<i64>) -> Self {
-        Self { tx, now, changes: Vec::new(), latest_seq }
+        Self { tx, now, changes: Vec::new(), seen: HashSet::new(), touched: HashSet::new(), latest_seq }
     }
 
     /// The connection, for repository methods.
@@ -42,9 +51,18 @@ impl WriteTx {
 
     /// Record that `change` happened in this transaction. Idempotent within a transaction.
     pub(crate) fn record(&mut self, change: Change) {
-        if !self.changes.contains(&change) {
+        if self.seen.insert(change) {
             self.changes.push(change);
         }
+    }
+
+    /// Recompute this field of this entity when the transaction commits.
+    pub(crate) fn touch_field(&mut self, field: FieldId, entity: i64) {
+        self.touched.insert((field, entity));
+    }
+
+    pub(crate) fn take_touched(&mut self) -> HashSet<(FieldId, i64)> {
+        std::mem::take(&mut self.touched)
     }
 
     /// How many distinct changes are pending (for tests and progress logs).
@@ -55,6 +73,7 @@ impl WriteTx {
     /// Append the recorded changes to the change log and commit. Returns the newest sequence
     /// number written, or `None` when the transaction changed nothing that syncs.
     pub async fn commit(mut self) -> Result<Option<i64>> {
+        self.settle_claims().await?;
         let mut last = None;
         let changes = std::mem::take(&mut self.changes);
         for change in &changes {

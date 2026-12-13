@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sink_job SET body = ?1, version = version + 1, updated_at = ?2,\n                   next_at = CASE WHEN state = 'pending' THEN ?2 ELSE next_at END\n               WHERE account_id = ?3 AND subject = ?4 AND kind = ?5 AND state IN ('pending', 'held')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "26aacb46845a83307fa17cb6e39ef38d398066e4176223e07877ad6bb96f3a13"
+}

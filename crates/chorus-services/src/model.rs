@@ -1,0 +1,42 @@
+//! The data the services answer with and take: rows, filters and small enums, re-exported from
+//! chorus-store so adapters can build their wire types without depending on the store.
+//!
+//! Plain data only. The store handle's methods are not reachable from here, and nothing in this
+//! list may grow one that adapters would call: reads and writes go through [`crate::Services`].
+//! Listed by name (no glob), so a new store type reaches adapters only when someone adds it here.
+
+// ids and browse
+pub use chorus_store::{
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GenreRow, HasUid, Keyset, PlaySource, Resolved, RowSource,
+    TrackOrder, TrackRow, Years,
+};
+// accounts
+pub use chorus_store::{DeviceRow, Disabled, PasswordRow, SessionMethod, SessionRow, UserRow, UserSummary};
+// catalogue
+pub use chorus_store::{
+    AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
+    EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
+};
+// settings and the journal's actor
+pub use chorus_store::{Actor, LibraryDirRow, Removed, SettingEvent};
+// curation and edits
+pub use chorus_store::{
+    CreditRuleRow, Decision, Edit, EventFilter, EventRow, LibraryCounts, MbLookupCounts, MergeKind, OutboxCount,
+    ReviewFilter, ReviewOutcome, ReviewRow, ScanRow, Separate, SideFacts,
+};
+// songs fetched into the library
+pub use chorus_store::{DownloadRow, DownloadState};
+// playlists
+pub use chorus_store::{EntryEdit, EntryRow, NewEntry, Place, PlaylistEditRow, PlaylistRow, TransferBy};
+pub use chorus_store::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
+// per-user marks, copy rules
+pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};
+// listens, links, scrobble accounts
+pub use chorus_store::{
+    AccountRef, Heard, HeardOrder, HeardQuery, ListenRange, ListenStats, MbCached, NewAccount, Relinked, SinkSummary,
+    StatsQuery, StatsStep, StoredLike, StoredListen,
+};
+// queue and sync
+pub use chorus_store::{ChangeEntry, QueueRefusal, StoredQueue};
+// lyrics
+pub use chorus_store::StoredLyrics;

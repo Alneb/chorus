@@ -40,7 +40,7 @@ pub struct SinkListen { pub at: UnixMs, pub text: ListenText }       // start ti
 - `ListenText` is the core's validated text; MBIDs, ISRC, track number, duration and the client name travel with it.
 
 ### How the core calls it (for the outbox worker in chorus-services)
-The core (main, commit fa5ef4d) defines its own port, `chorus_services::scrobble::outbox::ScrobbleSink`: `submit(user, &[OutgoingListen]) -> Vec<Outcome>` and `now_playing(user, &ListenText) -> Result<(), RetryClass>`, one sink object **per service serving every user**. The clients here are **per account** (one token / session key each). They compose without changes on either side: a small adapter in `chorus-server` (the wiring crate, which may depend on both) implements the core's trait by looking up the user's client and forwarding: `OutgoingListen { at, text, .. }` → `SinkListen { at, text }`, `ProviderError` → its `class`; a user without credentials gets `Refused { class: Auth }`. **Built (session 004, M2 wiring):** `chorus-server/src/sinks.rs` (`AccountSink`), with the credentials sealed in the database (`sink_account`, migration 0003); scheduling, the `chorusd sink` and `chorusd import` commands and the end-to-end test are described in [SCROBBLES.md §"Sink accounts and forwarding"](SCROBBLES.md#sink-accounts-and-forwarding). The steps below are what it does.
+The core (main, commit fa5ef4d) defines its own port, `chorus_services::scrobble::outbox::ScrobbleSink`: `submit(user, &[OutgoingListen]) -> Vec<Outcome>` and `now_playing(user, &ListenText) -> Result<(), RetryClass>`, one sink object **per service serving every user** (since session 009: per protocol serving every account, `submit(account, …)`; [REFACTOR-scrobble-accounts.md](../REFACTOR-scrobble-accounts.md)). The clients here are **per account** (one token / session key each). They compose without changes on either side: a small adapter in `chorus-server` (the wiring crate, which may depend on both) implements the core's trait by looking up the user's client and forwarding: `OutgoingListen { at, text, .. }` → `SinkListen { at, text }`, `ProviderError` → its `class`; a user without credentials gets `Refused { class: Auth }`. **Built (session 004, M2 wiring):** `chorus-server/src/sinks.rs` (`AccountSink`), with the credentials sealed in the database (`sink_account`, migration 0003); scheduling, the `chorusd sink` and `chorusd import` commands and the end-to-end test are described in [SCROBBLES.md §"Sink accounts and forwarding"](SCROBBLES.md#sink-accounts-and-forwarding). The steps below are what it does.
 1. Load the user's sink settings (LB token, Last.fm session key) from secrets; build `ListenBrainz::new(base, token)` / `LastFm::new(base, auth_url, account, Some(sk))` once per user and keep it (the LB client remembers its rate-limit window).
 2. Pick due deliveries for one sink, at most `Sink::max_batch()` (1,000 / 50), oldest first; call `submit`; for each listen apply `Delivery::after(outcome, now)`.
 3. Now-playing: call once when a play starts; ignore failures except logging (Last.fm says not to retry them).
@@ -99,7 +99,7 @@ Every client reads its answers through one function, so no configured host (a wr
 ### Spotify: which rows count, and why
 - Spotify's own page (["Understanding my data"](https://support.spotify.com/us/article/understanding-my-data/)) describes the fields in prose only and says the timestamp is "when the stream ended in UTC"; the field names come from public tooling (Koito) and the ReadMe shipped in the download.
 - **Skipped:** podcasts (`episode_name` / `spotify_episode_uri`), audiobooks (`audiobook_title` / `audiobook_uri`), rows without track metadata (both names null: videos, removed tracks), and rows played **under 15 s**.
-- **Why 15 s:** the listen rule (≥ 50 % or ≥ 4 min, track > 30 s) needs the track's length, which Spotify doesn't export. A track must be over 30 s to count, so it needs over 15 s played; anything shorter can never be a listen. `Options { keep_short_plays: true }` keeps those rows (for skip statistics later).
+- **Why 15 s:** the listen rule (≥ 50 % or ≥ 4 min, track > 30 s) needs the track's length, which Spotify doesn't export. A track must be over 30 s to count, so it needs over 15 s played; anything shorter can never be a listen. `Options { keep_short_plays: true }` keeps those rows (for skip statistics later). [G-056]
 - **Everything else is passed on with its raw facts** (`played`, `reason_start`, `reason_end`, `skipped`, `shuffle`, `offline`, `incognito`) and `ListenTime::Ended`. The **core** decides: once the row is linked to a recording with a known length, it applies `counts_as_listen(played, duration)`; `played ≥ 4 min` counts in any case. Unlike Koito, a song ended with "next" after 3 of its 4 minutes is a listen.
 - **Privacy:** `ip_addr`, `ip_addr_decrypted`, `user_agent_decrypted` and `username` are removed from `original` before it leaves the parser.
 
@@ -130,7 +130,7 @@ Every client reads its answers through one function, so no configured host (a wr
 _Trimmed in session 004 (M2 wiring): former 1 (Spotify rows of unknown length) and 3 (how the two traits join, where credentials live) were settled with the conservative defaults and moved to [SCROBBLES.md](SCROBBLES.md#open-questions-for-the-owner) as questions 10 and 7._
 1. ~~**Last.fm API account:**~~ **Answered: the owner will create the installation key later;** mock Last.fm until then. Was:  chorus needs an API key + shared secret for the installation. Create one at last.fm/api/account/create (name "chorus", no callback URL needed for the token flow), put the secret in a file and pass `--lastfm-api-key` / `--lastfm-secret-file` (docs/DEPLOY.md). (tuna's live credentials were not read or reused.) Should short plays (< 15 s) also be imported for skip statistics (`keep_short_plays`)?
 2. ~~**Loving on ListenBrainz without a recording MBID:**~~ **Answered (2026-12-09): store the MSID, love by it** (SCROBBLES.md question 12). Was:  LB accepts feedback by MSID, which LB returns when a listen is submitted with `return_msid` (playing-now) or in exports. Should chorus store LB's MSID per listen (so a love can always reach LB), or only love linked recordings (today's behaviour: `Permanent` "needs the recording's MBID")? **Answered conservatively (session 004, overnight):** only by MBID; a like without one is a failed job with the reason, the like stays in chorus (SCROBBLES.md §Likes and deletes, open question 12). Deletes do learn the MSID, by reading the listen back (`find_msid`), since the submit answer carries none. **Session 004, later:** a like that is linked after the fact to a recording with an MBID is then sent to LB by that MBID, and a person's relink moves the feedback (SCROBBLES.md §Link management).
-3. ~~**Maloja's `"Main • Feature"` artist strings:**~~ **Decided (owner delegated): split on `" • "` at import** (main artist + featured). Was:  split on `" • "` during import (Koito does), or leave to the core's normaliser for all sources?
+3. ~~**Maloja's `"Main • Feature"` artist strings:**~~ **Decided (owner delegated): split on `" • "` at import** (main artist + featured). Was:  split on `" • "` during import (Koito does), or leave to the core's normaliser for all sources? **Built in session 017** [G-138]: `import::maloja::names` splits track and album artists, and lists each name once ("Main • Feature" beside "Feature").
 4. ~~**Last.fm's "timestamp too old" window**~~ **Answered: just mark them failed** (no warning); they stay in chorus and LB. Was:  (ignored code 3): multi-scrobbler reports it as about **2 weeks** (not documented by Last.fm, confirmed on its forums). Listens held longer than that (an outage, a revoked session nobody renewed) end up `failed`. Acceptable as "failed, shown in the UI", or should chorus warn when a Last.fm backlog gets older than ~10 days?
 
 _Updated in session-004 — 2026-12-08 (scrobble sinks and history importers, new)._
@@ -141,3 +141,21 @@ _Updated in session-004 — 2026-12-09 (night hardening: bounded answers, item c
 _Updated in session-005 — 2026-12-09 (question 2 answered)._
 _Updated in session-005 — 2026-12-09 (owner answers, batch 3)._
 _Updated in session-005 — 2026-12-09 (owner answers, batch 4)._
+_Updated in session-009 — 2026-12-10 (the port is per protocol, submit per account)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+
+_Updated in session-012 — 2026-12-11 (owner-request audit: the Maloja split is not built, G-138)._
+
+## Last.fm without Pro (2026-12-11)
+Since 2026-12-01 Last.fm answers most read methods, and loves, with error 33 "Pro Required"
+unless the API key's owner pays for Pro. Measured with the owner's key on 2026-12-11:
+`artist.getInfo` and `user.getInfo` → error 33; `track.updateNowPlaying` → 200 OK. Developer
+reports agree that `track.scrobble`, `updateNowPlaying`, `removeNowPlaying` and `auth.*` stay
+free, while `track.love`/`unlove` and `user.getRecentTracks` need Pro. So **scrobbling to Last.fm
+keeps working with the owner's own key**; loves and the API backfill don't [G-234]. Borrowing
+another app's key (Pano Scrobbler embeds its own) is against Last.fm's API terms and is not an
+option.
+
+_Updated in session-013 — 2026-12-11 (Last.fm Pro change)._
+
+_Updated in session-017 — 2026-12-12 (the Maloja split: G-138)._

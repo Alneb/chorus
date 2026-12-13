@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN medium m ON m.id = t.medium_id\n               JOIN recording rec ON rec.id = t.recording_id\n               WHERE t.release_id = ? AND rec.hidden = 0\n               ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b15ff72c28c411cf230ae4ddcfd5e588f45b8dfce15fbb68462204efe76716ca"
+}

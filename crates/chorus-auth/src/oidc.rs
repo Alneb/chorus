@@ -29,6 +29,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use chorus_domain::user::UserName;
 use chorus_store::{OidcLink, Store, UserRow};
 use openidconnect::core::{
     CoreAuthDisplay, CoreAuthPrompt, CoreErrorResponseType, CoreGenderClaim, CoreJsonWebKey,
@@ -310,13 +311,16 @@ fn claim(c: Option<&String>) -> Option<&str> {
 
 /// First login of an identity (rules 3–4 in the module docs), in one write transaction.
 async fn link_new_identity(store: &Store, policy: &OidcPolicy, id: &Identity) -> Result<UserRow, OidcError> {
-    let preferred = claim(id.preferred_username.as_ref());
-    let new_name =
-        preferred.or_else(|| claim(id.name.as_ref())).ok_or_else(|| OidcError::NoUsername(id.subject.clone()))?;
-    let link_by_name = if policy.link_existing { preferred } else { None };
+    // An e-mail-shaped claim keeps its local part (`UserName::from_idp_claim`): local names never hold `@`.
+    let preferred = claim(id.preferred_username.as_ref()).and_then(|c| UserName::from_idp_claim(c).ok());
+    let new_name = preferred
+        .clone()
+        .or_else(|| claim(id.name.as_ref()).and_then(|c| UserName::from_idp_claim(c).ok()))
+        .ok_or_else(|| OidcError::NoUsername(id.subject.clone()))?;
+    let link_by_name = if policy.link_existing { preferred.as_ref() } else { None };
     let mut tx = store.write().await.map_err(AuthError::from)?;
     let outcome =
-        tx.link_oidc_identity(&id.issuer, &id.subject, link_by_name, new_name).await.map_err(AuthError::from)?;
+        tx.link_oidc_identity(&id.issuer, &id.subject, link_by_name, &new_name).await.map_err(AuthError::from)?;
     tx.commit().await.map_err(AuthError::from)?;
     match outcome {
         OidcLink::Known(u) => Ok(u),
@@ -353,7 +357,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", false).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         let policy =
             OidcPolicy { allowed_group: Some("music".into()), admin_group: Some("admins".into()), link_existing: true };
@@ -385,7 +389,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
         let mut tx = store.write().await.unwrap();
-        tx.create_user("owner", true).await.unwrap();
+        tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.commit().await.unwrap();
         let off = OidcPolicy::default();
         assert!(matches!(resolve_user(&store, &off, &ident("s1", "owner", &[])).await, Err(OidcError::NameTaken(_))));

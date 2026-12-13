@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO release_group (uuid, credit_id, primary_type, secondary_types, created_at)\n               SELECT ?, credit_id, primary_type, secondary_types, ? FROM release_group WHERE id = ?\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2290d4a2d3023deab53415fc25456fb2f1929627541590556df6d03c5b77dd77"
+}

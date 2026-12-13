@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sort_key, recording_id, pinned_copy_id, hints, resolution FROM playlist_entry\n               WHERE playlist_id = ? ORDER BY sort_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "sort_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "sort_key"
+          }
+        }
+      },
+      {
+        "name": "recording_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "pinned_copy_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "pinned_copy_id"
+          }
+        }
+      },
+      {
+        "name": "hints",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "hints"
+          }
+        }
+      },
+      {
+        "name": "resolution",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "resolution"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "8b5ee55fbadf5887849fb5e01fe8b80334ecc48ad4ffa3df13839bbcc4c4223b"
+}

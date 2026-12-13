@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO listen (uuid, user_id, listened_at, messy_key, artist, title, release, release_artist, track_number,\n                                   duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client, origin, device_id,\n                                   import_source, play_id, created_at)\n               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 20
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e0f1491e1e21b5ea89193b22a99fa9173243ddfa31459ea17e8fd9b9f2a9d5c8"
+}

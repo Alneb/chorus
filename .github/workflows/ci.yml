@@ -1,12 +1,13 @@
 # The gate on every push and pull request: the same `docs/scripts/gate.sh` a contributor runs
-# locally, so "green" means one thing. Its Rust and web stages run as two jobs side by side.
+# locally, so "green" means one thing. Its Rust, web and docs stages run as three jobs side by side.
 # docs/scripts/ci-annotate.mjs turns a failing step's errors and tests into annotations, readable
 # without a sign-in. The container image is built by image.yml (main and tags), not here.
 name: CI
 
 on:
   push:
-    branches: [main]
+    # work/**: unfinished work, built here instead of on the maintainer's laptop
+    branches: [main, "work/**"]
   pull_request:
   workflow_dispatch:
 
@@ -46,7 +47,34 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: sqlx-cli@0.9.1
+      # A work branch may arrive with stale generated files: written here, then offered as a patch.
+      - name: Generated files (work branches)
+        if: startsWith(github.ref, 'refs/heads/work/')
+        run: |
+          cargo fmt --all
+          node docs/scripts/ci-annotate.mjs bash docs/scripts/sqlx-prepare.sh
+          CHORUS_BLESS=1 node docs/scripts/ci-annotate.mjs cargo test -p chorus-api --test it openapi::
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/generated.patch"
+          wc -c "$RUNNER_TEMP/generated.patch"
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/heads/work/')
+        with:
+          name: generated
+          path: ${{ runner.temp }}/generated.patch
+      # The server itself, to try a work branch without compiling it at home.
+      - name: chorusd (work branches)
+        if: startsWith(github.ref, 'refs/heads/work/')
+        run: cargo build -p chorus-server && strip -o "$RUNNER_TEMP/chorusd" target/debug/chorusd
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/heads/work/')
+        with:
+          name: chorusd
+          path: ${{ runner.temp }}/chorusd
+      # A work branch's round reports every failing stage, not the first alone.
       - name: Gate
+        env:
+          GATE_ALL: ${{ startsWith(github.ref, 'refs/heads/work/') && '1' || '' }}
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh rust
 
   web:
@@ -64,3 +92,22 @@ jobs:
         run: npm --prefix web ci --no-audit --no-fund
       - name: Gate
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh web
+
+  docs:
+    # the gap registry and the debt ratchet (docs/DEBT.md): python stdlib plus jscpd, pinned in
+    # docs/scripts/jscpd/package-lock.json; no build, so it finishes in about a minute
+    name: Gate (docs + debt)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docs/scripts/jscpd/package-lock.json
+      # catalogue-prepare.py's one dependency: its normaliser port is checked with the others
+      - name: Python packages
+        run: python3 -m pip install --user --break-system-packages regex
+      - name: Gate
+        run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh docs

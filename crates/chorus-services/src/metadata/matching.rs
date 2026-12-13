@@ -1,0 +1,424 @@
+//! Which release of a source is ours (METADATA.md §6.4, §9.1). The rules are
+//! `chorus_metadata::rules::release`; this asks the questions and acts on the decision.
+//!
+//! Questions go from exact to vague, and stop at the first sure answer: the MBID in our tags, the
+//! barcode, the tracks' ISRCs, then title and artist. At most [`MAX_LOOKUPS`] full records are
+//! fetched per release: at one request a second a first pass over the library takes about an hour.
+//!
+//! * **Sure** → the album, its recordings and its artists are linked (the edition too when one
+//!   stands out), one undoable event, and the record's claims join the files'.
+//! * **Doubtful** → one review item with the candidates.
+//! * Nothing → asked again later (`lookup_cache`).
+
+use chorus_domain::entity::Release;
+use chorus_domain::id::Id;
+use chorus_domain::retry::RetryClass;
+use chorus_metadata::aliases::AliasBook;
+use chorus_metadata::lookup::{Query, Record, Related};
+use chorus_metadata::model::{EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, Source};
+use chorus_metadata::normal::{NameKey, fold};
+use chorus_metadata::rules::release::{Decision, Judged, SureMatch, TrackFit, decide, judge_release};
+use chorus_metadata::rules::{Evidence, RULE_SET};
+use chorus_store::{
+    Actor, Decision as Reason, LinkCandidate, Linked, LookupAnswer, ReleaseFacts, ReleaseToAsk, SourceLink,
+};
+use serde_json::{Value, json};
+use tracing::{debug, info, warn};
+
+use super::{AnySource, Metadata, MetadataError};
+
+/// Full records fetched for one release, whatever the questions return.
+const MAX_LOOKUPS: usize = 5;
+/// Search hits read per question (cheap: one request).
+const MAX_HITS: usize = 15;
+
+/// What a pass did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MatchReport {
+    pub asked: u32,
+    pub linked: u32,
+    /// Of the linked, those whose edition is known too.
+    pub editions: u32,
+    pub reviews: u32,
+    pub none: u32,
+    pub artists: u32,
+    /// Release groups' own records (the pages about them).
+    pub albums: u32,
+    /// Why the pass stopped early (the source is down or asked us to wait).
+    pub stopped: Option<String>,
+}
+
+/// What an on-demand lookup found.
+#[derive(Debug, Clone)]
+pub struct LookedUp {
+    /// Best first; judged when the lookup was about one of our releases.
+    pub candidates: Vec<(Record, Option<Judged>)>,
+    /// For a release: `sure`, `review` or `none`.
+    pub decision: Option<&'static str>,
+}
+
+fn confidence(j: Option<&Judged>) -> f64 {
+    j.map_or(0.0, |j| j.judgement.confidence())
+}
+
+/// The records looked at for one release, with their judgements.
+struct Looked {
+    records: Vec<Record>,
+    judged: Vec<Judged>,
+    decision: Decision,
+}
+
+/// The questions, exact to vague.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ask {
+    TagId,
+    Barcode,
+    TrackIds,
+    Text,
+}
+
+impl Ask {
+    const ALL: [Self; 4] = [Self::TagId, Self::Barcode, Self::TrackIds, Self::Text];
+
+    /// The query holding only this question's facts; `None` when we don't know them.
+    fn query(self, q: &Query) -> Option<Query> {
+        let f = &q.facts;
+        let only = |facts, tracks| Some(Query { kind: q.kind, facts, tracks, partial: q.partial });
+        match self {
+            Self::TagId => None,
+            Self::Barcode => only(Facts { barcode: Some(f.barcode.clone()?), ..Facts::default() }, Vec::new()),
+            Self::TrackIds => {
+                let known = q.tracks.iter().any(|t| !t.isrcs.is_empty() || t.mbid.is_some());
+                known.then(|| Query {
+                    kind: q.kind,
+                    facts: Facts::default(),
+                    tracks: q.tracks.clone(),
+                    partial: q.partial,
+                })
+            }
+            Self::Text => {
+                only(Facts { title: f.title.clone(), artists: f.artists.clone(), ..Facts::default() }, Vec::new())
+            }
+        }
+    }
+}
+
+impl Metadata {
+    /// Ask `source` about one release and decide, without changing anything.
+    async fn look(
+        &self,
+        source: &dyn AnySource,
+        ours: &mut ReleaseFacts,
+        book: &AliasBook,
+    ) -> Result<Looked, MetadataError> {
+        let refused = self.refused(ours, source.name()).await?;
+        let mut seen: Vec<RecordRef> = Vec::new();
+        let mut l = Looked { records: Vec::new(), judged: Vec::new(), decision: Decision::NoMatch };
+        for ask in Ask::ALL {
+            let hits = match (ask, &ours.query.facts.mbid) {
+                (Ask::TagId, Some(id)) => {
+                    let reference = RecordRef::new(source.name(), RecordKind::Release, id.clone());
+                    reference.map(|r| vec![r]).unwrap_or_default()
+                }
+                _ => match ask.query(&ours.query) {
+                    Some(q) => worth_reading(&ours.query, source.find(&q, MAX_HITS).await?),
+                    None => continue,
+                },
+            };
+            for hit in hits {
+                if l.records.len() >= MAX_LOOKUPS || seen.contains(&hit) {
+                    continue;
+                }
+                seen.push(hit.clone());
+                let Some(record) = self.record(&hit).await? else { continue };
+                if ask == Ask::TagId {
+                    // MusicBrainz merged the release since it was tagged: its id today.
+                    ours.query.facts.mbid = Some(record.reference.external_id().to_owned());
+                }
+                let is_refused = |r: &RecordRef| refused.contains(r);
+                if is_refused(&record.reference) || record.group().is_some_and(|g| is_refused(&g.reference)) {
+                    continue;
+                }
+                l.judged.push(judge_release(&ours.query, &record, book));
+                l.records.push(record);
+            }
+            l.decision = decide(&ours.query, &l.records, &l.judged);
+            if matches!(l.decision, Decision::Sure(_)) {
+                break;
+            }
+        }
+        Ok(l)
+    }
+
+    /// Records a person said this release or its album is not.
+    async fn refused(&self, ours: &ReleaseFacts, source: Source) -> Result<Vec<RecordRef>, MetadataError> {
+        let mut out = Vec::new();
+        for (kind, id) in [(EntityKind::Release, ours.release), (EntityKind::ReleaseGroup, ours.group)] {
+            let links = self.store.source_links(kind, id).await?;
+            out.extend(
+                links.into_iter().filter(|l| l.blocked && l.link.record.source == source).map(|l| l.link.record),
+            );
+        }
+        Ok(out)
+    }
+
+    /// Match one release with `source` and act on the decision (module docs).
+    async fn match_release(
+        &self,
+        source: Source,
+        ask: &ReleaseToAsk,
+        book: &AliasBook,
+        report: &mut MatchReport,
+    ) -> Result<(), MetadataError> {
+        // Gone since the list was made: nothing to ask.
+        let Some(mut ours) = self.store.release_facts(ask.release).await? else { return Ok(()) };
+        let found = match self.look(self.source(source)?, &mut ours, book).await {
+            Ok(l) => l,
+            Err(MetadataError::Source(e)) if e.class == RetryClass::Permanent => {
+                warn!(error = %e, release = ask.release, "the source refused a question; treated as nothing found");
+                Looked { records: Vec::new(), judged: Vec::new(), decision: Decision::NoMatch }
+            }
+            Err(e) => return Err(e),
+        };
+        report.asked += 1;
+        let mut tx = self.store.write().await?;
+        let answer = match &found.decision {
+            Decision::Sure(sure) => {
+                let (links, why) = plan(&ours, &found, sure);
+                let Linked { added, blocked, taken, .. } =
+                    tx.link_source((EntityKind::Release, ours.release), &links, &why).await?;
+                tx.put_record_claims(&found.records[sure.basis]).await?;
+                report.linked += 1;
+                report.editions += u32::from(sure.edition);
+                debug!(release = ours.release, added, blocked, taken, edition = sure.edition, "release linked");
+                LookupAnswer::Linked
+            }
+            Decision::Review(open) => {
+                let evidence = open.first().map(|i| found.judged[*i].judgement.evidence.clone()).unwrap_or_default();
+                let candidates: Vec<LinkCandidate> =
+                    open.iter().map(|i| candidate(&found.records[*i], &found.judged[*i])).collect();
+                report.reviews +=
+                    u32::from(tx.open_link_review((EntityKind::Release, ours.release), &candidates, &evidence).await?);
+                LookupAnswer::Review
+            }
+            Decision::NoMatch => {
+                report.none += 1;
+                LookupAnswer::NotFound
+            }
+        };
+        tx.put_lookup(source, &ask.key, answer).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// On demand: ask `source` about one of our editions as the sweep does (its ids first, then
+    /// text) and judge every record against it, changing nothing (METADATA.md §6.4, §11).
+    pub async fn lookup_release(&self, release: i64, source: Source) -> Result<LookedUp, MetadataError> {
+        let asked = self.source(source)?;
+        let mut ours = self.store.release_facts(release).await?.ok_or(MetadataError::NotFound("release"))?;
+        let book = self.alias_book().await?;
+        let looked = self.look(asked, &mut ours, &book).await?;
+        let decision = match looked.decision {
+            Decision::Sure(_) => "sure",
+            Decision::Review(_) => "review",
+            Decision::NoMatch => "none",
+        };
+        let mut candidates: Vec<(Record, Option<Judged>)> =
+            looked.records.into_iter().zip(looked.judged.into_iter().map(Some)).collect();
+        candidates.sort_by(|a, b| confidence(b.1.as_ref()).total_cmp(&confidence(a.1.as_ref())));
+        Ok(LookedUp { candidates, decision: Some(decision) })
+    }
+
+    /// On demand: what `source` finds for a query a person typed, best first, not judged.
+    pub async fn lookup_query(&self, source: Source, query: &Query, limit: usize) -> Result<LookedUp, MetadataError> {
+        let found = self.source(source)?.find(query, limit).await?;
+        Ok(LookedUp { candidates: found.into_iter().map(|r| (r, None)).collect(), decision: None })
+    }
+
+    /// Ask MusicBrainz about a streamed song's album in the background (year, genres, artists' ids and
+    /// through them their pictures), so it has them while it plays. The sweep asks again if this fails.
+    pub fn learn_soon(&self, release: Id<Release>) {
+        let metadata = self.clone();
+        tokio::spawn(async move {
+            match metadata.match_now(Source::MusicBrainz, release).await {
+                Ok(_) | Err(MetadataError::Off(_)) => {}
+                Err(e) => info!(error = %e, "a streamed song's album can't be looked up now; the sweep asks again"),
+            }
+        });
+    }
+
+    /// Ask about one release now, if it is due: a song somebody just began to stream shouldn't wait
+    /// for the sweep to come to it.
+    pub async fn match_now(&self, source: Source, release: Id<Release>) -> Result<MatchReport, MetadataError> {
+        let mut report = MatchReport::default();
+        if let Some(ask) = self.store.release_to_ask(source, crate::scrobble::now(), release).await? {
+            let book = self.alias_book().await?;
+            self.match_release(source, &ask, &book, &mut report).await?;
+        }
+        Ok(report)
+    }
+
+    /// One pass: up to `limit` releases never asked about or due again, then the records of newly
+    /// linked artists. Stops at the first passing failure; the next pass continues.
+    pub async fn match_pass(&self, source: Source, limit: u32) -> Result<MatchReport, MetadataError> {
+        let mut report = MatchReport::default();
+        let due = self.store.releases_to_ask(source, crate::scrobble::now(), limit).await?;
+        if !due.is_empty() {
+            let book = self.alias_book().await?;
+            for ask in &due {
+                match self.match_release(source, ask, &book, &mut report).await {
+                    Ok(()) => {}
+                    Err(e) if e.is_passing() => {
+                        report.stopped = Some(e.to_string());
+                        break;
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        if report.stopped.is_none() {
+            for kind in [RecordKind::Artist, RecordKind::ReleaseGroup] {
+                self.fetch_linked((source, kind), limit, &mut report).await?;
+            }
+        }
+        if report.asked > 0 || report.artists + report.albums > 0 || report.stopped.is_some() {
+            info!(
+                %source, asked = report.asked, linked = report.linked, editions = report.editions, reviews = report.reviews,
+                none = report.none, artists = report.artists, albums = report.albums, stopped = report.stopped.as_deref().unwrap_or(""), "release matching"
+            );
+        }
+        Ok(report)
+    }
+
+    /// Records of linked artists and albums not fetched yet: an artist's names, kind, aliases and
+    /// bands; the pages about either.
+    async fn fetch_linked(
+        &self,
+        (source, kind): (Source, RecordKind),
+        limit: u32,
+        report: &mut MatchReport,
+    ) -> Result<(), MetadataError> {
+        if report.stopped.is_some() || !self.source(source)?.can().kinds.contains(&kind) {
+            return Ok(());
+        }
+        for reference in self.store.links_without_record(source, kind, limit).await? {
+            let record = match self.record(&reference).await {
+                Ok(r) => r,
+                Err(e) if e.is_passing() => {
+                    report.stopped = Some(e.to_string());
+                    return Ok(());
+                }
+                Err(e) => return Err(e),
+            };
+            if let Some(record) = record {
+                let mut tx = self.store.write().await?;
+                tx.put_record_claims(&record).await?;
+                tx.commit().await?;
+                report.artists += u32::from(kind == RecordKind::Artist);
+                report.albums += u32::from(kind == RecordKind::ReleaseGroup);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The hits worth a full fetch, the likeliest first: our title, then about as many tracks as ours.
+/// The source's own order breaks ties.
+fn worth_reading(ours: &Query, hits: Vec<Record>) -> Vec<RecordRef> {
+    let core = |f: &Facts| {
+        let title = chorus_metadata::normal::Title::parse(f.title.as_deref().unwrap_or_default());
+        fold(title.core_key().as_str())
+    };
+    let wanted = core(&ours.facts);
+    let count = u32::try_from(ours.tracks.len()).unwrap_or(u32::MAX);
+    let mut hits: Vec<Record> = hits;
+    hits.sort_by_key(|h| {
+        let theirs = h.facts.track_count.unwrap_or(count);
+        // Fewer tracks than ours can't be our edition.
+        // How many of its songs were streamed says nothing about the album.
+        let apart = if ours.partial { 0 } else { theirs.abs_diff(count) };
+        (core(&h.facts) != wanted, theirs < count, apart)
+    });
+    hits.into_iter().map(|h| h.reference).collect()
+}
+
+/// The links of a sure match, and the reason they are made.
+fn plan(ours: &ReleaseFacts, found: &Looked, sure: &SureMatch) -> (Vec<SourceLink>, Reason) {
+    let (record, judged) = (&found.records[sure.basis], &found.judged[sure.basis]);
+    let confidence = judged.judgement.confidence();
+    let method = album_method(judged);
+    let link = |entity, id, record: RecordRef, method| SourceLink { entity, id, record, method, confidence };
+    let mut links = vec![link(EntityKind::ReleaseGroup, ours.group, sure.group.clone(), method)];
+    if sure.edition {
+        links.push(link(EntityKind::Release, ours.release, record.reference.clone(), method));
+    }
+    let source = record.reference.source;
+    for r in &sure.recordings {
+        let tagged = ours.query.tracks[r.ours].mbid.as_deref() == Some(r.external_id.as_str());
+        let method = match r.fit {
+            TrackFit::Id if tagged => LinkMethod::TagId,
+            TrackFit::Id => LinkMethod::Isrc,
+            TrackFit::Aligned | TrackFit::Unmeasured => LinkMethod::Alignment,
+        };
+        if let Ok(reference) = RecordRef::new(source, RecordKind::Recording, r.external_id.clone()) {
+            links.push(link(EntityKind::Recording, ours.recordings[r.ours], reference, method));
+        }
+    }
+    // An artist is linked when the credit prints our name for them (or MusicBrainz's own).
+    let key = |s: &str| fold(NameKey::artist(s).as_str());
+    for (id, name) in &ours.artists {
+        let theirs = record
+            .related(Related::CreditedArtist)
+            .find(|a| key(&a.name) == key(name) || a.credited_as.as_deref().is_some_and(|c| key(c) == key(name)));
+        if let Some(a) = theirs {
+            links.push(link(EntityKind::Artist, *id, a.reference.clone(), method));
+        }
+    }
+    let why = Reason {
+        actor: Actor::Auto,
+        evidence: judged.judgement.evidence.clone(),
+        confidence: Some(confidence),
+        scorer: Some(RULE_SET),
+        features: serde_json::to_value(&judged.judgement.features).ok(),
+    };
+    (links, why)
+}
+
+/// The strongest reason behind an album's link.
+fn album_method(judged: &Judged) -> LinkMethod {
+    let evidence = &judged.judgement.evidence;
+    if evidence.iter().any(|e| matches!(e, Evidence::Mbid { .. })) {
+        LinkMethod::TagId
+    } else if evidence.iter().any(|e| matches!(e, Evidence::Barcode { .. })) {
+        LinkMethod::Barcode
+    } else if judged.alignment.pairs.iter().any(|p| p.fit == TrackFit::Id) {
+        LinkMethod::Isrc
+    } else {
+        LinkMethod::Alignment
+    }
+}
+
+/// A candidate as the inbox shows it.
+pub(super) fn candidate(record: &Record, judged: &Judged) -> LinkCandidate {
+    LinkCandidate {
+        record: record.reference.clone(),
+        confidence: judged.judgement.confidence(),
+        shown: shown(record, Some(judged)),
+    }
+}
+
+/// The facts a person compares candidates by.
+pub(super) fn shown(record: &Record, judged: Option<&Judged>) -> Value {
+    let first = |f| record.values(FieldId::Release(f)).next().map(str::to_owned);
+    json!({
+        "title": record.facts.title,
+        "artist": record.facts.credit,
+        "date": record.facts.date.map(|d| d.to_string()),
+        "country": first(ReleaseField::Country),
+        "format": first(ReleaseField::MediumFormat),
+        "tracks": record.facts.track_count,
+        "url": record.reference.web_url(),
+        "why": judged.map(|j| j.judgement.why.text()),
+        "features": judged.and_then(|j| serde_json::to_value(&j.judgement.features).ok()),
+    })
+}

@@ -1,8 +1,8 @@
 //! Delivering listens to ListenBrainz and Last.fm (docs/design/SCROBBLES.md §Outbox).
 //!
 //! [`ScrobbleSink`] is the seam: the HTTP clients in chorus-providers implement it (one per
-//! service, holding each user's credentials). This module owns everything else: claiming due
-//! deliveries, batching per user up to the service's limit, applying each outcome through the
+//! protocol, holding each account's credentials). This module owns everything else: claiming due
+//! deliveries, batching per account up to the protocol's limit, applying each outcome through the
 //! domain's `Delivery::after`, and storing acknowledgements. A sink only answers "what happened to
 //! each listen", classified as `Accepted` or a `RetryClass`.
 //!
@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 
-use chorus_domain::id::UserId;
+use chorus_domain::id::{ScrobbleAccountId, UserId};
 use chorus_domain::listen::ListenText;
 use chorus_domain::outbox::{Delivery, Job, Outcome, Sink};
 use chorus_domain::retry::RetryClass;
@@ -22,22 +22,28 @@ use tracing::{info, warn};
 
 use super::ScrobbleError;
 
-/// A service listens are forwarded to.
+/// A protocol listens are forwarded with, serving every account that speaks it
+/// (docs/REFACTOR-scrobble-accounts.md).
 pub trait ScrobbleSink: Send + Sync {
-    /// Which service this is (decides the batch limit and the outbox rows it serves).
+    /// Which protocol this is (decides the batch limit and the outbox rows it serves).
     fn sink(&self) -> Sink;
 
-    /// Submit `listens` of one `user` (at most `sink().max_batch()`, oldest first). Returns one
-    /// outcome per listen, in order. A failure of the whole request (network down, credentials
-    /// refused) is the same `Refused` for every listen.
-    fn submit(&self, user: UserId, listens: &[OutgoingListen]) -> impl Future<Output = Vec<Outcome>> + Send;
+    /// Submit `listens` to one `account` (at most `sink().max_batch()`, oldest first). Returns
+    /// one outcome per listen, in order. A failure of the whole request (network down,
+    /// credentials refused) is the same `Refused` for every listen.
+    fn submit(
+        &self,
+        account: ScrobbleAccountId,
+        listens: &[OutgoingListen],
+    ) -> impl Future<Output = Vec<Outcome>> + Send;
 
-    /// Tell the service what `user` is playing now. Best effort: never queued or retried.
+    /// Tell `user`'s enabled accounts of this protocol what is playing now. Best effort: never
+    /// queued or retried.
     fn now_playing(&self, user: UserId, text: &ListenText) -> impl Future<Output = Result<(), RetryClass>> + Send;
 
-    /// Do one job for `user` (mirror a like, delete a listen). The outbox only hands a sink the
-    /// kinds it supports (`Sink::supports`).
-    fn run_job(&self, user: UserId, job: &Job) -> impl Future<Output = Outcome> + Send;
+    /// Do one job for `account` (mirror a like, delete a listen). The outbox only hands a sink
+    /// the kinds it supports (`Sink::supports`).
+    fn run_job(&self, account: ScrobbleAccountId, job: &Job) -> impl Future<Output = Outcome> + Send;
 }
 
 /// How long a claimed delivery stays invisible to other passes: longer than any request takes,
@@ -65,8 +71,8 @@ pub struct PassReport {
     pub full: bool,
 }
 
-/// One pass: claim everything due for `sink` at `now`, submit it per user in batches, store the
-/// outcomes. Run it on a timer and when a listen is queued.
+/// One pass: claim everything due for `sink` at `now`, submit it per account in batches, store
+/// the outcomes. Run it on a timer and when a listen is queued.
 pub async fn deliver_due<S: ScrobbleSink>(store: &Store, sink: &S, now: UnixMs) -> Result<PassReport, ScrobbleError> {
     let which = sink.sink();
     let mut tx = store.write().await?;
@@ -74,24 +80,24 @@ pub async fn deliver_due<S: ScrobbleSink>(store: &Store, sink: &S, now: UnixMs) 
     tx.commit().await?;
     let full = claimed.len() >= PASS_LIMIT as usize;
     let mut report = PassReport { claimed: claimed.len(), full, ..PassReport::default() };
-    let mut by_user: BTreeMap<UserId, Vec<Claimed>> = BTreeMap::new();
+    let mut by_account: BTreeMap<ScrobbleAccountId, Vec<Claimed>> = BTreeMap::new();
     for c in claimed {
-        by_user.entry(c.listen.user).or_default().push(c);
+        by_account.entry(c.account).or_default().push(c);
     }
-    for (user, items) in by_user {
+    for (account, items) in by_account {
         let mut failed: Option<Outcome> = None;
         for batch in items.chunks(which.max_batch()) {
-            // The service failed this user's previous request as a whole (down, timing out, rate
+            // The service failed this account's previous request as a whole (down, timing out, rate
             // limited, credentials refused): the rest get the same answer, unsent. A timeout per
             // batch would stall the pass, the next sink and shutdown.
             let outcomes = if let Some(o) = &failed {
                 vec![o.clone(); batch.len()]
             } else {
                 let listens: Vec<OutgoingListen> = batch.iter().map(|c| c.listen.clone()).collect();
-                sink.submit(user, &listens).await
+                sink.submit(account, &listens).await
             };
             failed = failed.or_else(|| whole_request_failure(&outcomes));
-            settle_batch(store, which, batch, outcomes, &mut report).await?;
+            settle_batch(store, account, batch, outcomes, &mut report).await?;
         }
     }
     deliver_due_jobs(store, sink, now, &mut report).await?;
@@ -116,7 +122,7 @@ async fn deliver_due_jobs<S: ScrobbleSink>(
     report.jobs += claimed.len();
     report.full |= claimed.len() >= PASS_LIMIT as usize;
     for c in claimed {
-        let outcome = sink.run_job(c.user, &c.job).await;
+        let outcome = sink.run_job(c.account, &c.job).await;
         if let Outcome::Refused { reason, .. } = &outcome {
             warn!(sink = %which, job = c.id, kind = %c.job.kind(), %reason, "job refused");
         }
@@ -156,13 +162,18 @@ fn count(d: &Delivery, report: &mut PassReport) {
 /// Store the outcome of one batch, in one transaction.
 async fn settle_batch(
     store: &Store,
-    sink: Sink,
+    account: ScrobbleAccountId,
     batch: &[Claimed],
     outcomes: Vec<Outcome>,
     report: &mut PassReport,
 ) -> Result<(), ScrobbleError> {
     if outcomes.len() != batch.len() {
-        warn!(%sink, sent = batch.len(), answered = outcomes.len(), "a sink answered for a different number of listens");
+        warn!(
+            account = account.raw(),
+            sent = batch.len(),
+            answered = outcomes.len(),
+            "a sink answered for a different number of listens"
+        );
     }
     let now = super::now();
     let mut tx = store.write().await?;
@@ -174,13 +185,13 @@ async fn settle_batch(
             .unwrap_or(Outcome::Refused { class: RetryClass::Transient, reason: "no answer from the sink".into() });
         let note = match &outcome {
             Outcome::Refused { reason, .. } => {
-                warn!(%sink, listen = c.listen.id.raw(), %reason, "delivery refused");
+                warn!(account = account.raw(), listen = c.listen.id.raw(), %reason, "delivery refused");
                 None
             }
             Outcome::Accepted => None,
         };
         let next = c.delivery.clone().after(outcome, now);
-        if !tx.settle(c.listen.id, sink, &next, note).await? {
+        if !tx.settle(c.listen.id, account, &next, note).await? {
             report.stale += 1;
             continue;
         }

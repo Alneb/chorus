@@ -175,12 +175,14 @@ mod tests {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                composers: Vec::new(),
+                genres: Vec::new(),
             },
         }
     }
 
     #[tokio::test]
-    async fn files_not_seen_by_the_next_scan_are_missing_and_their_recordings_hidden() {
+    async fn files_not_seen_by_the_next_scan_are_missing_and_their_recordings_leave_the_lists() {
         let (store, _dir) = store().await;
         let first = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
@@ -193,7 +195,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         tx.touch_files(second, &["Sync/odessa.opus".into()]).await.unwrap();
         assert_eq!(tx.mark_missing(second).await.unwrap(), 1);
-        assert_eq!(tx.settle_library().await.unwrap(), 1); // its recording, hidden (kept for its history)
+        assert_eq!(tx.settle_library().await.unwrap(), 1); // its recording is no longer owned (and kept for its history)
         tx.commit().await.unwrap();
         store.finish_scan(second, ScanCounts { seen: 1, gone: 1, ..ScanCounts::default() }, None).await.unwrap();
 

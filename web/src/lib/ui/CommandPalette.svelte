@@ -1,0 +1,168 @@
+<script lang="ts">
+  import { Command, Dialog } from "bits-ui";
+  import { search } from "../data";
+  import { player } from "../player";
+  import { router } from "../router.svelte";
+  import Cover from "./Cover.svelte";
+  import Icon from "./Icon.svelte";
+  import { commands, matching, palette } from "./palette.svelte";
+
+  type Found = Awaited<ReturnType<typeof search>>;
+  let typed = $state("");
+  let found: Found | undefined = $state.raw();
+  const shown = $derived(palette.open ? matching(commands(), typed) : []);
+
+  // The library answers a moment after the last key; a late answer to older words is dropped.
+  $effect(() => {
+    const q = typed.trim();
+    found = undefined;
+    if (q === "" || !palette.open) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      search(q).then((r) => { if (current) found = r; }, () => undefined);
+    }, 180);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  });
+
+  function run(act: () => void): void {
+    palette.open = false;
+    act();
+  }
+</script>
+
+{#snippet hit(value: string, title: string, about: string, url: string | null | undefined, act: () => void)}
+  <Command.Item {value} onSelect={() => { run(act); }} class="palette-item">
+    <span class="pic"><Cover {url} name={title} size={34} /></span>
+    <span class="cut"><b>{title}</b> <small>{about}</small></span>
+  </Command.Item>
+{/snippet}
+
+<Dialog.Root bind:open={palette.open} onOpenChangeComplete={(open) => { if (!open) typed = ""; }}>
+  <Dialog.Portal>
+    <Dialog.Overlay class="palette-behind" />
+    <Dialog.Content class="palette" aria-describedby={undefined}>
+      <Dialog.Title class="palette-title">Do something, or find music</Dialog.Title>
+      <Command.Root shouldFilter={false} loop label="Commands">
+        <label class="ask">
+          <Icon name="search" />
+          <Command.Input bind:value={typed} placeholder="Do something, or find music" autocomplete="off" spellcheck={false} />
+        </label>
+        <Command.List class="palette-list">
+          <Command.Viewport>
+            {#if found !== undefined}
+              {#each found.tracks.slice(0, 5) as t (t.id)}
+                {@render hit(`song ${t.id}`, t.title, t.artist, t.cover_url, () => { player.play({ kind: "search", query: typed }, [t.id]); })}
+              {/each}
+              {#each found.albums.slice(0, 4) as a (a.id)}
+                {@render hit(`album ${a.id}`, a.name, `Album · ${a.artist}`, a.cover_url, () => { router.go({ page: "album", id: a.id }); })}
+              {/each}
+              {#each found.artists.slice(0, 3) as a (a.id)}
+                {@render hit(`artist ${a.id}`, a.name, "Artist", undefined, () => { router.go({ page: "artist", id: a.id }); })}
+              {/each}
+            {/if}
+            {#each shown as c (c.label)}
+              <Command.Item value={c.label} onSelect={() => { run(c.act); }} class="palette-item">
+                <span class="pic"><Icon name={c.icon} /></span>
+                <span class="cut">{c.label}</span>
+                {#if c.key !== undefined}<kbd>{c.key}</kbd>{/if}
+              </Command.Item>
+            {/each}
+            {#if shown.length === 0 && found !== undefined && found.tracks.length + found.albums.length + found.artists.length === 0}
+              <p class="none">Nothing called “{typed}”.</p>
+            {/if}
+          </Command.Viewport>
+        </Command.List>
+      </Command.Root>
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog.Root>
+
+<style>
+  :global(.palette-behind) {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgb(0 0 0 / 0.5);
+  }
+  :global(.palette) {
+    position: fixed;
+    z-index: 41;
+    top: 14vh;
+    left: 50%;
+    width: min(600px, calc(100vw - 24px));
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--panel);
+    translate: -50% 0;
+  }
+  :global(.palette-title) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :global(.palette-list) {
+    max-height: min(440px, 60vh);
+    overflow: auto;
+    padding: 8px;
+  }
+  :global(.palette-item) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: var(--radius-control);
+    cursor: default;
+  }
+  :global(.palette-item[data-selected]) {
+    background: var(--hover);
+  }
+  .ask {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 56px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-soft);
+  }
+  .ask :global(input) {
+    flex: 1;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .ask :global(input::placeholder) {
+    color: var(--ink-soft);
+  }
+  .pic {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    overflow: hidden;
+    border-radius: 6px;
+  }
+  kbd {
+    margin-left: auto;
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--ink-soft);
+    font: 600 12px/1.4 var(--font-text);
+  }
+  .none {
+    padding: 12px 10px;
+    color: var(--ink-soft);
+  }
+</style>

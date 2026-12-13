@@ -1,0 +1,144 @@
+//! Albums and artists in full: every track and every album, whatever part of them is here
+//! (docs/REFACTOR-discovery-unified.md §7b).
+
+use chorus_domain::id::ReleaseUid;
+use serde::{Deserialize, Serialize};
+
+use crate::discover::RemoteHitDto;
+use crate::library::TrackDto;
+use crate::playlists::EntryLookup;
+
+/// How a listed song plays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlayWithDto {
+    /// It is here.
+    Ours { track: Box<TrackDto> },
+    /// A stream to give a place first (`/api/discover/materialise`). Good for a day.
+    Hit { id: String },
+    /// No stream is known: ask `/api/discover/find` when somebody wants to hear it.
+    Find { id: String },
+}
+
+/// One song of an album's list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FullTrackDto {
+    pub disc: Option<u32>,
+    pub number: Option<u32>,
+    pub title: String,
+    pub artists: Vec<String>,
+    pub duration_ms: Option<u64>,
+    pub play: PlayWithDto,
+}
+
+/// A credited artist, with their page where one is known.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CreditedArtistDto {
+    pub name: String,
+    /// For `/api/discover/artist`.
+    pub at: Option<String>,
+}
+
+/// `GET /api/discover/album`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FullAlbumDto {
+    /// Where this page is: `chorus:<id>`, `ytmusic:<id>`, `catalogue:<id>`, `musicbrainz:<id>`.
+    pub at: String,
+    pub title: String,
+    pub artists: Vec<CreditedArtistDto>,
+    /// `1997`, `1997-05` or `1997-05-21`.
+    pub date: Option<String>,
+    /// `album`, `single`, `ep`…
+    pub album_type: Option<String>,
+    pub label: Option<String>,
+    /// Its cover, served by chorusd.
+    pub cover_url: Option<String>,
+    pub tracks: Vec<FullTrackDto>,
+    /// Who the list comes from: `ours`, a stream provider or a metadata source.
+    pub list_from: String,
+    /// `false`: there may be more songs than these.
+    pub complete: bool,
+    /// The same album in the library, or streamed before.
+    pub ours: Option<ReleaseUid>,
+    /// The caller saved it, and its songs without a known stream are looked for.
+    pub saving: Option<AlbumSavingDto>,
+}
+
+/// The search for a saved album's songs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AlbumSavingDto {
+    /// Going on in the background.
+    Looking,
+    /// No song was sure, so nothing was saved: a person can choose them one by one.
+    Nothing,
+}
+
+/// An album on an artist's page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AlbumCardDto {
+    /// For `/api/discover/album`.
+    pub at: String,
+    pub title: String,
+    pub date: Option<String>,
+    pub album_type: Option<String>,
+    pub tracks: Option<u32>,
+    /// The album in the library.
+    pub ours: Option<ReleaseUid>,
+    /// How many of its songs are here as files.
+    pub held: u32,
+    /// Its cover, served by chorusd.
+    pub cover_url: Option<String>,
+}
+
+/// `GET /api/discover/artist`: their albums, the latest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FullArtistDto {
+    pub at: String,
+    pub name: String,
+    pub albums: Vec<AlbumCardDto>,
+    pub list_from: String,
+    pub complete: bool,
+}
+
+/// `POST /api/discover/find`: the `id` of a song that plays with `find`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FindSong {
+    pub id: String,
+}
+
+/// What the providers have for it. Nothing is stored or chosen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SongFound {
+    /// `found`: the one offer is the song. `unsure`: a person has to choose.
+    pub outcome: EntryLookup,
+    /// The likeliest first; play one through `/api/discover/materialise`.
+    pub offers: Vec<RemoteHitDto>,
+}
+
+/// `POST /api/discover/save`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SaveAlbum {
+    pub at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AlbumSaved {
+    /// The album here, now loved; `null`: no song has its place yet, and the album is loved when one has.
+    pub album: Option<ReleaseUid>,
+    /// Songs that have their place here now through a stream.
+    pub songs: u32,
+    /// Songs without a known stream: the server looks for them now, and takes only the sure ones.
+    pub left: u32,
+}

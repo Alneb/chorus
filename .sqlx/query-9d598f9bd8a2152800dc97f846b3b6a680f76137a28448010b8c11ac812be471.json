@@ -1,0 +1,88 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.name AS \"user!: String\", a.protocol AS \"sink!: String\", a.uuid AS \"account!: String\",\n                      a.base_url AS \"base_url!: String\", q.listens AS \"listens!: bool\", q.state AS \"state!: String\",\n                      q.n AS \"n!: i64\"\n               FROM (SELECT account_id, 1 AS listens, state, COUNT(*) AS n FROM outbox GROUP BY account_id, state\n                     UNION ALL\n                     SELECT account_id, 0, state, COUNT(*) FROM sink_job GROUP BY account_id, state) q\n               JOIN scrobble_account a ON a.id = q.account_id JOIN user u ON u.id = a.user_id\n               ORDER BY u.name, a.protocol, a.base_url, q.listens DESC, q.state",
+  "describe": {
+    "columns": [
+      {
+        "name": "user!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "sink!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "protocol"
+          }
+        }
+      },
+      {
+        "name": "account!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "base_url!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "base_url"
+          }
+        }
+      },
+      {
+        "name": "listens!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "state!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9d598f9bd8a2152800dc97f846b3b6a680f76137a28448010b8c11ac812be471"
+}

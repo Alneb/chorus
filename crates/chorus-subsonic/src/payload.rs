@@ -1,12 +1,13 @@
-//! Subsonic payload shapes (ID3 browsing model), built from chorus-store's read models.
+//! Subsonic payload shapes (ID3 browsing model), built from the services' read models (`chorus_services::model`).
 //! Field names follow the Subsonic/OpenSubsonic schema exactly (camelCase); durations are seconds.
 //!
 //! Every builder takes the calling user's [`Personal`] set: `starred` (the date it was starred) is
 //! per user, and Symfonium/Feishin read it on every song, album and artist they list.
 
 use chorus_domain::audio::Codec;
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
-use chorus_store::{AlbumRow, ArtistRow, Personal, PlaylistRow, TrackRow};
+use chorus_services::model::{AlbumRow, ArtistRow, Personal, PlaylistRow, RowSource, TrackRow};
 use serde::Serialize;
 
 use crate::ids;
@@ -22,6 +23,8 @@ pub fn extensions() -> Vec<Extension> {
     vec![
         Extension { name: "apiKeyAuthentication", versions: vec![1] },
         Extension { name: "transcodeOffset", versions: vec![1] },
+        Extension { name: "songLyrics", versions: vec![1] },
+        Extension { name: "indexBasedQueue", versions: vec![1] },
     ]
 }
 
@@ -34,6 +37,9 @@ pub struct ArtistId3 {
     id: String,
     name: String,
     album_count: u32,
+    /// Their own id, when there is a portrait to ask `getCoverArt` for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover_art: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     starred: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -49,6 +55,7 @@ fn artist(a: &ArtistRow, st: &Personal) -> ArtistId3 {
         id: ids::artist(a.uid),
         name: a.name.clone(),
         album_count: a.album_count,
+        cover_art: a.has_image.then(|| ids::artist(a.uid)),
         starred: starred(st.artists.get(&a.id)),
         user_rating: st.artist_ratings.get(&a.id).map(|s| s.get()),
     }
@@ -101,6 +108,17 @@ pub fn artist_index(artists: &[ArtistRow], st: &Personal) -> ArtistsId3 {
     ArtistsId3 { ignored_articles: IGNORED_ARTICLES.join(" "), index }
 }
 
+/// One of several genres (OpenSubsonic's `ItemGenre`; `genre` beside it is the first, for the
+/// clients that know only one).
+#[derive(Debug, Serialize)]
+pub struct ItemGenre {
+    name: String,
+}
+
+fn item_genres(names: &[String]) -> Vec<ItemGenre> {
+    names.iter().map(|name| ItemGenre { name: name.clone() }).collect()
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AlbumId3 {
@@ -115,6 +133,10 @@ pub struct AlbumId3 {
     created: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     year: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    genre: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    genres: Vec<ItemGenre>,
     #[serde(skip_serializing_if = "Option::is_none")]
     starred: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -134,6 +156,8 @@ fn album(a: &AlbumRow, st: &Personal) -> AlbumId3 {
         duration: a.duration_ms / 1000,
         created: iso8601(a.created_ms),
         year: a.year,
+        genre: a.genres.first().cloned(),
+        genres: item_genres(&a.genres),
         starred: starred(st.albums.get(&a.id)),
         user_rating: st.album_ratings.get(&a.id).map(|s| s.get()),
         song: Vec::new(),
@@ -180,6 +204,10 @@ pub struct Child {
     disc_number: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     year: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    genre: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    genres: Vec<ItemGenre>,
     cover_art: String,
     size: u64,
     content_type: &'static str,
@@ -211,15 +239,47 @@ const fn content_type(c: Codec) -> &'static str {
         Codec::Aiff => "audio/aiff",
         Codec::WavPack => "audio/x-wavpack",
         Codec::Ape => "audio/x-ape",
-        Codec::Mp3 => "audio/mpeg",
+        Codec::Tta => "audio/x-tta",
+        Codec::Dsd => "audio/x-dsf",
+        Codec::Wma | Codec::WmaLossless => "audio/x-ms-wma",
+        Codec::Mp3 | Codec::Mp2 => "audio/mpeg",
+        Codec::Mpc => "audio/x-musepack",
         Codec::Opus | Codec::Vorbis => "audio/ogg",
-        Codec::Other => "application/octet-stream",
+        Codec::Ac3 => "audio/ac3",
+        Codec::Eac3 => "audio/eac3",
+        Codec::Dts | Codec::DtsHdMa => "audio/vnd.dts",
+        // Inside a video container (Blu-ray); a client gets them transcoded.
+        Codec::Pcm | Codec::TrueHd | Codec::Other => "application/octet-stream",
+    }
+}
+
+/// What a provider's streams are packed in (`playback`'s answer says the same).
+const fn stream_suffix(p: ProviderId) -> &'static str {
+    match p {
+        ProviderId::YtMusic | ProviderId::YouTube => "webm",
+        ProviderId::SoundCloud => "m4a",
+        ProviderId::Bandcamp => "mp3",
+    }
+}
+
+const fn stream_type(p: ProviderId) -> &'static str {
+    match p {
+        ProviderId::YtMusic | ProviderId::YouTube => "audio/webm",
+        ProviderId::SoundCloud => "audio/mp4",
+        ProviderId::Bandcamp => "audio/mpeg",
     }
 }
 
 pub fn child(t: &TrackRow, st: &Personal) -> Child {
+    let (path, size) = match &t.source {
+        RowSource::File { path, size } => (path.clone(), *size),
+        // A stream has neither: apps show the path, and count an unknown size as 0.
+        RowSource::Stream(provider) => {
+            (format!("{}/{}.{}", provider.display_name(), t.title, stream_suffix(*provider)), 0)
+        }
+    };
     let suffix =
-        std::path::Path::new(&t.path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     Child {
         id: ids::track(t.uid),
         parent: ids::album(t.album_uid),
@@ -230,13 +290,18 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         track: t.number,
         disc_number: t.disc,
         year: t.year,
+        genre: t.genres.first().cloned(),
+        genres: item_genres(&t.genres),
         cover_art: ids::album(t.album_uid),
-        size: t.size,
-        content_type: content_type(t.codec),
+        size,
+        content_type: match &t.source {
+            RowSource::File { .. } => content_type(t.codec),
+            RowSource::Stream(provider) => stream_type(*provider),
+        },
         suffix,
         duration: t.duration_ms.map(|d| d / 1000),
         bit_rate: t.bitrate_kbps,
-        path: t.path.clone(),
+        path,
         album_id: ids::album(t.album_uid),
         artist_id: t.artist_uid.map(ids::artist),
         kind: "music",
@@ -261,6 +326,89 @@ pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Pers
 /// `getStarred2` (and `getStarred`, which chorus answers with the same ID3 shapes).
 pub fn starred_lists(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult3 {
     search_result(a, al, s, st)
+}
+
+/// An album as a directory (`Child` with `isDir`): the non-ID3 shape of `getAlbumList` and
+/// `search2`, whose clients browse folders. Its parent is the album's artist, as on Navidrome.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbumDir {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent: Option<String>,
+    is_dir: bool,
+    title: String,
+    name: String,
+    album: String,
+    artist: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artist_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    year: Option<i32>,
+    cover_art: String,
+    song_count: u32,
+    duration: u64,
+    created: String,
+    media_type: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    starred: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_rating: Option<u8>,
+}
+
+/// [`AlbumDir`]s, built from the same fields as the ID3 album so the two forms never disagree.
+pub fn album_dirs(rows: &[AlbumRow], st: &Personal) -> Vec<AlbumDir> {
+    rows.iter()
+        .map(|a| {
+            let id3 = album(a, st);
+            AlbumDir {
+                parent: id3.artist_id.clone(),
+                is_dir: true,
+                title: id3.name.clone(),
+                album: id3.name.clone(),
+                media_type: "album",
+                id: id3.id,
+                name: id3.name,
+                artist: id3.artist,
+                artist_id: id3.artist_id,
+                year: id3.year,
+                cover_art: id3.cover_art,
+                song_count: id3.song_count,
+                duration: id3.duration,
+                created: id3.created,
+                starred: id3.starred,
+                user_rating: id3.user_rating,
+            }
+        })
+        .collect()
+}
+
+/// `search2`: artists (the ID3 entry is a superset of the non-ID3 `Artist`), albums as
+/// directories, songs.
+#[derive(Debug, Serialize)]
+pub struct SearchResult2 {
+    artist: Vec<ArtistId3>,
+    album: Vec<AlbumDir>,
+    song: Vec<Child>,
+}
+
+pub fn search_result2(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult2 {
+    SearchResult2 { artist: artists(a, st), album: album_dirs(al, st), song: songs(s, st) }
+}
+
+/// `search` (Subsonic 1.0): songs only, as `match`, with the offset asked for. `totalHits` is
+/// what chorus can say without counting the whole library: the offset plus this page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResult1 {
+    offset: u32,
+    total_hits: u64,
+    #[serde(rename = "match")]
+    matches: Vec<Child>,
+}
+
+pub fn search_result1(offset: u32, s: &[TrackRow], st: &Personal) -> SearchResult1 {
+    SearchResult1 { offset, total_hits: u64::from(offset) + s.len() as u64, matches: songs(s, st) }
 }
 
 /// A playlist (`Playlist`, and `PlaylistWithSongs` when `entry` is filled). Only entries with a
@@ -302,23 +450,9 @@ pub fn playlist(row: &PlaylistRow, tracks: &[TrackRow], st: &Personal, entries: 
     }
 }
 
-/// Unix milliseconds → `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC). Civil-from-days after Howard Hinnant's
-/// public-domain algorithm, to avoid a date crate for one format.
-fn iso8601(ms: i64) -> String {
-    let secs = ms.div_euclid(1000);
-    let millis = ms.rem_euclid(1000);
-    let days = secs.div_euclid(86_400);
-    let sod = secs.rem_euclid(86_400);
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{millis:03}Z", sod / 3600, sod % 3600 / 60, sod % 60)
+/// Unix milliseconds → `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC).
+pub(crate) fn iso8601(ms: i64) -> String {
+    UnixMs(ms).iso8601()
 }
 
 #[cfg(test)]
@@ -342,6 +476,7 @@ mod tests {
             uid: chorus_domain::id::Uid::from_u128(0x7e57_0011),
             name: name.into(),
             album_count: 1,
+            has_image: false,
         };
         let idx = artist_index(
             &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")],

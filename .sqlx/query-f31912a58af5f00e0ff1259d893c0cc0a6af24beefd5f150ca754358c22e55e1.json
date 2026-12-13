@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE scrobble_account SET enabled = 0, updated_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "f31912a58af5f00e0ff1259d893c0cc0a6af24beefd5f150ca754358c22e55e1"
+}

@@ -5,8 +5,10 @@
 use std::sync::Mutex;
 
 use chorus_domain::id::Uid;
+use chorus_domain::time::DurationMs;
 
 use super::*;
+use crate::audio::Source;
 use crate::audio::fake::{FakeControl, fake};
 use crate::clock::ManualClock;
 
@@ -22,15 +24,29 @@ impl EventSink for VecSink {
     }
 }
 
-/// Track n plays from `t<n>`; track 99 can't be played.
+/// Track n plays from `t<n>`; track 99 can't be played. Track 50 streams: a minute long, with a
+/// 10 s intro and talk from 0:40 to its end.
 #[derive(Debug)]
 struct Urls;
 
 impl TrackSource for Urls {
-    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>> {
-        let r =
-            if num(track) == 99 { Err("no such file".to_owned()) } else { Ok(Source::Url(format!("t{}", num(track)))) };
+    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
+        let n = num(track);
+        let streamed = n == 50;
+        let found = Playable {
+            source: Source::Url(format!("t{n}")),
+            streamed,
+            duration: streamed.then_some(DurationMs(60_000)),
+            sound: crate::audio::sound::TrackSound::default(),
+        };
+        let r = if n == 99 { Err("no such file".to_owned()) } else { Ok(found) };
         Box::pin(async move { r })
+    }
+
+    fn skips(&self, track: TrackUid) -> BoxFuture<'static, Vec<SkipSegment>> {
+        assert_eq!(num(track), 50, "only a streamed track is asked about");
+        let seg = |start_ms, end_ms| SkipSegment { start_ms, end_ms, kind: chorus_domain::skip::SkipKind::NonMusic };
+        Box::pin(async move { vec![seg(0, 10_000), seg(40_000, 60_000)] })
     }
 }
 
@@ -53,6 +69,7 @@ fn rig() -> Rig {
         sink: sink.clone(),
         clock: Arc::new(clock.clone()),
         queue_remote: None,
+        pending: None,
     });
     Rig { player, snaps, ctl, clock, sink }
 }
@@ -292,4 +309,174 @@ async fn shutdown_ends_the_play_as_stopped() {
     r.player.shutdown().await;
     assert_eq!(r.events().last().map(|e| e.3), Some(ended(42_000, EndReason::Stopped)));
     assert!(matches!(r.player.send(Command::Play).await, Err(PlayerError::Gone)));
+}
+
+/// G-256: a streamed track's talk is jumped over, once; going back plays it; a skip to the end
+/// lets the track end by itself, so the next one follows gaplessly.
+#[tokio::test]
+async fn parts_that_are_not_music_are_skipped_once() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[50, 2]), start: 0 })).await;
+    let seeked = |from, to| PlayEventKind::Seeked { from: Position(from), to: Position(to) };
+    r.until("the intro skipped", |s| s.position == Position(10_000)).await;
+    r.send(Command::Seek(Position(2_000))).await;
+    tokio::time::sleep(SKIP_TICK * 2).await;
+    r.clock.advance(Duration::from_secs(39));
+    r.until("the talk skipped", |s| s.position == Position(59_500)).await;
+    r.until_preloaded().await;
+    r.ctl.finish();
+    r.playing(2).await;
+    let kinds: Vec<_> = r.events().into_iter().filter(|e| e.0 == 50).map(|e| e.3).collect();
+    assert_eq!(
+        kinds,
+        [
+            started(0),
+            seeked(0, 10_000),
+            seeked(10_000, 2_000),
+            seeked(41_000, 59_500),
+            ended(59_500, EndReason::Completed)
+        ]
+    );
+}
+
+/// Skipping off the end with repeat all and shuffle on is the queue's own `Advance`: the next
+/// pass is drawn again (G-151), where a `Jump` to the old first entry kept the old order.
+#[tokio::test]
+async fn a_repeat_all_wrap_draws_the_next_shuffled_pass() {
+    let mut r = rig();
+    let ids: Vec<i64> = (1..=8).collect();
+    let source = chorus_domain::queue::ContextRef::Tracks;
+    r.send(Command::Edit(QueueOp::PlayContext { source, tracks: tracks(&ids), start: None, seed: 42 })).await;
+    r.send(Command::Edit(QueueOp::SetShuffle { shuffle: Some(chorus_domain::shuffle::Algorithm::Pure), seed: 42 }))
+        .await;
+    r.send(Command::Edit(QueueOp::SetRepeat { repeat: Repeat::All })).await;
+    let order = |s: &Snapshot| s.queue.entries().iter().map(|e| num(e.track)).collect::<Vec<_>>();
+    let set =
+        r.until("shuffle and repeat set", |s| s.queue.shuffle().is_some() && s.queue.repeat() == Repeat::All).await;
+    let first = order(&set);
+    r.send(Command::Play).await;
+    r.playing(first[0]).await;
+    for want in &first[1..] {
+        r.send(Command::Next).await;
+        r.playing(*want).await;
+    }
+    r.send(Command::Next).await;
+    let s = r.until("the next pass", |s| s.queue.current() == s.queue.entries().first().map(|e| e.id)).await;
+    let second = order(&s);
+    assert_ne!(second, first, "a new pass is a new order");
+    let mut sorted = second.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, ids, "the same tracks");
+    r.playing(second[0]).await;
+}
+
+/// A server that never answers: edits stay pending.
+#[derive(Debug)]
+struct Silent;
+
+impl QueueRemote for Silent {
+    fn edit(&self, _: QueueVersion, _: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+        Box::pin(std::future::pending())
+    }
+}
+
+/// A server whose shuffle comes out in another order than this device's.
+#[derive(Debug, Default)]
+struct OtherOrder(Arc<Mutex<chorus_domain::queue::Queue>>);
+
+impl QueueRemote for OtherOrder {
+    fn edit(&self, _: QueueVersion, op: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+        let mut q = self.0.lock().unwrap();
+        let op = match op {
+            QueueOp::PlayContext { source, mut tracks, start, seed } => {
+                tracks.reverse();
+                QueueOp::PlayContext { source, tracks, start, seed }
+            }
+            other => other,
+        };
+        q.apply(op).unwrap();
+        let dto = QueueDto {
+            version: q.version(),
+            entries: q.entries(),
+            current: q.current(),
+            repeat: q.repeat(),
+            position_ms: 0,
+            state: Some(Box::new(q.clone())),
+        };
+        Box::pin(async move { Ok(dto) })
+    }
+}
+
+/// "Shuffle all" showed one song and played another (owner, 2026-12-12): the one heard is the
+/// one shown.
+#[tokio::test]
+async fn what_plays_is_what_is_shown_when_the_server_shuffles_otherwise() {
+    let mut r = rig_remote(Arc::new(OtherOrder::default()), None);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[7]), start: 0 })).await;
+    r.playing(7).await;
+    let source = chorus_domain::queue::ContextRef::Library;
+    let op = QueueOp::PlayContext { source, tracks: tracks(&[1, 2, 3]), start: None, seed: 1 };
+    r.send(Command::Edit(op)).await;
+    r.until("the server's order", |s| s.pending_edits == 0 && s.queue.current_track() == Some(tracks(&[3])[0])).await;
+    r.playing(3).await;
+    let heard = r.ctl.loaded().map(|(_, source, _)| source);
+    assert_eq!(heard, Some(Source::Url("t3".into())));
+}
+
+/// The kept edits, in memory.
+#[derive(Debug, Default)]
+struct Kept(Mutex<Option<PendingQueue>>);
+
+impl PendingStore for Kept {
+    fn load(&self) -> BoxFuture<'static, Option<PendingQueue>> {
+        let k = self.0.lock().unwrap().clone();
+        Box::pin(async move { k })
+    }
+
+    fn save(&self, pending: Option<PendingQueue>) -> BoxFuture<'static, ()> {
+        *self.0.lock().unwrap() = pending;
+        Box::pin(async {})
+    }
+}
+
+fn rig_with(kept: &Arc<Kept>) -> Rig {
+    rig_remote(Arc::new(Silent), Some(kept.clone()))
+}
+
+fn rig_remote(remote: Arc<dyn QueueRemote>, pending: Option<Arc<Kept>>) -> Rig {
+    let clock = ManualClock::new(T0);
+    let (backend, ctl, events) = fake(Arc::new(clock.clone()));
+    let sink = Arc::new(VecSink::default());
+    let (player, snaps, _task) = spawn(PlayerParts {
+        backend: Box::new(backend),
+        backend_events: events,
+        source: Arc::new(Urls),
+        sink: sink.clone(),
+        clock: Arc::new(clock.clone()),
+        queue_remote: Some(remote),
+        pending: pending.map(|p| p as Arc<dyn PendingStore>),
+    });
+    Rig { player, snaps, ctl, clock, sink }
+}
+
+/// G-009: an edit the server hasn't confirmed survives a restart and is pending again.
+#[tokio::test]
+async fn unconfirmed_queue_edits_survive_a_restart() {
+    let kept = Arc::new(Kept::default());
+    let mut r = rig_with(&kept);
+    r.send(Command::Edit(QueueOp::Append { tracks: tracks(&[1, 2]) })).await;
+    r.until("the edit pending", |s| s.pending_edits == 1).await;
+    for _ in 0..200 {
+        if kept.0.lock().unwrap().is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(kept.0.lock().unwrap().as_ref().map(|k| k.ops.len()), Some(1), "kept");
+    r.player.shutdown().await;
+
+    let mut again = rig_with(&kept);
+    let s = again.until("the kept edit restored", |s| s.pending_edits == 1).await;
+    let restored: Vec<i64> = s.queue.entries().iter().map(|e| num(e.track)).collect();
+    assert_eq!(restored, vec![1, 2]);
 }

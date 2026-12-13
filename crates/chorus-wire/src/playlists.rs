@@ -1,11 +1,12 @@
 //! Playlists and their folders (`/api/playlists`, `/api/playlist-folders`; design/API-SURFACE.md
 //! §Playlist routes). Playlists, folders and entries are named by their own uuids; users by name.
 
-use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
+use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{Access, EntryHints, PlaylistKind, Resolution, Role};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::discover::RemoteHitDto;
 use crate::library::TrackDto;
 
 /// Where a playlist or folder goes: in a folder, or at the top (`null` on the wire). A patch
@@ -126,6 +127,19 @@ pub struct NewPlaylist {
     pub folder: Option<PlaylistFolderUid>,
 }
 
+/// "Save a copy" of a playlist the caller can see (typically a chorus-made one, which is
+/// read-only): a new static playlist of the caller's with the same entries.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyPlaylist {
+    /// Absent: the original's name.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// One of the caller's folders (absent or `null`: at the top).
+    #[serde(default)]
+    pub folder: Option<PlaylistFolderUid>,
+}
+
 /// Rename and/or move (owner only). An absent field is left as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -184,12 +198,55 @@ pub struct MatchEntry {
     pub recording: RecordingUid,
 }
 
+/// Find the stream an unmatched entry names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FindEntry {
+    pub entry: PlaylistEntryUid,
+}
+
+/// How a lookup ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum EntryLookup {
+    /// `track` plays it.
+    Found,
+    /// Nothing sure: `offers` may be it.
+    Unsure,
+    /// The entry has no title or no artist.
+    NoName,
+    NoResult,
+    /// No stream provider answered; worth asking again.
+    NoProvider,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EntryFound {
+    pub outcome: EntryLookup,
+    /// `found` only.
+    pub track: Option<TrackDto>,
+    /// The entry keeps the match (the caller may edit the playlist); else it only plays now.
+    pub kept: bool,
+    /// `unsure` only, the likeliest first. Choosing one: give it a track
+    /// (`/api/discover/materialise`), then match the entry to its recording.
+    pub offers: Vec<RemoteHitDto>,
+}
+
 /// Invite a user, change their role, or (`role: null`) take them off. Owner only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SetMember {
     pub user: String,
     pub role: Option<Role>,
+}
+
+/// Hand a playlist to another user, by name. Owner only; the old owner stays on as an editor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TransferPlaylist {
+    pub user: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,6 +298,43 @@ pub struct RestoreImport {
 pub struct Restored {
     /// False: there was no such deleted import.
     pub restored: bool,
+}
+
+/// What a playlist edit did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum PlaylistEditOp {
+    Added,
+    Removed,
+    Moved,
+    /// An entry matched to a library recording by hand.
+    Matched,
+}
+
+/// One edit in a playlist's history: who changed which entries, and whether it was taken back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistEditDto {
+    pub id: EventUid,
+    pub at: UnixMs,
+    /// Who made it; `null` when the account is gone.
+    pub by: Option<String>,
+    pub op: PlaylistEditOp,
+    /// How many entries it touched.
+    pub entries: u32,
+    /// This edit took back that one.
+    pub undoes: Option<EventUid>,
+    pub undone_by: Option<EventUid>,
+}
+
+/// `GET /api/playlists/{id}/history`: newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistHistory {
+    pub items: Vec<PlaylistEditDto>,
+    /// Pass as `before` for the next page.
+    pub next: Option<EventUid>,
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "eslint --max-warnings 0 .",
+    "test": "node --test \"src/**/*.test.ts\"",
     "gen:api": "node scripts/gen-api.mjs"
   },
   "devDependencies": {
@@ -26,7 +27,11 @@
     "vite": "^8.4.2"
   },
   "dependencies": {
-    "openapi-fetch": "^0.17.0"
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@internationalized/date": "^3.12.4",
+    "bits-ui": "^2.24.1",
+    "openapi-fetch": "0.15.2"
   },
   "overrides": {
     "openapi-typescript": {

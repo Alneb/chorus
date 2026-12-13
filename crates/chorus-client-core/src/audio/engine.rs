@@ -22,11 +22,13 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use chorus_domain::num::index;
 use chorus_domain::time::Position;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::convert::Conformer;
 use super::decode::{DecodeError, Spec, TrackDecoder};
+use super::sound::{Chain, Sound, TrackSound};
 use super::source;
 use super::{AudioBackend, BackendEvent, LoadId, Source, Volume};
 
@@ -90,6 +92,8 @@ pub struct Renderer {
     consumed: u64,
     generation: u64,
     current: Option<Current>,
+    /// The visualiser reads what was heard from here.
+    sound: Sound,
 }
 
 impl std::fmt::Debug for Renderer {
@@ -201,6 +205,7 @@ impl Renderer {
                 return i;
             }
             let (got, _) = self.samples.pop_partial_slice(&mut out[i..i + n]);
+            self.sound.tap().push(got, self.spec.channels);
             for s in got.iter_mut() {
                 *s *= gain;
             }
@@ -254,6 +259,11 @@ enum Cmd {
         source: Source,
     },
     CancelPreload,
+    /// What the sound chain must know about a load; sent before it.
+    Describe {
+        load: LoadId,
+        sound: TrackSound,
+    },
     Seek {
         to: Position,
         generation: u64,
@@ -310,6 +320,10 @@ struct Worker {
     opening: Option<Opening>,
     /// The preload: opening (`None`) or open.
     next: Option<(LoadId, Option<Track>)>,
+    /// ReplayGain, crossfade, equaliser.
+    chain: Chain,
+    /// The described loads still in use (the current one, the preload).
+    sounds: Vec<(LoadId, TrackSound)>,
 }
 
 impl Worker {
@@ -367,6 +381,13 @@ impl Worker {
                 self.open(load, source);
             }
             Cmd::CancelPreload => self.next = None,
+            Cmd::Describe { load, sound } => {
+                // The newest few: a replaced load is never asked about again.
+                if self.sounds.len() >= 4 {
+                    self.sounds.remove(0);
+                }
+                self.sounds.push((load, sound));
+            }
             Cmd::Seek { to, generation } => {
                 self.flush(generation);
                 if let Some(o) = self.opening.as_mut() {
@@ -478,6 +499,7 @@ impl Worker {
     fn flush(&mut self, generation: u64) {
         self.staged.clear();
         self.staged_from = 0;
+        self.chain.clear();
         self.generation = generation;
     }
 
@@ -515,7 +537,7 @@ impl Worker {
         };
         match block {
             Ok((samples, ended)) => {
-                self.staged = samples;
+                self.staged = self.chain.block(samples, &self.sound_of(load));
                 if ended {
                     self.track_ended();
                 }
@@ -534,12 +556,18 @@ impl Worker {
         let Some(mut t) = self.current.take() else { return };
         t.done = true;
         if let Some((load, Some(next))) = self.next.take() {
+            // A crossfade starts the next track now, its first seconds mixed with this one's
+            // last; else this one plays out and the next joins it without a gap.
+            if !self.chain.start_mix(&self.sound_of(t.load), &self.sound_of(load)) {
+                self.staged.append(&mut self.chain.release());
+            }
             self.mark(load, MarkKind::Advance);
             self.previous = Some(t);
             self.current = Some(next);
         } else {
             // A preload still opening comes too late for a gapless join: the player will load it.
             self.next = None;
+            self.staged.append(&mut self.chain.release());
             self.mark(t.load, MarkKind::End);
             self.current = Some(t);
         }
@@ -547,6 +575,10 @@ impl Worker {
 
     fn position(&self) -> Position {
         Position(self.shared.pos_ms.load(Ordering::Acquire))
+    }
+
+    fn sound_of(&self, load: LoadId) -> TrackSound {
+        self.sounds.iter().rev().find(|(l, _)| *l == load).map(|(_, s)| *s).unwrap_or_default()
     }
 }
 
@@ -560,6 +592,7 @@ pub struct Engine {
     target: (u64, Position),
     /// Keeps the output running (a cpal stream's thread, a clocked thread); stops it when dropped.
     output: Option<Box<dyn std::any::Any + Send>>,
+    sound: Sound,
 }
 
 impl std::fmt::Debug for Engine {
@@ -579,13 +612,13 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         pos_load: AtomicU64::new(u64::MAX),
         underrun_frames: AtomicU64::new(0),
     });
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let ring = (f64::from(spec.rate) * RING_SECONDS) as usize * spec.channels;
+    let ring = index(f64::from(spec.rate) * RING_SECONDS) * spec.channels;
     let (samples_tx, samples_rx) = rtrb::RingBuffer::new(ring);
     let (markers_tx, markers_rx) = rtrb::RingBuffer::new(256);
     let (notes_tx, notes_rx) = rtrb::RingBuffer::new(256);
     let (cmd_tx, cmd_rx) = mpsc::channel();
     let (events_tx, events_rx) = unbounded_channel();
+    let sound = Sound::default();
     let worker = Worker {
         shared: shared.clone(),
         spec,
@@ -603,6 +636,8 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         previous: None,
         opening: None,
         next: None,
+        chain: Chain::new(sound.clone(), spec.rate, spec.channels),
+        sounds: Vec::new(),
     };
     let handle = std::thread::Builder::new().name("chorus-audio-decode".into()).spawn(move || worker.run()).ok();
     if handle.is_none() {
@@ -617,12 +652,18 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         consumed: 0,
         generation: 0,
         current: None,
+        sound: sound.clone(),
     };
-    let engine = Engine { shared, cmds: cmd_tx, worker: handle, target: (0, Position(0)), output: None };
+    let engine = Engine { shared, cmds: cmd_tx, worker: handle, target: (0, Position(0)), output: None, sound };
     (engine, renderer, events_rx)
 }
 
 impl Engine {
+    /// The sound settings and the visualiser's tap.
+    pub fn sound(&self) -> Sound {
+        self.sound.clone()
+    }
+
     /// Keep `output` alive as long as the engine.
     pub(crate) fn hold_output(&mut self, output: Box<dyn std::any::Any + Send>) {
         self.output = Some(output);
@@ -648,6 +689,10 @@ impl Engine {
 }
 
 impl AudioBackend for Engine {
+    fn describe(&mut self, load: LoadId, sound: TrackSound) {
+        self.send(Cmd::Describe { load, sound });
+    }
+
     fn load(&mut self, load: LoadId, source: Source, start: Position, play: bool) {
         self.shared.playing.store(play, Ordering::Release);
         let generation = self.new_generation(start);
@@ -711,268 +756,4 @@ fn gain(v: Volume) -> f32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::Path;
-    use std::time::Instant;
-
-    use super::*;
-    use crate::audio::test_audio::{self, RATE, max_error};
-
-    const STEREO_48K: Spec = Spec { rate: RATE, channels: 2 };
-
-    struct Rig {
-        engine: Engine,
-        renderer: Renderer,
-        events: UnboundedReceiver<BackendEvent>,
-        seen: Vec<BackendEvent>,
-    }
-
-    impl Rig {
-        fn new(spec: Spec) -> Self {
-            let (engine, renderer, events) = engine(spec);
-            Self { engine, renderer, events, seen: Vec::new() }
-        }
-
-        /// Play like a device would, but only what is ready: a test never underruns, so any
-        /// silence in the result is the engine's. Stops when `done` holds for the events so far.
-        fn pull_until(&mut self, done: impl Fn(&[BackendEvent]) -> bool) -> Vec<f32> {
-            let ch = self.renderer.spec().channels;
-            let deadline = Instant::now() + Duration::from_secs(20);
-            let mut out = Vec::new();
-            loop {
-                while let Ok(e) = self.events.try_recv() {
-                    self.seen.push(e);
-                }
-                if done(&self.seen) {
-                    return out;
-                }
-                assert!(Instant::now() < deadline, "timed out; events so far: {:?}", self.seen);
-                let n = self.renderer.available().min(4_800 * ch);
-                let mut buf = vec![0.0; n - n % ch];
-                // Also with nothing ready: markers due now (an `End`) are acted on.
-                self.renderer.render(&mut buf);
-                if buf.is_empty() {
-                    std::thread::sleep(Duration::from_millis(1));
-                }
-                out.extend_from_slice(&buf);
-            }
-        }
-
-        /// Pull about `frames` frames.
-        fn pull_frames(&mut self, frames: usize) -> Vec<f32> {
-            let ch = self.renderer.spec().channels;
-            let mut out = Vec::new();
-            let deadline = Instant::now() + Duration::from_secs(20);
-            while out.len() < frames * ch {
-                assert!(Instant::now() < deadline, "timed out pulling");
-                let n = self.renderer.available().min(frames * ch - out.len());
-                let mut buf = vec![0.0; n - n % ch];
-                self.renderer.render(&mut buf);
-                if buf.is_empty() {
-                    std::thread::sleep(Duration::from_millis(1));
-                }
-                out.extend_from_slice(&buf);
-            }
-            out
-        }
-    }
-
-    fn ended(events: &[BackendEvent]) -> bool {
-        events.iter().any(|e| matches!(e, BackendEvent::Ended { .. } | BackendEvent::Failed { .. }))
-    }
-
-    fn file(p: &Path) -> Source {
-        Source::File(p.to_owned())
-    }
-
-    #[test]
-    fn a_track_plays_to_its_end() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = test_audio::sine(dir.path(), "a", "opus", 0, 48_000);
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.load(LoadId(1), file(&a), Position(0), true);
-        let s = rig.pull_until(ended);
-        assert_eq!(
-            rig.seen,
-            [BackendEvent::Started { load: LoadId(1) }, BackendEvent::Ended { load: LoadId(1), at: Position(1_000) }]
-        );
-        assert_eq!(s.len(), 2 * 48_000);
-        let err = max_error(&s, 0);
-        assert!(err < 0.02, "max error {err}");
-        assert_eq!(rig.engine.position(), Position(1_000));
-        assert_eq!(rig.engine.underrun_frames(), 0);
-    }
-
-    /// The point of the engine: two files of one sine, joined at a frame no codec frame size
-    /// divides, come out as the one sine: no gap, no overlap, no click at the seam.
-    #[test]
-    fn gapless_across_two_files() {
-        let dir = tempfile::tempdir().unwrap();
-        for (ext, tolerance) in [("opus", 0.02), ("flac", 1e-5), ("mp3", 0.005), ("ogg", 0.02)] {
-            let a = test_audio::sine(dir.path(), "a", ext, 0, 72_000);
-            let b = test_audio::sine(dir.path(), "b", ext, 72_000, 144_000);
-            let mut rig = Rig::new(STEREO_48K);
-            rig.engine.load(LoadId(1), file(&a), Position(0), true);
-            rig.engine.preload(LoadId(2), file(&b));
-            let s = rig.pull_until(ended);
-            assert_eq!(
-                rig.seen,
-                [
-                    BackendEvent::Started { load: LoadId(1) },
-                    BackendEvent::Advanced { from: LoadId(1), ended_at: Position(1_500), load: LoadId(2) },
-                    BackendEvent::Ended { load: LoadId(2), at: Position(1_500) },
-                ],
-                "{ext}"
-            );
-            assert_eq!(s.len() / 2, 144_000, "{ext}: every frame of both files, nothing more");
-            let err = max_error(&s, 0);
-            assert!(err < tolerance, "{ext}: max error {err} (a gap or a click at the seam)");
-            assert_eq!(rig.engine.underrun_frames(), 0, "{ext}");
-        }
-    }
-
-    #[test]
-    fn seek_restarts_at_the_exact_frame_without_a_new_start() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = test_audio::sine(dir.path(), "a", "flac", 0, 3 * 48_000);
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.load(LoadId(1), file(&a), Position(0), true);
-        let before = rig.pull_frames(24_000);
-        assert!(max_error(&before, 0) < 1e-5);
-        rig.engine.seek(Position(2_000));
-        assert_eq!(rig.engine.position(), Position(2_000), "at once, before any audio of it is heard");
-        let after = rig.pull_until(ended);
-        assert_eq!(after.len() / 2, 48_000, "the last second");
-        assert!(max_error(&after, 96_000) < 1e-5, "continues from frame 96 000");
-        assert_eq!(
-            rig.seen,
-            [BackendEvent::Started { load: LoadId(1) }, BackendEvent::Ended { load: LoadId(1), at: Position(3_000) }]
-        );
-    }
-
-    /// A seek in the last half second of a track, after the decoder has moved on to the
-    /// preloaded one: it belongs to the track being heard, and the gapless switch still follows.
-    #[test]
-    fn a_seek_just_before_a_gapless_switch_stays_in_the_track_heard() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = test_audio::sine(dir.path(), "a", "flac", 0, 72_000);
-        let b = test_audio::sine(dir.path(), "b", "flac", 72_000, 144_000);
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.load(LoadId(1), file(&a), Position(0), true);
-        rig.engine.preload(LoadId(2), file(&b));
-        rig.pull_frames(60_000); // 1.25 s into a; the ring (0.5 s) already reaches into b
-        std::thread::sleep(Duration::from_millis(50)); // let the decoder fill the ring
-        rig.engine.seek(Position(500));
-        let s = rig.pull_until(ended);
-        assert_eq!(s.len() / 2, 144_000 - 24_000, "a from 0.5 s, then all of b");
-        assert!(max_error(&s, 24_000) < 1e-5);
-        assert_eq!(
-            rig.seen,
-            [
-                BackendEvent::Started { load: LoadId(1) },
-                BackendEvent::Advanced { from: LoadId(1), ended_at: Position(1_500), load: LoadId(2) },
-                BackendEvent::Ended { load: LoadId(2), at: Position(1_500) },
-            ]
-        );
-    }
-
-    #[test]
-    fn pause_holds_the_position_and_plays_silence() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = test_audio::sine(dir.path(), "a", "flac", 0, 48_000);
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.load(LoadId(1), file(&a), Position(0), true);
-        let mut s = rig.pull_frames(12_000);
-        assert_eq!(rig.engine.position(), Position(250));
-        rig.engine.pause();
-        let mut quiet = vec![1.0; 9_600];
-        rig.renderer.render(&mut quiet);
-        assert!(quiet.iter().all(|&x| x == 0.0), "silence while paused");
-        assert_eq!(rig.engine.position(), Position(250));
-        rig.engine.play();
-        s.extend(rig.pull_until(ended));
-        assert_eq!(s.len() / 2, 48_000, "nothing lost or repeated across the pause");
-        assert!(max_error(&s, 0) < 1e-5);
-    }
-
-    /// A load that starts paused announces nothing (the player begins the play itself on play).
-    #[test]
-    fn a_paused_load_waits_and_announces_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = test_audio::sine(dir.path(), "a", "flac", 0, 24_000);
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.load(LoadId(1), file(&a), Position(250), false);
-        std::thread::sleep(Duration::from_millis(100));
-        let mut quiet = vec![1.0; 9_600];
-        rig.renderer.render(&mut quiet);
-        assert!(quiet.iter().all(|&x| x == 0.0));
-        assert_eq!(rig.engine.position(), Position(250));
-        rig.engine.play();
-        let s = rig.pull_until(ended);
-        assert_eq!(s.len() / 2, 12_000);
-        assert_eq!(rig.seen, [BackendEvent::Ended { load: LoadId(1), at: Position(500) }]);
-    }
-
-    #[test]
-    fn volume_scales_the_amplitude() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = test_audio::sine(dir.path(), "a", "flac", 0, 24_000);
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.set_volume(Volume::new(50));
-        rig.engine.load(LoadId(1), file(&a), Position(0), true);
-        let s = rig.pull_until(ended);
-        let peak = s.iter().copied().fold(0.0f32, |m, x| m.max(x.abs()));
-        assert!((peak - test_audio::AMPLITUDE * 0.25).abs() < 1e-3, "50 % → ×0.25, peak {peak}");
-    }
-
-    #[test]
-    fn failures_are_reported_for_the_right_load() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.load(LoadId(1), Source::File(dir.path().join("missing.opus")), Position(0), true);
-        rig.pull_until(ended);
-        assert!(matches!(rig.seen.as_slice(), [BackendEvent::Failed { load: LoadId(1), .. }]), "{:?}", rig.seen);
-
-        // A broken preload fails alone; the current track plays on and ends normally.
-        let a = test_audio::sine(dir.path(), "a", "flac", 0, 24_000);
-        let junk = dir.path().join("junk.opus");
-        std::fs::write(&junk, b"not audio at all").unwrap();
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.load(LoadId(1), file(&a), Position(0), true);
-        rig.engine.preload(LoadId(2), file(&junk));
-        let s = rig.pull_until(|e| e.iter().any(|e| matches!(e, BackendEvent::Ended { .. })));
-        assert_eq!(s.len() / 2, 24_000);
-        assert!(rig.seen.iter().any(|e| matches!(e, BackendEvent::Failed { load: LoadId(2), .. })), "{:?}", rig.seen);
-        assert!(rig.seen.contains(&BackendEvent::Ended { load: LoadId(1), at: Position(500) }));
-    }
-
-    #[test]
-    fn stop_silences_and_a_new_load_plays() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = test_audio::sine(dir.path(), "a", "flac", 0, 48_000);
-        let mut rig = Rig::new(STEREO_48K);
-        rig.engine.load(LoadId(1), file(&a), Position(0), true);
-        rig.pull_frames(4_800);
-        rig.engine.stop();
-        std::thread::sleep(Duration::from_millis(20));
-        let mut quiet = vec![1.0; 9_600];
-        rig.renderer.render(&mut quiet);
-        assert!(quiet.iter().all(|&x| x == 0.0));
-        rig.engine.load(LoadId(2), file(&a), Position(500), true);
-        let s = rig.pull_until(|e| e.iter().any(|e| matches!(e, BackendEvent::Ended { load: LoadId(2), .. })));
-        assert_eq!(s.len() / 2, 24_000);
-        assert!(max_error(&s, 24_000) < 1e-5);
-    }
-
-    /// A 48 kHz file on a 44.1 kHz output keeps its duration (and its pitch).
-    #[test]
-    fn a_resampled_track_keeps_its_length() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = test_audio::sine(dir.path(), "a", "opus", 0, 48_000);
-        let mut rig = Rig::new(Spec { rate: 44_100, channels: 2 });
-        rig.engine.load(LoadId(1), file(&a), Position(0), true);
-        let s = rig.pull_until(ended);
-        assert_eq!(s.len() / 2, 44_100);
-        assert_eq!(rig.seen.last(), Some(&BackendEvent::Ended { load: LoadId(1), at: Position(1_000) }));
-    }
-}
+mod tests;

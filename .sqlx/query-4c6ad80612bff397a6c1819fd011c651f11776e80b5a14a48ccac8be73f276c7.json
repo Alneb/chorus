@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT recording_id AS \"song!: i64\", attempts AS \"attempts!: i64\"\n               FROM download WHERE next_at <= ? ORDER BY next_at, id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "song!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "attempts!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4c6ad80612bff397a6c1819fd011c651f11776e80b5a14a48ccac8be73f276c7"
+}

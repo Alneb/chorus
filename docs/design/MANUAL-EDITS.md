@@ -20,7 +20,7 @@ the record of what is built. Scope `curate`. Every edit is a journal event that 
 2. **A rename is an alias, not an override.** The new name becomes the primary alias with source `user`. The old primary stays as a non-primary alias, so files tagged with the old name still match. The scanner already never replaces a primary chosen by a user or by MusicBrainz (`library.rs`, release titles). Artist and recording aliases are made primary only when the row is created.
 3. **One event per edit**, with kind `rename` or `set_override`. The payload is `{entity, id, field, value}`; the undo log holds the old values. Undo restores them, re-settles the library, and records sync changes for the entity.
 4. **Typed edits:** `chorus_store::Edit` is an enum, one variant per editable field. An unknown field is a compile error, never a string check at run time.
-5. **Hiding is the user's, showing is the scanner's.** `hidden: true` locks the recording hidden. `hidden: false` removes the lock; the next settle shows it only if it has a present copy, so a song without audio can't be "shown".
+5. **Hiding and showing are the person's.** `hidden: true` hides the recording and `hidden: false` shows it again; no scan touches it. Whether a file of it is here is another fact, `owned` (DISCOVERY.md §Reachable, owned, hidden).
 
 ## The edits (slice 1, this session)
 | Edit | Route (scope `curate`) | Column | Event |
@@ -38,7 +38,6 @@ undone alone. The answer is the entity's page, as `GET` returns it.
 
 ## As built (slice 1, `e174400`)
 - **Store:** `chorus_store::Edit` (14 variants) and `WriteTx::edit(&Edit, &Actor) -> event id` (`crates/chorus-store/src/edit.rs`, a child module of `merge` so it shares the undo log). New undo step `Step::Updated { table, key, before }`. Undoing an edit re-settles the library and records the sync changes.
-- **The lock in practice:** `settle_library` no longer shows a recording with a `hidden` lock. Without that one guard, the edit's own settle un-hid the song at once: checked by mutation.
 - **Journal:** an edit's payload is `{entity, id, field, value}` (plus `copy` for a copy). The journal's base query reads `id` when there is no `from`, and names artists too. A copy's edit is journalled on its recording, since the journal's entities don't include copies.
 - **Schema (pre-deploy edit of 0001):** `user_override.entity` accepts `copy`.
 - **API:** five `PATCH` routes (`edits.rs`). Bodies in `chorus_wire::edits` tell "absent" (leave it) from `null` (clear it): `Option<Option<T>>` with a `present` deserializer. A just-hidden recording is still answered once (`recording_page_as` with `Include`).
@@ -96,12 +95,75 @@ The owner decided in session 007 that per-user changes are journalled with this 
 - **Semantic undo.** `POST /api/me/journal/{id}/undo` sets the earlier value again through the same write path, with `Journal::Skip`, so sync changes are recorded and a like's sink jobs (Last.fm/ListenBrainz love/unlove) are queued. That's why the library journal's row replay isn't used here: it would skip the sinks. `Scrobbles::undo_mark` builds the like's full key (track text), as a like does.
 - **Refusals.** An undo is refused when the entry is already undone, or when the mark has changed since (its current value isn't the entry's "after"; mutation-checked). The undo is itself an entry (`undoes`), so undoing it redoes.
 - **Private.** `GET /api/me/journal` (scope `playlists`, like the marks) shows the caller's own entries only. The library journal (`/api/history`, curators) never lists `mark` events, and its undo route answers "not found" for them; someone else's entry is "not found" too. The mirror parity lists the journal as online-only.
-- **Not yet journalled.** Playlist edits (an entry removed by mistake is the next most useful undo); deleted playlists already have their own restore.
+- **Playlist edits** have their own per-playlist history (below).
 
-## Later slices
-- **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
+## Splitting what the scanner joined (built, session 010)
+The owner's call (session 010): finish Phase A with this before discovery. Undoing a merge already
+existed; this covers what the scanner joined *without* a merge event, and old merges whose undo is
+refused because later changes sit on top.
+
+| Split | Route (scope `curate`) | What moves | Lock that keeps it on a rescan |
+|---|---|---|---|
+| A recording that is two songs | `POST /api/library/recordings/{id}/split` `{"tracks": [...]}` | the tracks, their copies; plays of those copies, playlist entries pinned to them, copy pins | `user_override('copy', id, 'recording')` = `{recording, from}` |
+| An edition that is two | `POST /api/library/releases/{id}/split` `{"tracks": [...]}` | the tracks to a new edition of the same album, same discs and places | the "move a track" lock |
+| An album grouping editions wrongly | `POST /api/library/release-groups/{id}/split` `{"editions": [...]}` | the editions to a new album; a default-edition pin on a moved edition is lifted | `user_override('release', id, 'release_group')` |
+
+- **One event, kind `separate`** (`split` already names the undo of a merge). Payload
+  `{entity, from, into, items, releases}`, so the journal lists it under both sides. Its undo log
+  is the merge `Step` log; `POST /api/history/{event}/undo` joins them again.
+- **Kept apart:** a negative `match_label` (source `user`) on the pair, which the identify rules
+  already skip, so a shared ISRC or MBID never merges them back.
+- **Data that knows the file follows it** (owner: "plays follow the file, everything"): plays of a
+  moved copy, playlist entries pinned to it, copy pins. Likes, ratings, stars and unpinned playlist
+  entries name only the song, so they stay on the original. The owner's chosen option also has
+  the split screen list them so any can be moved by hand: that list is not built yet [G-024].
+- **The new recording** is named and credited as its first track prints it, keeps the original's
+  version, and gets no MBID, ISRC or tag key: those stay evidence of the original.
+- **The scanner:** `library.rs::split_copy` keeps a split file on its new recording while its tags
+  still resolve to the original; a retagged file follows its tags again (as with a moved track).
+- **Refusals:** an empty list; an item that isn't the entity's; taking every item (nothing would
+  stay). An undo is refused when the split-off part has been used since (a file scanned onto it, a
+  like, a rating, a playlist entry, a star): deleting it would cascade those away. Merge instead.
+- **Not covered:** copies on the *same* track (same album, title and position: the same song in
+  two formats); splitting an artist into two same-name artists waits for MusicBrainz ids (M4),
+  since before them a new file can't be told apart (owner: "not sure"; default later). [G-021, G-022]
+- Tests: `chorus-api/tests/edits.rs` (`a_recording_that_is_two_songs_splits`,
+  `an_edition_splits_and_joins_again`, `an_album_splits_off_an_edition`): each split survives a
+  rescan (and the identify rules, for recordings), shows in the journal and undoes.
+
+## A playlist's history and undo (built, session 010, `168f6b1`)
+The owner's call: a **history per playlist**; anyone who can edit it can undo an edit.
+
+- **What's recorded.** Every change a person makes to a playlist's entries is one `playlist` event:
+  `EntryEdit::{Added, Removed, Moved, Matched}` with what's needed to take it back:
+  - added or removed entries keep their full rows (ids and places included);
+  - a move keeps both sort keys;
+  - a hand match keeps the recording and resolution before and after.
+
+  The store's own write functions journal (`playlist_journal.rs`), so the native API, Subsonic's
+  `updatePlaylist` and offline replays all record. The system's own changes aren't recorded:
+  file sync, re-matching after scans, generated playlists.
+- **Routes.**
+  - `GET /api/playlists/{id}/history`, newest first, paged with `before`: anyone who can read the
+    playlist; others get 404.
+  - `POST /api/playlists/{id}/history/{edit}/undo`: owner and editors.
+- **Semantic undo.**
+  - Removed entries come back in their places with their ids.
+  - Added entries go.
+  - A move or a match is reversed.
+  - Refused when already undone, or when those entries changed since (the row isn't as the edit
+    left it).
+  - The undo is itself an edit, so undoing it redoes.
+- **Kept apart.** The library journal (`/api/history`) never lists these events, and its undo
+  answers "not found" for them.
+- **Not covered yet:** renames, folder moves and member changes of a playlist (a deleted playlist
+  has its own restore). [G-023]
+- Test: `chorus-api/tests/playlists.rs::playlist_edits_show_in_its_history_and_undo`.
 
 _Written in session-008 — 2026-12-10._
 _Updated in session-008 — 2026-12-10 (slice 1 as built)._
 _Updated in session-008 — 2026-12-10 (pin, artist merge)._
 _Updated in session-008 — 2026-12-10 (move a track, credit rules, settle fix)._
+_Updated in session-010 — 2026-12-10 (splitting what the scanner joined)._
+_Updated in session-010 — 2026-12-10 (a playlist's history and undo)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

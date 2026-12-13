@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.mbid AS \"mbid!: String\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\"\n               FROM json_each(?) j JOIN artist a ON a.mbid = j.value AND a.hidden = 0 AND a.owned = 1\n               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "mbid!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "6ed5a5888f5e536a1d109ff050be5fb80dab00ae4516a8ccb9456f102bdbe277"
+}

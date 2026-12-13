@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR REPLACE INTO playlist_import_tombstone (owner_id, source, name, deleted_at)\n             SELECT p.owner_id, s.source, p.name, ? FROM playlist p JOIN (\n               SELECT f.playlist_id, CASE f.place WHEN 'library_dir' THEN 'chorus-dir:' || d.uuid || '/' || f.path\n                                                  ELSE f.path END AS source\n               FROM playlist_file f LEFT JOIN library_dir d ON d.id = f.dir_id\n               WHERE f.playlist_id = ? AND f.place <> 'playlist_dir'\n               UNION SELECT id, source_uri FROM playlist WHERE id = ? AND source_uri IS NOT NULL\n             ) s ON s.playlist_id = p.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "74ce4306aaf513dbc37e2688741a5ea3994bc17704a4eeea1a0a698788a2c5ae"
+}

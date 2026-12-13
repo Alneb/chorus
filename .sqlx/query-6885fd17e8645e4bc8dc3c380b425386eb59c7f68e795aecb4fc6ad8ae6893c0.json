@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT recording_id, resolution FROM playlist_entry WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "recording_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "resolution",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "resolution"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "6885fd17e8645e4bc8dc3c380b425386eb59c7f68e795aecb4fc6ad8ae6893c0"
+}

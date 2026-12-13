@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM album_save WHERE user_id = ? AND at = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "e44fc01130e8f9a9f7b49bb20b9b3816804027fd0d9d572cc70351e2d6522bf7"
+}

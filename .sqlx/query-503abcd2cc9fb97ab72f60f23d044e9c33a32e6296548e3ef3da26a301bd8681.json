@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE playlist SET kind = ?, generator = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "503abcd2cc9fb97ab72f60f23d044e9c33a32e6296548e3ef3da26a301bd8681"
+}

@@ -1,0 +1,170 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.name AS user_name, a.id AS \"id!: i64\", a.uuid, a.user_id, a.protocol, a.base_url, a.enabled,\n                      a.account_name, a.state, a.last_error, a.last_error_text, a.last_error_at, a.last_ok_at\n               FROM scrobble_account a JOIN user u ON u.id = a.user_id\n               WHERE ?1 IS NULL OR a.user_id = ?1\n               ORDER BY u.name, a.protocol, a.base_url",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_name",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "id!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "protocol",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "protocol"
+          }
+        }
+      },
+      {
+        "name": "base_url",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "base_url"
+          }
+        }
+      },
+      {
+        "name": "enabled",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "name": "account_name",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "account_name"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "last_error",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "name": "last_error_text",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "last_error_text"
+          }
+        }
+      },
+      {
+        "name": "last_error_at",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "last_error_at"
+          }
+        }
+      },
+      {
+        "name": "last_ok_at",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "last_ok_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "87d14eefbb998c14d65fa3049e3296d9d5f8d907e3c879ccdffabda435d29520"
+}

@@ -1,0 +1,70 @@
+// The command palette (Ctrl+K): everything the player and the pages can do, by name.
+import { player } from "../player";
+import { LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../prefs.svelte";
+import { router, type Route } from "../router.svelte";
+import type { IconName } from "./icons";
+
+export interface Command {
+  label: string;
+  icon: IconName;
+  /** The key that does the same without the palette. */
+  key?: string;
+  act: () => void;
+}
+
+const place = (label: string, icon: IconName, to: Route): Command => ({
+  label,
+  icon,
+  act: () => {
+    router.go(to);
+  },
+});
+
+const PLACES: readonly Command[] = [
+  place("Home", "home", { page: "home" }),
+  place("Search", "search", { page: "search" }),
+  place("Discover", "discover", { page: "discover" }),
+  place("Albums", "albums", { page: "albums" }),
+  place("Artists", "artists", { page: "artists" }),
+  place("Songs", "songs", { page: "songs" }),
+  place("Playlists", "list", { page: "playlists" }),
+  place("History", "history", { page: "history" }),
+  place("Now playing", "play", { page: "now" }),
+  place("Settings", "settings", { page: "settings" }),
+];
+
+/** The commands as they read now ("Pause" while something plays). */
+export function commands(): Command[] {
+  const repeat = { off: "Repeat everything", all: "Repeat this song", one: "Stop repeating" }[player.repeat];
+  return [
+    { label: player.playing ? "Pause" : "Play", icon: player.playing ? "pause" : "play", key: "Space", act: player.toggle },
+    { label: "Next song", icon: "next", key: "N", act: player.next },
+    { label: "Previous song", icon: "previous", key: "P", act: player.previous },
+    { label: player.shuffled ? "Stop shuffling" : "Shuffle", icon: "shuffle", act: player.toggleShuffle },
+    { label: repeat, icon: "repeat", act: player.cycleRepeat },
+    ...player.devices
+      .filter((d) => !d.chosen)
+      .map((d): Command => ({ label: `Play on ${d.name}`, icon: "device", act: () => { player.transfer(d.id); } })),
+    ...PLACES,
+    ...THEMES.map((t): Command => ({ label: `Colours: ${THEME_NAMES[t]}`, icon: "settings", act: () => { prefs.theme = t; } })),
+    ...MODES.map((m): Command => ({ label: `Light or dark: ${MODE_NAMES[m]}`, icon: "settings", act: () => { prefs.mode = m; } })),
+    ...LAYOUTS.map((l): Command => ({ label: `Layout: ${LAYOUT_NAMES[l]}`, icon: "settings", act: () => { prefs.layout = l; } })),
+  ];
+}
+
+const plain = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Those whose name has every typed word at the start of one of its own. */
+export function matching(all: readonly Command[], typed: string): Command[] {
+  const asked = plain(typed).split(/\s+/).filter((w) => w !== "");
+  return all.filter((c) => {
+    const words = plain(c.label).split(/[\s:]+/);
+    return asked.every((a) => words.some((w) => w.startsWith(a)));
+  });
+}
+
+class Palette {
+  open = $state(false);
+}
+
+export const palette = new Palette();

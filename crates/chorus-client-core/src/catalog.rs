@@ -5,9 +5,11 @@
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupDto, ReleaseGroupPage};
 use chorus_wire::edits::{
-    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, TrackMove,
+    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, SplitEditions,
+    SplitTracks, TrackMove,
 };
 use chorus_wire::library::Page;
+use chorus_wire::sync::SnapshotPage;
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -51,23 +53,27 @@ impl Api {
     // Bulk snapshots (MIRROR.md §Bootstrap): every detail page of one kind, keyset-paged.
     // `after` is the previous page's `next` (0 for the first page).
 
-    pub async fn snapshot_release_groups(&self, after: i64, limit: u32) -> Result<Page<ReleaseGroupPage>, Failure> {
+    pub async fn snapshot_release_groups(
+        &self,
+        after: i64,
+        limit: u32,
+    ) -> Result<SnapshotPage<ReleaseGroupPage>, Failure> {
         self.get(&format!("api/sync/snapshot/release-groups?after={after}&limit={limit}")).await
     }
 
-    pub async fn snapshot_releases(&self, after: i64, limit: u32) -> Result<Page<EditionPage>, Failure> {
+    pub async fn snapshot_releases(&self, after: i64, limit: u32) -> Result<SnapshotPage<EditionPage>, Failure> {
         self.get(&format!("api/sync/snapshot/releases?after={after}&limit={limit}")).await
     }
 
-    pub async fn snapshot_recordings(&self, after: i64, limit: u32) -> Result<Page<RecordingPage>, Failure> {
+    pub async fn snapshot_recordings(&self, after: i64, limit: u32) -> Result<SnapshotPage<RecordingPage>, Failure> {
         self.get(&format!("api/sync/snapshot/recordings?after={after}&limit={limit}")).await
     }
 
-    pub async fn snapshot_recording_copies(&self, after: i64, limit: u32) -> Result<Page<CopyList>, Failure> {
+    pub async fn snapshot_recording_copies(&self, after: i64, limit: u32) -> Result<SnapshotPage<CopyList>, Failure> {
         self.get(&format!("api/sync/snapshot/recording-copies?after={after}&limit={limit}")).await
     }
 
-    pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<Page<ArtistProfile>, Failure> {
+    pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<SnapshotPage<ArtistProfile>, Failure> {
         self.get(&format!("api/sync/snapshot/artists?after={after}&limit={limit}")).await
     }
 
@@ -100,6 +106,25 @@ impl Api {
 
     pub async fn move_track(&self, id: TrackUid, to: &TrackMove) -> Result<EditionPage, Failure> {
         self.send(Method::POST, &format!("api/library/tracks/{id}/move"), Some(to)).await
+    }
+
+    /// Split tracks off a recording that is really two songs; the new recording's page.
+    pub async fn split_recording(&self, id: RecordingUid, tracks: &SplitTracks) -> Result<RecordingPage, Failure> {
+        self.send(Method::POST, &format!("api/library/recordings/{id}/split"), Some(tracks)).await
+    }
+
+    /// Split tracks off an edition into a new edition of the same album; its page.
+    pub async fn split_release(&self, id: ReleaseUid, tracks: &SplitTracks) -> Result<EditionPage, Failure> {
+        self.send(Method::POST, &format!("api/library/releases/{id}/split"), Some(tracks)).await
+    }
+
+    /// Split editions off an album into a new album; its page.
+    pub async fn split_release_group(
+        &self,
+        id: ReleaseGroupUid,
+        editions: &SplitEditions,
+    ) -> Result<ReleaseGroupPage, Failure> {
+        self.send(Method::POST, &format!("api/library/release-groups/{id}/split"), Some(editions)).await
     }
 
     pub async fn credit_rules(&self) -> Result<Vec<CreditRule>, Failure> {

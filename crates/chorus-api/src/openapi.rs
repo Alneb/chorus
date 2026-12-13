@@ -48,6 +48,7 @@ use utoipa::{Modify, OpenApi};
         (name = "likes", description = "Love or hate recordings; mirrored to ListenBrainz and Last.fm"),
         (name = "personal", description = "The caller's own album and artist stars, ratings and shuffle/radio exclusions"),
         (name = "curation", description = "Library-wide changes (scope `curate`: admins and users an admin granted it to): the review inbox, the journal and its undo, merges, scans"),
+        (name = "discover", description = "Stream providers (YouTube Music, YouTube): search them through the server, and their health"),
         (name = "admin", description = "Server administration (admins only): background jobs, granting `curate`"),
     )
 )]

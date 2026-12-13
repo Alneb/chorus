@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT body, position_ms, updated_at FROM play_queue WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "body",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play_queue",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "position_ms",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_queue",
+            "name": "position_ms"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_queue",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "58161e9a0fec0c09f3d1a28c25aecf767872e82b1d16de1a63684676a819eea0"
+}

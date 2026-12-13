@@ -1,0 +1,354 @@
+//! The metadata brain, wired: its sources, the background release matching and gathering of
+//! texts and pictures, and `chorusd metadata …` (METADATA.md §6.4, §9; COVER-ART.md).
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Context;
+use chorus_metadata::model::Source;
+use chorus_metadata_sources::acoustid::{self, AcoustId};
+use chorus_metadata_sources::catalogue::Catalogue;
+use chorus_metadata_sources::coverart::{self, CoverArtArchive};
+use chorus_metadata_sources::fanart::{self, Fanart};
+use chorus_metadata_sources::listenbrainz::{self, SimilarArtists};
+use chorus_metadata_sources::musicbrainz::MusicBrainz;
+use chorus_metadata_sources::web;
+use chorus_metadata_sources::wikidata::{Sites, Wikidata};
+use chorus_services::art::ArtCache;
+use chorus_services::hearing::Ears;
+use chorus_services::metadata::pictures::AnyPictures;
+use chorus_services::metadata::{AnySource, Metadata};
+use chorus_store::Store;
+use tokio::sync::Notify;
+use tracing::warn;
+
+use crate::musicbrainz::MusicBrainzArgs;
+use crate::sweeping::Sweeping;
+
+/// Releases asked about per pass: about two minutes at one request a second.
+const PER_PASS: u32 = 50;
+/// Covers, portraits and articles asked for per pass.
+const GATHERED_PER_PASS: u32 = 200;
+/// Songs linked to the catalogue per pass.
+const SONGS_PER_PASS: u32 = 5_000;
+
+/// `chorusd metadata …`.
+#[derive(Debug, clap::Subcommand)]
+pub enum MetadataCmd {
+    /// Match the library's releases with MusicBrainz now (one request a second; stop and run again
+    /// freely). `chorusd serve` does the same in the background.
+    Match {
+        /// Stop after this many releases.
+        #[arg(long, default_value_t = u32::MAX)]
+        limit: u32,
+    },
+    /// Link the library's songs to the Spotify catalogue file (`--catalogue`).
+    LinkCatalogue,
+    /// Fetch the missing covers, artists' portraits and texts now, from the sources that are on
+    /// (`--cover-art-archive`, `--fanart-key-file`, `--wikidata`). `chorusd serve` does the same in
+    /// the background.
+    Gather {
+        /// The server's art cache, where pictures are kept (default: `art-cache/` next to the
+        /// database).
+        #[arg(long, env = "CHORUS_ART_CACHE")]
+        art_cache: Option<PathBuf>,
+    },
+    /// What each source knows: claims, links, kept records.
+    Stats,
+}
+
+/// The sources' flags besides MusicBrainz's.
+#[derive(Debug, Clone, clap::Args)]
+pub struct SourceArgs {
+    /// The Spotify catalogue file prepared by docs/scripts/catalogue-prepare.py (read only; off
+    /// without it).
+    #[arg(long, global = true, env = "CHORUS_CATALOGUE")]
+    pub catalogue: Option<PathBuf>,
+    /// Fetch covers from the Cover Art Archive for albums with none in their files or folder, and
+    /// matched with MusicBrainz. Off by default: it sends those albums' MusicBrainz ids out.
+    #[arg(long, global = true, env = "CHORUS_COVER_ART_ARCHIVE", value_parser = clap::builder::BoolishValueParser::new())]
+    pub cover_art_archive: bool,
+    /// Fetch artists' biographies, albums' descriptions (Wikipedia) and portraits (Wikimedia
+    /// Commons). On by default (owner, 2026-12-13); `--wikidata false` turns it off. It sends the ids of
+    /// the Wikidata items MusicBrainz names and, for an artist MusicBrainz doesn't name yet, the
+    /// artist's name and up to three of their album titles, to Wikimedia.
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_WIKIDATA",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub wikidata: bool,
+    /// Ask ListenBrainz which artists are similar, for related artists and suggestions. On by default
+    /// (owner, 2026-12-13); `--similar-artists false` turns it off. It sends ListenBrainz the MusicBrainz
+    /// ids of the library's artists and of artists played here at least five times, one id a request: no
+    /// user names, listens, counts, times or tokens.
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_SIMILAR_ARTISTS",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub similar_artists: bool,
+    /// Wikipedia languages for the texts, the preferred first.
+    #[arg(long, global = true, env = "CHORUS_INFO_LANGUAGES", value_delimiter = ',', default_value = "en")]
+    pub info_languages: Vec<String>,
+    /// File holding a fanart.tv API key: artists' portraits are then fetched from it, before
+    /// Wikidata's. Off without it.
+    #[arg(long, global = true, env = "CHORUS_FANART_KEY_FILE")]
+    pub fanart_key_file: Option<PathBuf>,
+    /// File holding an AcoustID application key: a person can then ask which recording a song
+    /// sounds like (needs `--fpcalc`). Off without it.
+    #[arg(long, global = true, env = "CHORUS_ACOUSTID_KEY_FILE")]
+    pub acoustid_key_file: Option<PathBuf>,
+    /// File holding an AcoustID user key: the service asks for one too from 2027-01-01.
+    #[arg(long, global = true, env = "CHORUS_ACOUSTID_USER_KEY_FILE", requires = "acoustid_key_file")]
+    pub acoustid_user_key_file: Option<PathBuf>,
+}
+
+impl SourceArgs {
+    /// Every source that is on, with identification by sound, for a running server.
+    pub async fn all(
+        &self,
+        store: &Store,
+        musicbrainz: Option<Arc<MusicBrainz>>,
+        agent: &str,
+        art: ArtCache,
+        ears: &Ears,
+    ) -> anyhow::Result<Metadata> {
+        self.identifying(sources(store, musicbrainz, self, agent, Some(art)).await?, agent, ears)
+    }
+
+    /// Identification by sound, when AcoustID's key is given.
+    pub fn identifying(&self, metadata: Metadata, agent: &str, ears: &Ears) -> anyhow::Result<Metadata> {
+        let Some(path) = &self.acoustid_key_file else { return Ok(metadata) };
+        if !ears.fingerprints() {
+            warn!("an AcoustID key is set but no --fpcalc: songs can't be identified by their sound");
+            return Ok(metadata);
+        }
+        let key = crate::read_secret(path)?;
+        let user = self.acoustid_user_key_file.as_deref().map(crate::read_secret).transpose()?;
+        let client = AcoustId::new(acoustid::DEFAULT_BASE_URL, key, user, agent, acoustid::INTERVAL)?;
+        Ok(metadata.with_identifier(ears.clone(), Arc::new(client)))
+    }
+
+    fn wikidata(&self, agent: &str) -> anyhow::Result<Option<Arc<Wikidata>>> {
+        if !self.wikidata {
+            return Ok(None);
+        }
+        let w = Wikidata::new(Sites::default(), &self.info_languages, agent, web::INTERVAL)?;
+        Ok(Some(Arc::new(w)))
+    }
+
+    /// The picture sources, an artist's preferred first.
+    fn pictures(&self, agent: &str, wikidata: Option<Arc<Wikidata>>) -> anyhow::Result<Vec<Arc<dyn AnyPictures>>> {
+        let mut on: Vec<Arc<dyn AnyPictures>> = Vec::new();
+        if self.cover_art_archive {
+            on.push(Arc::new(CoverArtArchive::new(coverart::DEFAULT_BASE_URL, agent, web::INTERVAL)?));
+        }
+        if let Some(path) = &self.fanart_key_file {
+            let key = crate::read_secret(path)?;
+            on.push(Arc::new(Fanart::new(fanart::DEFAULT_BASE_URL, key, agent, web::INTERVAL)?));
+        }
+        if let Some(w) = wikidata {
+            on.push(w);
+        }
+        Ok(on)
+    }
+}
+
+/// The sources that are on. A catalogue file or key that can't be read stops the start: it was
+/// asked for. `agent` is the User-Agent of the services that ask for a contact; without `art`,
+/// nothing can be kept, so no picture source is wired.
+pub async fn sources(
+    store: &Store,
+    musicbrainz: Option<Arc<MusicBrainz>>,
+    args: &SourceArgs,
+    agent: &str,
+    art: Option<ArtCache>,
+) -> anyhow::Result<Metadata> {
+    let mut on: Vec<Arc<dyn AnySource>> = Vec::new();
+    if let Some(mb) = musicbrainz {
+        on.push(mb);
+    }
+    if let Some(path) = &args.catalogue {
+        let file = Catalogue::open(path).await.with_context(|| format!("opening the catalogue {}", path.display()))?;
+        on.push(Arc::new(file));
+    }
+    let wikidata = args.wikidata(agent)?;
+    if let Some(w) = &wikidata {
+        on.push(w.clone());
+    }
+    if args.similar_artists {
+        on.push(Arc::new(SimilarArtists::new(listenbrainz::DEFAULT_BASE_URL, agent, listenbrainz::INTERVAL)?));
+    }
+    let metadata = Metadata::new(store.clone(), on);
+    Ok(match art {
+        Some(art) => metadata.with_pictures(art, args.pictures(agent, wikidata)?),
+        None => metadata,
+    })
+}
+
+/// Fetch texts and pictures in the background.
+pub fn gathering(metadata: Metadata, every: Duration) -> Sweeping {
+    Sweeping::start("artist and album information", every, Arc::new(Notify::new()), move || {
+        let metadata = metadata.clone();
+        async move {
+            match metadata.gather_pass(GATHERED_PER_PASS).await {
+                Ok(r) => r.is_full(GATHERED_PER_PASS),
+                Err(e) => {
+                    warn!(error = %e, "fetching artist and album information failed; trying again next time");
+                    false
+                }
+            }
+        }
+    })
+}
+
+/// Ask for the library's similar artists in the background (nothing while the source is off).
+pub fn relating(metadata: Metadata, every: Duration) -> Sweeping {
+    Sweeping::start("similar artists", every, Arc::new(Notify::new()), move || {
+        let metadata = metadata.clone();
+        async move {
+            match metadata.neighbours_pass(PER_PASS).await {
+                Ok(r) => r.stopped.is_none() && r.asked == PER_PASS,
+                Err(e) => {
+                    warn!(error = %e, "asking for similar artists failed; trying again next time");
+                    false
+                }
+            }
+        }
+    })
+}
+
+/// Link songs to the catalogue file in the background (local reads, whole library in one pass).
+pub fn linking(metadata: Metadata, every: Duration) -> Sweeping {
+    Sweeping::start("catalogue links", every, Arc::new(Notify::new()), move || {
+        let metadata = metadata.clone();
+        async move {
+            match metadata.link_catalogue(SONGS_PER_PASS).await {
+                Ok(r) => r.asked == SONGS_PER_PASS,
+                Err(e) => {
+                    warn!(error = %e, "catalogue linking failed; trying again next time");
+                    false
+                }
+            }
+        }
+    })
+}
+
+/// Match releases in the background, sharing the resolver's client (and its one request a second).
+pub fn matching(metadata: Metadata, every: Duration) -> Sweeping {
+    Sweeping::start("release matching", every, Arc::new(Notify::new()), move || {
+        let metadata = metadata.clone();
+        async move {
+            match metadata.match_pass(Source::MusicBrainz, PER_PASS).await {
+                Ok(r) => r.stopped.is_none() && r.asked + r.artists + r.albums > 0,
+                Err(e) => {
+                    warn!(error = %e, "release matching failed; trying again next time");
+                    false
+                }
+            }
+        }
+    })
+}
+
+/// `art_dir`: where the art cache is unless the command says otherwise.
+pub async fn run(
+    store: &Store,
+    musicbrainz: &MusicBrainzArgs,
+    args: &SourceArgs,
+    art_dir: &Path,
+    cmd: MetadataCmd,
+) -> anyhow::Result<()> {
+    let agent = musicbrainz.agent();
+    match cmd {
+        MetadataCmd::Match { limit } => {
+            let client = musicbrainz.client()?;
+            anyhow::ensure!(client.is_some(), "MusicBrainz is off (--musicbrainz false)");
+            match_all(&sources(store, client, args, &agent, None).await?, limit).await
+        }
+        MetadataCmd::LinkCatalogue => {
+            anyhow::ensure!(args.catalogue.is_some(), "no catalogue file (--catalogue)");
+            let r = sources(store, None, args, &agent, None).await?.link_catalogue(u32::MAX).await?;
+            println!(
+                "{} songs: {} of {} with an ISRC found by it, {} by artist and title, {} doubtful, {} not there",
+                r.asked, r.by_isrc, r.with_isrc, r.by_text, r.doubtful, r.none
+            );
+            Ok(())
+        }
+        MetadataCmd::Gather { art_cache } => {
+            let dir = art_cache.as_deref().unwrap_or(art_dir);
+            // Its size is `serve`'s business: nothing is trimmed here.
+            let art =
+                ArtCache::new(dir, u64::MAX).with_context(|| format!("preparing the art cache {}", dir.display()))?;
+            gather_all(&sources(store, None, args, &agent, Some(art)).await?).await
+        }
+        MetadataCmd::Stats => stats(store).await,
+    }
+}
+
+async fn match_all(metadata: &Metadata, limit: u32) -> anyhow::Result<()> {
+    let mut left = limit;
+    loop {
+        let r = metadata.match_pass(Source::MusicBrainz, PER_PASS.min(left)).await?;
+        if let Some(why) = r.stopped {
+            println!("stopped early: {why} (run again later)");
+            return Ok(());
+        }
+        left = left.saturating_sub(r.asked);
+        if left == 0 || r.asked + r.artists + r.albums == 0 {
+            return Ok(());
+        }
+        println!(
+            "{} asked: {} linked ({} with their edition), {} to review, {} unknown; {} artists read",
+            r.asked, r.linked, r.editions, r.reviews, r.none, r.artists
+        );
+    }
+}
+
+async fn gather_all(metadata: &Metadata) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        metadata.gathers(),
+        "no source of texts or pictures is on (--cover-art-archive, --wikidata, --fanart-key-file)"
+    );
+    loop {
+        let r = metadata.gather_pass(GATHERED_PER_PASS).await?;
+        println!(
+            "{} asked: {} articles, {} covers, {} portraits ({} kept pictures were gone)",
+            r.asked, r.articles, r.covers, r.portraits, r.lost
+        );
+        for (source, why) in &r.stopped {
+            println!("{source} stopped early: {why} (run again later)");
+        }
+        if !r.is_full(GATHERED_PER_PASS) {
+            return Ok(());
+        }
+    }
+}
+
+async fn stats(store: &Store) -> anyhow::Result<()> {
+    for c in store.claim_counts().await? {
+        println!("{:<12} {:>9} claims, {} superseded", c.source.as_str(), c.current, c.superseded);
+    }
+    for c in store.source_counts().await? {
+        println!(
+            "{:<12} {:>9} linked, {} refused, {} records kept, {} open reviews",
+            c.source.as_str(),
+            c.linked,
+            c.blocked,
+            c.records,
+            c.reviews
+        );
+    }
+    Ok(())
+}

@@ -1,0 +1,521 @@
+//! API ↔ mirror parity (docs/design/MIRROR.md §The parity test; owner, session 007): every GET
+//! operation in the server's OpenAPI document is either **mirrored**, and then answers the same
+//! through `Reads` on the server and on a synced mirror for every id the fixture holds, or
+//! **online-only** with a stated reason. A new GET route in neither list fails here, so it must
+//! choose. Every mirrored kind of `/api/sync` change must also occur in the fixture's mutations.
+//!
+//! Answers are compared as JSON with signed URLs cut at `?` (`mirror::unsigned`): signatures
+//! expire, paths don't.
+
+use crate::support;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Debug;
+
+use chorus_client_core::api::{Api, MarkOn, StarOn};
+use chorus_client_core::mirror::{DocKey, Mirror, unsigned};
+use chorus_client_core::reads::{ReadError, ReadResult, Reads};
+use chorus_client_core::sync::SyncEngine;
+use chorus_client_core::writes::{Op, StarTarget};
+use chorus_domain::audio::Codec;
+use chorus_domain::copy_rule::Network;
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, Uid};
+use chorus_domain::queue::{QueueOp, QueueVersion};
+use chorus_domain::rating::{ExclusionScope, Stars};
+use chorus_store::testutil::{add_file, file};
+use chorus_store::{Actor, Decision, MergeKind};
+use chorus_wire::per_user::{CopyRuleIn, PreferDto, RuleTargetDto, TargetRef};
+use chorus_wire::settings::UserSettingsPatch;
+use chorus_wire::sync::SyncChange;
+use serde::Serialize;
+use serde_json::json;
+
+/// GET operations a mirror answers (by OpenAPI operation id). Each is compared below.
+const MIRRORED: &[&str] = &[
+    "list_release_groups",
+    "get_release_group",
+    "get_release",
+    "get_recording",
+    "list_recording_copies",
+    "get_artist_profile",
+    "list_playlists",
+    "get_playlist",
+    "list",
+    "stars",
+    "ratings",
+    "exclusions",
+    "get",
+    "my_settings",
+    "copy_rules",
+];
+
+/// GET operations only the server answers, and why (MIRROR.md, open question 1: the default).
+const ONLINE_ONLY: &[(&str, &str)] = &[
+    ("alerts", "alerts are what needs the user NOW; a sync change says when to ask again"),
+    ("discover_search", "the server makes every provider call; remote hits are stateless (DISCOVERY.md §6)"),
+    ("discover_home", "another list every day, from the server's whole listen history and artist graph"),
+    ("discover_album", "the provider's or a source's list; the mirror holds only what is here"),
+    ("discover_artist", "the provider's or a source's list; the mirror holds only what is here"),
+    ("discover_related_artists", "mostly artists the library, and so the mirror, doesn't have"),
+    ("track_waveform", "the server measures the file; offline the bar is plain"),
+    ("track_skips", "asked while a stream plays, and streams need the server"),
+    ("discover_providers", "live provider and extractor health"),
+    ("admin_devices", "admin is browser-only"),
+    ("admin_extractor", "admin is browser-only"),
+    ("admin_sinks", "admin is browser-only"),
+    ("admin_users", "admin is browser-only"),
+    ("admin_settings", "admin is browser-only"),
+    ("admin_library_dirs", "admin is browser-only"),
+    ("jobs_status", "admin is browser-only"),
+    ("scan_status", "curation: live server state"),
+    ("methods", "login, before any mirror exists"),
+    ("me", "the account, read at login"),
+    ("my_devices", "devices come live from Chorus Connect"),
+    ("device_stream_quality", "a person's account setting, read live from a browser session"),
+    ("account_device_password", "a secret, derived on demand"),
+    ("events", "the event socket itself"),
+    ("changes", "the change log itself"),
+    ("snapshot_release_groups", "the mirror's bootstrap itself"),
+    ("snapshot_releases", "the mirror's bootstrap itself"),
+    ("snapshot_recordings", "the mirror's bootstrap itself"),
+    ("snapshot_recording_copies", "the mirror's bootstrap itself"),
+    ("snapshot_artists", "the mirror's bootstrap itself"),
+    ("list_history", "curation journal: online-only"),
+    ("my_journal", "a private journal: online, like the library journal"),
+    ("copy_pins", "their effect is mirrored: each copy list says `pinned`"),
+    (
+        "list_recording_lyrics",
+        "lyrics: fetched as a song plays and cached on disk per recording (`lyrics::LyricsStore`)",
+    ),
+    ("list_credit_rules", "curation: the owner edits rules online; the mirror holds their effect"),
+    ("entity_history", "curation journal: online-only"),
+    ("list_reviews", "curation inbox: online-only"),
+    ("downloads", "live server state; a fetched song reaches the mirror as a file"),
+    ("get_review", "curation inbox: online-only"),
+    ("library_stats", "curation dashboard: online-only"),
+    ("genres", "every source keeps changing them: counts and songs come from the server (GENRES.md)"),
+    ("genre_tracks", "see genres"),
+    ("genre_albums", "see genres"),
+    ("composers", "read now and then, like genres: online-only"),
+    ("composer_tracks", "see composers"),
+    ("album_years", "clients with a mirror count the years of its albums"),
+    ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
+    ("release_group_info", "see artist_info"),
+    ("random_tracks", "a random mix is drawn from the whole library by the server: online-only"),
+    ("entity_sources", "the sources explorer: claim lists are large, online-only (METADATA.md §17 Q7)"),
+    ("metadata_sources", "the sources explorer: live server state"),
+    ("metadata_record", "a source's record: the server's copy or the source itself, online-only"),
+    ("listens", "listens and link management: online-only"),
+    ("heard_albums", "counted from the listens, which aren't mirrored"),
+    ("heard_songs", "see heard_albums"),
+    ("heard_artists", "see heard_albums"),
+    ("listen_stats", "see heard_albums"),
+    ("suspicious", "listens and link management: online-only"),
+    ("unlinked", "listens and link management: online-only"),
+    ("import_list", "imports are server jobs"),
+    ("import_get", "imports are server jobs"),
+    ("deleted_imports", "playlist import bookkeeping: online-only"),
+    ("playlist_history", "who changed a shared playlist: read live, undo needs the server"),
+    ("sink_list", "scrobble sinks: online-only"),
+    ("search", "server ranking; offline search is local and exempt (MIRROR.md question 3)"),
+    ("albums", "the old album view, retiring (decisions_owner.md)"),
+    ("album", "the old album view, retiring"),
+    ("artists", "the old artist list, retiring"),
+    ("artist", "the old artist page, retiring"),
+    ("tracks", "the old track list, retiring"),
+    ("track", "a freshly signed stream URL: the player's online call"),
+    ("oidc_login", "browser login"),
+    ("oidc_callback", "browser login"),
+    ("cover", "media bytes, not data"),
+    ("found_cover", "media bytes, not data"),
+    ("artist_image", "media bytes, not data"),
+    ("stream", "media bytes, not data"),
+    ("stream_copy", "media bytes, not data"),
+];
+
+/// The `entity` of a change. Exhaustive: a new variant is a compile error here, and then must be
+/// put in [`MUST_OCCUR`] (mirrored, so the fixture makes one) or [`NOT_MIRRORED`].
+fn entity(c: &SyncChange) -> &'static str {
+    match c {
+        SyncChange::Artist { .. } => "artist",
+        SyncChange::Release { .. } => "release",
+        SyncChange::Recording { .. } => "recording",
+        SyncChange::Assets { .. } => "assets",
+        SyncChange::Playlist { .. } => "playlist",
+        SyncChange::Like { .. } => "like",
+        SyncChange::AlbumStar { .. } => "album_star",
+        SyncChange::ArtistStar { .. } => "artist_star",
+        SyncChange::Rating { .. } => "rating",
+        SyncChange::Exclusion { .. } => "exclusion",
+        SyncChange::Listen { .. } => "listen",
+        SyncChange::Queue { .. } => "queue",
+        SyncChange::Device { .. } => "device",
+        SyncChange::Request { .. } => "request",
+        SyncChange::Settings => "settings",
+        SyncChange::CopyPin { .. } => "copy_pin",
+        SyncChange::CopyRules => "copy_rules",
+        SyncChange::Alerts => "alerts",
+    }
+}
+const MUST_OCCUR: &[&str] = &[
+    "artist",
+    "release",
+    "recording",
+    "playlist",
+    "like",
+    "album_star",
+    "artist_star",
+    "rating",
+    "exclusion",
+    "queue",
+    "settings",
+    "copy_pin",
+    "copy_rules",
+];
+/// Online-only data (`assets` rides on recordings in this fixture; it is mirrored like them).
+const NOT_MIRRORED: &[&str] = &["listen", "device", "request", "assets", "alerts"];
+
+fn json_of<T: Serialize>(r: &ReadResult<T>) -> serde_json::Value {
+    match r {
+        Ok(v) => unsigned(serde_json::to_value(v).unwrap()),
+        Err(ReadError::NotFound) => json!("not found"),
+        Err(e) => json!(format!("error: {e}")),
+    }
+}
+
+/// Compare one read on both sides; collect a readable difference.
+fn same<T: Serialize + Debug>(what: &str, server: &ReadResult<T>, mirror: &ReadResult<T>, diffs: &mut Vec<String>) {
+    let (s, m) = (json_of(server), json_of(mirror));
+    if s != m {
+        diffs.push(format!("{what}:\n  server: {s}\n  mirror: {m}"));
+    }
+}
+
+/// Every id the server shows, from its snapshot routes and playlist list, plus `extra` (merged-
+/// away and unknown ids, which must answer the same too).
+#[derive(Debug, Default)]
+struct Ids {
+    groups: BTreeSet<ReleaseGroupUid>,
+    releases: BTreeSet<ReleaseUid>,
+    recordings: BTreeSet<RecordingUid>,
+    artists: BTreeSet<ArtistUid>,
+    playlists: BTreeSet<PlaylistUid>,
+}
+
+async fn ids_of(api: &Api, extra: &Ids) -> Ids {
+    let mut ids = Ids::default();
+    ids.groups.extend(api.snapshot_release_groups(0, 200).await.unwrap().items.iter().map(|p| p.group.id));
+    ids.releases.extend(api.snapshot_releases(0, 200).await.unwrap().items.iter().map(|p| p.edition.id));
+    ids.recordings.extend(api.snapshot_recordings(0, 200).await.unwrap().items.iter().map(|p| p.id));
+    ids.artists.extend(api.snapshot_artists(0, 200).await.unwrap().items.iter().map(|p| p.id));
+    ids.playlists.extend(Reads::playlists(api).await.unwrap().playlists.iter().map(|p| p.id));
+    ids.groups.extend(&extra.groups);
+    ids.releases.extend(&extra.releases);
+    ids.recordings.extend(&extra.recordings);
+    ids.artists.extend(&extra.artists);
+    ids.playlists.extend(&extra.playlists);
+    ids
+}
+
+/// Every mirrored read, on both sides, for every id. Returns the differences.
+async fn compare(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
+    let ids = ids_of(api, extra).await;
+    let mut d = Vec::new();
+    for (offset, limit) in [(0, None), (1, Some(1)), (0, Some(500)), (7, Some(3))] {
+        let w = format!("list_release_groups({offset}, {limit:?})");
+        same(
+            &w,
+            &Reads::release_groups(api, offset, limit).await,
+            &Reads::release_groups(mirror, offset, limit).await,
+            &mut d,
+        );
+    }
+    for &id in &ids.groups {
+        same(
+            &format!("get_release_group({id})"),
+            &Reads::release_group(api, id).await,
+            &mirror.release_group(id).await,
+            &mut d,
+        );
+    }
+    for &id in &ids.releases {
+        same(&format!("get_release({id})"), &Reads::release(api, id).await, &mirror.release(id).await, &mut d);
+    }
+    for &id in &ids.recordings {
+        same(&format!("get_recording({id})"), &Reads::recording(api, id).await, &mirror.recording(id).await, &mut d);
+        let (s, m) = (Reads::recording_copies(api, id).await, mirror.recording_copies(id).await);
+        same(&format!("list_recording_copies({id})"), &s, &m, &mut d);
+    }
+    for &id in &ids.artists {
+        let (s, m) = (Reads::artist_profile(api, id).await, mirror.artist_profile(id).await);
+        same(&format!("get_artist_profile({id})"), &s, &m, &mut d);
+    }
+    same("list_playlists", &Reads::playlists(api).await, &Reads::playlists(mirror).await, &mut d);
+    for &id in &ids.playlists {
+        same(&format!("get_playlist({id})"), &Reads::playlist(api, id).await, &mirror.playlist(id).await, &mut d);
+    }
+    for limit in [1, 500] {
+        same(&format!("likes({limit})"), &Reads::likes(api, limit).await, &Reads::likes(mirror, limit).await, &mut d);
+    }
+    same("stars", &Reads::stars(api).await, &Reads::stars(mirror).await, &mut d);
+    same("ratings", &Reads::ratings(api).await, &Reads::ratings(mirror).await, &mut d);
+    for scope in [None, Some(ExclusionScope::ShuffleRadio)] {
+        let (s, m) = (Reads::exclusions(api, scope).await, Reads::exclusions(mirror, scope).await);
+        same(&format!("exclusions({scope:?})"), &s, &m, &mut d);
+    }
+    same("queue", &Reads::queue(api).await, &Reads::queue(mirror).await, &mut d);
+    same("my_settings", &Reads::my_settings(api).await, &Reads::my_settings(mirror).await, &mut d);
+    same("copy_rules", &Reads::copy_rules(api).await, &Reads::copy_rules(mirror).await, &mut d);
+    d
+}
+
+#[test]
+fn every_get_operation_is_mirrored_or_online_only_with_a_reason() {
+    let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
+    let mut unclassified = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (path, item) in spec["paths"].as_object().unwrap() {
+        if let Some(op) = item.get("get") {
+            let id = op["operationId"].as_str().unwrap_or(path).to_owned();
+            let online = ONLINE_ONLY.iter().find(|(o, _)| *o == id);
+            match (MIRRORED.contains(&id.as_str()), online) {
+                (true, None) => {}
+                (false, Some((_, why))) => assert!(!why.is_empty(), "{id}: give the reason"),
+                (true, Some(_)) => panic!("{id} is both mirrored and online-only"),
+                (false, None) => unclassified.push(format!("{id} ({path})")),
+            }
+            seen.insert(id);
+        }
+    }
+    assert!(unclassified.is_empty(), "GET routes neither mirrored nor online-only (MIRROR.md): {unclassified:?}");
+    let stale: Vec<_> =
+        MIRRORED.iter().copied().chain(ONLINE_ONLY.iter().map(|(o, _)| *o)).filter(|o| !seen.contains(*o)).collect();
+    assert!(stale.is_empty(), "listed operations the server no longer has: {stale:?}");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one story: seed, sync, compare, mutate, sync, compare
+async fn the_mirror_answers_like_the_server() {
+    let server = support::start().await;
+    let api = server.api();
+    let (rec_a, rec_b) = (server.tracks[0].1, server.tracks[1].1);
+
+    // Seed: a second album by another artist, and the user's marks, a playlist and a queue.
+    for (n, title) in [(1, "Hands"), (2, "Two Thousand and Seventeen")] {
+        let mut f = file(&format!("Sync/Four Tet/Rounds/0{n}.flac"), title, n, Codec::Flac);
+        f.tags.album = "Rounds".into();
+        f.tags.artists = vec![chorus_store::testutil::artist("Four Tet")];
+        f.tags.album_artists = f.tags.artists.clone();
+        add_file(&server.store, &f).await;
+    }
+    let groups = api.release_groups(0, 50).await.unwrap().items;
+    let burial = groups.iter().find(|g| g.title == "Untrue").unwrap();
+    let artist = burial.credit[0].artist;
+    let rounds_artist = groups.iter().find(|g| g.title == "Rounds").unwrap().credit[0].artist;
+    server.call("PUT", &format!("/api/likes/{rec_a}"), Some(json!({"feeling": "love"}))).await;
+    api.set_star(StarOn::ReleaseGroup(burial.id), true).await.unwrap();
+    api.set_star(StarOn::Artist(artist), true).await.unwrap();
+    api.set_rating(MarkOn::Recording(rec_b), Some(Stars::new(4).unwrap())).await.unwrap();
+    api.set_exclusion(MarkOn::Artist(artist), ExclusionScope::ShuffleRadio, true).await.unwrap();
+    let pl = api.create_playlist("night bus", None).await.unwrap().id;
+    api.add_entries(pl, vec![rec_a, rec_b], None).await.unwrap();
+    let doomed = api.create_playlist("doomed", None).await.unwrap().id;
+    api.edit_queue(QueueVersion(0), &QueueOp::Append { tracks: vec![server.tracks[0].0] }).await.unwrap();
+
+    // 1. A fresh mirror answers like the server.
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(api.clone(), mirror.clone());
+    let cursor0 = api.sync(i64::MAX, 1).await.unwrap().cursor;
+    assert!(engine.pass().await.unwrap().snapshot);
+    let none = Ids {
+        recordings: BTreeSet::from([Uid::from_u128(77)]),
+        playlists: BTreeSet::from([Uid::from_u128(78)]),
+        ..Ids::default()
+    };
+    let diffs = compare(&api, &mirror, &none).await;
+    assert!(diffs.is_empty(), "after the snapshot:\n{}", diffs.join("\n"));
+
+    // Offline search (its own ranking, so no parity): titles, credited names, accents ignored,
+    // each word a prefix, every word required.
+    let found = |q: &'static str| {
+        let m = mirror.clone();
+        async move { m.search(q, 20).await.unwrap() }
+    };
+    assert_eq!(found("untrué").await.first(), Some(&DocKey::Group(burial.id)), "title first, accents ignored");
+    assert!(found("bur arch").await.contains(&DocKey::Recording(rec_a)), "prefixes, a credit and a title");
+    assert!(found("four tet").await.contains(&DocKey::Artist(rounds_artist)), "an artist by name");
+    assert!(found("untrue hands").await.is_empty(), "every word must match");
+    assert!(found("  -:\"  ").await.is_empty(), "no words, no query (and no FTS syntax error)");
+
+    // 2. Mutate: a track joins an album, two recordings merge, a new artist appears, every mark
+    // changes, playlists gain, lose and vanish, the queue moves.
+    add_file(&server.store, &file("Sync/Burial/Untrue/03.opus", "Ghost Hardware", 3, Codec::Opus)).await;
+    let mut lone = file("Sync/Kode9/Black Sun/01.flac", "Black Sun", 1, Codec::Flac);
+    lone.tags.album = "Black Sun".into();
+    lone.tags.artists = vec![chorus_store::testutil::artist("Kode9")];
+    lone.tags.album_artists = lone.tags.artists.clone();
+    add_file(&server.store, &lone).await;
+    let raw = |u: RecordingUid| {
+        let store = server.store.clone();
+        async move { store.resolve_uid(u).await.unwrap().id().unwrap().raw() }
+    };
+    let why = Decision { actor: Actor::Scan, evidence: vec![], confidence: None, scorer: None, features: None };
+    let mut tx = server.store.write().await.unwrap();
+    tx.merge(MergeKind::Recording, raw(rec_b).await, raw(rec_a).await, &why).await.unwrap();
+    tx.commit().await.unwrap();
+    server.call("PUT", &format!("/api/likes/{rec_a}"), Some(json!({"feeling": "hate"}))).await;
+    api.set_star(StarOn::ReleaseGroup(burial.id), false).await.unwrap();
+    api.set_star(StarOn::Artist(artist), false).await.unwrap();
+    api.set_rating(MarkOn::ReleaseGroup(burial.id), Some(Stars::new(5).unwrap())).await.unwrap();
+    api.set_exclusion(MarkOn::Recording(rec_a), ExclusionScope::ShuffleRadio, true).await.unwrap();
+    let rounds = groups.iter().find(|g| g.title == "Rounds").unwrap();
+    let hands = api.release(api.release_group(rounds.id).await.unwrap().default.rule_pick).await.unwrap();
+    api.add_entries(pl, vec![hands.media[0].tracks[0].recording], None).await.unwrap();
+    api.delete_playlist(doomed).await.unwrap();
+    // Show hidden rows: from here on the mirror must hold them too (a new snapshot, SETTINGS.md).
+    api.set_my_settings(&UserSettingsPatch { show_hidden: Some(true), ..Default::default() }).await.unwrap();
+    assert!(engine.pass().await.unwrap().snapshot, "a flip of \"show hidden\" re-snapshots");
+    // Synced here, so what follows arrives alone: a retag makes a new recording for the
+    // playlist's song and leaves the old one without a file. No change names the playlist; only
+    // the reference index brings its page back (it shows the old recording).
+    let mut retag = file("Sync/Four Tet/Rounds/01.flac", "Hands (Edit)", 1, Codec::Flac);
+    retag.tags.album = "Rounds".into();
+    retag.tags.artists = vec![chorus_store::testutil::artist("Four Tet")];
+    retag.tags.album_artists = retag.tags.artists.clone();
+    retag.mtime = chorus_domain::time::UnixMs(9);
+    add_file(&server.store, &retag).await;
+    api.edit_queue(QueueVersion(1), &QueueOp::Append { tracks: vec![server.tracks[1].0] }).await.unwrap();
+    // Pin the only copy of a song, in a batch where nothing else touches it: only the
+    // `copy_pin` change brings its copy list (now `pinned`) back.
+    let only = api.recording_copies(rec_a).await.unwrap().copies[0].id;
+    assert!(api.set_copy_pin(rec_a, None, Some(only)).await.unwrap().copies[0].pinned);
+    // A copy rule for everything: the rules list, and every copy list, come back.
+    let rule = CopyRuleIn { target: RuleTargetDto::All, network: Network::Mobile, prefer: PreferDto::Smallest };
+    api.set_copy_rule(&rule).await.unwrap();
+
+    let r = engine.pass().await.unwrap();
+    assert!(!r.snapshot && r.changes > 0, "{r:?}");
+    let gone = Ids {
+        recordings: BTreeSet::from([rec_b, Uid::from_u128(77)]),
+        playlists: BTreeSet::from([doomed]),
+        ..Ids::default()
+    };
+    let diffs = compare(&api, &mirror, &gone).await;
+    assert!(diffs.is_empty(), "after the changes:\n{}", diffs.join("\n"));
+
+    // 3. Every mirrored kind of change occurred (so each `plan` arm was exercised above).
+    let mut kinds: BTreeMap<&str, u32> = BTreeMap::new();
+    let mut since = cursor0;
+    loop {
+        let page = api.sync(since, 500).await.unwrap();
+        for c in &page.changes {
+            *kinds.entry(entity(&c.change)).or_default() += 1;
+        }
+        since = page.cursor;
+        if !page.more {
+            break;
+        }
+    }
+    let missing: Vec<_> = MUST_OCCUR.iter().filter(|k| !kinds.contains_key(*k)).collect();
+    assert!(missing.is_empty(), "the fixture never made these changes: {missing:?} (made: {kinds:?})");
+    for k in kinds.keys() {
+        assert!(MUST_OCCUR.contains(k) || NOT_MIRRORED.contains(k), "classify change kind {k}");
+    }
+
+    // 4. A fresh mirror built now (a second device) answers the same too.
+    let dir2 = tempfile::tempdir().unwrap();
+    let fresh =
+        chorus_client_core::mirror::Mirror::open(&dir2.path().join("m.db"), &server.url, "owner").await.unwrap();
+    SyncEngine::new(api.clone(), fresh.clone()).pass().await.unwrap();
+    let only_live = Ids { recordings: BTreeSet::from([Uid::from_u128(77)]), ..Ids::default() };
+    let diffs = compare(&api, &fresh, &only_live).await;
+    assert!(diffs.is_empty(), "a fresh mirror:\n{}", diffs.join("\n"));
+
+    // 5. A curator hides the old "Hands" (the retag left it without a file; a playlist still holds
+    // it): an ordinary change while the user shows hidden rows, so the mirror keeps it, flagged.
+    // Hiding hidden rows again takes it out of the mirror as well.
+    let old_hands = hands.media[0].tracks[0].recording;
+    server.call("PATCH", &format!("/api/library/recordings/{old_hands}"), Some(json!({"hidden": true}))).await;
+    assert!(!engine.pass().await.unwrap().snapshot);
+    assert!(mirror.recording(old_hands).await.unwrap().hidden, "mirrored, flagged hidden");
+    let diffs = compare(&api, &mirror, &gone).await;
+    assert!(diffs.is_empty(), "after hiding a song:\n{}", diffs.join("\n"));
+    api.set_my_settings(&UserSettingsPatch { show_hidden: Some(false), ..Default::default() }).await.unwrap();
+    assert!(engine.pass().await.unwrap().snapshot);
+    assert!(matches!(mirror.recording(old_hands).await, Err(ReadError::NotFound)), "gone with the setting");
+    let hidden_gone = Ids { recordings: BTreeSet::from([old_hands, rec_b]), ..Ids::default() };
+    let diffs = compare(&api, &mirror, &hidden_gone).await;
+    assert!(diffs.is_empty(), "after hiding hidden rows again:\n{}", diffs.join("\n"));
+}
+
+/// The operations a queued write sends (PUT to set, DELETE to clear, whichever the op holds).
+/// Exhaustive: a new `Op` variant is a compile error here until the offline plan places it.
+const fn queued_operations(op: &Op) -> &'static [&'static str] {
+    match op {
+        Op::Like { .. } => &["put", "delete"],
+        Op::Star { .. } => &["star", "unstar"],
+        Op::Rate { .. } => &["rate", "unrate"],
+        Op::Exclude { .. } => &["exclude", "include"],
+        Op::AddEntries { .. } => &["add_entries"],
+        Op::RemoveEntries { .. } => &["remove_entries"],
+    }
+}
+
+/// Queued outside `writes::Op`: the play-event outbox and the queue's replayed intents.
+const QUEUED_ELSEWHERE: &[&str] = &["post_events", "edit"];
+
+/// The offline plan (CLIENT-CORE.md §The offline plan, G-078) against the code: the doc's table
+/// lists every operation once, its `mirror` rows are [`MIRRORED`], every [`ONLINE_ONLY`] read is
+/// `online`, and its `queued` rows are what `writes::Op` and the outboxes send.
+#[test]
+fn the_offline_plan_in_client_core_md_matches_the_code() {
+    let doc =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/design/CLIENT-CORE.md")).unwrap();
+    let section = doc.split("## The offline plan").nth(1).expect("CLIENT-CORE.md has §The offline plan");
+    let section = section.split("\n## ").next().unwrap();
+    let mut plan: BTreeMap<String, String> = BTreeMap::new();
+    for line in section.lines().filter(|l| l.starts_with("| `")) {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let (op, class) = (cells[1].trim_matches('`').to_owned(), cells[3].to_owned());
+        assert!(["mirror", "queued", "online"].contains(&class.as_str()), "{op}: unknown class {class:?}");
+        assert!(plan.insert(op.clone(), class).is_none(), "{op} is listed twice");
+    }
+    let class_of =
+        |want: &str| -> BTreeSet<&str> { plan.iter().filter(|(_, c)| *c == want).map(|(op, _)| op.as_str()).collect() };
+
+    let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
+    let all: BTreeSet<String> = spec["paths"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|item| item.as_object().unwrap().values())
+        .filter_map(|op| op.get("operationId").and_then(serde_json::Value::as_str).map(str::to_owned))
+        .collect();
+    let listed: BTreeSet<String> = plan.keys().cloned().collect();
+    assert!(all.len() > 100, "the document's operations were read ({})", all.len());
+    assert_eq!(
+        all.difference(&listed).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "operations missing from the offline plan"
+    );
+    assert_eq!(listed.difference(&all).collect::<Vec<_>>(), Vec::<&String>::new(), "plan rows for no operation");
+
+    assert_eq!(class_of("mirror"), MIRRORED.iter().copied().collect(), "mirror rows ≠ the parity test's MIRRORED");
+    let not_online: Vec<_> = ONLINE_ONLY.iter().map(|(op, _)| *op).filter(|op| plan[*op] != "online").collect();
+    assert!(not_online.is_empty(), "online-only reads the plan doesn't call online: {not_online:?}");
+
+    let (rec, group, artist): (RecordingUid, ReleaseGroupUid, ArtistUid) =
+        (Uid::from_u128(1), Uid::from_u128(2), Uid::from_u128(3));
+    let playlist: PlaylistUid = Uid::from_u128(4);
+    let ops = [
+        Op::Like { recording: rec, feeling: None },
+        Op::Star { target: StarTarget::Artist(artist), on: true },
+        Op::Rate { target: TargetRef::ReleaseGroup(group), stars: None },
+        Op::Exclude { target: TargetRef::Recording(rec), scope: ExclusionScope::ShuffleRadio, on: true },
+        Op::add_entries(playlist, vec![rec]),
+        Op::RemoveEntries { playlist, entries: Vec::new() },
+    ];
+    let mut queued: BTreeSet<&str> = ops.iter().flat_map(queued_operations).copied().collect();
+    queued.extend(QUEUED_ELSEWHERE);
+    assert_eq!(class_of("queued"), queued, "queued rows ≠ what the write and play outboxes send");
+}

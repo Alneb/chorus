@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO audio_check (file_id, size, mtime_ms, fingerprinted, checked_at) VALUES (?, ?, ?, ?, ?)\n             ON CONFLICT (file_id) DO UPDATE SET size = excluded.size, mtime_ms = excluded.mtime_ms,\n                fingerprinted = excluded.fingerprinted, checked_at = excluded.checked_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "9756f33920a69946f9f841717016ee3ff8170da1f83a7399021b948d90428fc0"
+}

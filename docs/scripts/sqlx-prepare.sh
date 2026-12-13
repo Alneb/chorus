@@ -19,5 +19,5 @@ echo "== sqlx: building $DB from crates/chorus-store/migrations"
 cargo sqlx database create
 cargo sqlx migrate run --source crates/chorus-store/migrations
 echo "== sqlx: preparing offline query data ${1:-}"
-cargo sqlx prepare --workspace ${1:-} -- --all-targets
+cargo sqlx prepare --workspace ${1:-} -- --all-targets --keep-going
 echo "== sqlx: done"

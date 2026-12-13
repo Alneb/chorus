@@ -8,6 +8,7 @@
 //! **Hidden rows:** every read follows the caller's "show hidden" setting ([`View`],
 //! design/SETTINGS.md): off (the default), a hidden row is a 404 here, as in the browse routes.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::extract::Json;
@@ -17,7 +18,9 @@ use chorus_domain::catalog::{EditionRank, HiddenRows, explain_default};
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::scope::LibraryScope;
-use chorus_store::{CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow};
+use chorus_services::model::{
+    ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail,
+};
 use chorus_wire::catalog::{
     AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto, EditionDto,
     EditionPage, EditionRankDto, EditionTrackDto, MediumDto, RecordingPage, RelationDto, ReleaseGroupDto,
@@ -41,7 +44,7 @@ impl View {
     /// The caller's view: URLs for their scopes, hidden rows per their settings.
     pub(crate) async fn of(state: &ApiState, principal: &Principal) -> Result<Self, ApiError> {
         let user = principal.user().id;
-        let settings = state.store.user_settings(user).await.map_err(|e| store_err(&e))?;
+        let settings = state.svc().settings().user_settings(user).await.map_err(|e| store_err(&e))?;
         Ok(Self { urls: Urls::for_principal(principal), hidden: settings.hidden_rows(), user })
     }
 }
@@ -70,11 +73,13 @@ fn group_dto(state: &ApiState, urls: &Urls, g: &GroupRow) -> ReleaseGroupDto {
         default_edition: g.default_release_uid,
         cover_url: g.default_release_uid.and_then(|r| urls.signed(state, "cover", r)),
         hidden: g.hidden,
+        owned: g.owned,
+        added_at: Some(g.added),
     }
 }
 
 fn edition_dto(state: &ApiState, urls: &Urls, e: &EditionRow) -> EditionDto {
-    let EditionRank { owned_lossless, present_copies, tracks, hidden, .. } = e.rank;
+    let EditionRank { owned_lossless, present_copies, tracks, hidden, owned, .. } = e.rank;
     EditionDto {
         id: e.uid,
         group: e.group_uid,
@@ -92,6 +97,7 @@ fn edition_dto(state: &ApiState, urls: &Urls, e: &EditionRow) -> EditionDto {
         rank: EditionRankDto { owned_lossless, present_copies, tracks },
         cover_url: urls.signed(state, "cover", e.uid),
         hidden,
+        owned,
     }
 }
 
@@ -111,6 +117,7 @@ fn medium_dto(state: &ApiState, urls: &Urls, m: MediumRow) -> MediumDto {
                 title: t.title,
                 credit: credit_dto(&t.credit),
                 duration_ms: t.duration_ms,
+                playable: t.playable,
                 stream_url: t.playable.then(|| urls.signed(state, "stream", t.uid)).flatten(),
             })
             .collect(),
@@ -160,14 +167,69 @@ pub async fn release_groups(
     }
     let view = View::of(&state, &auth.principal).await?;
     let (rows, next) = if let Some(after) = p.keyset()? {
-        let k = state.store.release_groups_after(after, p.limit(), view.hidden).await.map_err(|e| store_err(&e))?;
+        let k = state
+            .svc()
+            .catalog()
+            .release_groups_after(after, p.limit(), view.hidden)
+            .await
+            .map_err(|e| store_err(&e))?;
         (k.items, k.next)
     } else {
-        let rows =
-            state.store.release_groups_page(p.limit(), p.offset, view.hidden).await.map_err(|e| store_err(&e))?;
+        let rows = state
+            .svc()
+            .catalog()
+            .release_groups_page(p.limit(), p.offset, view.hidden)
+            .await
+            .map_err(|e| store_err(&e))?;
         (rows, None)
     };
     Ok(Json(p.page(rows.iter().map(|g| group_dto(&state, &view.urls, g)).collect(), next)))
+}
+
+/// One item of a batch build: the page, or why that entity has none (a 404 on its detail route;
+/// the bulk snapshot skips it).
+pub(crate) type Built<T> = Result<T, ApiError>;
+
+/// The single answer of a batch build of one id.
+fn one<T>(built: Vec<Built<T>>) -> Result<T, ApiError> {
+    built.into_iter().next().unwrap_or(Err(ApiError::Internal))
+}
+
+/// The answer of `GET /api/library/release-groups/{id}` (also after an edit).
+pub(crate) async fn release_group_page(
+    state: &ApiState,
+    view: &View,
+    id: Id<ReleaseGroup>,
+) -> Result<ReleaseGroupPage, ApiError> {
+    one(release_group_pages(state, view, &[id]).await?)
+}
+
+/// The answer of `GET /api/library/releases/{id}` (also after an edit).
+pub(crate) async fn edition_page(state: &ApiState, view: &View, id: Id<Release>) -> Result<EditionPage, ApiError> {
+    one(edition_pages(state, view, &[id]).await?)
+}
+
+/// The answer of `GET /api/library/recordings/{id}` (also after an edit).
+pub(crate) async fn recording_page(
+    state: &ApiState,
+    view: &View,
+    id: Id<Recording>,
+) -> Result<RecordingPage, ApiError> {
+    one(recording_pages(state, view, &[id]).await?)
+}
+
+/// The answer of `GET /api/library/recordings/{id}/copies` (also after a pin).
+pub(crate) async fn copy_list(state: &ApiState, view: &View, id: Id<Recording>) -> Result<CopyList, ApiError> {
+    one(copy_lists(state, view, &[id]).await?)
+}
+
+/// The answer of `GET /api/library/artists/{id}/profile` (also after an edit).
+pub(crate) async fn artist_profile_page(
+    state: &ApiState,
+    view: &View,
+    id: Id<Artist>,
+) -> Result<ArtistProfile, ApiError> {
+    one(artist_profile_pages(state, view, &[id]).await?)
 }
 
 /// One album: its editions, and the default edition with why the rule picked it.
@@ -180,20 +242,39 @@ pub async fn release_group(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<ReleaseGroup>,
 ) -> Result<Json<ReleaseGroupPage>, ApiError> {
-    Ok(Json(release_group_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
+    let view = View::of(&state, &auth.principal).await?;
+    Ok(Json(release_group_page(&state, &view, id).await?))
 }
 
-/// The answer of `GET /api/library/release-groups/{id}` (also used by the bulk snapshot).
-pub(crate) async fn release_group_page(
+/// The answers of `GET /api/library/release-groups/{id}` for many ids, one per id in order, in a
+/// fixed number of queries. The detail route passes one id and the bulk snapshot a page, so the
+/// two can't drift.
+pub(crate) async fn release_group_pages(
     state: &ApiState,
     view: &View,
-    id: Id<ReleaseGroup>,
+    ids: &[Id<ReleaseGroup>],
+) -> Result<Vec<Built<ReleaseGroupPage>>, ApiError> {
+    let catalog = state.svc().catalog();
+    let groups = catalog.release_groups(ids, view.hidden).await.map_err(|e| store_err(&e))?;
+    let mut groups: HashMap<_, _> = groups.into_iter().map(|g| (g.id, g)).collect();
+    // The rule ranks every edition, hidden ones too; the list shows what the caller may see.
+    let mut editions = catalog.groups_editions(ids).await.map_err(|e| store_err(&e))?;
+    Ok(ids
+        .iter()
+        .map(|id| {
+            let group = groups.remove(id).ok_or(ApiError::NotFound("release group"))?;
+            group_page_of(state, view, &group, &editions.remove(id).unwrap_or_default())
+        })
+        .collect())
+}
+
+fn group_page_of(
+    state: &ApiState,
+    view: &View,
+    group: &GroupRow,
+    editions: &[EditionRow],
 ) -> Result<ReleaseGroupPage, ApiError> {
     let urls = &view.urls;
-    let group = state.store.release_group(id, view.hidden).await.map_err(|e| store_err(&e))?;
-    let group = group.ok_or(ApiError::NotFound("release group"))?;
-    // The rule ranks every edition, hidden ones too; the list shows what the caller may see.
-    let editions = state.store.group_editions(id).await.map_err(|e| store_err(&e))?;
     let ranks: Vec<_> = editions.iter().map(|e| e.rank).collect();
     let choice = explain_default(group.default_release, group.pinned, &ranks).ok_or(ApiError::NotFound("edition"))?;
     let rule_pick = editions.iter().find(|e| e.id == choice.pick).map(|e| e.uid).ok_or(ApiError::Internal)?;
@@ -204,7 +285,7 @@ pub(crate) async fn release_group_page(
             .filter(|e| view.hidden.shows(e.rank.hidden))
             .map(|e| edition_dto(state, urls, e))
             .collect(),
-        group: group_dto(state, urls, &group),
+        group: group_dto(state, urls, group),
     })
 }
 
@@ -218,19 +299,37 @@ pub async fn release(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Release>,
 ) -> Result<Json<EditionPage>, ApiError> {
-    Ok(Json(edition_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
+    let view = View::of(&state, &auth.principal).await?;
+    Ok(Json(edition_page(&state, &view, id).await?))
 }
 
-/// The answer of `GET /api/library/releases/{id}` (also used by the bulk snapshot).
-pub(crate) async fn edition_page(state: &ApiState, view: &View, id: Id<Release>) -> Result<EditionPage, ApiError> {
-    let urls = &view.urls;
-    let edition = state.store.edition(id).await.map_err(|e| store_err(&e))?;
-    let edition = edition.filter(|e| view.hidden.shows(e.rank.hidden)).ok_or(ApiError::NotFound("release"))?;
-    let media = state.store.edition_media(id, view.hidden).await.map_err(|e| store_err(&e))?;
-    Ok(EditionPage {
-        edition: edition_dto(state, urls, &edition),
-        media: media.into_iter().map(|m| medium_dto(state, urls, m)).collect(),
-    })
+/// The answers of `GET /api/library/releases/{id}` for many ids (see [`release_group_pages`]).
+pub(crate) async fn edition_pages(
+    state: &ApiState,
+    view: &View,
+    ids: &[Id<Release>],
+) -> Result<Vec<Built<EditionPage>>, ApiError> {
+    let catalog = state.svc().catalog();
+    let editions = catalog.editions(ids).await.map_err(|e| store_err(&e))?;
+    let mut editions: HashMap<_, _> =
+        editions.into_iter().filter(|e| view.hidden.shows(e.rank.hidden)).map(|e| (e.id, e)).collect();
+    let shown: Vec<_> = ids.iter().copied().filter(|id| editions.contains_key(id)).collect();
+    let mut media = catalog.editions_media(&shown, view.hidden).await.map_err(|e| store_err(&e))?;
+    Ok(ids
+        .iter()
+        .map(|id| {
+            let edition = editions.remove(id).ok_or(ApiError::NotFound("release"))?;
+            Ok(EditionPage {
+                edition: edition_dto(state, &view.urls, &edition),
+                media: media
+                    .remove(id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|m| medium_dto(state, &view.urls, m))
+                    .collect(),
+            })
+        })
+        .collect())
 }
 
 /// One recording: its credit, where it appears, and who did what.
@@ -243,19 +342,25 @@ pub async fn recording(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<Json<RecordingPage>, ApiError> {
-    Ok(Json(recording_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
+    let view = View::of(&state, &auth.principal).await?;
+    Ok(Json(recording_page(&state, &view, id).await?))
 }
 
-/// The answer of `GET /api/library/recordings/{id}` (also used by the bulk snapshot).
-pub(crate) async fn recording_page(
+/// The answers of `GET /api/library/recordings/{id}` for many ids (see [`release_group_pages`]).
+pub(crate) async fn recording_pages(
     state: &ApiState,
     view: &View,
-    id: Id<Recording>,
-) -> Result<RecordingPage, ApiError> {
-    let r = state.store.recording_detail(id, view.hidden).await.map_err(|e| store_err(&e))?;
-    let r = r.ok_or(ApiError::NotFound("recording"))?;
-    Ok(RecordingPage {
+    ids: &[Id<Recording>],
+) -> Result<Vec<Built<RecordingPage>>, ApiError> {
+    let details = state.svc().catalog().recording_details(ids, view.hidden).await.map_err(|e| store_err(&e))?;
+    let mut details: HashMap<_, _> = details.into_iter().map(|r| (r.id, r)).collect();
+    Ok(ids.iter().map(|id| details.remove(id).map(recording_page_of).ok_or(ApiError::NotFound("recording"))).collect())
+}
+
+fn recording_page_of(r: RecordingDetail) -> RecordingPage {
+    RecordingPage {
         hidden: r.hidden,
+        owned: r.owned,
         id: r.uid,
         title: r.title,
         credit: credit_dto(&r.credit),
@@ -288,7 +393,7 @@ pub(crate) async fn recording_page(
                 source: x.source,
             })
             .collect(),
-    })
+    }
 }
 
 /// A recording's copies, best first: the format selector. Each streamable copy carries its own
@@ -302,16 +407,31 @@ pub async fn recording_copies(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<Json<CopyList>, ApiError> {
-    Ok(Json(copy_list(&state, &View::of(&state, &auth.principal).await?, id).await?))
+    let view = View::of(&state, &auth.principal).await?;
+    Ok(Json(copy_list(&state, &view, id).await?))
 }
 
-/// The answer of `GET /api/library/recordings/{id}/copies` (also used by the bulk snapshot).
-pub(crate) async fn copy_list(state: &ApiState, view: &View, id: Id<Recording>) -> Result<CopyList, ApiError> {
+/// The answers of `GET /api/library/recordings/{id}/copies` for many ids (see
+/// [`release_group_pages`]).
+pub(crate) async fn copy_lists(
+    state: &ApiState,
+    view: &View,
+    ids: &[Id<Recording>],
+) -> Result<Vec<Built<CopyList>>, ApiError> {
+    let catalog = state.svc().catalog();
     // A hidden recording reads as absent here too (unless shown), not as one with no copies.
-    let shown = state.store.recording_detail(id, view.hidden).await.map_err(|e| store_err(&e))?;
-    let shown = shown.ok_or(ApiError::NotFound("recording"))?;
-    let copies = state.store.recording_copies(id, view.hidden, Some(view.user)).await.map_err(|e| store_err(&e))?;
-    Ok(CopyList { recording: shown.uid, copies: copies.into_iter().map(|c| copy_dto(state, &view.urls, c)).collect() })
+    let mut shown = catalog.recordings_shown(ids, view.hidden).await.map_err(|e| store_err(&e))?;
+    let present: Vec<_> = ids.iter().copied().filter(|id| shown.contains_key(id)).collect();
+    let mut copies =
+        catalog.recordings_copies(&present, view.hidden, Some(view.user)).await.map_err(|e| store_err(&e))?;
+    Ok(ids
+        .iter()
+        .map(|id| {
+            let recording = shown.remove(id).ok_or(ApiError::NotFound("recording"))?;
+            let copies = copies.remove(id).unwrap_or_default();
+            Ok(CopyList { recording, copies: copies.into_iter().map(|c| copy_dto(state, &view.urls, c)).collect() })
+        })
+        .collect())
 }
 
 /// An artist's profile: every spelling of their name, relations to other artists, and albums.
@@ -324,20 +444,29 @@ pub async fn artist_profile(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Artist>,
 ) -> Result<Json<ArtistProfile>, ApiError> {
-    Ok(Json(artist_profile_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
+    let view = View::of(&state, &auth.principal).await?;
+    Ok(Json(artist_profile_page(&state, &view, id).await?))
 }
 
-/// The answer of `GET /api/library/artists/{id}/profile` (also used by the bulk snapshot).
-pub(crate) async fn artist_profile_page(
+/// The answers of `GET /api/library/artists/{id}/profile` for many ids (see
+/// [`release_group_pages`]).
+pub(crate) async fn artist_profile_pages(
     state: &ApiState,
     view: &View,
-    id: Id<Artist>,
-) -> Result<ArtistProfile, ApiError> {
-    let urls = &view.urls;
-    let a = state.store.artist_profile(id, view.hidden).await.map_err(|e| store_err(&e))?;
-    let a = a.ok_or(ApiError::NotFound("artist"))?;
-    Ok(ArtistProfile {
+    ids: &[Id<Artist>],
+) -> Result<Vec<Built<ArtistProfile>>, ApiError> {
+    let profiles = state.svc().catalog().artist_profiles(ids, view.hidden).await.map_err(|e| store_err(&e))?;
+    let mut profiles: HashMap<_, _> = profiles.into_iter().map(|a| (a.id, a)).collect();
+    Ok(ids
+        .iter()
+        .map(|id| profiles.remove(id).map(|a| profile_of(state, view, a)).ok_or(ApiError::NotFound("artist")))
+        .collect())
+}
+
+fn profile_of(state: &ApiState, view: &View, a: ArtistProfileRow) -> ArtistProfile {
+    ArtistProfile {
         hidden: a.hidden,
+        owned: a.owned,
         id: a.uid,
         name: a.name,
         sort_name: a.sort_name,
@@ -362,6 +491,6 @@ pub(crate) async fn artist_profile_page(
                 source: x.source,
             })
             .collect(),
-        groups: a.groups.iter().map(|g| group_dto(state, urls, g)).collect(),
-    })
+        groups: a.groups.iter().map(|g| group_dto(state, &view.urls, g)).collect(),
+    }
 }

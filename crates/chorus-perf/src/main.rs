@@ -29,7 +29,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::{EditionFacts, NewLocalFile, ScanCounts, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_store::{EditionFacts, LibraryCounts, NewLocalFile, ScanCounts, Store, StoreOptions, TagArtist, TagFacts};
 use clap::Parser;
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -121,7 +121,8 @@ async fn main() -> Result<()> {
     let memory_watch = Memory::sample(server.id().context("chorusd exited")?);
 
     stage("load: mixed API + Subsonic requests from concurrent clients");
-    let targets = Targets { tracks: counts.files, albums: counts.releases, artists: counts.artists };
+    let targets = Targets::read(&db, &counts).await?;
+    let real = Targets::real_tracks(&db).await?;
     let samples = load(&http, &base, &key, targets, args.requests, args.concurrency).await?;
     let failures: Vec<_> = samples.iter().filter(|s| !s.ok).collect();
     if let Some(f) = failures.first() {
@@ -129,7 +130,7 @@ async fn main() -> Result<()> {
     }
 
     stage("first audio byte: a direct file, then a cold transcode");
-    let (direct, transcoded) = first_bytes(&http, &base, &key, counts.files).await?;
+    let (direct, transcoded) = first_bytes(&http, &base, &key, &real).await?;
 
     stage("memory: peaks sampled every 50 ms through the whole run");
     let memory = memory_watch.finish().await?;
@@ -181,11 +182,13 @@ async fn prepare(args: &Args) -> Result<PathBuf> {
     for ext in ["db", "db-wal", "db-shm", "key", "device"] {
         let _ = std::fs::remove_file(cached.with_extension(ext));
     }
-    synth::build(&cached, args.tracks).await?;
+    std::fs::create_dir_all(&lib)?;
+    let root = std::fs::canonicalize(&lib)?.to_string_lossy().into_owned();
+    synth::build(&cached, &root, args.tracks).await?;
     let store = Store::open(&cached, &StoreOptions::default()).await?;
-    add_real_files(&store, &lib).await?;
+    add_real_files(&store, &lib, &root).await?;
     let mut tx = store.write().await?;
-    let owner = tx.create_user("perf", true).await?;
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("perf")?, true).await?;
     let kind = DeviceKind::ChorusApp;
     let device = tx.create_device(owner, "perf-runner", kind, kind.default_scopes(), true).await?;
     let (key, hash) = new_api_key()?;
@@ -201,10 +204,10 @@ async fn prepare(args: &Args) -> Result<PathBuf> {
 
 /// A few real FLAC files (a sine tone from ffmpeg) at the end of the library, so the stream
 /// budgets measure real I/O and a real transcode. They get the highest track ids.
-async fn add_real_files(store: &Store, lib: &Path) -> Result<()> {
+async fn add_real_files(store: &Store, lib: &Path, root: &str) -> Result<()> {
     let dir = lib.join("Perf/Tone/Real (2026)");
     std::fs::create_dir_all(&dir)?;
-    let scan = store.begin_scan(store.seed_library_dir("/perf-library").await?).await?;
+    let scan = store.begin_scan(store.seed_library_dir(root).await?).await?;
     let mut tx = store.write().await?;
     for n in 1..=REAL_FILES {
         let rel = format!("Perf/Tone/Real (2026)/{n:02} Tone {n}.flac");
@@ -243,6 +246,8 @@ async fn add_real_files(store: &Store, lib: &Path) -> Result<()> {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                composers: Vec::new(),
+                genres: Vec::new(),
             },
         };
         tx.upsert_local_file(&file, scan).await?;
@@ -303,11 +308,55 @@ async fn wait_ready(http: &reqwest::Client, base: &str, key: &str, server: &mut 
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+/// What the load stage asks for: public ids (uuids, as every client names things since the
+/// public-ids refactor) sampled from the run database, and the sizes for paging.
+#[derive(Debug, Clone)]
 struct Targets {
-    tracks: u64,
-    albums: u64,
-    artists: u64,
+    tracks: Vec<String>,
+    /// Releases (the API's and Subsonic's "albums").
+    albums: Vec<String>,
+    artists: Vec<String>,
+    album_count: u64,
+    artist_count: u64,
+    track_count: u64,
+}
+
+/// How many ids of each kind the load stage picks from.
+const SAMPLED_IDS: i64 = 2000;
+
+impl Targets {
+    /// Sample ids from the run database (read-only, before chorusd opens it).
+    async fn read(db: &Path, counts: &LibraryCounts) -> Result<Self> {
+        let url = format!("sqlite://{}?mode=ro", db.display());
+        let pool = sqlx::SqlitePool::connect(&url).await.context("opening the run database read-only")?;
+        let sample = |sql: &'static str| {
+            let pool = pool.clone();
+            async move { sqlx::query_scalar::<_, String>(sql).bind(SAMPLED_IDS).fetch_all(&pool).await }
+        };
+        let t = Self {
+            tracks: sample("SELECT uuid FROM track ORDER BY id LIMIT ?").await?,
+            albums: sample("SELECT uuid FROM release ORDER BY id LIMIT ?").await?,
+            artists: sample("SELECT uuid FROM artist ORDER BY id LIMIT ?").await?,
+            album_count: counts.releases,
+            artist_count: counts.artists,
+            track_count: counts.files,
+        };
+        pool.close().await;
+        if t.tracks.is_empty() || t.albums.is_empty() || t.artists.is_empty() {
+            bail!("the run database has no tracks, releases or artists to ask for");
+        }
+        Ok(t)
+    }
+
+    /// The real tone files' tracks (the newest track rows: `add_real_files` adds them last).
+    async fn real_tracks(db: &Path) -> Result<Vec<String>> {
+        let url = format!("sqlite://{}?mode=ro", db.display());
+        let pool = sqlx::SqlitePool::connect(&url).await?;
+        let ids =
+            sqlx::query_scalar::<_, String>("SELECT uuid FROM track ORDER BY id DESC LIMIT 2").fetch_all(&pool).await?;
+        pool.close().await;
+        Ok(ids)
+    }
 }
 
 /// One measured request.
@@ -323,26 +372,25 @@ const SEARCH_WORDS: &[&str] =
     &["night", "swim", "riv", "glass", "summ", "gho", "lumiere", "oceano", "senal", "ar", "rós"];
 
 /// Every request of the load stage, interleaved (so no endpoint gets a warm streak).
-fn requests(t: Targets, per_kind: usize, key: &str) -> Vec<(&'static str, String)> {
+fn requests(t: &Targets, per_kind: usize, key: &str) -> Vec<(&'static str, String)> {
     let mut rng = synth::Rng::new(0x5eed);
     let mut out = Vec::new();
-    let id = |rng: &mut synth::Rng, max: u64| 1 + rng.next() % max.max(1);
     let orders = ["newest", "name", "artist", "random"];
     for _ in 0..per_kind {
-        let page = rng.next() % (t.albums / 50).max(1) * 50;
+        let page = rng.next() % (t.album_count / 50).max(1) * 50;
         let order = *rng.pick(&orders);
         out.push(("albums page", format!("/api/library/albums?order={order}&offset={page}&limit=50")));
-        out.push(("album", format!("/api/library/albums/{}", id(&mut rng, t.albums))));
-        let apage = rng.next() % (t.artists / 50).max(1) * 50;
+        out.push(("album", format!("/api/library/albums/{}", rng.pick(&t.albums))));
+        let apage = rng.next() % (t.artist_count / 50).max(1) * 50;
         out.push(("artists page", format!("/api/library/artists?offset={apage}&limit=50")));
-        out.push(("artist", format!("/api/library/artists/{}", id(&mut rng, t.artists))));
-        out.push(("track", format!("/api/library/tracks/{}", id(&mut rng, t.tracks))));
+        out.push(("artist", format!("/api/library/artists/{}", rng.pick(&t.artists))));
+        out.push(("track", format!("/api/library/tracks/{}", rng.pick(&t.tracks))));
         out.push(("search", format!("/api/search?q={}&limit=20", rng.pick(SEARCH_WORDS))));
-        out.push(("sync page", format!("/api/sync?since={}&limit=500", rng.next() % t.tracks.max(1))));
+        out.push(("sync page", format!("/api/sync?since={}&limit=500", rng.next() % t.track_count.max(1))));
         out.push(("queue", "/api/queue".to_owned()));
         let sub = format!("apiKey={key}&f=json&v=1.16.1&c=perf");
         out.push(("subsonic albumList2", format!("/rest/getAlbumList2?type=newest&size=50&offset={page}&{sub}")));
-        out.push(("subsonic album", format!("/rest/getAlbum?id=al-{}&{sub}", id(&mut rng, t.albums))));
+        out.push(("subsonic album", format!("/rest/getAlbum?id=al-{}&{sub}", rng.pick(&t.albums))));
         out.push(("subsonic search3", format!("/rest/search3?query={}&{sub}", rng.pick(SEARCH_WORDS))));
     }
     out
@@ -356,7 +404,7 @@ async fn load(
     per_kind: usize,
     concurrency: usize,
 ) -> Result<Vec<Sample>> {
-    let reqs = Arc::new(requests(t, per_kind, key));
+    let reqs = Arc::new(requests(&t, per_kind, key));
     let next = Arc::new(AtomicUsize::new(0));
     let total = reqs.len();
     let t0 = Instant::now();
@@ -395,8 +443,9 @@ async fn load(
 
 /// Time to the first body byte of a direct stream and of a cold transcode, on the real files
 /// (the last `REAL_FILES` track ids).
-async fn first_bytes(http: &reqwest::Client, base: &str, key: &str, tracks: u64) -> Result<(Duration, Duration)> {
-    let stream_url = |id: u64| async move {
+async fn first_bytes(http: &reqwest::Client, base: &str, key: &str, real: &[String]) -> Result<(Duration, Duration)> {
+    let [newest, older] = real else { bail!("expected the two real tone tracks, found {}", real.len()) };
+    let stream_url = |id: String| async move {
         let v: serde_json::Value =
             http.get(format!("{base}/api/library/tracks/{id}")).bearer_auth(key).send().await?.json().await?;
         let title = v["title"].as_str().unwrap_or_default().to_owned();
@@ -413,8 +462,8 @@ async fn first_bytes(http: &reqwest::Client, base: &str, key: &str, tracks: u64)
         body.next().await.context("empty stream")??;
         Ok::<_, anyhow::Error>(t.elapsed())
     };
-    let direct = first(stream_url(tracks).await?).await?;
-    let transcoded = first(stream_url(tracks - 1).await? + "&format=opus&max_kbps=96").await?;
+    let direct = first(stream_url(newest.clone()).await?).await?;
+    let transcoded = first(stream_url(older.clone()).await? + "&format=opus&max_kbps=96").await?;
     eprintln!("first byte: direct {} ms, transcoded {} ms", direct.as_millis(), transcoded.as_millis());
     Ok((direct, transcoded))
 }

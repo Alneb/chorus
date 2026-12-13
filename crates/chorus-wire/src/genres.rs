@@ -1,0 +1,36 @@
+//! Genres (`/api/genres*`, docs/design/GENRES.md), composers and years: ways to browse a library. A genre's songs and albums are the usual
+//! `Page<TrackDto>` and `Page<AlbumDto>`.
+
+use chorus_domain::id::{ArtistUid, GenreUid};
+use serde::{Deserialize, Serialize};
+
+/// A genre of the library's list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GenreDto {
+    pub id: GenreUid,
+    /// MusicBrainz's spelling when it names the genre, else the first one a file used.
+    pub name: String,
+    pub songs: u32,
+    /// Editions with at least one song of it.
+    pub albums: u32,
+}
+
+/// Someone who wrote songs of the library, as the files' tags say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ComposerDto {
+    pub id: ArtistUid,
+    pub name: String,
+    pub songs: u32,
+    /// Editions with at least one song of theirs.
+    pub albums: u32,
+}
+
+/// A year some albums of the library are from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct YearDto {
+    pub year: i32,
+    pub albums: u32,
+}

@@ -1,0 +1,104 @@
+//! Lyrics reads (docs/design/LYRICS.md §6–7): a recording's versions parsed and in the order
+//! every adapter shows them, best first. The scan writes local versions (`scanner`), the
+//! providers fetched ones (`lyrics_fetch`).
+
+use chorus_domain::catalog::HiddenRows;
+use chorus_domain::entity::Recording;
+use chorus_domain::id::Id;
+use chorus_domain::lyrics::{self, Lyrics as Parsed};
+use chorus_store::StoredLyrics;
+use tracing::warn;
+
+use crate::error::{Result, ServiceError};
+use crate::services::area;
+
+area!(
+    /// A recording's lyrics.
+    Lyrics,
+    lyrics
+);
+
+/// One version as shown: what the store holds and its parsed text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownLyrics {
+    pub stored: StoredLyrics,
+    pub lyrics: Parsed,
+}
+
+impl Lyrics<'_> {
+    /// Every version of a recording the caller may see, best first; an unknown or hidden
+    /// recording is `NotFound`, one without lyrics an empty list.
+    pub async fn of(&self, recording: Id<Recording>, hidden: HiddenRows) -> Result<Vec<ShownLyrics>> {
+        if self.store.recording_detail(recording, hidden).await?.is_none() {
+            return Err(ServiceError::NotFound("recording"));
+        }
+        Ok(order(self.store.lyrics_of(recording).await?))
+    }
+}
+
+/// Parse and order versions (precedence, then newest, then id: a total order), dropping a text
+/// already shown under a better source (the owner's files hold the same LRC in the tag and the
+/// sidecar). A stored body that no longer parses is logged and left out.
+pub fn order(stored: Vec<StoredLyrics>) -> Vec<ShownLyrics> {
+    let mut shown: Vec<ShownLyrics> = stored
+        .into_iter()
+        .filter_map(|s| {
+            let Some(l) = lyrics::parse(&s.body).lyrics else {
+                warn!(version = %s.uuid, "stored lyrics hold no lyric line; left out");
+                return None;
+            };
+            Some(ShownLyrics { stored: s, lyrics: l })
+        })
+        .collect();
+    shown.sort_by(|a, b| {
+        let key = |s: &ShownLyrics| lyrics::precedence(s.stored.kind, &s.lyrics, s.stored.source);
+        key(a).cmp(&key(b)).then(b.stored.fetched_at.cmp(&a.stored.fetched_at)).then(a.stored.uuid.cmp(&b.stored.uuid))
+    });
+    let mut out: Vec<ShownLyrics> = Vec::with_capacity(shown.len());
+    for s in shown {
+        let twin = out
+            .iter()
+            .any(|o| o.stored.kind == s.stored.kind && o.stored.language == s.stored.language && o.lyrics == s.lyrics);
+        if !twin {
+            out.push(s);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::lyrics::{Language, LyricsKind, LyricsSource};
+    use chorus_domain::time::UnixMs;
+
+    use super::*;
+
+    fn s(uuid: &str, kind: LyricsKind, source: LyricsSource, body: &str) -> StoredLyrics {
+        StoredLyrics {
+            uuid: uuid.into(),
+            kind,
+            language: None,
+            source,
+            offset_ms: 0,
+            body: body.into(),
+            fetched_at: UnixMs(1),
+        }
+    }
+
+    #[test]
+    fn best_first_and_the_same_text_once() {
+        use LyricsKind::{Original, Translation};
+        use LyricsSource::{Embedded, File, Lrclib};
+        let mut es = s("t", Translation, File, "[00:01.00] hola");
+        es.language = Language::parse("es");
+        let got = order(vec![
+            es,
+            s("plain", Original, Lrclib, "words"),
+            s("tag", Original, Embedded, "[00:01.00] words"),
+            s("side", Original, File, "[00:01.00] words"),
+            s("empty", Original, File, "[ar: nobody]"),
+        ]);
+        let ids: Vec<&str> = got.iter().map(|x| x.stored.uuid.as_str()).collect();
+        assert_eq!(ids, ["side", "plain", "t"], "the tag's copy of the sidecar is shown once; synced before plain");
+    }
+}

@@ -1,0 +1,107 @@
+//! The playlists ListenBrainz makes for those who asked for them (`lb_weeklies`, DISCOVERY.md §12)
+//! [G-180], read with each person's own ListenBrainz account.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use chorus_auth::seal::Sealer;
+use chorus_domain::id::UserId;
+use chorus_domain::outbox::Sink;
+use chorus_domain::time::UnixMs;
+use chorus_providers::listenbrainz::{ListenBrainz, MadePlaylist};
+use chorus_services::playlist_files::made;
+use chorus_store::{SinkAccount, Store};
+use tokio::sync::Notify;
+use tracing::{info, warn};
+
+use crate::sweeping::Sweeping;
+
+/// New lists come on Mondays; asking four times a day finds them soon enough.
+const EVERY: Duration = Duration::from_secs(6 * 3600);
+/// How long a week's list stays in the lists (owner).
+const WEEKLY_MS: i64 = 12 * 7 * 24 * 3600 * 1000;
+const FOLDER: &str = "ListenBrainz";
+
+pub fn bringing(store: Store, sealer: Arc<Sealer>) -> Sweeping {
+    Sweeping::start("weekly playlists", EVERY, Arc::new(Notify::new()), move || {
+        let (store, sealer) = (store.clone(), sealer.clone());
+        async move {
+            if let Err(e) = pass(&store, &sealer).await {
+                warn!(error = %e, "the weekly playlists could not be looked after; trying again later");
+            }
+            false
+        }
+    })
+}
+
+async fn pass(store: &Store, sealer: &Sealer) -> anyhow::Result<()> {
+    let now = chorus_services::scrobble::now();
+    let mut tx = store.write().await?;
+    let retired = tx.retire_playlists(now).await?;
+    tx.commit().await?;
+    if retired > 0 {
+        info!(retired, "old weekly playlists left the lists");
+    }
+    for u in store.users().await? {
+        if u.user.disabled || !store.user_settings(u.user.id).await?.lb_weeklies {
+            continue;
+        }
+        let Some(account) = account(store, u.user.id).await? else {
+            info!(user = u.user.id.raw(), "wants ListenBrainz's playlists, but has no ListenBrainz account here");
+            continue;
+        };
+        // One person's refused token is no reason to skip the others.
+        if let Err(e) = bring(store, sealer, u.user.id, &account, now).await {
+            warn!(user = u.user.id.raw(), error = %e, "ListenBrainz's playlists could not be read");
+        }
+    }
+    Ok(())
+}
+
+/// The person's own ListenBrainz account.
+pub(crate) async fn account(store: &Store, user: UserId) -> anyhow::Result<Option<SinkAccount>> {
+    Ok(store.sink_accounts(user).await?.into_iter().find(|a| a.protocol == Sink::ListenBrainz))
+}
+
+pub(crate) fn client(sealer: &Sealer, a: &SinkAccount) -> anyhow::Result<ListenBrainz> {
+    let token = sealer.open_sink(a.user, a.protocol, &a.base_url, &a.sealed)?;
+    Ok(ListenBrainz::new(a.base_url.as_str(), token)?)
+}
+
+async fn bring(store: &Store, sealer: &Sealer, user: UserId, a: &SinkAccount, now: UnixMs) -> anyhow::Result<()> {
+    let lb = client(sealer, a)?;
+    for list in lb.created_for(&a.account_name).await? {
+        let Some(until) = stays(&list, now) else { continue };
+        if !made::is_new(store, user, &list.uri).await? {
+            continue;
+        }
+        let jspf = lb.playlist(&list).await?;
+        match made::take(store, user, FOLDER, (&list.uri, &jspf), until).await? {
+            Some(_) => info!(user = user.raw(), maker = list.maker, "a playlist from ListenBrainz"),
+            None => warn!(user = user.raw(), maker = list.maker, "an empty playlist from ListenBrainz; left out"),
+        }
+    }
+    Ok(())
+}
+
+/// How long a list stays: `None` is not taken (a new one every day is too much), `Some(None)` for good.
+fn stays(list: &MadePlaylist, now: UnixMs) -> Option<Option<UnixMs>> {
+    if list.maker.starts_with("daily") {
+        None
+    } else {
+        Some(list.maker.starts_with("weekly").then(|| UnixMs(now.0.saturating_add(WEEKLY_MS))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weeks_go_years_stay_and_days_dont_come() {
+        let of = |maker: &str| stays(&MadePlaylist { uri: String::new(), maker: maker.into() }, UnixMs(0));
+        assert_eq!(of("daily-jams"), None);
+        assert_eq!(of("weekly-exploration"), Some(Some(UnixMs(WEEKLY_MS))));
+        assert_eq!(of("top-discoveries-of-2026-for-year"), Some(None));
+    }
+}

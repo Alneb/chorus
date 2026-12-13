@@ -2,7 +2,7 @@
 
 use chorus_domain::change::Op;
 use chorus_domain::id::{
-    ArtistUid, DeviceUid, ListenId, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, RequestId,
+    ArtistUid, DeviceUid, ListenUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, RequestId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,7 +71,7 @@ pub enum SyncChange {
         op: Op,
     },
     Listen {
-        id: ListenId,
+        id: ListenUid,
         op: Op,
     },
     Queue {
@@ -93,6 +93,8 @@ pub enum SyncChange {
     },
     /// The user's copy rules changed: refetch them, and every copy list (`plays_by_default`).
     CopyRules,
+    /// The user's alerts may have changed: fetch `GET /api/alerts` again (online only).
+    Alerts,
 }
 
 /// What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire).
@@ -117,6 +119,22 @@ pub struct SyncPage {
     pub latest: i64,
     /// More changes are waiting: ask again right away.
     pub more: bool,
+}
+
+/// One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+/// detail route's answers, in keyset order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SnapshotPage<T> {
+    pub items: Vec<T>,
+    /// The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<i64>,
+    /// On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+    /// progress display ("albums 120/823"). Rows added or removed during the walk make it a
+    /// close estimate, not a promise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u32>,
 }
 
 /// Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus

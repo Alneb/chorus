@@ -1,0 +1,112 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.title, t.recording_id AS \"recording!: i64\", m.position AS \"disc!: i64\", t.position,\n                      rec.mbid, rec.isrc, rec.duration_ms,\n                      (SELECT json_group_array(value) FROM external_id x\n                         WHERE x.recording_id = rec.id AND x.namespace = 'isrc') AS \"isrcs!: String\",\n                      (SELECT json_group_array(json_array(p.artist_id, p.credited_as, p.join_phrase) ORDER BY p.position)\n                         FROM artist_credit_part p WHERE p.credit_id = t.credit_id) AS \"credit!: String\"\n               FROM track t JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id\n               WHERE t.release_id = ? ORDER BY m.position, t.position, t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "title",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "recording!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "disc!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "position",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "mbid",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "isrc",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "isrc"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "isrcs!: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "credit!: String",
+        "ordinal": 8,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "65cec287dad0c9aff72abc37815a07c22c96a5480646ac1f2064da7e9b10ee35"
+}

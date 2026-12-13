@@ -29,6 +29,7 @@ pub mod password;
 pub mod return_to;
 pub mod seal;
 
+use base64::Engine as _;
 use std::io::Write;
 use std::path::Path;
 
@@ -293,6 +294,22 @@ pub fn verify_signature(key: &ServerKey, resource: &str, signer: &Signer, exp: U
     now < exp && ct_eq(sign(key, resource, signer, exp).as_bytes(), sig.as_bytes())
 }
 
+/// A signed, readable token: `base64url(payload).mac`. What the server hands out and gets back
+/// unchanged without storing it (a search hit, DISCOVERY.md §6). `purpose` keeps one kind of token
+/// from passing as another. The payload is readable by whoever holds it, never secret.
+pub fn sign_token(key: &ServerKey, purpose: &str, payload: &[u8]) -> String {
+    let mac = key.mac(&[b"signed-token", purpose.as_bytes(), payload]);
+    format!("{}.{}", TOKEN_BASE64.encode(payload), hex::encode(&mac[..20]))
+}
+
+/// The payload of a token [`sign_token`] made for `purpose`; `None` when it isn't one of ours.
+pub fn open_token(key: &ServerKey, purpose: &str, token: &str) -> Option<Vec<u8>> {
+    let payload = TOKEN_BASE64.decode(token.split_once('.')?.0).ok()?;
+    ct_eq(sign_token(key, purpose, &payload).as_bytes(), token.as_bytes()).then_some(payload)
+}
+
+const TOKEN_BASE64: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
 /// Legacy-login candidates checked per attempt, whatever the user has (see `subsonic`).
 const LEGACY_SLOTS: usize = 8;
 
@@ -389,7 +406,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", true).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let k = DeviceKind::SubsonicApp;
         let d = tx.create_device(u, "phone", k, k.default_scopes(), true).await.unwrap();
         let (key, hash) = new_api_key().unwrap();

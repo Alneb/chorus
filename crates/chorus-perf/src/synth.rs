@@ -23,7 +23,8 @@ use chorus_store::{EditionFacts, NewLocalFile, ScanCounts, Store, StoreOptions, 
 
 /// Bump when the generated shape or the schema changes (cached databases are keyed by it).
 /// 2: the migrations were squashed into `0001_schema.sql`.
-pub const GENERATOR_VERSION: u32 = 2;
+// 3: rows under the real library root (was a made-up "/perf-library"; streams 404ed), session 013.
+pub const GENERATOR_VERSION: u32 = 3;
 
 /// Upserts per write transaction (the scanner batches the same way).
 const BATCH: usize = 1000;
@@ -195,6 +196,8 @@ pub fn plan(tracks: usize) -> (Vec<Planned>, SynthCounts) {
                                 recording_mbid: None,
                                 release_mbid: None,
                                 isrcs: Vec::new(),
+                                composers: Vec::new(),
+                                genres: Vec::new(),
                             },
                         },
                     });
@@ -208,7 +211,9 @@ pub fn plan(tracks: usize) -> (Vec<Planned>, SynthCounts) {
 
 /// Write the planned library into a new store at `db`, logging progress (a 100k build takes a
 /// while and must not look hung).
-pub async fn build(db: &Path, tracks: usize) -> Result<SynthCounts> {
+/// `root`: the library directory the rows live under, the same absolute path `chorusd serve
+/// --root` gets, so the real files at its end can be streamed (a made-up root 404s them).
+pub async fn build(db: &Path, root: &str, tracks: usize) -> Result<SynthCounts> {
     let (planned, counts) = plan(tracks);
     eprintln!(
         "synth: planned {} tracks / {} albums / {} artists; writing {}",
@@ -218,7 +223,7 @@ pub async fn build(db: &Path, tracks: usize) -> Result<SynthCounts> {
         db.display()
     );
     let store = Store::open(db, &StoreOptions::default()).await.context("open the synthetic store")?;
-    let scan = store.begin_scan(store.seed_library_dir("/perf-library").await?).await?;
+    let scan = store.begin_scan(store.seed_library_dir(root).await?).await?;
     let started = std::time::Instant::now();
     for (i, chunk) in planned.chunks(BATCH).enumerate() {
         let mut tx = store.write().await?;

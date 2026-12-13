@@ -10,7 +10,10 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(git -C "$here" rev-parse --show-toplevel)"
 cd "$root"
-printf '== perf.sh: building chorusd and chorus-perf (release)\n'
-cargo build --release -p chorus-server -p chorus-perf
+# The `perf-release` profile (not `perf`: target/perf/ is the harness work dir): release optimisation, thin LTO, 16 codegen units (Cargo.toml says why).
+# Set PERF_PROFILE=release to measure the deploy build itself.
+profile="${PERF_PROFILE:-perf-release}"
+printf '== perf.sh: building chorusd and chorus-perf (profile %s)\n' "$profile"
+cargo build --profile "$profile" -p chorus-server -p chorus-perf
 printf '== perf.sh: running the budgets\n'
-./target/release/chorus-perf "$@"
+./target/"$profile"/chorus-perf --chorusd "target/$profile/chorusd" "$@"

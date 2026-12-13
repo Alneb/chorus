@@ -1,0 +1,59 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH loved AS MATERIALIZED (\n                   SELECT p.artist_id AS artist, count(*) AS n FROM liked k JOIN recording c ON c.id = k.recording_id\n                   JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0\n                   WHERE k.user_id = ?1 AND k.feeling = 'love' GROUP BY 1)\n               SELECT a.mbid AS \"mbid!: String\", ifnull(l.n, 0) AS \"loved!: i64\",\n                      (SELECT stars FROM rating r WHERE r.user_id = ?1 AND r.artist_id = a.id) AS \"stars?: i64\",\n                      EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?1 AND s.artist_id = a.id) AS \"starred!: bool\",\n                      EXISTS (SELECT 1 FROM exclusion x WHERE x.user_id = ?1 AND x.artist_id = a.id AND x.scope = ?2)\n                        AS \"excluded!: bool\"\n               FROM artist a LEFT JOIN loved l ON l.artist = a.id\n               WHERE a.mbid IS NOT NULL AND (l.n IS NOT NULL\n                  OR a.id IN (SELECT artist_id FROM rating WHERE user_id = ?1)\n                  OR a.id IN (SELECT artist_id FROM star WHERE user_id = ?1)\n                  OR a.id IN (SELECT artist_id FROM exclusion WHERE user_id = ?1))",
+  "describe": {
+    "columns": [
+      {
+        "name": "mbid!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "loved!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "stars?: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "rating",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "name": "starred!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "excluded!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "3dfe42e75970314187e584e0f662616b1da17d324b1d804d5b1bb67bbbd4d5b5"
+}

@@ -1,0 +1,355 @@
+//! Stream providers (DISCOVERY.md §4): one [`StreamProvider`] per service, each behind its own
+//! circuit breaker and rate bucket ([`guard`]).
+//!
+//! Adapters: [`ytmusic::YtMusic`] (filtered searches, albums, artists with related artists, the
+//! watch radio) and [`youtube::new`] (uploads that aren't on YouTube Music, the last tier),
+//! both through the `chorus-extract` sidecar ([`crate::extract::Extractor`]). B2 adds SoundCloud
+//! and Bandcamp.
+//!
+//! The trait is object-safe (boxed futures) so chorus-services holds a list of
+//! `Arc<dyn StreamProvider>` and tests plug in fakes.
+
+pub mod bandcamp;
+pub mod canned;
+pub mod cover;
+pub mod fetch;
+pub mod guard;
+pub mod innertube;
+pub mod resolve_cache;
+pub mod sidecar;
+pub mod skips;
+pub mod soundcloud;
+pub mod sponsorblock;
+pub mod youtube;
+pub mod ytmusic;
+
+use std::fmt::Debug;
+use std::future::Future;
+use std::pin::Pin;
+
+use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, RemoteRef, StreamRef};
+use chorus_domain::time::UnixMs;
+use chorus_domain::title::{RecordingVersion, Title};
+
+use crate::extract::ExtractError;
+use crate::extract::protocol::Item;
+
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// The longest query a provider is sent.
+pub const MAX_QUERY_CHARS: usize = 300;
+
+/// A search's text, trimmed and bounded, and how many rows to ask for per kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchQuery {
+    text: String,
+    limit: u8,
+}
+
+impl SearchQuery {
+    /// `None` for an empty query. Longer queries are cut (on a char boundary); `limit` is clamped
+    /// to 1..=50.
+    pub fn new(text: &str, limit: u8) -> Option<Self> {
+        let text: String = text.trim().chars().take(MAX_QUERY_CHARS).collect();
+        (!text.is_empty()).then(|| Self { text, limit: limit.clamp(1, crate::extract::protocol::MAX_LIMIT) })
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub const fn limit(&self) -> u8 {
+        self.limit
+    }
+}
+
+/// Which kinds of rows a search wants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kinds {
+    pub tracks: bool,
+    pub albums: bool,
+    pub artists: bool,
+}
+
+impl Kinds {
+    pub const ALL: Self = Self { tracks: true, albums: true, artists: true };
+    pub const TRACKS: Self = Self { tracks: true, albums: false, artists: false };
+}
+
+/// One row a provider returned: what it points at, and what it says about itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemoteHit {
+    pub target: RemoteRef,
+    pub title: String,
+    /// The version words of the title ("Live", "Remix"…), parsed by the same rules as the
+    /// library's titles (`chorus_domain::title`).
+    pub version: RecordingVersion,
+    /// Every credited artist, in the provider's order.
+    pub artists: Vec<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<u64>,
+    pub year: Option<i32>,
+    pub thumbnail: Option<String>,
+    pub explicit: bool,
+    /// "Album", "Single", "EP" for album rows.
+    pub album_type: Option<String>,
+    /// How often YouTube Music says it was played: a weak popularity prior for ranking.
+    pub plays: Option<u64>,
+}
+
+impl RemoteHit {
+    pub const fn provider(&self) -> ProviderId {
+        self.target.provider()
+    }
+}
+
+/// A stream URL and its format. The URL expires; it is never stored.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Resolved {
+    pub stream: StreamRef,
+    pub url: String,
+    pub format_id: Option<String>,
+    pub container: Option<String>,
+    pub codec: Option<String>,
+    pub bitrate_kbps: Option<u32>,
+    pub sample_rate: Option<u32>,
+    pub size: Option<u64>,
+    pub transport: Transport,
+    /// Headers the provider expects on the fetch (yt-dlp's `http_headers`).
+    pub headers: Vec<(String, String)>,
+    pub expires_at: Option<UnixMs>,
+    /// The URL answers 403 before this: a fetcher waits for it (YouTube, since late 2026).
+    pub available_at: Option<UnixMs>,
+    pub duration_ms: Option<u64>,
+    /// Parts to skip while it plays ([`skips`]; YouTube only; empty when off or unknown).
+    pub skips: Vec<chorus_domain::skip::SkipSegment>,
+}
+
+/// How a stream's URL is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    /// One file, with byte ranges ([`fetch`]).
+    File,
+    /// A playlist of segments (SoundCloud's AAC): ffmpeg reads it.
+    Hls,
+}
+
+/// An album page with its tracks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemoteAlbum {
+    pub target: AlbumRef,
+    pub title: String,
+    pub artists: Vec<String>,
+    pub year: Option<i32>,
+    pub album_type: Option<String>,
+    pub thumbnail: Option<String>,
+    pub tracks: Vec<RemoteHit>,
+}
+
+/// An artist page: top songs, releases and related artists.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemoteArtist {
+    pub target: ArtistRef,
+    pub name: String,
+    pub thumbnail: Option<String>,
+    pub songs: Vec<RemoteHit>,
+    pub albums: Vec<RemoteHit>,
+    pub singles: Vec<RemoteHit>,
+    pub related: Vec<RemoteHit>,
+}
+
+/// Why a provider call failed. Every variant is something a search answer can show per
+/// provider; none of them becomes an error for a whole search (DISCOVERY.md §4).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StreamError {
+    #[error("not found")]
+    NotFound,
+    #[error("{0} is unavailable: {1}")]
+    Unavailable(ProviderId, String),
+    #[error("{0} took too long")]
+    Timeout(ProviderId),
+    /// The breaker is open after repeated failures; calls resume (half-open) at `until`.
+    #[error("{0} is paused after repeated failures")]
+    CircuitOpen(ProviderId, UnixMs),
+    /// The provider's extractor is failing in a way that looks like breakage.
+    #[error("{0}'s extractor is failing: {1}")]
+    Broken(ProviderId, String),
+    /// The provider can't do this (a YouTube album page).
+    #[error("{0} has no {1}")]
+    Unsupported(ProviderId, &'static str),
+    /// A wrong request on our side.
+    #[error("bad request: {0}")]
+    BadRequest(String),
+}
+
+impl StreamError {
+    /// Whether the failure counts toward opening the provider's breaker.
+    pub const fn trips_breaker(&self) -> bool {
+        match self {
+            Self::Unavailable(..) | Self::Timeout(_) | Self::Broken(..) => true,
+            Self::NotFound | Self::CircuitOpen(..) | Self::Unsupported(..) | Self::BadRequest(_) => false,
+        }
+    }
+
+    pub(crate) fn from_extract(provider: ProviderId, e: ExtractError) -> Self {
+        match e {
+            ExtractError::NotFound(_) => Self::NotFound,
+            ExtractError::Unavailable(m) => Self::Unavailable(provider, m),
+            ExtractError::Timeout(_) => Self::Timeout(provider),
+            ExtractError::Crashed => Self::Unavailable(provider, "the extractor restarted".into()),
+            ExtractError::Extractor(m) | ExtractError::Protocol(m) => Self::Broken(provider, m),
+            ExtractError::BadRequest(m) => Self::BadRequest(m),
+        }
+    }
+}
+
+/// A provider's state, as `/api/discover/providers` shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProviderState {
+    Ok,
+    /// Calls fail; the breaker is open until the time given.
+    Paused {
+        until: UnixMs,
+        reason: String,
+    },
+    /// Calls succeed but the extractor warns (or the last calls failed).
+    Degraded {
+        reason: String,
+    },
+    /// The provider can't work at all (its extractor won't start).
+    Broken {
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderHealth {
+    pub provider: ProviderId,
+    pub state: ProviderState,
+    /// The shared extractor's health, for providers that go through it.
+    pub extractor: Option<ExtractorHealth>,
+}
+
+/// One stream service.
+pub trait StreamProvider: Send + Sync + Debug {
+    fn id(&self) -> ProviderId;
+    fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>>;
+    fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>>;
+    /// The URL [`Self::resolve`] gave for `r` stopped working: don't answer it again. Only a
+    /// provider that remembers URLs has anything to forget.
+    fn forget(&self, _r: &StreamRef) {}
+    fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>>;
+    fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>>;
+    fn health(&self) -> BoxFuture<'_, ProviderHealth>;
+}
+
+/// A sidecar row as a hit of `provider`: `None` when its id doesn't validate (dropped, counted
+/// by the caller's log) or it's of a kind the provider doesn't serve.
+pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteHit> {
+    use chorus_domain::stream::{RemoteKind, TrackKind, VideoId};
+    let target = match item.kind {
+        RemoteKind::Song | RemoteKind::Video | RemoteKind::Upload => {
+            let stream = match provider {
+                ProviderId::YtMusic => StreamRef::YtMusic(VideoId::parse(&item.id).ok()?),
+                ProviderId::YouTube => StreamRef::YouTube(VideoId::parse(&item.id).ok()?),
+                ProviderId::SoundCloud | ProviderId::Bandcamp => StreamRef::parse(provider, &item.id).ok()?,
+            };
+            let kind = match item.kind {
+                RemoteKind::Song => TrackKind::Song,
+                RemoteKind::Upload => TrackKind::Upload,
+                _ => TrackKind::Video,
+            };
+            RemoteRef::Track { stream, kind }
+        }
+        RemoteKind::Album => RemoteRef::Album(AlbumRef::parse(provider, &item.id).ok()?),
+        RemoteKind::Artist => RemoteRef::Artist(ArtistRef::parse(provider, &item.id).ok()?),
+    };
+    let title = item.title.trim().to_owned();
+    if title.is_empty() {
+        return None;
+    }
+    // A video's bare title says nothing about its version (it may be a live set or a cover), so
+    // only song rows, whose titles the label wrote, default to `Original`.
+    let version = match (Title::parse(&title).version(), item.kind) {
+        (RecordingVersion::Original, RemoteKind::Video | RemoteKind::Upload) => RecordingVersion::Unknown,
+        (v, _) => v,
+    };
+    Some(RemoteHit {
+        version,
+        title,
+        target,
+        artists: item.artists.iter().map(|a| a.name.clone()).collect(),
+        album: item.album.as_ref().map(|a| a.name.clone()),
+        duration_ms: item.duration_s.map(|s| u64::from(s) * 1000),
+        year: item.year,
+        thumbnail: item.thumbnail.clone(),
+        explicit: item.explicit,
+        album_type: item.album_type.clone(),
+        plays: item.plays,
+    })
+}
+
+/// Rows as hits, logging how many were dropped.
+pub fn hits_from_items(provider: ProviderId, items: &[Item]) -> Vec<RemoteHit> {
+    let hits: Vec<RemoteHit> = items.iter().filter_map(|i| hit_from_item(provider, i)).collect();
+    if hits.len() < items.len() {
+        tracing::debug!(provider = %provider, dropped = items.len() - hits.len(), "rows without a valid id dropped");
+    }
+    hits
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extract::protocol::{ItemAlbum, ItemArtist};
+    use chorus_domain::stream::RemoteKind;
+
+    fn item(kind: RemoteKind, id: &str, title: &str) -> Item {
+        Item {
+            kind,
+            id: id.into(),
+            title: title.into(),
+            artists: vec![ItemArtist { name: "Radiohead".into(), id: None }],
+            album: Some(ItemAlbum { name: "OK Computer".into(), id: None }),
+            duration_s: Some(264),
+            year: None,
+            track: None,
+            thumbnail: None,
+            explicit: false,
+            album_type: None,
+            plays: None,
+        }
+    }
+
+    #[test]
+    fn rows_become_typed_hits_and_bad_ids_are_dropped() {
+        let items = [
+            item(RemoteKind::Song, "4IJI6soiQhI", "Karma Police"),
+            item(RemoteKind::Video, "tIOBLlehkpA", "Karma Police (Live)"),
+            item(RemoteKind::Song, "https://evil.example/x", "Bad"),
+            item(RemoteKind::Album, "MPREb_yXhSI4FCUo6", "OK Computer"),
+            item(RemoteKind::Song, "4IJI6soiQhJ", "   "),
+        ];
+        let hits = hits_from_items(ProviderId::YtMusic, &items);
+        assert_eq!(hits.len(), 3);
+        assert_eq!(hits[0].target.kind(), RemoteKind::Song);
+        assert_eq!(hits[0].duration_ms, Some(264_000));
+        assert_eq!(hits[0].version, RecordingVersion::Original);
+        assert_eq!(hits[1].version, RecordingVersion::Live);
+        let bare = item(RemoteKind::Video, "tIOBLlehkpA", "Karma Police");
+        assert_eq!(hit_from_item(ProviderId::YouTube, &bare).unwrap().version, RecordingVersion::Unknown);
+        assert_eq!(hits[2].target.kind(), RemoteKind::Album);
+        // YouTube rows are YouTube streams, and YouTube has no album pages.
+        let yt = hits_from_items(ProviderId::YouTube, &items[..2]);
+        assert!(matches!(yt[0].target, RemoteRef::Track { stream: StreamRef::YouTube(_), .. }));
+        assert!(hit_from_item(ProviderId::YouTube, &items[3]).is_none());
+    }
+
+    #[test]
+    fn queries_are_trimmed_bounded_and_never_empty() {
+        assert!(SearchQuery::new("   ", 10).is_none());
+        let q = SearchQuery::new(&"é".repeat(400), 200).unwrap();
+        assert_eq!(q.text().chars().count(), MAX_QUERY_CHARS);
+        assert_eq!(q.limit(), 50);
+    }
+}

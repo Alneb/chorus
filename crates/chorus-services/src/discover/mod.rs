@@ -1,0 +1,258 @@
+//! Discovery (docs/design/DISCOVERY.md): the stream providers, their health, and (from B5) the
+//! merged search over the library, the catalogue and the providers.
+//!
+//! [`Discover`] is one per server, like `Search` and `Scrobbles`: chorusd builds it with the
+//! provider adapters (`chorus-providers::stream`, each behind its breaker and rate bucket) and
+//! the extractor supervisor; tests build it with fakes. Adapters reach it as `state.discover`.
+//!
+//! Built so far (B1):
+//! * [`Discover::search`]: every provider in parallel up to a deadline (1.5 s by default, §9);
+//!   a provider that is late is reported `late`, never as an error, and its answer still lands
+//!   in a 10-minute answer cache so repeating the search shows it ([`cache`]);
+//! * [`hits`]: a hit's signed id, and what playing or keeping one does (B3);
+//! * [`Discover::audio`]: a stream's bytes, proxied ([`RemoteAudio`]), resolved ahead by
+//!   [`Discover::prepare`] (the top search hit, what plays next);
+//! * [`Discover::providers`]: each provider's state and the extractor's health (G-189).
+
+pub mod cache;
+pub mod cover;
+pub mod extractor_state;
+pub mod hits;
+pub mod identify;
+pub mod search;
+pub mod stream_cache;
+
+use std::sync::{Arc, OnceLock};
+
+use chorus_domain::skip::SkipSegment;
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
+
+pub use chorus_providers::extract::update::layout::EnvName;
+pub use chorus_providers::extract::update::state::StateStore;
+pub use chorus_providers::extract::update::{HoldChange, UpdateAlert, UpdateStatus, Updater, set_hold};
+pub use chorus_providers::extract::{Counters, Extractor, Status as ExtractorStatus};
+pub use chorus_providers::stream::canned::Canned;
+use chorus_providers::stream::fetch;
+pub use chorus_providers::stream::fetch::{ByteRange, FetchError, Opened, RemoteAudio};
+pub use chorus_providers::stream::{
+    Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery, StreamError,
+    StreamProvider, Transport,
+};
+pub use extractor_state::DbState;
+pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
+
+pub use stream_cache::{Kept, StreamCache};
+
+/// One per server: the providers and the extractor behind them.
+#[derive(Debug, Clone)]
+pub struct Discover {
+    inner: Arc<Inner>,
+}
+
+#[derive(Debug)]
+struct Inner {
+    /// In the owner's preference order (DISCOVERY.md Q3), which is also the answer's order.
+    providers: Vec<Arc<dyn StreamProvider>>,
+    extractor: Option<Extractor>,
+    /// The extractor's updater (G-161), when automatic updates are on.
+    updater: Option<Arc<Updater>>,
+    cache: cache::AnswerCache<cache::Key, Vec<RemoteHit>>,
+    albums: cache::AnswerCache<AlbumRef, RemoteAlbum>,
+    artists: cache::AnswerCache<ArtistRef, RemoteArtist>,
+    /// The HTTP client for audio, made on first use.
+    audio: OnceLock<fetch::Client>,
+    /// Where played songs are kept; unset: nowhere.
+    kept: OnceLock<StreamCache>,
+    /// Resolve each search's top song in the background (research/19-stream-speed.md), so a
+    /// play of it starts from the provider's URL cache instead of a 2–3 s resolve.
+    pre_resolve: std::sync::atomic::AtomicBool,
+    /// Wakes the search for saved albums' songs (`whole/save.rs`).
+    saves: Arc<tokio::sync::Notify>,
+    downloads: Arc<tokio::sync::Notify>,
+}
+
+/// A provider's stream, kept on the way when this server keeps them.
+#[derive(Debug)]
+pub struct StreamAudio {
+    audio: RemoteAudio,
+    keep: Option<StreamCache>,
+}
+
+impl StreamAudio {
+    pub const fn resolved(&self) -> &Resolved {
+        self.audio.resolved()
+    }
+
+    /// See [`RemoteAudio::wait_available`].
+    pub async fn wait_available(&self) {
+        self.audio.wait_available().await;
+    }
+
+    /// Fetch it whole into the stream cache. `None`: this server doesn't keep it (no cache, or a
+    /// stream in pieces).
+    pub async fn keep(self) -> Result<Option<Kept>, FetchError> {
+        match self.keep {
+            Some(cache) if self.audio.resolved().transport == Transport::File => cache.bring(self.audio).await,
+            _ => Ok(None),
+        }
+    }
+
+    /// Start reading `range`.
+    pub async fn open(self, range: ByteRange) -> Result<Opened, FetchError> {
+        match self.keep {
+            Some(cache) => cache.open(self.audio, range).await,
+            None => self.audio.open(range).await,
+        }
+    }
+}
+
+/// What `/api/discover/providers` reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvidersReport {
+    pub providers: Vec<ProviderHealth>,
+    pub extractor: Option<ExtractorStatus>,
+}
+
+impl Discover {
+    /// A server with no stream providers (tests, tools, a server started without discovery):
+    /// searches answer nothing, with no provider listed.
+    pub fn none() -> Self {
+        Self::new(Vec::new(), None)
+    }
+
+    /// Notified when an album was saved whose songs have to be looked for.
+    pub fn saves_wake(&self) -> Arc<tokio::sync::Notify> {
+        self.inner.saves.clone()
+    }
+
+    /// Notified when songs were asked to be fetched into the library.
+    pub fn downloads_wake(&self) -> Arc<tokio::sync::Notify> {
+        self.inner.downloads.clone()
+    }
+
+    pub fn new(providers: Vec<Arc<dyn StreamProvider>>, extractor: Option<Extractor>) -> Self {
+        Self::with_updater(providers, extractor, None)
+    }
+
+    /// [`Discover::new`] with the extractor's updater (its background task is the caller's).
+    pub fn with_updater(
+        mut providers: Vec<Arc<dyn StreamProvider>>,
+        extractor: Option<Extractor>,
+        updater: Option<Arc<Updater>>,
+    ) -> Self {
+        providers.sort_by_key(|p| p.id());
+        Self {
+            inner: Arc::new(Inner {
+                providers,
+                extractor,
+                updater,
+                cache: cache::AnswerCache::default(),
+                albums: cache::AnswerCache::default(),
+                artists: cache::AnswerCache::default(),
+                audio: OnceLock::new(),
+                kept: OnceLock::new(),
+                pre_resolve: std::sync::atomic::AtomicBool::new(false),
+                saves: Arc::default(),
+                downloads: Arc::default(),
+            }),
+        }
+    }
+
+    /// Keep played songs in `cache` from now on (once, at the server's start).
+    pub fn keep_streams(&self, cache: StreamCache) {
+        let _ = self.inner.kept.set(cache);
+    }
+
+    /// A song played before, if it is still here.
+    pub fn kept(&self, stream: &StreamRef) -> Option<Kept> {
+        self.inner.kept.get()?.kept(stream)
+    }
+
+    /// Turn the top hit's background resolve on or off (off by default; the server turns it on).
+    pub fn set_pre_resolve(&self, on: bool) {
+        self.inner.pre_resolve.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn pre_resolve(&self) -> bool {
+        self.inner.pre_resolve.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn provider(&self, id: ProviderId) -> Result<&Arc<dyn StreamProvider>, StreamError> {
+        self.inner
+            .providers
+            .iter()
+            .find(|p| p.id() == id)
+            .ok_or_else(|| StreamError::Unavailable(id, "this server doesn't use it".into()))
+    }
+
+    /// A stream's audio, its URL resolved (at once when it was before).
+    pub async fn audio(&self, stream: &StreamRef) -> Result<StreamAudio, StreamError> {
+        let p = self.provider(stream.provider())?;
+        let client = if let Some(c) = self.inner.audio.get() {
+            c.clone()
+        } else {
+            let c = fetch::client().map_err(|e| StreamError::Unavailable(p.id(), e.message))?;
+            self.inner.audio.get_or_init(|| c).clone()
+        };
+        let audio = RemoteAudio::resolve(p.clone(), client, stream).await?;
+        Ok(StreamAudio { audio, keep: self.inner.kept.get().cloned() })
+    }
+
+    /// A provider's album with all its tracks.
+    pub async fn album(&self, at: &AlbumRef) -> Result<RemoteAlbum, StreamError> {
+        if let Some(known) = self.inner.albums.get(at) {
+            return Ok(known);
+        }
+        let album = self.provider(at.provider())?.album(at).await?;
+        self.inner.albums.put(at.clone(), album.clone());
+        Ok(album)
+    }
+
+    /// A provider's artist page.
+    pub async fn artist(&self, at: &ArtistRef) -> Result<RemoteArtist, StreamError> {
+        if let Some(known) = self.inner.artists.get(at) {
+            return Ok(known);
+        }
+        let artist = self.provider(at.provider())?.artist(at).await?;
+        self.inner.artists.put(at.clone(), artist.clone());
+        Ok(artist)
+    }
+
+    /// The parts of a stream to skip while it plays (empty when no source knows any).
+    pub async fn skips(&self, stream: &StreamRef) -> Result<Vec<SkipSegment>, StreamError> {
+        Ok(self.provider(stream.provider())?.resolve(stream).await?.skips)
+    }
+
+    /// Resolve these streams in the background, when the server may ([`Self::set_pre_resolve`]):
+    /// a play that starts meanwhile joins the resolve instead of starting its own.
+    pub fn prepare(&self, streams: Vec<StreamRef>) {
+        if !self.pre_resolve() {
+            return;
+        }
+        for stream in streams {
+            let Ok(p) = self.provider(stream.provider()).cloned() else { continue };
+            tokio::spawn(async move {
+                let t = std::time::Instant::now();
+                let ok = p.resolve(&stream).await.is_ok();
+                tracing::debug!(%stream, took_ms = t.elapsed().as_millis(), ok, "stream resolved ahead");
+            });
+        }
+    }
+
+    pub fn updater(&self) -> Option<&Arc<Updater>> {
+        self.inner.updater.as_ref()
+    }
+
+    pub fn extractor(&self) -> Option<&Extractor> {
+        self.inner.extractor.as_ref()
+    }
+
+    /// Each provider's health (breaker state included) and the extractor's.
+    pub async fn providers(&self) -> ProvidersReport {
+        let mut providers = Vec::with_capacity(self.inner.providers.len());
+        for p in &self.inner.providers {
+            providers.push(p.health().await);
+        }
+        ProvidersReport { providers, extractor: self.inner.extractor.as_ref().map(Extractor::status) }
+    }
+}

@@ -9,6 +9,13 @@
 //!   -1 hate, 0 remove);
 //! * `GET /1/validate-token` (`{"valid": bool, "user_name": …}`, 200 either way).
 //!
+//! **Who is asking:** LB requires a contact in the User-Agent and blocks clients without one
+//! ([`http::with_contact`]).
+//!
+//! **What counts as accepted:** LB answers a client it blocks with a web page **and status 200**
+//! (seen 2026-12-13). So a 2xx counts only when it is LB's JSON: anything else is transient, and an
+//! unacknowledged listen is sent again (LB takes an identical listen as the same one).
+//!
 //! **Auth:** `Authorization: Token <token>`. **Rate limits:** every response carries
 //! `X-RateLimit-Remaining` and `X-RateLimit-Reset-In` (seconds). When the window is used up the
 //! client refuses further calls until it resets, without sending them; a 429 does the same.
@@ -42,6 +49,8 @@ pub const MAX_LISTEN_PAYLOAD_SIZE: usize = 10_240_000;
 /// `LISTEN_MINIMUM_TS`: listens before this (2002-10-01) are refused.
 pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;
 const SERVICE: &str = "ListenBrainz";
+/// Recommended songs asked for.
+const MOST_RECOMMENDED: u32 = 100;
 
 /// A ListenBrainz account (one user's token) on one server.
 #[derive(Debug)]
@@ -128,11 +137,111 @@ struct ValidateBody {
     user_name: Option<String>,
 }
 
+/// A playlist ListenBrainz made for somebody.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MadePlaylist {
+    /// `https://listenbrainz.org/playlist/<uuid>`.
+    pub uri: String,
+    /// What made it: `weekly-jams`, `weekly-exploration`, `top-discoveries-of-2026-for-year`…
+    pub maker: String,
+}
+
+/// The `createdfor` answer. A playlist without a plain id is left out: its id goes into an address.
+fn made_playlists(body: &str) -> Result<Vec<MadePlaylist>, serde_json::Error> {
+    let v: Value = serde_json::from_str(body)?;
+    let lists = v.get("playlists").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let one = |p: &Value| {
+        let p = p.get("playlist")?;
+        let uri = p.get("identifier")?.as_str()?.to_owned();
+        let id = uri.trim_end_matches('/').rsplit('/').next()?;
+        let plain = id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+        let maker = p
+            .pointer("/extension/https:~1~1musicbrainz.org~1doc~1jspf#playlist/additional_metadata/algorithm_metadata/source_patch")
+            .and_then(Value::as_str);
+        plain.then(|| MadePlaylist { uri, maker: maker.unwrap_or_default().to_owned() })
+    };
+    Ok(lists.iter().filter_map(one).collect())
+}
+
+/// A recording as ListenBrainz describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TopRecording {
+    pub mbid: String,
+    pub title: String,
+    /// The credit as printed.
+    pub artist: String,
+    pub artist_mbids: Vec<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<u64>,
+}
+
+/// The `popularity/top-recordings-for-artist` answer; rows without a name are left out.
+fn top_recordings(body: &str) -> Result<Vec<TopRecording>, serde_json::Error> {
+    #[derive(Deserialize)]
+    struct Row {
+        recording_mbid: String,
+        recording_name: Option<String>,
+        artist_name: Option<String>,
+        #[serde(default)]
+        artist_mbids: Vec<String>,
+        release_name: Option<String>,
+        length: Option<u64>,
+    }
+    let rows: Vec<Row> = serde_json::from_str(body)?;
+    let read = |r: Row| {
+        Some(TopRecording {
+            mbid: r.recording_mbid,
+            title: r.recording_name?,
+            artist: r.artist_name?,
+            artist_mbids: r.artist_mbids,
+            album: r.release_name,
+            duration_ms: r.length,
+        })
+    };
+    Ok(rows.into_iter().filter_map(read).collect())
+}
+
+/// The `metadata/recording` answer, in the order of `asked`.
+fn described(body: &str, asked: &[String]) -> Result<Vec<TopRecording>, serde_json::Error> {
+    let all: Map<String, Value> = serde_json::from_str(body)?;
+    let one = |mbid: &String| {
+        let r = all.get(mbid)?;
+        let text = |at: &str| r.pointer(at).and_then(Value::as_str).map(str::to_owned);
+        let artists = r.pointer("/artist/artists").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        let id = |a: &Value| a.get("artist_mbid").and_then(Value::as_str).map(str::to_owned);
+        Some(TopRecording {
+            mbid: mbid.clone(),
+            title: text("/recording/name")?,
+            artist: text("/artist/name")?,
+            artist_mbids: artists.iter().filter_map(id).collect(),
+            album: text("/release/name"),
+            duration_ms: r.pointer("/recording/length").and_then(Value::as_u64),
+        })
+    };
+    Ok(asked.iter().filter_map(one).collect())
+}
+
+/// The recordings of a `cf/recommendation` answer the user never played, the best first. An empty
+/// answer: none were made for them yet.
+fn unheard(body: &str) -> Result<Vec<String>, serde_json::Error> {
+    if body.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let v: Value = serde_json::from_str(body)?;
+    let all = v.pointer("/payload/mbids").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let new = all.iter().filter(|r| r.get("latest_listened_at").is_none_or(Value::is_null));
+    Ok(new.filter_map(|r| r.get("recording_mbid")?.as_str().map(str::to_owned)).collect())
+}
+
+fn unreadable(what: &str, e: &serde_json::Error) -> ProviderError {
+    ProviderError::transient(format!("{SERVICE}: unreadable {what}: {e}"))
+}
+
 impl ListenBrainz {
     /// A client for `base` (no trailing `/1/`; [`DEFAULT_BASE_URL`] for the public instance).
     pub fn new(base: &str, token: Secret<String>) -> Result<Self, ProviderError> {
         Ok(Self {
-            http: http::client()?,
+            http: http::client_with_agent(&http::with_contact(None))?,
             base: base.trim_end_matches('/').to_owned(),
             token,
             blocked_until: Mutex::new(None),
@@ -148,6 +257,54 @@ impl ListenBrainz {
             (true, Some(user_name)) => TokenStatus::Valid { user_name },
             _ => TokenStatus::Invalid,
         })
+    }
+
+    /// The playlists ListenBrainz made for `user` (Weekly Jams, Weekly Exploration, the year's
+    /// lists), the newest first.
+    pub async fn created_for(&self, user: &str) -> Result<Vec<MadePlaylist>, ProviderError> {
+        let url = self.address(&["user", user, "playlists", "createdfor"])?;
+        let body = self.send(self.http.get(url), Answer::Page).await?;
+        made_playlists(&body).map_err(|e| unreadable("list of playlists", &e))
+    }
+
+    /// One of those playlists with its songs, as JSPF.
+    pub async fn playlist(&self, made: &MadePlaylist) -> Result<String, ProviderError> {
+        let id = made.uri.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
+        self.send(self.http.get(format!("{}/1/playlist/{id}", self.base)), Answer::Page).await
+    }
+
+    /// The address `<base>/1/<parts>`, each part escaped.
+    fn address(&self, parts: &[&str]) -> Result<reqwest::Url, ProviderError> {
+        let mut url = reqwest::Url::parse(&self.base)
+            .map_err(|e| ProviderError::permanent(format!("{SERVICE}: bad base URL: {e}")))?;
+        url.path_segments_mut()
+            .map_err(|()| ProviderError::permanent(format!("{SERVICE}: the base URL can't take a path")))?
+            .pop_if_empty()
+            .push("1")
+            .extend(parts);
+        Ok(url)
+    }
+
+    /// Songs ListenBrainz recommends to `user` and they never played, the best first.
+    pub async fn recommended(&self, user: &str) -> Result<Vec<TopRecording>, ProviderError> {
+        let mut url = self.address(&["cf", "recommendation", "user", user, "recording"])?;
+        url.query_pairs_mut().append_pair("count", &MOST_RECOMMENDED.to_string());
+        let body = self.send(self.http.get(url), Answer::Page).await?;
+        let songs = unheard(&body).map_err(|e| unreadable("recommendations", &e))?;
+        if songs.is_empty() {
+            return Ok(Vec::new());
+        }
+        let asked = json!({ "recording_mbids": songs, "inc": "artist release" });
+        let url = format!("{}/1/metadata/recording/", self.base);
+        let body = self.send(self.http.post(url).json(&asked), Answer::Page).await?;
+        described(&body, &songs).map_err(|e| unreadable("recordings", &e))
+    }
+
+    /// The songs of an artist that are played most, the first first.
+    pub async fn top_recordings(&self, artist_mbid: &str) -> Result<Vec<TopRecording>, ProviderError> {
+        let url = self.address(&["popularity", "top-recordings-for-artist", artist_mbid])?;
+        let body = self.send(self.http.get(url), Answer::Page).await?;
+        top_recordings(&body).map_err(|e| unreadable("list of songs", &e))
     }
 
     /// `playing_now` for one track.
@@ -174,12 +331,7 @@ impl ListenBrainz {
         title: &str,
     ) -> Result<Option<String>, ProviderError> {
         let at = unix_seconds(listened_at);
-        let mut url = reqwest::Url::parse(&self.base)
-            .map_err(|e| ProviderError::permanent(format!("{SERVICE}: bad base URL: {e}")))?;
-        url.path_segments_mut()
-            .map_err(|()| ProviderError::permanent(format!("{SERVICE}: the base URL can't take a path")))?
-            .pop_if_empty()
-            .extend(["1", "user", user_name, "listens"]);
+        let mut url = self.address(&["user", user_name, "listens"])?;
         // `max_ts` is exclusive: everything at or before the listen, newest first.
         url.query_pairs_mut().append_pair("max_ts", &(at + 1).to_string()).append_pair("count", "100");
         let body = self.send(self.http.get(url), Answer::Page).await?;
@@ -271,8 +423,11 @@ impl ListenBrainz {
         if let Some(until) = reset.window_empty {
             *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
         }
+        if status == 204 && answer == Answer::Page {
+            return Ok(String::new());
+        }
         if (200..300).contains(&status) {
-            return Ok(body);
+            return accepted(body, answer);
         }
         if (300..400).contains(&status) {
             return Err(http::redirected(SERVICE, status));
@@ -288,6 +443,27 @@ impl ListenBrainz {
             return Err(ProviderError::rate_limited(until, message));
         }
         Err(ProviderError::new(classify_http(status, at, None), message))
+    }
+}
+
+/// A 2xx body that LB itself wrote (module docs). Its acknowledgements say `"status": "ok"`;
+/// compatible servers may leave that out, but never send a page or another status.
+fn accepted(body: String, answer: Answer) -> Result<String, ProviderError> {
+    let said = match serde_json::from_str(&body) {
+        Ok(said @ Value::Object(_)) => said,
+        // Some of its data is a bare list.
+        Ok(said @ Value::Array(_)) if answer == Answer::Page => said,
+        _ => {
+            return Err(ProviderError::transient(format!(
+                "{SERVICE} answered with something other than its JSON: it may be blocking this server"
+            )));
+        }
+    };
+    match said.get("status") {
+        Some(status) if answer == Answer::Ack && status != "ok" => {
+            Err(ProviderError::transient(format!("{SERVICE} did not acknowledge: status {status}")))
+        }
+        _ => Ok(body),
     }
 }
 
@@ -460,5 +636,39 @@ mod tests {
         // Review (session 004, night): a nonsense header must not overflow (debug panic).
         h.insert("x-ratelimit-reset-in", i64::MAX.to_string().parse().unwrap());
         assert_eq!(rate_limit_reset(&h, UnixMs(1_000)).reset_at, Some(UnixMs(i64::MAX)));
+    }
+
+    #[test]
+    fn songs_to_try_are_read_as_documented() {
+        let top = r#"[{"artist_mbids":["b7ffd2af-418f-4be2-bdd1-22f8b48613da"],"artist_name":"Nine Inch Nails","length":373133,
+            "recording_mbid":"13dd61c7-ce73-4e97-9f0c-9f0e53144411","recording_name":"Closer","release_name":"The Downward Spiral",
+            "total_listen_count":1380798},{"recording_mbid":"x","recording_name":null,"artist_name":null}]"#;
+        assert!(accepted(top.to_owned(), Answer::Page).is_ok(), "a bare list is an answer");
+        assert!(accepted(top.to_owned(), Answer::Ack).is_err());
+        let top = top_recordings(top).unwrap();
+        assert_eq!(top.len(), 1);
+        assert_eq!((top[0].title.as_str(), top[0].duration_ms), ("Closer", Some(373_133)));
+
+        let made = r#"{"payload":{"mbids":[{"recording_mbid":"a","score":9.3,"latest_listened_at":null},
+            {"recording_mbid":"b","score":8.1,"latest_listened_at":"2026-01-01T00:00:00Z"},{"recording_mbid":"c","score":7}]}}"#;
+        assert_eq!(unheard(made).unwrap(), ["a", "c"]);
+        assert_eq!(unheard("").unwrap().len(), 0, "none made yet");
+        let about = r#"{"c":{"recording":{"name":"Raver","length":299000},"release":{"name":"Untrue"},
+            "artist":{"name":"Burial","artists":[{"artist_mbid":"9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6","name":"Burial"}]}}}"#;
+        let told = described(about, &["a".into(), "c".into()]).unwrap();
+        assert_eq!(told.len(), 1);
+        assert_eq!((told[0].title.as_str(), told[0].album.as_deref()), ("Raver", Some("Untrue")));
+        assert_eq!(told[0].artist_mbids, ["9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6"]);
+    }
+
+    #[test]
+    fn the_playlists_made_for_somebody_name_their_maker() {
+        let body = r#"{"playlists":[
+            {"playlist":{"identifier":"https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c","title":"Weekly Jams","track":[],
+              "extension":{"https://musicbrainz.org/doc/jspf#playlist":{"additional_metadata":{"algorithm_metadata":{"source_patch":"weekly-jams"}}}}}},
+            {"playlist":{"identifier":"https://listenbrainz.org/playlist/../user","title":"Odd"}}]}"#;
+        let made = made_playlists(body).unwrap();
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].maker, "weekly-jams");
     }
 }

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO claim (artist_id, release_group_id, release_id, recording_id, track_id, field, value, source,\n                                file_id, record_id, confidence, observed_at)\n             SELECT CASE WHEN value ->> 0 = 'artist' THEN value ->> 1 END,\n                    CASE WHEN value ->> 0 = 'release_group' THEN value ->> 1 END,\n                    CASE WHEN value ->> 0 = 'release' THEN value ->> 1 END,\n                    CASE WHEN value ->> 0 = 'recording' THEN value ->> 1 END,\n                    CASE WHEN value ->> 0 = 'track' THEN value ->> 1 END,\n                    value ->> 2, value ->> 3, value ->> 4, ?, ?, value ->> 5, ? FROM json_each(?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "61570daf980b69ba9dce77611f549fa6de5471431d84c4e3531af29618409062"
+}

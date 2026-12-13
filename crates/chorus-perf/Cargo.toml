@@ -19,6 +19,8 @@ serde_json.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
 axum.workspace = true
 futures-util = { version = "0.3", default-features = false }
+# Read sample public ids (uuids) out of the run database, read-only (runtime queries, not the macros).
+sqlx.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

@@ -1,0 +1,61 @@
+import type { Track } from "./data";
+
+export { clock } from "./view";
+
+/** "33 minutes", "5 hours". */
+export function span(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return count(minutes, "minute");
+  return count(Math.round(minutes / 60), "hour");
+}
+
+export function count(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
+const PROVIDERS = { ytmusic: "YouTube Music", youtube: "YouTube", soundcloud: "SoundCloud", bandcamp: "Bandcamp" };
+
+export function provider(id: keyof typeof PROVIDERS): string {
+  return PROVIDERS[id];
+}
+
+/** "FLAC", "Opus 160", or the stream's source. */
+export function format(t: Track): string {
+  if (t.streamed !== null && t.streamed !== undefined) return PROVIDERS[t.streamed];
+  const name = t.codec.length <= 4 ? t.codec.toUpperCase() : t.codec.charAt(0).toUpperCase() + t.codec.slice(1);
+  const lossless = ["flac", "alac", "wav", "aiff", "wavpack", "ape"].includes(t.codec);
+  const rate = t.bitrate_kbps;
+  return lossless || rate === null || rate === undefined || rate === 0 ? name : `${name} ${String(rate)}`;
+}
+
+/** Where a song list comes from, named as people know it. */
+export function source(from: string): string {
+  const names: Record<string, string> = {
+    ours: "your library", catalogue: "the catalogue file", musicbrainz: "MusicBrainz",
+    ytmusic: "YouTube Music", youtube: "YouTube", soundcloud: "SoundCloud", bandcamp: "Bandcamp",
+  };
+  return names[from] ?? from;
+}
+
+/** "Today", "Yesterday", "Thursday", "3 December". */
+export function day(at: number, now = Date.now()): string {
+  const start = (t: number): number => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((start(now) - start(at)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  const d = new Date(at);
+  if (days < 7) return d.toLocaleDateString("en", { weekday: "long" });
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleDateString("en", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/** "today", "yesterday", "5 days ago", "8 months ago". */
+export function ago(at: number, now = Date.now()): string {
+  const days = Math.floor((now - at) / 86_400_000);
+  const near = day(at, now).toLowerCase();
+  if (near === "today" || near === "yesterday") return near;
+  if (days < 14) return `${count(Math.max(days, 2), "day")} ago`;
+  if (days < 60) return `${count(Math.floor(days / 7), "week")} ago`;
+  if (days < 730) return `${count(Math.floor(days / 30.4), "month")} ago`;
+  return `${count(Math.floor(days / 365), "year")} ago`;
+}

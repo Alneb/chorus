@@ -1,4 +1,4 @@
-//! Outbox jobs other than listens (table `sink_job`, migration 0004): mirroring likes and
+//! Outbox jobs other than listens (table `sink_job`): mirroring likes and
 //! deleting listens at the services. Same state machine as the listen outbox
 //! (`chorus_domain::outbox::Delivery`), same lease and same rules: an acknowledged (`sent`) job is
 //! final, a held one waits for new credentials, a switched-off sink's jobs wait untouched.
@@ -7,8 +7,10 @@
 //! its body and bumps its `version` instead of queueing a second job. A worker settles only the
 //! version it sent; a body that changed while the request was in flight stays pending, due now.
 
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::{Id, ScrobbleAccountId, UserId};
 use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, Sink};
+
+use crate::sink::AccountRef;
 use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -21,7 +23,7 @@ fn corrupt(column: &'static str, value: impl Into<String>) -> StoreError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaimedJob {
     pub id: i64,
-    pub user: UserId,
+    pub account: ScrobbleAccountId,
     pub job: Job,
     /// The body's version; [`WriteTx::settle_job`] stores the outcome only for this version.
     pub version: i64,
@@ -32,7 +34,7 @@ pub struct ClaimedJob {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredJob {
     pub id: i64,
-    pub sink: Sink,
+    pub account: ScrobbleAccountId,
     pub subject: String,
     pub job: Job,
     pub state: DeliveryState,
@@ -66,13 +68,12 @@ fn job(body: &str) -> Result<Job> {
 }
 
 impl Store {
-    /// A user's jobs for a sink, oldest first.
-    pub async fn jobs(&self, user: UserId, sink: Sink) -> Result<Vec<StoredJob>> {
-        let (u, s) = (user.raw(), sink.as_str());
+    /// An account's jobs, oldest first.
+    pub async fn jobs(&self, account: ScrobbleAccountId) -> Result<Vec<StoredJob>> {
+        let a = account.raw();
         let rows = sqlx::query!(
-            r#"SELECT id AS "id!: i64", subject, body, state, reason FROM sink_job WHERE user_id = ? AND sink = ? ORDER BY id"#,
-            u,
-            s
+            r#"SELECT id AS "id!: i64", subject, body, state, reason FROM sink_job WHERE account_id = ? ORDER BY id"#,
+            a
         )
         .fetch_all(self.reader())
         .await?;
@@ -80,7 +81,7 @@ impl Store {
             .map(|r| {
                 Ok(StoredJob {
                     id: r.id,
-                    sink,
+                    account,
                     subject: r.subject,
                     job: job(&r.body)?,
                     state: DeliveryState::parse(&r.state).ok_or_else(|| corrupt("state", &r.state))?,
@@ -89,83 +90,60 @@ impl Store {
             })
             .collect()
     }
-
-    /// Jobs per state for one user and sink (`chorusd sink list`).
-    pub async fn user_job_counts(&self, user: UserId, sink: Sink) -> Result<Vec<(DeliveryState, u64)>> {
-        let (u, s) = (user.raw(), sink.as_str());
-        let rows = sqlx::query!(
-            r#"SELECT state, COUNT(*) AS "n!: i64" FROM sink_job WHERE user_id = ? AND sink = ? GROUP BY state ORDER BY state"#,
-            u,
-            s
-        )
-        .fetch_all(self.reader())
-        .await?;
-        rows.into_iter()
-            .map(|r| {
-                let st = DeliveryState::parse(&r.state).ok_or_else(|| corrupt("state", &r.state))?;
-                Ok((st, u64::try_from(r.n).unwrap_or(0)))
-            })
-            .collect()
-    }
 }
 
 impl WriteTx {
-    /// Queue `job` for every sink the user forwards to that can do it.
-    pub(crate) async fn queue_job_for_enabled(&mut self, user: UserId, subject: &str, job: &Job) -> Result<Vec<Sink>> {
-        let u = user.raw();
-        let sinks =
-            sqlx::query_scalar!("SELECT sink FROM scrobble_sink WHERE user_id = ? AND enabled = 1 ORDER BY sink", u)
-                .fetch_all(self.conn())
-                .await?;
+    /// Queue `job` for every enabled account of `user` that can do it (owner, session 009: loves
+    /// go to every account that can take them). Returns the accounts it was queued for.
+    pub(crate) async fn queue_job_for_enabled(
+        &mut self,
+        user: UserId,
+        subject: &str,
+        job: &Job,
+    ) -> Result<Vec<AccountRef>> {
         let mut queued = Vec::new();
-        for s in sinks {
-            let sink = Sink::parse(&s).ok_or_else(|| corrupt("sink", &s))?;
-            if self.queue_job(user, sink, subject, job).await? {
-                queued.push(sink);
+        for account in self.enabled_accounts(user).await? {
+            if self.queue_job(&account, subject, job).await? {
+                queued.push(account);
             }
         }
         Ok(queued)
     }
 
-    /// Queue `job` for `sink` only if `user` forwards to it (a correction for one service).
-    pub(crate) async fn queue_job_if_enabled(
+    /// Queue `job` for `user`'s enabled accounts speaking `protocol` only (a correction that only
+    /// means something to one protocol, such as ListenBrainz feedback by MBID).
+    pub(crate) async fn queue_job_for_protocol(
         &mut self,
         user: UserId,
-        sink: Sink,
+        protocol: Sink,
         subject: &str,
         job: &Job,
     ) -> Result<bool> {
-        let (u, s) = (user.raw(), sink.as_str());
-        let on = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM scrobble_sink WHERE user_id = ? AND sink = ? AND enabled = 1) AS "on!: bool""#,
-            u,
-            s
-        )
-        .fetch_one(self.conn())
-        .await?;
-        if !on {
-            return Ok(false);
+        let mut any = false;
+        for account in self.enabled_accounts(user).await? {
+            if account.protocol == protocol {
+                any |= self.queue_job(&account, subject, job).await?;
+            }
         }
-        self.queue_job(user, sink, subject, job).await
+        Ok(any)
     }
 
-    /// Queue `job` for `sink` (whether or not it is switched on: a switched-off sink's jobs wait),
-    /// replacing the body of an open job about the same subject. Returns false when the sink
-    /// can't do this kind of job (Last.fm deletes).
-    pub(crate) async fn queue_job(&mut self, user: UserId, sink: Sink, subject: &str, job: &Job) -> Result<bool> {
-        if !sink.supports(job.kind()) {
+    /// Queue `job` for `account` (whether or not it is switched on: a switched-off account's jobs
+    /// wait), replacing the body of an open job about the same subject. Returns false when the
+    /// protocol can't do this kind of job (Last.fm deletes).
+    pub(crate) async fn queue_job(&mut self, account: &AccountRef, subject: &str, job: &Job) -> Result<bool> {
+        if !account.protocol.supports(job.kind()) {
             return Ok(false);
         }
         let body = serde_json::to_string(job).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))?;
-        let (u, s, kind, now) = (user.raw(), sink.as_str(), job.kind().as_str(), self.now().0);
+        let (a, p, kind, now) = (account.id.raw(), account.protocol.as_str(), job.kind().as_str(), self.now().0);
         let replaced = sqlx::query!(
             r#"UPDATE sink_job SET body = ?1, version = version + 1, updated_at = ?2,
                    next_at = CASE WHEN state = 'pending' THEN ?2 ELSE next_at END
-               WHERE user_id = ?3 AND sink = ?4 AND subject = ?5 AND kind = ?6 AND state IN ('pending', 'held')"#,
+               WHERE account_id = ?3 AND subject = ?4 AND kind = ?5 AND state IN ('pending', 'held')"#,
             body,
             now,
-            u,
-            s,
+            a,
             subject,
             kind
         )
@@ -173,10 +151,10 @@ impl WriteTx {
         .await?;
         if replaced.rows_affected() == 0 {
             sqlx::query!(
-                r#"INSERT INTO sink_job (user_id, sink, kind, subject, body, state, next_at, created_at, updated_at)
+                r#"INSERT INTO sink_job (account_id, protocol, kind, subject, body, state, next_at, created_at, updated_at)
                    VALUES (?1, ?2, ?3, ?4, ?5, 'pending', ?6, ?6, ?6)"#,
-                u,
-                s,
+                a,
+                p,
                 kind,
                 subject,
                 body,
@@ -189,7 +167,7 @@ impl WriteTx {
     }
 
     /// Claim up to `limit` jobs for `sink` due at `now`, oldest first, leasing them for
-    /// `lease_ms` (as [`WriteTx::claim_due`] does for listens). A switched-off user's jobs wait.
+    /// `lease_ms` (as [`WriteTx::claim_due`] does for listens). A switched-off account's jobs wait.
     pub async fn claim_due_jobs(
         &mut self,
         sink: Sink,
@@ -199,11 +177,10 @@ impl WriteTx {
     ) -> Result<Vec<ClaimedJob>> {
         let (s, t, lim) = (sink.as_str(), now.0, i64::from(limit));
         let rows = sqlx::query!(
-            r#"SELECT j.id AS "id!: i64", j.user_id, j.body, j.version, j.state, j.attempts, j.next_at, j.last_error,
+            r#"SELECT j.id AS "id!: i64", j.account_id, j.body, j.version, j.state, j.attempts, j.next_at, j.last_error,
                       j.reason, j.updated_at
-               FROM sink_job j
-               WHERE j.sink = ?1 AND j.state = 'pending' AND j.next_at <= ?2
-                 AND EXISTS (SELECT 1 FROM scrobble_sink s WHERE s.user_id = j.user_id AND s.sink = j.sink AND s.enabled = 1)
+               FROM sink_job j JOIN scrobble_account a ON a.id = j.account_id
+               WHERE j.protocol = ?1 AND a.enabled = 1 AND j.state = 'pending' AND j.next_at <= ?2
                ORDER BY j.id LIMIT ?3"#,
             s,
             t,
@@ -217,7 +194,7 @@ impl WriteTx {
             sqlx::query!("UPDATE sink_job SET next_at = ? WHERE id = ?", lease, r.id).execute(self.conn()).await?;
             out.push(ClaimedJob {
                 id: r.id,
-                user: Id::from_raw(r.user_id),
+                account: Id::from_raw(r.account_id),
                 job: job(&r.body)?,
                 version: r.version,
                 delivery: delivery(&r.state, r.attempts, r.next_at, r.last_error.as_deref(), r.reason, r.updated_at)?,
@@ -263,30 +240,28 @@ impl WriteTx {
         Ok(false)
     }
 
-    /// Held jobs of `user` for `sink` are due again (the credentials were fixed).
-    pub(crate) async fn release_held_jobs(&mut self, user: UserId, sink: Sink) -> Result<u64> {
-        let (u, s, now) = (user.raw(), sink.as_str(), self.now().0);
+    /// Held jobs of `account` are due again (the credentials were fixed).
+    pub(crate) async fn release_held_jobs(&mut self, account: ScrobbleAccountId) -> Result<u64> {
+        let (a, now) = (account.raw(), self.now().0);
         let done = sqlx::query!(
             r#"UPDATE sink_job SET state = 'pending', next_at = ?1, updated_at = ?1
-               WHERE user_id = ?2 AND sink = ?3 AND state = 'held'"#,
+               WHERE account_id = ?2 AND state = 'held'"#,
             now,
-            u,
-            s
+            a
         )
         .execute(self.conn())
         .await?;
         Ok(done.rows_affected())
     }
 
-    /// Pending jobs of `user` for `sink` are due now ("try now").
-    pub(crate) async fn retry_jobs_now(&mut self, user: UserId, sink: Sink) -> Result<u64> {
-        let (u, s, now) = (user.raw(), sink.as_str(), self.now().0);
+    /// Pending jobs of `account` are due now ("try now").
+    pub(crate) async fn retry_jobs_now(&mut self, account: ScrobbleAccountId) -> Result<u64> {
+        let (a, now) = (account.raw(), self.now().0);
         let done = sqlx::query!(
             r#"UPDATE sink_job SET next_at = ?1, updated_at = ?1
-               WHERE user_id = ?2 AND sink = ?3 AND state = 'pending' AND next_at > ?1"#,
+               WHERE account_id = ?2 AND state = 'pending' AND next_at > ?1"#,
             now,
-            u,
-            s
+            a
         )
         .execute(self.conn())
         .await?;

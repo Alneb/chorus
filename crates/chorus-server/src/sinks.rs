@@ -1,10 +1,10 @@
-//! Forwarding listens to each user's ListenBrainz and Last.fm accounts
-//! (docs/design/SCROBBLES.md §"Sink accounts", SINKS-IMPORTS.md §"How the core calls it").
+//! Forwarding listens to each user's scrobble accounts, any number per person, each a protocol at
+//! an address (docs/REFACTOR-scrobble-accounts.md, design/SCROBBLES.md §"Sink accounts").
 //!
 //! Two ports meet here. The core's [`ScrobbleSink`] (chorus-services) is one object per
-//! *service* serving every user; the clients in chorus-providers are one per *account*.
-//! [`AccountSink`] joins them: for each user it loads the account, opens the sealed credential,
-//! builds (and keeps) that user's client, and forwards. It also keeps the account's health:
+//! *protocol* serving every account; the clients in chorus-providers are one per *account*.
+//! [`AccountSink`] joins them: for each account it loads the row, opens the sealed credential,
+//! builds (and keeps) that account's client at its own address, and forwards. It also keeps the account's health:
 //! * the service refused the credential (401, lfm 9…) → the account is marked `needs_auth` (for
 //!   the generation that failed only) and every later delivery is held **without a request**, so
 //!   a revoked token never spins;
@@ -20,10 +20,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chorus_auth::seal::Sealer;
-use chorus_domain::id::UserId;
+use chorus_domain::id::{ScrobbleAccountId, UserId};
 use chorus_domain::like::Feeling;
 use chorus_domain::listen::ListenText;
-use chorus_domain::outbox::{AccountState, FailureClass, Job, Outcome, Sink, delete_lookup_miss};
+use chorus_domain::outbox::{AccountState, BaseUrl, FailureClass, Job, Outcome, Sink, delete_lookup_miss};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
 use chorus_domain::settings::ServerSettings;
@@ -68,7 +68,23 @@ pub struct LastFmApp {
     shared_secret: Secret<String>,
 }
 
+/// The Last.fm-protocol endpoint of an account's address: Last.fm and Libre.fm serve `/2.0/`, and
+/// a redirect from `/2.0` would turn a POST into a GET.
+pub fn lastfm_endpoint(base_url: &BaseUrl) -> String {
+    format!("{base_url}/")
+}
+
 impl LastFmApp {
+    /// Where a person approves chorus for an account at `base_url`: the configured page for
+    /// Last.fm itself, `<origin>/api/auth/` elsewhere (Libre.fm's layout).
+    pub fn auth_url_for(&self, base_url: &BaseUrl) -> String {
+        if BaseUrl::parse(&self.url).is_ok_and(|u| u == *base_url) {
+            self.auth_url.clone()
+        } else {
+            format!("{}/api/auth/", base_url.origin())
+        }
+    }
+
     /// A copy of the API account for one client (`ApiAccount` is deliberately not `Clone`).
     pub fn account(&self) -> ApiAccount {
         ApiAccount {
@@ -81,6 +97,7 @@ impl LastFmApp {
 /// The resolved [`SinkArgs`].
 #[derive(Debug)]
 pub struct SinkConfig {
+    /// Where a new ListenBrainz-protocol account goes when no address is given.
     pub lb_url: String,
     /// `None` until the owner registers an API account: Last.fm forwarding stays off.
     pub lastfm: Option<LastFmApp>,
@@ -175,7 +192,7 @@ const fn lb_feedback(f: Option<Feeling>) -> Feedback {
     }
 }
 
-/// A user's client, for the account generation it was built from.
+/// An account's client, for the generation it was built from.
 #[derive(Debug, Clone)]
 struct Ready {
     generation: u32,
@@ -184,14 +201,14 @@ struct Ready {
     client: Arc<Client>,
 }
 
-/// The core's per-service sink, backed by each user's account (see the module docs).
+/// The core's per-protocol sink, backed by each account (see the module docs).
 #[derive(Debug)]
 pub struct AccountSink {
     sink: Sink,
     store: Store,
     sealer: Arc<Sealer>,
     config: Arc<SinkConfig>,
-    clients: Mutex<HashMap<UserId, Ready>>,
+    clients: Mutex<HashMap<ScrobbleAccountId, Ready>>,
 }
 
 /// Why a user's deliveries can't go now: held (`Auth`) or retried later (`Transient`).
@@ -204,17 +221,18 @@ impl AccountSink {
         Self { sink, store, sealer, config, clients: Mutex::default() }
     }
 
-    /// The user's client, or the outcome every listen gets without one.
-    async fn ready(&self, user: UserId) -> Result<Ready, Outcome> {
-        let account = match self.store.sink_account(user, self.sink).await {
-            Ok(Some(a)) => a,
-            Ok(None) => return Err(refused(RetryClass::Auth, format!("no {} account is set", self.sink))),
+    /// The account's client, or the outcome every listen gets without one.
+    async fn ready(&self, id: ScrobbleAccountId) -> Result<Ready, Outcome> {
+        let account = match self.store.sink_account(id).await {
+            Ok(Some(a)) if a.protocol == self.sink => a,
+            Ok(_) => return Err(refused(RetryClass::Auth, format!("no such {} account", self.sink))),
             Err(e) => return Err(refused(RetryClass::Transient, format!("reading the account: {e}"))),
         };
         if account.state == AccountState::NeedsAuth {
-            return Err(refused(RetryClass::Auth, format!("the {} account needs new credentials", self.sink)));
+            let at = &account.base_url;
+            return Err(refused(RetryClass::Auth, format!("the {} account at {at} needs new credentials", self.sink)));
         }
-        let cached = self.clients.lock().unwrap_or_else(PoisonError::into_inner).get(&user).cloned();
+        let cached = self.clients.lock().unwrap_or_else(PoisonError::into_inner).get(&id).cloned();
         if let Some(r) = cached.filter(|r| r.generation == account.generation && r.account_name == account.account_name)
         {
             return Ok(r);
@@ -223,7 +241,7 @@ impl AccountSink {
             Ok(c) => c,
             Err(e) => {
                 if e.class == RetryClass::Auth {
-                    self.note(user, account.generation, &e).await;
+                    self.note(id, account.generation, &e).await;
                 }
                 return Err(refused(e.class, e.message));
             }
@@ -233,39 +251,46 @@ impl AccountSink {
             account_name: account.account_name.clone(),
             client: Arc::new(client),
         };
-        self.clients.lock().unwrap_or_else(PoisonError::into_inner).insert(user, r.clone());
+        self.clients.lock().unwrap_or_else(PoisonError::into_inner).insert(id, r.clone());
         Ok(r)
     }
 
     fn build(&self, account: &SinkAccount) -> Result<Client, ProviderError> {
         let secret = self
             .sealer
-            .open_sink(account.user, account.sink, &account.sealed)
+            .open_sink(account.user, account.protocol, &account.base_url, &account.sealed)
             .map_err(|e| ProviderError::auth(e.to_string()))?;
-        match self.sink {
-            Sink::ListenBrainz => Ok(Client::Lb(ListenBrainz::new(&self.config.lb_url, secret)?)),
+        let url = account.base_url.as_str();
+        match account.protocol {
+            Sink::ListenBrainz => Ok(Client::Lb(ListenBrainz::new(url, secret)?)),
             Sink::LastFm => {
                 let Some(app) = &self.config.lastfm else {
                     return Err(ProviderError::transient("Last.fm API account not configured"));
                 };
-                Ok(Client::LastFm(LastFm::new(&app.url, &app.auth_url, app.account(), Some(secret))?))
+                let auth = app.auth_url_for(&account.base_url);
+                Ok(Client::LastFm(LastFm::new(
+                    &lastfm_endpoint(&account.base_url),
+                    &auth,
+                    app.account(),
+                    Some(secret),
+                )?))
             }
         }
     }
 
     /// Record a failure of the account (an auth failure also marks it `needs_auth`).
-    async fn note(&self, user: UserId, generation: u32, e: &ProviderError) {
+    async fn note(&self, account: ScrobbleAccountId, generation: u32, e: &ProviderError) {
         let note = SinkNote::Failed { class: FailureClass::from(e.class), text: e.message.clone() };
-        self.write_note(user, generation, &note).await;
+        self.write_note(account, generation, &note).await;
         if e.class == RetryClass::Auth {
-            warn!(sink = %self.sink, user = user.raw(), reason = %e.message, "credentials refused; account needs new ones, deliveries held");
+            warn!(sink = %self.sink, account = account.raw(), reason = %e.message, "credentials refused; account needs new ones, deliveries held");
         }
     }
 
-    async fn write_note(&self, user: UserId, generation: u32, note: &SinkNote) {
+    async fn write_note(&self, account: ScrobbleAccountId, generation: u32, note: &SinkNote) {
         let res = async {
             let mut tx = self.store.write().await?;
-            tx.note_sink_result(user, self.sink, generation, note).await?;
+            tx.note_sink_result(account, generation, note).await?;
             tx.commit().await
         }
         .await;
@@ -275,20 +300,20 @@ impl AccountSink {
     }
 
     /// What a batch's outcomes say about the account.
-    async fn note_outcomes(&self, user: UserId, generation: u32, outcomes: &[Outcome]) {
+    async fn note_outcomes(&self, account: ScrobbleAccountId, generation: u32, outcomes: &[Outcome]) {
         let worst = outcomes.iter().find_map(|o| match o {
             Outcome::Refused { class: RetryClass::Auth, reason } => Some(ProviderError::auth(reason.clone())),
             _ => None,
         });
         if let Some(e) = worst {
-            self.note(user, generation, &e).await;
+            self.note(account, generation, &e).await;
             return;
         }
         if outcomes.iter().any(|o| matches!(o, Outcome::Accepted)) {
-            self.write_note(user, generation, &SinkNote::Ok).await;
+            self.write_note(account, generation, &SinkNote::Ok).await;
         } else if let Some(Outcome::Refused { class, reason }) = outcomes.first() {
             // Nothing got through: record why (an outage, a rate limit, bad data).
-            self.note(user, generation, &ProviderError::new(*class, reason.clone())).await;
+            self.note(account, generation, &ProviderError::new(*class, reason.clone())).await;
         }
     }
 }
@@ -298,48 +323,57 @@ impl ScrobbleSink for AccountSink {
         self.sink
     }
 
-    async fn submit(&self, user: UserId, listens: &[OutgoingListen]) -> Vec<Outcome> {
-        let ready = match self.ready(user).await {
+    async fn submit(&self, account: ScrobbleAccountId, listens: &[OutgoingListen]) -> Vec<Outcome> {
+        let ready = match self.ready(account).await {
             Ok(r) => r,
             Err(o) => return vec![o; listens.len()],
         };
         let batch: Vec<SinkListen> = listens.iter().map(|l| SinkListen { at: l.at, text: l.text.clone() }).collect();
         let outcomes = ready.client.submit(&batch).await;
-        self.note_outcomes(user, ready.generation, &outcomes).await;
+        self.note_outcomes(account, ready.generation, &outcomes).await;
         outcomes
     }
 
-    async fn run_job(&self, user: UserId, job: &Job) -> Outcome {
-        let ready = match self.ready(user).await {
+    async fn run_job(&self, account: ScrobbleAccountId, job: &Job) -> Outcome {
+        let ready = match self.ready(account).await {
             Ok(r) => r,
             Err(o) => return o,
         };
         let outcome = ready.client.run_job(job, &ready.account_name).await;
         match &outcome {
-            Outcome::Accepted => self.write_note(user, ready.generation, &SinkNote::Ok).await,
+            Outcome::Accepted => self.write_note(account, ready.generation, &SinkNote::Ok).await,
             // A job refused for its own data (no MBID, nothing to delete) says nothing about the account.
             Outcome::Refused { class: RetryClass::Permanent, .. } => {}
             Outcome::Refused { class, reason } => {
-                self.note(user, ready.generation, &ProviderError::new(*class, reason.clone())).await;
+                self.note(account, ready.generation, &ProviderError::new(*class, reason.clone())).await;
             }
         }
         outcome
     }
 
+    /// Every enabled account of `user` speaking this protocol; the last failure, if any.
     async fn now_playing(&self, user: UserId, text: &ListenText) -> Result<(), RetryClass> {
-        let ready = self.ready(user).await.map_err(|o| match o {
-            Outcome::Refused { class, .. } => class,
-            Outcome::Accepted => RetryClass::Transient,
-        })?;
-        match ready.client.now_playing(text).await {
-            Ok(()) => Ok(()),
-            Err(e) => {
-                if e.class == RetryClass::Auth {
-                    self.note(user, ready.generation, &e).await;
+        let accounts = self.store.sink_accounts(user).await.map_err(|_| RetryClass::Transient)?;
+        let mut result = Ok(());
+        for a in accounts.iter().filter(|a| a.enabled && a.protocol == self.sink) {
+            let ready = match self.ready(a.id).await {
+                Ok(r) => r,
+                Err(o) => {
+                    result = Err(match o {
+                        Outcome::Refused { class, .. } => class,
+                        Outcome::Accepted => RetryClass::Transient,
+                    });
+                    continue;
                 }
-                Err(e.class)
+            };
+            if let Err(e) = ready.client.now_playing(text).await {
+                if e.class == RetryClass::Auth {
+                    self.note(a.id, ready.generation, &e).await;
+                }
+                result = Err(e.class);
             }
         }
+        result
     }
 }
 
@@ -395,8 +429,8 @@ pub async fn run_outbox(
     info!("outbox delivery stopped");
 }
 
-/// Forward "now playing" to every sink the user has an active account at. Best effort: a
-/// failure is logged and dropped (Last.fm: "should not be retried"), and each call is bounded.
+/// Forward "now playing" to every enabled account of the user. Best effort: a failure is logged
+/// and dropped (Last.fm: "should not be retried"), and each protocol's calls are bounded.
 pub async fn run_now_playing(
     sinks: Vec<Arc<AccountSink>>,
     mut reports: mpsc::Receiver<NowPlayingReport>,
@@ -408,10 +442,6 @@ pub async fn run_now_playing(
             _ = stop.changed() => break,
         };
         for s in &sinks {
-            let enabled = matches!(s.store.sink_account(report.user, s.sink).await, Ok(Some(a)) if a.enabled);
-            if !enabled {
-                continue;
-            }
             match tokio::time::timeout(Duration::from_secs(15), s.now_playing(report.user, &report.text)).await {
                 Ok(Ok(())) => debug!(sink = %s.sink, "now playing forwarded"),
                 Ok(Err(class)) => debug!(sink = %s.sink, ?class, "now playing not forwarded"),

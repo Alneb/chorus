@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO credit_role (artist_id, role, source, recording_id) VALUES (?, 'composer', 'file_tag', ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "f2dd6c77fe5cc6b7961105893e8043a47c0305d0663800407367a996c7f0a2dd"
+}

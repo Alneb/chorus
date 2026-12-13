@@ -1,0 +1,118 @@
+// The address bar is the only state of where the user is. Places, not screens (STYLE.md §5).
+import type { Schemas } from "./api/client";
+
+export type Route =
+  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" }
+  | { page: "album"; id: Schemas["ReleaseUid"] }
+  | { page: "artist"; id: Schemas["ArtistUid"] }
+  | { page: "playlist"; id: Schemas["PlaylistUid"] }
+  | { page: "folder"; id: Schemas["PlaylistFolderUid"] }
+  | { page: "song"; id: Schemas["RecordingUid"] }
+  | { page: "genre"; id: Schemas["GenreUid"] }
+  | { page: "composer"; id: Schemas["ArtistUid"] }
+  | { page: "edit"; of: Schemas["LibraryRef"] }
+  /** An album or artist in full by its address anywhere: `ytmusic:…`, `musicbrainz:…`. */
+  | { page: "found"; what: "album" | "artist"; at: string }
+  | { page: "lost" };
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** The address names the kind of thing, so a uuid there is an id of that kind. */
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller names the kind
+function isUid<U extends string>(s: string): s is U {
+  return UUID.test(s);
+}
+
+const PLAIN = ["search", "discover", "albums", "artists", "songs", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "composers", "server", "tidy"] as const;
+
+/** A hand-typed address may hold a stray `%`. */
+function decoded(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+export function parse(path: string): Route {
+  const [first = "", second = "", third = ""] = path.split("/").filter((p) => p !== "");
+  if (first === "") return { page: "home" };
+  if (second === "") {
+    const plain = PLAIN.find((p) => p === first);
+    return plain === undefined ? { page: "lost" } : { page: plain };
+  }
+  if (first === "album" && isUid<Schemas["ReleaseUid"]>(second)) return { page: "album", id: second };
+  if (first === "artist" && isUid<Schemas["ArtistUid"]>(second)) return { page: "artist", id: second };
+  if (first === "playlist" && isUid<Schemas["PlaylistUid"]>(second)) return { page: "playlist", id: second };
+  if (first === "folder" && isUid<Schemas["PlaylistFolderUid"]>(second)) return { page: "folder", id: second };
+  if (first === "song" && isUid<Schemas["RecordingUid"]>(second)) return { page: "song", id: second };
+  if (first === "composer" && isUid<Schemas["ArtistUid"]>(second)) return { page: "composer", id: second };
+  if (first === "genre" && isUid<Schemas["GenreUid"]>(second)) return { page: "genre", id: second };
+  if (first === "found" && (second === "album" || second === "artist") && third !== "") return { page: "found", what: second, at: decoded(third) };
+  if (first === "edit") {
+    if (second === "recording" && isUid<Schemas["RecordingUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+    if (second === "release" && isUid<Schemas["ReleaseUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+    if (second === "release_group" && isUid<Schemas["ReleaseGroupUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+    if (second === "artist" && isUid<Schemas["ArtistUid"]>(third)) return { page: "edit", of: { kind: second, id: third } };
+  }
+  return { page: "lost" };
+}
+
+export function href(r: Route): string {
+  if (r.page === "home") return "/";
+  if (r.page === "edit") return `/edit/${r.of.kind}/${r.of.id}`;
+  if (r.page === "found") return `/found/${r.what}/${encodeURIComponent(r.at)}`;
+  return "id" in r ? `/${r.page}/${r.id}` : `/${r.page}`;
+}
+
+class Router {
+  path = $state(window.location.pathname);
+  route = $derived(parse(this.path));
+  /** Scroll positions by history entry, so Back returns to the same place. */
+  #tops = new Map<string, number>();
+  #entry: string = crypto.randomUUID();
+
+  constructor() {
+    history.replaceState({ entry: this.#entry }, "");
+    window.addEventListener("popstate", (e) => {
+      this.#remember();
+      const state: unknown = e.state;
+      const entry =
+        typeof state === "object" && state !== null && "entry" in state && typeof state.entry === "string"
+          ? state.entry
+          : crypto.randomUUID();
+      this.#entry = entry;
+      this.path = window.location.pathname;
+    });
+  }
+
+  #remember(): void {
+    const view = document.querySelector("[data-view]");
+    if (view !== null) this.#tops.set(this.#entry, view.scrollTop);
+  }
+
+  /** Where the page was when it was last left. */
+  get top(): number {
+    return this.#tops.get(this.#entry) ?? 0;
+  }
+
+  go(to: Route | string): void {
+    const path = typeof to === "string" ? to : href(to);
+    if (path === this.path) return;
+    this.#remember();
+    this.#entry = crypto.randomUUID();
+    history.pushState({ entry: this.#entry }, "", path);
+    this.path = path;
+  }
+
+  /** Plain clicks on our own links stay in the page. */
+  follow = (e: MouseEvent): void => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target instanceof Element ? e.target.closest("a") : null;
+    if (link?.origin !== window.location.origin || link.target !== "" || link.download !== "") return;
+    if (parse(link.pathname).page === "lost") return;
+    e.preventDefault();
+    this.go(link.pathname);
+  };
+}
+
+export const router = new Router();

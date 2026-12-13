@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.recording_id AS \"rec!: i64\", t.uuid AS \"track!: String\", rel.uuid AS \"release!: String\",\n                      ra.text AS \"release_title!: String\", g.uuid AS \"group_uid!: String\", m.position AS \"disc!: i64\",\n                      t.position, t.number, t.title AS \"title!: String\"\n               FROM track t\n               JOIN release rel ON rel.id = t.release_id\n               JOIN release_group g ON g.id = rel.release_group_id\n               JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1\n               JOIN medium m ON m.id = t.medium_id\n               WHERE t.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rel.hidden = 0)\n               ORDER BY t.recording_id, rel.date_year IS NULL, rel.date_year, rel.id, t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "rec!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "track!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "release!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "release_title!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "group_uid!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "disc!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "position",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "number",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "dd9cd17fb3dd125f296e3459102196efabb45a6015aadd2057f804d341d71173"
+}

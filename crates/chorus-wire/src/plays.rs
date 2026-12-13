@@ -1,9 +1,11 @@
 //! Raw play events (`POST /api/plays`) and the listens they count (`/api/listens`).
 
-use chorus_domain::id::{ListenId, RecordingUid, TrackUid};
+use chorus_domain::id::{ListenUid, RecordingUid, TrackUid};
 use chorus_domain::listen::{OriginKind, PlayEventKind};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
+
+use crate::library::{AlbumDto, ArtistDto, TrackDto};
 
 /// One raw event of one play.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,10 +36,11 @@ pub struct PlayOut {
     /// Time actually heard (seeks and pauses excluded, capped by wall time).
     pub heard_ms: u64,
     pub ended: bool,
-    /// Listens this play has produced in all (more than one for a looped track).
+    /// Listens this playthrough has produced in all: more than one for a looped track, and shared
+    /// by the plays of a song that moved between devices.
     pub listens_total: u32,
     /// Listens this batch created.
-    pub new_listens: Vec<ListenId>,
+    pub new_listens: Vec<ListenUid>,
     /// Events that were new (the rest had been sent before).
     pub new_events: u32,
 }
@@ -52,7 +55,7 @@ pub struct PlayEventsOut {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ListenDto {
-    pub id: ListenId,
+    pub id: ListenUid,
     pub at: UnixMs,
     pub artist: String,
     pub title: String,
@@ -62,4 +65,66 @@ pub struct ListenDto {
     pub recording: Option<RecordingUid>,
     /// Its text key: every listen with this key follows one link (`/api/listens/links/{key}`).
     pub key: String,
+}
+
+/// An album the user played, and how often.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct HeardAlbum {
+    pub album: AlbumDto,
+    /// Listens of its songs in the time asked for.
+    pub plays: u32,
+    pub last_at: UnixMs,
+}
+
+/// An artist the user played, and how often.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct HeardArtist {
+    pub artist: ArtistDto,
+    /// Listens of the songs that credit them.
+    pub plays: u32,
+    pub last_at: UnixMs,
+}
+
+/// What the user's listens add up to over a time. Every listen counts, linked to a song or not.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ListenStats {
+    pub listens: u32,
+    pub songs: u32,
+    pub artists: u32,
+    /// The lengths of the songs together, where known.
+    pub heard_ms: i64,
+    pub step: StatsStep,
+    /// Every step of the time, oldest first, the silent ones too.
+    pub over_time: Vec<StatsPoint>,
+    /// Listens by the hour of the day they started in: 24 numbers, from midnight.
+    pub by_hour: Vec<u32>,
+}
+
+/// A time of up to 92 days is told by day, a longer one by month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum StatsStep {
+    Day,
+    Month,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct StatsPoint {
+    /// Its first day, `YYYY-MM-DD` on the caller's clock.
+    pub start: String,
+    pub listens: u32,
+}
+
+/// A song the user played, and how often.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct HeardSong {
+    pub track: TrackDto,
+    pub plays: u32,
+    pub last_at: UnixMs,
 }

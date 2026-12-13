@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (SELECT COUNT(*) FROM release WHERE release_group_id = ?1) + (SELECT COUNT(*) FROM star WHERE release_group_id = ?1)\n                        + (SELECT COUNT(*) FROM rating WHERE release_group_id = ?1) AS \"n!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b8514a4c60f5073bae878cae39bdb35ff36578f54a64126b7ab016a5fd7ab4ae"
+}

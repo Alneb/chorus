@@ -1,0 +1,92 @@
+<script lang="ts">
+  import { api, type Schemas } from "../../api/client";
+  import { must, mustBeDone } from "../../data";
+  import { count, day } from "../../format";
+  import { notices } from "../../notices.svelte";
+  import { ask } from "../ask.svelte";
+  import Icon from "../Icon.svelte";
+  import Load from "../Load.svelte";
+  import { menu } from "../menu.svelte";
+  type User = Schemas["UserDto"];
+  const { me }: { me: string } = $props();
+
+  let users: User[] = $state.raw([]);
+  let name = $state("");
+  let password = $state("");
+  /** Whose password is being typed. */
+  let changing: User["id"] | undefined = $state();
+  let next = $state("");
+
+  const load = async (): Promise<void> => { users = must(await api.GET("/api/admin/users")); };
+  const at = (u: User): { params: { path: { user: User["id"] } } } => ({ params: { path: { user: u.id } } });
+
+  async function add(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password } }));
+    name = password = "";
+    await load();
+  }
+
+  async function setPassword(e: SubmitEvent, u: User): Promise<void> {
+    e.preventDefault();
+    mustBeDone(await api.PUT("/api/admin/users/{user}/password", { ...at(u), body: { password: next } }));
+    changing = undefined;
+    next = "";
+    notices.say(`${u.name} has a new password`);
+    await load();
+  }
+
+  async function disable(u: User): Promise<void> {
+    const text = "They are signed out everywhere and their apps must be set up again. Their playlists and history stay.";
+    if (!u.disabled && !(await ask.sure({ title: `Lock ${u.name} out?`, text, action: "Lock out" }))) return;
+    must(await api.PUT("/api/admin/users/{user}/disabled", { ...at(u), body: { disabled: !u.disabled } }));
+    await load();
+  }
+
+  async function signOut(u: User): Promise<void> {
+    const { sessions } = must(await api.POST("/api/admin/users/{user}/logout", at(u)));
+    notices.say(`Signed ${u.name} out of ${count(sessions, "browser")}`);
+  }
+
+  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), u.has_password ? "" : "no password", `since ${day(u.created_at)}`].filter((x) => x !== "").join(" · ");
+
+  function more(e: MouseEvent, u: User): void {
+    menu.open(e, [
+      { label: "Set a password…", act: () => { changing = u.id; next = ""; } },
+      ...(u.admin ? [] : [{
+        label: u.curator ? "May no longer tidy the library" : "May tidy the library",
+        act: () => { notices.attempt((async () => { must(await api.PUT("/api/admin/users/{user}/curate", { ...at(u), body: { curator: !u.curator } })); await load(); })()); },
+      }]),
+      ...(u.name === me ? [] : [
+        { label: u.admin ? "No longer an administrator" : "Make administrator", act: () => { notices.attempt((async () => { mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } })); await load(); })()); } },
+        { label: "Sign out of every browser", act: () => { notices.attempt(signOut(u)); } },
+        { label: u.disabled ? "Let in again" : "Lock out…", act: () => { notices.attempt(disable(u)); } },
+      ]),
+    ]);
+  }
+</script>
+
+<fieldset>
+  <legend>People</legend>
+  <Load {load}>
+    <ul>
+      {#each users as u (u.id)}
+        <li>
+          <span class="what"><b class="cut">{u.name}</b><small>{role(u)}</small></span>
+          <button type="button" class="round" aria-label="More about {u.name}" onclick={(e) => { more(e, u); }}><Icon name="more" /></button>
+          {#if changing === u.id}
+            <form onsubmit={(e) => { notices.attempt(setPassword(e, u)); }}>
+              <input class="field" type="password" aria-label="New password for {u.name}" placeholder="New password" autocomplete="new-password" bind:value={next} />
+              <button type="submit" class="quiet" disabled={next === ""}>Set</button>
+            </form>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+      <input class="field" aria-label="Name of a new person" placeholder="Name" autocomplete="off" bind:value={name} />
+      <input class="field" type="password" aria-label="Their password" placeholder="Password" autocomplete="new-password" bind:value={password} />
+      <button type="submit" class="quiet" disabled={name.trim() === ""}>Add a person</button>
+    </form>
+  </Load>
+</fieldset>

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT t.id AS \"id!: i64\" FROM credit_role c JOIN track t ON t.recording_id = c.recording_id\n               WHERE c.artist_id = ? AND c.role = 'composer'",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b4fd33569ceffd4b19ab806e8014cc36c180624174853d7355d8956a1e5eda17"
+}

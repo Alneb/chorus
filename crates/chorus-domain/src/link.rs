@@ -19,6 +19,11 @@ crate::wire_enum! {
         Mbid = "mbid",
         /// The submitted ISRC is on exactly one recording in the library.
         Isrc = "isrc",
+        /// An audio fingerprint (AcoustID) matched a library recording.
+        AcoustId = "acoustid",
+        /// A provider's own id for the track (a YouTube Music or Bandcamp id) is on a library
+        /// recording.
+        Provider = "provider",
         /// The normalised artist, title (and release, if given) equal one library recording's.
         LibraryText = "library_text",
         /// A MusicBrainz lookup or search found the recording (scored by `matching`), and the
@@ -35,7 +40,8 @@ impl LinkMethod {
             Self::Manual | Self::Library => 1.0,
             Self::Mbid => 0.99,
             Self::Isrc => 0.95,
-            Self::MusicBrainz => 0.9,
+            Self::AcoustId => 0.93,
+            Self::Provider | Self::MusicBrainz => 0.9,
             Self::LibraryText => 0.8,
         }
     }
@@ -44,10 +50,14 @@ impl LinkMethod {
     /// our own library beats a fuzzy MusicBrainz score, however high.
     pub const fn rank(self) -> u8 {
         match self {
-            Self::Manual => 5,
-            Self::Library => 4,
-            Self::Mbid => 3,
-            Self::Isrc => 2,
+            Self::Manual => 7,
+            Self::Library => 6,
+            Self::Mbid => 5,
+            Self::Isrc => 4,
+            // The same audio; it can still be another release's master of the song.
+            Self::AcoustId => 3,
+            // An exact id, but the provider's own: its track may map to another edition.
+            Self::Provider => 2,
             Self::LibraryText => 1,
             Self::MusicBrainz => 0,
         }
@@ -58,7 +68,7 @@ impl LinkMethod {
     pub const fn respects_block(self) -> bool {
         match self {
             Self::Manual | Self::Library => false,
-            Self::Mbid | Self::Isrc | Self::LibraryText | Self::MusicBrainz => true,
+            Self::Mbid | Self::Isrc | Self::AcoustId | Self::Provider | Self::LibraryText | Self::MusicBrainz => true,
         }
     }
 
@@ -66,7 +76,7 @@ impl LinkMethod {
     pub const fn why_source(self) -> WhySource {
         match self {
             Self::Manual => WhySource::User,
-            Self::Library | Self::Mbid | Self::Isrc => WhySource::ExactId,
+            Self::Library | Self::Mbid | Self::Isrc | Self::AcoustId | Self::Provider => WhySource::ExactId,
             Self::LibraryText | Self::MusicBrainz => WhySource::TagMatch,
         }
     }
@@ -77,6 +87,14 @@ impl LinkMethod {
     /// a person may always change it.
     pub fn may_replace(self, old: Self) -> bool {
         self == Self::Manual || (old != Self::Manual && self.rank() > old.rank())
+    }
+
+    /// SCROBBLES.md Q28 (owner: "upgrade text links when a later listen carries an MBID"):
+    /// whether a new listen of a text already linked this way is worth resolving again, because
+    /// it carries an id (`has_mbid`, `has_isrc`) whose link would replace this one. The resolver
+    /// then finds the stronger link (or none, and the old one stays).
+    pub fn upgradable_by(self, has_mbid: bool, has_isrc: bool) -> bool {
+        (has_mbid && Self::Mbid.may_replace(self)) || (has_isrc && Self::Isrc.may_replace(self))
     }
 }
 
@@ -136,5 +154,16 @@ mod tests {
         assert!(Link::new(Id::from_raw(1), LinkMethod::Isrc, " ").is_err());
         let l = Link::new(Id::from_raw(1), LinkMethod::Isrc, "ISRC GBAYE0601498").unwrap();
         assert!((l.found.confidence.get() - 0.95).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_text_link_is_upgraded_by_an_id_and_a_manual_one_never() {
+        assert!(LinkMethod::LibraryText.upgradable_by(true, false));
+        assert!(LinkMethod::MusicBrainz.upgradable_by(false, true));
+        assert!(LinkMethod::Isrc.upgradable_by(true, false), "an MBID beats an ISRC");
+        assert!(!LinkMethod::Isrc.upgradable_by(false, true), "nothing stronger to find");
+        assert!(!LinkMethod::LibraryText.upgradable_by(false, false), "no id: nothing new to learn");
+        assert!(!LinkMethod::Manual.upgradable_by(true, true), "a person's choice stays");
+        assert!(!LinkMethod::Library.upgradable_by(true, true));
     }
 }

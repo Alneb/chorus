@@ -14,6 +14,10 @@ crate::wire_enum! {
         Scrobbler = "scrobbler",
         /// The Atlas capture plugin.
         Capture = "capture",
+        /// A client of the Jellyfin API subset (M14).
+        JellyfinApp = "jellyfin_app",
+        /// Another chorus server (a peer that syncs or federates).
+        Server = "server",
     }
 }
 
@@ -22,9 +26,12 @@ impl DeviceKind {
     pub const fn default_scopes(self) -> &'static [Scope] {
         match self {
             Self::ChorusApp => presets::FIRST_PARTY,
-            Self::SubsonicApp => presets::SUBSONIC_APP,
+            // A Jellyfin client does what a Subsonic one does.
+            Self::SubsonicApp | Self::JellyfinApp => presets::SUBSONIC_APP,
             Self::Scrobbler => presets::SCROBBLER,
             Self::Capture => presets::CAPTURE,
+            // Peer servers get nothing by default: what one may sync is granted explicitly.
+            Self::Server => &[],
         }
     }
 

@@ -2,11 +2,11 @@
 //! [`Api`] calls: one's listens, deleting one, and fixing which recording a scrobbled text is
 //! linked to (design/SCROBBLES.md §Links).
 
-use chorus_domain::id::{ListenId, RecordingUid};
+use chorus_domain::id::{ListenUid, RecordingUid};
 use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
-use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedPage};
-use chorus_wire::plays::ListenDto;
+use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
+use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenStats};
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -27,9 +27,33 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/listens", &query, None).await
     }
 
+    /// The albums one played [G-116]: the `most` played first, else the last ones; `days` back
+    /// (all time without).
+    pub async fn heard_albums(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardAlbum>, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/listens/albums", &heard(most, days, limit), None).await
+    }
+
+    /// The songs one played, as [`Self::heard_albums`].
+    pub async fn heard_songs(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardSong>, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/listens/songs", &heard(most, days, limit), None).await
+    }
+
+    /// The artists one played, as [`Self::heard_albums`].
+    pub async fn heard_artists(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardArtist>, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/listens/artists", &heard(most, days, limit), None).await
+    }
+
+    /// What one's listens of the last `days` (all time without) add up to, on a clock so far
+    /// ahead of UTC.
+    pub async fn listen_stats(&self, days: Option<u32>, utc_offset_minutes: i32) -> Result<ListenStats, Failure> {
+        let mut query = vec![("utc_offset_minutes", utc_offset_minutes.to_string())];
+        query.extend(days.map(|d| ("days", d.to_string())));
+        self.with_query::<(), _>(Method::GET, "api/listens/stats", &query, None).await
+    }
+
     /// Delete one of one's listens (and ask the services that have it to delete it too).
-    pub async fn delete_listen(&self, id: ListenId) -> Result<ListenDeleted, Failure> {
-        self.send::<(), _>(Method::DELETE, &format!("api/listens/{}", id.raw()), None).await
+    pub async fn delete_listen(&self, id: ListenUid) -> Result<ListenDeleted, Failure> {
+        self.send::<(), _>(Method::DELETE, &format!("api/listens/{id}"), None).await
     }
 
     /// One's scrobbled texts linked to no recording, most listened first.
@@ -62,5 +86,64 @@ impl Api {
     /// Run the library resolver over one's unlinked texts now (and MusicBrainz, when on).
     pub async fn resolve_listens(&self) -> Result<ResolveOut, Failure> {
         self.send::<(), _>(Method::POST, "api/listens/resolve", None).await
+    }
+}
+
+fn heard(most: bool, days: Option<u32>, limit: u32) -> Vec<(&'static str, String)> {
+    let mut query = vec![("by", if most { "most" } else { "recent" }.to_owned()), ("limit", limit.to_string())];
+    query.extend(days.map(|d| ("days", d.to_string())));
+    query
+}
+
+/// "2026-12-11 · Burial — Archangel · imported · not linked" (dates are UTC, as the server keeps them).
+pub fn listen_line(l: &ListenDto) -> String {
+    let linked = if l.recording.is_some() { "" } else { " · not linked" };
+    format!("{} · {} \u{2014} {} · {}{linked}", l.at.date(), l.artist, l.title, l.origin.as_str())
+}
+
+/// "Burial — Archangel · 3 listens · last 2026-12-11", "(kept unlinked)" when a person said so.
+pub fn unlinked_line(u: &UnlinkedDto) -> String {
+    let kept = if u.kept_unlinked { " · kept unlinked" } else { "" };
+    format!(
+        "{} \u{2014} {} · {} · last {}{kept}",
+        u.text.artist,
+        u.text.title,
+        crate::format::plural(usize::try_from(u.listens).unwrap_or(usize::MAX), "listen"),
+        u.last_at.date()
+    )
+}
+
+/// "Burial — Archangel → Burial — Archangel (Live) · 62 % · <why>".
+pub fn suspect_line(s: &SuspectDto) -> String {
+    format!(
+        "{} \u{2014} {} \u{2192} {} \u{2014} {} · {:.0} % · {}",
+        s.text.artist,
+        s.text.title,
+        s.recording_artist,
+        s.recording_title,
+        s.score * 100.0,
+        s.why
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chorus_domain::listen::OriginKind;
+    use chorus_domain::time::UnixMs;
+
+    #[test]
+    fn a_listen_reads_as_when_what_and_whether_linked() {
+        let l = ListenDto {
+            id: "00000000-0000-7000-8000-000000000001".parse().unwrap(),
+            at: UnixMs(1_765_000_000_000),
+            artist: "Burial".into(),
+            title: "Archangel".into(),
+            release: None,
+            origin: OriginKind::Imported,
+            recording: None,
+            key: "k".into(),
+        };
+        assert_eq!(listen_line(&l), "2025-12-06 · Burial \u{2014} Archangel · imported · not linked");
     }
 }

@@ -1,0 +1,199 @@
+//! Release matching against a scripted source: what is asked, what is linked, what is kept.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+use chorus_domain::audio::Codec;
+use chorus_domain::retry::RetryClass;
+use chorus_domain::time::DurationMs;
+use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
+use chorus_metadata::model::{EntityKind, Facts, RecordKind, RecordRef, Share, Source};
+use chorus_metadata::normal::Length;
+use chorus_store::testutil::{add_file, file, store};
+use chorus_store::{Actor, Store};
+
+use super::Metadata;
+
+const R: &str = "11111111-1111-4111-8111-111111111111";
+const G: &str = "22222222-2222-4222-8222-222222222222";
+const A: &str = "33333333-3333-4333-8333-333333333333";
+
+/// The `n`th song's recording id.
+fn song_id(n: u32) -> String {
+    format!("44444444-4444-4444-8444-{n:012}")
+}
+
+/// Serves one album under every question; counts what it was asked.
+#[derive(Default)]
+struct Scripted {
+    tracks: Vec<(&'static str, u64)>,
+    fetched: AtomicU32,
+    searched: AtomicU32,
+    down: Mutex<bool>,
+}
+
+fn reference(kind: RecordKind, id: &str) -> RecordRef {
+    RecordRef::new(Source::MusicBrainz, kind, id).unwrap()
+}
+
+impl Scripted {
+    fn album(&self) -> Record {
+        let related = |relation, kind, id: &str, name: &str| RelatedRecord {
+            relation,
+            reference: reference(kind, id),
+            name: name.into(),
+            credited_as: None,
+            share: Share::FULL,
+        };
+        Record {
+            reference: reference(RecordKind::Release, R),
+            facts: Facts {
+                title: Some("Untrue".into()),
+                artists: vec!["Burial".into()],
+                track_count: u32::try_from(self.tracks.len()).ok(),
+                ..Facts::default()
+            },
+            tracks: (self.tracks.iter().zip(1u32..))
+                .map(|((title, ms), n)| Facts {
+                    title: Some((*title).into()),
+                    length: Some(Length::millis(*ms)),
+                    mbid: Some(song_id(n)),
+                    track_position: Some(n),
+                    ..Facts::default()
+                })
+                .collect(),
+            stated: vec![],
+            related: vec![
+                related(Related::Group, RecordKind::ReleaseGroup, G, "Untrue"),
+                related(Related::CreditedArtist, RecordKind::Artist, A, "Burial"),
+            ],
+            payload: "kept".into(),
+        }
+    }
+
+    fn answer(&self) -> Result<(), SourceError> {
+        if *self.down.lock().unwrap() {
+            let message = "down".to_owned();
+            return Err(SourceError { origin: Source::MusicBrainz, class: RetryClass::Transient, message });
+        }
+        Ok(())
+    }
+}
+
+#[allow(clippy::unused_async_trait_impl)]
+impl MetadataSource for Scripted {
+    fn source(&self) -> Source {
+        Source::MusicBrainz
+    }
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { kinds: &[RecordKind::Release], by_isrc: false, by_barcode: false, text_search: true }
+    }
+    async fn by_id(&self, r: &RecordRef) -> Result<Option<Record>, SourceError> {
+        self.answer()?;
+        self.fetched.fetch_add(1, Ordering::Relaxed);
+        Ok((r.kind == RecordKind::Release).then(|| self.album()))
+    }
+    fn decode(&self, _: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        Ok(self.album())
+    }
+    async fn candidates(&self, _: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
+        self.answer()?;
+        self.searched.fetch_add(1, Ordering::Relaxed);
+        Ok(vec![Record { tracks: vec![], ..self.album() }])
+    }
+}
+
+/// Our album: three songs of 200 s, and a source that has `tracks`.
+async fn setup(tracks: Vec<(&'static str, u64)>) -> (Metadata, Arc<Scripted>, Store, tempfile::TempDir) {
+    let (store, dir) = store().await;
+    for (n, title) in [(1, "Archangel"), (2, "Near Dark"), (3, "Raver")] {
+        let mut f = file(&format!("Sync/U/{n}.opus"), title, n, Codec::Opus);
+        f.duration = Some(DurationMs(200_000));
+        add_file(&store, &f).await;
+    }
+    let source = Arc::new(Scripted { tracks, ..Scripted::default() });
+    (Metadata::new(store.clone(), vec![source.clone()]), source, store, dir)
+}
+
+fn same() -> Vec<(&'static str, u64)> {
+    vec![("Archangel", 200_500), ("Near Dark", 199_000), ("Raver", 202_000)]
+}
+
+#[tokio::test]
+async fn a_sure_album_is_linked_once_and_undone_for_good() {
+    let (metadata, source, store, _dir) = setup(same()).await;
+    let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert_eq!((r.asked, r.linked, r.editions, r.reviews), (1, 1, 0, 0), "{r:?}");
+    let group = store.source_links(EntityKind::ReleaseGroup, 1).await.unwrap();
+    assert_eq!(group[0].link.record.external_id(), G);
+    let song = store.source_links(EntityKind::Recording, 1).await.unwrap();
+    assert_eq!(song[0].link.record.external_id(), song_id(1));
+    assert_eq!(store.source_links(EntityKind::Artist, 1).await.unwrap()[0].link.record.external_id(), A);
+
+    let asked = source.fetched.load(Ordering::Relaxed);
+    let again = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert_eq!((again.asked, again.linked), (0, 0));
+    let mut tx = store.write().await.unwrap();
+    tx.unlink_source(EntityKind::ReleaseGroup, 1, Source::MusicBrainz, &Actor::Auto).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = store.releases_to_ask(Source::MusicBrainz, chorus_domain::time::UnixMs(i64::MAX), 1).await.unwrap();
+    assert!(key.is_empty(), "an undone match isn't asked about again by itself");
+    assert!(source.fetched.load(Ordering::Relaxed) <= asked + 1, "the kept record is read, not fetched again");
+}
+
+/// One song streamed from the album is enough to know the album, at once and without waiting for
+/// the sweep; one of another length is left alone, and nobody is asked about it.
+#[tokio::test]
+async fn a_streamed_song_finds_its_album() {
+    for (ms, linked) in [(200_000, 1), (260_000, 0)] {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let placed = tx
+            .materialise_stream(&chorus_store::NewStream {
+                stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+                title: "Near Dark".into(),
+                artists: vec![chorus_store::testutil::artist("Burial")],
+                album: Some("Untrue".into()),
+                year: None,
+                duration: Some(DurationMs(ms)),
+                place: chorus_store::TrackPlace::default(),
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let album = store.track(placed.track).await.unwrap().unwrap().album_id;
+        let source = Arc::new(Scripted { tracks: same(), ..Scripted::default() });
+        let metadata = Metadata::new(store.clone(), vec![source]);
+        let r = metadata.match_now(Source::MusicBrainz, album).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 0), "{ms}: {r:?}");
+        assert_eq!(store.open_reviews().await.unwrap(), 0);
+        if linked == 1 {
+            let song = store.source_links(EntityKind::Recording, placed.recording.raw()).await.unwrap();
+            assert_eq!(song[0].link.record.external_id(), song_id(2));
+        }
+        assert_eq!(metadata.match_now(Source::MusicBrainz, album).await.unwrap().asked, 0, "asked once");
+    }
+}
+
+/// Two songs have other lengths: a person is asked, and nothing is linked.
+#[tokio::test]
+async fn a_doubtful_album_becomes_one_question() {
+    let (metadata, _source, store, _dir) =
+        setup(vec![("Archangel", 200_000), ("Near Dark", 200_000), ("Raver", 240_000)]).await;
+    let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert_eq!((r.asked, r.linked, r.reviews), (1, 0, 1), "{r:?}");
+    assert_eq!(store.open_reviews().await.unwrap(), 1);
+    assert_eq!(store.source_links(EntityKind::ReleaseGroup, 1).await.unwrap(), vec![]);
+}
+
+/// A source that is down stops the pass, and nothing is remembered as "not found".
+#[tokio::test]
+async fn a_source_that_is_down_is_asked_again_next_time() {
+    let (metadata, source, _store, _dir) = setup(same()).await;
+    *source.down.lock().unwrap() = true;
+    let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert!(r.stopped.is_some() && r.asked == 0, "{r:?}");
+    *source.down.lock().unwrap() = false;
+    assert_eq!(metadata.match_pass(Source::MusicBrainz, 10).await.unwrap().linked, 1);
+    assert_eq!(source.searched.load(Ordering::Relaxed), 1, "one search was enough");
+}

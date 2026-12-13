@@ -16,6 +16,11 @@ use chorus_domain::release::{MediumFormat, PrimaryType, ReleaseStatus, Secondary
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
 
+/// `owned` from a server or a mirror page older than the field: everything listed was owned.
+const fn yes() -> bool {
+    true
+}
+
 /// One part of a display credit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -47,9 +52,16 @@ pub struct ReleaseGroupDto {
     pub default_edition: Option<ReleaseUid>,
     /// Signed cover of the default edition; `None` without the `stream` scope.
     pub cover_url: Option<String>,
-    /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
+    /// A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md).
     #[serde(default)]
     pub hidden: bool,
+    /// A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone.
+    #[serde(default = "yes")]
+    pub owned: bool,
+    /// When the library first held it [G-226] (`None` from a server before session 016, or in
+    /// a mirror page synced before then).
+    #[serde(default)]
+    pub added_at: Option<chorus_domain::time::UnixMs>,
 }
 
 /// Why the group shows its default edition.
@@ -105,9 +117,12 @@ pub struct EditionDto {
     pub rank: EditionRankDto,
     /// Signed; `None` without the `stream` scope.
     pub cover_url: Option<String>,
-    /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
+    /// A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md).
     #[serde(default)]
     pub hidden: bool,
+    /// A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone.
+    #[serde(default = "yes")]
+    pub owned: bool,
 }
 
 /// A track as an edition prints it.
@@ -124,6 +139,9 @@ pub struct EditionTrackDto {
     pub duration_ms: Option<u64>,
     /// Signed `/stream/{track}`; `None` without `stream` or when nothing plays it.
     pub stream_url: Option<String>,
+    /// `false`: its file is gone and no stream of it is known.
+    #[serde(default = "yes")]
+    pub playable: bool,
 }
 
 /// One medium (disc) of an edition.
@@ -185,9 +203,12 @@ pub struct RecordingPage {
     /// Oldest edition first.
     pub appearances: Vec<AppearanceDto>,
     pub roles: Vec<RoleDto>,
-    /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
+    /// A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md).
     #[serde(default)]
     pub hidden: bool,
+    /// A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone.
+    #[serde(default = "yes")]
+    pub owned: bool,
 }
 
 /// One copy of a recording: a row of the format selector.
@@ -281,7 +302,10 @@ pub struct ArtistProfile {
     pub relations: Vec<RelationDto>,
     /// Albums whose editions credit the artist, oldest first.
     pub groups: Vec<ReleaseGroupDto>,
-    /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
+    /// A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md).
     #[serde(default)]
     pub hidden: bool,
+    /// A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone.
+    #[serde(default = "yes")]
+    pub owned: bool,
 }
