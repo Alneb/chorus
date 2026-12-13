@@ -28,7 +28,7 @@ use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, ReleaseField
 use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteArtist, RemoteHit, StreamError};
-use chorus_store::{AlbumRow, RowSource, Store, TrackRow};
+use chorus_store::{AlbumRow, Editions, RowSource, Store, TrackRow};
 use tracing::{info, warn};
 
 use crate::discover::Discover;
@@ -466,7 +466,7 @@ impl Whole<'_> {
     async fn artist_of_ours(&self, uid: ArtistUid) -> Result<FullArtist> {
         let id = self.store.resolve_uid(uid).await?.id().ok_or(ServiceError::NotFound("artist"))?;
         let row = self.store.artist(id).await?.ok_or(ServiceError::NotFound("artist"))?;
-        let ours = self.store.albums_by_artist(id).await?;
+        let ours = self.store.albums_by_artist(id, Editions::Front).await?;
         let mut list = (Vec::new(), ListFrom::Ours);
         if let Some(m) = self.metadata {
             let (store, m) = (self.store.clone(), m.clone());
