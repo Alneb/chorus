@@ -94,7 +94,7 @@ impl Store {
         let (user, offset, size) = (user.raw(), i64::from(offset), i64::from(size));
         let ids = sqlx::query_scalar!(
             r#"SELECT f.release_id AS "id!: i64" FROM star s
-               JOIN release_group g ON g.id = s.release_group_id AND g.hidden = 0
+               JOIN release_group g ON g.id = s.release_group_id
                JOIN album_front f ON f.release_group_id = g.id
                WHERE s.user_id = ? AND f.release_id IS NOT NULL
                  AND NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1)

@@ -37,6 +37,7 @@ use chorus_providers::stream::sponsorblock::{self, SponsorBlock};
 use chorus_providers::stream::youtube;
 use chorus_providers::stream::ytmusic::YtMusic;
 use chorus_services::Services;
+use chorus_services::art::ArtCache;
 use chorus_services::discover::{DbState, Discover};
 use chorus_services::metadata::Metadata;
 use chorus_store::Store;
@@ -456,11 +457,18 @@ async fn print_status(layout: &Layout, state: &DbState) -> anyhow::Result<()> {
 const SAVES_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 /// Look for the songs of saved albums in the background (DISCOVERY.md §Saving an album).
-pub fn looking_for_saved(store: Store, discover: Discover, metadata: Metadata, key: Arc<ServerKey>) -> Sweeping {
+pub fn looking_for_saved(
+    store: Store,
+    discover: Discover,
+    metadata: Metadata,
+    art: ArtCache,
+    key: Arc<ServerKey>,
+) -> Sweeping {
     Sweeping::start("saved albums", SAVES_EVERY, discover.saves_wake(), move || {
-        let (store, discover, metadata, key) = (store.clone(), discover.clone(), metadata.clone(), key.clone());
+        let (store, discover, metadata) = (store.clone(), discover.clone(), metadata.clone());
+        let (art, key) = (art.clone(), key.clone());
         async move {
-            let whole = Services::new(&store).whole(&discover, Some(&metadata), &key);
+            let whole = Services::new(&store).whole(&discover, Some(&metadata), &art, &key);
             match whole.look_for_saved(chorus_services::scrobble::now()).await {
                 Ok(more) => more,
                 Err(e) => {

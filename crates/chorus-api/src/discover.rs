@@ -12,8 +12,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use chorus_auth::ServerKey;
-use chorus_domain::entity::Release;
-use chorus_domain::id::Id;
 use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
 use chorus_domain::source::Source;
 use chorus_domain::stream::ExtractorHealth;
@@ -24,7 +22,6 @@ use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
     SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, set_hold,
 };
-use chorus_services::metadata::MetadataError;
 use chorus_services::model::RowSource;
 use chorus_wire::alerts::{AlertDto, ExtractorUpdateEvent};
 use chorus_wire::discover::{
@@ -112,9 +109,6 @@ fn search_dto(a: SearchAnswer, key: &ServerKey, now: UnixMs) -> DiscoverSearch {
     }
 }
 
-/// How long a song waits for its cover before it is handed over without.
-const COVER_WAIT: Duration = Duration::from_millis(1500);
-
 /// Give a search row a place in the library, so it can be queued, loved or put in a playlist like
 /// any song [G-165]. Asking twice gives the same track. The song stays out of the library's lists
 /// until somebody keeps it.
@@ -131,31 +125,16 @@ pub async fn materialise(
     let m =
         state.svc().library().materialise(&state.discover, &state.key, &body.hit, now).await.map_err(service_err)?;
     let row = state.svc().library().track(m.track).await.map_err(service_err)?.ok_or(ApiError::NotFound("track"))?;
-    learn_about(&state, row.album_id);
+    if let Some(metadata) = &state.ports.metadata {
+        metadata.learn_soon(row.album_id);
+    }
     if let Some(cover) = hit_cover(&state.key, &body.hit, now) {
-        let (state, release) = (Arc::clone(&state), row.album_id);
-        let kept = tokio::spawn(async move { state.svc().library().keep_cover(&state.art, release, &cover).await });
-        // The song takes longer to resolve than its picture; a slow one arrives by itself later.
-        let _ = tokio::time::timeout(COVER_WAIT, kept).await;
+        state.svc().library().keep_cover(&state.art, row.album_id, cover).await;
     }
     Ok(Json(Materialised {
         owned_song: matches!(row.source, RowSource::File { .. }),
         track: track_dto(&state, &Urls::for_principal(&auth.principal), &row),
     }))
-}
-
-/// Ask MusicBrainz about a streamed song's album in the background (year, genres, artists' ids and
-/// through them their pictures), so it has them while it plays. The sweep asks again if this fails.
-pub(crate) fn learn_about(state: &ApiState, release: Id<Release>) {
-    let Some(metadata) = state.ports.metadata.clone() else { return };
-    tokio::spawn(async move {
-        match metadata.match_now(Source::MusicBrainz, release).await {
-            Ok(_) | Err(MetadataError::Off(_)) => {}
-            Err(e) => {
-                tracing::info!(error = %e, "a streamed song's album can't be looked up now; the sweep asks again");
-            }
-        }
-    });
 }
 
 pub(crate) fn hit_dto(h: &RemoteHit, key: &ServerKey, now: UnixMs) -> RemoteHitDto {

@@ -76,7 +76,7 @@ impl World {
     /// One pass of the search for saved albums' songs.
     async fn look(&self, now: UnixMs) -> bool {
         let s = &self.state;
-        let whole = Services::new(&s.store).whole(&s.discover, s.ports.metadata.as_ref(), &s.key);
+        let whole = Services::new(&s.store).whole(&s.discover, s.ports.metadata.as_ref(), &s.art, &s.key);
         whole.look_for_saved(now).await.unwrap()
     }
 

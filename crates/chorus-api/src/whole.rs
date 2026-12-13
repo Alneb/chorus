@@ -7,9 +7,8 @@ use chorus_domain::id::ReleaseUid;
 use chorus_domain::scope::{LibraryScope, PlaylistsScope};
 use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
-use chorus_services::discover::RemoteHit;
 use chorus_services::discover::cover::found_path;
-use chorus_services::discover::hits::sign_hit;
+use chorus_services::discover::hits::sign_listed;
 use chorus_services::discover::identify::{Identified, NotFound};
 use chorus_services::whole::{AlbumAt, AlbumCard, FullAlbum, FullArtist, ListFrom, PlayWith, SaveState, Whole};
 use chorus_wire::discover::RemoteHitDto;
@@ -35,7 +34,7 @@ pub struct PageAt {
 }
 
 fn whole(state: &ApiState) -> Whole<'_> {
-    state.svc().whole(&state.discover, state.ports.metadata.as_ref(), &state.key)
+    state.svc().whole(&state.discover, state.ports.metadata.as_ref(), &state.art, &state.key)
 }
 
 fn page<T: std::str::FromStr<Err: std::fmt::Display>>(at: &str) -> Result<T, ApiError> {
@@ -182,7 +181,7 @@ pub async fn find(
     State(state): State<Arc<ApiState>>,
     Json(body): Json<FindSong>,
 ) -> Result<Json<SongFound>, ApiError> {
-    let (found, album) = whole(&state).find(&body.id).await.map_err(service_err)?;
+    let (found, listing) = whole(&state).find(&body.id).await.map_err(service_err)?;
     let (outcome, hits) = match found {
         Identified::Sure(hit) => (EntryLookup::Found, vec![*hit]),
         Identified::Unsure(hits) => (EntryLookup::Unsure, hits),
@@ -191,11 +190,9 @@ pub async fn find(
         Identified::NotFound(NotFound::NoProvider) => (EntryLookup::NoProvider, Vec::new()),
     };
     let now = now();
-    let offers = hits.into_iter().map(|h| {
-        let shown = hit_dto(&h, &state.key, now);
-        let filed = RemoteHit { album: album.clone().or_else(|| h.album.clone()), ..h };
-        RemoteHitDto { hit: sign_hit(&state.key, &filed, now), ..shown }
-    });
+    let offers = hits
+        .iter()
+        .map(|h| RemoteHitDto { hit: sign_listed(&state.key, h, &listing, now), ..hit_dto(h, &state.key, now) });
     let offers = offers.collect();
     Ok(Json(SongFound { outcome, offers }))
 }

@@ -51,7 +51,7 @@
   const pane = $derived(!phone && !middling.current && prefs.layout === "panes" && route.page !== "now");
   let view: HTMLElement | undefined = $state();
 
-  const tabs: [string, string, IconName][] = [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"]];
+  const tabs: [string, string, IconName][] = [["/", "Home", "home"], ["/search", "Search", "search"], ["/discover", "Discover", "discover"], ["/albums", "Library", "albums"]];
   const libraryPages = new Set(["albums", "artists", "songs", "playlists", "album", "artist", "playlist", "folder"]);
   const tabOn = (to: string): boolean => router.path === to || (to === "/albums" && libraryPages.has(route.page));
 

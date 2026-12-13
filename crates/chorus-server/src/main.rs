@@ -404,7 +404,7 @@ async fn serve(
         scans,
         root,
         transcoder,
-        art,
+        art: art.clone(),
         // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.
         key: ServerKey::load_or_create(&key_file)?,
         deployment,
@@ -427,7 +427,7 @@ async fn serve(
     let saves_key = Arc::new(ServerKey::load_or_create(&key_file)?);
     let saves_metadata = metadata.clone();
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
-    sweeps.push(chorus_server::discover::looking_for_saved(store.clone(), discover, saves_metadata, saves_key));
+    sweeps.push(chorus_server::discover::looking_for_saved(store.clone(), discover, saves_metadata, art, saves_key));
     sweeps.extend(measuring.into_iter().chain(hearing.sweep(store, &ears)));
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).

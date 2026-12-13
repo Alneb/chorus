@@ -35,10 +35,12 @@ use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteArtist, RemoteHit, StreamError};
 use chorus_store::{AlbumRow, Editions, ReleaseFacts, Store, TrackRow};
+use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
+use crate::art::ArtCache;
 use crate::discover::Discover;
-use crate::discover::hits::sign_hit;
+use crate::discover::hits::{Listing, sign_listed};
 use crate::discover::identify::Identified;
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
@@ -204,6 +206,13 @@ struct Listed {
     from: ListFrom,
 }
 
+/// A listed song without a known stream, as its signed id says it.
+#[derive(Serialize, Deserialize)]
+struct Wanted {
+    hints: EntryHints,
+    at: Listing,
+}
+
 /// A song of an album of ours.
 enum Mine {
     Plays(Box<TrackRow>),
@@ -236,12 +245,19 @@ pub struct Whole<'a> {
     discover: &'a Discover,
     /// `None`: no metadata source is on.
     metadata: Option<&'a Metadata>,
+    art: &'a ArtCache,
     key: &'a ServerKey,
 }
 
 impl<'a> Services<'a> {
-    pub const fn whole(self, discover: &'a Discover, metadata: Option<&'a Metadata>, key: &'a ServerKey) -> Whole<'a> {
-        Whole { store: self.store, discover, metadata, key }
+    pub const fn whole(
+        self,
+        discover: &'a Discover,
+        metadata: Option<&'a Metadata>,
+        art: &'a ArtCache,
+        key: &'a ServerKey,
+    ) -> Whole<'a> {
+        Whole { store: self.store, discover, metadata, art, key }
     }
 }
 
@@ -347,7 +363,10 @@ impl Whole<'_> {
         let complete = listed.from != ListFrom::Ours && known > 0 && listed.total.is_none_or(|t| t <= known);
         let mut tracks = Vec::with_capacity(listed.tracks.len() + extra.len());
         for (i, (song, hit)) in listed.tracks.iter().enumerate().filter(|(i, _)| !here.hidden.contains(i)) {
-            let play = match (here.rows.remove(&i), hit.as_ref().and_then(|h| sign_hit(self.key, h, now))) {
+            let play = match (
+                here.rows.remove(&i),
+                hit.as_ref().and_then(|h| sign_listed(self.key, h, &listed.place(song), now)),
+            ) {
                 (Some(row), _) => PlayWith::Ours(Box::new(row)),
                 (None, Some(id)) => PlayWith::Hit(id),
                 (None, None) => PlayWith::Find(self.wanted(song, &listed)),
@@ -435,17 +454,17 @@ impl Whole<'_> {
             isrc: song.isrcs.first().cloned(),
             ..EntryHints::default()
         };
-        sign_token(self.key, PURPOSE, &serde_json::to_vec(&hints).unwrap_or_default())
+        let wanted = Wanted { hints, at: listed.place(song) };
+        sign_token(self.key, PURPOSE, &serde_json::to_vec(&wanted).unwrap_or_default())
     }
 
     /// Look for a listed song at the providers. It changes nothing: a sure row is given to play, the
-    /// others to choose from. Also the album it is listed on: whichever row is taken belongs there,
-    /// whatever album the provider files it under.
-    pub async fn find(&self, id: &str) -> Result<(Identified, Option<String>)> {
-        let hints: EntryHints = open_token(self.key, PURPOSE, id)
+    /// others to choose from. Also where it is listed, for [`sign_listed`].
+    pub async fn find(&self, id: &str) -> Result<(Identified, Listing)> {
+        let wanted: Wanted = open_token(self.key, PURPOSE, id)
             .and_then(|p| serde_json::from_slice(&p).ok())
             .ok_or_else(|| ServiceError::Refused("not a song this server listed".into()))?;
-        Ok((self.discover.identify(&hints).await?, hints.album))
+        Ok((self.discover.identify(&wanted.hints).await?, wanted.at))
     }
 
     /// An artist with every album.
@@ -550,6 +569,10 @@ fn full_track(song: &Facts, listed: &Listed, play: PlayWith) -> FullTrack {
 }
 
 impl Listed {
+    fn place(&self, song: &Facts) -> Listing {
+        Listing { album: Some(self.title.clone()), disc: song.disc, number: song.track_position }
+    }
+
     fn facts(&self) -> Vec<Facts> {
         self.tracks.iter().map(|t| t.0.clone()).collect()
     }
