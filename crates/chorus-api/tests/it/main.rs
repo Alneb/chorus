@@ -39,4 +39,5 @@ mod recommend;
 mod scopes;
 mod settings;
 mod sync;
+mod whole;
 mod wire_parity;

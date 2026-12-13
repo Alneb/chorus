@@ -125,4 +125,13 @@ pub trait MetadataSource: Send + Sync {
     /// allows is asked (barcode, then the tracks' ids, then text); a caller that wants a weaker
     /// one asks again without those facts. Candidates may be partial (no tracks).
     fn candidates(&self, query: &Query, limit: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send;
+    /// What a record holds, as partial records (no tracks), at most `limit`: an artist's own albums,
+    /// an album's editions. Nothing by default: the source has no such list.
+    fn contents(
+        &self,
+        _of: &RecordRef,
+        _limit: usize,
+    ) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
 }

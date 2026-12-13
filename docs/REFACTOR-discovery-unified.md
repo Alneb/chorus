@@ -232,7 +232,36 @@ search evaluation implements that port, and answers with nothing. So:
 | The why | "made songs with …", "also post-rock" | yes |
 | Familiar ↔ adventurous | popularity within a suggestion list, genres far from the profile | later, with the dial |
 | New releases | nothing: the file ends in November 2025 | never |
-| Artist photos | not used: the owner has not decided on Spotify's images | – |
+| Artist photos | not used: they come from Wikimedia and the other open sources (COVER-ART.md) | – |
+
+## 7b. Albums and artists in full
+
+Owner, 2026-12-13: an album or artist from a provider opens whole, every track playable, with one save
+button and the artist's missing albums; so does an album of which only some songs are files [G-366]. The
+service is `chorus-services/src/whole.rs`; it answers `GET /api/discover/album?at=` and
+`/api/discover/artist?at=`, where `at` names a page here, at a provider, or in a source.
+
+| Page | Where its list comes from |
+|---|---|
+| a provider's album | the provider's own list: every row can be played at once |
+| one of our albums | the catalogue file (the album most of our tracks are on); else MusicBrainz, when we have an id; else a provider's album of the same title and artist that has half our songs; else only our own songs |
+| an artist of ours | the catalogue, found through up to three of their albums, never by name alone; else MusicBrainz by id; else our albums |
+
+- **Complete or not.** `complete` is true only when the list has as many songs as its source says the
+  album has. The catalogue file leaves out songs nobody plays, so its lists can be short.
+- **Three ways to play.** `ours` (here already), `hit` (a known stream), `find` (nobody has looked yet).
+  A `find` row carries a signed description, so a client can only ask for songs this server listed.
+- **`find` never chooses.** It returns the sure row, or several for a person to pick from; materialising is
+  a separate call.
+- **Saving** asks about no song: rows with a known stream are placed in one transaction, the album is
+  loved, nothing is downloaded, and the answer says how many songs were left.
+- **Slow sources.** One of our pages waits three seconds for a source, then shows what is here; the
+  question goes on, and its answer is there next time.
+
+Known limits: an album listed **only** by the catalogue or MusicBrainz has no stream yet, so saving it
+saves nothing (`album: null`) until a song of it was found. A song of ours without an ISRC isn't recognised
+on a provider's page; the artist's page offers our own album instead, where it is. An edition is chosen by
+rule (the first official one, the shortest if several), not by what the user has.
 
 ## 8. Risks
 
@@ -271,7 +300,12 @@ search evaluation implements that port, and answers with nothing. So:
   are corrected, **none of the corrections has been run**. Uncommitted: the contact (`http.rs`,
   `listenbrainz.rs`, `lrclib.rs`, `musicbrainz/mod.rs`, the server's `musicbrainz.rs` and their tests),
   step 2, and the e2e guard that stops a server whose test failed.
-- To resume: tests of store, providers, api, client-core, server, tui; clippy; the gate; then commit the
+- 2026-12-13: compiling and testing moved to GitHub's CI (`work/**` branches); the laptop does neither.
+  First round (`1d78a8d`): everything compiles, all test targets too; clippy stopped it on two signatures
+  (corrected), so **no test has run yet**.
+- 2026-12-13, not compiled or tested yet: artists' photos by name (`ffb7541`, G-102); album tracks and
+  artists' albums from the catalogue and MusicBrainz (`7332116`); albums and artists in full (§7b).
+- The list above of what to resume stands for step 2: tests of store, providers, api, client-core, server, tui; clippy; the gate; then commit the
   guard, the contact and step 2 apart. Then the artists' photos (drafted, not applied).
 
 _Updated after session-017 — 2026-12-13 (written: the unified plan and its measurements)._

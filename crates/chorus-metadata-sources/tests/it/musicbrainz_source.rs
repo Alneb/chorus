@@ -129,3 +129,21 @@ async fn the_most_exact_question_is_asked() {
     let ids: Vec<&str> = by_isrc.iter().map(|r| r.reference.external_id()).collect();
     assert_eq!(ids, ["album", "box"], "the release holding both tracks comes first");
 }
+
+#[tokio::test]
+async fn an_artists_albums_are_read_page_by_page() {
+    let m = Mock::start(|s| {
+        let n: usize = s.param("offset").unwrap().parse().unwrap();
+        ok(&format!(
+            r#"{{"release-group-count":2,"release-groups":[{{"id":"4444444{n}-4444-4444-8444-444444444444",
+                "title":"Album {n}","primary-type":"Album","first-release-date":"200{n}-05"}}]}}"#
+        ))
+    })
+    .await;
+    let albums = source(&m).contents(&reference(RecordKind::Artist), 50).await.unwrap();
+    let read: Vec<_> =
+        albums.iter().map(|a| (a.facts.title.as_deref().unwrap(), a.facts.date.unwrap().to_string())).collect();
+    assert_eq!(read, [("Album 0", "2000-05".to_owned()), ("Album 1", "2001-05".to_owned())]);
+    assert_eq!(m.seen().len(), 2);
+    assert_eq!((m.seen()[1].path.as_str(), m.seen()[1].param("artist").as_deref()), ("/ws/2/release-group", Some(ID)));
+}

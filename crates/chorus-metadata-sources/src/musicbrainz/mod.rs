@@ -123,6 +123,14 @@ impl MusicBrainz {
         self.send(self.http.get(url).query(&[("inc", inc), ("fmt", "json")])).await
     }
 
+    /// One page of the entities of `kind` that belong to another one ("browse").
+    async fn browse(&self, kind: &str, of: (&str, &str), limit: u32, offset: usize) -> Result<String, ProviderError> {
+        let url = format!("{}/ws/2/{kind}", self.base);
+        let (limit, offset) = (limit.to_string(), offset.to_string());
+        let req = self.http.get(url).query(&[of, ("limit", &limit), ("offset", &offset), ("fmt", "json")]);
+        Ok(self.send(req).await?.unwrap_or_default())
+    }
+
     /// One page of a Lucene search.
     async fn find(&self, kind: &str, query: &str, limit: u32) -> Result<String, ProviderError> {
         let url = format!("{}/ws/2/{kind}", self.base);

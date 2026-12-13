@@ -93,6 +93,19 @@ impl MetadataSource for MusicBrainz {
             None => Ok(Vec::new()),
         }
     }
+
+    /// An artist's albums are its release groups; an album's editions are its releases.
+    async fn contents(&self, of: &RecordRef, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let id = of.external_id();
+        if chorus_domain::id::Mbid::<()>::parse(id).is_err() {
+            return Ok(Vec::new());
+        }
+        match of.kind {
+            RecordKind::Artist => self.groups_of(id, limit).await,
+            RecordKind::ReleaseGroup => self.find_releases(&format!("rgid:{id}"), limit).await,
+            other => Err(unsupported(other)),
+        }
+    }
 }
 
 fn failed(e: ProviderError) -> SourceError {
@@ -129,6 +142,21 @@ fn text_query(f: &Facts) -> Option<String> {
 }
 
 impl MusicBrainz {
+    async fn groups_of(&self, artist: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let mut found: Vec<Group> = Vec::new();
+        while found.len() < limit {
+            let of = ("artist", artist);
+            let body = self.browse("release-group", of, MAX_PAGE, found.len()).await.map_err(failed)?;
+            let page: GroupPage = super::parse(&body).map_err(failed)?;
+            let empty = page.groups.is_empty();
+            found.extend(page.groups);
+            if empty || found.len() >= page.total {
+                break;
+            }
+        }
+        Ok(found.into_iter().take(limit).filter_map(Group::record).collect())
+    }
+
     async fn find_releases(&self, query: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
         let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
         let body = self.find("release", query, limit).await.map_err(failed)?;
@@ -158,6 +186,14 @@ impl MusicBrainz {
 struct ReleasePage {
     #[serde(default)]
     releases: Vec<Release>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GroupPage {
+    #[serde(rename = "release-group-count", default)]
+    total: usize,
+    #[serde(rename = "release-groups", default)]
+    groups: Vec<Group>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -197,6 +233,7 @@ struct Group {
     primary_type: Option<String>,
     #[serde(default)]
     secondary_types: Vec<String>,
+    first_release_date: Option<String>,
     #[serde(default)]
     genres: Vec<Voted>,
     /// Only in a release group's own document.
@@ -482,7 +519,8 @@ impl Group {
         let reference = mb(RecordKind::ReleaseGroup, &self.id)?;
         let mut stated = Statements::default();
         self.say(&mut stated);
-        let facts = Facts { title: Some(self.title), ..Facts::default() };
+        let date = self.first_release_date.as_deref().and_then(PartialDate::parse);
+        let facts = Facts { title: Some(self.title), date, ..Facts::default() };
         Some(Record {
             reference,
             facts,

@@ -3,7 +3,7 @@
 //! artists it rests on, so a client can always say why.
 
 use std::collections::HashMap;
-use std::hash::Hash;
+use std::hash::{BuildHasher, Hash};
 
 /// A listen counts half as much after this many periods (of 90 days: one year).
 const HALF_LIFE_PERIODS: i32 = 4;
@@ -85,8 +85,8 @@ pub struct Suggestion<K> {
 /// Artists near the ones the user likes, that they don't know yet: each neighbour adds its nearness
 /// times the taste for the artist it is near to, so agreement between favourites counts. `order`
 /// breaks ties, to keep answers stable.
-pub fn suggest<K: Copy + Eq + Hash, O: Ord>(
-    taste: &HashMap<K, ArtistTaste>,
+pub fn suggest<K: Copy + Eq + Hash, O: Ord, S: BuildHasher>(
+    taste: &HashMap<K, ArtistTaste, S>,
     near: impl IntoIterator<Item = Neighbour<K>>,
     order: impl Fn(K) -> O,
     most: usize,
@@ -124,8 +124,8 @@ pub fn suggest<K: Copy + Eq + Hash, O: Ord>(
 }
 
 /// The artists a taste rests on most, for reading their neighbours: the first `most` by weight.
-pub fn favourites<K: Copy + Eq + Hash, O: Ord>(
-    taste: &HashMap<K, ArtistTaste>,
+pub fn favourites<K: Copy + Eq + Hash, O: Ord, S: BuildHasher>(
+    taste: &HashMap<K, ArtistTaste, S>,
     order: impl Fn(K) -> O,
     most: usize,
 ) -> Vec<K> {

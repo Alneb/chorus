@@ -43,6 +43,7 @@ pub mod settings;
 pub mod sinks;
 pub mod sync;
 pub mod transcode;
+pub mod whole;
 
 /// The store handle's type, so adapters can hold one (to build [`Services`]) without depending
 /// on chorus-store. They never call it: `tests/layers.rs` in each adapter checks.

@@ -276,6 +276,10 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) [G-165] |
 | `discover_home` | `GET /api/discover/home` | online | `discover_home` (shelves with why; skip kinds you don't know) [G-314] |
 | `discover_related_artists` | `GET /api/discover/artists/{id}/related` | online | `related_artists` (most aren't in the library) [G-181] |
+| `discover_album` | `GET /api/discover/album` | online | `full_album` (every track, each with how it plays; `complete: false` means there may be more) [G-366] |
+| `discover_artist` | `GET /api/discover/artist` | online | `full_artist` (every album, missing ones too) [G-366] |
+| `discover_find` | `POST /api/discover/find` | online | `find_song` (asks the providers; a person chooses when it is unsure) [G-366] |
+| `discover_save_album` | `POST /api/discover/save` | online | `save_album` (the server must read the album's list) [G-366] |
 | `discover_dismiss_artist` | `POST /api/discover/dismiss` | online | `dismiss_artist` ("not interested") [G-183] |
 | `track_waveform` | `GET /api/library/tracks/{id}/waveform` | online | `track_waveform` (offline, or for a stream: a plain position bar) [G-344] |
 | `track_skips` | `GET /api/library/tracks/{id}/skips` | online | `track_skips` (the player asks for a `streamed` track and jumps over the parts) [G-256] |
@@ -544,4 +548,4 @@ _Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
 _Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._
 _Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._
 _Updated after session-017 — 2026-12-12 (genre reads)._
-_Updated after session-017 — 2026-12-13 (the Discover home)._
+_Updated after session-017 — 2026-12-13 (the Discover home; albums and artists in full)._

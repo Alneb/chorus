@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
-| B: discovery (M8 stream tier) | 9 | 14 | 19 | 42 |
+| B: discovery (M8 stream tier) | 9 | 15 | 19 | 43 |
 | C: TUI (rest of M3) | 33 | 14 | 14 | 61 |
 | D: web (M6) | 7 | 7 | 23 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 90 | 48 | 137 | 275 |
+| **all** | 90 | 49 | 137 | 276 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 1 | 0 | 17 | 18 |
 | M6 | 3 | 6 | 19 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 10 | 12 | 17 | 39 |
+| M8 | 10 | 13 | 17 | 40 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
@@ -336,6 +336,7 @@ would belong to.
 | G-311 | missing | M8 | B | Cover art for streams: the provider's thumbnail is dropped when a hit is materialised, so a kept stream has no cover | [DISCOVERY](design/DISCOVERY.md) |
 | G-312 | missing | M8 | B | Streams nobody kept: their rows stay (hidden) after a play; clear those without a listen, like or playlist entry in housekeeping | [DISCOVERY](design/DISCOVERY.md) |
 | G-313 | missing | M8 | B | A materialised video keeps "(Official Video)" and the like in its title; strip them by the title rules when the metadata branch's rules are in | [DISCOVERY](design/DISCOVERY.md) |
+| G-366 | partial | M8 | B | Albums and artists open in full (owner, 2026-12-13): every track and how it plays, an artist's missing albums, one save **Built (2026-12-13):** the service, the API and client-core. Left: the web and TUI pages; saving an album that only a source lists | [REFACTOR-discovery-unified](REFACTOR-discovery-unified.md) |
 | G-314 | partial | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 **Built (2026-12-13):** `GET /api/discover/home` with two shelves (artists for you, rediscover). Left: the weeklies, the radar, songs; the TUI and web pages | [TUI](design/TUI.md) |
 | G-315 | partial | M8 | B | The demo (`docs/scripts/tui-demo.sh`) runs with every stream source on: YouTube Music, YouTube, SoundCloud, Bandcamp (owner, 2026-12-12); today it starts `chorusd` without setting up the extractor **Written, not yet run (2026-12-12):** the script builds the extractor's environment with uv from the lock and turns every source on; `--no-streams` leaves them off | [TUI](design/TUI.md) |
 | G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |

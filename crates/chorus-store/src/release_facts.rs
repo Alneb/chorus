@@ -3,13 +3,15 @@
 
 use std::collections::BTreeSet;
 
+use chorus_domain::entity::{Release, Track};
+use chorus_domain::id::Id;
 use chorus_domain::release::PartialDate;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::Query;
 use chorus_metadata::model::{Facts, RecordKind, Source};
 use chorus_metadata::normal::Length;
 
-use crate::{Result, Store, StoreError};
+use crate::{Result, Store, StoreError, WriteTx};
 
 /// One of our releases as a [`Query`], with the rows its parts come from.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +42,21 @@ pub struct RecordingToAsk {
 
 fn corrupt(column: &'static str, value: String) -> StoreError {
     StoreError::Corrupt { table: "release", column, value }
+}
+
+impl WriteTx {
+    /// The release a track is on, and its title.
+    pub async fn release_of_track(&mut self, track: Id<Track>) -> Result<(Id<Release>, String)> {
+        let track = track.raw();
+        let r = sqlx::query!(
+            r#"SELECT t.release_id AS "release!: i64", a.text AS "title!: String" FROM track t
+               JOIN release_alias a ON a.release_id = t.release_id AND a.is_primary = 1 WHERE t.id = ?"#,
+            track
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok((Id::from_raw(r.release), r.title))
+    }
 }
 
 impl Store {

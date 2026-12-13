@@ -4,6 +4,7 @@
 #   bash docs/scripts/gate.sh          # everything available
 #   bash docs/scripts/gate.sh rust     # only the Rust stages
 #   bash docs/scripts/gate.sh docs     # only the docs checks (the gap registry)
+#   GATE_ALL=1 bash …/gate.sh rust     # go on after a failing Rust stage, fail at the end (CI's work branches)
 #
 # Each stage is named and logged; the script stops at the first failing stage and says which.
 # Stages for the web UI (strict TS, eslint, svelte-check) and Android (gradlew check) switch on
@@ -15,6 +16,13 @@ cd "$root"
 only="${1:-all}"
 
 stage() { printf '\n== gate: %s\n' "$1"; }
+failed=()
+# A stage's command. With GATE_ALL a failure is noted and the next stage still runs.
+run() {
+  "$@" && return
+  [[ -n "${GATE_ALL:-}" ]] || exit 1
+  failed+=("$*")
+}
 
 if [[ "$only" == all || "$only" == docs ]]; then
   stage "docs: every gap marker in the design docs has a registry id (docs/GAPS.md)"
@@ -33,13 +41,13 @@ fi
 
 if [[ "$only" == all || "$only" == rust ]]; then
   stage "rustfmt (formatting is not a matter of taste here)"
-  cargo fmt --all -- --check
+  run cargo fmt --all -- --check
   stage "clippy, all targets, pedantic, warnings are errors"
-  cargo clippy --workspace --all-targets -- -D warnings
+  run cargo clippy --workspace --all-targets ${GATE_ALL:+--keep-going} -- -D warnings
   stage "tests (unit + property tests)"
-  cargo test --workspace   # includes chorus-api's openapi test: docs/api/openapi.json must match the code
+  run cargo test --workspace ${GATE_ALL:+--no-fail-fast}   # includes chorus-api's openapi test: docs/api/openapi.json must match the code
   stage "sqlx offline data matches the queries and migrations (.sqlx/)"
-  bash "$here/sqlx-prepare.sh" --check
+  run bash "$here/sqlx-prepare.sh" --check
 fi
 
 if [[ "$only" == all || "$only" == web ]] && [[ -f web/package.json ]]; then
@@ -58,4 +66,8 @@ if [[ "$only" == all || "$only" == android ]] && [[ -x android/gradlew ]]; then
   (cd android && ./gradlew check)
 fi
 
+if ((${#failed[@]})); then
+  printf '\n== gate: FAILED: %s\n' "${failed[@]}"
+  exit 1
+fi
 printf '\n== gate: PASS\n'

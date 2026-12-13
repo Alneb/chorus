@@ -71,7 +71,10 @@ jobs:
         with:
           name: chorusd
           path: ${{ runner.temp }}/chorusd
+      # A work branch's round reports every failing stage, not the first alone.
       - name: Gate
+        env:
+          GATE_ALL: ${{ startsWith(github.ref, 'refs/heads/work/') && '1' || '' }}
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh rust
 
   web:

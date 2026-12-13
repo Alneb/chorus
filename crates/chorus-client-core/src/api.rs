@@ -526,6 +526,29 @@ impl Api {
         self.send_empty(Method::POST, "api/discover/dismiss", Some(&body)).await
     }
 
+    /// An album with every track, whatever part of it is here. `at` as the server names pages:
+    /// `chorus:<id>`, `ytmusic:<id>`, `catalogue:<id>`, `musicbrainz:<id>`. Online only.
+    pub async fn full_album(&self, at: &str) -> Result<chorus_wire::whole::FullAlbumDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/album", &[("at", at.to_owned())], None).await
+    }
+
+    /// An artist with every album, the missing ones too. Online only.
+    pub async fn full_artist(&self, at: &str) -> Result<chorus_wire::whole::FullArtistDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/artist", &[("at", at.to_owned())], None).await
+    }
+
+    /// Look for a listed song that has no stream yet (its `find` id). Changes nothing.
+    pub async fn find_song(&self, id: &str) -> Result<chorus_wire::whole::SongFound, Failure> {
+        let body = chorus_wire::whole::FindSong { id: id.to_owned() };
+        self.send(Method::POST, "api/discover/find", Some(&body)).await
+    }
+
+    /// Save an album: love it, and give its songs with a known stream a place here.
+    pub async fn save_album(&self, at: &str) -> Result<chorus_wire::whole::AlbumSaved, Failure> {
+        let body = chorus_wire::whole::SaveAlbum { at: at.to_owned() };
+        self.send(Method::POST, "api/discover/save", Some(&body)).await
+    }
+
     /// Give a discovery row (its `hit`) a place in the library, so it plays, is loved or is
     /// playlisted like any track [G-165]. Online only.
     pub async fn materialise(&self, hit: &str) -> Result<chorus_wire::discover::Materialised, Failure> {
