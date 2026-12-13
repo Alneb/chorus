@@ -115,6 +115,24 @@ const listenLists = kept<"recent", Schemas["ListenDto"][]>("history", async () =
 /** The newest 500 listens, newest first. */
 export const recentListens = (): Promise<Schemas["ListenDto"][]> => listenLists("recent");
 
+export type HeardAlbum = Schemas["HeardAlbum"];
+
+/** The albums played last; those played most this month; the all-time favourites. */
+export const heardAlbums = kept("history", async (which: "recent" | "month" | "ever") => {
+  const query = {
+    recent: { by: "recent", limit: 6 },
+    month: { by: "most", days: 30, limit: 24 },
+    ever: { by: "most", limit: 200 },
+  } as const;
+  return must(await api.GET("/api/listens/albums", { params: { query: query[which] } }));
+});
+
+const monthSongs = kept<"month", Schemas["HeardSong"][]>("history", async () =>
+  must(await api.GET("/api/listens/songs", { params: { query: { by: "most", days: 30, limit: 50 } } })),
+);
+/** The songs played most in the last 30 days, with how often. */
+export const monthsSongs = (): Promise<Schemas["HeardSong"][]> => monthSongs("month");
+
 export const search = async (q: string): Promise<Schemas["SearchResult"]> =>
   must(await api.GET("/api/search", { params: { query: { q, limit: 30 } } }));
 

@@ -246,6 +246,14 @@ async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
     assert_eq!(listens.len(), 1);
     assert_eq!((listens[0].at.0, listens[0].text.title()), (t, "Odessa"));
     assert!(listens[0].recording.is_some(), "a library track is linked at once");
+    for order in ["recent", "frequent"] {
+        let list = json(&app, &format!("/rest/getAlbumList2?{auth}&type={order}")).await;
+        assert_eq!(
+            list["albumList2"]["album"].as_array().map(Vec::len),
+            Some(1),
+            "{order}: only the played album: {list}"
+        );
+    }
     let missing = json(&app, &format!("/rest/scrobble?{auth}&id={NO_TRACK}")).await;
     assert_eq!(missing["error"]["code"], 70, "{missing}");
     // Review (session 004, night): a `time` in seconds (1970 read as ms) or years ahead is

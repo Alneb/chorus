@@ -56,11 +56,11 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 9 | 11 | 22 | 42 |
-| C: TUI (rest of M3) | 33 | 13 | 15 | 61 |
+| C: TUI (rest of M3) | 33 | 14 | 14 | 61 |
 | D: web (M6) | 5 | 9 | 23 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 88 | 46 | 141 | 275 |
+| **all** | 88 | 47 | 140 | 275 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 35 | 14 | 11 | 60 |
 | M4 | 9 | 7 | 15 | 31 |
 | M5 | 1 | 0 | 17 | 18 |
-| M6 | 1 | 7 | 20 | 28 |
+| M6 | 1 | 8 | 19 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 10 | 11 | 18 | 39 |
 | M9 | 0 | 0 | 6 | 6 |
@@ -189,7 +189,7 @@ would belong to.
 | G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; then the TUI sections (G-154, session 017) and Subsonic (G-153, session 017); left: the web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-114 | partial | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) **Built (2026-12-12):** equal-power crossfade in the engine. Left: choosing it in the TUI. | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-115 | done | M3 | C | Vanilla parity: a sleep timer **Done (session 017):** client-core `sleep::SleepTimer`; `Z` in the TUI (15–90 minutes, end of track, off) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-116 | missing | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-116 | partial | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4). **Built:** `GET /api/listens/albums` and `/songs` (last or most played first, optionally of the last days), Subsonic `recent` and `frequent`, client-core, the web's Home. Left: a list in the TUI | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-117 | missing | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-118 | partial | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) **Built (session 016):** the TUI Library's sorts (G-226); other lists and clients still to do | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-119 | missing | M6 | D | Vanilla parity: browse by composer (the credit roles exist in the schema) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |

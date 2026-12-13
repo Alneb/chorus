@@ -332,6 +332,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.edit_queue(de(json!(0)), &QueueOp::Append { tracks: vec![track] }).await);
     seen.note(&api.post_plays(&[]).await);
     seen.note(&api.listens(None, Some(5)).await);
+    seen.note(&api.heard_albums(true, Some(30), 5).await);
+    seen.note(&api.heard_songs(false, None, 5).await);
     seen.note(&api.delete_listen(fake.cast()).await);
     seen.note(&api.unlinked(Some(5), None).await);
     seen.note(&api.suspicious(None, Some(5)).await);

@@ -39,3 +39,14 @@ export function day(at: number, now = Date.now()): string {
   const sameYear = d.getFullYear() === new Date(now).getFullYear();
   return d.toLocaleDateString("en", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
 }
+
+/** "today", "yesterday", "5 days ago", "8 months ago". */
+export function ago(at: number, now = Date.now()): string {
+  const days = Math.floor((now - at) / 86_400_000);
+  const near = day(at, now).toLowerCase();
+  if (near === "today" || near === "yesterday") return near;
+  if (days < 14) return `${count(Math.max(days, 2), "day")} ago`;
+  if (days < 60) return `${count(Math.floor(days / 7), "week")} ago`;
+  if (days < 730) return `${count(Math.floor(days / 30.4), "month")} ago`;
+  return `${count(Math.floor(days / 365), "year")} ago`;
+}

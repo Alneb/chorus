@@ -22,6 +22,7 @@ pub mod edits;
 pub mod extract;
 pub mod found;
 mod genres;
+mod heard;
 pub mod imports;
 mod info;
 pub mod library;
@@ -205,6 +206,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
+        .routes(routes!(heard::heard_albums))
+        .routes(routes!(heard::heard_songs))
         .routes(routes!(likes::list))
         .routes(routes!(likes::put, likes::delete))
         .routes(routes!(likes::delete_listen))

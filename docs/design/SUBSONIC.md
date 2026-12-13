@@ -8,7 +8,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `ping`, `getLicense`, `getMusicFolders` | one virtual folder, "Music", by design (below) |
 | `getOpenSubsonicExtensions` | no auth needed (spec). Advertises `apiKeyAuthentication` v1 |
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
-| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`, `byGenre`. Other types return a clear error (they need listens and ratings: M2+) |
+| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`, `recent` and `frequent` (the last and the most played, G-116), `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`, `byGenre`. Other types return a clear error (they need listens and ratings: M2+) |
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
 | `getRandomSongs` | G-246, session 016: `size` (default 10, at most 500) songs picked by the user's shuffler (Settings) over the library, within `fromYear`/`toYear` (bounds leave out undated releases); songs hidden from shuffle never appear, and weighted never picks a hated one. `musicFolderId` changes nothing (one folder). `genre` (any spelling) keeps to its songs; one the library lacks answers none. The native `GET /api/library/random-tracks` is the same service call |
 | `getGenres`, `getSongsByGenre` | G-245, session 017: every genre with its counts; a genre's songs (`count` default 10, at most 500; `offset`). Songs and albums carry `genre` and `genres` ([GENRES](GENRES.md)) |

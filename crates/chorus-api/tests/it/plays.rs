@@ -69,6 +69,23 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
         (v[0]["title"].clone(), v[0]["origin"].clone(), v[0]["at"].clone()),
         (json!("Archangel"), json!("played"), json!(t))
     );
+    for (uri, name) in [("/api/listens/songs?by=most", "/track/title"), ("/api/listens/albums", "/album/name")] {
+        let (s, b) = common::call(&app, common::req("GET", uri, key, None)).await;
+        let v: Value = serde_json::from_str(&b).unwrap();
+        assert_eq!(
+            (s, v[0]["plays"].clone(), v[0]["last_at"].clone()),
+            (StatusCode::OK, json!(1), json!(t)),
+            "{uri}: {b}"
+        );
+        assert!(v[0].pointer(name).is_some_and(Value::is_string), "{uri}: {b}");
+    }
+    // The listen is from 2023.
+    let (_, b) = common::call(&app, common::req("GET", "/api/listens/albums?days=7", key, None)).await;
+    assert_eq!(b, "[]");
+    assert_eq!(
+        common::call(&app, common::req("GET", "/api/listens/albums?by=x", key, None)).await.0,
+        StatusCode::BAD_REQUEST
+    );
 
     // Refusals: a capture key lacks the scope; an unknown track; a bad play id.
     assert_eq!(common::call(&app, post(atlas.api_key.expose(), &first)).await.0, StatusCode::FORBIDDEN);

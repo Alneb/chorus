@@ -1,15 +1,24 @@
 <script lang="ts">
   // A row of albums that scrolls sideways.
+  import type { Snippet } from "svelte";
   import type { Album } from "../data";
   import AlbumCard from "./AlbumCard.svelte";
-  const { title, note = "", albums }: { title: string; note?: string; albums: readonly Album[] } = $props();
+  interface Props {
+    title: string;
+    note?: string;
+    albums: readonly Album[];
+    /** What stands under the nth album in place of its artist. */
+    under?: (index: number) => string | undefined;
+    act?: Snippet;
+  }
+  const { title, note = "", albums, under, act }: Props = $props();
 </script>
 
 {#if albums.length > 0}
   <section>
-    <h2>{title} {#if note !== ""}<small>{note}</small>{/if}</h2>
+    <h2>{title} {#if note !== ""}<small>{note}</small>{/if} {@render act?.()}</h2>
     <div class="shelf">
-      {#each albums as a (a.id)}<AlbumCard album={a} />{/each}
+      {#each albums as a, i (a.id)}<AlbumCard album={a} note={under?.(i)} />{/each}
     </div>
   </section>
 {/if}
@@ -19,11 +28,18 @@
     padding: 14px 0 10px;
   }
   h2 {
+    display: flex;
+    align-items: baseline;
     padding: 0 28px;
     margin-bottom: 12px;
   }
+  h2 > :global(button) {
+    margin-inline-start: auto;
+    padding: 6px 13px;
+    font-size: 13px;
+  }
   small {
-    margin-inline-start: 8px;
+    margin-inline: 10px 12px;
     font-weight: 450;
   }
   .shelf {

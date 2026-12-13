@@ -350,6 +350,8 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `link` | `PUT /api/listens/links/{key}` | online | `link_text` |
 | `list` | `GET /api/likes` | mirror | `likes` online; `Reads` answers from the mirror offline |
 | `list_credit_rules` | `GET /api/library/credit-rules` | online | `credit_rules` |
+| `heard_albums` | `GET /api/listens/albums` | online | `heard_albums` |
+| `heard_songs` | `GET /api/listens/songs` | online | `heard_songs` |
 | `listens` | `GET /api/listens` | online | `listens` |
 | `list_history` | `GET /api/history` | online | `history` |
 | `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |

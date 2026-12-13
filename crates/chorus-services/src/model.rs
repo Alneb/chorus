@@ -31,7 +31,8 @@ pub use chorus_store::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};
 // listens, links, scrobble accounts
 pub use chorus_store::{
-    AccountRef, ListenRange, MbCached, NewAccount, Relinked, SinkSummary, StoredLike, StoredListen,
+    AccountRef, Heard, HeardOrder, HeardQuery, ListenRange, MbCached, NewAccount, Relinked, SinkSummary, StoredLike,
+    StoredListen,
 };
 // queue and sync
 pub use chorus_store::{ChangeEntry, QueueRefusal, StoredQueue};

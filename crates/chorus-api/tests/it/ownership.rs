@@ -27,8 +27,15 @@ use serde_json::{Value, json};
 const MARKERS: &[&str] = &["Alice Secret Mix", "Alice Folder", "alice-phone"];
 
 /// The routes that show alice's things to alice: compared before and after bob's sweep.
-const ALICE_VIEWS: &[&str] =
-    &["/api/playlists", "/api/listens", "/api/likes", "/api/stars", "/api/ratings", "/api/exclusions"];
+const ALICE_VIEWS: &[&str] = &[
+    "/api/playlists",
+    "/api/listens",
+    "/api/listens/songs",
+    "/api/likes",
+    "/api/stars",
+    "/api/ratings",
+    "/api/exclusions",
+];
 
 struct World {
     app: Router,

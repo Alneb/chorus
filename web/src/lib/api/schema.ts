@@ -1511,6 +1511,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listens/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The albums the user played, the last or the most played first. */
+        get: operations["heard_albums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listens/links/{key}": {
         parameters: {
             query?: never;
@@ -1540,6 +1557,23 @@ export interface paths {
         put?: never;
         /** Run the library resolver over the user's unlinked texts and likes now. */
         post: operations["resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The songs the user played, the last or the most played first. */
+        get: operations["heard_songs"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3773,6 +3807,23 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "stop";
+        };
+        /** @description An album the user played, and how often. */
+        HeardAlbum: {
+            album: components["schemas"]["AlbumDto"];
+            last_at: components["schemas"]["UnixMs"];
+            /**
+             * Format: int32
+             * @description Listens of its songs in the time asked for.
+             */
+            plays: number;
+        };
+        /** @description A song the user played, and how often. */
+        HeardSong: {
+            last_at: components["schemas"]["UnixMs"];
+            /** Format: int32 */
+            plays: number;
+            track: components["schemas"]["TrackDto"];
         };
         /** @description What the identify stage of the last scan did (since the server started). */
         IdentifySummary: {
@@ -6271,6 +6322,8 @@ export type SchemaFolderPatch = components['schemas']['FolderPatch'];
 export type SchemaGenreDto = components['schemas']['GenreDto'];
 export type SchemaGenreUid = components['schemas']['GenreUid'];
 export type SchemaHandoff = components['schemas']['Handoff'];
+export type SchemaHeardAlbum = components['schemas']['HeardAlbum'];
+export type SchemaHeardSong = components['schemas']['HeardSong'];
 export type SchemaIdentifySummary = components['schemas']['IdentifySummary'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
 export type SchemaImportFileReport = components['schemas']['ImportFileReport'];
@@ -10662,6 +10715,40 @@ export interface operations {
             };
         };
     };
+    heard_albums: {
+        parameters: {
+            query?: {
+                by?: "recent" | "most";
+                /** @description Only listens of the last so many days (default: all of them). */
+                days?: number;
+                /** @description Default 50, at most 500. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeardAlbum"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     link: {
         parameters: {
             query?: never;
@@ -10776,6 +10863,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResolveOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    heard_songs: {
+        parameters: {
+            query?: {
+                by?: "recent" | "most";
+                /** @description Only listens of the last so many days (default: all of them). */
+                days?: number;
+                /** @description Default 50, at most 500. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeardSong"][];
                 };
             };
             403: {

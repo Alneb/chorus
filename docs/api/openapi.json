@@ -6356,6 +6356,94 @@
         ]
       }
     },
+    "/api/listens/albums": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "The albums the user played, the last or the most played first.",
+        "operationId": "heard_albums",
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "most"
+              ]
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Only listens of the last so many days (default: all of them).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HeardAlbum"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/listens/links/{key}": {
       "put": {
         "tags": [
@@ -6522,6 +6610,94 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResolveOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/songs": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "The songs the user played, the last or the most played first.",
+        "operationId": "heard_songs",
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "most"
+              ]
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Only listens of the last so many days (default: all of them).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HeardSong"
+                  }
                 }
               }
             }
@@ -15322,6 +15498,51 @@
           }
         ],
         "description": "The server moving playback between endpoints (see [`Command`])."
+      },
+      "HeardAlbum": {
+        "type": "object",
+        "description": "An album the user played, and how often.",
+        "required": [
+          "album",
+          "plays",
+          "last_at"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumDto"
+          },
+          "last_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Listens of its songs in the time asked for.",
+            "minimum": 0
+          }
+        }
+      },
+      "HeardSong": {
+        "type": "object",
+        "description": "A song the user played, and how often.",
+        "required": [
+          "track",
+          "plays",
+          "last_at"
+        ],
+        "properties": {
+          "last_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
       },
       "IdentifySummary": {
         "type": "object",

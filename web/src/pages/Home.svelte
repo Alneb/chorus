@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { albumShelf, randomTracks } from "../lib/data";
-  import { count } from "../lib/format";
-  import { lately, week } from "../lib/listening";
+  import { albumShelf, heardAlbums, learn, monthsSongs, randomTracks } from "../lib/data";
+  import { ago, count } from "../lib/format";
+  import { missed, week } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
@@ -18,6 +18,13 @@
 
   async function mix(): Promise<void> {
     const tracks = await randomTracks(200);
+    learn(tracks);
+    player.play({ kind: "mix" }, tracks.map((x) => x.id));
+  }
+
+  async function onRepeat(): Promise<void> {
+    const tracks = (await monthsSongs()).map((s) => s.track);
+    learn(tracks);
     player.play({ kind: "mix" }, tracks.map((x) => x.id));
   }
 </script>
@@ -45,13 +52,13 @@
 
 {#key changes.history}
   <div class="pair">
-    <Load load={lately}>
-      {#snippet children(albums)}
-        {#if albums.length > 0}
+    <Load load={() => heardAlbums("recent")}>
+      {#snippet children(heard)}
+        {#if heard.length > 0}
           <section>
             <h2>Back to these</h2>
             <div class="tiles">
-              {#each albums as a (a.id)}
+              {#each heard as { album: a } (a.id)}
                 <a href={href({ page: "album", id: a.id })}>
                   <span class="pic"><Cover url={a.cover_url} name={a.name} size={48} /></span>
                   <span><b class="cut">{a.name}</b><small class="cut">{a.artist}</small></span>
@@ -81,6 +88,20 @@
       {/snippet}
     </Load>
   </div>
+  <Load load={() => heardAlbums("month")}>
+    {#snippet children(heard)}
+      <Shelf title="Most played" note="in the last 30 days" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")}>
+        {#snippet act()}
+          <button type="button" class="quiet" onclick={() => { notices.attempt(onRepeat()); }}><Icon name="play" fill />Play these songs</button>
+        {/snippet}
+      </Shelf>
+    {/snippet}
+  </Load>
+  <Load load={missed}>
+    {#snippet children(heard)}
+      <Shelf title="Not heard for a while" note="favourites from over half a year ago" albums={heard.map((h) => h.album)} under={(i) => `last ${ago(heard[i]?.last_at ?? 0)}`} />
+    {/snippet}
+  </Load>
 {/key}
 
 {#key changes.library}

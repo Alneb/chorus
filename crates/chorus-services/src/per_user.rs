@@ -7,7 +7,9 @@ use chorus_domain::id::{ArtistId, ListenId, ReleaseGroupId, ReleaseId, TrackId, 
 use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
-use chorus_store::{ListenRange, Mark, MarkEvent, Personal, StoredLike, StoredListen};
+use chorus_store::{
+    AlbumRow, Heard, HeardQuery, ListenRange, Mark, MarkEvent, Personal, StoredLike, StoredListen, TrackRow,
+};
 
 use crate::services::{area, pass, pass_write};
 
@@ -57,6 +59,9 @@ impl PerUser<'_> {
         fn ratings(user: UserId) -> Vec<(Target, Stars, UnixMs)>;
         fn exclusions(user: UserId, scope: ExclusionScope) -> Vec<Target>;
         fn likes(user: UserId, limit: u32) -> Vec<StoredLike>;
+        /// The albums the user played, recently or most [G-116].
+        fn heard_albums(user: UserId, q: HeardQuery) -> Vec<Heard<AlbumRow>>;
+        fn heard_songs(user: UserId, q: HeardQuery) -> Vec<Heard<TrackRow>>;
         /// The user's listens in `range`, newest first.
         fn recent_listens(user: UserId, range: ListenRange, count: u32) -> Vec<StoredListen>;
         /// The user's listen of this text key in the second `at_s` (ListenBrainz `delete-listen`
