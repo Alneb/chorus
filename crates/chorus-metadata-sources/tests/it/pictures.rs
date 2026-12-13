@@ -151,7 +151,7 @@ async fn an_artist_is_found_by_name_only_with_an_album_of_ours() {
     };
     assert_eq!(find(&["Bleach?", "Nevermind"]).await, ["Q2"]);
     assert!(find(&[]).await.is_empty(), "a name alone is no evidence");
-    assert!(find(&["Our Demo"]).await.is_empty());
+    assert_eq!(find(&["Our Demo"]).await, [""; 0]);
     assert!(find(&["Live"]).await.is_empty(), "a title that only contains ours");
     assert!(find(&["Greatest Hits"]).await.is_empty(), "two of them have one");
     let q2 = RecordRef::new(Source::Wikidata, RecordKind::Artist, "Q2").unwrap();
