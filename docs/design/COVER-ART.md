@@ -101,6 +101,12 @@ own, and never replaces a file's.
 - **No Spotify pictures** (METADATA §17 Q14 is unanswered; the default is none).
 - Tables: `image` (page, author, licence), `release_image`, `release_group_image`, `artist_image`.
 
+## Streams
+A song that is only a stream gets its provider's picture as the cover of its edition, fetched when it
+is given its place in the library (`discover/cover.rs`). The picture's address travels inside the
+signed search hit, so a client can't name one, and only the providers' own picture servers are asked
+(`stream/cover.rs`). The song waits for it 1.5 s at most. An edition that has a cover keeps it.
+
 ## Thumbnails (`size`)
 `?size=N` (Subsonic `getCoverArt`, and the native `/cover/{id}` URL) serves a JPEG (quality 85)
 whose longest side is the next of **64, 128, 256, 512, 1024** at or above N; above 1024, or no
@@ -199,3 +205,4 @@ through the cache.
 _Written in session-012 — 2026-12-10 (embedded cover art, the art cache, thumbnails)._
 _Updated in session-012 — 2026-12-11 (owner: embedded always wins)._
 _Updated after session-017 — 2026-12-12 (fetched covers and portraits: G-102)._
+_Updated after session-017 — 2026-12-13 (covers of streams)._

@@ -1,12 +1,12 @@
 <script lang="ts">
   // The library's title. On a phone its four parts are tabs, since there is no side bar.
   import type { Snippet } from "svelte";
-  const { page, children }: { page: "albums" | "artists" | "songs" | "playlists"; children?: Snippet } = $props();
-  const parts = { albums: "Albums", artists: "Artists", songs: "Songs", playlists: "Playlists" };
+  const { page, title, children }: { page: "albums" | "artists" | "songs" | "genres" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
+  const parts = { albums: "Albums", artists: "Artists", songs: "Songs", genres: "Genres", playlists: "Playlists" };
 </script>
 
 <header>
-  <h1>{parts[page]}</h1>
+  <h1 class="cut">{title ?? parts[page]}</h1>
   {#if children !== undefined}<div class="acts">{@render children()}</div>{/if}
 </header>
 <nav aria-label="Library">
@@ -41,7 +41,7 @@
     }
     nav {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       margin: 0 18px 14px;
       padding: 3px;
       border-radius: var(--radius-control);

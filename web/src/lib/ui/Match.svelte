@@ -1,11 +1,11 @@
 <script lang="ts">
   // An entry the library has no song for: find it at the stream sources, or say which song it is.
   import { api, type Schemas } from "../api/client";
-  import { must, search, type Entry } from "../data";
+  import { must, type Entry } from "../data";
   import { clock, provider } from "../format";
   import { notices } from "../notices.svelte";
   import { find, match } from "../playlists";
-  import Load from "./Load.svelte";
+  import Choose from "./tidy/Choose.svelte";
   const { id, entry, mine }: { id: Schemas["PlaylistUid"]; entry: Entry; mine: boolean } = $props();
   type Offer = Schemas["RemoteHitDto"];
 
@@ -14,8 +14,7 @@
   let choosing = $state(false);
   let offers: readonly Offer[] = $state.raw([]);
   let said = $state("");
-  let typed = $derived([h.artist, h.title].filter((x) => typeof x === "string").join(" "));
-  let q = $state("");
+  const words = $derived([h.artist, h.title].filter((x) => typeof x === "string").join(" "));
 
   const ANSWERS: Record<Schemas["EntryLookup"], string> = {
     found: "Found.", unsure: "Is it one of these?", no_name: "It has no title to look for.",
@@ -45,7 +44,7 @@
   {#if said !== ""}<small>{said}</small>{/if}
   {#if mine}
     <button type="button" class="quiet small" disabled={busy} onclick={() => { notices.attempt(look()); }}>{busy ? "Looking…" : "Find a stream"}</button>
-    <button type="button" class="quiet small" aria-expanded={choosing} onclick={() => { choosing = !choosing; q = typed; }}>Choose a song</button>
+    <button type="button" class="quiet small" aria-expanded={choosing} onclick={() => { choosing = !choosing; }}>Choose a song</button>
   {/if}
   {#if offers.length > 0}
     <ul>
@@ -55,23 +54,7 @@
     </ul>
   {/if}
   {#if choosing}
-    <form onsubmit={(e) => { e.preventDefault(); q = typed; }}>
-      <input class="field" aria-label="Look in your library" bind:value={typed} autocomplete="off" />
-      <button type="submit" class="quiet small">Search</button>
-    </form>
-    {#key q}
-      <Load load={() => search(q)}>
-        {#snippet children(r)}
-          <ul>
-            {#each r.tracks.slice(0, 8) as t (t.id)}
-              <li class="row"><button type="button" class="pick" onclick={() => { notices.attempt(match(id, entry.id, t.recording)); }}><b class="cut">{t.title}</b><small class="cut">{t.artist} · {t.album} · {clock(t.duration_ms)}</small></button></li>
-            {:else}
-              <li class="row"><small>Your library has nothing like it.</small></li>
-            {/each}
-          </ul>
-        {/snippet}
-      </Load>
-    {/key}
+    <Choose kind="recording" start={words} choose={(song) => { if (song.kind === "recording") notices.attempt(match(id, entry.id, song.id)); }} />
   {/if}
 </li>
 
@@ -90,30 +73,12 @@
     flex: 1 1 220px;
     min-width: 0;
   }
-  ul,
-  form {
+  ul {
     flex-basis: 100%;
-  }
-  form {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-  }
-  input {
-    flex: 1;
   }
   .row {
     min-height: 0;
     padding: 0;
     border: 0;
-  }
-  .pick {
-    display: grid;
-    width: 100%;
-    padding: 7px 12px;
-    border-radius: var(--radius-control);
-  }
-  .pick:hover {
-    background: var(--hover);
   }
 </style>

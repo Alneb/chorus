@@ -6,7 +6,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # work/**: unfinished work, built here instead of on the maintainer's laptop
+    branches: [main, "work/**"]
   pull_request:
   workflow_dispatch:
 
@@ -46,7 +47,34 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: sqlx-cli@0.9.1
+      # A work branch may arrive with stale generated files: written here, then offered as a patch.
+      - name: Generated files (work branches)
+        if: startsWith(github.ref, 'refs/heads/work/')
+        run: |
+          cargo fmt --all
+          node docs/scripts/ci-annotate.mjs bash docs/scripts/sqlx-prepare.sh
+          CHORUS_BLESS=1 node docs/scripts/ci-annotate.mjs cargo test -p chorus-api --test it openapi::
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/generated.patch"
+          wc -c "$RUNNER_TEMP/generated.patch"
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/heads/work/')
+        with:
+          name: generated
+          path: ${{ runner.temp }}/generated.patch
+      # The server itself, to try a work branch without compiling it at home.
+      - name: chorusd (work branches)
+        if: startsWith(github.ref, 'refs/heads/work/')
+        run: cargo build -p chorus-server && strip -o "$RUNNER_TEMP/chorusd" target/debug/chorusd
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/heads/work/')
+        with:
+          name: chorusd
+          path: ${{ runner.temp }}/chorusd
+      # A work branch's round reports every failing stage, not the first alone.
       - name: Gate
+        env:
+          GATE_ALL: ${{ startsWith(github.ref, 'refs/heads/work/') && '1' || '' }}
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh rust
 
   web:

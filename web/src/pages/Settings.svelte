@@ -3,8 +3,10 @@
   import { LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../lib/prefs.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Account from "../lib/ui/settings/Account.svelte";
+  import CopyRules from "../lib/ui/settings/CopyRules.svelte";
   import Devices from "../lib/ui/settings/Devices.svelte";
   import Listening from "../lib/ui/settings/Listening.svelte";
+  import Scrobbling from "../lib/ui/settings/Scrobbling.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
   const { user, admin }: { user: string; admin: boolean } = $props();
 </script>
@@ -35,32 +37,14 @@
     <label class="choice"><input type="checkbox" checked={player.levelling} onchange={(e) => { player.setLevelling(e.currentTarget.checked); }} />Play every song about as loud</label>
   </fieldset>
   <Listening />
+  <CopyRules />
+  <Scrobbling />
   <Devices />
   <Account {user} {admin} />
   <Totals />
 </div>
 
 <style>
-  .settings {
-    display: grid;
-    gap: 26px;
-    padding: 6px 28px 32px;
-  }
-  .settings :global(fieldset) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 22px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .settings :global(legend) {
-    margin-bottom: 10px;
-    padding: 0;
-    font-size: var(--size-heading);
-    font-weight: 700;
-  }
   .themes {
     display: flex;
     flex-wrap: wrap;
@@ -99,18 +83,5 @@
   input:focus-visible + .swatch {
     outline: 2px solid currentColor;
     outline-offset: 2px;
-  }
-  .settings :global(.choice) {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-height: 32px;
-    cursor: pointer;
-  }
-  .settings :global(.choice input) {
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    accent-color: var(--accent);
   }
 </style>

@@ -22,6 +22,8 @@ pub struct Query {
     pub facts: Facts,
     /// For a release: its tracks in order (titles, lengths, ISRCs), for alignment.
     pub tracks: Vec<Facts>,
+    /// The tracks are some of the release's (songs that were streamed), not all we would have of it.
+    pub partial: bool,
 }
 
 /// One field's value as a record states it. A MusicBrainz release states its own fields and its

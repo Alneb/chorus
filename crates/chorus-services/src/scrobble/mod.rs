@@ -75,7 +75,7 @@ pub struct PlayResult {
     pub play: PlayId,
     pub heard: u64,
     pub ended: bool,
-    /// Listens this play has produced in all.
+    /// Listens this playthrough has produced in all (with the plays it was handed over from or to).
     pub listens_total: u32,
     /// Listens made by this batch.
     pub new_listens: Vec<ListenId>,
@@ -244,10 +244,10 @@ impl Scrobbles {
         };
         let v = progress.verdict;
         let mut new_listens = Vec::new();
-        if v.listens > progress.emitted
-            && let Some(start) = v.started_at
+        if progress.listens > progress.emitted
+            && let Some(start) = progress.since
         {
-            for n in progress.emitted..v.listens {
+            for n in progress.emitted..progress.listens {
                 let l = NewListen {
                     user,
                     at: split_listen_at(start, n, progress.duration.or(facts.text.duration)),
@@ -263,7 +263,7 @@ impl Scrobbles {
                     ListenInsert::Tombstoned => debug!("play matched a deleted listen"),
                 }
             }
-            tx.set_listens_emitted(play, v.listens).await?;
+            tx.add_listens_emitted(play, progress.listens - progress.emitted).await?;
         }
         tx.commit().await?;
         if !new_listens.is_empty() {
@@ -281,7 +281,7 @@ impl Scrobbles {
             play,
             heard: v.heard.get(),
             ended: v.ended.is_some(),
-            listens_total: v.listens.max(progress.emitted),
+            listens_total: progress.listens.max(progress.emitted),
             new_listens,
             new_events: progress.new_events,
         })

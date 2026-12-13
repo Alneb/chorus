@@ -10,6 +10,7 @@ use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_providers::stream::RemoteHit;
+use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{Materialised, NewStream, Store, TagArtist};
 use serde::{Deserialize, Serialize};
 use tracing::info;
@@ -35,6 +36,9 @@ struct Claims {
     d: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     y: Option<i32>,
+    /// The picture's address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    p: Option<String>,
     /// Issued at (Unix ms).
     i: i64,
 }
@@ -50,6 +54,7 @@ pub fn sign_hit(key: &ServerKey, h: &RemoteHit, now: UnixMs) -> Option<String> {
         l: h.album.clone(),
         d: h.duration_ms,
         y: h.year,
+        p: h.thumbnail.clone(),
         i: now.0,
     };
     Some(sign_token(key, PURPOSE, &serde_json::to_vec(&claims).ok()?))
@@ -57,14 +62,8 @@ pub fn sign_hit(key: &ServerKey, h: &RemoteHit, now: UnixMs) -> Option<String> {
 
 /// What a hit id stands for, when this server signed it less than [`HIT_TTL`] ago.
 pub fn open_hit(key: &ServerKey, id: &str, now: UnixMs) -> Result<NewStream> {
-    let claims: Claims = open_token(key, PURPOSE, id)
-        .and_then(|p| serde_json::from_slice(&p).ok())
-        .ok_or_else(|| ServiceError::Refused("not a search hit of this server".into()))?;
-    let age = u64::try_from(now.0.saturating_sub(claims.i)).unwrap_or(0);
-    if u128::from(age) >= HIT_TTL.as_millis() {
-        return Err(ServiceError::Refused("the search hit has expired: search again".into()));
-    }
-    let stream: StreamRef = claims.s.parse().map_err(|_| ServiceError::Refused("not a stream".into()))?;
+    let claims = claims(key, id, now)?;
+    let stream = stream_of(&claims)?;
     let (title, artists) = names(claims.k, claims.t, claims.a);
     Ok(NewStream {
         stream,
@@ -74,6 +73,27 @@ pub fn open_hit(key: &ServerKey, id: &str, now: UnixMs) -> Result<NewStream> {
         year: claims.y,
         duration: claims.d.map(DurationMs),
     })
+}
+
+/// The picture a hit came with.
+pub fn hit_cover(key: &ServerKey, id: &str, now: UnixMs) -> Option<CoverUrl> {
+    let claims = claims(key, id, now).ok()?;
+    CoverUrl::parse(claims.p.as_deref()?, stream_of(&claims).ok()?.provider())
+}
+
+fn stream_of(claims: &Claims) -> Result<StreamRef> {
+    claims.s.parse().map_err(|_| ServiceError::Refused("not a stream".into()))
+}
+
+fn claims(key: &ServerKey, id: &str, now: UnixMs) -> Result<Claims> {
+    let claims: Claims = open_token(key, PURPOSE, id)
+        .and_then(|p| serde_json::from_slice(&p).ok())
+        .ok_or_else(|| ServiceError::Refused("not a search hit of this server".into()))?;
+    let age = u64::try_from(now.0.saturating_sub(claims.i)).unwrap_or(0);
+    if u128::from(age) >= HIT_TTL.as_millis() {
+        return Err(ServiceError::Refused("the search hit has expired: search again".into()));
+    }
+    Ok(claims)
 }
 
 /// The song's title and artists. A song row's are the label's. A video's or upload's "artist" is

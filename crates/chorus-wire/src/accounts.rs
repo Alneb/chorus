@@ -83,12 +83,16 @@ pub struct LoggedOut {
 }
 
 /// A user as the admin sees them.
+#[allow(clippy::struct_excessive_bools, reason = "four independent facts of an account, as the API names them")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct UserDto {
     pub id: UserUid,
     pub name: String,
     pub admin: bool,
+    /// Granted by an admin: may make library-wide changes (an admin may anyway).
+    #[serde(default)]
+    pub curator: bool,
     /// A local password is set (it only signs in with auth mode `local`).
     pub has_password: bool,
     /// Devices not revoked.

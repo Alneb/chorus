@@ -272,7 +272,7 @@ impl Store {
             .collect()
     }
 
-    /// Recordings a provider should be asked about: visible, with a present copy, no **synced**
+    /// Recordings a provider should be asked about: shown or visiting, with a present copy, no **synced**
     /// version and no instrumental verdict, and no answer from `source` since `asked_before`.
     /// Songs with no words at all come first, then those with only plain text (owner,
     /// 2026-12-11: "fetch synced too"; a provider's synced version then ranks above the plain
@@ -291,7 +291,7 @@ impl Store {
         let (src, before) = (source.as_str(), asked_before.0);
         let ids = sqlx::query_scalar!(
             r#"SELECT r.id AS "id!: i64" FROM recording r
-               WHERE r.hidden = 0
+               WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM recording_visiting))
                  AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.status = 'present')
                  AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id
                                  AND (l.sync <> 'none'

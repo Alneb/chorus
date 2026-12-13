@@ -140,6 +140,39 @@ async fn a_sure_album_is_linked_once_and_undone_for_good() {
     assert!(source.fetched.load(Ordering::Relaxed) <= asked + 1, "the kept record is read, not fetched again");
 }
 
+/// One song streamed from the album is enough to know the album, at once and without waiting for
+/// the sweep; one of another length is left alone, and nobody is asked about it.
+#[tokio::test]
+async fn a_streamed_song_finds_its_album() {
+    for (ms, linked) in [(200_000, 1), (260_000, 0)] {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let placed = tx
+            .materialise_stream(&chorus_store::NewStream {
+                stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+                title: "Near Dark".into(),
+                artists: vec![chorus_store::testutil::artist("Burial")],
+                album: Some("Untrue".into()),
+                year: None,
+                duration: Some(DurationMs(ms)),
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let album = store.track(placed.track).await.unwrap().unwrap().album_id;
+        let source = Arc::new(Scripted { tracks: same(), ..Scripted::default() });
+        let metadata = Metadata::new(store.clone(), vec![source]);
+        let r = metadata.match_now(Source::MusicBrainz, album).await.unwrap();
+        assert_eq!((r.asked, r.linked, r.reviews), (1, linked, 0), "{ms}: {r:?}");
+        assert_eq!(store.open_reviews().await.unwrap(), 0);
+        if linked == 1 {
+            let song = store.source_links(EntityKind::Recording, placed.recording.raw()).await.unwrap();
+            assert_eq!(song[0].link.record.external_id(), song_id(2));
+        }
+        assert_eq!(metadata.match_now(Source::MusicBrainz, album).await.unwrap().asked, 0, "asked once");
+    }
+}
+
 /// Two songs have other lengths: a person is asked, and nothing is linked.
 #[tokio::test]
 async fn a_doubtful_album_becomes_one_question() {

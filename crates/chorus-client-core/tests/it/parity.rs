@@ -99,6 +99,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("listens", "listens and link management: online-only"),
     ("heard_albums", "counted from the listens, which aren't mirrored"),
     ("heard_songs", "see heard_albums"),
+    ("heard_artists", "see heard_albums"),
+    ("listen_stats", "see heard_albums"),
     ("suspicious", "listens and link management: online-only"),
     ("unlinked", "listens and link management: online-only"),
     ("import_list", "imports are server jobs"),

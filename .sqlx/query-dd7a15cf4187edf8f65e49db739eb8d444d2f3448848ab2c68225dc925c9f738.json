@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uid!: String\", ra.text AS \"name!: String\", r.date_year AS year, r.created_at AS \"created!: i64\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS \"artist?: String\",\n                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id?: i64\",\n                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS \"artist_uid?: String\",\n                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS \"songs!: i64\",\n                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS \"duration!: i64\",\n                      (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0\n                        JOIN track t ON t.id = tg.track_id WHERE t.release_id = r.id GROUP BY g.id ORDER BY SUM(tg.weight) DESC, g.name LIMIT 5)) AS \"genres!: String\"\n               FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE r.hidden = 0 AND r.id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uid!: String\", ra.text AS \"name!: String\", r.date_year AS year, r.created_at AS \"created!: i64\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS \"artist?: String\",\n                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id?: i64\",\n                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS \"artist_uid?: String\",\n                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND (rec.hidden = 0 OR r.hidden = 1)) AS \"songs!: i64\",\n                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND (rec.hidden = 0 OR r.hidden = 1)) AS \"duration!: i64\",\n                      (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0\n                        JOIN track t ON t.id = tg.track_id WHERE t.release_id = r.id GROUP BY g.id ORDER BY SUM(tg.weight) DESC, g.name LIMIT 5)) AS \"genres!: String\"\n               FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting)) AND r.id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -101,7 +101,7 @@
       {
         "name": "genres!: String",
         "ordinal": 10,
-        "type_info": "Text",
+        "type_info": "Null",
         "origin": "Expression"
       }
     ],
@@ -122,5 +122,5 @@
       true
     ]
   },
-  "hash": "79826dd97a76a3f0a561140a653466f3d7455a01b1da2eec39534427d94d8e76"
+  "hash": "dd7a15cf4187edf8f65e49db739eb8d444d2f3448848ab2c68225dc925c9f738"
 }

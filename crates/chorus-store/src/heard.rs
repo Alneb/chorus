@@ -1,10 +1,11 @@
 //! Recently and most played albums and songs [G-116]: the user's listens, through the links that
-//! say which recording a text is.
+//! say which recording a text is. What all of them add up to is `listen_stats.rs`.
 
 use chorus_domain::id::UserId;
 use chorus_domain::time::UnixMs;
 
-use crate::{AlbumRow, Result, Store, TrackRow};
+use crate::browse::u32_of;
+use crate::{AlbumRow, ArtistRow, Result, Store, TrackRow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeardOrder {
@@ -53,6 +54,30 @@ impl Store {
         Ok(joined(&counted, rows, |t| t.id.raw()))
     }
 
+    /// The artists the user played: everybody a song credits counts.
+    pub async fn heard_artists(&self, user: UserId, q: HeardQuery) -> Result<Vec<Heard<ArtistRow>>> {
+        let (user, most) = (user.raw(), q.order == HeardOrder::Most);
+        let (limit, offset) = (i64::from(q.limit), i64::from(q.offset));
+        let counted = sqlx::query_as!(
+            Counted,
+            r#"SELECT p.artist_id AS "id!: i64", count(*) AS "plays!: i64", max(l.listened_at) AS "last!: i64"
+               FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
+               JOIN recording c ON c.id = k.recording_id JOIN artist_credit_part p ON p.credit_id = c.credit_id
+               JOIN artist a ON a.id = p.artist_id AND (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting))
+               WHERE l.user_id = ?1 AND l.listened_at >= ?2
+               GROUP BY 1 ORDER BY CASE WHEN ?3 THEN count(*) END DESC, 3 DESC, 1 LIMIT ?4 OFFSET ?5"#,
+            user,
+            q.since.0,
+            most,
+            limit,
+            offset
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let rows = self.artist_rows(&ids(&counted)).await?;
+        Ok(joined(&counted, rows, |a| a.id.raw()))
+    }
+
     /// Plays per release (`albums`) or per track.
     async fn counted(&self, user: UserId, albums: bool, q: HeardQuery) -> Result<Vec<Counted>> {
         let (user, most) = (user.raw(), q.order == HeardOrder::Most);
@@ -62,12 +87,12 @@ impl Store {
             r#"WITH heard AS MATERIALIZED (
                    SELECT k.recording_id AS rec, count(*) AS plays, max(l.listened_at) AS last
                    FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
-                   JOIN recording c ON c.id = k.recording_id AND c.hidden = 0
+                   JOIN recording c ON c.id = k.recording_id AND (c.hidden = 0 OR c.id IN (SELECT id FROM recording_visiting))
                    WHERE l.user_id = ?1 AND l.listened_at >= ?2 GROUP BY k.recording_id),
                placed AS MATERIALIZED (
                    SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id
-                           WHERE t.recording_id = h.rec AND r.hidden = 0
-                           ORDER BY g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last
+                           WHERE t.recording_id = h.rec AND (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting))
+                           ORDER BY r.hidden, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last
                    FROM heard h)
                SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS "id!: i64", sum(p.plays) AS "plays!: i64", max(p.last) AS "last!: i64"
                FROM placed p JOIN track t ON t.id = p.track
@@ -94,7 +119,7 @@ fn joined<T>(counted: &[Counted], rows: Vec<T>, id: impl Fn(&T) -> i64) -> Vec<H
     rows.into_iter()
         .filter_map(|item| {
             let c = rest.find(|c| c.id == id(&item))?;
-            Some(Heard { item, plays: u32::try_from(c.plays).unwrap_or(u32::MAX), last: UnixMs(c.last) })
+            Some(Heard { item, plays: u32_of(c.plays), last: UnixMs(c.last) })
         })
         .collect()
 }
@@ -108,8 +133,16 @@ mod tests {
 
     use super::*;
     use crate::testutil::{add_file, file, store};
+    use crate::{StatsQuery, StatsStep};
 
     const DAY: i64 = 86_400_000;
+
+    async fn tx_user(store: &Store) -> UserId {
+        let mut tx = store.write().await.unwrap();
+        let id = tx.create_user(&UserName::parse("silent").unwrap(), false).await.unwrap();
+        tx.commit().await.unwrap();
+        id
+    }
 
     #[tokio::test]
     async fn plays_are_counted_per_song_and_album_for_one_user_and_time() {
@@ -155,6 +188,24 @@ mod tests {
             told(store.heard_songs(user, HeardQuery { offset: 1, ..q }).await.unwrap()),
             [("Near Dark".to_owned(), 1)]
         );
+
+        let artists = store.heard_artists(user, q).await.unwrap();
+        assert_eq!(artists.iter().map(|h| (h.item.name.as_str(), h.plays)).collect::<Vec<_>>(), [("Burial", 3)]);
+
+        // Counted on the user's own clock: two hours east, the same times are two hours later.
+        let all = StatsQuery { since: None, until: UnixMs(1_700_000_000_000 + 100 * DAY), utc_offset_minutes: 0 };
+        let s = store.listen_stats(user, all).await.unwrap();
+        assert_eq!((s.listens, s.songs, s.artists, s.step), (3, 2, 1, StatsStep::Day));
+        assert_eq!((s.over_time.len(), s.over_time[0].listens, s.over_time[1].listens), (91, 1, 1));
+        assert_eq!(s.over_time[0].start, "2023-11-24");
+        assert_eq!((s.by_hour[22], s.by_hour.iter().sum::<u32>()), (3, 3));
+        let east = store.listen_stats(user, StatsQuery { utc_offset_minutes: 120, ..all }).await.unwrap();
+        assert_eq!((east.over_time[0].start.as_str(), east.by_hour[0]), ("2023-11-25", 3));
+        let year = StatsQuery { until: UnixMs(1_700_000_000_000 + 400 * DAY), ..all };
+        let s = store.listen_stats(user, year).await.unwrap();
+        assert_eq!((s.step, s.over_time.len(), s.over_time[0].listens), (StatsStep::Month, 14, 2));
+        let nobody = tx_user(&store).await;
+        assert_eq!(store.listen_stats(nobody, all).await.unwrap().over_time, []);
 
         let albums = store.heard_albums(user, q).await.unwrap();
         assert_eq!(albums.len(), 1, "both songs are on one album");

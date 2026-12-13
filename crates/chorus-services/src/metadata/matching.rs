@@ -10,6 +10,8 @@
 //! * **Doubtful** → one review item with the candidates.
 //! * Nothing → asked again later (`lookup_cache`).
 
+use chorus_domain::entity::Release;
+use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::aliases::AliasBook;
 use chorus_metadata::lookup::{Query, Record, Related};
@@ -81,13 +83,18 @@ impl Ask {
     /// The query holding only this question's facts; `None` when we don't know them.
     fn query(self, q: &Query) -> Option<Query> {
         let f = &q.facts;
-        let only = |facts, tracks| Some(Query { kind: q.kind, facts, tracks });
+        let only = |facts, tracks| Some(Query { kind: q.kind, facts, tracks, partial: q.partial });
         match self {
             Self::TagId => None,
             Self::Barcode => only(Facts { barcode: Some(f.barcode.clone()?), ..Facts::default() }, Vec::new()),
             Self::TrackIds => {
                 let known = q.tracks.iter().any(|t| !t.isrcs.is_empty() || t.mbid.is_some());
-                known.then(|| Query { kind: q.kind, facts: Facts::default(), tracks: q.tracks.clone() })
+                known.then(|| Query {
+                    kind: q.kind,
+                    facts: Facts::default(),
+                    tracks: q.tracks.clone(),
+                    partial: q.partial,
+                })
             }
             Self::Text => {
                 only(Facts { title: f.title.clone(), artists: f.artists.clone(), ..Facts::default() }, Vec::new())
@@ -204,8 +211,6 @@ impl Metadata {
         Ok(())
     }
 
-    /// One pass: up to `limit` releases never asked about or due again, then the records of newly
-    /// linked artists. Stops at the first passing failure; the next pass continues.
     /// On demand: ask `source` about one of our editions as the sweep does (its ids first, then
     /// text) and judge every record against it, changing nothing (METADATA.md §6.4, §11).
     pub async fn lookup_release(&self, release: i64, source: Source) -> Result<LookedUp, MetadataError> {
@@ -230,6 +235,19 @@ impl Metadata {
         Ok(LookedUp { candidates: found.into_iter().map(|r| (r, None)).collect(), decision: None })
     }
 
+    /// Ask about one release now, if it is due: a song somebody just began to stream shouldn't wait
+    /// for the sweep to come to it.
+    pub async fn match_now(&self, source: Source, release: Id<Release>) -> Result<MatchReport, MetadataError> {
+        let mut report = MatchReport::default();
+        if let Some(ask) = self.store.release_to_ask(source, crate::scrobble::now(), release).await? {
+            let book = self.alias_book().await?;
+            self.match_release(source, &ask, &book, &mut report).await?;
+        }
+        Ok(report)
+    }
+
+    /// One pass: up to `limit` releases never asked about or due again, then the records of newly
+    /// linked artists. Stops at the first passing failure; the next pass continues.
     pub async fn match_pass(&self, source: Source, limit: u32) -> Result<MatchReport, MetadataError> {
         let mut report = MatchReport::default();
         let due = self.store.releases_to_ask(source, crate::scrobble::now(), limit).await?;
@@ -305,7 +323,9 @@ fn worth_reading(ours: &Query, hits: Vec<Record>) -> Vec<RecordRef> {
     hits.sort_by_key(|h| {
         let theirs = h.facts.track_count.unwrap_or(count);
         // Fewer tracks than ours can't be our edition.
-        (core(&h.facts) != wanted, theirs < count, theirs.abs_diff(count))
+        // How many of its songs were streamed says nothing about the album.
+        let apart = if ours.partial { 0 } else { theirs.abs_diff(count) };
+        (core(&h.facts) != wanted, theirs < count, apart)
     });
     hits.into_iter().map(|h| h.reference).collect()
 }

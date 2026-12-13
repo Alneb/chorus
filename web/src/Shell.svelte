@@ -2,6 +2,7 @@
   // The frame around every page: side bar, page, what is playing, the player bar (STYLE.md §5).
   import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { curation } from "./lib/curation.svelte";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
   import { player } from "./lib/player";
@@ -20,7 +21,10 @@
   import SideBar from "./lib/ui/SideBar.svelte";
   import Album from "./pages/Album.svelte";
   import Artist from "./pages/Artist.svelte";
+  import Edit from "./pages/Edit.svelte";
   import Discover from "./pages/Discover.svelte";
+  import Genre from "./pages/Genre.svelte";
+  import Genres from "./pages/Genres.svelte";
   import Grid from "./pages/Grid.svelte";
   import History from "./pages/History.svelte";
   import Home from "./pages/Home.svelte";
@@ -29,9 +33,13 @@
   import Playlists from "./pages/Playlists.svelte";
   import Search from "./pages/Search.svelte";
   import Settings from "./pages/Settings.svelte";
+  import Links from "./pages/Links.svelte";
   import Marks from "./pages/Marks.svelte";
   import Song from "./pages/Song.svelte";
+  import Server from "./pages/Server.svelte";
   import Songs from "./pages/Songs.svelte";
+  import Tidy from "./pages/Tidy.svelte";
+  import Stats from "./pages/Stats.svelte";
 
   const { me }: { me: Me } = $props();
   const small = new MediaQuery("max-width: 720px");
@@ -42,10 +50,11 @@
   let view: HTMLElement | undefined = $state();
 
   const tabs: [string, string, IconName][] = [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"]];
-  const libraryPages = new Set(["albums", "artists", "songs", "playlists", "album", "artist", "playlist"]);
+  const libraryPages = new Set(["albums", "artists", "songs", "playlists", "album", "artist", "playlist", "folder"]);
   const tabOn = (to: string): boolean => router.path === to || (to === "/albums" && libraryPages.has(route.page));
 
   onMount(() => {
+    curation.allowed = me.curate;
     notices.attempt(Promise.all([player.start(), marks.load()]));
   });
 
@@ -95,7 +104,7 @@
 </svelte:head>
 
 <div class="shell" class:phone class:pane class:wide={!phone && prefs.layout === "wide"}>
-  {#if !phone}<aside class="left panel"><SideBar user={me.user} /></aside>{/if}
+  {#if !phone}<aside class="left panel"><SideBar {me} /></aside>{/if}
   <main class="view" class:panel={!phone} data-view bind:this={view}>
     {#if route.page === "home"}<Home />
     {:else if route.page === "search"}<Search />
@@ -103,6 +112,7 @@
     {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
     {:else if route.page === "songs"}<Songs />
     {:else if route.page === "playlists"}<Playlists />
+    {:else if route.page === "folder"}{#key route.id}<Playlists at={route.id} />{/key}
     {:else if route.page === "history"}<History />
     {:else if route.page === "settings"}<Settings user={me.user} admin={me.admin} />
     {:else if route.page === "now"}<Now {phone} />
@@ -110,6 +120,13 @@
     {:else if route.page === "artist"}{#key route.id}<Artist id={route.id} />{/key}
     {:else if route.page === "song"}{#key route.id}<Song id={route.id} />{/key}
     {:else if route.page === "marks"}<Marks />
+    {:else if route.page === "links"}<Links />
+    {:else if route.page === "stats"}<Stats />
+    {:else if route.page === "server" && me.admin}<Server user={me.user} />
+    {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
+    {:else if route.page === "tidy" && me.curate}<Tidy />
+    {:else if route.page === "genres"}<Genres />
+    {:else if route.page === "genre"}{#key route.id}<Genre id={route.id} />{/key}
     {:else if route.page === "playlist"}{#key route.id}<Playlist id={route.id} />{/key}
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>

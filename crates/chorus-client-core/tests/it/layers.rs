@@ -334,6 +334,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.listens(None, Some(5)).await);
     seen.note(&api.heard_albums(true, Some(30), 5).await);
     seen.note(&api.heard_songs(false, None, 5).await);
+    seen.note(&api.heard_artists(true, None, 5).await);
+    seen.note(&api.listen_stats(Some(30), 60).await);
     seen.note(&api.delete_listen(fake.cast()).await);
     seen.note(&api.unlinked(Some(5), None).await);
     seen.note(&api.suspicious(None, Some(5)).await);

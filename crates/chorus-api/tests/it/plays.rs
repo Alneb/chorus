@@ -69,7 +69,11 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
         (v[0]["title"].clone(), v[0]["origin"].clone(), v[0]["at"].clone()),
         (json!("Archangel"), json!("played"), json!(t))
     );
-    for (uri, name) in [("/api/listens/songs?by=most", "/track/title"), ("/api/listens/albums", "/album/name")] {
+    for (uri, name) in [
+        ("/api/listens/songs?by=most", "/track/title"),
+        ("/api/listens/albums", "/album/name"),
+        ("/api/listens/artists", "/artist/name"),
+    ] {
         let (s, b) = common::call(&app, common::req("GET", uri, key, None)).await;
         let v: Value = serde_json::from_str(&b).unwrap();
         assert_eq!(
@@ -79,6 +83,9 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
         );
         assert!(v[0].pointer(name).is_some_and(Value::is_string), "{uri}: {b}");
     }
+    let (_, b) = common::call(&app, common::req("GET", "/api/listens/stats", key, None)).await;
+    let v: Value = serde_json::from_str(&b).unwrap();
+    assert_eq!((v["listens"].clone(), v["over_time"][0]["listens"].clone()), (json!(1), json!(1)), "{b}");
     // The listen is from 2023.
     let (_, b) = common::call(&app, common::req("GET", "/api/listens/albums?days=7", key, None)).await;
     assert_eq!(b, "[]");
@@ -101,6 +108,51 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
         let (s, b) = common::call(&app, post(key, &odd)).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{at}: {b}");
     }
+}
+
+/// A song that moves to another device and back is one listen, whichever device reports first, and
+/// also when no part of it would count alone. Found in the owner's history: one song, two listens.
+#[tokio::test]
+async fn a_song_moved_between_devices_is_one_listen() {
+    let (store, dir) = store().await;
+    let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let track = store.uid_of(track).await.unwrap().unwrap().to_string();
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
+    let desk = register_device(&store, user, "desk", DeviceKind::ChorusApp).await.unwrap();
+    let app = router(Arc::new(common::state(store, dir.path(), Deployment::local(), false)));
+    let t = 1_700_000_000_000_i64;
+    // The song is 200 s long. `n` names the play, `from`..`to` is what it played, starting at `at`.
+    let play = |n: u32, at: i64, from: i64, to: i64| {
+        let id = format!("0b6b1f4e-2f0e-4d7e-b8f7-{n:012}");
+        let ev = |seq: u32, at: i64, event: Value| json!({ "play": &id, "track": &track, "seq": seq, "at": at, "event": event });
+        json!({ "events": [
+            ev(0, at, json!({ "kind": "started", "at": from })),
+            ev(1, at + to - from, json!({ "kind": "ended", "at": to, "reason": "skipped" })),
+        ]})
+    };
+    let (phone, desk) = (phone.api_key.expose(), desk.api_key.expose());
+    let send = async |key: &str, body: Value| -> usize {
+        let (s, b) = common::call(&app, post(key, &body)).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let v: Value = serde_json::from_str(&b).unwrap();
+        v["plays"][0]["new_listens"].as_array().map_or(0, Vec::len)
+    };
+    let day = 48 * 3_600_000;
+    // Half on the phone, half at the desk: each passes the rule, together they are one song.
+    assert_eq!(send(phone, play(1, t, 0, 100_000)).await, 1);
+    assert_eq!(send(desk, play(2, t + 103_000, 101_000, 200_000)).await, 0);
+    // The desk reports first (the phone was offline).
+    assert_eq!(send(desk, play(3, t + day + 103_000, 100_000, 200_000)).await, 1);
+    assert_eq!(send(phone, play(4, t + day, 0, 100_000)).await, 0);
+    // Three parts, none of which would count alone.
+    assert_eq!(send(phone, play(5, t + 2 * day, 0, 60_000)).await, 0);
+    assert_eq!(send(desk, play(6, t + 2 * day + 60_000, 60_000, 110_000)).await, 1);
+    assert_eq!(send(phone, play(7, t + 2 * day + 110_000, 110_000, 200_000)).await, 0);
+    // From the start again, right away: a second listen.
+    assert_eq!(send(phone, play(8, t + 2 * day + 201_000, 0, 200_000)).await, 1);
 }
 
 /// Open question 26: a play holds at most `MAX_EVENTS_PER_PLAY` events across requests; the

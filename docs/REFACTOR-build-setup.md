@@ -63,10 +63,14 @@ superseded units were older than a day; 7.9 GB counting today's.
   that finds no free slot prints "all 2 build slots busy: waiting…".
 - **CPU default 400 %** to match `jobs = 4` (memory default unchanged: 4 GB max, 3 GB high). When the
   owner is away: `CAP_MEM=8G CAP_MEM_HIGH=7G CAP_CPU=800%`.
-- Callers still wrap it in the per-target lock: `flock target/.build.lock docs/scripts/capped.sh cargo …`.
+- Callers still wrap it in the per-target lock: `flock -o target/.build.lock docs/scripts/capped.sh cargo …`.
 - **capped.sh is git-ignored** (machine-specific), so worktrees don't have it: call the main checkout's copy
   by absolute path from inside the worktree. It builds, prunes and locks the caller's checkout (`git
   rev-parse --show-toplevel` of the cwd).
+
+- **`-o`, since 2026-12-13:** whatever a build leaves running can't hold the lock. A failed end-to-end
+  test had left its `chorusd` behind with the lock and a build slot, and two builds waited on it.
+  For the same reason `capped.sh` stays alive and keeps the slot itself.
 
 ### A `target/` per worktree
 Agent worktrees used to build into the main checkout's `target/` (`CARGO_TARGET_DIR`). That caused the

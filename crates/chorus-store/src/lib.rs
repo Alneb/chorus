@@ -15,6 +15,7 @@
 //!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
 //!   [`StoreError::Corrupt`], never a silent default.
 
+mod album_order;
 mod audio_facts;
 mod auth;
 mod browse;
@@ -34,6 +35,7 @@ mod library;
 mod library_dir;
 mod like;
 mod links;
+mod listen_stats;
 mod loudness;
 mod lyrics;
 mod merge;
@@ -54,6 +56,7 @@ mod sink;
 mod sync;
 mod track_order;
 mod uid;
+mod visiting;
 mod write;
 
 use std::path::Path;
@@ -65,13 +68,12 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
+pub use album_order::{AlbumOrder, Editions};
 pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
-pub use browse::{
-    AlbumOrder, AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow,
-};
+pub use browse::{AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
@@ -92,6 +94,7 @@ pub use library::{
 pub use library_dir::{LibraryDirRow, Removed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
+pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use merge::{
@@ -116,6 +119,7 @@ pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSum
 pub use sync::{ChangeEntry, SyncWindow};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
+pub use visiting::Visitor;
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.
@@ -236,7 +240,7 @@ impl Store {
     pub async fn warm(&self) -> Result<u128> {
         let started = std::time::Instant::now();
         self.counts().await?;
-        self.albums(AlbumOrder::AlphabeticalByName, 0, 500).await?;
+        self.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 500).await?;
         self.tracks_page(1, 0).await?;
         Ok(started.elapsed().as_millis())
     }

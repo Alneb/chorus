@@ -19,8 +19,9 @@ use chorus_domain::id::{
 use crate::sink::AccountRef;
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
-    EndReason, EventSeq, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY, MessyKey, NewListen,
-    OriginKind, PlayEvent, PlayEventKind, PlayId, PlayVerdict, judge, same_listen,
+    EndReason, EventSeq, HANDOVER_WITHIN_MS, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY,
+    MessyKey, NewListen, OriginKind, PlayEvent, PlayEventKind, PlayId, PlayVerdict, continues, judge, listens_in,
+    same_listen,
 };
 use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, Sink};
 use chorus_domain::time::{DurationMs, Position, UnixMs};
@@ -124,8 +125,13 @@ pub enum PlayRefusal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayProgress {
     pub verdict: PlayVerdict,
-    /// Listens already made from this play before these events.
+    /// Listens the whole playthrough is worth: this play with those it took the song over from or
+    /// handed it to (`continues`).
+    pub listens: u32,
+    /// Listens already made from the playthrough before these events.
     pub emitted: u32,
+    /// When the playthrough started.
+    pub since: Option<UnixMs>,
     /// Events that were new (the rest were resent).
     pub new_events: u32,
     /// The recording heard (it survives the copy: a rescan may drop the file, a merge moves it).
@@ -633,7 +639,7 @@ impl Store {
 impl WriteTx {
     /// Store a play's new events (resent ones are ignored), judge the whole play again, and
     /// cache the verdict on the play. The caller makes the listens the verdict adds
-    /// (`verdict.listens - emitted`) and then calls [`Self::set_listens_emitted`].
+    /// (`listens - emitted`) and then calls [`Self::add_listens_emitted`].
     pub async fn append_play_events(
         &mut self,
         h: &PlayHeader,
@@ -704,7 +710,7 @@ impl WriteTx {
             .await?;
             new_events += u32::try_from(done.rows_affected()).unwrap_or(0);
         }
-        let all = self.play_events(h).await?;
+        let all = self.play_events(h.play, h.device).await?;
         if all.len() > MAX_EVENTS_PER_PLAY {
             return Ok(Err(PlayRefusal::TooManyEvents));
         }
@@ -723,12 +729,70 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        Ok(Ok(PlayProgress { verdict, emitted, new_events, recording: recording_now, duration: len }))
+        let others = self.handed_over(h, recording_now, &all).await?;
+        let mut heard = verdict.heard;
+        let (mut emitted, mut since) = (emitted, verdict.started_at);
+        for (events, made) in &others {
+            let v = judge(events, len);
+            heard = heard.plus(v.heard);
+            emitted = emitted.saturating_add(*made);
+            since = since.into_iter().chain(v.started_at).min();
+        }
+        let listens = listens_in(heard, len);
+        Ok(Ok(PlayProgress { verdict, listens, emitted, since, new_events, recording: recording_now, duration: len }))
+    }
+
+    /// The other plays of the same playthrough, each with its events and the listens it made: the
+    /// song moved between devices or tabs, perhaps more than once. Found anew for every batch, so
+    /// the order in which devices report doesn't matter.
+    async fn handed_over(
+        &mut self,
+        h: &PlayHeader,
+        recording: Option<RecordingId>,
+        events: &[PlayEvent],
+    ) -> Result<Vec<(Vec<PlayEvent>, u32)>> {
+        let (Some(recording), Some(first), Some(last)) = (recording, events.first(), events.last()) else {
+            return Ok(Vec::new());
+        };
+        let (id, user, rec) = (h.play.uuid().hyphenated().to_string(), h.user.raw(), recording.raw());
+        let from = first.at.0.saturating_sub(HANDOVER_WITHIN_MS);
+        let to = last.at.0.saturating_add(HANDOVER_WITHIN_MS);
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!: String", device_id, listens_emitted FROM play
+               WHERE recording_id = ? AND user_id = ? AND id <> ? AND started_at BETWEEN ? AND ?
+               ORDER BY started_at DESC LIMIT 50"#,
+            rec,
+            user,
+            id,
+            from,
+            to
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let mut rest = Vec::with_capacity(rows.len());
+        for r in rows {
+            let play = PlayId::parse(&r.id).ok_or_else(|| corrupt("play", "id", &r.id))?;
+            let events = self.play_events(play, Id::from_raw(r.device_id)).await?;
+            rest.push((events, u32::try_from(r.listens_emitted).unwrap_or(u32::MAX)));
+        }
+        let mut chain: Vec<(Vec<PlayEvent>, u32)> = Vec::new();
+        loop {
+            let joins = |e: &[PlayEvent]| {
+                let touches = |o: &[PlayEvent]| continues(o, e) || continues(e, o);
+                touches(events) || chain.iter().any(|(o, _)| touches(o))
+            };
+            let (found, left): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(e, _)| joins(e));
+            if found.is_empty() {
+                return Ok(chain);
+            }
+            chain.extend(found);
+            rest = left;
+        }
     }
 
     /// Every stored event of a play.
-    async fn play_events(&mut self, h: &PlayHeader) -> Result<Vec<PlayEvent>> {
-        let id = h.play.uuid().hyphenated().to_string();
+    async fn play_events(&mut self, play: PlayId, device: DeviceId) -> Result<Vec<PlayEvent>> {
+        let id = play.uuid().hyphenated().to_string();
         let rows = sqlx::query!(
             r#"SELECT seq, at, kind, position_ms, to_ms, reason FROM play_event WHERE play_id = ? ORDER BY seq"#,
             id
@@ -740,16 +804,16 @@ impl WriteTx {
                 let kind = event_kind(&r.kind, r.position_ms, r.to_ms, r.reason.as_deref())
                     .ok_or_else(|| corrupt("play_event", "kind", &r.kind))?;
                 let seq = u32::try_from(r.seq).map_err(|_| corrupt("play_event", "seq", r.seq.to_string()))?;
-                Ok(PlayEvent { device: h.device, play: h.play, seq: EventSeq(seq), at: UnixMs(r.at), kind })
+                Ok(PlayEvent { device, play, seq: EventSeq(seq), at: UnixMs(r.at), kind })
             })
             .collect()
     }
 
-    /// Record that a play has produced `n` listens in all.
-    pub async fn set_listens_emitted(&mut self, play: PlayId, n: u32) -> Result<()> {
+    /// Record that a play has produced `n` more listens.
+    pub async fn add_listens_emitted(&mut self, play: PlayId, n: u32) -> Result<()> {
         let id = play.uuid().hyphenated().to_string();
         let n = i64::from(n);
-        sqlx::query!("UPDATE play SET listens_emitted = MAX(listens_emitted, ?) WHERE id = ?", n, id)
+        sqlx::query!("UPDATE play SET listens_emitted = listens_emitted + ? WHERE id = ?", n, id)
             .execute(self.conn())
             .await?;
         Ok(())
@@ -1333,7 +1397,7 @@ mod tests {
         let p = tx.append_play_events(&h, &[first.as_slice(), &rest].concat()).await.unwrap().unwrap();
         assert_eq!((p.verdict.heard.get(), p.verdict.listens, p.new_events), (110_000, 1, 3));
         assert_eq!(p.verdict.ended, Some(EndReason::Skipped));
-        tx.set_listens_emitted(play, 1).await.unwrap();
+        tx.add_listens_emitted(play, 1).await.unwrap();
         let p = tx.append_play_events(&h, &rest).await.unwrap().unwrap();
         assert_eq!((p.new_events, p.emitted, p.recording), (0, 1, Some(w.recording)));
         // The play names the copy heard and its recording.

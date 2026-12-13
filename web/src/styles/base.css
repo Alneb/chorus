@@ -223,3 +223,106 @@ input[type='search']::-webkit-search-cancel-button {
   color: inherit;
   font-size: 15px;
 }
+
+/* Pages of settings: groups of controls, and lists of things with their buttons. */
+.settings {
+  display: grid;
+  gap: 26px;
+  padding: 6px 28px 32px;
+}
+
+.settings fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-size: var(--size-heading);
+  font-weight: 700;
+}
+
+.settings .choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.settings .choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.settings ul,
+.settings form {
+  flex-basis: 100%;
+}
+
+.settings li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  min-height: 50px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings li .what {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.settings form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.settings form input {
+  flex: 1 1 180px;
+}
+
+@media (max-width: 720px) {
+  .settings {
+    padding-inline: 18px;
+  }
+}
+
+/* One of several to choose: a name over what it is about. */
+.pick {
+  display: grid;
+  width: 100%;
+  padding: 7px 12px;
+  border-radius: var(--radius-control);
+}
+.pick:hover {
+  background: var(--hover);
+}
+
+/* A song's row, in the library's tables and among the streams. */
+.song:hover {
+  background: var(--hover);
+}
+.song.now {
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+.song .title {
+  max-width: 100%;
+  font-weight: 700;
+}
+.song.now .title {
+  color: var(--accent);
+}

@@ -1,8 +1,9 @@
 <script lang="ts" generics="T">
-  // Waits for data, says what went wrong, and offers another try.
+  // Waits for data, says what went wrong, and offers another try. When `on` changes it asks again
+  // and keeps showing what it has until the answer is here.
   import type { Snippet } from "svelte";
   import { messageOf } from "../data";
-  const { load, children }: { load: () => Promise<T>; children: Snippet<[T]> } = $props();
+  const { load, on, children }: { load: () => Promise<T>; on?: unknown; children: Snippet<[T]> } = $props();
 
   type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string };
   let got: State = $state.raw({ kind: "waiting" });
@@ -10,6 +11,7 @@
 
   $effect(() => {
     void tries;
+    void on;
     let current = true;
     load().then(
       (value) => {

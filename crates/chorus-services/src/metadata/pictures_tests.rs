@@ -13,7 +13,7 @@ use chorus_metadata::lookup::SourceError;
 use chorus_metadata::model::{EntityKind, LinkMethod, RecordKind, RecordRef, Source};
 use chorus_metadata::picture::{Picture, PictureSource};
 use chorus_store::testutil::{add_file, file, store};
-use chorus_store::{AlbumOrder, PictureOf, SourceLink, Store};
+use chorus_store::{AlbumOrder, Editions, PictureOf, SourceLink, Store};
 
 use super::Metadata;
 use super::pictures::AnyPictures;
@@ -97,7 +97,7 @@ async fn an_albums_picture_stands_for_an_edition_without_one() {
     let r = m.gather_pass(10).await.unwrap();
     assert_eq!((r.asked, r.covers, r.portraits), (2, 1, 0), "{r:?}");
     assert_eq!(caa.asked(), [RELEASE, GROUP]);
-    let album = store.albums(AlbumOrder::Newest, 0, 1).await.unwrap()[0].id;
+    let album = store.albums(AlbumOrder::Newest, Editions::Every, 0, 1).await.unwrap()[0].id;
     let path = art::cover(&store, &art, album, None).await.unwrap().unwrap();
     assert_eq!(std::fs::read(path).unwrap(), png(1));
 

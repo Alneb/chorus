@@ -10,6 +10,7 @@ use chorus_domain::lyrics::LookupOutcome;
 use chorus_domain::scope::LibraryScope;
 use chorus_services::lyrics::ShownLyrics;
 use chorus_services::lyrics_fetch::LookupNow;
+use chorus_services::model::Visitor;
 use chorus_wire::lyrics::{LyricsContent, LyricsDto, LyricsFetchOutcome, LyricsFetchResult, LyricsList};
 
 use crate::catalog::View;
@@ -29,7 +30,7 @@ pub async fn recording_lyrics(
     State(state): State<Arc<ApiState>>,
     Found { id, uid }: Found<Recording>,
 ) -> Result<Json<LyricsList>, ApiError> {
-    let view = View::of(&state, &auth.principal).await?;
+    let view = View::on(&state, &auth.principal, Visitor::Recording(id)).await?;
     let shown = state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)?;
     Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
 }
@@ -63,7 +64,7 @@ pub async fn fetch_recording_lyrics(
             LookupNow::Unavailable(_) => LyricsFetchOutcome::Unavailable,
         },
     };
-    let view = View::of(&state, &auth.principal).await?;
+    let view = View::on(&state, &auth.principal, Visitor::Recording(id)).await?;
     let shown = state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)?;
     let lyrics = LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() };
     Ok(Json(LyricsFetchResult { outcome, lyrics }))

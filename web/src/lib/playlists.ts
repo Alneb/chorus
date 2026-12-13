@@ -94,6 +94,23 @@ export async function giveAway(id: Uid, user: string): Promise<void> {
   changes.saw("playlists");
 }
 
+const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name, undefined, { numeric: true });
+
+/** The folders directly in `parent` (none: the outermost), by name; W9 comes before W10. */
+export const foldersIn = (folders: readonly Folder[], parent: Folder["id"] | null): Folder[] => folders.filter((f) => (f.parent ?? null) === parent).toSorted(byName);
+
+/** The folder and those it is in, the outermost first. */
+export function pathTo(folders: readonly Folder[], id: Folder["id"]): Folder[] {
+  const f = folders.find((x) => x.id === id);
+  if (f === undefined) return [];
+  return f.parent === null || f.parent === undefined ? [f] : [...pathTo(folders, f.parent), f];
+}
+
+/** The playlists in a folder and in every folder inside it. */
+export function listsWithin(folders: readonly Folder[], lists: readonly Playlist[], id: Folder["id"]): Playlist[] {
+  return [...lists.filter((p) => p.folder === id), ...foldersIn(folders, id).flatMap((f) => listsWithin(folders, lists, f.id))];
+}
+
 /** "Moods / Night": a folder with the ones it is in. */
 export function folderPath(folders: readonly Folder[], id: Folder["id"]): string {
   const f = folders.find((x) => x.id === id);

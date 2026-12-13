@@ -3,6 +3,8 @@
 
 use std::collections::BTreeSet;
 
+use chorus_domain::entity::Release;
+use chorus_domain::id::Id;
 use chorus_domain::release::PartialDate;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::Query;
@@ -43,20 +45,42 @@ fn corrupt(column: &'static str, value: String) -> StoreError {
 }
 
 impl Store {
-    /// Shown releases `source` was never asked about, or whose miss is due again: those whose tags
+    /// Releases (shown or visiting) `source` was never asked about, or whose miss is due again: those whose tags
     /// carry an MBID first (sure answers, one request each).
     pub async fn releases_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<ReleaseToAsk>> {
+        self.releases_due(source, now, limit, None).await
+    }
+
+    /// One release, if it is due.
+    pub async fn release_to_ask(
+        &self,
+        source: Source,
+        now: UnixMs,
+        release: Id<Release>,
+    ) -> Result<Option<ReleaseToAsk>> {
+        Ok(self.releases_due(source, now, 1, Some(release.raw())).await?.pop())
+    }
+
+    async fn releases_due(
+        &self,
+        source: Source,
+        now: UnixMs,
+        limit: u32,
+        only: Option<i64>,
+    ) -> Result<Vec<ReleaseToAsk>> {
         let (source, limit) = (source.as_str(), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT q.id AS "id!: i64", q.key AS "key!: String" FROM (
                  SELECT r.id, r.mbid, 'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key
-                 FROM release r JOIN track t ON t.release_id = r.id WHERE r.hidden = 0 GROUP BY r.id) q
+                 FROM release r JOIN track t ON t.release_id = r.id
+                 WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting)) AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
                WHERE c.query_key IS NULL OR c.check_again_at <= ?2
                ORDER BY q.mbid IS NULL, q.id LIMIT ?3"#,
             source,
             now.0,
-            limit
+            limit,
+            only
         )
         .fetch_all(self.reader())
         .await?;
@@ -68,6 +92,8 @@ impl Store {
         let Some(r) = sqlx::query!(
             r#"SELECT r.release_group_id AS "grp!: i64", r.mbid, r.barcode, r.date_year, r.date_month, r.date_day,
                       a.text AS "title!: String",
+                      NOT EXISTS (SELECT 1 FROM track t JOIN copy c ON c.recording_id = t.recording_id
+                                  WHERE t.release_id = r.id AND c.kind <> 'remote') AS "streamed!: bool",
                       (SELECT json_group_array(json_array(p.artist_id, p.credited_as, p.join_phrase) ORDER BY p.position)
                          FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS "credit!: String"
                FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 WHERE r.id = ?"#,
@@ -93,19 +119,21 @@ impl Store {
             mbid: r.mbid,
             barcode: r.barcode,
             date,
-            track_count: u32::try_from(tracks.len()).ok(),
+            // Streamed songs are the ones somebody came across, not the album.
+            track_count: u32::try_from(tracks.len()).ok().filter(|_| !r.streamed),
             ..Facts::default()
         };
-        let query = Query { kind: RecordKind::Release, facts, tracks };
+        let query = Query { kind: RecordKind::Release, facts, tracks, partial: r.streamed };
         Ok(Some(ReleaseFacts { release, group: r.grp, query, recordings, artists: credit.artists }))
     }
 
-    /// Shown songs `source` was never asked about, or whose miss is due again.
+    /// Songs (shown or visiting) `source` was never asked about, or whose miss is due again.
     pub async fn recordings_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<RecordingToAsk>> {
         let (source, limit) = (source.as_str(), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT q.id AS "id!: i64", q.key AS "key!: String"
-               FROM (SELECT id, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording WHERE hidden = 0) q
+               FROM (SELECT id, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording r
+                     WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM recording_visiting))) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
                WHERE c.query_key IS NULL OR c.check_again_at <= ?2 ORDER BY q.id LIMIT ?3"#,
             source,

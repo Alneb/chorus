@@ -44,7 +44,7 @@ use chorus_domain::path::LibRoot;
 use chorus_domain::rating::{Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{
-    AlbumOrder, AlbumRow, ArtistRow, DeviceRow, HeardOrder, HeardQuery, Personal, TrackRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Editions, HeardOrder, HeardQuery, Personal, TrackRow, Years,
 };
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::transcode::Transcoder;
@@ -424,7 +424,7 @@ async fn album_page(
             ));
         }
     };
-    svc.library().albums(order, offset, size).await.map_err(|e| internal(&e))
+    svc.library().albums(order, Editions::Every, offset, size).await.map_err(|e| internal(&e))
 }
 
 async fn dispatch(
@@ -470,7 +470,7 @@ async fn dispatch(
                 .await
                 .map_err(|e| internal(&e))?
                 .ok_or_else(|| SubsonicError::not_found("artist"))?;
-            let albums = svc.library().albums_by_artist(id).await.map_err(|e| internal(&e))?;
+            let albums = svc.library().albums_by_artist(id, Editions::Every).await.map_err(|e| internal(&e))?;
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
         Method::GetAlbum => album(svc, p, f, &st).await?,

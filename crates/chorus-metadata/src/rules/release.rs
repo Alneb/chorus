@@ -6,6 +6,9 @@
 //!    at least half our tracks) or a track list long enough to be its own proof
 //!    ([`PROOF_TRACKS`]), and no conflict: every one of our tracks agrees, and so do the album title
 //!    and the artists. Anything short of that is a question or nothing.
+//!    A **partial** release (songs that were streamed, under the album title their service prints)
+//!    is sure with every one of them agreeing in title and length: its title is the service's, not
+//!    a guess.
 //! 3. [`decide`] looks at all judged records together, because MusicBrainz lists an album once per
 //!    edition: the sure ones name the **album** (release group) and the recordings; the edition is
 //!    chosen only when something tells editions apart (our MBID, a barcode, the exact date).
@@ -197,7 +200,7 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
         Verdict::Merge { confidence: 1.0 }
     } else if named && alignment.is_full() && (coded || half(by_id)) {
         Verdict::Merge { confidence: 0.98 }
-    } else if named && alignment.is_full() && agreeing >= PROOF_TRACKS {
+    } else if named && alignment.is_full() && (agreeing >= PROOF_TRACKS || (query.partial && agreeing > 0)) {
         Verdict::Merge { confidence: 0.95 }
     } else if tagged || (named && half(alignment.pairs.len())) || (half(agreeing) && (titled || half(by_id))) {
         #[expect(clippy::cast_precision_loss, reason = "track counts are small")]
@@ -279,7 +282,8 @@ pub fn decide(query: &Query, records: &[Record], judged: &[Judged]) -> Decision 
     }
     let mut open: Vec<usize> =
         (0..judged.len()).filter(|i| !matches!(judged[*i].judgement.verdict, Verdict::Distinct)).collect();
-    if open.is_empty() {
+    // Nobody is asked which album a song they only streamed is on.
+    if open.is_empty() || query.partial {
         return Decision::NoMatch;
     }
     open.sort_by(|a, b| judged[*b].judgement.confidence().total_cmp(&judged[*a].judgement.confidence()));
@@ -366,7 +370,7 @@ mod tests {
 
     fn query(title: &str, artist: &str, tracks: Vec<Facts>) -> Query {
         let facts = Facts { title: Some(title.into()), artists: vec![artist.into()], ..Facts::default() };
-        Query { kind: RecordKind::Release, facts, tracks }
+        Query { kind: RecordKind::Release, facts, tracks, partial: false }
     }
 
     /// A record whose recordings are `<group>-1`, `<group>-2`…

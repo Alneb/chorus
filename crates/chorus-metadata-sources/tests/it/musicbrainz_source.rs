@@ -116,6 +116,7 @@ async fn the_most_exact_question_is_asked() {
             ..Facts::default()
         },
         tracks: ["GBPVV1300001", "GBPVV1300002"].map(|i| Facts { isrcs: vec![i.into()], ..Facts::default() }).to_vec(),
+        partial: false,
     };
     s.candidates(&q, 5).await.unwrap();
     q.facts.barcode = None;

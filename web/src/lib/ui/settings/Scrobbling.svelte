@@ -1,0 +1,178 @@
+<script lang="ts">
+  // Where listens are sent, and bringing in a history from elsewhere.
+  import { api, type Schemas } from "../../api/client";
+  import { changes } from "../../changes.svelte";
+  import { must, mustBeDone } from "../../data";
+  import { ago, count } from "../../format";
+  import { notices } from "../../notices.svelte";
+  import { ask } from "../ask.svelte";
+  import Load from "../Load.svelte";
+  type Account = Schemas["SinkDto"];
+  type Import = Schemas["ImportStatus"];
+  type Format = Schemas["ImportFormat"];
+  const NAMES: Record<Account["protocol"], string> = { listenbrainz: "ListenBrainz", lastfm: "Last.fm" };
+  const FORMATS: [Format, string][] = [["listenbrainz", "ListenBrainz"], ["lastfm", "Last.fm"], ["spotify", "Spotify"], ["maloja", "Maloja"]];
+
+  let all: Schemas["SinkList"] | undefined = $state.raw();
+  let token = $state("");
+  let url = $state("");
+  let opened: string | undefined = $state();
+  let imports: Import[] = $state.raw([]);
+  let format: Format = $state("listenbrainz");
+  let files: FileList | undefined = $state();
+  let sending = $state(false);
+
+  const load = async (): Promise<void> => {
+    all = must(await api.GET("/api/sinks"));
+    imports = must(await api.GET("/api/imports"));
+  };
+
+  function waiting(a: Account): string {
+    const of = (state: Schemas["DeliveryState"]): number => a.listens.filter((s) => s.state === state).reduce((n, s) => n + s.count, 0);
+    return [
+      a.state === "needs_auth" ? "wants a new sign-in" : a.enabled ? "on" : "off",
+      of("sent") > 0 ? `${count(of("sent"), "listen")} sent` : "",
+      of("pending") + of("held") > 0 ? `${count(of("pending") + of("held"), "listen")} waiting` : "",
+      of("failed") > 0 ? `${count(of("failed"), "listen")} refused` : "",
+      a.last_ok_at === null || a.last_ok_at === undefined ? "" : `last sent ${ago(a.last_ok_at)}`,
+    ].filter((x) => x !== "").join(" · ");
+  }
+
+  const at = (a: Account): { params: { path: { account: Account["id"] } } } => ({ params: { path: { account: a.id } } });
+
+  async function turn(a: Account): Promise<void> {
+    must(a.enabled ? await api.POST("/api/sinks/{account}/disable", at(a)) : await api.POST("/api/sinks/{account}/enable", at(a)));
+    await load();
+  }
+
+  async function again(a: Account): Promise<void> {
+    const { due } = must(await api.POST("/api/sinks/{account}/retry", at(a)));
+    notices.say(due === 0 ? "Nothing was waiting." : `Sending ${count(due, "listen")} again.`);
+  }
+
+  async function remove(a: Account): Promise<void> {
+    const text = `Listens are no longer sent to ${a.account_name}. What it already has stays there, and your history stays here.`;
+    if (!(await ask.sure({ title: `Disconnect ${NAMES[a.protocol]}?`, text, action: "Disconnect" }))) return;
+    mustBeDone(await api.DELETE("/api/sinks/{account}", at(a)));
+    await load();
+  }
+
+  async function addToken(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    const server = url.trim();
+    must(await api.PUT("/api/sinks/listenbrainz/token", { body: { token: token.trim(), url: server === "" ? null : server } }));
+    token = url = "";
+    await load();
+  }
+
+  async function lastfm(): Promise<void> {
+    const begun = must(await api.POST("/api/sinks/lastfm/start", { body: {} }));
+    opened = begun.token;
+    window.open(begun.url, "_blank", "noopener");
+  }
+
+  async function finish(of: string): Promise<void> {
+    must(await api.POST("/api/sinks/lastfm/finish", { body: { token: of } }));
+    opened = undefined;
+    await load();
+  }
+
+  /** The server reads the files after the answer; its progress is asked for until it is done. */
+  async function bring(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (files === undefined) return;
+    const form = new FormData();
+    for (const f of files) form.append("file", f);
+    sending = true;
+    try {
+      const job = must(await api.POST("/api/imports", { params: { query: { format } }, body: { file: [] }, bodySerializer: () => form }));
+      files = undefined;
+      let now = job;
+      while (now.state === "running") {
+        imports = [now, ...imports.filter((i) => i.id !== job.id)];
+        await new Promise((r) => setTimeout(r, 1500));
+        now = must(await api.GET("/api/imports/{id}", { params: { path: { id: job.id } } }));
+      }
+      await load();
+      changes.saw("history");
+    } finally {
+      sending = false;
+    }
+  }
+
+  function told(i: Import): string {
+    if (i.state === "failed") return i.error ?? "It failed.";
+    const sum = (of: (r: Schemas["ImportFileReport"]) => number): number => i.reports.reduce((n, r) => n + of(r), 0);
+    const ignored = i.reports.filter((r) => r.ignored).length;
+    return [
+      i.state === "running" ? `reading, ${count(i.reports.length, "file")} of ${String(i.files)} done` : "",
+      count(sum((r) => r.stored), "new listen"),
+      sum((r) => r.already_there) > 0 ? `${sum((r) => r.already_there).toLocaleString()} already here` : "",
+      sum((r) => r.deleted_before ?? 0) > 0 ? `${sum((r) => r.deleted_before ?? 0).toLocaleString()} you had deleted` : "",
+      sum((r) => r.not_listens) > 0 ? `${sum((r) => r.not_listens).toLocaleString()} played too little` : "",
+      ignored > 0 ? `${count(ignored, "file")} of another kind` : "",
+    ].filter((x) => x !== "").join(" · ");
+  }
+</script>
+
+<fieldset>
+  <legend>Scrobbling</legend>
+  <Load {load}>
+    <ul>
+      {#each all?.accounts ?? [] as a (a.id)}
+        <li>
+          <span class="what"><b class="cut">{NAMES[a.protocol]}, {a.account_name}</b><small>{waiting(a)}</small>{#if a.last_error !== null && a.last_error !== undefined}<small class="cut">{a.last_error.text}</small>{/if}</span>
+          <button type="button" class="quiet small" onclick={() => { notices.attempt(turn(a)); }}>{a.enabled ? "Pause" : "Turn on"}</button>
+          <button type="button" class="quiet small" onclick={() => { notices.attempt(again(a)); }}>Send again</button>
+          <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(a)); }}>Disconnect</button>
+        </li>
+      {:else}
+        <li><small>Your listens stay on this server. Connect an account to send them on as well.</small></li>
+      {/each}
+    </ul>
+    <form onsubmit={(e) => { notices.attempt(addToken(e)); }}>
+      <input class="field" type="password" aria-label="ListenBrainz token" placeholder="ListenBrainz token" autocomplete="off" bind:value={token} />
+      <input class="field" type="url" aria-label="Server, if not listenbrainz.org" placeholder="Server, if not listenbrainz.org" bind:value={url} />
+      <button type="submit" class="quiet" disabled={token.trim() === ""}>Connect</button>
+    </form>
+    {#if all?.lastfm_available === true}
+      {#if opened === undefined}
+        <button type="button" class="quiet" onclick={() => { notices.attempt(lastfm()); }}>Connect Last.fm</button>
+      {:else}
+        {@const of = opened}
+        <p>Allow it on the page that opened, then:</p>
+        <button type="button" class="quiet" onclick={() => { notices.attempt(finish(of)); }}>I allowed it</button>
+      {/if}
+    {/if}
+    <h3>Bring in your history</h3>
+    <form onsubmit={(e) => { notices.attempt(bring(e)); }}>
+      <select class="field" aria-label="Where the files come from" bind:value={format}>{#each FORMATS as [f, name] (f)}<option value={f}>{name}</option>{/each}</select>
+      <input class="field file" type="file" multiple aria-label="Export files" bind:files />
+      <button type="submit" class="quiet" disabled={sending || files === undefined || files.length === 0}>{sending ? "Reading…" : "Import"}</button>
+    </form>
+    {#if imports.length > 0}
+      <ul>{#each imports.slice(0, 5) as i (i.id)}<li><span class="what"><b>{FORMATS.find(([f]) => f === i.format)?.[1]}, {ago(i.started_at)}</b><small>{told(i)}</small></span></li>{/each}</ul>
+    {/if}
+  </Load>
+</fieldset>
+
+<style>
+  h3 {
+    flex-basis: 100%;
+    margin-top: 6px;
+    font-weight: 600;
+  }
+  .file {
+    height: auto;
+    padding: 9px 12px;
+  }
+  .file::file-selector-button {
+    margin-right: 10px;
+    padding: 4px 11px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--hover);
+    color: var(--ink);
+    font: inherit;
+  }
+</style>

@@ -18,6 +18,7 @@ use chorus_domain::catalog::{EditionRank, HiddenRows, explain_default};
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::scope::LibraryScope;
+use chorus_services::model::Visitor;
 use chorus_services::model::{
     ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail,
 };
@@ -46,6 +47,15 @@ impl View {
         let user = principal.user().id;
         let settings = state.svc().settings().user_settings(user).await.map_err(|e| store_err(&e))?;
         Ok(Self { urls: Urls::for_principal(principal), hidden: settings.hidden_rows(), user })
+    }
+
+    /// The caller's view of one thing's own page: a visiting song's answers although no list has it.
+    pub(crate) async fn on(state: &ApiState, principal: &Principal, what: Visitor) -> Result<Self, ApiError> {
+        let mut view = Self::of(state, principal).await?;
+        if !view.hidden.include() && state.svc().catalog().is_visiting(what).await.map_err(|e| store_err(&e))? {
+            view.hidden = HiddenRows::Include;
+        }
+        Ok(view)
     }
 }
 
@@ -239,7 +249,7 @@ pub async fn release_group(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<ReleaseGroup>,
 ) -> Result<Json<ReleaseGroupPage>, ApiError> {
-    let view = View::of(&state, &auth.principal).await?;
+    let view = View::on(&state, &auth.principal, Visitor::ReleaseGroup(id)).await?;
     Ok(Json(release_group_page(&state, &view, id).await?))
 }
 
@@ -296,7 +306,7 @@ pub async fn release(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Release>,
 ) -> Result<Json<EditionPage>, ApiError> {
-    let view = View::of(&state, &auth.principal).await?;
+    let view = View::on(&state, &auth.principal, Visitor::Release(id)).await?;
     Ok(Json(edition_page(&state, &view, id).await?))
 }
 
@@ -339,7 +349,7 @@ pub async fn recording(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<Json<RecordingPage>, ApiError> {
-    let view = View::of(&state, &auth.principal).await?;
+    let view = View::on(&state, &auth.principal, Visitor::Recording(id)).await?;
     Ok(Json(recording_page(&state, &view, id).await?))
 }
 
@@ -403,7 +413,7 @@ pub async fn recording_copies(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<Json<CopyList>, ApiError> {
-    let view = View::of(&state, &auth.principal).await?;
+    let view = View::on(&state, &auth.principal, Visitor::Recording(id)).await?;
     Ok(Json(copy_list(&state, &view, id).await?))
 }
 
@@ -440,7 +450,7 @@ pub async fn artist_profile(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Artist>,
 ) -> Result<Json<ArtistProfile>, ApiError> {
-    let view = View::of(&state, &auth.principal).await?;
+    let view = View::on(&state, &auth.principal, Visitor::Artist(id)).await?;
     Ok(Json(artist_profile_page(&state, &view, id).await?))
 }
 

@@ -1,6 +1,7 @@
 // The one socket to the server: what changed (sync) and the shared player (Connect, CONNECT.md).
 import { api, type ClientMsg, type Push, type Schemas } from "./api/client";
 import { changes } from "./changes.svelte";
+import { curation } from "./curation.svelte";
 import { must } from "./data";
 import { marks } from "./marks.svelte";
 
@@ -40,6 +41,8 @@ class Live {
   #player: Player | undefined;
   #cursor: number | undefined;
   #reading = false;
+  #quiet: ReturnType<typeof setTimeout> | undefined;
+  #missed = false;
   #again = false;
   #wait = 1000;
 
@@ -106,7 +109,10 @@ class Live {
         console.warn("chorus refused a message:", push.message);
         break;
       case "reviews":
+        curation.open = push.open;
+        break;
       case "scan":
+        curation.scanning(push.progress ?? null);
         break;
     }
   }
@@ -139,9 +145,25 @@ class Live {
     const any = (...names: string[]): boolean => all || names.some((n) => entities.has(n));
     if (any("queue")) this.#player?.queueChanged();
     if (any("like", "rating", "album_star", "artist_star", "exclusion")) void marks.load().catch(() => undefined);
-    if (any("listen")) changes.saw("history");
-    if (any("playlist")) changes.saw("playlists");
-    if (any("artist", "release", "recording", "assets", "copy_pin", "copy_rules")) changes.saw("library");
+    if (any("listen")) changes.heard("history");
+    if (any("playlist")) changes.heard("playlists");
+    if (any("artist", "release", "recording", "assets", "copy_pin", "copy_rules")) this.#library();
+  }
+
+  /** Measuring loudness or fetching lyrics changes song after song for hours: tell the pages at
+      once the first time, then at most every half minute. */
+  #library(): void {
+    if (this.#quiet !== undefined) {
+      this.#missed = true;
+      return;
+    }
+    changes.heard("library");
+    this.#quiet = setTimeout(() => {
+      this.#quiet = undefined;
+      if (!this.#missed) return;
+      this.#missed = false;
+      this.#library();
+    }, 30_000);
   }
 }
 

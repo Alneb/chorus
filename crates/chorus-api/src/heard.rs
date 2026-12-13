@@ -1,17 +1,17 @@
-//! What the user played, recently or most [G-116] (design/API.md).
+//! What the user played, recently or most [G-116], and what it adds up to [G-086] (design/API.md).
 
 use std::sync::Arc;
 
 use axum::extract::State;
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
-use chorus_services::model::{HeardOrder, HeardQuery};
-use chorus_wire::plays::{HeardAlbum, HeardSong};
+use chorus_services::model::{HeardOrder, HeardQuery, StatsQuery, StatsStep as Step};
+use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenStats, StatsPoint, StatsStep};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::extract::{Json, Query};
-use crate::library::{Urls, album_dto, store_err, track_dto};
+use crate::library::{Urls, album_dto, artist_dto, store_err, track_dto};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 const DAY_MS: i64 = 86_400_000;
@@ -86,4 +86,63 @@ pub async fn heard_songs(
     let told =
         rows.iter().map(|h| HeardSong { track: track_dto(&state, &urls, &h.item), plays: h.plays, last_at: h.last });
     Ok(Json(told.collect()))
+}
+
+/// The artists the user played, the last or the most played first.
+#[utoipa::path(get, path = "/api/listens/artists", tag = "scrobbles", params(HeardParams),
+    security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = [HeardArtist]), (status = 403, body = ErrorBody)))]
+pub async fn heard_artists(
+    auth: Authed<ScrobbleScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<HeardParams>,
+) -> Result<Json<Vec<HeardArtist>>, ApiError> {
+    let user = auth.principal.user().id;
+    let rows = state.svc().per_user().heard_artists(user, p.query()).await.map_err(|e| store_err(&e))?;
+    Ok(Json(
+        rows.iter().map(|h| HeardArtist { artist: artist_dto(&h.item), plays: h.plays, last_at: h.last }).collect(),
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct StatsParams {
+    /// The last so many days, today included (default: since the first listen).
+    #[param(minimum = 1)]
+    pub days: Option<u32>,
+    /// How far the caller's clock is ahead of UTC: their days and hours are counted (default 0).
+    #[serde(default)]
+    #[param(minimum = -840, maximum = 840)]
+    pub utc_offset_minutes: i32,
+}
+
+/// What the user's listens add up to: totals, how many on each day or in each month, and at
+/// which hours.
+#[utoipa::path(get, path = "/api/listens/stats", tag = "scrobbles", params(StatsParams),
+    security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = ListenStats), (status = 403, body = ErrorBody)))]
+pub async fn listen_stats(
+    auth: Authed<ScrobbleScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<StatsParams>,
+) -> Result<Json<ListenStats>, ApiError> {
+    let now = crate::now_ms();
+    let q = StatsQuery {
+        since: p.days.map(|d| UnixMs(now - i64::from(d.max(1) - 1) * DAY_MS)),
+        until: UnixMs(now),
+        utc_offset_minutes: p.utc_offset_minutes.clamp(-840, 840),
+    };
+    let s = state.svc().per_user().listen_stats(auth.principal.user().id, q).await.map_err(|e| store_err(&e))?;
+    Ok(Json(ListenStats {
+        listens: s.listens,
+        songs: s.songs,
+        artists: s.artists,
+        heard_ms: s.heard_ms,
+        step: match s.step {
+            Step::Day => StatsStep::Day,
+            Step::Month => StatsStep::Month,
+        },
+        over_time: s.over_time.into_iter().map(|p| StatsPoint { start: p.start, listens: p.listens }).collect(),
+        by_hour: s.by_hour.to_vec(),
+    }))
 }

@@ -90,6 +90,15 @@ export function arranged<T>(rows: readonly T[], keys: (row: T) => Keys, { by, re
     .map(({ row }) => row);
 }
 
+/** Surely the same song, for leaving out a stream of one the library has: the same words, and the
+ * same length to a few seconds. A live take or a remix says so in its title or lasts otherwise. */
+export function sameSong(a: Keys, b: Keys): boolean {
+  const same = (x: string | null | undefined, y: string | null | undefined, artist: boolean): boolean =>
+    x !== null && x !== undefined && y !== null && y !== undefined && textKey(x, artist) === textKey(y, artist);
+  const apart = Math.abs((a.length ?? NaN) - (b.length ?? NaN));
+  return same(a.title, b.title, false) && same(a.artist, b.artist, true) && apart <= 4000;
+}
+
 /** chorus-domain's `sort_key`: no case, accents, signs, or an artist's article. Signs only: as written. */
 function textKey(s: string, artist: boolean): string | undefined {
   // Upper case first: "ß" becomes "ss", as Rust's case folding has it.

@@ -954,7 +954,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List albums (releases). */
+        /**
+         * List albums: one edition of each (its album's default), the others on its page. With `after`,
+         *     every edition, for full copies.
+         */
         get: operations["albums"];
         put?: never;
         post?: never;
@@ -1528,6 +1531,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listens/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The artists the user played, the last or the most played first. */
+        get: operations["heard_artists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listens/links/{key}": {
         parameters: {
             query?: never;
@@ -1572,6 +1592,26 @@ export interface paths {
         };
         /** The songs the user played, the last or the most played first. */
         get: operations["heard_songs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the user's listens add up to: totals, how many on each day or in each month, and at
+         *     which hours.
+         */
+        get: operations["listen_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3818,6 +3858,16 @@ export interface components {
              */
             plays: number;
         };
+        /** @description An artist the user played, and how often. */
+        HeardArtist: {
+            artist: components["schemas"]["ArtistDto"];
+            last_at: components["schemas"]["UnixMs"];
+            /**
+             * Format: int32
+             * @description Listens of the songs that credit them.
+             */
+            plays: number;
+        };
         /** @description A song the user played, and how often. */
         HeardSong: {
             last_at: components["schemas"]["UnixMs"];
@@ -4115,6 +4165,25 @@ export interface components {
             recording?: components["schemas"]["RecordingUid"] | null;
             release?: string | null;
             title: string;
+        };
+        /** @description What the user's listens add up to over a time. Every listen counts, linked to a song or not. */
+        ListenStats: {
+            /** Format: int32 */
+            artists: number;
+            /** @description Listens by the hour of the day they started in: 24 numbers, from midnight. */
+            by_hour: number[];
+            /**
+             * Format: int64
+             * @description The lengths of the songs together, where known.
+             */
+            heard_ms: number;
+            /** Format: int32 */
+            listens: number;
+            /** @description Every step of the time, oldest first, the silent ones too. */
+            over_time: components["schemas"]["StatsPoint"][];
+            /** Format: int32 */
+            songs: number;
+            step: components["schemas"]["StatsStep"];
         };
         /**
          * Format: uuid
@@ -4648,7 +4717,8 @@ export interface components {
             heard_ms: number;
             /**
              * Format: int32
-             * @description Listens this play has produced in all (more than one for a looped track).
+             * @description Listens this playthrough has produced in all: more than one for a looped track, and shared
+             *     by the plays of a song that moved between devices.
              */
             listens_total: number;
             /**
@@ -5508,7 +5578,7 @@ export interface components {
             /** @description Each setting it changed; empty for an undo, which names the change it took back. */
             changes: components["schemas"]["SettingChangeDto"][];
             /** @description The journal event (undo it at `POST /api/admin/settings/history/{id}/undo`). */
-            id: string;
+            id: components["schemas"]["EventUid"];
             undoes?: string | null;
             undone: boolean;
         };
@@ -5839,6 +5909,17 @@ export interface components {
             field: string;
             value: string;
         };
+        StatsPoint: {
+            /** Format: int32 */
+            listens: number;
+            /** @description Its first day, `YYYY-MM-DD` on the caller's clock. */
+            start: string;
+        };
+        /**
+         * @description A time of up to 92 days is told by day, a longer one by month.
+         * @enum {string}
+         */
+        StatsStep: "day" | "month";
         /** @description A preset for each network. */
         StreamQuality: {
             mobile: components["schemas"]["Quality"];
@@ -6163,6 +6244,8 @@ export interface components {
         UserDto: {
             admin: boolean;
             created_at: components["schemas"]["UnixMs"];
+            /** @description Granted by an admin: may make library-wide changes (an admin may anyway). */
+            curator?: boolean;
             /**
              * Format: int32
              * @description Devices not revoked.
@@ -6342,6 +6425,7 @@ export type SchemaGenreDto = components['schemas']['GenreDto'];
 export type SchemaGenreUid = components['schemas']['GenreUid'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaHeardAlbum = components['schemas']['HeardAlbum'];
+export type SchemaHeardArtist = components['schemas']['HeardArtist'];
 export type SchemaHeardSong = components['schemas']['HeardSong'];
 export type SchemaIdentifySummary = components['schemas']['IdentifySummary'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
@@ -6373,6 +6457,7 @@ export type SchemaLinkMethod = components['schemas']['LinkMethod'];
 export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
+export type SchemaListenStats = components['schemas']['ListenStats'];
 export type SchemaListenUid = components['schemas']['ListenUid'];
 export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
@@ -6553,6 +6638,8 @@ export type SchemaStarOut = components['schemas']['StarOut'];
 export type SchemaStars = components['schemas']['Stars'];
 export type SchemaStateCount = components['schemas']['StateCount'];
 export type SchemaStatedDto = components['schemas']['StatedDto'];
+export type SchemaStatsPoint = components['schemas']['StatsPoint'];
+export type SchemaStatsStep = components['schemas']['StatsStep'];
 export type SchemaStreamQuality = components['schemas']['StreamQuality'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
@@ -10771,6 +10858,40 @@ export interface operations {
             };
         };
     };
+    heard_artists: {
+        parameters: {
+            query?: {
+                by?: "recent" | "most";
+                /** @description Only listens of the last so many days (default: all of them). */
+                days?: number;
+                /** @description Default 50, at most 500. */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeardArtist"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     link: {
         parameters: {
             query?: never;
@@ -10919,6 +11040,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeardSong"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listen_stats: {
+        parameters: {
+            query?: {
+                /** @description The last so many days, today included (default: since the first listen). */
+                days?: number;
+                /** @description How far the caller's clock is ahead of UTC: their days and hours are counted (default 0). */
+                utc_offset_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListenStats"];
                 };
             };
             403: {
