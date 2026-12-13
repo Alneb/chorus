@@ -15,6 +15,7 @@
 //!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
 //!   [`StoreError::Corrupt`], never a silent default.
 
+mod album_order;
 mod audio_facts;
 mod auth;
 mod browse;
@@ -67,14 +68,12 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
+pub use album_order::{AlbumOrder, Editions};
 pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
-pub use browse::{
-    AlbumOrder, AlbumRow, ArtFile, ArtistRow, Editions, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource,
-    TrackRow,
-};
+pub use browse::{AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,

@@ -52,7 +52,7 @@ impl View {
     /// The caller's view of one thing's own page: a visiting song's answers although no list has it.
     pub(crate) async fn on(state: &ApiState, principal: &Principal, what: Visitor) -> Result<Self, ApiError> {
         let mut view = Self::of(state, principal).await?;
-        if !view.hidden.include() && state.store.is_visiting(what).await.map_err(|e| store_err(&e))? {
+        if !view.hidden.include() && state.svc().catalog().is_visiting(what).await.map_err(|e| store_err(&e))? {
             view.hidden = HiddenRows::Include;
         }
         Ok(view)

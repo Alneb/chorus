@@ -11,6 +11,7 @@ use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::shuffle::{self, Algorithm, Seed};
 use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
     AlbumOrder, AlbumRow, ArtistRow, Editions, Keyset, Materialised, PlaySource, TrackOrder, TrackRow, Years,
 };
@@ -149,6 +150,11 @@ impl Library<'_> {
     /// embedded picture, the folder image, then a fetched one (`art`). `size`: a thumbnail's longest edge.
     pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
         Ok(art::cover(self.store, art, album, size).await?)
+    }
+
+    /// Keep a stream's cover for its edition, unless it has one.
+    pub async fn keep_cover(&self, art: &ArtCache, release: Id<Release>, cover: &CoverUrl) {
+        crate::discover::cover::keep_cover(self.store, art, release, cover).await;
     }
 
     /// `artist`'s portrait as a file in the art cache, if one was fetched (METADATA.md MD2).

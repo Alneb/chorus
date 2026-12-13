@@ -14,7 +14,6 @@ use chorus_domain::id::Id;
 use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
 use chorus_domain::source::Source;
 use chorus_domain::stream::ExtractorHealth;
-use chorus_services::discover::cover::keep_cover;
 use chorus_services::discover::hits::{hit_cover, sign_hit};
 use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
@@ -130,7 +129,7 @@ pub async fn materialise(
     learn_about(&state, row.album_id);
     if let Some(cover) = hit_cover(&state.key, &body.hit, now) {
         let (state, release) = (Arc::clone(&state), row.album_id);
-        let kept = tokio::spawn(async move { keep_cover(&state.store, &state.art, release, &cover).await });
+        let kept = tokio::spawn(async move { state.svc().library().keep_cover(&state.art, release, &cover).await });
         // The song takes longer to resolve than its picture; a slow one arrives by itself later.
         let _ = tokio::time::timeout(COVER_WAIT, kept).await;
     }

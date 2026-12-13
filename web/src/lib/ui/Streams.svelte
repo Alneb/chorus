@@ -59,7 +59,7 @@
     <ul>
       {#each songs as h (ref(h))}
         {@const t = placed[ref(h)]}
-        <li class:now={t !== undefined && player.track?.id === t.id} class:busy={busy === ref(h)} oncontextmenu={(e) => { more(e, h); }}>
+        <li class="song" class:now={t !== undefined && player.track?.id === t.id} class:busy={busy === ref(h)} oncontextmenu={(e) => { more(e, h); }}>
           <button type="button" class="pic" aria-label="Play {h.title}" disabled={busy !== undefined} onclick={() => { play(h); }}>
             <Cover url={t?.cover_url} name={h.album ?? h.title} size={40} /><span class="p"><Icon name="play" fill size={15} /></span>
           </button>
@@ -105,15 +105,6 @@
     padding: 0 10px;
     border-radius: var(--radius-control);
   }
-  li:hover {
-    background: var(--hover);
-  }
-  .now {
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
-  }
-  .now .title {
-    color: var(--accent);
-  }
   .busy {
     opacity: 0.7;
   }
@@ -131,10 +122,6 @@
   li:hover .p,
   .pic:focus-visible .p {
     display: grid;
-  }
-  .title {
-    max-width: 100%;
-    font-weight: 700;
   }
   .soft,
   p {

@@ -311,3 +311,18 @@ input[type='search']::-webkit-search-cancel-button {
 .pick:hover {
   background: var(--hover);
 }
+
+/* A song's row, in the library's tables and among the streams. */
+.song:hover {
+  background: var(--hover);
+}
+.song.now {
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+.song .title {
+  max-width: 100%;
+  font-weight: 700;
+}
+.song.now .title {
+  color: var(--accent);
+}

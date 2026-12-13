@@ -62,6 +62,15 @@ jobs:
         with:
           name: generated
           path: ${{ runner.temp }}/generated.patch
+      # The server itself, to try a work branch without compiling it at home.
+      - name: chorusd (work branches)
+        if: startsWith(github.ref, 'refs/heads/work/')
+        run: cargo build -p chorus-server && strip -o "$RUNNER_TEMP/chorusd" target/debug/chorusd
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/heads/work/')
+        with:
+          name: chorusd
+          path: ${{ runner.temp }}/chorusd
       - name: Gate
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh rust
 
