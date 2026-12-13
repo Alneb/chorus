@@ -1,0 +1,36 @@
+# A test, not the phone app: does the core keep playing for an hour with the screen off when a
+# Tauri app's foreground service holds the process? [G-341, docs/design/WEB.md §3]
+[package]
+name = "chorus-phone-test"
+version = "0.0.1"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# Its own workspace: Tauri's dependencies stay out of the server's lock file and gate.
+[workspace]
+
+[lib]
+name = "chorus_phone_test"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+chorus-client-core = { path = "../../crates/chorus-client-core", default-features = false, features = ["cpal"] }
+chorus-domain = { path = "../../crates/chorus-domain" }
+anyhow = "1"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+# The APK is a debug build, so that run.sh may read its files; the player must still keep up.
+[profile.dev]
+opt-level = 2
+debug = false
+strip = true
