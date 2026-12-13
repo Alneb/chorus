@@ -284,12 +284,8 @@ impl Server {
         })
     }
 
-    pub async fn pair_start(&self, device_name: &str, kind: DeviceKind) -> Result<DeviceAuthorization, LoginError> {
-        self.pair_start_asking(device_name, kind, false).await
-    }
-
-    /// [`Self::pair_start`]; `admin` asks to manage the server too (the approver must be an admin).
-    pub async fn pair_start_asking(
+    /// Start a pairing; `admin` asks to manage the server too (granted if the user is an admin).
+    pub async fn pair_start(
         &self,
         device_name: &str,
         kind: DeviceKind,
@@ -620,7 +616,7 @@ pub async fn log_in_with(
             server.idp_exchange(&id_token, device_name, kind, admin).await?
         }
         Way::Pair => {
-            let code = server.pair_start_asking(device_name, kind, admin).await?;
+            let code = server.pair_start(device_name, kind, admin).await?;
             let complete = code.verification_uri_complete.as_deref().map(|c| server.resolve(c));
             show(&prompt(&code, server.resolve(&code.verification_uri), complete));
             let secs = Duration::from_secs;

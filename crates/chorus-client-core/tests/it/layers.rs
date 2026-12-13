@@ -318,6 +318,20 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&admin.set_admin_settings(&de(json!({}))).await);
     seen.note(&admin.admin_library_dirs().await);
     seen.note(&admin.admin_extractor().await);
+    // And as a device granted `admin` (the owner, 2026-12-13: "admin in apps too"): a real
+    // folder added, changed and removed; a real setting changed and taken back.
+    let granted = chorus_client_core::api::Api::new(&server.url, server.admin_listed_key().await).unwrap();
+    let extra = server.dir.path().join("lib").join("extra");
+    std::fs::create_dir_all(&extra).unwrap();
+    let dirs = granted.admin_add_library_dir(&de(json!({"path": extra}))).await;
+    seen.note(&dirs);
+    let added = dirs.ok().and_then(|ds| ds.into_iter().find(|d| d.path.ends_with("extra")));
+    let added = added.expect("the granted key added a library folder");
+    seen.note(&granted.admin_set_library_dir(added.id, &de(json!({"label": "Extra"}))).await);
+    seen.note(&granted.admin_remove_library_dir(added.id, false).await);
+    let changed = granted.set_admin_settings(&de(json!({"stream_cache_gb": 7}))).await;
+    let change = changed.ok().and_then(|p| p.history.into_iter().next()).expect("the granted key changed a setting");
+    seen.note(&granted.undo_admin_setting(&change.id.to_string()).await);
     seen.note(&api.set_extractor_hold(false, None).await);
     seen.note(&api.check_extractor().await);
     seen.note(&api.set_admin_settings(&de(json!({}))).await);
@@ -386,7 +400,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&login.methods().await);
     seen.note(&login.offers().await);
     seen.note(&login.whoami(&server.key).await);
-    seen.note(&login.pair_start("layers", DeviceKind::ChorusApp).await);
+    seen.note(&login.pair_start("layers", DeviceKind::ChorusApp, false).await);
     seen.note(&login.pair_poll("no-such-code").await);
     seen.note(&login.idp_exchange("not.a.token", "layers", DeviceKind::ChorusApp, false).await);
     seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp, false).await);
@@ -476,12 +490,7 @@ async fn call_with_real_changes(server: &support::Server, seen: &mut Seen) {
 /// Each is a gap in the check, not a decision: shrink it as fixtures grow. A stale entry (the sweep now gets a 2xx, or the operation is gone)
 /// fails, as in [`EXEMPT`].
 const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
-    // Admin routes refuse every device key (tests/admin.rs: no_device_key_reaches_an_admin_route).
     ("admin_extractor_hold", "the test server runs no extractor updater (409)"),
-    ("undo_admin_setting", "admin refuses device keys"),
-    ("admin_add_library_dir", "admin refuses device keys"),
-    ("admin_set_library_dir", "admin refuses device keys"),
-    ("admin_remove_library_dir", "admin refuses device keys"),
     // Logins that complete need a browser approval, a password or an identity provider.
     ("device_token", "a completed pairing needs a browser approval"),
     ("token", "a password login needs the account password (session.rs logs in another way)"),

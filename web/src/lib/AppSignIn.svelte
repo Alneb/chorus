@@ -176,7 +176,7 @@
 </script>
 
 {#if step === "address"}
-  <form onsubmit={(e) => void look(e)}>
+  <form class="sign-in" onsubmit={(e) => void look(e)}>
     <p class="lead">Connect to your chorus server.</p>
     <label>
       Server address
@@ -208,7 +208,7 @@
     {/if}
   </form>
 {:else if step === "ways" && connect !== undefined}
-  <form onsubmit={(e) => void signIn(e)}>
+  <form class="sign-in" onsubmit={(e) => void signIn(e)}>
     <p class="lead">
       <span>Sign in to <strong>{host}</strong></span>
       <button type="button" class="quiet small" onclick={() => ((step = "address"), (problem = undefined))}>Change</button>
@@ -255,7 +255,7 @@
     <button type="submit" class="go" disabled={busy}>{busy ? "Signing in…" : way === "idp" || way === "pair" ? "Get a code" : "Sign in"}</button>
   </form>
 {:else if step === "code" && shown !== undefined}
-  <div class="code-step">
+  <div class="sign-in code-step">
     <p class="lead">Open this page and enter the code:</p>
     <p class="page">{shown.page}</p>
     <button type="button" class="code figures" title="Copy" onclick={() => void copy(shown?.code ?? "")}>{shown.code}</button>
@@ -270,25 +270,6 @@
 {/if}
 
 <style>
-  form,
-  .code-step {
-    display: grid;
-    gap: 14px;
-  }
-  label {
-    display: grid;
-    gap: 5px;
-    color: var(--ink-soft);
-    font-weight: 600;
-  }
-  input {
-    height: 46px;
-    padding: 0 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    background: var(--hover);
-    color: var(--ink);
-  }
   small,
   .say {
     color: var(--ink-soft);
@@ -313,9 +294,6 @@
     gap: 10px;
     font-weight: 500;
     color: var(--ink);
-  }
-  .check input {
-    height: auto;
   }
   .ways {
     display: grid;
