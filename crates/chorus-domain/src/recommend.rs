@@ -111,16 +111,90 @@ pub fn suggest<K: Copy + Eq + Hash, O: Ord, S: BuildHasher>(
         })
         .collect();
     all.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| order(a.artist).cmp(&order(b.artist))));
-    let mut led: HashMap<K, usize> = HashMap::new();
-    all.retain(|s| {
-        s.because.first().is_none_or(|lead| {
-            let n = led.entry(*lead).or_default();
-            *n += 1;
-            *n <= MOST_PER_REASON
-        })
-    });
+    spread(&mut all, MOST_PER_REASON, |s| s.because.first().copied());
     all.truncate(most);
     all
+}
+
+/// Keep only the first `most` things of each group; those without a group all stay.
+pub fn spread<T, G: Eq + Hash>(list: &mut Vec<T>, most: usize, group: impl Fn(&T) -> Option<G>) {
+    let mut seen: HashMap<G, usize> = HashMap::new();
+    list.retain(|t| {
+        group(t).is_none_or(|g| {
+            let n = seen.entry(g).or_default();
+            *n += 1;
+            *n <= most
+        })
+    });
+}
+
+/// What one source proposes, the best first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Voice<S, K> {
+    pub source: S,
+    /// Its say beside the others'.
+    pub weight: f64,
+    pub ranked: Vec<K>,
+}
+
+/// A thing picked, and the sources that proposed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picked<S, K> {
+    pub item: K,
+    pub sources: Vec<S>,
+}
+
+/// How much the first ranks stand out (Cormack, Clarke, Büttcher 2009).
+const RANK_OFFSET: f64 = 60.0;
+/// Of this many things in a row, each source that still has some gets one.
+const ROOM: usize = 10;
+
+/// One list of what several sources propose (docs/REFACTOR-discovery-unified.md §5a). Their scores
+/// can't be compared, so ranks are added up: what several propose rises.
+pub fn blend<S: Copy + Eq, K: Clone + Eq + Hash>(voices: &[Voice<S, K>], most: usize) -> Vec<Picked<S, K>> {
+    let mut at: HashMap<&K, usize> = HashMap::new();
+    let mut all: Vec<(f64, Picked<S, K>)> = Vec::new();
+    for v in voices {
+        for (rank, item) in (1_u32..).zip(&v.ranked) {
+            let i = *at.entry(item).or_insert_with(|| {
+                all.push((0.0, Picked { item: item.clone(), sources: Vec::new() }));
+                all.len() - 1
+            });
+            let (score, picked) = &mut all[i];
+            // A source counts once for a thing, however often it names it.
+            if !picked.sources.contains(&v.source) {
+                picked.sources.push(v.source);
+                *score += v.weight / (RANK_OFFSET + f64::from(rank));
+            }
+        }
+    }
+    // Stable, so what ties stays in the order of the sources.
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut left: Vec<Picked<S, K>> = all.into_iter().map(|a| a.1).collect();
+    let mut out = Vec::with_capacity(left.len().min(most));
+    while out.len() < most && !left.is_empty() {
+        out.extend(next_ten(&mut left, voices));
+    }
+    out.truncate(most);
+    out
+}
+
+/// The next [`ROOM`] things: the best of each source, then the best of all, in their order.
+fn next_ten<S: Copy + Eq, K>(left: &mut Vec<Picked<S, K>>, voices: &[Voice<S, K>]) -> Vec<Picked<S, K>> {
+    let mut taken: Vec<usize> = Vec::with_capacity(ROOM);
+    for v in voices {
+        let best = left.iter().position(|p| p.sources.contains(&v.source));
+        taken.extend(best.filter(|i| !taken.contains(i)));
+    }
+    let others: Vec<usize> = (0..left.len()).filter(|i| !taken.contains(i)).collect();
+    taken.extend(others.into_iter().take(ROOM.saturating_sub(taken.len())));
+    taken.sort_unstable();
+    let mut i = 0;
+    left.extract_if(.., |_| {
+        i += 1;
+        taken.binary_search(&(i - 1)).is_ok()
+    })
+    .collect()
 }
 
 /// The artists a taste rests on most, for reading their neighbours: the first `most` by weight.
@@ -148,14 +222,7 @@ pub fn rediscover(songs: &[Played], day: u64, most: usize) -> Vec<i64> {
     let luck = |s: &Played| drawn(day, s.song).powf(1.0 / f64::from(s.plays.max(1)));
     let mut drawn: Vec<(f64, &Played)> = songs.iter().map(|s| (luck(s), s)).collect();
     drawn.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut by: HashMap<i64, u32> = HashMap::new();
-    drawn.retain(|(_, s)| {
-        s.artist.is_none_or(|a| {
-            let n = by.entry(a).or_default();
-            *n += 1;
-            *n <= 2
-        })
-    });
+    spread(&mut drawn, 2, |(_, s)| s.artist);
     drawn.into_iter().take(most).map(|d| d.1.song).collect()
 }
 
@@ -237,6 +304,22 @@ mod tests {
         let mixed: Vec<_> = (0..100).map(|i| Played { song: i, artist: Some(i), plays: plays(i) }).collect();
         let often: usize = (0..50).map(|d| rediscover(&mixed, d, 10).iter().filter(|s| **s < 50).count()).sum();
         assert!(often > 400, "{often} of 500");
+    }
+
+    #[test]
+    fn what_several_sources_propose_rises_and_each_keeps_a_place() {
+        let voice = |source, weight, ranked: &[u32]| Voice { source, weight, ranked: ranked.to_vec() };
+        let strong: Vec<u32> = (0..40).collect();
+        let voices = [voice("strong", 2.0, &strong), voice("weak", 0.5, &[100, 5, 101])];
+        let all = blend(&voices, 20);
+        let place = |n: u32| all.iter().position(|p| p.item == n);
+        assert_eq!((place(5), place(0)), (Some(0), Some(1)), "both propose 5: {all:?}");
+        assert_eq!(all[0].sources, ["strong", "weak"]);
+        // Alone, its proposals would come after all of the stronger source's.
+        assert!(place(100).is_some_and(|p| (10..20).contains(&p)), "{all:?}");
+        assert_eq!(all.len(), 20);
+        assert_eq!(blend(&voices, 100).len(), 42, "each once, none lost");
+        assert_eq!(blend::<&str, u32>(&[], 10), []);
     }
 
     #[test]
