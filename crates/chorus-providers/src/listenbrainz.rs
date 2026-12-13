@@ -9,6 +9,10 @@
 //!   -1 hate, 0 remove);
 //! * `GET /1/validate-token` (`{"valid": bool, "user_name": …}`, 200 either way).
 //!
+//! **What counts as accepted:** LB answers a client it blocks with a web page **and status 200**
+//! (seen 2026-12-13). So a 2xx counts only when it is LB's JSON: anything else is transient, and an
+//! unacknowledged listen is sent again (LB takes an identical listen as the same one).
+//!
 //! **Auth:** `Authorization: Token <token>`. **Rate limits:** every response carries
 //! `X-RateLimit-Remaining` and `X-RateLimit-Reset-In` (seconds). When the window is used up the
 //! client refuses further calls until it resets, without sending them; a 429 does the same.
@@ -272,7 +276,7 @@ impl ListenBrainz {
             *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
         }
         if (200..300).contains(&status) {
-            return Ok(body);
+            return accepted(body, answer);
         }
         if (300..400).contains(&status) {
             return Err(http::redirected(SERVICE, status));
@@ -288,6 +292,22 @@ impl ListenBrainz {
             return Err(ProviderError::rate_limited(until, message));
         }
         Err(ProviderError::new(classify_http(status, at, None), message))
+    }
+}
+
+/// A 2xx body that LB itself wrote (module docs). Its acknowledgements say `"status": "ok"`;
+/// compatible servers may leave that out, but never send a page or another status.
+fn accepted(body: String, answer: Answer) -> Result<String, ProviderError> {
+    let Ok(Value::Object(said)) = serde_json::from_str::<Value>(&body) else {
+        return Err(ProviderError::transient(format!(
+            "{SERVICE} answered with something other than its JSON: it may be blocking this server"
+        )));
+    };
+    match said.get("status") {
+        Some(status) if answer == Answer::Ack && status != "ok" => {
+            Err(ProviderError::transient(format!("{SERVICE} did not acknowledge: status {status}")))
+        }
+        _ => Ok(body),
     }
 }
 
