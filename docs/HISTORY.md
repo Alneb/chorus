@@ -1,19 +1,21 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 22:49:48 CET
+Last regenerated: 2026-12-13 02:56:20 CET
 
 ## Summary
 
-- Commits: 762
+- Commits: 764
 - Branch: main
 - First commit: 2026-12-08
-- Latest commit: 2026-12-12
+- Latest commit: 2026-12-13
 
 ## Graph
 
 ```
-* 46da77e 2026-12-12 alneb  (HEAD -> main) feat(web): the web UI: library, player, queue, lyrics, history, command palette
+* 4ae764e 2026-12-13 alneb  (HEAD -> main) feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
+* 44ceef7 2026-12-12 alneb  docs: history
+* 46da77e 2026-12-12 alneb  feat(web): the web UI: library, player, queue, lyrics, history, command palette
 *   1a59d64 2026-12-12 alneb  merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
 |\  
 | * ec3b97b 2026-12-12 alneb  (metadata) feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
@@ -1130,6 +1132,40 @@ Last regenerated: 2026-12-12 22:49:48 CET
 ```
 
 ## Commits with stats
+
+### 4ae764e — feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-client-core/src/sorting.rs           |   3 +-
+ crates/chorus-client-core/tests/it/main.rs         |   1 +
+ .../chorus-client-core/tests/it/view_examples.rs   | 110 +++++++++++++++++
+ crates/chorus-client-core/tests/view-examples.json |  69 +++++++++++
+ crates/chorus-server/src/web_ui.rs                 |  15 +--
+ docs/GAPS.md                                       |   8 +-
+ docs/design/WEB.md                                 |  14 ++-
+ docs/scripts/gate.sh                               |   2 +
+ docs/scripts/tui-demo.sh                           |   6 +-
+ web/package.json                                   |   1 +
+ web/src/lib/format.ts                              |   9 +-
+ web/src/lib/ui/Lyrics.svelte                       |   9 +-
+ web/src/lib/ui/MenuHost.svelte                     |   2 +
+ web/src/lib/ui/SortBy.svelte                       |  17 +++
+ web/src/lib/view.test.ts                           |  47 +++++++
+ web/src/lib/view.ts                                | 136 +++++++++++++++++++++
+ web/src/pages/Playlist.svelte                      |  13 +-
+ web/tsconfig.json                                  |   2 +
+ web/vite.config.ts                                 |  26 +++-
+ 19 files changed, 451 insertions(+), 39 deletions(-)
+
+### 44ceef7 — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 343 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 337 insertions(+), 6 deletions(-)
 
 ### 46da77e — feat(web): the web UI: library, player, queue, lyrics, history, command palette
 
@@ -12121,6 +12157,6 @@ Last regenerated: 2026-12-12 22:49:48 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 417]
+## main...origin/main [adelante 419]
  M docs/HISTORY.md
 ```
