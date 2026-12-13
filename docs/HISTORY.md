@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 02:56:20 CET
+Last regenerated: 2026-12-13 03:56:48 CET
 
 ## Summary
 
-- Commits: 764
+- Commits: 767
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-13 02:56:20 CET
 ## Graph
 
 ```
-* 4ae764e 2026-12-13 alneb  (HEAD -> main) feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
+* 44af8a4 2026-12-13 alneb  (HEAD -> main) test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
+* 21a092d 2026-12-13 alneb  feat(web): make and change playlists, rate songs
+* 5f5f533 2026-12-13 alneb  docs: history
+* 4ae764e 2026-12-13 alneb  feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
 * 44ceef7 2026-12-12 alneb  docs: history
 * 46da77e 2026-12-12 alneb  feat(web): the web UI: library, player, queue, lyrics, history, command palette
 *   1a59d64 2026-12-12 alneb  merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
@@ -1132,6 +1135,67 @@ Last regenerated: 2026-12-13 02:56:20 CET
 ```
 
 ## Commits with stats
+
+### 44af8a4 — test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
+
+- Author: alneb
+- Date: 2026-12-13
+
+ apps/phone-test/.gitignore                 |    4 +
+ apps/phone-test/Cargo.lock                 | 6688 ++++++++++++++++++++++++++++
+ apps/phone-test/Cargo.toml                 |   36 +
+ apps/phone-test/android/MainActivity.kt    |   17 +
+ apps/phone-test/android/PlaybackService.kt |  101 +
+ apps/phone-test/android/manifest.py        |   14 +
+ apps/phone-test/build.rs                   |    1 +
+ apps/phone-test/build.sh                   |   17 +
+ apps/phone-test/capabilities/main.json     |    1 +
+ apps/phone-test/icons/icon.png             |  Bin 0 -> 1816 bytes
+ apps/phone-test/report.py                  |   33 +
+ apps/phone-test/run.sh                     |   28 +
+ apps/phone-test/src/lib.rs                 |  204 +
+ apps/phone-test/tauri.conf.json            |   13 +
+ apps/phone-test/ui/index.html              |   13 +
+ apps/phone-test/ui/main.js                 |   21 +
+ apps/phone-test/ui/style.css               |    6 +
+ 17 files changed, 7197 insertions(+)
+
+### 21a092d — feat(web): make and change playlists, rate songs
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/GAPS.md                    |   4 +-
+ docs/design/CAPABILITIES.md     |   6 +-
+ docs/design/WEB.md              |   6 +-
+ web/src/Shell.svelte            |  12 +++-
+ web/src/lib/live.svelte.ts      |   2 +-
+ web/src/lib/marks.svelte.ts     |  36 +++++++++-
+ web/src/lib/notices.svelte.ts   |  25 +++++--
+ web/src/lib/playlists.ts        |  81 +++++++++++++++++++++
+ web/src/lib/ui/AskHost.svelte   |  76 ++++++++++++++++++++
+ web/src/lib/ui/MenuHost.svelte  |   6 +-
+ web/src/lib/ui/NowPanel.svelte  |   2 +
+ web/src/lib/ui/SideBar.svelte   |  18 ++++-
+ web/src/lib/ui/SongTable.svelte |  52 ++++++++++++--
+ web/src/lib/ui/SortBy.svelte    |  13 +++-
+ web/src/lib/ui/Stars.svelte     |  31 ++++++++
+ web/src/lib/ui/actions.ts       |  52 +++++++-------
+ web/src/lib/ui/ask.svelte.ts    |  39 ++++++++++
+ web/src/lib/ui/icons.ts         |   5 ++
+ web/src/lib/ui/menu.svelte.ts   |   8 +--
+ web/src/pages/Artist.svelte     |   8 ++-
+ web/src/pages/Playlist.svelte   | 155 ++++++++++++++++++++++++++++++----------
+ web/src/pages/Playlists.svelte  |   7 +-
+ 22 files changed, 547 insertions(+), 97 deletions(-)
+
+### 5f5f533 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 46 +++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 41 insertions(+), 5 deletions(-)
 
 ### 4ae764e — feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
 
@@ -12157,6 +12221,6 @@ Last regenerated: 2026-12-13 02:56:20 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 419]
+## main...origin/main [adelante 422]
  M docs/HISTORY.md
 ```
