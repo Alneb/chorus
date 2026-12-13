@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 21:25:31 CET
+Last regenerated: 2026-12-13 21:55:21 CET
 
 ## Summary
 
-- Commits: 819
+- Commits: 821
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,20 +13,24 @@ Last regenerated: 2026-12-13 21:25:31 CET
 ## Graph
 
 ```
-* df4c8728 2026-12-13 alneb  (HEAD -> main) fix(auth): chorus starts and serves while the identity provider is down; the IdP is found at first use and retried in the background
+* 747f8762 2026-12-13 alneb  (HEAD -> main) feat: a device may manage the server when granted (at sign-in, or from a browser), the apps show the Server page then
+* eb81b9f6 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* df4c8728 2026-12-13 alneb  fix(auth): chorus starts and serves while the identity provider is down; the IdP is found at first use and retried in the background
 * a64787e2 2026-12-13 alneb  docs: history
 * 40a883fb 2026-12-13 alneb  feat(app): chorus as a Tauri app for Linux and Android (docs/design/APP.md)
 * dbea9042 2026-12-13 alneb  feat(web): the app's side of the page: the connect screen, a player driving the core, offline keep and settings
 * 7c9c9cd2 2026-12-13 alneb  feat(client-core): every way an app signs in (password, IdP code, pairing, a pasted device key), a login page in front told apart; the bridge's raw requests, pushes and offline answers
 * d7ef65ad 2026-12-13 alneb  docs: history
 * d13361da 2026-12-13 alneb  feat(client-core): a login gate's header on every request (API, socket, streams, login); chorus login --gate
-* 09f79ea5 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 09f79ea5 2026-12-13 alneb  docs: history
 * de95e849 2026-12-13 alneb  fix: a catalogue that can't be opened leaves the server running, with a warning; readings measured and kept off
 * 434deb7e 2026-12-13 alneb  docs: history
 * be4d6891 2026-12-13 alneb  build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
 * 5022aa1f 2026-12-13 alneb  docs: history
 * 66066dff 2026-12-13 alneb  fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
 | * cd82fd5f 2026-12-13 alneb  (origin/work/image) snapshot: image on Debian 13, loudness on ffmpeg 5.1, sandbox in containers
+|/  
+| * 19d74271 2026-12-13 dependabot[bot]  (origin/dependabot/cargo/cargo-693f8e1b90) chore(deps): bump the cargo group across 1 directory with 3 updates
 |/  
 * 01cff9fd 2026-12-13 alneb  docs: history
 * afe2e029 2026-12-13 alneb  docs: shared songs measured on the real catalogue
@@ -1550,6 +1554,56 @@ Last regenerated: 2026-12-13 21:25:31 CET
 ```
 
 ## Commits with stats
+
+### 747f8762 — feat: a device may manage the server when granted (at sign-in, or from a browser), the apps show the Server page then
+
+- Author: alneb
+- Date: 2026-12-13
+
+ ...1df0b4f5f2e4bac2f3ed449eb5059ee6dfcc74324e.json |  38 +++++++
+ ...660af908c4a0c662b1f8aaec7fbd789481b63bbdab.json |  12 +++
+ apps/chorus/src/sign_in.rs                         |   3 +-
+ crates/chorus-api/src/accounts.rs                  |  32 +++++-
+ crates/chorus-api/src/lib.rs                       |   8 +-
+ crates/chorus-api/src/login.rs                     |   5 +-
+ crates/chorus-api/src/pairing.rs                   |  23 +++--
+ crates/chorus-api/tests/it/accounts.rs             |  31 ++++++
+ crates/chorus-api/tests/it/ownership.rs            |   1 +
+ crates/chorus-api/tests/it/scopes.rs               |  18 ++--
+ crates/chorus-auth/src/pairing.rs                  |  48 +++++++--
+ crates/chorus-client-core/src/login.rs             |  29 ++++--
+ crates/chorus-client-core/tests/it/admin.rs        |  18 ++--
+ crates/chorus-client-core/tests/it/layers.rs       |   5 +-
+ crates/chorus-client-core/tests/it/sign_in.rs      |  34 ++++++-
+ crates/chorus-client-core/tests/it/support/mod.rs  |   4 +-
+ crates/chorus-services/src/accounts.rs             |  24 +++++
+ crates/chorus-store/src/auth.rs                    |  24 +++++
+ crates/chorus-wire/src/accounts.rs                 |   7 ++
+ crates/chorus-wire/src/login.rs                    |   8 ++
+ crates/chorus-wire/src/pairing.rs                  |  10 ++
+ docs/api/openapi.json                              | 111 ++++++++++++++++++++-
+ docs/design/API-SURFACE.md                         |   3 +-
+ docs/design/APP.md                                 |   2 +-
+ docs/design/AUTH.md                                |   6 ++
+ docs/design/CAPABILITIES.md                        |  15 +--
+ docs/design/CLIENT-CORE.md                         |   1 +
+ docs/design/SETTINGS.md                            |   3 +-
+ web/src/Pair.svelte                                |   4 +
+ web/src/Shell.svelte                               |   2 +-
+ web/src/lib/AppSignIn.svelte                       |  17 ++++
+ web/src/lib/api/schema.ts                          | 100 +++++++++++++++++++
+ web/src/lib/ui/SideBar.svelte                      |   2 +-
+ web/src/lib/ui/settings/Devices.svelte             |  14 ++-
+ web/src/pages/Settings.svelte                      |   2 +-
+ 35 files changed, 596 insertions(+), 68 deletions(-)
+
+### eb81b9f6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 36 ++++++++++++++++++++++++++++++++----
+ 1 file changed, 32 insertions(+), 4 deletions(-)
 
 ### df4c8728 — fix(auth): chorus starts and serves while the identity provider is down; the IdP is found at first use and retried in the background
 
@@ -13958,6 +14012,6 @@ Last regenerated: 2026-12-13 21:25:31 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 7]
+## main...origin/main [adelante 1]
  M docs/HISTORY.md
 ```
