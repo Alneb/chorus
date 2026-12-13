@@ -2,6 +2,8 @@
 //! gets its place in the library and kept with the fetched pictures (COVER-ART.md §Streams). Rows
 //! of a search show theirs through the server too ([`found_path`]); nothing of those is kept.
 
+use std::time::Duration;
+
 use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
@@ -50,9 +52,19 @@ const fn source(p: ProviderId) -> Source {
     }
 }
 
+/// How long to wait for a cover: the song takes longer to resolve than its picture.
+const COVER_WAIT: Duration = Duration::from_millis(1500);
+
+/// [`keep_cover`], waiting only a moment: a slow picture arrives by itself later.
+pub async fn keep_cover_soon(store: &Store, art: &ArtCache, release: Id<Release>, cover: CoverUrl) {
+    let (store, art) = (store.clone(), art.clone());
+    let kept = tokio::spawn(async move { keep_cover(&store, &art, release, &cover).await });
+    let _ = tokio::time::timeout(COVER_WAIT, kept).await;
+}
+
 /// Give `release` this picture, unless it has a cover. A picture that can't be had is no failure
 /// of the song: it plays without one, and the next time it is asked for tries again.
-pub async fn keep_cover(store: &Store, art: &ArtCache, release: Id<Release>, cover: &CoverUrl) {
+async fn keep_cover(store: &Store, art: &ArtCache, release: Id<Release>, cover: &CoverUrl) {
     if let Err(why) = fetch(store, art, release, cover).await {
         debug!(%why, release = release.raw(), "no cover for a stream");
     }

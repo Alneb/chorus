@@ -8,11 +8,13 @@ use chorus_domain::entity::Release;
 use chorus_domain::id::{Id, ReleaseUid, UserId};
 use chorus_domain::release::PartialDate;
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{AlbumSave, NewStream};
 use tracing::{info, warn};
 
-use super::{AlbumAt, FullAlbum, PlayWith, Whole};
-use crate::discover::hits::{open_hit, sign_hit};
+use super::{AlbumAt, FullAlbum, ListFrom, PlayWith, Whole};
+use crate::discover::cover::keep_cover_soon;
+use crate::discover::hits::{hit_cover, open_hit, sign_listed};
 use crate::discover::identify::{Identified, NotFound};
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
@@ -38,6 +40,8 @@ struct Parts {
     wanted: Vec<String>,
     /// The album here already.
     here: Option<Id<Release>>,
+    /// Its picture, or a song's.
+    cover: Option<CoverUrl>,
 }
 
 impl Whole<'_> {
@@ -95,9 +99,11 @@ impl Whole<'_> {
         let mut parts = self.parts(&album, now).await?;
         let (looked, mut unanswered) = (parts.wanted.len(), false);
         for id in std::mem::take(&mut parts.wanted) {
-            match self.find(&id).await?.0 {
+            let (found, listing) = self.find(&id).await?;
+            match found {
                 Identified::Sure(hit) => {
-                    let id = sign_hit(self.key, &hit, now).ok_or(ServiceError::NotFound("stream"))?;
+                    let id = sign_listed(self.key, &hit, &listing, now).ok_or(ServiceError::NotFound("stream"))?;
+                    parts.cover = parts.cover.or_else(|| hit_cover(self.key, &id, now));
                     parts.streams.extend(stream_for(open_hit(self.key, &id, now)?, &album));
                 }
                 Identified::NotFound(NotFound::NoProvider) => unanswered = true,
@@ -117,14 +123,21 @@ impl Whole<'_> {
             Some(uid) => self.store.resolve_uid(uid).await?.id(),
             None => None,
         };
-        let mut parts = Parts { streams: Vec::new(), wanted: Vec::new(), here };
+        let cover = match album.list {
+            ListFrom::Provider(p) => album.thumbnail.as_deref().and_then(|u| CoverUrl::parse(u, p)),
+            ListFrom::Ours | ListFrom::Source(_) => None,
+        };
+        let mut parts = Parts { streams: Vec::new(), wanted: Vec::new(), here, cover };
         for t in &album.tracks {
             match &t.play {
                 PlayWith::Ours(row) => {
                     let same = album_key(&row.album) == album_key(&album.title);
                     parts.here = parts.here.or_else(|| same.then_some(row.album_id));
                 }
-                PlayWith::Hit(id) => parts.streams.extend(stream_for(open_hit(self.key, id, now)?, album)),
+                PlayWith::Hit(id) => {
+                    parts.cover = parts.cover.or_else(|| hit_cover(self.key, id, now));
+                    parts.streams.extend(stream_for(open_hit(self.key, id, now)?, album));
+                }
                 PlayWith::Find(id) => parts.wanted.push(id.clone()),
             }
         }
@@ -146,6 +159,14 @@ impl Whole<'_> {
             tx.star_album(user, release, true).await?;
         }
         tx.commit().await?;
+        if let (Some(release), false) = (here, parts.streams.is_empty()) {
+            if let Some(metadata) = self.metadata {
+                metadata.learn_soon(release);
+            }
+            if let Some(cover) = &parts.cover {
+                keep_cover_soon(self.store, self.art, release, cover.clone()).await;
+            }
+        }
         Ok(here)
     }
 }

@@ -11,7 +11,7 @@ use chorus_domain::playlist::{EntryHints, EntryMatch};
 use chorus_domain::split::split_credit;
 use chorus_domain::stream::StreamRef;
 use chorus_domain::time::DurationMs;
-use chorus_store::{NewStream, Store, StoreError, TagArtist};
+use chorus_store::{NewStream, Store, StoreError, TagArtist, TrackPlace};
 
 use super::Doc;
 use super::sync::SyncError;
@@ -45,6 +45,7 @@ fn song(h: &EntryHints, stream: StreamRef) -> Option<NewStream> {
         album: h.album.clone().filter(|a| !a.trim().is_empty()),
         year: None,
         duration: h.duration_ms.map(DurationMs),
+        place: TrackPlace::default(),
     })
 }
 

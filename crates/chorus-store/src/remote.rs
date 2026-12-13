@@ -10,11 +10,12 @@
 //! A song that is only a stream is not owned: the library's lists leave it out.
 
 use chorus_domain::asset::{CopyKind, Provenance};
-use chorus_domain::change::Change;
+use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Copy, Recording, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::{RecordingFacts, Verdict};
+use chorus_domain::key::NameKey;
 use chorus_domain::release::{PartialDate, PrimaryType};
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::DurationMs;
@@ -33,6 +34,14 @@ pub struct NewStream {
     pub album: Option<String>,
     pub year: Option<i32>,
     pub duration: Option<DurationMs>,
+    pub place: TrackPlace,
+}
+
+/// Where an album's list has the song; unknown for a search's rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TrackPlace {
+    pub disc: Option<u32>,
+    pub number: Option<u32>,
 }
 
 /// How a stream got its place.
@@ -69,8 +78,8 @@ impl NewStream {
                 .take(1)
                 .map(|a| TagArtist { join: String::new(), ..a.clone() })
                 .collect(),
-            disc: None,
-            track: None,
+            disc: self.place.disc,
+            track: self.place.number,
             edition: EditionFacts {
                 date: self.year.and_then(PartialDate::year_only),
                 primary_type: self.album.is_none().then_some(PrimaryType::Single),
@@ -92,6 +101,7 @@ impl WriteTx {
             return Err(StoreError::Uncredited(s.stream.to_string()));
         }
         if let Some(known) = self.stream_copy(&s.stream).await? {
+            self.number_track(s, known.track).await?;
             return Ok(known);
         }
         let facts = s.facts();
@@ -111,6 +121,7 @@ impl WriteTx {
             (self.resolve_recording(&facts, credit, s.duration).await?, Placed::New)
         };
         let track = if let Some(track) = self.track_of(recording).await? {
+            self.number_track(s, Id::from_raw(track)).await?;
             track
         } else {
             let release = self.resolve_release(&facts, None).await?;
@@ -128,6 +139,31 @@ impl WriteTx {
         let copy = self.insert_stream_copy(s, recording, track).await?;
         self.record(Change::Assets { recording });
         Ok(Materialised { recording, track: Id::from_raw(track), copy, placed })
+    }
+
+    /// A song heard before its album's list was known has no number; give it the list's.
+    async fn number_track(&mut self, s: &NewStream, track: Id<Track>) -> Result<()> {
+        let (Some(album), Some(number)) = (&s.album, s.place.number) else { return Ok(()) };
+        let (release, title) = self.release_of_track(track).await?;
+        if NameKey::text(&title) != NameKey::text(album) {
+            return Ok(());
+        }
+        let (track, position, printed) = (track.raw(), i64::from(number), number.to_string());
+        let disc = i64::from(s.place.disc.unwrap_or(1));
+        let done = sqlx::query!(
+            "UPDATE track SET position = ?, number = ? WHERE id = ? AND position IS NULL
+               AND medium_id IN (SELECT id FROM medium WHERE position = ?)",
+            position,
+            printed,
+            track,
+            disc
+        )
+        .execute(self.conn())
+        .await?;
+        if done.rows_affected() > 0 {
+            self.record(Change::Release { id: release, op: Op::Upsert });
+        }
+        Ok(())
     }
 
     /// Recordings of the same artists with the same title that may be this stream.
@@ -277,6 +313,7 @@ mod tests {
             album: Some("Untrue".into()),
             year: Some(2007),
             duration: Some(DurationMs(ms)),
+            place: TrackPlace::default(),
         }
     }
 
@@ -307,6 +344,21 @@ mod tests {
         assert_eq!(got.stream, s.stream);
         let copies = store.recording_copies(rec, chorus_domain::catalog::HiddenRows::Exclude, None).await.unwrap();
         assert!(copies.iter().all(|c| c.streamable) && copies.len() == 2);
+    }
+
+    #[tokio::test]
+    async fn a_streamed_albums_songs_stand_in_its_order_even_one_heard_before() {
+        let (store, _dir) = store().await;
+        let place = |number| TrackPlace { disc: Some(1), number: Some(number) };
+        let (archangel, raver) =
+            (hit("4IJI6soiQhI", "Burial", "Archangel", 1), hit("tIOBLlehkpA", "Burial", "Raver", 2));
+        let m = take(&store, &archangel).await;
+        take(&store, &NewStream { place: place(1), ..raver }).await;
+        take(&store, &NewStream { place: place(2), ..archangel }).await;
+        let album = store.track(m.track).await.unwrap().unwrap().album_id;
+        let rows = store.album_tracks(album).await.unwrap();
+        let rows: Vec<_> = rows.iter().map(|t| (t.title.as_str(), t.number)).collect();
+        assert_eq!(rows, [("Raver", Some(1)), ("Archangel", Some(2))]);
     }
 
     #[tokio::test]
