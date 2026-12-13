@@ -12668,6 +12668,160 @@
           {}
         ]
       }
+    },
+    "/api/downloads": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "The songs asked for, whoever asked, the last first.",
+        "operationId": "downloads",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Fetch these songs into the library as files, in the background.",
+        "operationId": "ask_downloads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskDownloads"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadsAsked"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/downloads/{id}": {
+      "delete": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Take a song off the list. A file it already became stays.",
+        "operationId": "forget_download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -15863,6 +16017,21 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "download"
+                ]
+              }
+            },
+            "description": "The file was made from this song's own stream."
           },
           {
             "type": "object",
@@ -22202,7 +22371,8 @@
           "playlist_sync_secs",
           "playlist_dir",
           "library_read_only",
-          "playlist_import_at_scan"
+          "playlist_import_at_scan",
+          "stream_cache_gb"
         ]
       },
       "ServerSettingsDto": {
@@ -22247,6 +22417,11 @@
             "type": "integer",
             "format": "int32",
             "description": "Seconds between playlist file syncs (0–86400; 0 = the mirror is off).",
+            "minimum": 0
+          },
+          "stream_cache_gb": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0
           }
         }
@@ -22304,6 +22479,14 @@
             ]
           },
           "playlist_sync_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "stream_cache_gb": {
             "type": [
               "integer",
               "null"
@@ -24868,6 +25051,125 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "AskDownloads": {
+        "type": "object",
+        "description": "The songs to own. Those with a file here already are left out.",
+        "required": [
+          "recordings"
+        ],
+        "properties": {
+          "recordings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "DownloadsAsked": {
+        "type": "object",
+        "required": [
+          "waiting"
+        ],
+        "properties": {
+          "waiting": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Songs that wait now because of this.",
+            "minimum": 0
+          }
+        }
+      },
+      "DownloadStateDto": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "Its turn comes, or it is being fetched now.",
+            "enum": [
+              "waiting"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "The file is written; the next scan adds it.",
+            "enum": [
+              "filed"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "The library has it.",
+            "enum": [
+              "done"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "failed"
+            ]
+          }
+        ]
+      },
+      "DownloadDto": {
+        "type": "object",
+        "required": [
+          "recording",
+          "state",
+          "asked_at"
+        ],
+        "properties": {
+          "asked_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last try failed."
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingUid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DownloadStateDto"
+          },
+          "track": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrackDto",
+                "description": "`None`: nothing plays this song any more."
+              }
+            ]
+          }
+        }
+      },
+      "DownloadsDto": {
+        "type": "object",
+        "required": [
+          "read_only",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadDto"
+            },
+            "description": "The last asked for first."
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "The library is read-only, so nothing is fetched until an admin changes that."
           }
         }
       }

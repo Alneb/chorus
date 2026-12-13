@@ -19,7 +19,7 @@ use chorus_store::{PlaySource, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
-use crate::discover::{Discover, RemoteAudio, StreamError, Transport};
+use crate::discover::{Discover, StreamAudio, StreamError, Transport};
 use crate::transcode::{
     Delivery, Profile, Source, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested,
 };
@@ -69,7 +69,7 @@ pub enum Planned {
     /// A live transcode, in chunks.
     Live { rx: mpsc::Receiver<Result<Vec<u8>, std::io::Error>>, content_type: &'static str },
     /// A provider's stream, passed on as it is, with Range support. Boxed: the large one.
-    Remote(Box<RemoteAudio>),
+    Remote(Box<StreamAudio>),
 }
 
 #[derive(Debug, Error)]
@@ -163,6 +163,14 @@ async fn deliver_stream(
     if let Some((path, content_type)) = done {
         return Ok(Planned::File { path, content_type: Some(content_type) });
     }
+    if let Some(kept) = media.discover.kept(stream) {
+        return Ok(match delivery {
+            Delivery::Original => Planned::File { path: kept.path, content_type: Some(kept.content_type) },
+            Delivery::Transcode(p) => {
+                transcoded(media.transcoder.open(Source::File(&kept.path), key, p, offset_secs)?, p)
+            }
+        });
+    }
     let audio = media.discover.audio(stream).await?;
     if delivery == Delivery::Original && audio.resolved().transport == Transport::File {
         return Ok(Planned::Remote(Box::new(audio)));
@@ -204,7 +212,7 @@ pub mod http {
     use tower_http::services::ServeFile;
 
     use super::Planned;
-    use crate::discover::{ByteRange, FetchError, RemoteAudio};
+    use crate::discover::{ByteRange, FetchError, StreamAudio};
 
     /// Serve a cover image (an art cache entry, `art`), cacheable for a day: art only changes
     /// with a rescan.
@@ -239,7 +247,7 @@ pub mod http {
     }
 
     /// A provider's stream as an HTTP answer: 200, or 206 for a `Range` request.
-    async fn remote(audio: RemoteAudio, asked: Option<ByteRange>) -> Response {
+    async fn remote(audio: StreamAudio, asked: Option<ByteRange>) -> Response {
         let stream = audio.resolved().stream.clone();
         let o = match audio.open(asked.unwrap_or(ByteRange::WHOLE)).await {
             Ok(o) => o,

@@ -931,6 +931,7 @@ impl App {
             Action::Genres => self.open_genres(crate::genres::Kind::Genres),
             Action::Composers => self.open_genres(crate::genres::Kind::Composers),
             Action::Info => self.open_info(),
+            Action::Download => self.download(),
             Action::Sources => self.open_sources(),
             Action::SourceUnlink => self.unlink_source(),
             Action::SourceLookup => self.lookup_edition(),
@@ -1428,6 +1429,17 @@ impl App {
         if let Some((op, on)) = self.library.toggle_album_star(track) {
             self.services.write(op);
             self.say(if on { "album starred" } else { "album unstarred" }.to_owned());
+        }
+    }
+
+    /// Fetch the streamed song into the library as a file [G-168].
+    fn download(&mut self) {
+        let Some(track) = self.mark_target("download") else { return };
+        let Some(t) = self.library.track(track) else { return };
+        if t.streamed.is_none() {
+            self.say("this song is a file already".to_owned());
+        } else {
+            self.services.download(t.recording);
         }
     }
 

@@ -24,6 +24,8 @@ pub use chorus_store::{
     CreditRuleRow, Decision, Edit, EventFilter, EventRow, LibraryCounts, MbLookupCounts, MergeKind, OutboxCount,
     ReviewFilter, ReviewOutcome, ReviewRow, ScanRow, Separate, SideFacts,
 };
+// songs fetched into the library
+pub use chorus_store::{DownloadRow, DownloadState};
 // playlists
 pub use chorus_store::{EntryEdit, EntryRow, NewEntry, Place, PlaylistEditRow, PlaylistRow, TransferBy};
 pub use chorus_store::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};

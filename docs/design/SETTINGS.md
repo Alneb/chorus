@@ -73,6 +73,10 @@ only **how** the chosen copy is delivered: the original bytes, or a transcode.
 Prior art: Navidrome's per-player max bit rate and transcoding (GPL-3, the per-device idea);
 Plexamp and Symfonium keep per-network quality on the client (the Wi-Fi/mobile split).
 
+## The stream cache's size
+`stream_cache_gb` (number, 0–100000, default 25): how many GB of streamed songs the server keeps
+([DISCOVERY](DISCOVERY.md) §7). 0 keeps nothing new. Pinned songs are outside it. A change counts at once.
+
 ## Slice 5: read-only library mode, and playlist import at scan time (built in session 012)
 
 The owner (session 010): **a real read-only mode that disables every write to the library

@@ -59,6 +59,7 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
     r("claim", "recording_id"),
     r("copy_preference", "recording_id"),
     r("credit_role", "recording_id"),
+    r("download", "recording_id"),
     r("entity_tag", "recording_id"),
     r("exclusion", "recording_id"),
     r("external_id", "recording_id"),
