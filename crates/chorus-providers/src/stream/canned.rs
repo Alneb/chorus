@@ -19,6 +19,8 @@ pub struct Canned {
     pub audio: Option<CannedAudio>,
     /// The one album page it has: every row, in order.
     pub album: Option<RemoteAlbum>,
+    /// The one artist page it has.
+    pub artist: Option<RemoteArtist>,
 }
 
 /// The one file a [`Canned`] provider's streams play, and what to skip in it.
@@ -53,7 +55,7 @@ impl Canned {
                 })
             })
             .collect();
-        Self { id: ProviderId::YtMusic, rows, audio: None, album: None }
+        Self { id: ProviderId::YtMusic, rows, audio: None, album: None, artist: None }
     }
 
     #[must_use]
@@ -67,19 +69,29 @@ fn says(h: &RemoteHit, words: &str) -> bool {
     words.split_whitespace().all(|w| row.contains(w))
 }
 
-fn album_row(a: &RemoteAlbum) -> RemoteHit {
+/// A row that is no song.
+fn page_row(target: RemoteRef, title: &str) -> RemoteHit {
     RemoteHit {
-        target: RemoteRef::Album(a.target.clone()),
-        title: a.title.clone(),
-        version: Title::parse(&a.title).version(),
-        artists: a.artists.clone(),
+        target,
+        title: title.to_owned(),
+        version: Title::parse(title).version(),
+        artists: Vec::new(),
         album: None,
         duration_ms: None,
-        year: a.year,
+        year: None,
         thumbnail: None,
         explicit: false,
-        album_type: a.album_type.clone(),
+        album_type: None,
         plays: None,
+    }
+}
+
+fn album_row(a: &RemoteAlbum) -> RemoteHit {
+    RemoteHit {
+        artists: a.artists.clone(),
+        year: a.year,
+        album_type: a.album_type.clone(),
+        ..page_row(RemoteRef::Album(a.target.clone()), &a.title)
     }
 }
 
@@ -92,8 +104,10 @@ impl StreamProvider for Canned {
         Box::pin(async move {
             let needle = q.text().to_lowercase();
             let named = self.album.iter().filter(|a| kinds.albums && needle.contains(&a.title.to_lowercase()));
-            let albums: Vec<RemoteHit> = named.map(album_row).collect();
-            Ok(albums
+            let people = self.artist.iter().filter(|a| kinds.artists && needle.contains(&a.name.to_lowercase()));
+            let people = people.map(|a| page_row(RemoteRef::Artist(a.target.clone()), &a.name));
+            let pages: Vec<RemoteHit> = named.map(album_row).chain(people).collect();
+            Ok(pages
                 .iter()
                 .chain(&self.rows)
                 .filter(|h| kinds.tracks || !h.target.kind().is_playable())
@@ -130,8 +144,8 @@ impl StreamProvider for Canned {
         Box::pin(async move { self.album.clone().filter(|a| a.target == *at).ok_or(StreamError::NotFound) })
     }
 
-    fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
-        Box::pin(async { Err(StreamError::NotFound) })
+    fn artist<'a>(&'a self, at: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+        Box::pin(async move { self.artist.clone().filter(|a| a.target == *at).ok_or(StreamError::NotFound) })
     }
 
     fn health(&self) -> BoxFuture<'_, ProviderHealth> {

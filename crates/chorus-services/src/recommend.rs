@@ -122,7 +122,7 @@ impl Recommend<'_> {
         let taste = self.artist_taste(user, now).await?;
         let order = Mbid::uuid;
         let edges = self.store.artist_edges(&favourites(&taste, order, SEEDS)).await?;
-        let names: HashMap<Mbid<Artist>, &str> = edges.iter().map(|e| (e.to, e.name.as_str())).collect();
+        let name_of: HashMap<Mbid<Artist>, &str> = edges.iter().map(|e| (e.to, e.name.as_str())).collect();
         let near = edges.iter().map(|e: &ArtistEdge| Neighbour {
             from: e.from,
             to: e.to,
@@ -135,7 +135,7 @@ impl Recommend<'_> {
         // A favourite outside the library may have no name here; the suggestion then has one reason less.
         let name = |mbid: Mbid<Artist>| {
             let known = known.get(&mbid).cloned();
-            let name = known.as_ref().map(|k| k.name.clone()).or_else(|| Some((*names.get(&mbid)?).to_owned()))?;
+            let name = known.as_ref().map(|k| k.name.clone()).or_else(|| Some((*name_of.get(&mbid)?).to_owned()))?;
             Some(NamedArtist { mbid, name, known })
         };
         Ok(found
