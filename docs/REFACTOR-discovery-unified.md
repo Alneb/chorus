@@ -253,15 +253,20 @@ service is `chorus-services/src/whole.rs`; it answers `GET /api/discover/album?a
   A `find` row carries a signed description, so a client can only ask for songs this server listed.
 - **`find` never chooses.** It returns the sure row, or several for a person to pick from; materialising is
   a separate call.
-- **Saving** asks about no song: rows with a known stream are placed in one transaction, the album is
-  loved, nothing is downloaded, and the answer says how many songs were left.
+- **Saving** places the rows with a known stream in one transaction and loves the album. The others are
+  looked for in the background (`whole/save.rs`, table `album_save`, woken by the save): only sure
+  answers get a place, the rest stay `find` rows for a person to choose. The album is loved as soon as
+  one song of it is here. A provider that doesn't answer is asked again every two hours for two days.
+  `saving` on the album's page says `looking`, or `nothing` when no song was sure. Nothing is downloaded.
+- **Whose album it is.** A page from elsewhere is joined with the album of ours that has its artist and
+  title and at least half its songs in the list, so a song without an ISRC is recognised too. A song
+  chosen for a row is filed under the page's album, whatever album the provider names.
+- **Hidden songs** stay away from the page, whoever lists them. A song whose file is gone is a `find` row.
 - **Slow sources.** One of our pages waits three seconds for a source, then shows what is here; the
   question goes on, and its answer is there next time.
 
-Known limits: an album listed **only** by the catalogue or MusicBrainz has no stream yet, so saving it
-saves nothing (`album: null`) until a song of it was found. A song of ours without an ISRC isn't recognised
-on a provider's page; the artist's page offers our own album instead, where it is. An edition is chosen by
-rule (the first official one, the shortest if several), not by what the user has.
+Known limits: after a save from another page (`catalogue:…`), the same album's own page (`chorus:…`) doesn't
+say that the search is still going on. An edition is chosen by rule (the first official one, the shortest if several), not by what the user has.
 
 ## 8. Risks
 

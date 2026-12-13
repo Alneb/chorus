@@ -7,13 +7,16 @@ use chorus_domain::id::ReleaseUid;
 use chorus_domain::scope::{LibraryScope, PlaylistsScope};
 use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
+use chorus_services::discover::RemoteHit;
 use chorus_services::discover::cover::found_path;
+use chorus_services::discover::hits::sign_hit;
 use chorus_services::discover::identify::{Identified, NotFound};
-use chorus_services::whole::{AlbumAt, AlbumCard, FullAlbum, FullArtist, ListFrom, PlayWith, Whole};
+use chorus_services::whole::{AlbumAt, AlbumCard, FullAlbum, FullArtist, ListFrom, PlayWith, SaveState, Whole};
+use chorus_wire::discover::RemoteHitDto;
 use chorus_wire::playlists::EntryLookup;
 use chorus_wire::whole::{
-    AlbumCardDto, AlbumSaved, CreditedArtistDto, FindSong, FullAlbumDto, FullArtistDto, FullTrackDto, PlayWithDto,
-    SaveAlbum, SongFound,
+    AlbumCardDto, AlbumSaved, AlbumSavingDto, CreditedArtistDto, FindSong, FullAlbumDto, FullArtistDto, FullTrackDto,
+    PlayWithDto, SaveAlbum, SongFound,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -66,7 +69,7 @@ fn cover(
     }
 }
 
-fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum) -> FullAlbumDto {
+fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum, saving: Option<SaveState>) -> FullAlbumDto {
     let play = |p| match p {
         PlayWith::Ours(row) => PlayWithDto::Ours { track: Box::new(track_dto(state, urls, &row)) },
         PlayWith::Hit(id) => PlayWithDto::Hit { id },
@@ -100,6 +103,11 @@ fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum) -> FullAlbumDto {
         tracks: tracks.collect(),
         list_from: list_from(a.list),
         complete: a.complete,
+        ours: a.ours,
+        saving: saving.map(|s| match s {
+            SaveState::Looking => AlbumSavingDto::Looking,
+            SaveState::Nothing => AlbumSavingDto::Nothing,
+        }),
     }
 }
 
@@ -142,8 +150,10 @@ pub async fn album(
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<FullAlbumDto>, ApiError> {
-    let found = whole(&state).album(&page(&p.at)?, now()).await.map_err(service_err)?;
-    Ok(Json(album_dto(&state, &Urls::for_principal(&auth.principal), found)))
+    let (whole, at) = (whole(&state), page(&p.at)?);
+    let found = whole.album(&at, now()).await.map_err(service_err)?;
+    let saving = whole.saving(&found, auth.principal.user().id).await.map_err(service_err)?;
+    Ok(Json(album_dto(&state, &Urls::for_principal(&auth.principal), found, saving)))
 }
 
 /// An artist with every album, those that aren't in the library included.
@@ -172,7 +182,8 @@ pub async fn find(
     State(state): State<Arc<ApiState>>,
     Json(body): Json<FindSong>,
 ) -> Result<Json<SongFound>, ApiError> {
-    let (outcome, hits) = match whole(&state).find(&body.id).await.map_err(service_err)? {
+    let (found, album) = whole(&state).find(&body.id).await.map_err(service_err)?;
+    let (outcome, hits) = match found {
         Identified::Sure(hit) => (EntryLookup::Found, vec![*hit]),
         Identified::Unsure(hits) => (EntryLookup::Unsure, hits),
         Identified::NotFound(NotFound::NoName) => (EntryLookup::NoName, Vec::new()),
@@ -180,12 +191,17 @@ pub async fn find(
         Identified::NotFound(NotFound::NoProvider) => (EntryLookup::NoProvider, Vec::new()),
     };
     let now = now();
-    let offers = hits.iter().map(|h| hit_dto(h, &state.key, now)).collect();
+    let offers = hits.into_iter().map(|h| {
+        let shown = hit_dto(&h, &state.key, now);
+        let filed = RemoteHit { album: album.clone().or_else(|| h.album.clone()), ..h };
+        RemoteHitDto { hit: sign_hit(&state.key, &filed, now), ..shown }
+    });
+    let offers = offers.collect();
     Ok(Json(SongFound { outcome, offers }))
 }
 
-/// Save an album: its songs with a known stream get their place here and the album is loved.
-/// Nothing is downloaded, and the others are found when somebody plays them.
+/// Save an album: its songs with a known stream get their place here and the album is loved. The
+/// others are looked for in the background, and only the sure ones are taken. Nothing is downloaded.
 #[utoipa::path(post, path = "/api/discover/save", tag = "discover", operation_id = "discover_save_album",
     request_body = SaveAlbum,
     security(("device_key" = ["playlists"]), ("session" = [])),

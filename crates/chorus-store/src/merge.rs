@@ -513,9 +513,7 @@ impl WriteTx {
                 self.move_refs(rf, from, into, steps).await?;
             }
             self.touch_claimed(kind.claimed(), into).await?;
-            if matches!(kind, MergeKind::Recording | MergeKind::Release | MergeKind::Artist) {
-                self.keep_owned(kind.table(), from, into, steps).await?;
-            }
+            self.keep_owned(kind, from, into, steps).await?;
             if kind == MergeKind::Artist {
                 self.rekey_credits(into, steps).await?;
                 self.keep_artist_mbid(from, into, steps).await?;
@@ -697,7 +695,11 @@ impl WriteTx {
     }
 
     /// The survivor has the merged row's files now, so it is owned if that one was.
-    async fn keep_owned(&mut self, table: &'static str, from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
+    async fn keep_owned(&mut self, kind: MergeKind, from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
+        if !matches!(kind, MergeKind::Recording | MergeKind::Release | MergeKind::Artist) {
+            return Ok(());
+        }
+        let table = kind.table();
         let sql = format!(
             "UPDATE \"{table}\" SET owned = 1 WHERE id = ? AND owned = 0 AND (SELECT owned FROM \"{table}\" WHERE id = ?) = 1"
         );

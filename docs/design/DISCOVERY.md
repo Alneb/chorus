@@ -439,6 +439,12 @@ One flag (`hidden`) used to carry three facts. They are separate (owner, 2026-12
   and length agree, with a small mark; otherwise the person is asked.
 - A heart never downloads. Downloading is an explicit act of its own [G-168, G-175], not built yet.
 
+### Saving an album
+The button on an album's page. Its songs with a known stream get their place at once, the others are
+looked for in the background and only sure answers are taken; details in
+[REFACTOR-discovery-unified.md §7b](../REFACTOR-discovery-unified.md). A saved album without files is loved
+and not owned, so it is under Loved albums and not among the library's own.
+
 <a id="stream-cache"></a>
 ## 7. The stream cache and owning a song
 
