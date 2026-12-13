@@ -69,7 +69,7 @@ pub fn trim(dir: &Path, budget: u64, what: &'static str) -> u64 {
 #[derive(Debug)]
 pub struct Budget {
     dir: PathBuf,
-    limit: u64,
+    limit: AtomicU64,
     what: &'static str,
     /// The bytes in the directory, `u64::MAX` until the first walk.
     used: AtomicU64,
@@ -77,19 +77,34 @@ pub struct Budget {
 
 impl Budget {
     pub fn new(dir: PathBuf, limit: u64, what: &'static str) -> Self {
-        Self { dir, limit, what, used: AtomicU64::new(u64::MAX) }
+        Self { dir, limit: AtomicU64::new(limit), what, used: AtomicU64::new(u64::MAX) }
+    }
+
+    pub fn limit(&self) -> u64 {
+        self.limit.load(Ordering::Relaxed)
+    }
+
+    /// A new limit; what is over it goes at once.
+    pub async fn set_limit(&self, bytes: u64) {
+        self.limit.store(bytes, Ordering::Relaxed);
+        self.walk().await;
     }
 
     /// `bytes` of new entries were written: trim (on a blocking thread) only if that goes over.
     pub async fn added(&self, bytes: u64) {
         let before = self.used.load(Ordering::Relaxed);
         let now = if before == u64::MAX { u64::MAX } else { before.saturating_add(bytes) };
-        if now != u64::MAX && now <= self.limit {
+        if now != u64::MAX && now <= self.limit() {
             self.used.store(now, Ordering::Relaxed);
             return;
         }
-        // Unknown yet, or over budget: walk once (trimming if needed) and take the true total.
-        let (dir, limit, what) = (self.dir.clone(), self.limit, self.what);
+        // Unknown yet, or over budget.
+        self.walk().await;
+    }
+
+    /// Walk once (trimming if needed) and take the true total.
+    async fn walk(&self) {
+        let (dir, limit, what) = (self.dir.clone(), self.limit(), self.what);
         if let Ok(left) = tokio::task::spawn_blocking(move || trim(&dir, limit, what)).await {
             self.used.store(left, Ordering::Relaxed);
         }

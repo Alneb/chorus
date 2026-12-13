@@ -20,6 +20,7 @@ pub mod extractor_state;
 pub mod hits;
 pub mod identify;
 pub mod search;
+pub mod stream_cache;
 
 use std::sync::{Arc, OnceLock};
 
@@ -32,13 +33,15 @@ pub use chorus_providers::extract::update::{HoldChange, UpdateAlert, UpdateStatu
 pub use chorus_providers::extract::{Counters, Extractor, Status as ExtractorStatus};
 pub use chorus_providers::stream::canned::Canned;
 use chorus_providers::stream::fetch;
-pub use chorus_providers::stream::fetch::{ByteRange, FetchError, RemoteAudio};
+pub use chorus_providers::stream::fetch::{ByteRange, FetchError, Opened, RemoteAudio};
 pub use chorus_providers::stream::{
-    Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, SearchQuery, StreamError,
+    Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery, StreamError,
     StreamProvider, Transport,
 };
 pub use extractor_state::DbState;
 pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
+
+pub use stream_cache::{Kept, StreamCache};
 
 /// One per server: the providers and the extractor behind them.
 #[derive(Debug, Clone)]
@@ -58,11 +61,49 @@ struct Inner {
     artists: cache::AnswerCache<ArtistRef, RemoteArtist>,
     /// The HTTP client for audio, made on first use.
     audio: OnceLock<fetch::Client>,
+    /// Where played songs are kept; unset: nowhere.
+    kept: OnceLock<StreamCache>,
     /// Resolve each search's top song in the background (research/19-stream-speed.md), so a
     /// play of it starts from the provider's URL cache instead of a 2–3 s resolve.
     pre_resolve: std::sync::atomic::AtomicBool,
     /// Wakes the search for saved albums' songs (`whole/save.rs`).
     saves: Arc<tokio::sync::Notify>,
+    downloads: Arc<tokio::sync::Notify>,
+}
+
+/// A provider's stream, kept on the way when this server keeps them.
+#[derive(Debug)]
+pub struct StreamAudio {
+    audio: RemoteAudio,
+    keep: Option<StreamCache>,
+}
+
+impl StreamAudio {
+    pub const fn resolved(&self) -> &Resolved {
+        self.audio.resolved()
+    }
+
+    /// See [`RemoteAudio::wait_available`].
+    pub async fn wait_available(&self) {
+        self.audio.wait_available().await;
+    }
+
+    /// Fetch it whole into the stream cache. `None`: this server doesn't keep it (no cache, or a
+    /// stream in pieces).
+    pub async fn keep(self) -> Result<Option<Kept>, FetchError> {
+        match self.keep {
+            Some(cache) if self.audio.resolved().transport == Transport::File => cache.bring(self.audio).await,
+            _ => Ok(None),
+        }
+    }
+
+    /// Start reading `range`.
+    pub async fn open(self, range: ByteRange) -> Result<Opened, FetchError> {
+        match self.keep {
+            Some(cache) => cache.open(self.audio, range).await,
+            None => self.audio.open(range).await,
+        }
+    }
 }
 
 /// What `/api/discover/providers` reports.
@@ -82,6 +123,11 @@ impl Discover {
     /// Notified when an album was saved whose songs have to be looked for.
     pub fn saves_wake(&self) -> Arc<tokio::sync::Notify> {
         self.inner.saves.clone()
+    }
+
+    /// Notified when songs were asked to be fetched into the library.
+    pub fn downloads_wake(&self) -> Arc<tokio::sync::Notify> {
+        self.inner.downloads.clone()
     }
 
     pub fn new(providers: Vec<Arc<dyn StreamProvider>>, extractor: Option<Extractor>) -> Self {
@@ -104,10 +150,22 @@ impl Discover {
                 albums: cache::AnswerCache::default(),
                 artists: cache::AnswerCache::default(),
                 audio: OnceLock::new(),
+                kept: OnceLock::new(),
                 pre_resolve: std::sync::atomic::AtomicBool::new(false),
                 saves: Arc::default(),
+                downloads: Arc::default(),
             }),
         }
+    }
+
+    /// Keep played songs in `cache` from now on (once, at the server's start).
+    pub fn keep_streams(&self, cache: StreamCache) {
+        let _ = self.inner.kept.set(cache);
+    }
+
+    /// A song played before, if it is still here.
+    pub fn kept(&self, stream: &StreamRef) -> Option<Kept> {
+        self.inner.kept.get()?.kept(stream)
     }
 
     /// Turn the top hit's background resolve on or off (off by default; the server turns it on).
@@ -128,7 +186,7 @@ impl Discover {
     }
 
     /// A stream's audio, its URL resolved (at once when it was before).
-    pub async fn audio(&self, stream: &StreamRef) -> Result<RemoteAudio, StreamError> {
+    pub async fn audio(&self, stream: &StreamRef) -> Result<StreamAudio, StreamError> {
         let p = self.provider(stream.provider())?;
         let client = if let Some(c) = self.inner.audio.get() {
             c.clone()
@@ -136,7 +194,8 @@ impl Discover {
             let c = fetch::client().map_err(|e| StreamError::Unavailable(p.id(), e.message))?;
             self.inner.audio.get_or_init(|| c).clone()
         };
-        RemoteAudio::resolve(p.clone(), client, stream).await
+        let audio = RemoteAudio::resolve(p.clone(), client, stream).await?;
+        Ok(StreamAudio { audio, keep: self.inner.kept.get().cloned() })
     }
 
     /// A provider's album with all its tracks.

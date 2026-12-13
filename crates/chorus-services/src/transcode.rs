@@ -226,23 +226,41 @@ impl Transcoder {
     pub async fn remux(&self, source: Source<'_>, key: SourceKey<'_>) -> Result<PathBuf, TranscodeError> {
         let entry = self.entry(key, &["remux"], "m4a");
         let part = disk_cache::part_path(&entry);
-        let mut cmd = Command::new(&self.ffmpeg);
-        cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
-        source.input(&mut cmd);
-        cmd.args(["-map", "0:a:0", "-vn", "-map_metadata", "-1", "-c", "copy", "-movflags", "+faststart", "-f", "mp4"]);
-        cmd.arg(&part).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
-        let out = cmd
-            .output()
-            .await
-            .map_err(|e| TranscodeError::Spawn { ffmpeg: self.ffmpeg.display().to_string(), source: e })?;
-        if !out.status.success() {
-            let _ = tokio::fs::remove_file(&part).await;
-            let why = String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or_default().to_owned();
-            return Err(TranscodeError::Remux(chorus_providers::http::clip(&hide_urls(&why))));
-        }
+        self.copied(source, &["-movflags", "+faststart", "-f", "mp4"], &part).await?;
         tokio::fs::rename(&part, &entry).await.map_err(TranscodeError::Cache)?;
         self.budget.added(tokio::fs::metadata(&entry).await.map_or(0, |m| m.len())).await;
         Ok(entry)
+    }
+
+    /// The audio of `source`, untouched, as a plain file at `out` (`ending`: `opus`, `mp3`, else
+    /// `m4a`), without any tag.
+    pub async fn refile(&self, source: Source<'_>, out: &Path, ending: &str) -> Result<(), TranscodeError> {
+        let container: &[&str] = match ending {
+            "opus" => &["-f", "ogg"],
+            "mp3" => &["-f", "mp3"],
+            _ => &["-movflags", "+faststart", "-f", "mp4"],
+        };
+        self.copied(source, container, out).await
+    }
+
+    /// Run ffmpeg to copy `source`'s audio stream into another container. Nothing is left at `out` when
+    /// it fails.
+    async fn copied(&self, source: Source<'_>, container: &[&str], out: &Path) -> Result<(), TranscodeError> {
+        let mut cmd = Command::new(&self.ffmpeg);
+        cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y"]);
+        source.input(&mut cmd);
+        cmd.args(["-map", "0:a:0", "-vn", "-map_metadata", "-1", "-c", "copy"]).args(container);
+        cmd.arg(out).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
+        let done = cmd
+            .output()
+            .await
+            .map_err(|e| TranscodeError::Spawn { ffmpeg: self.ffmpeg.display().to_string(), source: e })?;
+        if done.status.success() {
+            return Ok(());
+        }
+        let _ = tokio::fs::remove_file(out).await;
+        let why = String::from_utf8_lossy(&done.stderr).lines().next().unwrap_or_default().to_owned();
+        Err(TranscodeError::Remux(chorus_providers::http::clip(&hide_urls(&why))))
     }
 
     /// Open a transcode of `source` to `profile`, from `offset_secs` if given.

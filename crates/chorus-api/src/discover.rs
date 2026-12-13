@@ -13,7 +13,6 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use chorus_auth::ServerKey;
 use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
-use chorus_domain::source::Source;
 use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::time::UnixMs;
 use chorus_services::discover::cover::{fetch_found, found_path, open_found};

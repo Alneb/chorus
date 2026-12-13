@@ -289,6 +289,24 @@ async fn stream_copy(conn: &mut sqlx::SqliteConnection, stream: &StreamRef) -> R
 }
 
 impl Store {
+    /// The streams of songs somebody loves, has in a playlist or on a loved album: the server keeps
+    /// what it has of them.
+    pub async fn streams_to_keep(&self) -> Result<Vec<StreamRef>> {
+        let rows = sqlx::query!(
+            r#"SELECT DISTINCT c.provider AS "provider!: String", c.provider_ref AS "key!: String" FROM copy c
+               WHERE c.kind = 'remote' AND c.status = 'present' AND c.provider IS NOT NULL AND c.provider_ref IS NOT NULL
+                 AND (c.recording_id IN (SELECT recording_id FROM liked WHERE feeling = 'love')
+                      OR c.recording_id IN (SELECT recording_id FROM playlist_entry)
+                      OR c.recording_id IN (SELECT recording_id FROM download WHERE state = 'waiting')
+                      OR c.track_id IN (SELECT t.id FROM star s JOIN release r ON r.release_group_id = s.release_group_id
+                                        JOIN track t ON t.release_id = r.id))"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let stream = |p: &str, key: &str| StreamRef::parse(ProviderId::parse(p)?, key).ok();
+        Ok(rows.iter().filter_map(|r| stream(&r.provider, &r.key)).collect())
+    }
+
     /// The recording a stream is a copy of, when it was materialised (playlist files name streams).
     pub async fn recording_of_stream(&self, stream: &StreamRef) -> Result<Option<Id<Recording>>> {
         let mut conn = self.reader().acquire().await?;

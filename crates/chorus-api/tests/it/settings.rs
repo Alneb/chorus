@@ -208,6 +208,7 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
             "playlist_dir": null,
             "library_read_only": false,
             "playlist_import_at_scan": true,
+            "stream_cache_gb": 25,
             "locked": []
         }),
         "defaults"

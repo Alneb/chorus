@@ -75,6 +75,8 @@ pub enum Evidence {
         value: String,
     },
     User,
+    /// The file was made from this song's own stream.
+    Download,
     /// A person took this source's value for the field ("use this value", METADATA.md §11).
     Claim {
         source: crate::source::Source,

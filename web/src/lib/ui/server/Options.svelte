@@ -10,7 +10,7 @@
   type Key = Schemas["ServerSettingKey"];
   type Value = Schemas["SettingValue"];
   const NAMES: Record<Key, string> = {
-    library_read_only: "Never write in the music folders", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files",
+    library_read_only: "Never write in the music folders", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "GB kept of songs you streamed (0: none)",
     playlist_sync_secs: "Seconds between playlist file checks", outbox_interval_secs: "Seconds between scrobble deliveries",
   };
   let page: Schemas["ServerSettingsPage"] | undefined = $state.raw();
@@ -61,8 +61,8 @@
       {/each}
       <label class="wide">{NAMES.playlist_dir}
         <input class="field" value={o.playlist_dir ?? ""} placeholder="Playlists, in the first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ playlist_dir: dir === "" ? null : dir })); }} /></label>
-      {#each [["playlist_sync_secs", 86400], ["outbox_interval_secs", 3600]] as const as [key, max] (key)}
-        <label class="wide">{NAMES[key]}<input class="field number" type="number" min={key === "playlist_sync_secs" ? 0 : 1} {max} value={o[key]} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
+      {#each [["stream_cache_gb", 100000], ["playlist_sync_secs", 86400], ["outbox_interval_secs", 3600]] as const as [key, max] (key)}
+        <label class="wide">{NAMES[key]}<input class="field number" type="number" min={key === "outbox_interval_secs" ? 1 : 0} {max} value={o[key]} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
       {/each}
       <button type="button" class="quiet" onclick={() => { notices.attempt(sync()); }}>Check the playlist files now</button>
       <form onsubmit={(e) => { notices.attempt(bring(e)); }}>

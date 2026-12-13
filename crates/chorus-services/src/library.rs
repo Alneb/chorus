@@ -39,6 +39,8 @@ impl Library<'_> {
         fn artist(id: Id<Artist>) -> Option<ArtistRow>;
         fn albums_by_artist(id: Id<Artist>, editions: Editions) -> Vec<AlbumRow>;
         fn albums(order: AlbumOrder, editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
+        /// The streams whose audio is kept for good (loved, in a playlist, on a loved album).
+        fn streams_to_keep() -> Vec<StreamRef>;
         fn album_years() -> Vec<YearRow>;
         fn albums_of_years(years: (i32, i32), editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
         /// Everyone who wrote a song here, by name.

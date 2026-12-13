@@ -19,6 +19,7 @@ mod copy_pins;
 mod copy_rules;
 pub mod curation;
 pub mod discover;
+mod downloads;
 pub mod edits;
 pub mod extract;
 pub mod found;
@@ -329,6 +330,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
 fn curation_routes() -> OpenApiRouter<Arc<ApiState>> {
     OpenApiRouter::new()
         .routes(routes!(curation::reviews))
+        .routes(routes!(downloads::downloads, downloads::ask_downloads))
+        .routes(routes!(downloads::forget_download))
         .routes(routes!(curation::review, curation::decide))
         .routes(routes!(curation::decide_batch))
         .routes(routes!(curation::history))

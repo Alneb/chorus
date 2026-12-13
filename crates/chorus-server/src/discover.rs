@@ -17,8 +17,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
+use chorus_api::ApiState;
 use chorus_auth::ServerKey;
+use chorus_domain::settings::ServerSettings;
 use chorus_domain::skip::DEFAULT_SKIPS;
 use chorus_providers::extract::Extractor;
 use chorus_providers::extract::launch::{DEFAULT_JS, Launch, Sandbox, which};
@@ -38,9 +41,12 @@ use chorus_providers::stream::youtube;
 use chorus_providers::stream::ytmusic::YtMusic;
 use chorus_services::Services;
 use chorus_services::art::ArtCache;
-use chorus_services::discover::{DbState, Discover};
+use chorus_services::discover::stream_cache::Pinned;
+use chorus_services::discover::{DbState, Discover, StreamCache};
+use chorus_services::downloads::Fetcher;
 use chorus_services::metadata::Metadata;
 use chorus_store::Store;
+use tokio::sync::{Notify, watch};
 use tracing::{info, warn};
 
 use crate::sweeping::Sweeping;
@@ -455,6 +461,73 @@ async fn print_status(layout: &Layout, state: &DbState) -> anyhow::Result<()> {
 /// How often to look for the songs of saved albums that a provider didn't answer for; a new one
 /// wakes the search at once.
 const SAVES_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// What keeps streamed songs here: the stream cache, and the downloads into the library.
+pub fn keeping(api: &ApiState, db: &Path) -> std::io::Result<[Sweeping; 2]> {
+    let (store, discover) = (api.store.clone(), api.discover.clone());
+    let cache = keeping_streams(store.clone(), &discover, db, api.server_settings.subscribe())?;
+    let (transcoder, art, scans) = (api.transcoder.clone(), api.art.clone(), api.scans.clone());
+    Ok([cache, downloading(Fetcher::new(store, discover, transcoder, art, scans))])
+}
+
+/// Fetch the streamed songs people asked to own [G-168].
+fn downloading(fetcher: Fetcher) -> Sweeping {
+    let wake = fetcher.discover.downloads_wake();
+    Sweeping::start("downloads", Duration::from_secs(60), wake, move || {
+        let fetcher = fetcher.clone();
+        async move {
+            match fetcher.step(chorus_services::scrobble::now()).await {
+                Ok(more) => more,
+                Err(e) => {
+                    warn!(error = %e, "the downloads stopped; trying again next time");
+                    false
+                }
+            }
+        }
+    })
+}
+
+/// Keep played songs beside the database (DISCOVERY.md §7). The returned sweep keeps the limit (at
+/// once when an admin changes it) and the songs people keep outside it.
+fn keeping_streams(
+    store: Store,
+    discover: &Discover,
+    db: &Path,
+    mut settings: watch::Receiver<ServerSettings>,
+) -> std::io::Result<Sweeping> {
+    let limit = |s: &ServerSettings| u64::from(s.stream_cache_gb) * 1_000_000_000;
+    let dir = db.parent().unwrap_or_else(|| Path::new(".")).join("stream-cache");
+    let cache = StreamCache::new(&dir, limit(&settings.borrow()))?;
+    info!(stage = "discover", dir = %dir.display(), gb = settings.borrow().stream_cache_gb, "played streams are kept");
+    discover.keep_streams(cache.clone());
+    let (wake, now) = (Arc::new(Notify::new()), settings.clone());
+    let changed = wake.clone();
+    tokio::spawn(async move {
+        while settings.changed().await.is_ok() {
+            changed.notify_one();
+        }
+    });
+    Ok(Sweeping::start("stream cache", Duration::from_secs(3600), wake, move || {
+        let (store, cache, limit) = (store.clone(), cache.clone(), limit(&now.borrow()));
+        async move {
+            match Services::new(&store).library().streams_to_keep().await {
+                Ok(streams) => {
+                    let pins = cache.clone();
+                    match tokio::task::spawn_blocking(move || pins.pin(&streams)).await {
+                        Ok(p) if p != Pinned::default() => {
+                            info!(kept = p.kept, let_go = p.let_go, "songs pinned in the stream cache")
+                        }
+                        Ok(_) => {}
+                        Err(e) => warn!(error = %e, "pinning streams failed"),
+                    }
+                }
+                Err(e) => warn!(error = %e, "the songs to keep could not be read; the pinned ones stay"),
+            }
+            cache.set_limit(limit).await;
+            false
+        }
+    }))
+}
 
 /// Look for the songs of saved albums in the background (DISCOVERY.md §Saving an album).
 pub fn looking_for_saved(

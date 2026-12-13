@@ -89,6 +89,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("list_credit_rules", "curation: the owner edits rules online; the mirror holds their effect"),
     ("entity_history", "curation journal: online-only"),
     ("list_reviews", "curation inbox: online-only"),
+    ("downloads", "live server state; a fetched song reaches the mirror as a file"),
     ("get_review", "curation inbox: online-only"),
     ("library_stats", "curation dashboard: online-only"),
     ("genres", "every source keeps changing them: counts and songs come from the server (GENRES.md)"),

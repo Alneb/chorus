@@ -448,44 +448,42 @@ and not owned, so it is under Loved albums and not among the library's own.
 <a id="stream-cache"></a>
 ## 7. The stream cache and owning a song
 
-**The cache:**
-- **Location:** a `library_dir` with role `stream_cache`. Files are named by copy uuid; copies are
-  `copy(kind=cached, provenance=stream_cache, provenance_of=<remote copy>)`.
-- **Writes are atomic:** a temporary file, then a rename. A partial download is kept only as a
-  resumable partial, never as a copy.
-- **Size:** a server setting, `stream_cache_bytes`, **default 25 GB** (owner). `CacheBudget`
-  refuses 0; "off" is a separate boolean.
-- **Eviction:** least recently played first, run after each write and hourly. Never evicted:
-  - files being streamed or queued (the next 2);
-  - **pinned** entries: they count **outside the cap** (owner).
-
-  Which entries are pinned:
-  - songs whose own-request is in progress;
-  - songs that offline downloads (G-012) list for a device;
-  - in read-only mode (nothing can be written to the library), songs the user owns: they stay
-    here as cached copies.
-- **When a local copy of the same recording appears** (a scan merges it by evidence), the cached
-  copy becomes evictable at once, and the `request` closes.
+**The cache** (built, `chorus-services` `discover/stream_cache.rs`) [G-167]:
+- **Location:** `stream-cache/` beside the database: plain files named after their stream's id. The
+  store knows nothing of them. An earlier design had `copy(kind=cached)` rows; they were dropped,
+  because a stream's content doesn't change under its id, so the file's name says everything and a
+  deleted file needs no repair.
+- **Fetched once, heard meanwhile:** the first listener starts one fetch into a `.part` file, which
+  every listener reads while it grows. Somebody who jumps more than 512 KiB ahead of the file is
+  served by the provider directly, and so is the rest of a file that stopped growing. Only a whole
+  file becomes an entry (a rename); a restart deletes the halves.
+- **Size:** the server setting `stream_cache_gb`, **default 25** (owner); 0 keeps nothing new. A change
+  counts at once.
+- **Eviction:** least recently played first, after each write and hourly.
+- **Pinned** songs lie in `stream-cache/pinned/`, **outside the limit** (owner): those somebody loves,
+  has in a playlist or on a loved album, and those waiting to be downloaded. An hourly pass moves
+  files in and out.
+- **Not kept:** streams in pieces (HLS), and answers whose length isn't known.
 
 **Owning a song = a real file in the library** (owner: "should be DOWNLOADED INTO THE NORMAL
-MUSIC LIBRARY, not kept in a cache"):
-- **Triggers:** pin, like-to-own (see question Q1 for whether a plain like also owns), a capture
-  with `♪!`, a filled hole.
-- **The request** goes to `downloading`. The best available stream (the cached file when it is
-  complete) is written into the **downloads library directory**: a `library_dir` with role
-  `library` and default provenance `download`, configured by the admin, by default `Downloads/`
-  under the first library root.
-- **The path** comes from the renamer template (G-134/G-135). Until that exists, a fixed default:
-  `<album artist>/<album> (<year>)/<disc>-<nn> <title>.<ext>`.
-- **The file is tagged** with the Picard-compatible mapping (the tag-writer decision): title,
-  artists, album, year, track number, ISRC and MBIDs when known. A `comment`/`WWWAUDIOFILE` tag
-  holds the provider URL, and a chorus provenance tag says `download:<provider>`.
-- **The scanner picks it up** like any file and merges it with the recording by evidence. The
-  request goes to `owned_stream`: a lossy copy we own.
-- **Upgrade:** `owned_stream` stays open for M5's acquisition, which can fetch a purchase or a
-  lossless copy and move the request to `owned_proper` (G-035).
-- **Read-only library mode** can't write there. The song stays a pinned cached copy, and the
-  request waits in `open` with the reason shown.
+MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`) [G-168, G-175]:
+- **Trigger:** a person's click, never a love (`like_owns`, a per-user switch that is off by default,
+  is still to come). It takes the curate scope: the files land in everybody's library.
+- **The list** is the table `download`, one row per song: `waiting` → `filed` → `done`, or `failed` with
+  the reason. A failure that may pass is tried four times, ten minutes apart.
+- **The audio** comes from the cache, else it is fetched through it. ffmpeg copies it into its usual
+  container without re-encoding: Opus into `.opus`, AAC into `.m4a`.
+- **Refused:** a file whose length is off by more than 5 s or 2.5 % (a cut answer, a wrong song).
+- **The place** is `Downloads/<album artist>/<album> (<year>)/<disc>-<nn> <title>.<ext>` in the first
+  library directory that is there, until the renamer has a template (G-134, G-135). The disc is only
+  named from the second on. Names are safe on FAT (`SafeName`), and no file is ever written over.
+- **The tags** are the ones Picard writes: title, artists, album, date, numbers, first genre, the front
+  cover, and the provider's address as the comment.
+- **One scan** follows when nothing is left to fetch. The file finds its song by its tags; when the scan
+  made another song of it, the two are merged with the evidence "the file was made from its
+  stream", which a person can undo.
+- **Read-only mode** can't write there, so the list waits and says why. The songs are pinned in the cache
+  meanwhile.
 
 <a id="catalogue"></a>
 ## 8. The catalogue (Spotify metadata)

@@ -468,6 +468,24 @@ impl Api {
         self.with_query::<(), _>(Method::DELETE, &format!("api/admin/library-dirs/{id}"), &q, None).await
     }
 
+    /// The streamed songs being fetched into the library, and what became of them [G-168].
+    pub async fn downloads(&self) -> Result<chorus_wire::downloads::DownloadsDto, Failure> {
+        self.get("api/downloads").await
+    }
+
+    /// Own these songs: the server fetches their files in the background. How many wait now.
+    pub async fn ask_downloads(&self, recordings: Vec<RecordingUid>) -> Result<u32, Failure> {
+        let body = chorus_wire::downloads::AskDownloads { recordings };
+        let asked: chorus_wire::downloads::DownloadsAsked =
+            self.send(Method::POST, "api/downloads", Some(&body)).await?;
+        Ok(asked.waiting)
+    }
+
+    /// Take a song off that list; a file it already became stays.
+    pub async fn forget_download(&self, recording: RecordingUid) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::DELETE, &format!("api/downloads/{recording}"), None).await
+    }
+
     /// The user's copy rules (which copy plays, by format, source or stream; COPY-RULES.md).
     pub async fn copy_rules(&self) -> Result<Vec<chorus_wire::per_user::CopyRuleDto>, Failure> {
         self.get("api/copy-rules").await

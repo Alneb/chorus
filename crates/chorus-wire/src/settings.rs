@@ -53,6 +53,10 @@ pub struct ServerSettingsDto {
     /// Import the playlist files found in the library directories after each scan, as the
     /// oldest enabled admin's playlists (on by default).
     pub playlist_import_at_scan: bool,
+    /// GB of songs played from providers kept on the server (0–100000; 0 keeps none). Songs somebody
+    /// loves or has in a playlist are kept besides.
+    #[serde(default)]
+    pub stream_cache_gb: u32,
     /// Settings a start flag holds: a change away from their value answers 409 until the
     /// server restarts without the flag. Show them disabled, naming the flag.
     #[serde(default)]
@@ -92,6 +96,8 @@ pub struct ServerSettingsPatch {
     pub library_read_only: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playlist_import_at_scan: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_cache_gb: Option<u32>,
 }
 
 /// One change to the server settings.
