@@ -2782,6 +2782,82 @@
         ]
       }
     },
+    "/api/devices/{id}/admin": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Let one of one's devices manage the server, or stop it. Only from a browser (a device key\ncan't raise itself or another), and only an admin may turn it on; anyone may turn it off.",
+        "operationId": "account_device_admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the device",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeviceUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAdmin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, a cross-site request, or not an admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not one of your devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/devices/{id}/password": {
       "get": {
         "tags": [
@@ -14935,6 +15011,18 @@
           "held"
         ]
       },
+      "DeviceAdmin": {
+        "type": "object",
+        "description": "Whether one of one's devices may manage the server (`POST /api/devices/{id}/admin`).",
+        "required": [
+          "admin"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean"
+          }
+        }
+      },
       "DeviceDto": {
         "type": "object",
         "description": "A device as its owner (or an admin) sees it. Never its key or app password.",
@@ -15004,6 +15092,10 @@
           "kind"
         ],
         "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable\nunder Settings → Apps and devices."
+          },
           "device_name": {
             "type": "string"
           },
@@ -15069,6 +15161,10 @@
           "kind"
         ],
         "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable\nunder Settings → Apps and devices."
+          },
           "device_name": {
             "type": "string",
             "description": "A name the person approving will recognise (\"chorus TUI on laptop\")."
@@ -18702,6 +18798,10 @@
               }
             ]
           },
+          "manage": {
+            "type": "boolean",
+            "description": "This credential may manage the server: the user is an admin and the credential carries\n`admin` (a browser always does; a device only when granted). Clients show Server then."
+          },
           "user": {
             "type": "string"
           },
@@ -19582,9 +19682,14 @@
           "device_name",
           "kind",
           "age",
-          "expires_in"
+          "expires_in",
+          "admin"
         ],
         "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "The device asks to manage the server too; approving grants it when you are an admin."
+          },
           "age": {
             "type": "integer",
             "format": "int64",
@@ -24817,6 +24922,10 @@
           "kind"
         ],
         "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable\nunder Settings → Apps and devices."
+          },
           "device_name": {
             "type": "string",
             "description": "A name you'll recognise in the device list (\"TUI on the laptop\"); unique per user."

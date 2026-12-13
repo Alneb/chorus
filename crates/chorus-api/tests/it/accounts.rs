@@ -232,6 +232,37 @@ async fn devices_are_managed_from_a_session_and_only_ones_own() {
     assert_eq!(w.web("GET", &uri, &w.alice_session, None).await.0, StatusCode::CONFLICT, "revoked");
 }
 
+/// The owner, 2026-12-13: "admin in apps too". From a browser, an admin lets one of their devices
+/// manage the server and takes it back; a plain user can't turn it on, and a device key can't
+/// change it at all (not even its own).
+#[tokio::test]
+async fn an_admin_lets_a_device_manage_the_server_from_a_browser_and_takes_it_back() {
+    let w = World::new().await;
+    let mut tx = w.store.write().await.unwrap();
+    let carol = tx.create_user(&chorus_domain::user::UserName::parse("carol").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let carol_key = register_device(&w.store, carol, "tablet", DeviceKind::ChorusApp).await.unwrap();
+    let carol_session = session(&w.store, carol).await;
+    let (id, key) = (carol_key.device.uid.to_string(), carol_key.api_key.expose().to_owned());
+    let admin_uri = format!("/api/devices/{id}/admin");
+    let on = || Some(json!({"admin": true}));
+
+    assert_eq!(w.call("GET", "/api/admin/users", &key, None).await.0, StatusCode::FORBIDDEN, "not yet");
+    assert_eq!(w.call("POST", &admin_uri, &key, on()).await.0, StatusCode::FORBIDDEN, "a key can't raise itself");
+    let (status, dto) = w.web("POST", &admin_uri, &carol_session, on()).await;
+    assert_eq!(status, StatusCode::OK, "{dto}");
+    assert!(dto["scopes"].as_array().unwrap().iter().any(|s| s == "admin"));
+    assert_eq!(w.call("GET", "/api/admin/users", &key, None).await.0, StatusCode::OK, "granted");
+    assert_eq!(w.web("POST", &admin_uri, &carol_session, Some(json!({"admin": false}))).await.0, StatusCode::OK);
+    assert_eq!(w.call("GET", "/api/admin/users", &key, None).await.0, StatusCode::FORBIDDEN, "taken back at once");
+
+    // Alice isn't an admin: she can't turn it on for her own device.
+    let (_, list) = w.web("GET", "/api/devices", &w.alice_session, None).await;
+    let phone = list[0]["id"].as_str().unwrap().to_owned();
+    let alice_uri = format!("/api/devices/{phone}/admin");
+    assert_eq!(w.web("POST", &alice_uri, &w.alice_session, on()).await.0, StatusCode::FORBIDDEN);
+}
+
 #[tokio::test]
 async fn ones_password_needs_the_current_one_and_logout_ends_every_session() {
     let w = World::new().await;

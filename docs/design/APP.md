@@ -57,7 +57,7 @@ An app-only screen (`web/src/lib/AppSignIn.svelte`), shown when no login is stor
    | Approve from a signed-in device | always (pairing) | a code someone signed in enters at `<server>/pair` |
    | Device key | always | a `chk_…` key made under Settings → Apps and devices, or by `chorusd device add`. `/api/me` now answers `device_id` for a device key, so the app stores the device the key belongs to |
 
-   The device's name is editable; the default is "chorus app on `<host>`", or "chorus on a phone" on Android.
+   The device's name is editable; the default is "chorus app on `<host>`", or "chorus on a phone" on Android. **Also manage the server**, a checkbox, asks for `admin` (the owner, 2026-12-13: "admin in apps too"). It is granted to administrators only. The app then shows the Server page, since `/api/me`'s `manage` is true. It can be taken back under Settings → Apps and devices.
 3. **Code** (IdP and pairing): the code in large type (click to copy), the page, **Open the page** (the system browser, via `tauri-plugin-opener`; `verification_uri_complete` when the server gives one), a countdown, and **Cancel**. Cancel aborts the waiting task (`log_in_cancel`).
 
 Each login is written to a file of its own (`credentials.new.json`) and renamed over `credentials.json` only once the key has been checked. A failed or cancelled login therefore leaves the old one in place, and the app keeps exactly one login. The credentials file lives in the app's data folder; Android has no `~/.config`.

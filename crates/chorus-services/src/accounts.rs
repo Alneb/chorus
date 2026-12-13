@@ -114,6 +114,30 @@ impl Accounts<'_> {
         }
     }
 
+    /// Let a device manage the server, or stop it. The caller checks who may grant it.
+    pub async fn set_device_admin(&self, device: Id<Device>, admin: bool) -> Result<bool> {
+        write(self.store, async |tx| tx.set_device_admin(device, admin).await).await
+    }
+
+    /// [`Self::register_device`], with `admin` granted when asked and the user is an admin (a
+    /// sign-in asking to manage the server). The scope is in the answer's device row.
+    pub async fn register_device_asking(
+        &self,
+        user: &UserRow,
+        name: &str,
+        kind: DeviceKind,
+        admin: bool,
+    ) -> Result<NewDevice, AuthError> {
+        let mut new = register_device(self.store, user.id, name, kind).await?;
+        if admin && user.is_admin {
+            let mut tx = self.store.write().await?;
+            tx.set_device_admin(new.device.id, true).await?;
+            tx.commit().await?;
+            new.device.scopes.push(chorus_domain::scope::Scope::Admin);
+        }
+        Ok(new)
+    }
+
     pub async fn revoke_device(&self, device: Id<Device>) -> Result<bool> {
         write(self.store, async |tx| tx.revoke_device(device).await).await
     }

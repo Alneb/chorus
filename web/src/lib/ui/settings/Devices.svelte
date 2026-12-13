@@ -9,6 +9,9 @@
   import Load from "../Load.svelte";
   import { menu } from "../menu.svelte";
   type Device = Schemas["DeviceDto"];
+  /** The person is an administrator: their chorus apps may be let manage the server too. */
+  let { admin = false }: { admin?: boolean } = $props();
+  const manages = (d: Device): boolean => d.scopes.includes("admin");
   type Kind = Device["kind"];
   const KINDS: Record<Kind, string> = {
     chorus_app: "chorus app", subsonic_app: "music app", scrobbler: "scrobbler", capture: "recorder", jellyfin_app: "Jellyfin app", server: "server",
@@ -53,6 +56,14 @@
     ]);
   }
 
+  /** Let a chorus app manage the server (the Server page in the app), or stop it. */
+  async function manage(d: Device): Promise<void> {
+    const on = !manages(d);
+    if (on && !(await ask.sure({ title: `Let “${d.name}” manage the server?`, text: "It can then change server settings, people and folders, like you can here. Turn it off any time; a lost phone should be removed.", action: "Allow" }))) return;
+    must(await api.POST("/api/devices/{id}/admin", { params: { path: { id: d.id } }, body: { admin: on } }));
+    await load();
+  }
+
   async function remove(d: Device): Promise<void> {
     if (!(await ask.sure({ title: `Remove “${d.name}”?`, text: "It can no longer sign in. What it played stays in your history.", action: "Remove" }))) return;
     mustBeDone(await api.DELETE("/api/devices/{id}", { params: { path: { id: d.id } } }));
@@ -67,7 +78,8 @@
     <ul>
       {#each devices as d (d.id)}
         <li>
-          <b class="cut">{d.name}</b><small>{KINDS[d.kind]} · {d.last_seen_at === null || d.last_seen_at === undefined ? "never used" : `used ${ago(d.last_seen_at)}`}</small>
+          <b class="cut">{d.name}</b><small>{KINDS[d.kind]}{manages(d) ? " · manages the server" : ""} · {d.last_seen_at === null || d.last_seen_at === undefined ? "never used" : `used ${ago(d.last_seen_at)}`}</small>
+          {#if d.kind === "chorus_app" && (admin || manages(d))}<button type="button" class="quiet small" onclick={() => { notices.attempt(manage(d)); }}>{manages(d) ? "Stop managing the server" : "Let it manage the server"}</button>{/if}
           {#if d.legacy_login}<button type="button" class="quiet small" onclick={() => { notices.attempt(show(d)); }}>Show password</button>{/if}
           {#if d.kind !== "scrobbler"}<button type="button" class="quiet small" onclick={(e) => { notices.attempt(choose(e, d)); }}>Sound quality…</button>{/if}
           <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(d)); }}>Remove</button>

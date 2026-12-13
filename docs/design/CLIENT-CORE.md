@@ -271,6 +271,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `account_create_device` | `POST /api/devices` | online | — (browser only, or a person's own account action) |
 | `account_device_password` | `GET /api/devices/{id}/password` | online | — (browser only, or a person's own account action) |
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
+| `account_device_admin` | `POST /api/devices/{id}/admin` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) [G-033] |
 | `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server makes every provider call; remote hits are stateless, DISCOVERY.md §6) [G-162] |
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) [G-165] |

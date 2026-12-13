@@ -43,6 +43,7 @@ const EXEMPT: &[(&str, &str)] = &[
     ("my_devices", "a person's action: browser session only"),
     ("account_create_device", "a person's action: browser session only"),
     ("account_revoke_device", "a person's action: browser session only"),
+    ("account_device_admin", "a person's action: browser session only (no key may raise itself)"),
     ("account_device_password", "a person's action: browser session only"),
     ("logout_everywhere", "a person's action: browser session only"),
     ("account_change_password", "a person's action: browser session only"),
@@ -387,8 +388,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&login.whoami(&server.key).await);
     seen.note(&login.pair_start("layers", DeviceKind::ChorusApp).await);
     seen.note(&login.pair_poll("no-such-code").await);
-    seen.note(&login.idp_exchange("not.a.token", "layers", DeviceKind::ChorusApp).await);
-    seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp).await);
+    seen.note(&login.idp_exchange("not.a.token", "layers", DeviceKind::ChorusApp, false).await);
+    seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp, false).await);
     seen
 }
 

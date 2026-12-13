@@ -301,6 +301,30 @@ impl WriteTx {
         Ok(true)
     }
 
+    /// Give a live device the `admin` scope or take it away; its other scopes stay. `false` when
+    /// there is no such live device.
+    pub async fn set_device_admin(&mut self, device: Id<Device>, admin: bool) -> Result<bool> {
+        let d = device.raw();
+        let row = sqlx::query!(
+            r#"SELECT user_id AS "user_id!: i64", scopes FROM device WHERE id = ? AND revoked_at IS NULL"#,
+            d
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let Some(row) = row else { return Ok(false) };
+        let mut scopes = scopes_from_text(&row.scopes)?;
+        scopes.retain(|s| *s != Scope::Admin);
+        if admin {
+            scopes.push(Scope::Admin);
+        }
+        let text = scopes_to_text(&scopes);
+        sqlx::query!("UPDATE device SET scopes = ?, generation = generation + 1 WHERE id = ?", text, d)
+            .execute(self.conn())
+            .await?;
+        self.record(Change::Device { user: Id::from_raw(row.user_id), id: device, op: Op::Upsert });
+        Ok(true)
+    }
+
     /// Set (or, with `None`, clear) a user's password hash: an argon2id PHC string from
     /// chorus-auth. Returns false if the user doesn't exist.
     pub async fn set_password_hash(&mut self, user: Id<User>, phc: Option<&str>) -> Result<bool> {

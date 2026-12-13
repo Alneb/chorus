@@ -30,6 +30,13 @@ pub struct DeviceDto {
     pub revoked: bool,
 }
 
+/// Whether one of one's devices may manage the server (`POST /api/devices/{id}/admin`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DeviceAdmin {
+    pub admin: bool,
+}
+
 /// A device's own stream quality (`/api/devices/{id}/stream-quality`): `null` follows the
 /// person's setting (`/api/me/settings`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

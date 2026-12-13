@@ -305,6 +305,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::device_password))
         .routes(routes!(accounts::device_stream_quality, accounts::set_device_stream_quality))
         .routes(routes!(accounts::revoke_device))
+        .routes(routes!(accounts::device_admin))
         .routes(routes!(accounts::users, accounts::create_user))
         .routes(routes!(settings::server_get, settings::server_patch))
         .routes(routes!(settings::server_undo))
@@ -395,8 +396,10 @@ impl Principal {
         let user = self.user();
         let carried = match self {
             Self::Session(_) | Self::Proxy(_) => presets::FIRST_PARTY.contains(&scope) || scope == Scope::Admin,
-            // Admin is browser-only (owner, session 007): no device key carries it, whatever its row says.
-            Self::Device(d) => scope != Scope::Admin && d.allows(scope),
+            // Admin on a device only when granted (asked for at sign-in, or set from a browser),
+            // and only while its user is an admin (below). The owner, 2026-12-13, replacing
+            // session 007's "admin is browser-only": "admin in apps too".
+            Self::Device(d) => d.allows(scope),
         };
         carried
             && match scope {
@@ -614,6 +617,7 @@ async fn me(auth: Authed<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> 
         user: p.user().name.clone(),
         admin: p.user().is_admin,
         curate: p.allows(Scope::Curate),
+        manage: p.allows(Scope::Admin),
         via: match p {
             Principal::Session(_) => Via::Session,
             Principal::Device(_) => Via::Device,

@@ -99,6 +99,11 @@ chorusd --db chorus.db user logout owner          # every browser session + sess
   - `GET /api/me`.
 - **`Authed<S: RequiredScope>`:** the extractor every `/api` handler takes.
   - A principal is a session (first-party scopes, plus `admin` for admins) or a device (`Authorization: Bearer chk_…`, its own scopes).
+  - **A device may manage the server** (session-017). The owner, 2026-12-13, chose "admin in apps too" over the earlier rule (session 007: admin is browser-only). A device carries `admin` only when it was granted. Every route still requires its user to be an admin, so taking a user's admin role away also stops their devices. There are two ways to grant it:
+    - **At sign-in:** `admin: true` in `DeviceStart`, `TokenRequest` or `DeviceExchange`. It is granted only when the user is an admin. A pairing shows the approver "it also asks to manage the server".
+    - **From a browser:** `POST /api/devices/{id}/admin`, for one's own device. Only an admin may turn it on; anyone may turn it off. A device key is refused here, so no key can raise itself or another.
+    - `/api/me` answers `manage`: whether *this credential* may manage the server. The web shows the Server page by it.
+    - Revoking takes effect at once: the device's generation is bumped, as on revoke.
   - 401 without credentials, 403 with a missing scope; neither ever echoes a credential.
 - **Options** (`chorusd serve --auth-mode oidc|oidc-gated`): `--oidc-issuer`, `--oidc-client-id` (default `chorus`), `--oidc-client-secret-file`, `--public-url` (callback = `<url>/auth/oidc/callback`; also the only origin allowed to open the event socket with a cookie), `--oidc-allowed-group`, `--oidc-admin-group`, `--oidc-link-existing`, `--insecure-cookies`.
 - **End-to-end test against a real IdP:** `bash docs/scripts/oidc-e2e.sh`. It runs Dex v2.44 in podman on loopback and scripts the browser with curl.
@@ -324,3 +329,4 @@ _Updated in session-004 — 2026-12-08 (migrations squashed)._
 _Updated in session-004 — 2026-12-08 (client address behind proxies, return after login)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 _Updated after session-017 — 2026-12-13 (the IdP found at first use: chorus starts while it is down)._
+_Updated after session-017 — 2026-12-13 (devices may manage the server, when granted)._

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE device SET scopes = ?, generation = generation + 1 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "a1dad45c6c559d884ebfc4660af908c4a0c662b1f8aaec7fbd789481b63bbdab"
+}

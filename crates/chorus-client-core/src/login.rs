@@ -285,7 +285,17 @@ impl Server {
     }
 
     pub async fn pair_start(&self, device_name: &str, kind: DeviceKind) -> Result<DeviceAuthorization, LoginError> {
-        let body = DeviceStart { device_name: device_name.to_owned(), kind };
+        self.pair_start_asking(device_name, kind, false).await
+    }
+
+    /// [`Self::pair_start`]; `admin` asks to manage the server too (the approver must be an admin).
+    pub async fn pair_start_asking(
+        &self,
+        device_name: &str,
+        kind: DeviceKind,
+        admin: bool,
+    ) -> Result<DeviceAuthorization, LoginError> {
+        let body = DeviceStart { device_name: device_name.to_owned(), kind, admin };
         let resp = self.http.post(self.at("api/auth/device/start")?).json(&body).send().await?;
         if resp.status() != StatusCode::OK {
             return Err(refused(resp).await);
@@ -307,12 +317,14 @@ impl Server {
         password: &str,
         device_name: &str,
         kind: DeviceKind,
+        admin: bool,
     ) -> Result<NewDeviceKey, LoginError> {
         let body = TokenRequest {
             username: username.to_owned(),
             password: password.to_owned(),
             device_name: device_name.to_owned(),
             kind,
+            admin,
         };
         let resp = self.http.post(self.at("api/auth/token")?).json(&body).send().await?;
         if !resp.status().is_success() {
@@ -326,8 +338,9 @@ impl Server {
         id_token: &str,
         device_name: &str,
         kind: DeviceKind,
+        admin: bool,
     ) -> Result<NewDeviceKey, LoginError> {
-        let body = DeviceExchange { id_token: id_token.to_owned(), device_name: device_name.to_owned(), kind };
+        let body = DeviceExchange { id_token: id_token.to_owned(), device_name: device_name.to_owned(), kind, admin };
         let resp = self.http.post(self.at("api/auth/oidc/device-exchange")?).json(&body).send().await?;
         if resp.status() != StatusCode::OK {
             return Err(refused(resp).await);
@@ -569,17 +582,19 @@ pub async fn log_in_to(
     let server = Server::gated(url, gate.clone())?;
     let methods = server.methods().await?;
     let way = Way::from(choose_method(asked, methods.idp_device.is_some())?);
-    log_in_with(path, url, gate, way, device_name, show).await
+    log_in_with(path, url, gate, way, device_name, false, show).await
 }
 
 /// One login by a chosen [`Way`], stored in `path`: the code ways call `show` and wait for
-/// approval; every way checks the key on `/api/me` before it is stored.
+/// approval; every way checks the key on `/api/me` before it is stored. `admin` asks for the
+/// right to manage the server too (granted to admin users only; a pasted key keeps its own).
 pub async fn log_in_with(
     path: &std::path::Path,
     url: &str,
     gate: Option<Gate>,
     way: Way,
     device_name: &str,
+    admin: bool,
     show: impl Fn(&Prompt),
 ) -> Result<LoggedIn, LogInError> {
     let server = Server::gated(url, gate)?;
@@ -591,7 +606,7 @@ pub async fn log_in_with(
         expires_in: Duration::from_secs(code.expires_in),
     };
     let issued = match way {
-        Way::Password { user, password } => server.password_token(&user, &password, device_name, kind).await?,
+        Way::Password { user, password } => server.password_token(&user, &password, device_name, kind, admin).await?,
         Way::Key(key) => server.existing_key(key.trim()).await?,
         Way::Idp => {
             let methods = server.methods().await?;
@@ -602,10 +617,10 @@ pub async fn log_in_with(
                 show(&prompt(code, code.verification_uri.clone(), code.verification_uri_complete.clone()));
             })
             .await?;
-            server.idp_exchange(&id_token, device_name, kind).await?
+            server.idp_exchange(&id_token, device_name, kind, admin).await?
         }
         Way::Pair => {
-            let code = server.pair_start(device_name, kind).await?;
+            let code = server.pair_start_asking(device_name, kind, admin).await?;
             let complete = code.verification_uri_complete.as_deref().map(|c| server.resolve(c));
             show(&prompt(&code, server.resolve(&code.verification_uri), complete));
             let secs = Duration::from_secs;

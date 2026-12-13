@@ -308,7 +308,7 @@ pub async fn token(State(state): State<Arc<ApiState>>, client: ClientAddr, Json(
         Ok(u) => u,
         Err(r) => return r,
     };
-    let new = match state.svc().accounts().register_device(user.id, &req.device_name, req.kind).await {
+    let new = match state.svc().accounts().register_device_asking(&user, &req.device_name, req.kind, req.admin).await {
         Ok(n) => n,
         Err(e @ AuthError::DeviceName(_)) => return ApiError::Invalid(e.to_string()).into_response(),
         Err(e @ AuthError::DeviceNameTaken(_)) => return ApiError::Conflict(e.to_string()).into_response(),
@@ -318,6 +318,7 @@ pub async fn token(State(state): State<Arc<ApiState>>, client: ClientAddr, Json(
         }
     };
     let d = &new.device;
-    info!(user = %user.name, device = d.id.raw(), kind = %d.kind, "device registered with a password");
+    let admin = d.scopes.contains(&chorus_domain::scope::Scope::Admin);
+    info!(user = %user.name, device = d.id.raw(), kind = %d.kind, admin, "device registered with a password");
     (StatusCode::CREATED, Json(new_device_key(&state.key, &new))).into_response()
 }

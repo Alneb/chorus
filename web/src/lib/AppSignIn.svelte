@@ -40,6 +40,8 @@
   let connect: Connect | undefined = $state();
   let way: WayKind = $state("pair");
   let name = $state("");
+  /** Ask to manage the server too (the owner: "admin in apps too"); granted to admins only. */
+  let manage = $state(false);
   let user = $state("");
   let password = $state("");
   let key = $state("");
@@ -145,6 +147,7 @@
         gate: gateAsked ? gate : null,
         way: chosen(),
         name,
+        admin: way !== "key" && manage,
         prompts,
       });
       window.location.reload();
@@ -243,6 +246,10 @@
         <input bind:value={name} autocomplete="off" disabled={busy} />
         <small>How it shows in your devices and in remote control.</small>
       </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={manage} disabled={busy} />
+        <span>Also manage the server from this device <small>(administrators only; it can be taken back on the web)</small></span>
+      </label>
     {/if}
     {#if problem !== undefined}<p role="alert">{problem}</p>{/if}
     <button type="submit" class="go" disabled={busy}>{busy ? "Signing in…" : way === "idp" || way === "pair" ? "Get a code" : "Sign in"}</button>
@@ -299,6 +306,16 @@
   }
   .quiet.small {
     justify-self: start;
+  }
+  .check {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .check input {
+    height: auto;
   }
   .ways {
     display: grid;

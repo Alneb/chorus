@@ -111,6 +111,7 @@ pub async fn log_in(
     gate: Option<String>,
     way: Chosen,
     name: Option<String>,
+    admin: bool,
     prompts: Channel<Shown>,
     shared: State<'_, Arc<Shared>>,
 ) -> Result<(), String> {
@@ -131,7 +132,7 @@ pub async fn log_in(
     // Into a file of its own, so a login that fails or is cancelled leaves the old one in place.
     let task = tokio::spawn({
         let fresh = fresh.clone();
-        async move { login::log_in_with(&fresh, &server, gate, way.into(), &name, show).await }
+        async move { login::log_in_with(&fresh, &server, gate, way.into(), &name, admin, show).await }
     });
     *shared.signing.lock().map_err(|e| e.to_string())? = Some(task.abort_handle());
     let done = match task.await {
