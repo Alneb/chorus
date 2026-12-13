@@ -206,9 +206,14 @@ impl Extractor {
     /// A supervisor for `launch`. Nothing starts until the first request.
     pub fn new(launch: Launch) -> Self {
         if launch.sandbox == Sandbox::None {
+            // Forced (a container is the sandbox) or nothing usable found: say which.
+            let why = match std::env::var("CHORUS_EXTRACT_SANDBOX").as_deref() {
+                Ok("none") => "CHORUS_EXTRACT_SANDBOX=none",
+                _ => "no working bwrap or systemd-run",
+            };
             warn!(
                 stage = "sandbox",
-                "the extractor runs WITHOUT a sandbox (no bwrap or systemd-run found): it can read everything chorusd can"
+                why, "the extractor runs WITHOUT its own sandbox: it can read everything chorusd can"
             );
         }
         Self {
