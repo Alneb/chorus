@@ -522,7 +522,7 @@ fn server_setting(app: &App, row: SettingRow) -> Option<String> {
             Some(Ok(q)) => account_settings::device_label(*q),
             Some(Err(_)) => "needs the server".to_owned(),
         },
-        SettingRow::Switch(s) => of(&|u| on(s.of(u))),
+        SettingRow::Switch(s) => of(&|u| on(s.of(&u))),
         SettingRow::Shuffler => of(&|u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned()),
         SettingRow::CopyPreference => match &app.settings.copy_rules {
             None => "…".to_owned(),
