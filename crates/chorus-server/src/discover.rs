@@ -1,0 +1,447 @@
+//! Discovery, wired (docs/design/DISCOVERY.md §2): the flags, where the extractor's Python
+//! environment and code are found, and the stream providers `chorusd serve` builds.
+//!
+//! **The environment** (a Python venv holding yt-dlp, yt-dlp-ejs and ytmusicapi), first found
+//! of:
+//! 1. `--extract-env <dir>`;
+//! 2. `<data>/extract/current`, the updater's active environment (§5; `<data>` is the database's
+//!    folder);
+//! 3. `/usr/lib/chorus/extract/env`, the baseline the container image ships (read-only).
+//!
+//! **The code** (`chorus_extract`, the package in the repository's `extract/src`), first found
+//! of `--extract-source`, `/usr/share/chorus/extract/src`, and an `extract/src` beside or above
+//! the `chorusd` binary (a development checkout).
+//!
+//! Without an environment, discovery's providers are off and `/api/discover/providers` says so
+//! (an empty list): the server still starts.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use chorus_domain::skip::DEFAULT_SKIPS;
+use chorus_providers::extract::Extractor;
+use chorus_providers::extract::launch::{DEFAULT_JS, Launch, Sandbox, which};
+use chorus_providers::extract::update::install::Uv;
+use chorus_providers::extract::update::layout::Layout;
+use chorus_providers::extract::update::pypi::Pypi;
+use chorus_providers::extract::update::state::StateStore;
+use chorus_providers::extract::update::{Config, HoldChange, Outcome, Updater, set_hold};
+use chorus_providers::stream::StreamProvider;
+use chorus_providers::stream::bandcamp::{self, Bandcamp};
+use chorus_providers::stream::guard::Guarded;
+use chorus_providers::stream::innertube::{self, Innertube};
+use chorus_providers::stream::skips::SkipSource;
+use chorus_providers::stream::soundcloud;
+use chorus_providers::stream::sponsorblock::{self, SponsorBlock};
+use chorus_providers::stream::youtube;
+use chorus_providers::stream::ytmusic::YtMusic;
+use chorus_services::discover::{DbState, Discover};
+use chorus_store::Store;
+use tracing::{info, warn};
+
+/// The baseline environment the container image ships.
+pub const IMAGE_ENV: &str = "/usr/lib/chorus/extract/env";
+/// The sidecar's code in the container image.
+pub const IMAGE_SOURCE: &str = "/usr/share/chorus/extract/src";
+
+/// A feature switch on the command line (`--x`, `--x false`, `CHORUS_X=0`): a type of its own,
+/// so two switches can't be mixed up with each other or with a plain `bool`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    On,
+    Off,
+}
+
+impl From<bool> for Switch {
+    fn from(on: bool) -> Self {
+        if on { Self::On } else { Self::Off }
+    }
+}
+
+/// Read like clap's booleans: `true`/`false`, `yes`/`no`, `on`/`off`, `1`/`0`.
+impl clap::builder::ValueParserFactory for Switch {
+    type Parser = clap::builder::MapValueParser<clap::builder::BoolishValueParser, fn(bool) -> Self>;
+    fn value_parser() -> Self::Parser {
+        use clap::builder::TypedValueParser as _;
+        clap::builder::BoolishValueParser::new().map(Self::from as fn(bool) -> Self)
+    }
+}
+
+/// Discovery flags (`serve` only).
+#[derive(Debug, Clone, clap::Args)]
+pub struct DiscoverArgs {
+    /// Stream providers (YouTube Music, YouTube) through the extractor sidecar. On by default
+    /// when an extractor environment is found; `--discover false` turns them off.
+    #[arg(
+        long,
+        env = "CHORUS_DISCOVER",
+        default_value = "true",
+        num_args = 0..=1,
+        default_missing_value = "true",
+    )]
+    pub discover: Switch,
+    /// The extractor's Python environment (a venv with yt-dlp, yt-dlp-ejs and ytmusicapi).
+    #[arg(long, env = "CHORUS_EXTRACT_ENV")]
+    pub extract_env: Option<PathBuf>,
+    /// The folder holding the `chorus_extract` package (the repository's `extract/src`).
+    #[arg(long, env = "CHORUS_EXTRACT_SOURCE")]
+    pub extract_source: Option<PathBuf>,
+    /// JS runtimes for YouTube's challenges, in preference order.
+    #[arg(long, env = "CHORUS_EXTRACT_JS", default_value = DEFAULT_JS)]
+    pub extract_js: String,
+    /// The sandbox: `auto` (bwrap, else systemd-run, else none), `bwrap`, `systemd-run`, `none`.
+    #[arg(long, env = "CHORUS_EXTRACT_SANDBOX", default_value = "auto")]
+    pub extract_sandbox: String,
+    /// The extractor's memory cap, in MiB.
+    #[arg(long, env = "CHORUS_EXTRACT_MEMORY_MIB", default_value_t = 512)]
+    pub extract_memory_mib: u64,
+    /// Keep the extractor's Python packages current by itself: check PyPI daily, verify, canary,
+    /// swap, watch, roll back (DISCOVERY.md §5). Needs `uv`.
+    #[arg(
+        long,
+        env = "CHORUS_EXTRACT_UPDATES",
+        default_value = "true",
+        num_args = 0..=1,
+        default_missing_value = "true",
+    )]
+    pub extract_updates: Switch,
+    /// Search YouTube Music from Rust (InnerTube), the sidecar answering only what that can't
+    /// (research/19-stream-speed.md); `false` sends every search through the sidecar.
+    #[arg(
+        long,
+        env = "CHORUS_YTM_NATIVE_SEARCH",
+        default_value = "true",
+        num_args = 0..=1,
+        default_missing_value = "true",
+    )]
+    pub ytm_native_search: Switch,
+    /// Resolve each search's top song in the background, so playing it starts at once.
+    #[arg(
+        long,
+        env = "CHORUS_DISCOVER_PRE_RESOLVE",
+        default_value = "true",
+        num_args = 0..=1,
+        default_missing_value = "true",
+    )]
+    pub discover_pre_resolve: Switch,
+    /// Ask SponsorBlock which parts of a YouTube video aren't music, to skip them. Off by default:
+    /// its data is CC BY-NC-SA (non-commercial). It is sent a hash prefix, never the video id.
+    #[arg(
+        long,
+        env = "CHORUS_SPONSORBLOCK",
+        default_value = "false",
+        num_args = 0..=1,
+        default_missing_value = "true",
+    )]
+    pub sponsorblock: Switch,
+    /// The SponsorBlock server to ask.
+    #[arg(long, env = "CHORUS_SPONSORBLOCK_URL", default_value = sponsorblock::DEFAULT_BASE)]
+    pub sponsorblock_url: String,
+    /// The package index the updater asks (PyPI's JSON API).
+    #[arg(long, env = "CHORUS_EXTRACT_INDEX", default_value = Pypi::DEFAULT_INDEX)]
+    pub extract_index: String,
+    /// The `uv` binary the updater builds environments with (default: on `PATH`).
+    #[arg(long, env = "CHORUS_EXTRACT_UV")]
+    pub extract_uv: Option<PathBuf>,
+}
+
+/// `chorusd extract …`: the extractor's updates, by hand (admin). Works whether or not a server
+/// runs: the server reads the same files and follows a swap made here.
+#[derive(Debug, Clone, clap::Subcommand)]
+pub enum ExtractCmd {
+    /// The active, previous and failed environments, the hold, and the recent history.
+    Status,
+    /// Pin the active environment: no automatic update until `release`.
+    Hold {
+        /// Why (shown to admins).
+        #[arg(long)]
+        reason: Option<String>,
+        /// Who holds it (shown to admins).
+        #[arg(long, default_value = "chorusd")]
+        by: String,
+    },
+    /// Let automatic updates run again.
+    Release {
+        #[arg(long, default_value = "chorusd")]
+        by: String,
+    },
+    /// Check PyPI now and, when a newer set exists, install, canary and swap it (a running
+    /// server follows the swap and watches it).
+    Update,
+}
+
+/// The data folder of the extractor: `<folder of the database>/extract`.
+pub fn data_dir(db: &Path) -> PathBuf {
+    db.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new(".")).join("extract")
+}
+
+fn sandbox(choice: &str) -> anyhow::Result<Sandbox> {
+    Ok(match choice {
+        "auto" => Sandbox::detect(),
+        "bwrap" => {
+            Sandbox::Bwrap(which("bwrap").ok_or_else(|| anyhow::anyhow!("--extract-sandbox bwrap: bwrap not found"))?)
+        }
+        "systemd-run" => Sandbox::SystemdRun(
+            which("systemd-run")
+                .ok_or_else(|| anyhow::anyhow!("--extract-sandbox systemd-run: systemd-run not found"))?,
+        ),
+        "none" => Sandbox::None,
+        other => anyhow::bail!("--extract-sandbox {other}: expected auto, bwrap, systemd-run or none"),
+    })
+}
+
+/// A venv: a folder with `bin/python` and `pyvenv.cfg`.
+fn is_env(p: &Path) -> bool {
+    p.join("bin").join("python").exists() && p.join("pyvenv.cfg").is_file()
+}
+
+/// The environment to run, by the order in the module docs.
+pub fn find_env(args: &DiscoverArgs, data: &Path) -> Option<PathBuf> {
+    if let Some(p) = &args.extract_env {
+        return Some(p.clone());
+    }
+    [data.join("current"), PathBuf::from(IMAGE_ENV)].into_iter().find(|p| is_env(p))
+}
+
+/// The sidecar's code, by the order in the module docs.
+pub fn find_source(args: &DiscoverArgs) -> Option<PathBuf> {
+    if let Some(p) = &args.extract_source {
+        return Some(p.clone());
+    }
+    let has_pkg = |p: &Path| p.join("chorus_extract").join("__main__.py").is_file();
+    if has_pkg(Path::new(IMAGE_SOURCE)) {
+        return Some(IMAGE_SOURCE.into());
+    }
+    let exe = std::env::current_exe().ok()?;
+    exe.ancestors().map(|d| d.join("extract").join("src")).find(|p| has_pkg(p))
+}
+
+/// The launch for `env`, with the flags' JS runtimes, sandbox and memory cap.
+pub fn launch(args: &DiscoverArgs, env: &Path, source: &Path, data: &Path) -> anyhow::Result<Launch> {
+    let mut l = Launch::for_env(env, source, &data.join("cache"), sandbox(&args.extract_sandbox)?);
+    l.js.clone_from(&args.extract_js);
+    l.memory_cap = args.extract_memory_mib.saturating_mul(1024 * 1024);
+    Ok(l)
+}
+
+/// The providers in the owner's order (YouTube Music, SoundCloud, Bandcamp, YouTube), each
+/// behind its breaker and bucket.
+/// YouTube Music searches natively when `native` (and the client builds); both YouTube providers
+/// ask `skips` about what they resolve.
+pub fn providers(x: &Extractor, native: Switch, skips: Option<&Arc<dyn SkipSource>>) -> Vec<Arc<dyn StreamProvider>> {
+    let ytm = match (native == Switch::On).then(|| Innertube::new(innertube::DEFAULT_BASE)) {
+        Some(Ok(n)) => {
+            let warm = n.clone();
+            tokio::spawn(async move {
+                if let Err(e) = warm.warm().await {
+                    warn!(stage = "discover", "the native YouTube Music client's warm-up failed: {e}");
+                }
+            });
+            YtMusic::with_native(x.clone(), n)
+        }
+        Some(Err(e)) => {
+            warn!(stage = "discover", "the native YouTube Music client didn't build ({e}): searches use the sidecar");
+            YtMusic::new(x.clone())
+        }
+        None => YtMusic::new(x.clone()),
+    };
+    let mut out: Vec<Arc<dyn StreamProvider>> = vec![
+        Arc::new(Guarded::new(ytm).with_skips(skips.cloned())),
+        Arc::new(Guarded::new(soundcloud::new(x.clone()))),
+    ];
+    // Bandcamp is native; yt-dlp answers the pages it can't read.
+    match Bandcamp::new(bandcamp::DEFAULT_BASE, Some(x.clone())) {
+        Ok(b) => out.push(Arc::new(Guarded::new(b))),
+        Err(e) => warn!(stage = "discover", "the Bandcamp client didn't build ({e}): Bandcamp is off"),
+    }
+    out.push(Arc::new(Guarded::new(youtube::new(x.clone())).with_skips(skips.cloned())));
+    out
+}
+
+/// Where skip segments come from: SponsorBlock when switched on, else nowhere.
+fn skip_source(args: &DiscoverArgs) -> Option<Arc<dyn SkipSource>> {
+    if args.sponsorblock == Switch::Off {
+        return None;
+    }
+    match SponsorBlock::new(&args.sponsorblock_url, &DEFAULT_SKIPS) {
+        Ok(s) => {
+            info!(stage = "discover", "SponsorBlock is on: YouTube streams come with their non-music parts");
+            Some(Arc::new(s))
+        }
+        Err(e) => {
+            warn!(stage = "discover", "the SponsorBlock client didn't build ({e}): nothing is skipped");
+            None
+        }
+    }
+}
+
+/// Start the sidecar now, in the background, so the first resolve doesn't pay its start
+/// (≈ 3 s of Python imports, research/19-stream-speed.md).
+fn warm_up(x: &Extractor) {
+    let x = x.clone();
+    tokio::spawn(async move {
+        let t = std::time::Instant::now();
+        match x.start().await {
+            Ok(_) => match x.ask(&chorus_providers::extract::protocol::Health).await {
+                Ok(_) => info!(stage = "discover", ms = t.elapsed().as_millis(), "the extractor is warm"),
+                Err(e) => warn!(stage = "discover", "the extractor's warm-up check failed: {e}"),
+            },
+            Err(e) => warn!(stage = "discover", "the extractor didn't start: {e}"),
+        }
+    });
+}
+
+/// What `chorusd serve` runs: the providers over a supervised extractor, or none (logged why).
+pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Discover> {
+    if args.discover == Switch::Off {
+        info!(stage = "discover", "stream providers are off (--discover false)");
+        return Ok(Discover::none());
+    }
+    let data = data_dir(db);
+    let Some(env) = find_env(args, &data) else {
+        warn!(
+            stage = "discover",
+            "no extractor environment (--extract-env, {}/current or {IMAGE_ENV}): stream providers are off",
+            data.display()
+        );
+        return Ok(Discover::none());
+    };
+    let Some(source) = find_source(args) else {
+        warn!(stage = "discover", "the chorus_extract code wasn't found (--extract-source): stream providers are off");
+        return Ok(Discover::none());
+    };
+    let l = launch(args, &env, &source, &data)?;
+    info!(
+        stage = "discover",
+        env = %env.display(),
+        source = %source.display(),
+        sandbox = l.sandbox.label(),
+        native_search = ?args.ytm_native_search,
+        "stream providers: YouTube Music, YouTube (the extractor starts now, in the background)"
+    );
+    let x = Extractor::new(l);
+    warm_up(&x);
+    let updater = if args.extract_updates == Switch::On {
+        updater(args, &data, &env, &source, &x, store).map(Arc::new)
+    } else {
+        None
+    };
+    if let Some(u) = &updater {
+        tokio::spawn(u.clone().run());
+        info!(stage = "update", "extractor updates are on (a daily check; DISCOVERY.md §5)");
+    } else {
+        info!(stage = "update", "extractor updates are off");
+    }
+    let d = Discover::with_updater(providers(&x, args.ytm_native_search, skip_source(args).as_ref()), Some(x), updater);
+    d.set_pre_resolve(args.discover_pre_resolve == Switch::On);
+    Ok(d)
+}
+
+/// The updater over `x`, when `uv` and the pinned dependencies are found (logged why not).
+fn updater(
+    args: &DiscoverArgs,
+    data: &Path,
+    env: &Path,
+    source: &Path,
+    x: &Extractor,
+    store: &Store,
+) -> Option<Updater> {
+    let Some(uv) = args.extract_uv.clone().or_else(|| which("uv")) else {
+        warn!(stage = "update", "no `uv` found (--extract-uv): automatic extractor updates are off");
+        return None;
+    };
+    let requirements = source.parent().map(|p| p.join("requirements-deps.txt")).filter(|p| p.is_file());
+    let Some(requirements) = requirements else {
+        warn!(stage = "update", "requirements-deps.txt isn't beside the extractor's code: updates are off");
+        return None;
+    };
+    // The base interpreter of the running environment; new environments use the same one.
+    let python = match std::fs::canonicalize(env.join("bin").join("python")) {
+        Ok(p) => p,
+        Err(e) => {
+            warn!(stage = "update", "the environment's python can't be resolved ({e}): updates are off");
+            return None;
+        }
+    };
+    let http = match chorus_providers::http::client() {
+        Ok(c) => c,
+        Err(e) => {
+            warn!(stage = "update", "no HTTP client ({e}): updates are off");
+            return None;
+        }
+    };
+    let installer = Arc::new(Uv { uv, python, requirements, cache: data.join("uv-cache") });
+    let state = Arc::new(DbState::new(store.clone()));
+    let cfg = Config::new(Layout::new(data), state, Pypi::new(http.clone(), &args.extract_index), installer, http);
+    Some(Updater::new(cfg, x.clone()))
+}
+
+/// `chorusd extract …`.
+pub async fn extract_cmd(args: &DiscoverArgs, db: &Path, store: &Store, cmd: ExtractCmd) -> anyhow::Result<()> {
+    let data = data_dir(db);
+    let layout = Layout::new(&data);
+    let state = DbState::new(store.clone());
+    match cmd {
+        ExtractCmd::Status => print_status(&layout, &state).await?,
+        ExtractCmd::Hold { reason, by } => {
+            set_hold(&layout, &state, &by, HoldChange::Hold { reason }).await?;
+            println!("held: no automatic extractor update until `chorusd extract release`");
+        }
+        ExtractCmd::Release { by } => {
+            set_hold(&layout, &state, &by, HoldChange::Release).await?;
+            println!("released: automatic extractor updates run again");
+        }
+        ExtractCmd::Update => {
+            let env = find_env(args, &data).ok_or_else(|| anyhow::anyhow!("no extractor environment found"))?;
+            let source = find_source(args).ok_or_else(|| anyhow::anyhow!("the chorus_extract code wasn't found"))?;
+            let x = Extractor::new(launch(args, &env, &source, &data)?);
+            let u = updater(args, &data, &env, &source, &x, store)
+                .ok_or_else(|| anyhow::anyhow!("updates are off (see the log)"))?;
+            let outcome = u.update_now().await?;
+            x.shutdown().await;
+            println!("{}", outcome_line(&outcome));
+        }
+    }
+    Ok(())
+}
+
+fn outcome_line(o: &Outcome) -> String {
+    match o {
+        Outcome::UpToDate(n) => format!("up to date: {n}"),
+        Outcome::Held(h) => format!("held by {} (`chorusd extract release` lets updates run)", h.by),
+        Outcome::KnownBad(n) => format!("the newest set {n} failed before: waiting for a newer one"),
+        Outcome::CanaryFailed { env, report } => {
+            let why: Vec<String> = report.failures().iter().map(|p| format!("{}: {}", p.probe, p.detail)).collect();
+            format!("{env} failed its canary; the active set stays: {}", why.join(" · "))
+        }
+        Outcome::Swapped { from, to } => format!(
+            "swapped to {to} (from {}); a running server follows and watches it for 30 minutes",
+            from.as_ref().map_or_else(|| "the baseline".to_owned(), ToString::to_string)
+        ),
+    }
+}
+
+async fn print_status(layout: &Layout, state: &DbState) -> anyhow::Result<()> {
+    let st = state.load().await?;
+    let show = |n: Option<chorus_providers::extract::update::layout::EnvName>, none: &str| {
+        n.map_or_else(|| none.to_owned(), |n| n.to_string())
+    };
+    println!("active:   {}", show(layout.current(), "(none: the baseline environment)"));
+    println!("previous: {}", show(layout.previous(), "(none)"));
+    match &st.hold {
+        Some(h) => {
+            println!("hold:     by {}{}", h.by, h.reason.as_deref().map(|r| format!(": {r}")).unwrap_or_default());
+        }
+        None => println!("hold:     no"),
+    }
+    let failed: Vec<String> = st.failed.iter().map(ToString::to_string).collect();
+    println!("failed:   {}", if failed.is_empty() { "none".to_owned() } else { failed.join(", ") });
+    println!("history (newest first):");
+    for s in st.history.iter().rev().take(15) {
+        let env = s.env.as_ref().map_or_else(String::new, |e| format!(" {e}"));
+        let at = chrono::DateTime::from_timestamp_millis(s.at.0)
+            .map_or_else(|| s.at.0.to_string(), |t| t.format("%Y-%m-%d %H:%M").to_string());
+        println!("  {at} {:<8}{env} {} {}", s.stage.as_str(), if s.ok { "ok" } else { "FAILED" }, s.detail);
+    }
+    Ok(())
+}

@@ -34,13 +34,13 @@ async fn world() -> World {
     let (recording, track) = add_file(&store, &f).await;
     add_file(&store, &file("Sync/near.opus", "Near Dark", 2, Codec::Opus)).await;
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     let k = DeviceKind::ChorusApp;
     let phone = tx.create_device(user, "phone", k, k.default_scopes(), false).await.unwrap();
     let k = DeviceKind::Scrobbler;
     let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
-    tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
-    tx.set_sink(user, Sink::LastFm, true).await.unwrap();
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::ListenBrainz).await;
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::LastFm).await;
     tx.commit().await.unwrap();
     World { s: Scrobbles::new(store), user, phone, pano, track, recording, _dir: dir }
 }
@@ -126,6 +126,16 @@ async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
     assert_eq!((arch.recording, arch.method), (w.recording, LinkMethod::Mbid));
     assert_eq!(store.unlinked_keys(w.user, 10).await.unwrap().len(), 1);
     assert_eq!(resolve::link_unlinked(store, w.user, 10).await.unwrap(), 0);
+    // Q28: "Archangel" first linked by its text; a later listen of the same text carrying the
+    // recording MBID upgrades the link to `mbid`.
+    w.s.submit(&[external(&w, 1_000_300_000_000, "Burial", "Archangel")]).await.unwrap();
+    let plain = ListenText::new("Burial", "Archangel", None).unwrap().key();
+    assert_eq!(store.link_of(w.user, &plain).await.unwrap().map(|l| l.method), Some(LinkMethod::LibraryText));
+    let mut later = external(&w, 1_000_400_000_000, "Burial", "Archangel");
+    later.text.recording_mbid = by_mbid.text.recording_mbid;
+    w.s.submit(&[later]).await.unwrap();
+    let upgraded = store.link_of(w.user, &plain).await.unwrap().unwrap();
+    assert_eq!((upgraded.recording, upgraded.method), (w.recording, LinkMethod::Mbid));
     // A feat. credit matches its first artist only at a word boundary.
     let mut f = file("Sync/feat.opus", "Help I'm Alive", 3, Codec::Opus);
     f.tags.artists = vec![
@@ -171,7 +181,11 @@ impl ScrobbleSink for FakeSink {
         self.which
     }
 
-    async fn submit(&self, _user: UserId, listens: &[chorus_store::OutgoingListen]) -> Vec<Outcome> {
+    async fn submit(
+        &self,
+        _account: chorus_domain::id::ScrobbleAccountId,
+        listens: &[chorus_store::OutgoingListen],
+    ) -> Vec<Outcome> {
         self.calls.lock().unwrap().push(listens.len());
         let next = {
             let mut s = self.script.lock().unwrap();
@@ -185,7 +199,7 @@ impl ScrobbleSink for FakeSink {
         Ok(())
     }
 
-    async fn run_job(&self, _user: UserId, job: &Job) -> Outcome {
+    async fn run_job(&self, _account: chorus_domain::id::ScrobbleAccountId, job: &Job) -> Outcome {
         self.jobs.lock().unwrap().push(job.clone());
         let next = {
             let mut s = self.script.lock().unwrap();
@@ -223,7 +237,9 @@ async fn the_outbox_survives_an_outage_and_sends_each_listen_once() {
     assert_eq!(r.held, 120);
     assert_eq!(deliver_due(w.s.store(), &lb, UnixMs(i64::MAX / 2)).await.unwrap().claimed, 0);
     let mut tx = w.s.store().write().await.unwrap();
-    tx.release_held(w.user, Sink::ListenBrainz).await.unwrap();
+    tx.release_held(chorus_store::sink_test_support::account_of(w.s.store(), w.user, Sink::ListenBrainz).await)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     let r = deliver_due(w.s.store(), &lb, UnixMs(i64::MAX / 2)).await.unwrap();
     assert_eq!(r.sent, 120);
@@ -334,25 +350,35 @@ async fn a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it() {
     let claimed = tx.claim_due(Sink::ListenBrainz, at, 1, 1_000).await.unwrap();
     tx.settle(
         claimed[0].listen.id,
-        Sink::ListenBrainz,
+        claimed[0].account,
         &claimed[0].delivery.clone().after(Outcome::Accepted, at),
         None,
     )
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    let done = w.s.delete_listen(w.user, ids[0].id()).await.unwrap().unwrap();
+    let done = w.s.delete_listen(w.user, ids[0].id().unwrap()).await.unwrap().unwrap();
+    let protocols = |v: &[chorus_store::AccountRef]| v.iter().map(|a| a.protocol).collect::<Vec<_>>();
     assert_eq!(
-        (done.deleting_at.as_slice(), done.kept_at.as_slice()),
-        ([Sink::ListenBrainz].as_slice(), [Sink::LastFm].as_slice())
+        (protocols(&done.deleting_at), protocols(&done.kept_at)),
+        (vec![Sink::ListenBrainz], vec![Sink::LastFm])
     );
-    let done = w.s.delete_listen(w.user, ids[1].id()).await.unwrap().unwrap();
+    let done = w.s.delete_listen(w.user, ids[1].id().unwrap()).await.unwrap().unwrap();
     assert_eq!(done.deleting_at.len(), 0, "never sent to ListenBrainz: nothing to delete there");
-    assert!(w.s.delete_listen(w.user, ids[1].id()).await.unwrap().is_none(), "already gone");
+    assert!(w.s.delete_listen(w.user, ids[1].id().unwrap()).await.unwrap().is_none(), "already gone");
     let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
     let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
     assert_eq!((r.claimed, r.jobs, r.sent), (1, 1, 1), "one delete, and the undelivered listen went with its row");
     assert!(matches!(&lb.jobs.lock().unwrap()[..], [Job::DeleteListen { title, .. }] if title == "Archangel"));
+
+    // Q15: a client sending a deleted listen again is ignored (the tombstone), 20 s off or not;
+    // a later play of the same song still counts.
+    let again = w.s.submit(&[external(&w, 1_700_000_000_000, "Burial", "Archangel")]).await.unwrap();
+    assert_eq!(again, [ListenInsert::Tombstoned]);
+    let near = w.s.submit(&[external(&w, 1_700_000_020_000, "Burial", "Archangel")]).await.unwrap();
+    assert_eq!(near, [ListenInsert::Tombstoned]);
+    let later = w.s.submit(&[external(&w, 1_700_000_300_000, "Burial", "Archangel")]).await.unwrap();
+    assert!(matches!(later[..], [ListenInsert::Inserted(_)]), "{later:?}");
 }
 
 /// Open question 25: an import resolves each distinct text once (`FindCache`), and that gives

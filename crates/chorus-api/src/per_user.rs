@@ -21,8 +21,8 @@ use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistId, EventUid, ReleaseGroupId, Uid, UserId};
 use chorus_domain::rating::{ExclusionScope, StarKind, Stars, Target, TargetKind};
 use chorus_domain::scope::PlaylistsScope;
+use chorus_services::model::{Mark, MarkEvent, Resolved};
 use chorus_services::scrobble::ScrobbleError;
-use chorus_store::{Mark, MarkEvent, Resolved};
 use chorus_wire::per_user::{
     ExclusionDto, ExclusionOut, MarkDto, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
     TargetRef,
@@ -31,7 +31,7 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::found::{follow, uid_map};
-use crate::store_call::{store_err, write};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn me(auth: &Authed<PlaylistsScope>) -> UserId {
@@ -60,7 +60,7 @@ async fn group_of(state: &ApiState, uri: &Uri, kind: StarKind, id: &str) -> Resu
         StarKind::ReleaseGroup => StarTarget::Group(follow::<ReleaseGroup>(state, uri, id).await?),
         StarKind::Release => {
             let release = follow::<Release>(state, uri, id).await?;
-            match state.store.release_target(release).await.map_err(store_err)? {
+            match state.svc().per_user().release_target(release).await.map_err(service_err)? {
                 Some(Target::ReleaseGroup(g)) => StarTarget::Group(g),
                 _ => return Err(ApiError::NotFound("release")),
             }
@@ -118,7 +118,7 @@ pub async fn stars(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<StarDto>>, ApiError> {
-    let rows = state.store.stars(me(&auth)).await.map_err(store_err)?;
+    let rows = state.svc().per_user().stars(me(&auth)).await.map_err(service_err)?;
     let targets: Vec<Target> = rows.iter().map(|(t, _)| *t).collect();
     let names = refs(&state, &targets).await?;
     Ok(Json(rows.into_iter().filter_map(|(t, at)| Some(StarDto { target: *names.get(&t)?, starred_at: at })).collect()))
@@ -132,11 +132,12 @@ async fn set_star(
     on: bool,
 ) -> Result<StarOut, ApiError> {
     let target = group_of(state, uri, kind, &id).await?;
-    let changed = write(state, async |tx| match target {
-        StarTarget::Group(g) => tx.star_release_group(user, g, on).await,
-        StarTarget::Artist(a) => tx.star_artist(user, a, on).await,
-    })
-    .await?;
+    let per_user = state.svc().per_user();
+    let changed = match target {
+        StarTarget::Group(g) => per_user.star_release_group(user, g, on).await,
+        StarTarget::Artist(a) => per_user.star_artist(user, a, on).await,
+    }
+    .map_err(service_err)?;
     Ok(StarOut { target: one_ref(state, target.target()).await?, starred: on, changed })
 }
 
@@ -178,7 +179,7 @@ pub async fn ratings(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<RatingDto>>, ApiError> {
-    let rows = state.store.ratings(me(&auth)).await.map_err(store_err)?;
+    let rows = state.svc().per_user().ratings(me(&auth)).await.map_err(service_err)?;
     let targets: Vec<Target> = rows.iter().map(|(t, ..)| *t).collect();
     let names = refs(&state, &targets).await?;
     Ok(Json(
@@ -196,7 +197,16 @@ async fn set_rating(
     stars: Option<Stars>,
 ) -> Result<RatingOut, ApiError> {
     let target = target_of(state, uri, kind, &id).await?;
-    let changed = write(state, async |tx| tx.set_rating(user, target, stars).await).await?;
+    let changed = match target {
+        // A song's rating also sets or clears love/hate (the rating wins, owner 2026-12-11): the
+        // same service call as Subsonic `setRating`, so the two APIs can't disagree.
+        Target::Recording(r) => match state.scrobbles.rate_recording(user, r, stars).await {
+            Ok(res) => res.rating_changed,
+            Err(ScrobbleError::UnknownRecording(_)) => return Err(ApiError::NotFound("recording")),
+            Err(e) => return Err(crate::service_call::internal("rating a recording")(&e)),
+        },
+        _ => state.svc().per_user().set_rating(user, target, stars).await.map_err(service_err)?,
+    };
     Ok(RatingOut { target: one_ref(state, target).await?, stars, changed })
 }
 
@@ -251,7 +261,7 @@ pub async fn exclusions(
     let scopes = q.scope.map_or_else(|| ExclusionScope::ALL.to_vec(), |s| vec![s]);
     let mut rows = Vec::new();
     for scope in scopes {
-        let targets = state.store.exclusions(me(&auth), scope).await.map_err(store_err)?;
+        let targets = state.svc().per_user().exclusions(me(&auth), scope).await.map_err(service_err)?;
         rows.extend(targets.into_iter().map(|t| (scope, t)));
     }
     let targets: Vec<Target> = rows.iter().map(|(_, t)| *t).collect();
@@ -268,7 +278,7 @@ async fn set_exclusion(
     on: bool,
 ) -> Result<ExclusionOut, ApiError> {
     let target = target_of(state, uri, kind, &id).await?;
-    let changed = write(state, async |tx| tx.set_exclusion(user, scope, target, on).await).await?;
+    let changed = state.svc().per_user().set_exclusion(user, scope, target, on).await.map_err(service_err)?;
     Ok(ExclusionOut { scope, target: one_ref(state, target).await?, excluded: on, changed })
 }
 
@@ -366,7 +376,7 @@ pub async fn journal(
         None => None,
     };
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
-    let rows = state.store.marks(me(&auth), before, limit + 1).await.map_err(store_err)?;
+    let rows = state.svc().per_user().marks(me(&auth), before, limit + 1).await.map_err(service_err)?;
     let more = rows.len() > limit as usize;
     let mut items = Vec::with_capacity(rows.len());
     for e in rows.into_iter().take(limit as usize) {
@@ -378,11 +388,11 @@ pub async fn journal(
 
 /// The row of one of the caller's own journal events (anyone else's: not found).
 async fn event_row(state: &ApiState, user: UserId, uid: EventUid) -> Result<i64, ApiError> {
-    let id = match state.store.resolve_uid(uid).await.map_err(store_err)? {
+    let id = match state.svc().ids().resolve(uid).await.map_err(service_err)? {
         Resolved::Live(id) | Resolved::Moved { id, .. } => id.raw(),
         Resolved::Unknown => return Err(ApiError::NotFound("event")),
     };
-    state.store.own_mark(user, id).await.map_err(store_err)?;
+    state.svc().per_user().own_mark(user, id).await.map_err(service_err)?;
     Ok(id)
 }
 
@@ -402,13 +412,13 @@ pub async fn undo_journal(
     let event = event_row(&state, user, uid).await?;
     let new = match state.scrobbles.undo_mark(user, event).await {
         Ok(new) => new,
-        Err(ScrobbleError::Store(e)) => return Err(store_err(e)),
+        Err(ScrobbleError::Store(e)) => return Err(service_err(e.into())),
         Err(e) => {
             tracing::warn!(error = %e, "undo of an own mark");
             return Err(ApiError::Internal);
         }
     };
-    let entry = state.store.marks(user, Some(new + 1), 1).await.map_err(store_err)?;
+    let entry = state.svc().per_user().marks(user, Some(new + 1), 1).await.map_err(service_err)?;
     let entry = entry.into_iter().next().ok_or(ApiError::Internal)?;
     Ok(Json(mark_event_dto(&state, entry).await?))
 }

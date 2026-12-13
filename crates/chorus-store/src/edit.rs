@@ -16,6 +16,7 @@ use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::release::{PartialDate, PrimaryType, ReleaseStatus};
 use chorus_domain::split::NamePart;
 use chorus_domain::title::RecordingVersion;
+use chorus_metadata::model::{EntityKind, FieldId};
 use serde_json::{Map, Value, json};
 
 use super::{Actor, Decision, Step, audited, corrupt};
@@ -66,22 +67,22 @@ pub enum Edit {
 }
 
 /// Where a track is before a move.
-struct TrackAt {
-    release: i64,
-    medium: i64,
-    recording: i64,
+pub(super) struct TrackAt {
+    pub(super) release: i64,
+    pub(super) medium: i64,
+    pub(super) recording: i64,
 }
 
 /// Where a scalar edit lands: the row, the columns and their new values, and the override row.
-struct Place {
-    table: &'static str,
-    id: i64,
+pub(super) struct Place {
+    pub(super) table: &'static str,
+    pub(super) id: i64,
     /// `user_override.entity` / `.field`.
-    entity: &'static str,
-    field: &'static str,
-    columns: Vec<(&'static str, Value)>,
+    pub(super) entity: &'static str,
+    pub(super) field: &'static str,
+    pub(super) columns: Vec<(&'static str, Value)>,
     /// The override's value; `None`: the edit removes the lock instead.
-    lock: Option<Value>,
+    pub(super) lock: Option<Value>,
 }
 
 fn text(v: Option<&str>) -> Value {
@@ -242,13 +243,12 @@ impl WriteTx {
     /// Apply one manual edit as one journal event (its id is returned). The entity must exist;
     /// a value the schema refuses is a `Refused`, not a database error.
     pub async fn edit(&mut self, edit: &Edit, actor: &Actor) -> Result<i64> {
-        let why = Decision {
-            actor: actor.clone(),
-            evidence: vec![Evidence::User],
-            confidence: None,
-            scorer: None,
-            features: None,
-        };
+        self.edit_because(edit, actor, vec![Evidence::User]).await
+    }
+
+    /// [`Self::edit`], journaled with this evidence (a source's claim the person took).
+    pub async fn edit_because(&mut self, edit: &Edit, actor: &Actor, evidence: Vec<Evidence>) -> Result<i64> {
+        let why = Decision { actor: actor.clone(), evidence, confidence: None, scorer: None, features: None };
         let (entity, field) = edit.label();
         let mut steps = Vec::new();
         let moving = match edit {
@@ -302,8 +302,7 @@ impl WriteTx {
             (_, _, Some(place)) => self.set_field(&place, event, &mut steps).await?,
             _ => self.rename(edit, &mut steps).await?,
         }
-        let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        self.save_steps(event, &steps).await?;
         if matches!(
             edit,
             Edit::HideRecording(..) | Edit::PinDefaultEdition(..) | Edit::MoveTrack { .. } | Edit::CreditRule { .. }
@@ -332,7 +331,7 @@ impl WriteTx {
     }
 
     /// Where the track is now; refused when the edition already has its recording.
-    async fn check_move(&mut self, track: Id<Track>, release: Id<Release>) -> Result<TrackAt> {
+    pub(super) async fn check_move(&mut self, track: Id<Track>, release: Id<Release>) -> Result<TrackAt> {
         let t = track.raw();
         let at = sqlx::query!(
             r#"SELECT release_id AS "release!: i64", medium_id AS "medium!: i64", recording_id AS "recording!: i64"
@@ -364,7 +363,7 @@ impl WriteTx {
     /// The move: the disc (created if the edition lacks it), the track's place, its lock; an
     /// old disc left empty goes. Each step is logged.
     #[allow(clippy::too_many_arguments)]
-    async fn move_track(
+    pub(super) async fn move_track(
         &mut self,
         track: Id<Track>,
         at: &TrackAt,
@@ -428,7 +427,7 @@ impl WriteTx {
     }
 
     /// Both editions of a track move (also on its undo).
-    fn record_releases(&mut self, payload: &Value) {
+    pub(super) fn record_releases(&mut self, payload: &Value) {
         for r in payload["releases"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
             self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
         }
@@ -455,10 +454,18 @@ impl WriteTx {
             .ok_or(StoreError::NotFound("copy"))
     }
 
-    async fn group_releases(&mut self, group: i64) -> Result<Vec<i64>> {
+    pub(super) async fn group_releases(&mut self, group: i64) -> Result<Vec<i64>> {
         Ok(sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id = ?"#, group)
             .fetch_all(self.conn())
             .await?)
+    }
+
+    /// An edited field's shown source is recomputed with the claims (`claim.rs`); edits of what no
+    /// source states (a hidden song, a pinned edition) have none.
+    fn touch_named(&mut self, entity: &str, field: &str, id: i64) {
+        if let Some(f) = EntityKind::parse(entity).and_then(|e| FieldId::parse(e, field)) {
+            self.touch_field(f, id);
+        }
     }
 
     /// One row as a JSON object over `columns` (`None`: no such row).
@@ -479,7 +486,8 @@ impl WriteTx {
     }
 
     /// A scalar edit: the column(s), then the lock (any old lock is replaced, and logged).
-    async fn set_field(&mut self, place: &Place, event: i64, steps: &mut Vec<Step>) -> Result<()> {
+    pub(super) async fn set_field(&mut self, place: &Place, event: i64, steps: &mut Vec<Step>) -> Result<()> {
+        self.touch_named(place.entity, place.field, place.id);
         let names: Vec<&str> = place.columns.iter().map(|(c, _)| *c).collect();
         let before = self.row_values(place.table, place.id, &names).await?.ok_or(StoreError::NotFound(place.table))?;
         steps.push(Step::Updated { table: place.table.into(), key: obj(&[("id", json!(place.id))]), before });
@@ -630,6 +638,7 @@ impl WriteTx {
         if let Some(c) = change_of(entity, id) {
             self.record(c);
         }
+        self.touch_named(entity, payload["field"].as_str().unwrap_or_default(), id);
         self.record_releases(payload);
         if payload.get("copy").is_some() {
             self.record(Change::Assets { recording: Id::from_raw(id) });
@@ -666,7 +675,7 @@ fn owner_table_static(t: &str) -> &'static str {
     }
 }
 
-fn obj(pairs: &[(&str, Value)]) -> Map<String, Value> {
+pub(super) fn obj(pairs: &[(&str, Value)]) -> Map<String, Value> {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }
 

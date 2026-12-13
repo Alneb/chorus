@@ -1,0 +1,265 @@
+//! The engine's tests: every event and sample against files made with ffmpeg.
+
+use std::path::Path;
+use std::time::Instant;
+
+use super::*;
+use crate::audio::test_audio::{self, RATE, max_error};
+
+const STEREO_48K: Spec = Spec { rate: RATE, channels: 2 };
+
+struct Rig {
+    engine: Engine,
+    renderer: Renderer,
+    events: UnboundedReceiver<BackendEvent>,
+    seen: Vec<BackendEvent>,
+}
+
+impl Rig {
+    fn new(spec: Spec) -> Self {
+        let (engine, renderer, events) = engine(spec);
+        Self { engine, renderer, events, seen: Vec::new() }
+    }
+
+    /// Play like a device would, but only what is ready: a test never underruns, so any
+    /// silence in the result is the engine's. Stops when `done` holds for the events so far.
+    fn pull_until(&mut self, done: impl Fn(&[BackendEvent]) -> bool) -> Vec<f32> {
+        let ch = self.renderer.spec().channels;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut out = Vec::new();
+        loop {
+            while let Ok(e) = self.events.try_recv() {
+                self.seen.push(e);
+            }
+            if done(&self.seen) {
+                return out;
+            }
+            assert!(Instant::now() < deadline, "timed out; events so far: {:?}", self.seen);
+            let n = self.renderer.available().min(4_800 * ch);
+            let mut buf = vec![0.0; n - n % ch];
+            // Also with nothing ready: markers due now (an `End`) are acted on.
+            self.renderer.render(&mut buf);
+            if buf.is_empty() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            out.extend_from_slice(&buf);
+        }
+    }
+
+    /// Pull about `frames` frames.
+    fn pull_frames(&mut self, frames: usize) -> Vec<f32> {
+        let ch = self.renderer.spec().channels;
+        let mut out = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while out.len() < frames * ch {
+            assert!(Instant::now() < deadline, "timed out pulling");
+            let n = self.renderer.available().min(frames * ch - out.len());
+            let mut buf = vec![0.0; n - n % ch];
+            self.renderer.render(&mut buf);
+            if buf.is_empty() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            out.extend_from_slice(&buf);
+        }
+        out
+    }
+}
+
+fn ended(events: &[BackendEvent]) -> bool {
+    events.iter().any(|e| matches!(e, BackendEvent::Ended { .. } | BackendEvent::Failed { .. }))
+}
+
+fn file(p: &Path) -> Source {
+    Source::File(p.to_owned())
+}
+
+#[test]
+fn a_track_plays_to_its_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "opus", 0, 48_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    let s = rig.pull_until(ended);
+    assert_eq!(
+        rig.seen,
+        [BackendEvent::Started { load: LoadId(1) }, BackendEvent::Ended { load: LoadId(1), at: Position(1_000) }]
+    );
+    assert_eq!(s.len(), 2 * 48_000);
+    let err = max_error(&s, 0);
+    assert!(err < 0.02, "max error {err}");
+    assert_eq!(rig.engine.position(), Position(1_000));
+    assert_eq!(rig.engine.underrun_frames(), 0);
+}
+
+/// The point of the engine: two files of one sine, joined at a frame no codec frame size
+/// divides, come out as the one sine: no gap, no overlap, no click at the seam.
+#[test]
+fn gapless_across_two_files() {
+    let dir = tempfile::tempdir().unwrap();
+    for (ext, tolerance) in [("opus", 0.02), ("flac", 1e-5), ("mp3", 0.005), ("ogg", 0.02)] {
+        let a = test_audio::sine(dir.path(), "a", ext, 0, 72_000);
+        let b = test_audio::sine(dir.path(), "b", ext, 72_000, 144_000);
+        let mut rig = Rig::new(STEREO_48K);
+        rig.engine.load(LoadId(1), file(&a), Position(0), true);
+        rig.engine.preload(LoadId(2), file(&b));
+        let s = rig.pull_until(ended);
+        assert_eq!(
+            rig.seen,
+            [
+                BackendEvent::Started { load: LoadId(1) },
+                BackendEvent::Advanced { from: LoadId(1), ended_at: Position(1_500), load: LoadId(2) },
+                BackendEvent::Ended { load: LoadId(2), at: Position(1_500) },
+            ],
+            "{ext}"
+        );
+        assert_eq!(s.len() / 2, 144_000, "{ext}: every frame of both files, nothing more");
+        let err = max_error(&s, 0);
+        assert!(err < tolerance, "{ext}: max error {err} (a gap or a click at the seam)");
+        assert_eq!(rig.engine.underrun_frames(), 0, "{ext}");
+    }
+}
+
+#[test]
+fn seek_restarts_at_the_exact_frame_without_a_new_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 3 * 48_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    let before = rig.pull_frames(24_000);
+    assert!(max_error(&before, 0) < 1e-5);
+    rig.engine.seek(Position(2_000));
+    assert_eq!(rig.engine.position(), Position(2_000), "at once, before any audio of it is heard");
+    let after = rig.pull_until(ended);
+    assert_eq!(after.len() / 2, 48_000, "the last second");
+    assert!(max_error(&after, 96_000) < 1e-5, "continues from frame 96 000");
+    assert_eq!(
+        rig.seen,
+        [BackendEvent::Started { load: LoadId(1) }, BackendEvent::Ended { load: LoadId(1), at: Position(3_000) }]
+    );
+}
+
+/// A seek in the last half second of a track, after the decoder has moved on to the
+/// preloaded one: it belongs to the track being heard, and the gapless switch still follows.
+#[test]
+fn a_seek_just_before_a_gapless_switch_stays_in_the_track_heard() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 72_000);
+    let b = test_audio::sine(dir.path(), "b", "flac", 72_000, 144_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    rig.engine.preload(LoadId(2), file(&b));
+    rig.pull_frames(60_000); // 1.25 s into a; the ring (0.5 s) already reaches into b
+    std::thread::sleep(Duration::from_millis(50)); // let the decoder fill the ring
+    rig.engine.seek(Position(500));
+    let s = rig.pull_until(ended);
+    assert_eq!(s.len() / 2, 144_000 - 24_000, "a from 0.5 s, then all of b");
+    assert!(max_error(&s, 24_000) < 1e-5);
+    assert_eq!(
+        rig.seen,
+        [
+            BackendEvent::Started { load: LoadId(1) },
+            BackendEvent::Advanced { from: LoadId(1), ended_at: Position(1_500), load: LoadId(2) },
+            BackendEvent::Ended { load: LoadId(2), at: Position(1_500) },
+        ]
+    );
+}
+
+#[test]
+fn pause_holds_the_position_and_plays_silence() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 48_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    let mut s = rig.pull_frames(12_000);
+    assert_eq!(rig.engine.position(), Position(250));
+    rig.engine.pause();
+    let mut quiet = vec![1.0; 9_600];
+    rig.renderer.render(&mut quiet);
+    assert!(quiet.iter().all(|&x| x == 0.0), "silence while paused");
+    assert_eq!(rig.engine.position(), Position(250));
+    rig.engine.play();
+    s.extend(rig.pull_until(ended));
+    assert_eq!(s.len() / 2, 48_000, "nothing lost or repeated across the pause");
+    assert!(max_error(&s, 0) < 1e-5);
+}
+
+/// A load that starts paused announces nothing (the player begins the play itself on play).
+#[test]
+fn a_paused_load_waits_and_announces_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 24_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&a), Position(250), false);
+    std::thread::sleep(Duration::from_millis(100));
+    let mut quiet = vec![1.0; 9_600];
+    rig.renderer.render(&mut quiet);
+    assert!(quiet.iter().all(|&x| x == 0.0));
+    assert_eq!(rig.engine.position(), Position(250));
+    rig.engine.play();
+    let s = rig.pull_until(ended);
+    assert_eq!(s.len() / 2, 12_000);
+    assert_eq!(rig.seen, [BackendEvent::Ended { load: LoadId(1), at: Position(500) }]);
+}
+
+#[test]
+fn volume_scales_the_amplitude() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 24_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.set_volume(Volume::new(50));
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    let s = rig.pull_until(ended);
+    let peak = s.iter().copied().fold(0.0f32, |m, x| m.max(x.abs()));
+    assert!((peak - test_audio::AMPLITUDE * 0.25).abs() < 1e-3, "50 % → ×0.25, peak {peak}");
+}
+
+#[test]
+fn failures_are_reported_for_the_right_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), Source::File(dir.path().join("missing.opus")), Position(0), true);
+    rig.pull_until(ended);
+    assert!(matches!(rig.seen.as_slice(), [BackendEvent::Failed { load: LoadId(1), .. }]), "{:?}", rig.seen);
+
+    // A broken preload fails alone; the current track plays on and ends normally.
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 24_000);
+    let junk = dir.path().join("junk.opus");
+    std::fs::write(&junk, b"not audio at all").unwrap();
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    rig.engine.preload(LoadId(2), file(&junk));
+    let s = rig.pull_until(|e| e.iter().any(|e| matches!(e, BackendEvent::Ended { .. })));
+    assert_eq!(s.len() / 2, 24_000);
+    assert!(rig.seen.iter().any(|e| matches!(e, BackendEvent::Failed { load: LoadId(2), .. })), "{:?}", rig.seen);
+    assert!(rig.seen.contains(&BackendEvent::Ended { load: LoadId(1), at: Position(500) }));
+}
+
+#[test]
+fn stop_silences_and_a_new_load_plays() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 48_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    rig.pull_frames(4_800);
+    rig.engine.stop();
+    std::thread::sleep(Duration::from_millis(20));
+    let mut quiet = vec![1.0; 9_600];
+    rig.renderer.render(&mut quiet);
+    assert!(quiet.iter().all(|&x| x == 0.0));
+    rig.engine.load(LoadId(2), file(&a), Position(500), true);
+    let s = rig.pull_until(|e| e.iter().any(|e| matches!(e, BackendEvent::Ended { load: LoadId(2), .. })));
+    assert_eq!(s.len() / 2, 24_000);
+    assert!(max_error(&s, 24_000) < 1e-5);
+}
+
+/// A 48 kHz file on a 44.1 kHz output keeps its duration (and its pitch).
+#[test]
+fn a_resampled_track_keeps_its_length() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "opus", 0, 48_000);
+    let mut rig = Rig::new(Spec { rate: 44_100, channels: 2 });
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    let s = rig.pull_until(ended);
+    assert_eq!(s.len() / 2, 44_100);
+    assert_eq!(rig.seen.last(), Some(&BackendEvent::Ended { load: LoadId(1), at: Position(1_000) }));
+}

@@ -48,9 +48,23 @@ that password (not your account password) in the app.
 
 ## A read-only library
 
-chorus reads the music and never changes it. The one thing it writes is the playlist mirror:
-every playlist as M3U8 + XSPF files, by default in `Playlists/` inside the first library folder.
-With the music mounted read-only, give it a writable playlist folder instead:
+chorus reads the music. The one thing it writes there is the playlist mirror: every playlist as
+M3U8 + XSPF files, by default in `Playlists/` inside the first library folder. Two ways to keep
+the library untouched:
+
+**Read-only library mode** (nothing at all is written under a library folder):
+
+```sh
+# docker run … -e CHORUS_READ_ONLY_LIBRARY=1 …   (or chorusd serve --read-only-library)
+```
+
+The flag sets the `library_read_only` setting at every start. In this mode the mirror neither
+writes nor moves files, `chorusd playlist sync` refuses, and the server refuses to start if its
+database, server key, transcode cache or import spool lies inside a library folder. Turning it off
+again is explicit: drop the flag and run `chorusd settings set library_read_only false --by <admin>`.
+Details: [design/SETTINGS.md](design/SETTINGS.md) §Slice 5.
+
+**Or a writable playlist folder outside the music**, keeping the mirror:
 
 ```sh
 docker exec chorus mkdir -p /data/playlists
@@ -58,9 +72,12 @@ docker exec chorus chorusd settings set playlist_dir /data/playlists
 ```
 
 Changing the playlist folder later moves the existing playlist files there. Song paths inside the
-files are always relative to the file. To turn the mirror off entirely, start once with
-`CHORUS_PLAYLIST_SYNC_SECS=0` (after that, the setting lives in the database:
-`chorusd settings set playlist_sync_secs 0`).
+files are always relative to the file.
+
+**Playlist files already in the library** (`.m3u8`, `.xspf`, `.jspf`) are imported after every
+scan as the oldest enabled admin's playlists, in either case: importing only reads. Turn that off
+with `chorusd settings set playlist_import_at_scan false --by <admin>`. (Before this, a read-only
+setup used `CHORUS_PLAYLIST_SYNC_SECS=0`, which pauses the mirror but imports nothing.)
 
 More library folders: `chorusd dir add /music2 --label "Second disk"` (mount it into the
 container first). A folder that is unreachable at scan time (an unmounted disk) is skipped and its
@@ -90,12 +107,34 @@ also needs an API account for the installation: create one at
 `--lastfm-secret-file` (a file holding the shared secret). Without it, Last.fm deliveries wait;
 ListenBrainz is unaffected. Details: [design/SCROBBLES.md](design/SCROBBLES.md).
 
-MusicBrainz lookups for listens the library can't match are off unless `--musicbrainz` is given
-(they send the artist and title to MusicBrainz, one request a second). Set
+MusicBrainz lookups for listens the library can't match are **on by default** (the owner's
+answer to SCROBBLES.md question 17): they send the artist and title to MusicBrainz, one request a
+second. Turn them off with `--musicbrainz false` (`CHORUS_MUSICBRAINZ=false`). Set
 `--musicbrainz-contact` to a URL for your installation, as MusicBrainz asks.
+
+Three more sources can fill in covers, artists' portraits and texts. All are off by default, because
+they send ids of what is in your library to another service:
+
+- `--cover-art-archive` (`CHORUS_COVER_ART_ARCHIVE=true`): covers for albums without one.
+- `--wikidata` (`CHORUS_WIKIDATA=true`): biographies and descriptions from Wikipedia, portraits from
+  Wikimedia Commons. `--info-languages en,es` (`CHORUS_INFO_LANGUAGES`) sets the languages.
+- `--fanart-key-file` (`CHORUS_FANART_KEY_FILE`): a file holding a fanart.tv API key, for portraits.
+- `--audio-checks` (`CHORUS_AUDIO_CHECKS`, default on): reads every file once in the background for a checksum of its audio, so a file moved and retagged is recognised. Reads only.
+- `--fpcalc` (`CHORUS_FPCALC`): Chromaprint's `fpcalc`, to fingerprint files too.
+- `--acoustid-key-file`, `--acoustid-user-key-file` (`CHORUS_ACOUSTID_KEY_FILE`, `CHORUS_ACOUSTID_USER_KEY_FILE`): files holding AcoustID keys, to ask which recording a song sounds like. Needs `--fpcalc`; the second key is required by the service from 2027-01-01.
+
+They use the same contact. `chorusd metadata gather` runs them once by hand.
 
 ## Transcoding
 
 `ffmpeg` (in the image) transcodes when a client asks for another format or bitrate. Results are
 cached under `/data/transcode-cache` (`--transcode-cache`, budget `--transcode-cache-mib`,
 default 2048).
+
+
+
+_Updated in session-012 — 2026-12-10 (read-only library mode, playlist import at scan time; MusicBrainz lookups on by default)._
+
+_Updated in session-012 — 2026-12-10 (the art cache)._
+_Updated after session-017 — 2026-12-12 (cover, portrait and text sources)._
+_Updated after session-017 — 2026-12-12 (audio checks, fpcalc and AcoustID flags)._

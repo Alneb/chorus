@@ -4,12 +4,16 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use chorus_domain::id::UserId;
 use chorus_domain::path::LibRoot;
-use chorus_store::Store;
+use chorus_store::{Store, StoreError};
 use chorus_wire::curation::{IdentifySummary, ScanProgress};
 use tokio::sync::watch;
 use tracing::{info, warn};
 
+use crate::hearing::Ears;
+use crate::playlist_files::import::{ImportReport, import_dir};
+use crate::playlist_files::places::Places;
 use crate::scanner::{ScanError, ScanReport, Scanner};
 use crate::scrobble::{ScrobbleError, resolve};
 
@@ -28,10 +32,27 @@ pub enum ScanAndRelinkError {
 /// Scan the library, then give every unlinked listen another chance to find its recording
 /// (a scan may have added it). Returns the scan's report and the listens linked.
 pub async fn scan_and_relink(scanner: Scanner, store: &Store) -> Result<(ScanReport, u32), ScanAndRelinkError> {
+    let before = store.library_generation().await.map_err(ScanError::from)?;
     let report = scanner.scan().await?;
-    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
-    info!(linked, "listens linked after the scan");
+    let linked = relink_if_library_moved(store, before).await?;
     Ok((report, linked))
+}
+
+/// Give unlinked listens another chance, but only when the scan changed the library (its
+/// `library_generation` moved since `before`). The resolver can only find what is new, and a
+/// listen that arrives between scans is resolved when it arrives; re-running it over every
+/// unlinked text after a no-op rescan cost ~13 ms per text, minutes of CPU per scan on a big
+/// history (research/16 finding 2). Returns the listens linked.
+async fn relink_if_library_moved(store: &Store, before: i64) -> Result<u32, ScanAndRelinkError> {
+    let after = store.library_generation().await.map_err(ScanError::from)?;
+    if after == before {
+        info!("the library didn't change: unlinked listens not retried");
+        return Ok(0);
+    }
+    let started = std::time::Instant::now();
+    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
+    info!(linked, ms = started.elapsed().as_millis(), "listens linked after the scan");
+    Ok(linked)
 }
 
 /// Scan every enabled library directory in turn (REFACTOR-library-dirs.md), then relink listens
@@ -45,8 +66,11 @@ pub async fn scan_and_relink(scanner: Scanner, store: &Store) -> Result<(ScanRep
 pub async fn scan_dirs_and_relink(
     store: &Store,
     progress: Option<&watch::Sender<Option<ScanProgress>>>,
+    ears: &Ears,
 ) -> Result<(Vec<ScanReport>, u32), ScanAndRelinkError> {
-    let mut reports = Vec::new();
+    // The scanned directories: their playlist files are imported after the scans.
+    let (mut reports, mut done_dirs) = (Vec::new(), Vec::new());
+    let before = store.library_generation().await.map_err(ScanError::from)?;
     for dir in store.library_dirs().await.map_err(ScanError::from)? {
         if !dir.enabled {
             info!(dir = %dir.path, "library directory disabled: not scanned");
@@ -61,15 +85,69 @@ pub async fn scan_dirs_and_relink(
             continue;
         }
         info!(dir = %dir.path, label = %dir.label, "scanning library directory");
-        let mut scanner = Scanner::new(store.clone(), root);
+        let mut scanner = Scanner::new(store.clone(), root.clone()).with_ears(ears.clone());
         if let Some(p) = progress {
             scanner = scanner.with_progress(p.clone());
         }
         reports.push(scanner.scan().await?);
+        done_dirs.push(root);
     }
-    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
-    info!(dirs = reports.len(), linked, "listens linked after the scans");
+    import_playlists(store, &done_dirs).await;
+    let linked = relink_if_library_moved(store, before).await?;
+    info!(dirs = reports.len(), linked, "scans done");
     Ok((reports, linked))
+}
+
+/// After a scan: import the playlist files (JSPF, XSPF, M3U8) under each scanned directory as
+/// the oldest enabled admin's, when `playlist_import_at_scan` is on (the default; Navidrome's
+/// `AutoImportPlaylists` does the same for its first admin). An import only reads the library,
+/// so it runs in read-only mode too; chorus' own mirror folder is skipped by `import_dir`.
+/// Failures are logged: a bad playlist file never fails a scan. Returns what was imported.
+pub async fn import_playlists(store: &Store, dirs: &[LibRoot]) -> ImportReport {
+    let mut total = ImportReport::default();
+    let wanted = match store.server_settings().await {
+        Ok(s) => s.playlist_import_at_scan,
+        Err(e) => {
+            warn!(error = %e, "can't read the settings: playlist files not imported");
+            return total;
+        }
+    };
+    if !wanted || dirs.is_empty() {
+        return total;
+    }
+    let (owner, places) = match (oldest_admin(store).await, Places::configured(store).await) {
+        (Ok(Some(owner)), Ok(Some(places))) => (owner, places),
+        (Ok(None), _) => {
+            info!("no enabled admin yet: playlist files not imported");
+            return total;
+        }
+        (Err(e), _) | (_, Err(e)) => {
+            warn!(error = %e, "playlist files not imported");
+            return total;
+        }
+        (_, Ok(None)) => return total,
+    };
+    for dir in dirs {
+        match import_dir(store, &places, owner, dir.as_path()).await {
+            Ok(r) => {
+                info!(dir = %dir.as_path().display(), files = r.files, created = r.created, refreshed = r.refreshed, unchanged = r.unchanged, unreadable = r.unreadable, "playlist files imported after the scan");
+                total.add(&r);
+            }
+            Err(e) => warn!(dir = %dir.as_path().display(), error = %e, "importing the playlist files failed"),
+        }
+    }
+    total
+}
+
+/// The admin who owns the playlists found by scans: the oldest enabled one.
+async fn oldest_admin(store: &Store) -> Result<Option<UserId>, StoreError> {
+    Ok(store
+        .users()
+        .await?
+        .into_iter()
+        .filter(|u| u.user.is_admin && !u.user.disabled)
+        .min_by_key(|u| u.user.id.raw())
+        .map(|u| u.user.id))
 }
 
 /// A scan is already running.
@@ -86,6 +164,7 @@ pub struct Scans {
 #[derive(Debug)]
 struct Inner {
     store: Store,
+    ears: Ears,
     /// `Some` while a scan runs; every stage and batch is published here.
     progress: watch::Sender<Option<ScanProgress>>,
     /// What the last finished scan's identify stage did (this process only: not stored).
@@ -94,7 +173,12 @@ struct Inner {
 
 impl Scans {
     pub fn new(store: Store) -> Self {
-        let inner = Inner { store, progress: watch::Sender::new(None), last_identify: Mutex::new(None) };
+        Self::with_ears(store, Ears::default())
+    }
+
+    /// [`Self::new`], reading audio with the server's own programs.
+    pub fn with_ears(store: Store, ears: Ears) -> Self {
+        let inner = Inner { store, ears, progress: watch::Sender::new(None), last_identify: Mutex::new(None) };
         Self { inner: Arc::new(inner) }
     }
 
@@ -128,7 +212,7 @@ impl Scans {
 
     async fn run(&self) {
         let inner = &self.inner;
-        match scan_dirs_and_relink(&inner.store, Some(&inner.progress)).await {
+        match scan_dirs_and_relink(&inner.store, Some(&inner.progress), &inner.ears).await {
             Ok((reports, linked)) => {
                 let mut summary = IdentifySummary { listens_linked: u64::from(linked), ..IdentifySummary::default() };
                 for id in reports.iter().map(|r| &r.identify) {
@@ -195,6 +279,26 @@ mod tests {
         std::fs::write(path, w).unwrap();
     }
 
+    /// SETTINGS.md question 1 (owner, session 012): playlists found by a scan are the oldest
+    /// enabled admin's; a user who isn't an admin, or a disabled admin, is passed over.
+    #[tokio::test]
+    async fn scanned_playlists_go_to_the_oldest_enabled_admin() {
+        use chorus_domain::user::UserName;
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap();
+        assert_eq!(oldest_admin(&store).await.unwrap(), None, "no admin yet");
+        let mut tx = store.write().await.unwrap();
+        let _listener = tx.create_user(&UserName::parse("listener").unwrap(), false).await.unwrap();
+        let first = tx.create_user(&UserName::parse("first").unwrap(), true).await.unwrap();
+        let second = tx.create_user(&UserName::parse("second").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(oldest_admin(&store).await.unwrap(), Some(first));
+        let mut tx = store.write().await.unwrap();
+        tx.set_disabled(first, true).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(oldest_admin(&store).await.unwrap(), Some(second), "a disabled admin is passed over");
+    }
+
     /// REFACTOR-library-dirs.md step 4: two directories holding the same relative path are two
     /// files; a disabled directory isn't scanned; an unreachable one is skipped and keeps its files.
     #[tokio::test]
@@ -212,7 +316,7 @@ mod tests {
         tx.set_library_dir(c_id, None, Some(false)).await.unwrap();
         tx.commit().await.unwrap();
 
-        let (reports, _) = scan_dirs_and_relink(&store, None).await.unwrap();
+        let (reports, _) = scan_dirs_and_relink(&store, None, &Ears::default()).await.unwrap();
         assert_eq!(reports.len(), 2, "a and b; c is disabled");
         let files = |dirs: Vec<chorus_store::LibraryDirRow>| {
             let mut v: Vec<_> = dirs.into_iter().map(|d| (d.label, d.files)).collect();
@@ -224,7 +328,7 @@ mod tests {
 
         // b goes away (an unmounted disk): the next scan skips it and its file stays present.
         std::fs::remove_dir_all(&b).unwrap();
-        let (reports, _) = scan_dirs_and_relink(&store, None).await.unwrap();
+        let (reports, _) = scan_dirs_and_relink(&store, None, &Ears::default()).await.unwrap();
         assert_eq!(reports.len(), 1);
         assert_eq!(files(store.library_dirs().await.unwrap()), expect(1, 1), "b's file is kept");
     }

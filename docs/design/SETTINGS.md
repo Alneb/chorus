@@ -32,7 +32,7 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - **Routes** (admin, `AdminScope`): `GET /api/admin/settings` returns the settings and the latest 50 changes. `PATCH` takes a partial body, answers the same page, and refuses out-of-range values with 400. `POST /api/admin/settings/history/{id}/undo` takes one change back. client-core has `admin_settings`, `set_admin_settings` and `undo_admin_setting`. The mirror parity lists the page as online-only (admin is browser-only).
 - **Journal**: each real change is one `setting` event, with the changed keys' before/after as payload. Its undo is generic row replay: `Step::Updated` for a key that had a row, `Step::Inserted` for a first write, so undoing it returns the default. `undo_event` (the library route) answers "not found" for setting events; `undo_setting` answers "not found" for anything else. Setting events stay out of `/api/history`.
 - **Applied live**: `ApiState::server_settings` is a `tokio::sync::watch::Sender<ServerSettings>`. After a change or an undo the API re-reads the table and sends the new value if it differs. The outbox loop reads its period each round and wakes on a change. The playlist mirror task always runs, idles while its period is 0, and wakes on a change.
-- **Not in it yet**: the transcode cache budget (`Transcoder` would need a resizable budget), a scan schedule, and the web admin page for these routes.
+- **Not in it yet** [G-092]: the transcode and art cache budgets (`Transcoder` and `ArtCache` would need a resizable budget), a scan schedule, and the web admin page for these routes.
 - Bootstrap stays on the command line: `--db`, `--server-key`, `--listen`, the auth mode and its OIDC and proxy options. These are security decisions an admin must not be able to change from a browser session that they themselves govern.
 
 ## Slice 3: several library directories (built in sessions 008–009: [REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md) §As built)
@@ -40,6 +40,164 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - `--root` becomes the seed of the first directory. `GET/POST/PATCH /api/admin/library-dirs` add, rename, disable or remove one (removing only when it holds no files, or with `?forget=true`, journaled). `POST /api/admin/scans {dir}` scans one directory.
 - Streaming, the playlist file mirror (which writes under one directory, the first or a chosen one) and the scanner resolve `(dir, LibPath)` instead of `LibPath`. This is the largest change of the three, and its own REFACTOR doc when built.
 
+## Slice 4: playback quality (built in session 010; schema audit question 6, answer a)
+
+**Which copy** plays stays the copy rules' business (COPY-RULES.md, per network). This slice is
+only **how** the chosen copy is delivered: the original bytes, or a transcode.
+
+- **Presets** (`chorus_domain::quality::Quality`): `original`, Opus `high` 192 / `normal` 128 /
+  `low` 64, and `mp3_high` 320 / `mp3_normal` 192 / `mp3_low` 128 for players without Opus.
+  A source already in the target format at or under the bitrate is sent as it is.
+- **One setting per person**, split by network: user setting `stream_quality`, JSON
+  `{"wifi": <preset>, "mobile": <preset>}` (`StreamQuality`). Default: `original` on Wi-Fi,
+  `normal` on mobile data. In `GET`/`PATCH /api/me/settings` (the patch replaces both presets).
+- **A device may override it**: table `device_setting(device_id, key, value JSON, updated_at)`,
+  key `stream_quality` (checked in Rust like `user_setting`'s keys); no row = the person's setting.
+  `GET`/`PUT /api/devices/{id}/stream-quality` with `{"quality": <StreamQuality> | null}`: the
+  device's owner's session (any of their devices), or **the device's own key** holding `stream`
+  (that device only; another device's id, even the same person's, is a 404 like a missing one; a
+  key without `stream` is a 403). So a client such as the TUI sets its own quality without a
+  browser (owner, session 012). A change emits the user's `settings` sync change.
+- **Precedence** (`playback::choose`, pure and unit-tested): `download`/`original_only` → the
+  original; a request that names a known `format` (`raw`, `opus`/`ogg`, `mp3`) or a positive
+  `max_kbps` → as it says; otherwise the device's override, else the person's preset for the
+  request's network. `maxBitRate=0` and unknown formats say nothing (many Subsonic apps always send
+  them), so the preset still applies.
+- **Network:** the native API's `network` parameter picks the preset (left out, as the web
+  player does: Wi-Fi's). Subsonic apps don't say theirs and get the **mobile** preset (owner,
+  session 010: the usual Subsonic client is a phone, so data-saving is the safe guess); a desktop
+  Subsonic app that should get originals gets them through its device override. The copy rules
+  still see `any` for them (`StreamWish::network` vs `preset_network`). A signed URL carries its device, so a Cast receiver or car playing a phone's URL uses
+  the phone's override; a browser session's URL has no device and uses the person's setting.
+
+Prior art: Navidrome's per-player max bit rate and transcoding (GPL-3, the per-device idea);
+Plexamp and Symfonium keep per-network quality on the client (the Wi-Fi/mobile split).
+
+## Slice 5: read-only library mode, and playlist import at scan time (built in session 012)
+
+The owner (session 010): **a real read-only mode that disables every write to the library
+(playlist mirror, future reorganise/tag writes), enforced in one place**, while the playlist
+files already in the library are still imported (the owner's library holds 39 `.m3u8`; with the
+old stopgap, `--playlist-sync-secs 0`, nothing imported them at all, so the TUI showed no
+playlists). Registry ids: G-074 (the mode), G-089 (import at scan time).
+
+**What writes under a library directory today** (checked by grepping every `fs::write`,
+`create_dir`, `rename`, `remove_file` and `copy` in the server crates): only the playlist file
+mirror (`playlist_files::sync`: write a file, remove one chorus wrote) and the playlist folder
+move (`playlist_files::relocate`). Scans and imports only read; the database, the server key,
+the transcode and art caches and the import spool sit beside the database.
+
+**Prior art.**
+- **Navidrome** (GPL-3.0; behaviour studied, no code taken) never writes to the music folder;
+  it imports `.m3u`/`.nsp` playlists found during a scan (`AutoImportPlaylists`, on by default),
+  owned by the first admin, and its own playlists live only in its DB. We take the scan-time
+  import with an admin owner and its default; we keep our file mirror, switchable off.
+- **Jellyfin** has per-library "save metadata/artwork into media folders" options, off by
+  default; **beets** has `import.write`/`import.copy`/`import.move` (MIT). Both show the shape:
+  one switch per kind of write, checked where the write happens. Ours is one switch for every
+  kind, since the owner asked for exactly that, checked at one gate.
+- **Lidarr/Plex** expect a writable library for renames and tags; a read-only mount makes them
+  log errors per file. That is the failure we avoid: a read-only library is a mode, not an error.
+
+**As built.**
+- **The setting** `library_read_only` (a server setting, `SettingValue::Flag`, journaled and
+  undoable like the others; typed `ServerSettings::library_writes: LibraryWrites::{Allowed,
+  ReadOnly}`). Default: writable.
+- **The flag** `chorusd serve --read-only-library` (`CHORUS_READ_ONLY_LIBRARY`) sets the setting
+  at every start (one journal entry the first time). Unlike the seeding flags it is forced, not a
+  first-start seed: a safety switch that a stored "writable" could silently override would be no
+  switch. Without the flag the stored value stands, so turning the mode off is an explicit act
+  (`chorusd settings set library_read_only false --by <admin>`, or the admin settings page).
+- **The flag locks the mode** (owner, session 012, answering open question 2: "the settings page
+  shows it locked by the server flag and refuses changes; only a restart without the flag turns
+  it off"). Each `chorusd serve` start rewrites the table `server_setting_lock` from its flags:
+  with `--read-only-library` it holds the lock `read_only_library_flag`
+  (`chorus_domain::settings::SettingLock`, an enum: the setting it holds, the flag's name, and
+  `holds(&settings)`); without it, no lock. The lock is checked in the store's one write path of
+  the server settings (`WriteTx::change_server_settings`, behind the admin PATCH and `chorusd
+  settings set`) and after an undo replays its rows (`WriteTx::undo_setting`): a change that
+  would turn the mode off is `StoreError::Conflict`, which the API answers **409** with
+  "library_read_only is locked by the server flag --read-only-library: restart chorusd without
+  the flag to change it". The whole patch is refused, other keys included; a patch that leaves
+  the mode on goes through. `GET /api/admin/settings` lists the locks
+  (`settings.locked: [{key, by, flag}]`) so a settings page shows the row disabled with "locked by
+  --read-only-library"; `chorusd settings show` says the same.
+  - **Why the database, not the running process:** `chorusd settings set` is another process,
+    and the library-write gate (`permit`) reads the stored setting. A lock held only in the
+    server's memory would let the command line turn the mode off under a running server (the
+    gate would then permit writes at once). Stored, every path sees it. It also outlives a
+    crash: a server that started with the flag and stopped stays locked until a start without
+    it, which is exactly "only a restart without the flag turns it off".
+  - **Why a table, not a column of `server_setting`:** undoing a setting's first write deletes
+    its row; a lock in that row would go with it.
+  - **Prior art.** Grafana keeps settings saved in its database above its config file, with
+    nothing in the UI saying so (its docs warn about it): a stored value silently beating the
+    operator's file is the failure avoided here. GitLab shows a setting an instance administrator
+    enforces as locked in the group and project settings pages, naming who locked it; we take
+    that shape (a disabled row naming what holds it). No code taken.
+  - **Tests:** `chorus-api/tests/settings.rs::
+    a_start_flag_locks_read_only_mode_until_a_start_without_it` (the page lists the lock; a PATCH
+    and an undo that would turn it off are 409 naming the flag and change nothing; the store's
+    set-by-key behind `chorusd settings set` is a `Conflict`; other keys still change; no lock,
+    then the mode turns off); the domain's `SettingLock` unit test.
+  - **The web page** for server settings is not built yet (phase D, [G-092]); when it is, the
+    locked row is disabled with "locked by --read-only-library" from `settings.locked`.
+- **The one gate**: `chorus_services::library_writes::permit(store)` reads the setting and hands
+  out a `LibraryWrite` token, or `None` in read-only mode. Every library writer takes
+  `&LibraryWrite` (`sync_all`, `sync_playlist`, `relocate`, and below them `write_atomic`,
+  `remove_if_ours`, `move_file`, `prune`), and outside this crate's unit tests `permit` is the
+  only way to make one. So a future writer (the organiser's tag writes and moves, M5) cannot be
+  called without passing the check: the "enforced in one place" the owner asked for is a type.
+- **Who asks**: the mirror task (`chorus_server::playlists::Mirroring`) takes a permit per pass;
+  read-only, it neither syncs nor follows a moved playlist folder, and logs that once. A settings
+  change wakes it, so switching back to writable resumes at once. `sync_configured` (behind
+  `chorusd playlist sync` and `POST /api/admin/playlist-files/sync`) refuses with
+  `SyncError::ReadOnlyLibrary`; `chorusd settings set playlist_dir …` leaves the files where they
+  are and says so.
+- **Start-up check**: in read-only mode `chorusd serve` refuses to start when the database, the
+  server key, the transcode or art cache or the import spool lies inside a library directory, since
+  writing them would write into the library.
+- **Import at scan time** (`playlist_import_at_scan`, a flag, on by default): after each scan of
+  the library directories (`scan_dirs_and_relink`: `chorusd serve --scan` and the curation API's
+  scans), the playlist files under every scanned directory are imported as the **oldest enabled
+  admin's** playlists (`scans::import_playlists`), with the import's existing rules: one playlist
+  per name, chorus' own mirror folder skipped, unchanged files left alone, deleted imports stay
+  deleted. It only reads, so it runs in read-only mode too. A failure is logged and never fails
+  the scan. `chorusd scan` (one `--root`, no settings) does not import.
+- **The admin API** (wired after the services refactor merged, session 012): `GET/PATCH
+  /api/admin/settings` carry `library_read_only` and `playlist_import_at_scan` like the other
+  keys (`ServerSettingsDto`, `ServerSettingsPatch`; the domain's patch has a field per key, and
+  `BadSetting::NotInPatch` is gone). A change is one journal entry, undoable, and applied live:
+  the mirror task watches the settings, so turning read-only on stops the next pass and turning
+  it off resumes at once. A forced sync in read-only mode (`POST
+  /api/admin/playlist-files/sync`) answers **409 Conflict** naming the setting, from the one
+  error mapping (`chorus-api` `service_call::sync_err`), instead of the generic 500.
+  Tests: `chorus-api/tests/settings.rs` (the flags through PATCH, journal, live, undo) and
+  `chorus-api/tests/admin.rs::a_sync_in_read_only_mode_is_a_conflict_that_names_the_setting`.
+- **Test**: `chorus-server/tests/read_only.rs::
+  a_read_only_library_is_byte_identical_after_scan_import_and_edits`: a library of WAVs and an
+  `.m3u8`, read-only on; a scan (which imports the playlist), a playlist edit, a mirror pass, a
+  forced sync (refused) and a playlist folder change; the whole tree (every path and its bytes)
+  is identical before and after, yet the playlist exists with its entry matched. Then writes are
+  allowed again and the same mirror pass writes `Playlists/<admin>/…`, so the check can fail.
+
+**Questions for the owner** (defaults taken, reversible):
+1. ~~Who owns playlists found by a scan?~~ Answered (owner, session 012): the oldest enabled
+   admin, as built; the owner of a playlist can then hand it to another user
+   (`PUT /api/playlists/{id}/owner`, API-SURFACE.md §Handing a playlist over).
+2. ~~Should `--read-only-library` also stop an admin from turning the mode off while that run
+   lasts?~~ Answered (owner, session 012): yes, the flag locks it; only a restart without the
+   flag turns it off. Built: §The flag locks the mode above.
+
 _Written in session-008 — 2026-12-10 (slices 1 and 2 built, bugs slice 1 found)._
 
 _Updated in session-009 — 2026-12-10 (typed setting values, `playlist_dir`; slice 3 built)._
+
+_Updated in session-010 — 2026-12-10 (slice 4: playback quality)._
+
+_Updated in session-012 — 2026-12-10 (slice 5: read-only library mode, playlist import at scan time)._
+_Updated in session-012 — 2026-12-10 (a device key may read and set its own device's stream quality)._
+_Updated in session-012 — 2026-12-10 (the two read-only flags in the admin settings API; a read-only sync is a 409)._
+_Updated in session-012 — 2026-12-10 (the art cache beside the transcode cache)._
+_Updated in session-012 — 2026-12-10 (`--read-only-library` locks the mode: `server_setting_lock`, 409, open question 2 closed)._
+_Updated in session-012 — 2026-12-10 (question 1 answered: scanned playlists stay the oldest admin's, and can be handed over)._

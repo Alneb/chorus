@@ -100,6 +100,8 @@ pub type PlaylistId = Id<crate::entity::Playlist>;
 pub type PlaylistFolderId = Id<crate::entity::PlaylistFolder>;
 pub type PlaylistEntryId = Id<crate::entity::PlaylistEntry>;
 pub type ListenId = Id<crate::entity::Listen>;
+pub type ScrobbleAccountId = Id<crate::entity::ScrobbleAccount>;
+pub type ImportJobId = Id<crate::entity::ImportJob>;
 pub type PlayEventId = Id<crate::entity::PlayEvent>;
 pub type RequestId = Id<crate::entity::Request>;
 pub type JobId = Id<crate::entity::Job>;
@@ -211,8 +213,12 @@ pub type EventUid = Uid<crate::entity::Event>;
 pub type ReviewUid = Uid<crate::entity::Review>;
 pub type UserUid = Uid<crate::entity::User>;
 pub type DeviceUid = Uid<crate::entity::Device>;
+pub type ListenUid = Uid<crate::entity::Listen>;
+pub type ScrobbleAccountUid = Uid<crate::entity::ScrobbleAccount>;
+pub type ImportJobUid = Uid<crate::entity::ImportJob>;
 pub type CopyRuleUid = Uid<crate::entity::CopyRule>;
 pub type LibraryDirUid = Uid<crate::entity::LibraryDir>;
+pub type GenreUid = Uid<crate::entity::Genre>;
 
 /// A MusicBrainz identifier for an entity of kind `T`.
 #[derive(Serialize, Deserialize)]

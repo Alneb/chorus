@@ -1,5 +1,7 @@
 # chorus design direction (draft for the owner to react to)
 
+> **Partly replaced (owner, 2026-12-12):** Material and Atlas's styles are out, and the look is being chosen on mockups. See [WEB](WEB.md). The wireframes and the list of ideas still stand.
+
 _M0 design study. Sources:
 - Atlas's `docs/guides/UI-STYLE.md` (itself distilled from the artifact-design skill, Vercel's interface guidelines, Practical Typography, and the GNOME and KDE HIGs);
 - fileparty's adaptation of it (`fileparty/docs/REFACTOR-atlas-ui.md`);
@@ -129,3 +131,4 @@ and hurts where they *scan* (a playlist drawn as a scatter of covers failed thei
   - **Curator:** inbox, discovery review and requests side by side.
 
 _Updated in session-001 — 2026-12-08._
+_Updated after session-017 — 2026-12-12 (partly replaced by WEB.md)._

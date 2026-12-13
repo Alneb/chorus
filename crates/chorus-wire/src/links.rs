@@ -2,7 +2,7 @@
 
 use chorus_domain::id::RecordingUid;
 use chorus_domain::link::LinkMethod;
-use chorus_domain::matching::Quality;
+use chorus_domain::matching::MatchQuality;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -68,7 +68,7 @@ pub struct SuspectDto {
     pub why: String,
     /// How the text scores against the recording now (0..1), and why.
     pub score: f64,
-    pub quality: Option<Quality>,
+    pub quality: Option<MatchQuality>,
     pub score_why: String,
 }
 

@@ -23,14 +23,16 @@ use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::password::hash_password;
 use chorus_auth::{Authenticator, ServerKey, app_password, register_device};
 use chorus_domain::device::DeviceKind;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
 use chorus_server::listens_cmd::ListensCmd;
-use chorus_server::musicbrainz::{MusicBrainzArgs, Resolving};
+use chorus_server::lyrics::{FetchingLyrics, LrclibArgs};
+use chorus_server::musicbrainz::{MbLookup, MusicBrainzArgs};
 use chorus_server::playlists::Mirroring;
 use chorus_server::sink_cmd::SinkCmd;
 use chorus_server::sinks::{self, SinkArgs};
+use chorus_server::sweeping::Sweeping;
 use chorus_server::{import, read_secret, scan_and_relink, scan_dirs_and_relink, seed_root};
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
@@ -53,6 +55,8 @@ struct Cli {
     sinks: SinkArgs,
     #[command(flatten)]
     musicbrainz: MusicBrainzArgs,
+    #[command(flatten)]
+    metadata: chorus_server::metadata::SourceArgs,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -115,12 +119,27 @@ enum Cmd {
         #[command(subcommand)]
         cmd: chorus_server::playlists::PlaylistCmd,
     },
+    /// What outside sources say about the library: match it with MusicBrainz, show the counts.
+    Metadata {
+        #[command(subcommand)]
+        cmd: chorus_server::metadata::MetadataCmd,
+    },
+    /// The extractor's automatic updates (admin): status, hold, release, update now.
+    Extract {
+        #[command(flatten)]
+        discover: chorus_server::discover::DiscoverArgs,
+        #[command(subcommand)]
+        cmd: chorus_server::discover::ExtractCmd,
+    },
+    /// How well the shufflers keep artists and albums apart on this library (read-only; a
+    /// developer's measurement, SHUFFLE.md §Measured).
+    ShuffleMetrics(chorus_server::shuffle_cmd::ShuffleMetricsArgs),
     /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
     /// listens already stored are recognised and skipped.
     Import {
         /// listenbrainz | lastfm | maloja | spotify
         #[arg(value_parser = parse_import_source)]
-        format: ImportSource,
+        format: ImportFormat,
         user: String,
         /// Export files (a Spotify download folder is read whole).
         #[arg(required = true)]
@@ -145,9 +164,22 @@ struct ServeArgs {
     /// Transcode cache budget in MiB (least recently used entries are evicted).
     #[arg(long, env = "CHORUS_TRANSCODE_CACHE_MIB", default_value_t = 2048)]
     transcode_cache_mib: u64,
+    /// Where cover art copies and thumbnails are cached (default: `art-cache/` next to the
+    /// database; never inside the library).
+    #[arg(long, env = "CHORUS_ART_CACHE")]
+    art_cache: Option<PathBuf>,
+    /// Art cache budget in MiB (least recently used entries are evicted).
+    #[arg(long, env = "CHORUS_ART_CACHE_MIB", default_value_t = 512)]
+    art_cache_mib: u64,
     /// The ffmpeg binary.
     #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
     ffmpeg: PathBuf,
+    #[command(flatten)]
+    loudness: chorus_server::loudness::LoudnessArgs,
+    #[command(flatten)]
+    hearing: chorus_server::hearing::HearingArgs,
+    #[command(flatten)]
+    web: chorus_server::web_ui::WebArgs,
     #[command(flatten)]
     oidc: OidcArgs,
     /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
@@ -177,6 +209,16 @@ struct ServeArgs {
     /// off (a read-only library). A first-start seed, like --outbox-interval-secs.
     #[arg(long, env = "CHORUS_PLAYLIST_SYNC_SECS", default_value_t = 60)]
     playlist_sync_secs: u64,
+    /// Read-only library mode: chorus writes nothing under a library directory (no playlist
+    /// files); scans and playlist imports still read. Sets the `library_read_only` setting at
+    /// every start (journaled); without the flag the stored setting stands
+    /// (docs/design/SETTINGS.md §Read-only library).
+    #[arg(long, env = "CHORUS_READ_ONLY_LIBRARY")]
+    read_only_library: bool,
+    #[command(flatten)]
+    lrclib: LrclibArgs,
+    #[command(flatten)]
+    discover: chorus_server::discover::DiscoverArgs,
 }
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
@@ -226,18 +268,61 @@ impl OidcArgs {
     }
 }
 
-/// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
 /// A path next to the database file (caches and spools live with the data, not in `/tmp`).
 fn beside_db(db: &std::path::Path, name: &str) -> std::path::PathBuf {
     db.parent().unwrap_or_else(|| std::path::Path::new(".")).join(name)
 }
 
+/// Whose `X-Forwarded-For` is believed: the listed peers plus the trusted proxies (a proxy trusted
+/// to vouch for a person is trusted to report the client's address too; `validate` allowed
+/// --trusted-proxy in proxy-header only).
+fn forwarded_for(
+    from: Vec<std::net::IpAddr>,
+    trusted_proxies: &[std::net::IpAddr],
+) -> anyhow::Result<chorus_api::client_addr::ForwardedFor> {
+    let forwarded_for =
+        chorus_api::client_addr::ForwardedFor::new(from.into_iter().chain(trusted_proxies.iter().copied()))
+            .map_err(|e| anyhow::anyhow!("--forwarded-for-from: {e}"))?;
+    if !forwarded_for.proxies().is_empty() {
+        tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
+    }
+    Ok(forwarded_for)
+}
+
+/// The transcode and art caches, each a directory with a budget in MiB.
+fn open_caches(
+    ffmpeg: PathBuf,
+    (transcode, transcode_mib): (&std::path::Path, u64),
+    (art, art_mib): (&std::path::Path, u64),
+) -> anyhow::Result<(Transcoder, chorus_services::art::ArtCache)> {
+    let transcoder = Transcoder::new(ffmpeg, transcode, transcode_mib * 1024 * 1024)
+        .with_context(|| format!("preparing the transcode cache {}", transcode.display()))?;
+    let art_cache = chorus_services::art::ArtCache::new(art, art_mib * 1024 * 1024)
+        .with_context(|| format!("preparing the art cache {}", art.display()))?;
+    Ok((transcoder, art_cache))
+}
+
+/// With a read-only library, none of chorus's own files (`ours`) may lie inside it.
+async fn check_read_only(
+    store: &Store,
+    settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
+    ours: &[&std::path::Path],
+) -> anyhow::Result<()> {
+    if settings.borrow().library_writes.is_read_only() {
+        let ours: Vec<_> = ours.iter().map(|p| (*p).to_owned()).collect();
+        chorus_server::outside_library(store, &ours).await?;
+    }
+    Ok(())
+}
+
+/// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
 async fn serve(
     store: &Store,
     db: &std::path::Path,
     server_key: Option<&std::path::Path>,
     sink_config: Arc<sinks::SinkConfig>,
     musicbrainz: &MusicBrainzArgs,
+    sources: &chorus_server::metadata::SourceArgs,
     args: ServeArgs,
 ) -> anyhow::Result<()> {
     let ServeArgs {
@@ -246,7 +331,12 @@ async fn serve(
         scan,
         transcode_cache,
         transcode_cache_mib,
+        art_cache,
+        art_cache_mib,
         ffmpeg,
+        loudness,
+        hearing,
+        web,
         oidc,
         insecure_cookies,
         auth_mode,
@@ -255,60 +345,66 @@ async fn serve(
         forwarded_for_from,
         outbox_interval_secs,
         playlist_sync_secs,
+        read_only_library,
+        lrclib,
+        discover,
     } = args;
-    chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
-    // Plain cookies are for development on this machine only: refused anywhere else.
-    anyhow::ensure!(
-        !insecure_cookies || listen.ip().to_canonical().is_loopback(),
-        "--insecure-cookies is only allowed when listening on loopback (127.0.0.1 or ::1), not {listen}"
-    );
-    let public_origin = chorus_api::origin_of(&oidc.public_url)
-        .with_context(|| format!("--public-url {} must be an http(s) URL", oidc.public_url))?;
+    let public_origin = check_flags(auth_mode, &oidc, &trusted_proxies, insecure_cookies, listen)?;
     // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
     let trusted_proxies: Vec<_> = trusted_proxies.into_iter().map(|ip| ip.to_canonical()).collect();
-    // A proxy trusted to vouch for a person is trusted to report the client's address too
-    // (`validate` allowed --trusted-proxy in proxy-header only).
-    let forwarded_for = chorus_api::client_addr::ForwardedFor::new(
-        forwarded_for_from.into_iter().chain(trusted_proxies.iter().copied()),
-    )
-    .map_err(|e| anyhow::anyhow!("--forwarded-for-from: {e}"))?;
-    if !forwarded_for.proxies().is_empty() {
-        tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
-    }
+    let forwarded_for = forwarded_for(forwarded_for_from, &trusted_proxies)?;
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     seed_root(store, &root).await?;
+    // Settings before the scan: the scan's playlist import and read-only mode read them.
+    let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs, read_only_library).await?;
+    let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
+    let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
+    let key_file = key_path(db, server_key);
+    check_read_only(store, &settings, &[db, &key_file, &cache, &art_dir, &beside_db(db, "import-spool")]).await?;
+    let ears = hearing.ears(&ffmpeg);
     if scan {
-        scan_dirs_and_relink(store).await?;
+        scan_dirs_and_relink(store, &ears).await?;
     }
-    let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs).await?;
     let warm_ms = store.warm().await?;
     tracing::info!(warm_ms, "store warmed up");
-    let key_file = key_path(db, server_key);
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
-    let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
-    let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
-        .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
+    let measuring = loudness.measuring(store, &ffmpeg);
+    let (transcoder, art) = open_caches(ffmpeg, (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
-    let state = Arc::new(SubsonicState {
-        store: store.clone(),
-        search: search.clone(),
-        root: root.clone(),
+    // LRCLIB: one client for the background sweep and the API's on-demand lookups (G-220).
+    let lrclib_client = lrclib.client()?;
+    // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
+    // reason logged, when no extractor environment is found.
+    let discover = chorus_server::discover::build(&discover, db, store)?;
+    let media = (transcoder.clone(), art.clone(), discover.clone());
+    // One scan at a time, whoever asks: the native API and Subsonic share the handle.
+    let scans = chorus_services::scans::Scans::with_ears(store.clone(), ears.clone());
+    let state = Arc::new(SubsonicState::new(
+        store.clone(),
+        search.clone(),
+        root.clone(),
         auth,
-        transcoder: transcoder.clone(),
-        scrobbles: scrobbles.clone(),
-    });
+        media,
+        scrobbles.clone(),
+        scans.clone(),
+    ));
+    // One set of sources for the sweeps and the API's on-demand reads: one rate limit.
+    let mb_client = musicbrainz.client()?;
+    let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
+    let lyrics = chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() };
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
-        scans: chorus_services::scans::Scans::new(store.clone()),
+        scans,
         root,
         transcoder,
+        art,
         // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.
         key: ServerKey::load_or_create(&key_file)?,
         deployment,
@@ -319,29 +415,85 @@ async fn serve(
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
-        ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool")),
+        ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool"))
+            .with_lyrics(Arc::new(lyrics))
+            .with_metadata(metadata.clone()),
         server_settings: settings.clone(),
+        discover,
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
-    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz)?;
+    let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
+    let every = secs(musicbrainz.musicbrainz_sweep_secs);
+    let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, every, sources.catalogue.is_some());
+    sweeps.extend(measuring.into_iter().chain(hearing.sweep(store, &ears)));
+    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
+    // Listen imports a restart interrupted continue in the background (G-002).
+    chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
+    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
+    let served = listen_until_stopped(web.over(app)?, listen).await;
+    // Whatever ended the server, stop the background tasks too.
+    background.stop().await;
+    served
+}
+
+/// Refuse flags that contradict each other; the public origin `--public-url` names.
+fn check_flags(
+    auth_mode: AuthMode,
+    oidc: &OidcArgs,
+    trusted_proxies: &[std::net::IpAddr],
+    insecure_cookies: bool,
+    listen: std::net::SocketAddr,
+) -> anyhow::Result<String> {
+    chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), trusted_proxies).map_err(anyhow::Error::msg)?;
+    // Plain cookies are for development on this machine only: refused anywhere else.
+    anyhow::ensure!(
+        !insecure_cookies || listen.ip().to_canonical().is_loopback(),
+        "--insecure-cookies is only allowed when listening on loopback (127.0.0.1 or ::1), not {listen}"
+    );
+    chorus_api::origin_of(&oidc.public_url)
+        .with_context(|| format!("--public-url {} must be an http(s) URL", oidc.public_url))
+}
+
+/// The sweeps that ask the metadata sources, each only when its source is on.
+fn metadata_sweeps(
+    scrobbles: &chorus_services::scrobble::Scrobbles,
+    mb_client: Option<Arc<chorus_metadata_sources::musicbrainz::MusicBrainz>>,
+    metadata: chorus_services::metadata::Metadata,
+    every: std::time::Duration,
+    catalogue: bool,
+) -> Vec<Sweeping> {
+    let mut sweeps = Vec::new();
+    if let Some(client) = mb_client {
+        // The listen resolver and the release matching, both on MusicBrainz's one client: they
+        // send listen texts and album titles out (off with --musicbrainz false).
+        sweeps.push(chorus_server::musicbrainz::resolving(scrobbles, MbLookup(client), every));
+        sweeps.push(chorus_server::metadata::matching(metadata.clone(), every));
+    }
+    if metadata.gathers() {
+        sweeps.push(chorus_server::metadata::gathering(metadata.clone(), every));
+    }
+    if catalogue {
+        sweeps.push(chorus_server::metadata::linking(metadata, every));
+    }
+    sweeps
+}
+
+/// Answer HTTP on `listen` until a shutdown signal.
+async fn listen_until_stopped(app: axum::Router, listen: std::net::SocketAddr) -> anyhow::Result<()> {
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
     let trace = TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<axum::body::Body>| {
         tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
     });
-    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb)).layer(trace);
     let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
     tracing::info!(
         %listen,
         "serving OpenSubsonic on /rest, the native API on /api, logins on /auth, ListenBrainz on /1 and Last.fm on /2.0"
     );
     // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
-    let svc = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
-    let served = axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await;
-    // Whatever ended the server, stop the background tasks too.
-    background.stop().await;
-    served?;
+    let svc = app.layer(trace).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }
 
@@ -351,18 +503,38 @@ async fn seed_settings(
     store: &Store,
     outbox_interval_secs: u64,
     playlist_sync_secs: u64,
+    read_only_library: bool,
 ) -> anyhow::Result<tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>> {
-    let seed = chorus_domain::settings::ServerSettings {
+    use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingLock, SettingValue};
+    let seed = ServerSettings {
         outbox_interval_secs: u32::try_from(outbox_interval_secs).context("--outbox-interval-secs is too large")?,
         playlist_sync_secs: u32::try_from(playlist_sync_secs).context("--playlist-sync-secs is too large")?,
         // No flag: set over the API or `chorusd settings set playlist_dir`.
         playlist_dir: None,
+        ..ServerSettings::default()
     };
     if let Some(why) = seed.invalid() {
         anyhow::bail!("{why}");
     }
     let mut tx = store.write().await?;
-    let now = tx.seed_server_settings(&seed).await?;
+    let mut now = tx.seed_server_settings(&seed).await?;
+    // Unlike the seeds, the read-only flag is forced at every start: a safety switch that a
+    // stored "writable" could silently override would be no switch. It also locks the setting
+    // until a start without the flag (owner, session 012): the API, `chorusd settings set` and
+    // undo refuse to turn it off. A start without the flag lifts every lock.
+    let mut locks = Vec::new();
+    if read_only_library {
+        if !now.library_writes.is_read_only() {
+            let flag = SettingValue::Flag(true);
+            now = tx.set_server_setting(ServerSettingKey::LibraryReadOnly, flag, &chorus_store::Actor::Auto).await?.0;
+            tracing::info!("--read-only-library: library_read_only set");
+        }
+        locks.push(SettingLock::ReadOnlyLibraryFlag);
+    }
+    tx.set_server_setting_locks(&locks).await?;
+    if !locks.is_empty() {
+        tracing::info!(?locks, "settings locked by the command line until a start without these flags");
+    }
     tx.commit().await?;
     if now == seed {
         tracing::info!(?now, "server settings");
@@ -382,7 +554,9 @@ struct Background {
     housekeeping: chorus_server::housekeeping::Housekeeping,
     forwarding: sinks::Forwarding,
     mirroring: Mirroring,
-    resolving: Option<Resolving>,
+    /// The metadata and loudness sweeps.
+    sweeps: Vec<Sweeping>,
+    lyrics: Option<FetchingLyrics>,
 }
 
 impl Background {
@@ -392,9 +566,11 @@ impl Background {
         sealer: chorus_auth::seal::Sealer,
         sink_config: &Arc<sinks::SinkConfig>,
         settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
-        musicbrainz: &MusicBrainzArgs,
-    ) -> anyhow::Result<Self> {
-        Ok(Self {
+        sweeps: Vec<Sweeping>,
+        // LRCLIB's client (shared with on-demand lookups) and the sweep's period; `None`: off.
+        lrclib_sweep: Option<(Arc<chorus_server::lyrics::LrclibLookup>, std::time::Duration)>,
+    ) -> Self {
+        Self {
             // Expired sessions and the playlist-entry re-match, hourly.
             housekeeping: chorus_server::housekeeping::Housekeeping::start(store.clone()),
             // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
@@ -402,27 +578,30 @@ impl Background {
             // The playlist file mirror (after the startup scan, so new library files are matched
             // first); paused while its period is 0.
             mirroring: Mirroring::start(store.clone(), settings.subscribe()),
-            // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
-            resolving: musicbrainz
-                .client()?
-                .map(|c| Resolving::start(scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),
-        })
+            sweeps,
+            // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
+            // The same client as on-demand lookups, so both share its pacing.
+            lyrics: lrclib_sweep.map(|(c, every)| FetchingLyrics::start(store.clone(), c, every)),
+        }
     }
 
     async fn stop(self) {
         self.housekeeping.stop().await;
         self.forwarding.stop().await;
         self.mirroring.stop().await;
-        if let Some(r) = self.resolving {
-            r.stop().await;
+        for sweep in self.sweeps {
+            sweep.stop().await;
+        }
+        if let Some(l) = self.lyrics {
+            l.stop().await;
         }
     }
 }
 
 /// `chorusd import`'s format, by its wire name.
-fn parse_import_source(s: &str) -> Result<ImportSource, String> {
-    ImportSource::parse(s).ok_or_else(|| {
-        let all: Vec<_> = ImportSource::ALL.iter().map(|m| m.as_str()).collect();
+fn parse_import_source(s: &str) -> Result<ImportFormat, String> {
+    ImportFormat::parse(s).ok_or_else(|| {
+        let all: Vec<_> = ImportFormat::ALL.iter().map(|m| m.as_str()).collect();
         format!("unknown format `{s}`; use one of {}", all.join(", "))
     })
 }
@@ -535,9 +714,10 @@ async fn main() -> anyhow::Result<()> {
             scan_and_relink(&store, root).await?;
             print_stats(&store).await?;
         }
-        Cmd::Stats => print_stats(&store).await?,
-        Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(&store, cmd).await?,
-        Cmd::Jobs => chorus_server::admin_cmd::jobs(&store).await?,
+        cmd @ (Cmd::Stats | Cmd::Settings { .. } | Cmd::Jobs | Cmd::ShuffleMetrics(_)) => {
+            report_cmd(&store, cmd).await?;
+        }
+        Cmd::Extract { discover, cmd } => chorus_server::discover::extract_cmd(&discover, &cli.db, &store, cmd).await?,
         Cmd::Dir { cmd } => chorus_server::admin_cmd::dirs(&store, cmd).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,
@@ -547,21 +727,37 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
+        Cmd::Metadata { cmd } => {
+            let art = beside_db(&cli.db, "art-cache");
+            chorus_server::metadata::run(&store, &cli.musicbrainz, &cli.metadata, &art, cmd).await?;
+        }
         Cmd::Playlist { root, cmd } => {
             let root = root.context("--root (or CHORUS_LIBRARY) is required")?;
             let root = LibRoot::new(root).context("the library root must be an absolute path")?;
             chorus_server::playlists::run(&store, root.as_path(), cmd).await?;
         }
         Cmd::Serve(args) => {
-            serve(&store, &cli.db, cli.server_key.as_deref(), Arc::new(cli.sinks.resolve()?), &cli.musicbrainz, *args)
-                .await?;
+            let sinks = Arc::new(cli.sinks.resolve()?);
+            serve(&store, &cli.db, cli.server_key.as_deref(), sinks, &cli.musicbrainz, &cli.metadata, *args).await?;
         }
     }
     store.close().await;
     Ok(())
 }
 
-async fn import_cmd(store: &Store, format: ImportSource, user: &str, paths: &[PathBuf]) -> anyhow::Result<()> {
+/// The commands that read the server's state and print it (the settings' changes are journaled
+/// edits of the same table), kept out of `main`'s dispatch.
+async fn report_cmd(store: &Store, cmd: Cmd) -> anyhow::Result<()> {
+    match cmd {
+        Cmd::Stats => print_stats(store).await,
+        Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(store, cmd).await,
+        Cmd::Jobs => chorus_server::admin_cmd::jobs(store).await,
+        Cmd::ShuffleMetrics(args) => chorus_server::shuffle_cmd::run(store, &args).await,
+        _ => anyhow::bail!("not a report command"),
+    }
+}
+
+async fn import_cmd(store: &Store, format: ImportFormat, user: &str, paths: &[PathBuf]) -> anyhow::Result<()> {
     let id = store.user_by_name(user).await?.with_context(|| format!("no user `{user}`"))?.id;
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
     let (mut stored, mut known) = (0, 0);
@@ -585,6 +781,7 @@ fn key_path(db: &std::path::Path, explicit: Option<&std::path::Path>) -> PathBuf
 async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
     match cmd {
         UserCmd::Add { name, admin } => {
+            let name = chorus_domain::user::UserName::parse(&name)?;
             let mut tx = store.write().await?;
             let id = tx.create_user(&name, admin).await.with_context(|| format!("creating user `{name}`"))?;
             tx.commit().await?;

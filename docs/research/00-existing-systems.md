@@ -28,7 +28,7 @@ _Surveyed in session c25864f3 (an exploration agent over coldstore) and in sessi
   - slskd enqueue untested; the logged-in Bandcamp flow untested;
   - the old Svelte UI still deployed;
   - no claims on files.
-- **Not built:** the ListenBrainz playlist feature (spec `coldstore/docs/TASKS.md:1900-1952`, §157g).
+- **Not built:** the ListenBrainz playlist feature (spec `coldstore/docs/TASKS.md:1900-1952`, §157g). [G-069]
 
 ## tuna (retired by chorus's TUI, M3)
 - **Code:** `~/Projects/apps/tuna`, about 9k lines of Rust: ratatui, ratatui-image, mpv over IPC, souvlaki, rustfft visualiser, lofty, ureq, tiny_http (a web UI), ytm_helper.py.
@@ -53,3 +53,4 @@ chorus replaces it for music; Jellyfin keeps video. A Finamp-compatible API subs
 
 _Updated in session-001 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (M5 from scratch)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

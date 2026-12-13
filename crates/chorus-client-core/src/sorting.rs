@@ -1,0 +1,257 @@
+//! One way to sort every list [G-320, G-118]: which orders a list has, what each is called, and
+//! the sorting itself. Pure, so every client offers the same orders under the same names; the
+//! TUI's `O` menu is drawn from [`ListKind::orders`].
+//!
+//! A list keeps its own order (the playlist's, the search's ranking) as [`Order::Own`]. Rows that
+//! lack the value sorted by come last in both directions; ties keep the list's own order.
+
+use std::cmp::Ordering;
+
+use serde::{Deserialize, Serialize};
+
+use crate::arrange::Sort;
+use chorus_domain::key::{KeyKind, sort_key};
+
+/// A list that can be sorted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ListKind {
+    /// Artists, with their albums inside.
+    Library,
+    Playlists,
+    /// The songs of one playlist.
+    Playlist,
+    /// An artist's albums.
+    Artist,
+    Search,
+    Discover,
+}
+
+/// What a list is sorted by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Order {
+    Own,
+    Title,
+    Artist,
+    Album,
+    Year,
+    Length,
+    Added,
+    Owner,
+    Songs,
+}
+
+impl ListKind {
+    /// Its orders, the default first.
+    pub const fn orders(self) -> &'static [Order] {
+        match self {
+            Self::Library => &[Order::Artist, Order::Added, Order::Year],
+            Self::Playlists => &[Order::Title, Order::Owner, Order::Songs],
+            Self::Playlist => {
+                &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Year, Order::Length, Order::Added]
+            }
+            Self::Artist => &[Order::Year, Order::Title, Order::Added, Order::Songs],
+            Self::Search => &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Year, Order::Length],
+            Self::Discover => &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Length],
+        }
+    }
+
+    pub const fn label(self, order: Order) -> &'static str {
+        match (self, order) {
+            (Self::Playlist, Order::Own) => "the playlist's order",
+            (Self::Search | Self::Discover, Order::Own) => "best match",
+            (_, Order::Own) => "its own order",
+            (Self::Playlists, Order::Title) => "name",
+            (_, Order::Title) => "title",
+            (_, Order::Artist) => "artist",
+            (_, Order::Album) => "album",
+            (_, Order::Year) => "year",
+            (_, Order::Length) => "length",
+            (_, Order::Added) => "when it was added",
+            (_, Order::Owner) => "owner",
+            (_, Order::Songs) => "number of songs",
+        }
+    }
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Library => "the library",
+            Self::Playlists => "playlists",
+            Self::Playlist => "this playlist",
+            Self::Artist => "this artist's albums",
+            Self::Search => "search results",
+            Self::Discover => "Discover results",
+        }
+    }
+}
+
+impl Order {
+    /// Which way an order starts: text A–Z, numbers and dates from the biggest or newest.
+    const fn starts_descending(self) -> bool {
+        matches!(self, Self::Year | Self::Added | Self::Songs)
+    }
+
+    /// "A–Z", "newest first": what the direction means.
+    pub const fn direction(self, reversed: bool) -> &'static str {
+        match (self, reversed) {
+            (Self::Own, false) => "",
+            (Self::Own, true) => "reversed",
+            (Self::Title | Self::Artist | Self::Album | Self::Owner, false) => "A–Z",
+            (Self::Title | Self::Artist | Self::Album | Self::Owner, true) => "Z–A",
+            (Self::Year | Self::Added, false) => "newest first",
+            (Self::Year | Self::Added, true) => "oldest first",
+            (Self::Length, false) => "shortest first",
+            (Self::Length, true) => "longest first",
+            (Self::Songs, false) => "most first",
+            (Self::Songs, true) => "fewest first",
+        }
+    }
+}
+
+/// The order a list is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choice {
+    pub by: Order,
+    #[serde(default)]
+    pub reversed: bool,
+}
+
+impl Choice {
+    pub const fn default_of(list: ListKind) -> Self {
+        Self { by: list.orders()[0], reversed: false }
+    }
+
+    /// Choosing an order: another one starts its usual way, the same one again turns round.
+    #[must_use]
+    pub fn choose(self, by: Order) -> Self {
+        Self { by, reversed: by == self.by && !self.reversed }
+    }
+
+    /// "by year, newest first"; `None` when it is the list's default.
+    pub fn line(self, list: ListKind) -> Option<String> {
+        (self != Self::default_of(list)).then(|| {
+            let way = self.by.direction(self.reversed);
+            let by = list.label(self.by);
+            if way.is_empty() { format!("by {by}") } else { format!("by {by}, {way}") }
+        })
+    }
+
+    /// The library tree's order for this choice.
+    pub const fn library(self) -> Sort {
+        match self.by {
+            Order::Added => Sort::Added,
+            Order::Year => Sort::Year,
+            _ => Sort::Name,
+        }
+    }
+}
+
+/// What a row can be sorted by. Leave out what it doesn't have.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Keys {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub owner: Option<String>,
+    pub year: Option<i64>,
+    pub length: Option<i64>,
+    pub added: Option<i64>,
+    pub songs: Option<i64>,
+}
+
+/// The rows' indexes in the order chosen.
+pub fn order(rows: &[Keys], choice: Choice) -> Vec<usize> {
+    let mut at: Vec<usize> = (0..rows.len()).collect();
+    if choice.by == Order::Own {
+        if choice.reversed {
+            at.reverse();
+        }
+        return at;
+    }
+    let text = |f: fn(&Keys) -> &Option<String>, kind: KeyKind| -> Vec<Option<Value>> {
+        rows.iter().map(|r| f(r).as_deref().and_then(|s| text_key(s, kind)).map(Value::Text)).collect()
+    };
+    let number =
+        |f: fn(&Keys) -> Option<i64>| -> Vec<Option<Value>> { rows.iter().map(|r| f(r).map(Value::Number)).collect() };
+    let values = match choice.by {
+        Order::Own | Order::Title => text(|k| &k.title, KeyKind::Text),
+        Order::Artist => text(|k| &k.artist, KeyKind::Artist),
+        Order::Album => text(|k| &k.album, KeyKind::Text),
+        Order::Owner => text(|k| &k.owner, KeyKind::Text),
+        Order::Year => number(|k| k.year),
+        Order::Length => number(|k| k.length),
+        Order::Added => number(|k| k.added),
+        Order::Songs => number(|k| k.songs),
+    };
+    let descending = choice.by.starts_descending() != choice.reversed;
+    at.sort_by(|a, b| missing_last(values[*a].as_ref(), values[*b].as_ref(), descending));
+    at
+}
+
+/// Without accents and an artist's article; a name of signs only ("!!!") sorts as written.
+fn text_key(s: &str, kind: KeyKind) -> Option<String> {
+    let key = sort_key(s, kind);
+    let key = if key.is_empty() { s.trim().to_lowercase() } else { key };
+    (!key.is_empty()).then_some(key)
+}
+
+/// Rows without the value go last, whichever way the rest is sorted.
+fn missing_last(a: Option<&Value>, b: Option<&Value>, descending: bool) -> Ordering {
+    match (a, b) {
+        (Some(x), Some(y)) if descending => y.cmp(x),
+        (Some(x), Some(y)) => x.cmp(y),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Value {
+    Text(String),
+    Number(i64),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(title: &str, year: Option<i64>) -> Keys {
+        Keys { title: Some(title.into()), year, ..Keys::default() }
+    }
+
+    #[test]
+    fn missing_values_come_last_both_ways_and_ties_keep_the_lists_order() {
+        let rows = [row("b", Some(1990)), row("Á", None), row("c", Some(2020)), row("a2", Some(1990))];
+        let by = |by, reversed| order(&rows, Choice { by, reversed });
+        assert_eq!(by(Order::Year, false), [2, 0, 3, 1]);
+        assert_eq!(by(Order::Year, true), [0, 3, 2, 1]);
+        assert_eq!(by(Order::Own, false), [0, 1, 2, 3]);
+        assert_eq!(by(Order::Own, true), [3, 2, 1, 0]);
+        assert_eq!(by(Order::Title, false).last(), Some(&2));
+    }
+
+    #[test]
+    fn articles_count_only_outside_artists_and_signs_still_sort() {
+        let names = |n: &[&str]| -> Vec<Keys> {
+            n.iter().map(|n| Keys { artist: Some((*n).into()), title: Some((*n).into()), ..Keys::default() }).collect()
+        };
+        let rows = names(&["The Cure", "Dido", "!!!"]);
+        let by = |by| order(&rows, Choice { by, reversed: false });
+        assert_eq!(by(Order::Artist), [2, 0, 1]);
+        assert_eq!(by(Order::Title), [2, 1, 0]);
+    }
+
+    #[test]
+    fn the_same_order_again_turns_round_and_another_starts_its_usual_way() {
+        let start = Choice::default_of(ListKind::Playlist);
+        assert_eq!(start.line(ListKind::Playlist), None);
+        let year = start.choose(Order::Year);
+        assert_eq!(year.line(ListKind::Playlist).as_deref(), Some("by year, newest first"));
+        let oldest = year.choose(Order::Year);
+        assert_eq!(oldest.line(ListKind::Playlist).as_deref(), Some("by year, oldest first"));
+        assert_eq!(oldest.choose(Order::Title), Choice { by: Order::Title, reversed: false });
+    }
+}

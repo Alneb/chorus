@@ -8,11 +8,16 @@
 //! Built so far (M2, docs/design/SINKS-IMPORTS.md):
 //! * [`scrobble::ScrobbleSink`] with [`listenbrainz::ListenBrainz`] and [`lastfm::LastFm`];
 //! * [`import`]: streaming parsers for ListenBrainz, Last.fm, Maloja and Spotify histories;
-//! * [`musicbrainz::MusicBrainz`]: recording search and lookups for the resolver (off by default).
+//! * [`lrclib::Lrclib`]: synced and plain lyrics for songs the files have none for (LYRICS.md §8);
+//! * [`extract`]: the `chorus-extract` sidecar (yt-dlp + ytmusicapi) and its supervisor, and
+//!   [`stream`]: the `StreamProvider` trait with the YouTube Music and YouTube adapters, each
+//!   behind a circuit breaker and a rate bucket (DISCOVERY.md §2, §4).
 
+pub mod extract;
 pub mod http;
 pub mod import;
 pub mod lastfm;
 pub mod listenbrainz;
-pub mod musicbrainz;
+pub mod lrclib;
 pub mod scrobble;
+pub mod stream;

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT default_release_id, default_pinned AS \"pinned!: i64\" FROM release_group WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "default_release_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "default_release_id"
+          }
+        }
+      },
+      {
+        "name": "pinned!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "default_pinned"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "66be06027a58d09ccf154eb7dbd81edb27d9e416badca51e1f81e033c7c49cfc"
+}

@@ -2,12 +2,12 @@
 //! Bodies are chorus-wire's playlist types; design and access rules: docs/design/API-SURFACE.md
 //! §Playlist routes.
 
-use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
+use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{FolderContents, Role};
 use chorus_wire::playlists::{
-    AddEntries, DeletedImportDto, EntriesAdded, FolderDto, FolderPatch, MatchEntry, Members, MoveEntry, NewFolder,
-    NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored,
-    SetMember,
+    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryFound, FindEntry, FolderDto, FolderPatch,
+    MatchEntry, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList,
+    PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, TransferPlaylist,
 };
 use reqwest::Method;
 
@@ -27,6 +27,12 @@ impl Api {
     pub async fn create_playlist(&self, name: &str, folder: Option<PlaylistFolderUid>) -> Result<PlaylistDto, Failure> {
         let body = NewPlaylist { name: name.to_owned(), folder };
         self.send(Method::POST, "api/playlists", Some(&body)).await
+    }
+
+    /// "Save a copy" of a playlist the user can see (the way to edit a chorus-made one): a new
+    /// static playlist of theirs; `name` defaults to the original's.
+    pub async fn copy_playlist(&self, id: PlaylistUid, copy: &CopyPlaylist) -> Result<PlaylistDto, Failure> {
+        self.send(Method::POST, &format!("api/playlists/{id}/copy"), Some(copy)).await
     }
 
     /// Rename and/or move (owner only); a field left `None` is unchanged.
@@ -93,10 +99,37 @@ impl Api {
         self.send(Method::POST, &format!("api/playlists/{id}/entries/match"), Some(&body)).await
     }
 
+    /// Find the stream an unmatched entry names (up to 8 s: the server searches the providers).
+    pub async fn find_entry(&self, id: PlaylistUid, entry: PlaylistEntryUid) -> Result<EntryFound, Failure> {
+        self.send(Method::POST, &format!("api/playlists/{id}/entries/find"), Some(&FindEntry { entry })).await
+    }
+
+    /// The playlist's history of entry edits, newest first (`before`: the previous page's `next`).
+    pub async fn playlist_history(
+        &self,
+        id: PlaylistUid,
+        before: Option<EventUid>,
+        limit: Option<u32>,
+    ) -> Result<PlaylistHistory, Failure> {
+        self.get(&format!("api/playlists/{id}/history{}", crate::api::page_query(before, limit))).await
+    }
+
+    /// Take back one edit of the playlist (refused once undone or when its entries changed since).
+    pub async fn undo_playlist_edit(&self, id: PlaylistUid, edit: EventUid) -> Result<PlaylistDto, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/playlists/{id}/history/{edit}/undo"), None).await
+    }
+
     /// Invite `user` (by name) with `role`, change their role, or (`None`) take them off.
     pub async fn set_member(&self, id: PlaylistUid, user: &str, role: Option<Role>) -> Result<Members, Failure> {
         let body = SetMember { user: user.to_owned(), role };
         self.send(Method::PUT, &format!("api/playlists/{id}/members"), Some(&body)).await
+    }
+
+    /// Hand the playlist to `user` (by name; owner only). The caller stays on as an editor; the
+    /// answer is the playlist as the caller now sees it.
+    pub async fn transfer_playlist(&self, id: PlaylistUid, user: &str) -> Result<PlaylistDto, Failure> {
+        let body = TransferPlaylist { user: user.to_owned() };
+        self.send(Method::PUT, &format!("api/playlists/{id}/owner"), Some(&body)).await
     }
 
     pub async fn create_folder(&self, name: &str, parent: Option<PlaylistFolderUid>) -> Result<FolderDto, Failure> {

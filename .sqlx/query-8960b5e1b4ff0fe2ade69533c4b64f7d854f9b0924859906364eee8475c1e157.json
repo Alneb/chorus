@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO listen_tombstone (user_id, listened_at, messy_key, title_key, deleted_at)\n             VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "8960b5e1b4ff0fe2ade69533c4b64f7d854f9b0924859906364eee8475c1e157"
+}

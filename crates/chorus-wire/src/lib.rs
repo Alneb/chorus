@@ -12,16 +12,22 @@
 //! `Serialize` and `Deserialize`, so either side can read what the other writes.
 
 pub mod accounts;
+pub mod alerts;
 pub mod catalog;
 pub mod connect;
 pub mod curation;
+pub mod discover;
 pub mod edits;
 pub mod error;
+pub mod genres;
 pub mod imports;
+pub mod info;
 pub mod library;
 pub mod likes;
 pub mod links;
 pub mod login;
+pub mod lyrics;
+pub mod metadata;
 pub mod pairing;
 pub mod per_user;
 pub mod playlists;

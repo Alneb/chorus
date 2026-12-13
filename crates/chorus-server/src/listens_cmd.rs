@@ -86,33 +86,36 @@ fn when(ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ms).map_or_else(|| "?".to_owned(), |t| t.format("%Y-%m-%d").to_string())
 }
 
+/// One unlinked text and what is known about it, on two lines.
+fn print_unlinked(g: &chorus_store::UnlinkedGroup) {
+    let release = g.text.release().map(|r| format!(" [{r}]")).unwrap_or_default();
+    println!("({}) {} – {}{}", g.listens, g.text.artist(), g.text.title(), release);
+    let mut notes = vec![format!("key {}", g.key.as_str()), format!("last {}", when(g.last_at.0))];
+    if g.kept_unlinked {
+        notes.push("kept unlinked".to_owned());
+    }
+    match &g.musicbrainz {
+        Some(MbCached::Matched { hit, score, .. }) => {
+            notes.push(format!(
+                "MusicBrainz: “{}” by {} ({}, score {score:.2}), not in the library",
+                hit.title, hit.artist, hit.mbid
+            ));
+        }
+        Some(MbCached::NoMatch { check_again_at, .. }) => {
+            notes.push(format!("MusicBrainz: no match, asks again {}", when(check_again_at.0)));
+        }
+        None => {}
+    }
+    println!("    {}", notes.join(" · "));
+}
+
 /// Run one `chorusd listens` command.
 pub async fn run(store: &Store, mb: &MusicBrainzArgs, cmd: ListensCmd) -> anyhow::Result<()> {
     let scrobbles = Scrobbles::new(store.clone());
     match cmd {
         ListensCmd::Unlinked { user, limit, offset } => {
             let (groups, total) = scrobbles.unlinked(user_id(store, &user).await?, limit, offset).await?;
-            for g in &groups {
-                let release = g.text.release().map(|r| format!(" [{r}]")).unwrap_or_default();
-                println!("({}) {} – {}{}", g.listens, g.text.artist(), g.text.title(), release);
-                let mut notes = vec![format!("key {}", g.key.as_str()), format!("last {}", when(g.last_at.0))];
-                if g.kept_unlinked {
-                    notes.push("kept unlinked".to_owned());
-                }
-                match &g.musicbrainz {
-                    Some(MbCached::Matched { hit, score, .. }) => {
-                        notes.push(format!(
-                            "MusicBrainz: “{}” by {} ({}, score {score:.2}), not in the library",
-                            hit.title, hit.artist, hit.mbid
-                        ));
-                    }
-                    Some(MbCached::NoMatch { check_again_at, .. }) => {
-                        notes.push(format!("MusicBrainz: no match, asks again {}", when(check_again_at.0)));
-                    }
-                    None => {}
-                }
-                println!("    {}", notes.join(" · "));
-            }
+            groups.iter().for_each(print_unlinked);
             println!("{} of {total} unlinked texts", groups.len());
         }
         ListensCmd::Suspicious { user, below, limit } => {
@@ -170,7 +173,8 @@ pub async fn run(store: &Store, mb: &MusicBrainzArgs, cmd: ListensCmd) -> anyhow
             let r = scrobbles.resolve_now(id).await?;
             println!("library resolver: {} linked", r.linked);
             match mb.client()? {
-                Some(lookup) => {
+                Some(client) => {
+                    let lookup = crate::musicbrainz::MbLookup(client);
                     println!("asking MusicBrainz about up to {max_lookups} texts (one a second)…");
                     let r = sweep_user(store, &lookup, id, max_lookups).await?;
                     println!(
@@ -181,7 +185,7 @@ pub async fn run(store: &Store, mb: &MusicBrainzArgs, cmd: ListensCmd) -> anyhow
                         println!("stopped early: {why} (run again later)");
                     }
                 }
-                None => println!("MusicBrainz lookups are off (--musicbrainz turns them on)"),
+                None => println!("MusicBrainz lookups are off (--musicbrainz false); drop it to turn them on"),
             }
         }
     }

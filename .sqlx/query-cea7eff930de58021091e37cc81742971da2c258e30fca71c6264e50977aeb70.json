@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sink_job SET next_at = ?1, updated_at = ?1\n               WHERE account_id = ?2 AND state = 'pending' AND next_at > ?1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "cea7eff930de58021091e37cc81742971da2c258e30fca71c6264e50977aeb70"
+}

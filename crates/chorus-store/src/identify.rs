@@ -14,8 +14,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use chorus_domain::identity::{self, Evidence, GroupFacts, RecordingFacts, Verdict};
 use chorus_domain::title::{Title, mentions_remaster};
+use chorus_metadata::rules::{self as identity, Evidence, GroupFacts, RecordingFacts, Verdict};
 use serde_json::Value;
 
 use crate::merge::{Actor, Decision, MergeKind};
@@ -53,6 +53,14 @@ struct Judged {
     b: usize,
     verdict: Verdict,
     evidence: Vec<Evidence>,
+}
+
+/// A known recording judged against facts that have no row yet ([`WriteTx::judge_against`]).
+pub(crate) struct JudgedRecording {
+    pub(crate) id: i64,
+    pub(crate) uuid: String,
+    pub(crate) verdict: Verdict,
+    pub(crate) evidence: Vec<Evidence>,
 }
 
 fn ids(json: &str) -> Vec<i64> {
@@ -193,7 +201,7 @@ impl WriteTx {
                 features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
                 evidence: evidence.clone(),
                 confidence: Some(TAGLESS_CONFIDENCE),
-                scorer: Some(identity::SCORER),
+                scorer: Some(identity::RULE_SET),
             };
             let event = self.merge(MergeKind::Release, g.id, target.id, &why).await?;
             let (evidence, now) = (serde_json::to_string(&evidence).unwrap_or_default(), self.now().0);
@@ -205,7 +213,7 @@ impl WriteTx {
                 subj,
                 evidence,
                 evidence,
-                identity::SCORER,
+                identity::RULE_SET,
                 TAGLESS_CONFIDENCE,
                 now,
                 event
@@ -229,7 +237,8 @@ impl WriteTx {
         Ok(rows.into_iter().collect())
     }
 
-    async fn identify_recordings(&mut self, report: &mut IdentifyReport) -> Result<()> {
+    /// What the index knows about these recordings (a JSON id list; `None`: every one), by id.
+    async fn recording_candidates(&mut self, only: Option<String>) -> Result<Vec<Candidate<RecordingFacts>>> {
         let rows = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String", r.duration_ms,
                       (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS "title?: String",
@@ -239,11 +248,12 @@ impl WriteTx {
                       (SELECT json_group_array(t.release_id) FROM track t WHERE t.recording_id = r.id) AS "releases!: String",
                       (SELECT group_concat(a.text, ' | ') FROM track t JOIN release_alias a ON a.release_id = t.release_id
                         WHERE t.recording_id = r.id) AS "release_titles?: String"
-               FROM recording r ORDER BY r.id"#
+               FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)) ORDER BY r.id"#,
+            only
         )
         .fetch_all(self.conn())
         .await?;
-        let cands: Vec<Candidate<RecordingFacts>> = rows
+        Ok(rows
             .into_iter()
             .map(|r| Candidate {
                 id: r.id,
@@ -261,8 +271,27 @@ impl WriteTx {
                         .any(mentions_remaster),
                 },
             })
-            .collect();
+            .collect())
+    }
 
+    /// The recordings among `ids` that are (or may be) the one `facts` describe, by the rules the
+    /// scan's merges use: what a stream about to be added is judged against (`remote.rs`).
+    pub(crate) async fn judge_against(&mut self, ids: &[i64], facts: &RecordingFacts) -> Result<Vec<JudgedRecording>> {
+        let list = crate::browse::id_list(ids)?;
+        Ok(self
+            .recording_candidates(Some(list))
+            .await?
+            .into_iter()
+            .map(|c| {
+                let (verdict, evidence) = identity::judge_recordings(&c.facts, facts);
+                JudgedRecording { id: c.id, uuid: c.uuid, verdict, evidence }
+            })
+            .filter(|j| j.verdict != Verdict::Distinct)
+            .collect())
+    }
+
+    async fn identify_recordings(&mut self, report: &mut IdentifyReport) -> Result<()> {
+        let cands = self.recording_candidates(None).await?;
         let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
         for (i, c) in cands.iter().enumerate() {
             let f = &c.facts;
@@ -388,7 +417,7 @@ impl WriteTx {
                     features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
                     evidence,
                     confidence: Some(confidence),
-                    scorer: Some(identity::SCORER),
+                    scorer: Some(identity::RULE_SET),
                 };
                 self.merge(kind, cands[m].id, cands[survivor].id, &why).await?;
                 merged_away.insert(m);
@@ -401,29 +430,40 @@ impl WriteTx {
             if merged_away.contains(&j.a) || merged_away.contains(&j.b) || comps.root(j.a) == comps.root(j.b) {
                 continue;
             }
-            let subj = subjects(&cands[j.a].uuid, &cands[j.b].uuid);
-            let evidence = serde_json::to_string(&j.evidence).unwrap_or_default();
-            let (now, review_uuid) = (self.now().0, crate::library::public_id());
-            let added = sqlx::query!(
-                "INSERT INTO review_item (uuid, kind, subjects, evidence, features, scorer, confidence, created_at)
-                 SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM review_item WHERE kind = ? AND subjects = ?)",
-                review_uuid,
-                review_kind,
-                subj,
-                evidence,
-                evidence,
-                identity::SCORER,
-                confidence,
-                now,
-                review_kind,
-                subj
-            )
-            .execute(self.conn())
-            .await?
-            .rows_affected();
-            opened += added;
+            opened +=
+                self.open_review(review_kind, [&cands[j.a].uuid, &cands[j.b].uuid], &j.evidence, confidence).await?;
         }
         Ok((merged, opened))
+    }
+
+    /// Ask the owner whether two things are one, once per pair (0 when that was asked before).
+    pub(crate) async fn open_review(
+        &mut self,
+        kind: &str,
+        pair: [&str; 2],
+        evidence: &[Evidence],
+        confidence: f64,
+    ) -> Result<u64> {
+        let subj = subjects(pair[0], pair[1]);
+        let evidence = serde_json::to_string(evidence).unwrap_or_default();
+        let (now, review_uuid) = (self.now().0, crate::library::public_id());
+        Ok(sqlx::query!(
+            "INSERT INTO review_item (uuid, kind, subjects, evidence, features, scorer, confidence, created_at)
+             SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM review_item WHERE kind = ? AND subjects = ?)",
+            review_uuid,
+            kind,
+            subj,
+            evidence,
+            evidence,
+            identity::RULE_SET,
+            confidence,
+            now,
+            kind,
+            subj
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected())
     }
 }
 
@@ -524,7 +564,7 @@ pub(crate) mod tests {
         identify(&store).await;
         let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let out =
             tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Reject, owner).await.unwrap();
         tx.commit().await.unwrap();
@@ -544,7 +584,7 @@ pub(crate) mod tests {
         identify(&store).await;
         let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let out =
             tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Accept, owner).await.unwrap();
         tx.commit().await.unwrap();

@@ -11,20 +11,27 @@
 //! depends on its deployment mode ([`mode`]).
 
 pub mod accounts;
+mod alerts;
 pub mod catalog;
 pub mod client_addr;
 mod copy_pins;
 mod copy_rules;
 pub mod curation;
+pub mod discover;
 pub mod edits;
 pub mod extract;
 pub mod found;
+mod genres;
+mod heard;
 pub mod imports;
+mod info;
 pub mod library;
 mod library_dirs;
 pub mod likes;
 pub mod links;
 pub mod login;
+pub mod lyrics;
+pub mod metadata;
 pub mod mode;
 pub mod openapi;
 pub mod pairing;
@@ -33,10 +40,10 @@ pub mod playlists;
 pub mod plays;
 pub mod ports;
 pub mod queue;
+mod service_call;
 pub mod settings;
 pub mod sinks;
 mod snapshot;
-mod store_call;
 pub mod sync;
 
 use std::marker::PhantomData;
@@ -50,11 +57,12 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chorus_auth::oidc::Oidc;
-use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, device_for_api_key, hash_api_key};
+use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
 use chorus_domain::path::LibRoot;
 use chorus_domain::scope::{RequiredScope, Scope, presets};
+use chorus_services::model::{DeviceRow, UserRow};
 use chorus_services::transcode::Transcoder;
-use chorus_store::{DeviceRow, Store, UserRow};
+use chorus_services::{Services, Store};
 pub use chorus_wire::error::ErrorBody;
 use chorus_wire::login::{Me, Via};
 use tracing::warn;
@@ -77,6 +85,8 @@ pub struct ApiState {
     /// The library root (streams and covers are files under it).
     pub root: LibRoot,
     pub transcoder: Transcoder,
+    /// Cover art copies and thumbnails (chorus-services `art`).
+    pub art: chorus_services::art::ArtCache,
     /// Signs stream and cover URLs.
     pub key: ServerKey,
     /// The deployment mode and what it needs (see [`mode`]).
@@ -102,6 +112,9 @@ pub struct ApiState {
     pub ports: ports::Ports,
     /// The server settings in force; the background loops watch it (see [`settings`]).
     pub server_settings: tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
+    /// The stream providers and the extractor (chorus-services `discover`; `Discover::none()`
+    /// when this server runs no discovery).
+    pub discover: chorus_services::discover::Discover,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -117,9 +130,20 @@ impl ApiState {
         if self.secure_cookies { COOKIE_SECURE } else { COOKIE_PLAIN }
     }
 
+    /// What playback delivers with.
+    const fn media(&self) -> chorus_services::playback::Media<'_> {
+        chorus_services::playback::Media { transcoder: &self.transcoder, discover: &self.discover }
+    }
+
     /// The identity provider, in the OIDC modes.
     pub const fn oidc(&self) -> Option<&Oidc> {
         self.deployment.oidc()
+    }
+
+    /// The use cases. Every read and write goes through here: this is the only place in the
+    /// adapter that touches the store field (`tests/layers.rs` checks; docs/REFACTOR-services.md).
+    pub const fn svc(&self) -> Services<'_> {
+        Services::new(&self.store)
     }
 }
 
@@ -146,6 +170,14 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::album))
         .routes(routes!(library::tracks))
         .routes(routes!(library::track))
+        .routes(routes!(library::track_skips))
+        .routes(routes!(library::track_waveform))
+        .routes(routes!(library::random_tracks))
+        .routes(routes!(genres::genres))
+        .routes(routes!(genres::genre_tracks))
+        .routes(routes!(genres::genre_albums))
+        .routes(routes!(info::artist_info))
+        .routes(routes!(info::release_group_info))
         .routes(routes!(library::search))
         // library model (A6): release groups, editions, recordings, copies, artist profiles
         .routes(routes!(catalog::release_groups))
@@ -153,28 +185,35 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(catalog::release, edits::edit_release))
         .routes(routes!(catalog::recording, edits::edit_recording))
         .routes(routes!(catalog::recording_copies))
+        .routes(routes!(lyrics::recording_lyrics))
+        .routes(routes!(lyrics::fetch_recording_lyrics))
+        // the sources explorer (METADATA.md §11)
+        .routes(routes!(metadata::entity_sources))
+        .routes(routes!(metadata::link_entity_source))
+        .routes(routes!(metadata::unlink_entity_source))
+        .routes(routes!(metadata::use_entity_claim))
+        .routes(routes!(metadata::metadata_sources))
+        .routes(routes!(metadata::metadata_record))
+        .routes(routes!(metadata::metadata_lookup))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))
         .routes(routes!(edits::move_track))
+        .routes(routes!(edits::split_recording))
+        .routes(routes!(edits::split_release))
+        .routes(routes!(edits::split_release_group))
         .routes(routes!(edits::credit_rules, edits::put_credit_rule))
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
+        .routes(routes!(heard::heard_albums))
+        .routes(routes!(heard::heard_songs))
+        .routes(routes!(heard::heard_artists))
+        .routes(routes!(heard::listen_stats))
         .routes(routes!(likes::list))
         .routes(routes!(likes::put, likes::delete))
         .routes(routes!(likes::delete_listen))
-        .routes(routes!(playlists::list, playlists::create))
-        .routes(routes!(playlists::get, playlists::patch, playlists::delete))
-        .routes(routes!(playlists::add_entries))
-        .routes(routes!(playlists::move_entry))
-        .routes(routes!(playlists::remove_entries))
-        .routes(routes!(playlists::match_entry))
-        .routes(routes!(playlists::set_member))
-        .routes(routes!(playlists::create_folder))
-        .routes(routes!(playlists::patch_folder, playlists::delete_folder))
-        .routes(routes!(playlists::deleted_imports))
-        .routes(routes!(playlists::restore_import))
+        .merge(playlist_routes())
         // per-user marks (A6)
         .routes(routes!(per_user::stars))
         .routes(routes!(per_user::star, per_user::unstar))
@@ -205,7 +244,35 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::stream))
         .routes(routes!(library::stream_copy))
         .routes(routes!(library::cover))
+        .routes(routes!(info::artist_image))
         .merge(curation_routes())
+        .routes(routes!(discover::search))
+        .routes(routes!(discover::materialise))
+        .routes(routes!(discover::providers))
+        .routes(routes!(discover::admin_extractor))
+        .routes(routes!(discover::admin_extractor_hold))
+        .routes(routes!(discover::admin_extractor_check))
+}
+
+/// Playlists, their entries, members, folders and imports.
+fn playlist_routes() -> OpenApiRouter<Arc<ApiState>> {
+    OpenApiRouter::new()
+        .routes(routes!(playlists::list, playlists::create))
+        .routes(routes!(playlists::get, playlists::patch, playlists::delete))
+        .routes(routes!(playlists::copy))
+        .routes(routes!(playlists::add_entries))
+        .routes(routes!(playlists::move_entry))
+        .routes(routes!(playlists::remove_entries))
+        .routes(routes!(playlists::match_entry))
+        .routes(routes!(playlists::find_entry))
+        .routes(routes!(playlists::history))
+        .routes(routes!(playlists::undo_edit))
+        .routes(routes!(playlists::set_member))
+        .routes(routes!(playlists::transfer))
+        .routes(routes!(playlists::create_folder))
+        .routes(routes!(playlists::patch_folder, playlists::delete_folder))
+        .routes(routes!(playlists::deleted_imports))
+        .routes(routes!(playlists::restore_import))
 }
 
 /// Accounts, devices, scrobble sinks and imports (A6).
@@ -215,6 +282,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::logout_me))
         .routes(routes!(accounts::devices, accounts::create_device))
         .routes(routes!(accounts::device_password))
+        .routes(routes!(accounts::device_stream_quality, accounts::set_device_stream_quality))
         .routes(routes!(accounts::revoke_device))
         .routes(routes!(accounts::users, accounts::create_user))
         .routes(routes!(settings::server_get, settings::server_patch))
@@ -228,6 +296,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library_dirs::list, library_dirs::add))
         .routes(routes!(library_dirs::set, library_dirs::remove))
         .routes(routes!(sinks::list))
+        .routes(routes!(alerts::list))
         .routes(routes!(sinks::set_listenbrainz))
         .routes(routes!(sinks::lastfm_start))
         .routes(routes!(sinks::lastfm_finish))
@@ -429,14 +498,15 @@ pub(crate) async fn principal(
     if let Some(bearer) =
         headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "))
     {
-        let device = device_for_api_key(&state.store, bearer).await.map_err(|e| internal(&e))?;
+        let device = state.svc().accounts().device_for_api_key(bearer).await.map_err(|e| internal(&e))?;
         return Ok(Principal::Device(device.ok_or(ApiError::Unauthenticated)?));
     }
     let Some(token) = cookie(headers, state.cookie_name()) else { return proxy_principal(state, headers, peer).await };
     let hash = hash_api_key(token);
     let now = now_ms();
     let session = state
-        .store
+        .svc()
+        .accounts()
         .session(&hash, now, now - SESSION_MAX_AGE_MS)
         .await
         .map_err(|e| internal(&e))?
@@ -447,9 +517,7 @@ pub(crate) async fn principal(
     }
     // Slide the expiry at most once a minute, so reads don't all become writes.
     if now - session.last_used_ms > 60_000 {
-        let mut tx = state.store.write().await.map_err(|e| internal(&e))?;
-        tx.touch_session(&hash, now + SESSION_TTL_MS).await.map_err(|e| internal(&e))?;
-        tx.commit().await.map_err(|e| internal(&e))?;
+        state.svc().accounts().touch_session(&hash, now + SESSION_TTL_MS).await.map_err(|e| internal(&e))?;
     }
     Ok(Principal::Session(session.user))
 }
@@ -459,7 +527,7 @@ pub(crate) async fn principal(
 async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpAddr>) -> Result<Principal, ApiError> {
     let Some(trust) = state.deployment.proxy() else { return Err(ApiError::Unauthenticated) };
     let Some(id) = trust.identity(peer, headers) else { return Err(ApiError::Unauthenticated) };
-    let user = state.store.user_by_name(&id.user).await.map_err(|e| {
+    let user = state.svc().accounts().user_by_name(&id.user).await.map_err(|e| {
         warn!(error = %e, "proxy user lookup failed");
         ApiError::Internal
     })?;

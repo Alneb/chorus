@@ -15,23 +15,37 @@
 //!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
 //!   [`StoreError::Corrupt`], never a silent default.
 
+mod audio_facts;
 mod auth;
 mod browse;
+mod browser_device;
 mod catalog;
+mod claim;
 mod copy_pin;
 mod copy_rule;
+mod extractor;
+mod genre;
+mod heard;
 mod identify;
+mod import_job;
 mod jobs;
 mod journal;
 mod library;
 mod library_dir;
 mod like;
 mod links;
+mod listen_stats;
+mod loudness;
+mod lyrics;
 mod merge;
+mod packed;
+mod picture;
 mod playlist;
 mod playlist_mirror;
 mod queue;
 mod rating;
+mod release_facts;
+mod remote;
 mod review;
 mod scan;
 mod scrobble;
@@ -39,7 +53,9 @@ mod search;
 mod settings;
 mod sink;
 mod sync;
+mod track_order;
 mod uid;
+mod visiting;
 mod write;
 
 use std::path::Path;
@@ -51,17 +67,26 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
+pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
-pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
+pub use browse::{
+    AlbumOrder, AlbumRow, ArtFile, ArtistRow, Editions, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource,
+    TrackRow,
+};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
 };
+pub use claim::{ClaimCount, NewClaim};
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
+pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
+pub use genre::GenreRow;
+pub use heard::{Heard, HeardOrder, HeardQuery};
 pub use identify::IdentifyReport;
+pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
 pub use library::{
@@ -70,19 +95,32 @@ pub use library::{
 pub use library_dir::{LibraryDirRow, Removed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
-pub use merge::{Actor, CreditRuleRow, Decision, Edit, Mark, MarkEvent, MergeKind, SettingEvent};
-pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow};
+pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
+pub use loudness::Unmeasured;
+pub use lyrics::{SidecarVersion, StoredLyrics};
+pub use merge::{
+    Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
+    PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
+};
+pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture};
+pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
-pub use queue::{QueueRefusal, StoredQueue};
+pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
+pub use release_facts::{RecordingToAsk, ReleaseFacts, ReleaseToAsk};
+pub use remote::{Materialised, NewStream, Placed};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{
     Claimed, DeletedListen, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal,
     RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
 };
-pub use sink::{SinkAccount, SinkError, SinkNote, SinkSummary};
+#[cfg(any(test, feature = "test-util"))]
+pub use sink::test_support as sink_test_support;
+pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use sync::{ChangeEntry, SyncWindow};
+pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
+pub use visiting::Visitor;
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.
@@ -115,6 +153,10 @@ pub enum StoreError {
     /// The user may see it but not do this (a viewer editing a shared playlist).
     #[error("not allowed: {0}")]
     Forbidden(&'static str),
+    /// A change that how the server was started forbids (a setting locked by a start flag): not
+    /// the caller's mistake in the request, nor ours; the message names what to change.
+    #[error("conflict: {0}")]
+    Conflict(String),
 }
 
 impl StoreError {
@@ -199,7 +241,7 @@ impl Store {
     pub async fn warm(&self) -> Result<u128> {
         let started = std::time::Instant::now();
         self.counts().await?;
-        self.albums(AlbumOrder::AlphabeticalByName, 0, 500).await?;
+        self.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 500).await?;
         self.tracks_page(1, 0).await?;
         Ok(started.elapsed().as_millis())
     }
@@ -268,6 +310,7 @@ pub mod testutil {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                genres: Vec::new(),
             },
         }
     }

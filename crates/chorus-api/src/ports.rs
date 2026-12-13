@@ -4,8 +4,11 @@
 //! live in chorus-server (over chorus-providers), which depends on this crate, so the API reaches
 //! them through these traits; tests plug in fakes.
 //!
+//! On-demand lyrics lookups ([`LyricsFetch`]) are a port too: LRCLIB's client lives in
+//! chorus-server with the background sweep, which shares it.
+//!
 //! [`Ports`] also keeps the two flows' in-memory state: Last.fm web-auths in progress and the
-//! listen imports of this process (see [`crate::imports`]).
+//! listen imports (see [`crate::imports`]; their state is in the database since G-002).
 
 use std::collections::HashMap;
 use std::fmt::Debug;
@@ -15,10 +18,14 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use chorus_domain::id::UserId;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Id, UserId};
+use chorus_domain::listen::ImportFormat;
+use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
-use chorus_wire::imports::{ImportFileReport, ImportId, ImportStatus};
+use chorus_domain::time::UnixMs;
+use chorus_services::lyrics_fetch::LookupNow;
+use chorus_wire::imports::ImportFileReport;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -40,16 +47,27 @@ pub struct LastFmSession {
     pub key: Secret<String>,
 }
 
-/// Checking and linking sink credentials (chorus-server's ListenBrainz and Last.fm clients).
+/// Checking and linking sink credentials (chorus-server's ListenBrainz and Last.fm clients), at
+/// any server that speaks the protocol.
 pub trait SinkLinks: Send + Sync + Debug {
     /// Whether Last.fm can be linked at all on this server.
     fn lastfm_available(&self) -> bool;
-    /// Check a ListenBrainz token with the service; the account name it belongs to.
-    fn check_lb_token<'a>(&'a self, token: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>>;
-    /// Start Last.fm's web-auth: (request token, the page the person approves it on).
-    fn lastfm_start(&self) -> BoxFuture<'_, Result<(String, String), LinkError>>;
+    /// Where an account goes when the caller names no server.
+    fn default_url(&self, protocol: Sink) -> BaseUrl;
+    /// Check a ListenBrainz token with the server at `url`; the account name it belongs to.
+    fn check_lb_token<'a>(
+        &'a self,
+        url: &'a BaseUrl,
+        token: &'a Secret<String>,
+    ) -> BoxFuture<'a, Result<String, LinkError>>;
+    /// Start Last.fm's web-auth at `url`: (request token, the page the person approves it on).
+    fn lastfm_start<'a>(&'a self, url: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>>;
     /// The session once the person approved the token; `None` while they haven't yet.
-    fn lastfm_session<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>>;
+    fn lastfm_session<'a>(
+        &'a self,
+        url: &'a BaseUrl,
+        token: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>>;
 }
 
 /// The listen-history import pipeline (chorus-server `import`).
@@ -60,10 +78,16 @@ pub trait ListenImports: Send + Sync + Debug {
     fn import_file<'a>(
         &'a self,
         user: UserId,
-        format: ImportSource,
+        format: ImportFormat,
         name: &'a str,
         path: &'a Path,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>>;
+}
+
+/// Looking up one recording's lyrics now (chorus-server's LRCLIB client, the one the background
+/// sweep uses, so both share its one-request-a-second pacing). `None` when lookups are off.
+pub trait LyricsFetch: Send + Sync + Debug {
+    fn lookup_now(&self, recording: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>>;
 }
 
 /// The default when nothing is plugged in (tests, tools): every call says it isn't available.
@@ -77,15 +101,23 @@ impl SinkLinks for Unwired {
         false
     }
 
-    fn check_lb_token<'a>(&'a self, _: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
+    fn default_url(&self, protocol: Sink) -> BaseUrl {
+        protocol.default_url()
+    }
+
+    fn check_lb_token<'a>(&'a self, _: &'a BaseUrl, _: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
         Box::pin(async { Err(LinkError::NotConfigured(UNWIRED)) })
     }
 
-    fn lastfm_start(&self) -> BoxFuture<'_, Result<(String, String), LinkError>> {
+    fn lastfm_start<'a>(&'a self, _: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>> {
         Box::pin(async { Err(LinkError::NotConfigured(UNWIRED)) })
     }
 
-    fn lastfm_session<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
+    fn lastfm_session<'a>(
+        &'a self,
+        _: &'a BaseUrl,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
         Box::pin(async { Err(LinkError::NotConfigured(UNWIRED)) })
     }
 }
@@ -94,7 +126,7 @@ impl ListenImports for Unwired {
     fn import_file<'a>(
         &'a self,
         _: UserId,
-        _: ImportSource,
+        _: ImportFormat,
         _: &'a str,
         _: &'a Path,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>> {
@@ -102,16 +134,21 @@ impl ListenImports for Unwired {
     }
 }
 
+impl LyricsFetch for Unwired {
+    fn lookup_now(&self, _: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>> {
+        Box::pin(async { None })
+    }
+}
+
 /// Last.fm's request tokens live 60 minutes.
 const LASTFM_TOKEN_LIFE: Duration = Duration::from_secs(60 * 60);
-/// Finished imports kept for their reports (the oldest go first), per process.
-const KEPT_IMPORTS: usize = 100;
-
-/// One listen import of this process.
+/// A Last.fm web-auth in progress: who started it, for which server, and what it starts with.
 #[derive(Debug, Clone)]
-pub(crate) struct ImportJob {
+pub(crate) struct PendingLastFm {
     pub user: UserId,
-    pub status: ImportStatus,
+    pub base_url: BaseUrl,
+    pub backfill_since: Option<UnixMs>,
+    at: Instant,
 }
 
 /// The ports and the in-memory state of their flows.
@@ -119,33 +156,16 @@ pub(crate) struct ImportJob {
 pub struct Ports {
     pub links: Arc<dyn SinkLinks>,
     pub imports: Arc<dyn ListenImports>,
+    /// On-demand lyrics lookups (off unless `chorusd` plugs LRCLIB in: [`Ports::with_lyrics`]).
+    pub lyrics: Arc<dyn LyricsFetch>,
     /// Where uploaded export files wait while they are imported (`chorusd` puts it next to the
     /// database; not `/tmp`, which may be RAM).
     pub spool: PathBuf,
-    /// Last.fm web-auths started: request token → (who started it, when).
-    lastfm_pending: Mutex<HashMap<String, (UserId, Instant)>>,
-    jobs: Mutex<Jobs>,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct Jobs {
-    next: ImportId,
-    pub by_id: std::collections::BTreeMap<ImportId, ImportJob>,
-}
-
-impl Jobs {
-    /// A new job's id; the oldest finished ones beyond [`KEPT_IMPORTS`] are forgotten.
-    pub fn add(&mut self, user: UserId, mut status: ImportStatus) -> ImportId {
-        self.next += 1;
-        status.id = self.next;
-        self.by_id.insert(self.next, ImportJob { user, status });
-        let finished: Vec<ImportId> =
-            self.by_id.iter().filter(|(_, j)| j.status.finished_at.is_some()).map(|(id, _)| *id).collect();
-        for id in finished.iter().take(finished.len().saturating_sub(KEPT_IMPORTS)) {
-            self.by_id.remove(id);
-        }
-        self.next
-    }
+    /// The metadata sources `chorusd` wired (MusicBrainz, the catalogue file): none until
+    /// [`Ports::with_metadata`].
+    pub metadata: Option<chorus_services::metadata::Metadata>,
+    /// Last.fm web-auths started, by request token.
+    lastfm_pending: Mutex<HashMap<String, PendingLastFm>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -158,10 +178,25 @@ impl Ports {
         Self {
             links,
             imports,
+            lyrics: Arc::new(Unwired),
             spool: std::env::temp_dir().join("chorus-imports"),
+            metadata: None,
             lastfm_pending: Mutex::default(),
-            jobs: Mutex::default(),
         }
+    }
+
+    /// Look lyrics up on demand through `lyrics`.
+    #[must_use]
+    pub fn with_lyrics(mut self, lyrics: Arc<dyn LyricsFetch>) -> Self {
+        self.lyrics = lyrics;
+        self
+    }
+
+    /// Ask these metadata sources (shared with the background sweeps: one rate limit).
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: chorus_services::metadata::Metadata) -> Self {
+        self.metadata = Some(metadata);
+        self
     }
 
     /// Spool uploads under `dir` instead of the system temp dir.
@@ -176,23 +211,19 @@ impl Ports {
         Self::new(Arc::new(Unwired), Arc::new(Unwired))
     }
 
-    /// Remember that `user` started a Last.fm web-auth with `token`.
-    pub(crate) fn lastfm_started(&self, user: UserId, token: &str) {
+    /// Remember that `user` started a Last.fm web-auth with `token` for an account at `base_url`.
+    pub(crate) fn lastfm_started(&self, user: UserId, token: &str, base_url: BaseUrl, backfill_since: Option<UnixMs>) {
         let mut pending = lock(&self.lastfm_pending);
-        pending.retain(|_, (_, at)| at.elapsed() < LASTFM_TOKEN_LIFE);
-        pending.insert(token.to_owned(), (user, Instant::now()));
+        pending.retain(|_, p| p.at.elapsed() < LASTFM_TOKEN_LIFE);
+        pending.insert(token.to_owned(), PendingLastFm { user, base_url, backfill_since, at: Instant::now() });
     }
 
-    /// Whether `user` started a web-auth with `token` that hasn't expired.
-    pub(crate) fn lastfm_is_pending(&self, user: UserId, token: &str) -> bool {
-        lock(&self.lastfm_pending).get(token).is_some_and(|(u, at)| *u == user && at.elapsed() < LASTFM_TOKEN_LIFE)
+    /// The web-auth `user` started with `token`, unless it expired (someone else's is `None`).
+    pub(crate) fn lastfm_pending(&self, user: UserId, token: &str) -> Option<PendingLastFm> {
+        lock(&self.lastfm_pending).get(token).filter(|p| p.user == user && p.at.elapsed() < LASTFM_TOKEN_LIFE).cloned()
     }
 
     pub(crate) fn lastfm_done(&self, token: &str) {
         lock(&self.lastfm_pending).remove(token);
-    }
-
-    pub(crate) fn jobs(&self) -> MutexGuard<'_, Jobs> {
-        lock(&self.jobs)
     }
 }

@@ -18,6 +18,8 @@ Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on
 | `audio` | `AudioBackend` trait, `FakeBackend` (tests), the real `Engine` (`decode`, `convert`, `engine`, `source`, `output`; the cpal device behind the default `cpal` feature) | **built** (session 004), see §AudioBackend |
 | `outbox` | durable play events, flushed to `POST /api/plays` | **built (M3)** |
 | `connect` | Chorus Connect on `/api/events` (announce, report, obey, transfer) | designed (§Connect) |
+| `cover`, `accent`, `search`, `explore`, `account_settings`, `prefs`, `media_keys` | covers on disk, the accent, online/offline search choice, explore pages, the user's settings, preference files, MPRIS | **built (session 012)**, see §Covers, accent… |
+| `lyrics` | a recording's lyrics (online, cached per recording on disk), the best version, the sung line | **built (session 012)**, [LYRICS.md](LYRICS.md) §9 |
 | `offline` | pins + smart cache within a byte budget | designed (§Offline) |
 
 **Dependencies:** chorus-domain (types and rules, no IO), chorus-wire (the API's bodies and socket messages, §Wire types), reqwest (rustls), sqlx (SQLite, the same version and C library as the server: two different SQLite bindings in one workspace collide on `links = "sqlite3"`), tokio, uuid (v4 play ids). The audio stack (symphonia, cpal, rtrb, rubato) sits behind the **`cpal` feature** so the Android build (ExoPlayer renders) never compiles it. client-core never depends on server crates; tests do (dev-dependencies) to run a real chorusd in process.
@@ -145,11 +147,18 @@ A tokio task owning, and alone owning:
   - **422/400 (`Refused`):** that intent is dropped and reported in `Snapshot.error`.
   - **Unreachable/5xx (`Retry`):** retried after 1 s, doubling to 60 s. Intents pile up offline and replay on reconnect.
   - **401/403:** held until restart, with "log in again".
-- **Someone else's edit** reaches the player as `Command::Adopt(QueueDto)` (from `connect::follow_sync`: a `changed` push, then a sync pass that refetched the queue). Older versions are ignored. While an intent is in flight, the newer queue is **stashed** and adopted after the answer: adopting it at once could replay an intent the server had already applied (the duplicate-append race).
+- **Someone else's edit** reaches the player as `Command::Adopt(QueueDto)` (from the session's sync loop: a `changed` push, then a sync pass that refetched the queue). Older versions are ignored. While an intent is in flight, the newer queue is **stashed** and adopted after the answer: adopting it at once could replay an intent the server had already applied (the duplicate-append race).
 - **Entry ids.** `QueueDto` has no id counter, so a client's ids are provisional. Each intent remembers the ids it created. When a re-derivation or the server's answer mints others, later intents naming them (`jump`, `remove`, `move`) are rewritten, and the actor remaps the playing and preloaded entries through the same map, so playback continues without a restart. Test: `a_stale_edit_is_replayed_on_the_servers_queue_and_playback_follows_the_ids` (one `started` event across a 409 and an id remap).
 - **An intent that no longer fits** (it removes an entry someone else already removed) is dropped with a notice; the others still apply.
 - **Following the queue.** After any re-derivation, if the queue's current entry is no longer the one playing (a remote tapped a row, or removed what played), the actor plays the new current; if nothing is current, it stops.
-- **Not yet:** pending intents live in memory (a crash loses unsent offline edits; persisting them in the mirror is a small follow-up). Position goes to the server through Connect `state` reports, never as a queue edit.
+- **Pending intents survive a restart** (session 017, G-009): after every change to the base or
+  the intents, the actor hands `PendingQueue { base, ops }` to one writer task (a watch channel,
+  so only the latest is written and saves never overtake each other), which keeps it in the
+  mirror's `queue_pending` row (`PendingStore`, implemented by `Mirror`; no row when nothing is
+  pending). At start the actor restores them before taking commands (`QueueSync::restore`
+  replays the ops on their base; those that no longer fit are dropped and logged) and sends
+  them; the mirrored server queue then arrives by `Adopt` and the intents are replayed on it as
+  usual. Position goes to the server through Connect `state` reports, never as a queue edit.
 
 ## AudioBackend
 
@@ -219,7 +228,7 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 - `output`: `Silent` plays in real time; `Wav` writes exactly the track, every frame, then silence; `plays_on_the_device` (ignored in the gate, no sound card there) passed by hand on this machine on 2026-12-09: 1 s at 30 %, `Ended` at 1,000 ms, no underruns.
 - `tests/audio.rs`, against a real chorusd: two library tracks as real Opus files, played from their **signed stream URLs** over HTTP, preloaded, rendered gaplessly into a WAV and checked sample by sample. Plus a streamed track started at 2 s, which seeks with Range and plays the last second in real time.
 
-**Not yet:** ReplayGain; a real multichannel downmix; the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music); device changes (a headset unplugged) are logged by cpal's error callback but don't reopen the stream; HTTP reads have no retry (a dropped connection fails the track: `Failed`, and the player moves on).
+**Not yet:** ReplayGain; a real multichannel downmix; the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music); device changes (a headset unplugged) are logged by cpal's error callback but don't reopen the stream; HTTP reads have no retry (a dropped connection fails the track: `Failed`, and the player moves on). [G-010, G-011]
 
 ## The play-event outbox (`outbox`)
 
@@ -229,7 +238,215 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 - On `Retry` it backs off (1 s doubling to 5 min) and is woken early by a new event or by the network coming back; on `HoldForCredentials` it stops and reports "log in again".
 - Needs a device key with `scrobble` (every `chorus_app` key has it).
 
-## Offline manager (designed, not built in M3)
+## The offline plan (session 012) [G-078]
+
+What a client can do with no server, per API operation and the client-core call behind it. The
+classes:
+- **mirror**: a read the local mirror answers (`Reads` on a synced `Mirror`); the same answer as
+  the server's, proven by `tests/parity.rs` for every id the fixture holds.
+- **queued**: a write that works offline. It is applied to the mirror at once and sent later, in
+  order: the safe writes of `writes::Op` (owner, session 007: only writes that are idempotent on
+  the server), the play-event outbox, and the queue's intents (replayed on the server's queue,
+  §Queue sync).
+- **online**: needs the server. Offline the call fails with `Failure::Unreachable` (admission
+  `Retry`); a UI shows it as unavailable rather than queueing it. This covers renames, deletes,
+  member changes (a late replay could undo someone else's edit), curation, admin, logins and
+  scrobble services, and the media URLs (audio offline is the offline manager's: pinned files).
+
+Enforced by `tests/parity.rs::the_offline_plan_in_client_core_md_matches_the_code`: every
+operation of the OpenAPI document is in this table exactly once; the `mirror` rows are exactly the
+parity test's `MIRRORED`; every `ONLINE_ONLY` read is `online`; the `queued` rows are exactly the
+operations `writes::Op`'s variants send (an exhaustive `match`, so a new variant fails to compile
+until it is placed) plus the play outbox and the queue edit. A new route fails until it is added
+here.
+
+Prior art: offline-capable players (Symfonium; Finamp, MPL-2.0) browse and play downloaded
+music offline and mark what needs the server as unavailable. We take that split for reads and add
+a queue for the safe writes (MIRROR.md §Writes); renames, deletes and member changes are never
+queued, by the owner's rule above. Nothing was copied; only the behaviour was looked at.
+
+| Operation | Route | Offline | client-core |
+|---|---|---|---|
+| `account_change_password` | `PUT /api/me/password` | online | — (browser only, or a person's own account action) |
+| `account_create_device` | `POST /api/devices` | online | — (browser only, or a person's own account action) |
+| `account_device_password` | `GET /api/devices/{id}/password` | online | — (browser only, or a person's own account action) |
+| `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
+| `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) [G-033] |
+| `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server makes every provider call; remote hits are stateless, DISCOVERY.md §6) [G-162] |
+| `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) [G-165] |
+| `track_waveform` | `GET /api/library/tracks/{id}/waveform` | online | `track_waveform` (offline, or for a stream: a plain position bar) [G-344] |
+| `track_skips` | `GET /api/library/tracks/{id}/skips` | online | `track_skips` (the player asks for a `streamed` track and jumps over the parts) [G-256] |
+| `discover_providers` | `GET /api/discover/providers` | online | `discover_providers`, `discover::providers` (live provider and extractor health) [G-189] |
+| `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
+| `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
+| `admin_create_user` | `POST /api/admin/users` | online | — (browser only, or a person's own account action) |
+| `admin_devices` | `GET /api/admin/devices` | online | — (browser only, or a person's own account action) |
+| `admin_extractor` | `GET /api/admin/extractor` | online | `admin_extractor` (`chorusd extract status`) [G-161] |
+| `admin_extractor_hold` | `POST /api/admin/extractor/hold` | online | `set_extractor_hold` (`chorusd extract hold`/`release`) [G-161] |
+| `admin_extractor_check` | `POST /api/admin/extractor/check` | online | `check_extractor` (`chorusd extract update`) [G-161] |
+| `admin_import_playlist_dir` | `POST /api/admin/playlists/imports` | online | — (browser only, or a person's own account action) |
+| `admin_library_dirs` | `GET /api/admin/library-dirs` | online | `admin_library_dirs` |
+| `admin_logout_user` | `POST /api/admin/users/{user}/logout` | online | — (browser only, or a person's own account action) |
+| `admin_remove_library_dir` | `DELETE /api/admin/library-dirs/{id}` | online | `admin_remove_library_dir` |
+| `admin_revoke_device` | `DELETE /api/admin/devices/{id}` | online | — (browser only, or a person's own account action) |
+| `admin_set_admin` | `PUT /api/admin/users/{user}/admin` | online | — (browser only, or a person's own account action) |
+| `admin_set_disabled` | `PUT /api/admin/users/{user}/disabled` | online | — (browser only, or a person's own account action) |
+| `admin_set_library_dir` | `PATCH /api/admin/library-dirs/{id}` | online | `admin_set_library_dir` |
+| `admin_set_password` | `PUT /api/admin/users/{user}/password` | online | — (browser only, or a person's own account action) |
+| `admin_settings` | `GET /api/admin/settings` | online | `admin_settings` |
+| `admin_sinks` | `GET /api/admin/sinks` | online | — (browser only, or a person's own account action) |
+| `admin_sync_playlist_files` | `POST /api/admin/playlist-files/sync` | online | — (browser only, or a person's own account action) |
+| `admin_users` | `GET /api/admin/users` | online | — (browser only, or a person's own account action) |
+| `album` | `GET /api/library/albums/{id}` | online | `album` |
+| `albums` | `GET /api/library/albums` | online | `albums_after` |
+| `artist` | `GET /api/library/artists/{id}` | online | `artist` |
+| `artist_image` | `GET /artist-image/{id}` | online | a signed URL the UI fetches |
+| `artists` | `GET /api/library/artists` | online | `artists_after` |
+| `changes` | `GET /api/sync` | online | `sync` |
+| `clear_copy_pin` | `DELETE /api/copy-pins/{recording}` | online | `set_copy_pin` |
+| `copy_pins` | `GET /api/copy-pins` | online | `copy_pins` |
+| `copy_playlist` | `POST /api/playlists/{id}/copy` | online | `copy_playlist` |
+| `copy_rules` | `GET /api/copy-rules` | mirror | `copy_rules` online; `Reads` answers from the mirror offline |
+| `cover` | `GET /cover/{id}` | online | a signed URL the player or UI fetches |
+| `create_folder` | `POST /api/playlist-folders` | online | `create_folder` |
+| `create_playlist` | `POST /api/playlists` | online | `create_playlist` |
+| `decide_review` | `POST /api/reviews/{id}` | online | `decide_review` |
+| `decide_reviews` | `POST /api/reviews/batch` | online | `decide_reviews` |
+| `delete` | `DELETE /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
+| `delete_copy_rule` | `DELETE /api/copy-rules/{id}` | online | `delete_copy_rule` |
+| `deleted_imports` | `GET /api/playlists/deleted-imports` | online | `deleted_imports` |
+| `delete_folder` | `DELETE /api/playlist-folders/{id}` | online | `delete_folder` |
+| `delete_listen` | `DELETE /api/listens/{id}` | online | `delete_listen` |
+| `delete_playlist` | `DELETE /api/playlists/{id}` | online | `delete_playlist` |
+| `device_approve` | `POST /api/auth/device/approve` | online | — (browser only, or a person's own account action) |
+| `device_deny` | `POST /api/auth/device/deny` | online | — (browser only, or a person's own account action) |
+| `device_pending` | `POST /api/auth/device/pending` | online | — (browser only, or a person's own account action) |
+| `device_start` | `POST /api/auth/device/start` | online | `pair_start` |
+| `device_stream_quality` | `GET /api/devices/{id}/stream-quality` | online | `device_stream_quality` (this device's own; `account_settings::device_quality`) |
+| `device_token` | `POST /api/auth/device/token` | online | `pair_poll` |
+| `edit` | `POST /api/queue` | queued | queue intents (`queue_sync`) (`edit_queue` sends it) |
+| `edit_artist` | `PATCH /api/library/artists/{id}` | online | `edit_artist` |
+| `edit_copy` | `PATCH /api/library/copies/{id}` | online | `edit_copy` |
+| `edit_recording` | `PATCH /api/library/recordings/{id}` | online | `edit_recording` |
+| `edit_release` | `PATCH /api/library/releases/{id}` | online | `edit_release` |
+| `edit_release_group` | `PATCH /api/library/release-groups/{id}` | online | `edit_release_group` |
+| `entity_history` | `GET /api/library/{kind}/{id}/history` | online | `entity_history` |
+| `events` | `GET /api/events` | online | `events` |
+| `exclude` | `PUT /api/exclusions/{kind}/{id}` | queued | Op::Exclude (`set_exclusion` sends it) |
+| `exclusions` | `GET /api/exclusions` | mirror | `exclusions` online; `Reads` answers from the mirror offline |
+| `get` | `GET /api/queue` | mirror | `queue` online; `Reads` answers from the mirror offline |
+| `get_artist_profile` | `GET /api/library/artists/{id}/profile` | mirror | `artist_profile` online; `Reads` answers from the mirror offline |
+| `get_playlist` | `GET /api/playlists/{id}` | mirror | `playlist` online; `Reads` answers from the mirror offline |
+| `get_recording` | `GET /api/library/recordings/{id}` | mirror | `recording` online; `Reads` answers from the mirror offline |
+| `get_release` | `GET /api/library/releases/{id}` | mirror | `release` online; `Reads` answers from the mirror offline |
+| `get_release_group` | `GET /api/library/release-groups/{id}` | mirror | `release_group` online; `Reads` answers from the mirror offline |
+| `get_review` | `GET /api/reviews/{id}` | online | `review` |
+| `import_get` | `GET /api/imports/{id}` | online | `import` |
+| `import_list` | `GET /api/imports` | online | `imports` |
+| `import_start` | `POST /api/imports` | online | `start_import` |
+| `include` | `DELETE /api/exclusions/{kind}/{id}` | queued | Op::Exclude (`set_exclusion` sends it) |
+| `jobs_status` | `GET /api/admin/jobs` | online | — (browser only, or a person's own account action) |
+| `library_stats` | `GET /api/library/stats` | online | `library_stats` |
+| `link` | `PUT /api/listens/links/{key}` | online | `link_text` |
+| `list` | `GET /api/likes` | mirror | `likes` online; `Reads` answers from the mirror offline |
+| `list_credit_rules` | `GET /api/library/credit-rules` | online | `credit_rules` |
+| `heard_albums` | `GET /api/listens/albums` | online | `heard_albums` |
+| `heard_songs` | `GET /api/listens/songs` | online | `heard_songs` |
+| `heard_artists` | `GET /api/listens/artists` | online | `heard_artists` |
+| `listen_stats` | `GET /api/listens/stats` | online | `listen_stats` |
+| `listens` | `GET /api/listens` | online | `listens` |
+| `list_history` | `GET /api/history` | online | `history` |
+| `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |
+| `list_recording_copies` | `GET /api/library/recordings/{id}/copies` | mirror | `recording_copies` online; `Reads` answers from the mirror offline |
+| `find_entry` | `POST /api/playlists/{id}/entries/find` | online | `find_entry` (the server searches the providers) |
+| `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
+| `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now; G-220) |
+| `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |
+| `list_reviews` | `GET /api/reviews` | online | `reviews` |
+| `logout` | `POST /auth/logout` | online | — (browser only, or a person's own account action) |
+| `logout_everywhere` | `POST /api/me/logout` | online | — (browser only, or a person's own account action) |
+| `match_entry` | `POST /api/playlists/{id}/entries/match` | online | `match_entry` |
+| `me` | `GET /api/me` | online | `whoami` |
+| `merge_entities` | `POST /api/merges` | online | `merge` |
+| `methods` | `GET /api/auth/methods` | online | `methods` |
+| `move_entry` | `POST /api/playlists/{id}/entries/move` | online | `move_entry` |
+| `move_track` | `POST /api/library/tracks/{id}/move` | online | `move_track` |
+| `my_devices` | `GET /api/devices` | online | — (browser only, or a person's own account action) |
+| `my_journal` | `GET /api/me/journal` | online | `my_journal` |
+| `my_settings` | `GET /api/me/settings` | mirror | `my_settings` online; `Reads` answers from the mirror offline |
+| `oidc_callback` | `GET /auth/oidc/callback` | online | — (browser only, or a person's own account action) |
+| `oidc_device_exchange` | `POST /api/auth/oidc/device-exchange` | online | `idp_exchange` |
+| `oidc_login` | `GET /auth/oidc/login` | online | — (browser only, or a person's own account action) |
+| `password_login` | `POST /auth/login` | online | — (browser only, or a person's own account action) |
+| `patch_folder` | `PATCH /api/playlist-folders/{id}` | online | `patch_folder` |
+| `patch_playlist` | `PATCH /api/playlists/{id}` | online | `patch_playlist` |
+| `playlist_history` | `GET /api/playlists/{id}/history` | online | `playlist_history` |
+| `post_events` | `POST /api/plays` | queued | the play-event outbox (`post_plays` sends it) |
+| `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
+| `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |
+| `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
+| `genres` | `GET /api/genres` | online | `genres` |
+| `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |
+| `genre_albums` | `GET /api/genres/{id}/albums` | online | `genre_albums` |
+| `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
+| `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
+| `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
+| `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |
+| `metadata_record` | `GET /api/metadata/records/{source}/{kind}/{external_id}` | online | `metadata_record` |
+| `metadata_lookup` | `POST /api/metadata/lookup` | online | `metadata_lookup` (asks the source now) |
+| `link_entity_source` | `POST /api/metadata/{kind}/{id}/links` | online | `link_entity_source` (curate) |
+| `unlink_entity_source` | `DELETE /api/metadata/{kind}/{id}/links/{source}` | online | `unlink_entity_source` (curate) |
+| `use_entity_claim` | `POST /api/metadata/{kind}/{id}/fields/{field}/use` | online | `use_entity_claim` (curate) |
+| `rate` | `PUT /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
+| `ratings` | `GET /api/ratings` | mirror | `ratings` online; `Reads` answers from the mirror offline |
+| `remove_entries` | `POST /api/playlists/{id}/entries/remove` | queued | Op::RemoveEntries (`remove_entries` sends it) |
+| `resolve` | `POST /api/listens/resolve` | online | `resolve_listens` |
+| `restore_import` | `POST /api/playlists/deleted-imports/restore` | online | `restore_import` |
+| `scan_status` | `GET /api/admin/scans` | online | `scan_status` |
+| `search` | `GET /api/search` | online | `search` |
+| `set_admin_settings` | `PATCH /api/admin/settings` | online | `set_admin_settings` |
+| `set_copy_pin` | `PUT /api/copy-pins/{recording}` | online | `set_copy_pin` |
+| `set_copy_rule` | `PUT /api/copy-rules` | online | `set_copy_rule` |
+| `set_curator` | `PUT /api/admin/users/{user}/curate` | online | — (browser only, or a person's own account action) |
+| `set_device_stream_quality` | `PUT /api/devices/{id}/stream-quality` | online | `set_device_stream_quality` (this device's own) |
+| `set_member` | `PUT /api/playlists/{id}/members` | online | `set_member` |
+| `set_my_settings` | `PATCH /api/me/settings` | online | `set_my_settings` |
+| `sink_disable` | `POST /api/sinks/{account}/disable` | online | `set_sink_enabled` |
+| `sink_enable` | `POST /api/sinks/{account}/enable` | online | `set_sink_enabled` |
+| `sink_lastfm_finish` | `POST /api/sinks/lastfm/finish` | online | `lastfm_finish` |
+| `sink_lastfm_start` | `POST /api/sinks/lastfm/start` | online | `lastfm_start` |
+| `sink_list` | `GET /api/sinks` | online | `sinks` |
+| `sink_remove` | `DELETE /api/sinks/{account}` | online | `remove_sink` |
+| `sink_retry` | `POST /api/sinks/{account}/retry` | online | `retry_sink` |
+| `sink_set_listenbrainz` | `PUT /api/sinks/listenbrainz/token` | online | `set_listenbrainz_token` |
+| `snapshot_artists` | `GET /api/sync/snapshot/artists` | online | `snapshot_artists` |
+| `snapshot_recording_copies` | `GET /api/sync/snapshot/recording-copies` | online | `snapshot_recording_copies` |
+| `snapshot_recordings` | `GET /api/sync/snapshot/recordings` | online | `snapshot_recordings` |
+| `snapshot_release_groups` | `GET /api/sync/snapshot/release-groups` | online | `snapshot_release_groups` |
+| `snapshot_releases` | `GET /api/sync/snapshot/releases` | online | `snapshot_releases` |
+| `split_recording` | `POST /api/library/recordings/{id}/split` | online | `split_recording` |
+| `split_release` | `POST /api/library/releases/{id}/split` | online | `split_release` |
+| `split_release_group` | `POST /api/library/release-groups/{id}/split` | online | `split_release_group` |
+| `star` | `PUT /api/stars/{kind}/{id}` | queued | Op::Star (`set_star` sends it) |
+| `stars` | `GET /api/stars` | mirror | `stars` online; `Reads` answers from the mirror offline |
+| `start_scan` | `POST /api/admin/scans` | online | `start_scan` |
+| `stream` | `GET /stream/{id}` | online | a signed URL the player or UI fetches |
+| `stream_copy` | `GET /stream/copies/{id}` | online | a signed URL the player or UI fetches |
+| `suspicious` | `GET /api/listens/suspicious` | online | `suspicious` |
+| `token` | `POST /api/auth/token` | online | `password_token` |
+| `track` | `GET /api/library/tracks/{id}` | online | `track` |
+| `tracks` | `GET /api/library/tracks` | online | `tracks_after` |
+| `transfer_playlist` | `PUT /api/playlists/{id}/owner` | online | `transfer_playlist` |
+| `undo_admin_setting` | `POST /api/admin/settings/history/{id}/undo` | online | `undo_admin_setting` |
+| `undo_event` | `POST /api/history/{id}/undo` | online | `undo_event` |
+| `undo_my_change` | `POST /api/me/journal/{id}/undo` | online | `undo_my_change` |
+| `undo_playlist_edit` | `POST /api/playlists/{id}/history/{edit}/undo` | online | `undo_playlist_edit` |
+| `unlink` | `DELETE /api/listens/links/{key}` | online | `unlink_text` |
+| `unlinked` | `GET /api/listens/unlinked` | online | `unlinked` |
+| `unrate` | `DELETE /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
+| `unstar` | `DELETE /api/stars/{kind}/{id}` | queued | Op::Star (`set_star` sends it) |
+
+## Offline manager (designed, not built in M3) [G-012]
 - **Pins** (album, playlist, liked) download the original file, or a transcode per network profile (`wifi: original`, `metered: opus 96`), into `<data dir>/chorus/<server>/files/` — never anywhere else (tuna's "never move files" rule extends to "never write outside our cache").
 - **Smart cache:** recently played and the next N queued tracks, within a byte budget, evicted least-recently-played; pins never evicted.
 - A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests, checked by size (and a hash once the server exposes one).
@@ -243,8 +460,38 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 - **Commands:** relayed remote control becomes ordinary player commands. `start{position_ms, play}` fetches the server's queue, `Adopt`s it, then `StartAt{at, play}`. `stop` stops the player; its `ended{stopped}` is the play event.
 - **`state` out:** sent on every transport or entry change, and every 10 s while this endpoint is active. From a non-active endpoint it is sent only when playing (a paused report would be refused), and that report *is* the takeover. `Loading` is never reported (it would flicker "paused").
 - **UI calls:** `ConnectHandle::{command, transfer, play_here}`. "Play here" starts the queue's current entry at the active player's position, extrapolated with its `at`.
-- **`hello`/`changed`** wake `follow_sync`, which runs a sync pass and hands a refetched queue to the player.
+- **`hello`/`changed`** wake the session's sync loop, which runs a sync pass and hands a refetched queue to the player.
 - **Test** `two_clients_hand_playback_over`: two devices of one user over real sockets to an in-process chorusd. A plays; B is a remote whose edit A follows; B's `next` skips A; B transfers to itself (A stops, B plays the same entry); A takes over with "play here" (B stops). The play events of both are checked. Run 15 times in a row without a flake.
+
+## Session, library, playing (session 010) — built
+
+Built with the TUI's first slice, under the owner's rule that **a client crate holds only UI**: whatever a web or desktop client would otherwise duplicate lives here (TUI.md §As built).
+- **`session`**: `start(&Account, &Options) -> (Session, Streams)` wires one login: `Mirror` (at `mirror_path(data, server, user)` = `<data>/chorus/<host-port>/<user>/mirror.db`), `Client`, the outbox flusher, the player actor on the chosen `Audio` (`Device`, falling back to `Silent` with the reason in `Session::audio`; `Silent`; `None` = `FakeBackend`), Connect (optional), and the sync loop. `Session` is cheap to clone: `player(cmd)` queues commands on an ordered port drained by one task (refused edits come back on `Streams::problems`), `connect()`, `sync_now()`, `shutdown()` (bounded to 2 s). `Streams` holds the snapshot, Connect and sync `watch`es.
+  - *Sync loop:* `Client::sync` (flush, then pull) at start, on Connect's `wake_sync`, and every 5 min. `SyncView { status, generation }`; `generation` counts passes that changed the mirror (a counter, since a `watch` may skip states). A pass that refetched the queue `Adopt`s it.
+  - *Restore* (owner's answer 5): the mirrored queue is adopted before the first pass; once, and only while the player is idle or stopped, `StartAt { play: false }` at the saved position.
+- **`library`**: `Library::load(&Mirror)` reads every `group`, `edition` and `artist` document, likes and playlists into memory: artists by sort name with albums newest first, each album's default-edition tracks, every edition's tracks indexed (so any queue entry has a title), `by_recording` (the default edition wins). Albums whose artists have no mirrored profile go under their first credited name. `search` (mirror FTS → `Hit::{Artist, Album, Track}`, grouped in that order, unknown keys skipped), `album_from(track)`, `hit_tracks`, `toggle_feeling` (the `Op::Like` a love/hate key means).
+- **`playing`**: `Snapshot::position_now(clock)`, `current_index`, `up_next(n)`; `move_one(queue, index, down)` → the `Move` edit and the new index.
+- **`format`**: `credit` (as printed, with join phrases), `clock` (`m:ss`/`h:mm:ss`), `sort_key`.
+- **`credentials::choose`** (which stored login to open: `Use`, `LogIn`, `NoLogins`, `Several`) and **`login::log_in`** (method choice, the code shown through a `show(&Prompt)` callback, wait, `/api/me` check, store), with `choose_method`, `Server::canonical`, `default_device_name`.
+- **Tests:** `tests/session.rs` (a whole session against a real chorusd: first sync bumps the generation, the library's shape, search, `album_from`, a like set then toggled off, playing through the port); unit tests in `playing`, `format`, `credentials`, `login`, `session`.
+
+## Covers, accent, search, explore, settings, prefs, media keys (session 012) — built
+
+Added for the TUI redesign (TUI.md §Redesign), here because the web and desktop clients need the same:
+- **`cover`**: an edition's cover through a freshly signed URL (`GET /api/library/releases/{id}` → `cover_url`; the body fetched without the key), cached atomically as `<dir>/<edition>.img`, "no cover" remembered as `<edition>.none` for a while, `prune` to a byte budget oldest first; offline, cached covers load and uncached ones are a retryable error. `Library::cover_of(hit)` picks the edition: an album its shown (default) edition, a track its album's, an artist the first of its albums that has a cover.
+- **`lyrics`**: `Api::recording_lyrics`; `LyricsStore::load` asks the server and writes the answer to `<mirror dir>/lyrics/<recording>.json` (atomically, the covers' helper), and answers from that file when the server is unreachable (any other failure is returned); `best` picks the version to follow (the server's order: original, synced, the owner's files first); `current_line(&Lyrics, offset_ms, position)` is the last stamp reached, 200 ms early (`LEAD_MS`). Tests: `tests/lyrics.rs` (online, then offline from the cache) and the unit tests on the lead and on plain/instrumental.
+- **`accent`**: pure `pick` (24 hue bins weighted by chroma, greys don't vote, an almost colourless cover has none) and `readable` (cap saturation, move lightness until the WCAG contrast against `Background::{Dark, Light}` reaches the floor). Until the server stores an accent per album (DESIGN-UI §6).
+- **`search`**: `search(client, library, query, Mode)`: `Auto` asks the server's ranked `/api/search` (3 s bound) and falls back to the mirror's FTS; `Offline` skips the wait. `Answer { hits, source }` says who answered; server ids the mirror doesn't hold are dropped.
+- **`explore`**: `artist_page` (discography grouped by `Kind`: Albums, EPs, Singles, Live, Compilations, Soundtracks, Remixes, Other; edition counts; related artists), `album_page` (editions with `edition_label`, the shown edition's tracks by disc), `copies` (a recording's files: the format selector, which one plays by default), `playlist_page` (every entry, matched or not; `play_from`). All read the mirror.
+- **`account_settings`**: quality presets per network (`Net::{Wifi, Mobile}`), `show_hidden`, scrobble accounts read-only; changes are online-only `PATCH /api/me/settings`. **This device's override** (session 013): `device_quality` / `set_device_quality` read and set the device's own `GET`/`PUT /api/devices/{id}/stream-quality` with its own id (`Session::device_id`, from the stored credentials), online only; `step_device` cycles "follows your setting" → every preset (one preset for both networks; per-network overrides stay a web-UI thing), `device_label` names it.
+- **`prefs`**: a client's own TOML files in `~/.config/chorus/` (`load`, `save` atomically; a broken file is an error naming the file and line, never replaced).
+- **`media_keys`** (feature `media-keys`, default on): MPRIS and media keys through souvlaki over zbus; one thread owns the controls; `Publisher` publishes only on change (track, play/pause flip, a ≥ 1 s position jump, volume); requests become player `Command`s; no session bus → the client runs without.
+- **Tests:** unit tests in each module (accent picks and contrast, cover cache and negative cache, search ordering, explore grouping and labels, settings patches, prefs round trip and typos, the media-keys publisher), `tests/explore.rs` against a real chorusd.
+
+## Imports, arranging the library, mixes (session 016) — built
+- **`imports`** [G-158]: `files_at(path)` (a file, or every visible file directly in a folder, by name; refused over the server's 1 GiB limit before any byte is read; files the format doesn't read are sent and reported by the server as ignored), `expand` (`~/`), `step_format`, `format_label`, `import_line` / `import_detail` (totals and per-file reports), `any_running`. The upload and polling stay `Api::start_import` / `Api::imports`.
+- **`arrange`** [G-226, G-118]: `Filter` (all, loved, rated, starred, lossless, lossy, added in the last 30 days), `Sort` (name, recently added, newest release), `Arrangement::label`, `Library::arranged(arrangement, now)` → the artists and albums to show, in order; `cycle` for pickers. `library::Album` gains `added` (from `ReleaseGroupDto.added_at`) and `lossless` (some edition's `rank.owned_lossless`).
+- **`playing::play_mix`** [G-259]: the server's mix as a `ContextRef::Mix` context with shuffle off (the mix is already in its shuffler's order).
 
 ## Threads and runtimes
 - client-core is async (tokio). The TUI runs one multi-thread runtime; the actor, sync and outbox are tasks. Android (UniFFI) gets a runtime owned by client-core and a blocking facade.
@@ -278,3 +525,22 @@ _Updated in session-004 — 2026-12-09 (the audio engine built)._
 _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in session-005 — 2026-12-09 (chorus-wire)._
 _Updated in session-008 — 2026-12-10 (mirror superseded by MIRROR.md)._
+_Updated in session-010 — 2026-12-10 (session, library, playing, format moved in from the TUI)._
+_Updated in session-012 — 2026-12-10 (cover, accent, search, explore, account_settings, prefs, media_keys)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+
+_Updated in session-012 — 2026-12-10 (the offline plan, per operation, enforced by a test)._
+_Updated in session-012 — 2026-12-10 (lyrics: the module, its offline row)._
+_Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._
+_Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
+_Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._
+_Updated in session-016 — 2026-12-11 (random_tracks: G-246; imports, arrange, play_mix: G-158, G-226, G-259)._
+
+_Updated in session-017 — 2026-12-12 (`follow_sync` removed, `DocKind`, `upkeep`, `sleep`, `pin_copy`, `line_start`: G-065, G-066, G-115, G-212, G-216, G-217, G-221)._
+_Updated in session-017 — 2026-12-12 (the sources explorer calls, MD1.8a)._
+_Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `discover_providers`, online only; the extractor's admin routes)._
+_Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
+_Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._
+_Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._
+_Updated after session-017 — 2026-12-12 (genre reads)._
+_Updated after session-017 — 2026-12-12 (artist and album information; covers keyed by edition or artist)._

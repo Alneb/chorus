@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release_group SET default_release_id = NULL, default_pinned = 0 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "65c426e2678f1e499a4fcfdd0bb317dcfe5abe6f3d9d57b765c638d00346aa84"
+}

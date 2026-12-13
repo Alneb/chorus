@@ -27,8 +27,8 @@ use chorus_domain::id::Mbid;
 use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::listen::{ImplausibleTime, ListenOrigin, ListenText, NewListen, check_listen_time};
 use chorus_domain::time::DurationMs;
+use chorus_services::model::DeviceRow;
 use chorus_services::scrobble::{NowPlaying, now};
-use chorus_store::DeviceRow;
 use serde_json::{Value, json};
 use tracing::warn;
 

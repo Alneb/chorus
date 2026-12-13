@@ -196,10 +196,9 @@ pub enum PreferDto {
     Lossless,
     /// The smallest copy (the lowest bitrate).
     Smallest,
-    /// Copies that came this way (a rip, a download…).
+    /// Copies that came this way (a rip, a download…). Rules never name a folder: folders move
+    /// when the library is reorganised, a copy's origin doesn't.
     Provenance { provenance: chorus_domain::asset::Provenance },
-    /// Copies under this top folder of the library (e.g. `Originals`).
-    Folder { folder: String },
     /// A streamed or cached copy over an owned file (once discovery lands).
     Stream,
 }

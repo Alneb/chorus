@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE import_job SET state = ?, error = ?, finished_at = ? WHERE id = ? AND state = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "8aa76961998b7bb8f0979eb04dfb6315e511299380d6743939a626eb38a248f4"
+}

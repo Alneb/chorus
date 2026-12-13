@@ -1,0 +1,320 @@
+//! Genres (docs/design/GENRES.md): every source's genre claims kept apart as tags
+//! (`tag`/`entity_tag`), each tag mapped onto the curated list (`genre`/`tag_genre`), and the
+//! songs and albums of a genre through the `track_genre` view.
+//!
+//! `entity_tag` is derived: [`WriteTx::settle_tags`] rebuilds one entity's rows from its current
+//! claims whenever they change. A person's own tags (`user`) are not claims and are left alone.
+
+use std::collections::BTreeMap;
+
+use chorus_domain::entity::Genre;
+use chorus_domain::genre::{GenreKey, TagSource};
+use chorus_domain::id::{Id, Uid};
+use chorus_metadata::model::FieldId;
+use sqlx::Row;
+
+use crate::browse::u32_of;
+use crate::browse::{AlbumRow, TrackRow, uid_of};
+use crate::claim::{read_claims, target};
+use crate::{Result, Store, StoreError, WriteTx};
+
+/// A genre as listed, with how much of the library has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GenreRow {
+    pub id: Id<Genre>,
+    pub uid: Uid<Genre>,
+    pub name: String,
+    pub songs: u32,
+    pub albums: u32,
+}
+
+/// A `json_group_array` of names, read back.
+pub(crate) fn names(json: &str) -> Result<Vec<String>> {
+    serde_json::from_str(json).map_err(|_| StoreError::Corrupt {
+        table: "genre",
+        column: "name",
+        value: json.to_owned(),
+    })
+}
+
+impl WriteTx {
+    /// Make an entity's tags what its current genre claims say: one row per genre and source, with
+    /// the strongest share any of the source's claims gives it. Rows still true keep their id.
+    pub(crate) async fn settle_tags(&mut self, field: FieldId, id: i64) -> Result<()> {
+        let column = target(field.entity());
+        let mut wanted: BTreeMap<(i64, TagSource), f64> = BTreeMap::new();
+        for claim in read_claims(self.conn(), field.entity(), id, Some(field)).await? {
+            let Some(key) = GenreKey::new(&claim.value) else { continue };
+            let source = TagSource::of(claim.source);
+            let tag = self.tag_of(&key, &claim.value, source).await?;
+            let weight = wanted.entry((tag, source)).or_default();
+            *weight = weight.max(claim.confidence.get());
+        }
+        let have = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT id, tag_id, source, weight FROM entity_tag WHERE {column} = ? AND source <> 'user'"
+        )))
+        .bind(id)
+        .fetch_all(self.conn())
+        .await?;
+        for row in have {
+            let (at, tag, stored): (i64, i64, String) = (row.try_get(0)?, row.try_get(1)?, row.try_get(2)?);
+            let source = TagSource::parse(&stored).ok_or(StoreError::Corrupt {
+                table: "entity_tag",
+                column: "source",
+                value: stored,
+            })?;
+            match wanted.remove(&(tag, source)) {
+                Some(weight) => {
+                    sqlx::query!("UPDATE entity_tag SET weight = ?1 WHERE id = ?2 AND weight <> ?1", weight, at)
+                        .execute(self.conn())
+                        .await?;
+                }
+                None => {
+                    sqlx::query!("DELETE FROM entity_tag WHERE id = ?", at).execute(self.conn()).await?;
+                }
+            }
+        }
+        let sql = format!("INSERT INTO entity_tag (tag_id, source, weight, {column}) VALUES (?, ?, ?, ?)");
+        for ((tag, source), weight) in wanted {
+            sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
+                .bind(tag)
+                .bind(source.as_str())
+                .bind(weight)
+                .bind(id)
+                .execute(self.conn())
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// The tag with this key, made (with its genre) the first time anyone says it. MusicBrainz's
+    /// spelling names it once known; until then, the first one heard.
+    async fn tag_of(&mut self, key: &GenreKey, name: &str, source: TagSource) -> Result<i64> {
+        let (key, name) = (key.as_str(), name.trim());
+        let known = sqlx::query!(r#"SELECT id AS "id!: i64", name AS "name!: String" FROM tag WHERE key = ?"#, key)
+            .fetch_optional(self.conn())
+            .await?;
+        if let Some(tag) = known {
+            if source == TagSource::MusicBrainz && tag.name != name {
+                sqlx::query!("UPDATE genre SET name = ? WHERE name = ?", name, tag.name).execute(self.conn()).await?;
+                sqlx::query!("UPDATE tag SET name = ? WHERE id = ?", name, tag.id).execute(self.conn()).await?;
+            }
+            return Ok(tag.id);
+        }
+        let tag =
+            sqlx::query_scalar!(r#"INSERT INTO tag (name, key) VALUES (?, ?) RETURNING id AS "id!: i64""#, name, key)
+                .fetch_one(self.conn())
+                .await?;
+        let uuid = crate::library::public_id();
+        let genre = sqlx::query_scalar!(
+            r#"INSERT INTO genre (uuid, name) VALUES (?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
+            name
+        )
+        .fetch_one(self.conn())
+        .await?;
+        sqlx::query!("INSERT INTO tag_genre (tag_id, genre_id) VALUES (?, ?)", tag, genre).execute(self.conn()).await?;
+        Ok(tag)
+    }
+}
+
+impl Store {
+    /// Every genre some song here has, by name. Hidden genres and hidden songs are left out.
+    pub async fn genres(&self) -> Result<Vec<GenreRow>> {
+        let rows = sqlx::query!(
+            r#"SELECT g.id AS "id!: i64", g.uuid AS "uid!: String", g.name AS "name!: String",
+                      COUNT(DISTINCT t.id) AS "songs!: i64", COUNT(DISTINCT t.release_id) AS "albums!: i64"
+               FROM genre g
+               JOIN track_genre tg ON tg.genre_id = g.id
+               JOIN track t ON t.id = tg.track_id
+               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0
+               JOIN release r ON r.id = t.release_id AND r.hidden = 0
+               WHERE g.hidden = 0
+               GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(GenreRow {
+                    id: Id::from_raw(r.id),
+                    uid: uid_of("genre", r.uid)?,
+                    name: r.name,
+                    songs: u32_of(r.songs),
+                    albums: u32_of(r.albums),
+                })
+            })
+            .collect()
+    }
+
+    /// The genre a person means by `name`, in any spelling of it.
+    pub async fn genre_named(&self, name: &str) -> Result<Option<Id<Genre>>> {
+        let Some(key) = GenreKey::new(name) else { return Ok(None) };
+        let key = key.as_str();
+        let id = sqlx::query_scalar!(
+            r#"SELECT tg.genre_id AS "id!: i64" FROM tag t JOIN tag_genre tg ON tg.tag_id = t.id
+               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+               WHERE t.key = ? ORDER BY tg.genre_id LIMIT 1"#,
+            key
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(id.map(Id::from_raw))
+    }
+
+    /// One page of a genre's playable songs, album by album in track order.
+    pub async fn genre_tracks(&self, genre: Id<Genre>, limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
+        let (genre, limit, offset) = (genre.raw(), i64::from(limit), i64::from(offset));
+        let ids = sqlx::query_scalar!(
+            r#"SELECT t.id AS "id!: i64" FROM track t
+               JOIN medium m ON m.id = t.medium_id
+               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0
+               JOIN release r ON r.id = t.release_id AND r.hidden = 0
+               WHERE t.id IN (SELECT track_id FROM track_genre WHERE genre_id = ?1)
+                 AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
+               ORDER BY t.release_id, m.position, COALESCE(t.position, 0), t.id LIMIT ?2 OFFSET ?3"#,
+            genre,
+            limit,
+            offset
+        )
+        .fetch_all(self.reader())
+        .await?;
+        self.track_rows(&ids).await
+    }
+
+    /// One page of the albums with a song of a genre, by title.
+    pub async fn genre_albums(&self, genre: Id<Genre>, limit: u32, offset: u32) -> Result<Vec<AlbumRow>> {
+        let (genre, limit, offset) = (genre.raw(), i64::from(limit), i64::from(offset));
+        let ids = sqlx::query_scalar!(
+            r#"SELECT r.id AS "id!: i64" FROM release r
+               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
+               WHERE r.hidden = 0
+                 AND r.id IN (SELECT t.release_id FROM track_genre tg JOIN track t ON t.id = tg.track_id
+                              WHERE tg.genre_id = ?1)
+               ORDER BY ra.text COLLATE NOCASE, r.id LIMIT ?2 OFFSET ?3"#,
+            genre,
+            limit,
+            offset
+        )
+        .fetch_all(self.reader())
+        .await?;
+        self.album_rows(&ids).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::entity::{Recording, Track};
+    use chorus_domain::source::Source;
+    use chorus_metadata::model::{EntityKind, RecordKind, RecordRef, RecordingField, ReleaseGroupField, Share};
+
+    use super::*;
+    use crate::claim::{NewClaim, Origin};
+    use crate::testutil::{add_file, file, store};
+
+    async fn song(store: &Store, n: u32, genres: &[&str]) -> (Id<Recording>, Id<Track>) {
+        let mut f = file(&format!("Sync/U/{n}.opus"), &format!("Song {n}"), n, Codec::Opus);
+        f.tags.genres = genres.iter().map(|g| (*g).to_owned()).collect();
+        add_file(store, &f).await
+    }
+
+    async fn listed(store: &Store) -> Vec<(String, u32, u32)> {
+        store.genres().await.unwrap().into_iter().map(|g| (g.name, g.songs, g.albums)).collect()
+    }
+
+    /// What MusicBrainz says of one entity, as a kept record's claims.
+    async fn musicbrainz_says(store: &Store, field: FieldId, id: i64, genres: &[(&str, u32)]) {
+        let mut tx = store.write().await.unwrap();
+        let record = RecordRef::new(Source::MusicBrainz, RecordKind::Release, "x").unwrap();
+        let row = tx.put_record(&record, "{}").await.unwrap();
+        let claims: Vec<NewClaim> = genres
+            .iter()
+            .map(|(name, votes)| NewClaim {
+                field,
+                entity: id,
+                value: (*name).to_owned(),
+                source: Source::MusicBrainz,
+                share: Share::of(*votes, 4),
+            })
+            .collect();
+        tx.put_claims(Origin::Record(row), &claims).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn file_genres_become_one_list_whatever_their_spelling() {
+        let (store, _dir) = store().await;
+        song(&store, 1, &["Dubstep", "Hip-Hop"]).await;
+        song(&store, 2, &["hip hop"]).await;
+        assert_eq!(listed(&store).await, [("Dubstep".into(), 1, 1), ("Hip-Hop".into(), 2, 1)]);
+        let genre = store.genre_named("HIPHOP").await.unwrap().unwrap();
+        let titles: Vec<String> =
+            store.genre_tracks(genre, 10, 0).await.unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["Song 1", "Song 2"]);
+        assert_eq!(store.genre_albums(genre, 10, 0).await.unwrap().len(), 1);
+        assert_eq!(store.genre_named("Polka").await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_retagged_file_takes_its_genre_back() {
+        let (store, _dir) = store().await;
+        song(&store, 1, &["Dubstep"]).await;
+        song(&store, 1, &["Garage"]).await;
+        assert_eq!(listed(&store).await, [("Garage".into(), 1, 1)]);
+    }
+
+    #[tokio::test]
+    async fn each_source_is_kept_apart_and_musicbrainz_names_the_genre() {
+        let (store, _dir) = store().await;
+        let (rec, track) = song(&store, 1, &["Hip Hop"]).await;
+        let field = FieldId::Recording(RecordingField::Genre);
+        musicbrainz_says(&store, field, rec.raw(), &[("hip-hop", 1), ("dubstep", 4)]).await;
+        let rows: Vec<(String, String, f64)> = sqlx::query_as(
+            "SELECT t.name, e.source, e.weight FROM entity_tag e JOIN tag t ON t.id = e.tag_id ORDER BY t.name, e.source",
+        )
+        .fetch_all(store.reader())
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("dubstep".into(), "musicbrainz".into(), 1.0),
+                ("hip-hop".into(), "file_tag".into(), 1.0),
+                ("hip-hop".into(), "musicbrainz".into(), 0.25),
+            ]
+        );
+        let shown = store.track(track).await.unwrap().unwrap();
+        assert_eq!(shown.genres, ["dubstep", "hip-hop"]);
+    }
+
+    /// An album's genres stand in only for songs nobody said anything about.
+    #[tokio::test]
+    async fn a_silent_song_has_its_albums_genres() {
+        let (store, _dir) = store().await;
+        let (_, tagged) = song(&store, 1, &["Garage"]).await;
+        let (_, silent) = song(&store, 2, &[]).await;
+        let group: i64 = sqlx::query_scalar("SELECT id FROM release_group").fetch_one(store.reader()).await.unwrap();
+        musicbrainz_says(&store, FieldId::ReleaseGroup(ReleaseGroupField::Genre), group, &[("dubstep", 2)]).await;
+        let of = async |t| store.track(t).await.unwrap().unwrap().genres;
+        assert_eq!(of(tagged).await, ["Garage"]);
+        assert_eq!(of(silent).await, ["dubstep"]);
+        assert_eq!(store.claims(EntityKind::ReleaseGroup, group).await.unwrap().len(), 1);
+    }
+
+    /// The schema's source list holds every value the program writes.
+    #[tokio::test]
+    async fn the_schema_knows_every_tag_source() {
+        let (store, _dir) = store().await;
+        let (rec, _) = song(&store, 1, &["Dubstep"]).await;
+        let mut tx = store.write().await.unwrap();
+        for s in TagSource::ALL.iter().filter(|s| !matches!(s, TagSource::User | TagSource::FileTag)) {
+            sqlx::query("INSERT INTO entity_tag (tag_id, source, recording_id) VALUES (1, ?, ?)")
+                .bind(s.as_str())
+                .bind(rec.raw())
+                .execute(tx.conn())
+                .await
+                .unwrap();
+        }
+    }
+}

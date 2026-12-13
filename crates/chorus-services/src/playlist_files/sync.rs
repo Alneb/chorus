@@ -23,12 +23,14 @@ use chorus_domain::id::{Id, PlaylistId};
 use chorus_domain::listen::ListenText;
 use chorus_domain::name::SafeName;
 use chorus_domain::path::{LibPath, PathError, Tree};
-use chorus_domain::playlist::{EntryHints, EntryMatch};
+use chorus_domain::playlist::{EntryHints, EntryMatch, FileLocation};
+use chorus_domain::stream::StreamRef;
 use chorus_domain::time::DurationMs;
 use chorus_store::{Desired, NewEntry, PlaylistFileRow, Store, StoreError};
 
 use super::places::Places;
 use super::{Doc, DocEntry, Format};
+use crate::library_writes::{LibraryWrite, permit};
 use crate::scrobble::ScrobbleError;
 use crate::scrobble::resolve::FindCache;
 
@@ -42,6 +44,9 @@ pub enum SyncError {
     Path(#[from] PathError),
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: std::io::Error },
+    /// Read-only library mode: the playlist files are not written (design/SETTINGS.md).
+    #[error("the library is read-only (setting library_read_only): playlist files are not written")]
+    ReadOnlyLibrary,
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> SyncError + '_ {
@@ -80,17 +85,17 @@ pub(super) static SYNCING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_ne
 
 /// Sync every playlist (after a scan, and at startup). A call made while another runs waits for
 /// it, then syncs again (the edits made meanwhile are seen).
-pub async fn sync_all(store: &Store, places: &Places) -> Result<SyncReport, SyncError> {
+pub async fn sync_all(store: &Store, places: &Places, w: &LibraryWrite) -> Result<SyncReport, SyncError> {
     let _one_at_a_time = SYNCING.lock().await;
-    sync_all_held(store, places).await
+    sync_all_held(store, places, w).await
 }
 
 /// [`sync_all`] for a caller already holding [`SYNCING`].
-pub(super) async fn sync_all_held(store: &Store, places: &Places) -> Result<SyncReport, SyncError> {
+pub(super) async fn sync_all_held(store: &Store, places: &Places, w: &LibraryWrite) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
     let mut cache = FindCache::default();
     for p in store.all_playlist_ids().await? {
-        report.add(sync_playlist(store, places, p, &mut cache).await?);
+        report.add(sync_playlist(store, places, p, &mut cache, w).await?);
     }
     tracing::info!(?report, "playlist files synced");
     Ok(report)
@@ -98,12 +103,16 @@ pub(super) async fn sync_all_held(store: &Store, places: &Places) -> Result<Sync
 
 /// [`sync_all`] with the directories and playlist folder configured now; nothing (logged) when
 /// there is no library directory yet.
+///
+/// # Errors
+/// [`SyncError::ReadOnlyLibrary`] in read-only library mode; a store or file error.
 pub async fn sync_configured(store: &Store) -> Result<SyncReport, SyncError> {
+    let w = permit(store).await?.ok_or(SyncError::ReadOnlyLibrary)?;
     let Some(places) = Places::configured(store).await? else {
         tracing::warn!("no library directory: playlist files not synced");
         return Ok(SyncReport::default());
     };
-    sync_all(store, &places).await
+    sync_all(store, &places, &w).await
 }
 
 /// The library path a playlist's file of this format goes to.
@@ -120,6 +129,7 @@ pub async fn sync_playlist(
     places: &Places,
     playlist: PlaylistId,
     cache: &mut FindCache,
+    w: &LibraryWrite,
 ) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
     let Some(place) = store.playlist_place(playlist).await? else { return Ok(report) };
@@ -128,16 +138,16 @@ pub async fn sync_playlist(
     // 1. Read back outside edits (only files chorus writes: an imported source is read on import).
     let mut edited_away = HashSet::new();
     for row in store.playlist_files(playlist).await? {
-        if !row.path.starts_with(Tree::Playlists.dir()) {
+        if !row.location.is_mirror() {
             continue;
         }
-        let abs = places.file(&row.path);
+        let Some(abs) = places.file(&row.location) else { continue };
         let Some(bytes) = read_if_exists(&abs).await? else { continue };
         if *blake3::hash(&bytes).as_bytes() == row.hash {
             continue;
         }
         let Some(doc) = super::read(row.format, &bytes) else {
-            tracing::warn!(path = %row.path, "a playlist file no longer parses; left as it is, rewritten from the DB");
+            tracing::warn!(path = %row.location, "a playlist file no longer parses; left as it is, rewritten from the DB");
             continue;
         };
         let conflict = row.revision != place.revision;
@@ -147,12 +157,12 @@ pub async fn sync_playlist(
         let mut tx = store.write().await?;
         let r = tx.apply_file_edit(playlist, &edit).await?;
         tx.commit().await?;
-        tracing::info!(path = %row.path, conflict, added = r.added, removed = r.removed, reordered = r.reordered, "playlist file edited outside chorus: read back");
+        tracing::info!(path = %row.location, conflict, added = r.added, removed = r.removed, reordered = r.reordered, "playlist file edited outside chorus: read back");
         report.edits_read += 1;
         report.conflicts += u32::from(conflict);
         report.entries_added += r.added;
         report.entries_removed += r.removed;
-        edited_away.insert(row.path);
+        edited_away.insert(row.location);
     }
 
     // 2. Write the current entries.
@@ -160,33 +170,16 @@ pub async fn sync_playlist(
     let entries = store.playlist_entries(place.owner, playlist).await?;
     let recs: Vec<_> = entries.iter().filter_map(|e| e.matched.recording()).collect();
     let facts = store.entry_facts(&recs).await?;
-    let wanted: HashSet<String> = mirrored.iter().map(|(_, p)| lib_str(p)).collect();
+    let wanted: HashSet<FileLocation> = mirrored.iter().map(|(_, p)| mirror_location(p)).collect();
     for (format, path) in &mirrored {
-        let rel = lib_str(path);
-        let abs = places.file(&rel);
+        let at = mirror_location(path);
+        let abs = places.playlists().join(at.path());
         let doc = Doc {
             title: Some(place.name.clone()),
             identifier: place.source_uri.clone(),
             entries: entries
                 .iter()
-                .map(|e| {
-                    let mut hints = e.hints.clone();
-                    hints.location = hints.location.as_deref().map(|l| written_location(*format, places, &abs, l));
-                    let f = e.matched.recording().and_then(|r| facts.get(&r));
-                    if let Some(f) = f {
-                        // The library's names win for a matched entry: the file shows what plays.
-                        hints.title = f.title.clone().or(hints.title);
-                        hints.artist = f.artist.clone().or(hints.artist);
-                        hints.album = f.album.clone().or(hints.album);
-                        hints.duration_ms = f.duration_ms.or(hints.duration_ms);
-                        hints.recording_mbid = hints.recording_mbid.or_else(|| f.mbid.clone());
-                        hints.isrc = hints.isrc.or_else(|| f.isrc.clone());
-                        if let Some(song) = &f.file {
-                            hints.location = Some(location_of(*format, &abs, song));
-                        }
-                    }
-                    DocEntry { hints, entry_uuid: Some(e.uid.to_string()), recording_uuid: f.map(|f| f.uuid.clone()) }
-                })
+                .map(|e| doc_entry(e, e.matched.recording().and_then(|r| facts.get(&r)), *format, places, &abs))
                 .collect(),
         };
         let text = super::write(*format, &doc);
@@ -194,28 +187,63 @@ pub async fn sync_playlist(
         if read_if_exists(&abs).await?.is_some_and(|b| *blake3::hash(&b).as_bytes() == hash) {
             report.unchanged += 1;
         } else {
-            write_atomic(&abs, text.as_bytes()).await?;
+            write_atomic(w, &abs, text.as_bytes()).await?;
             report.written += 1;
         }
         let mut tx = store.write().await?;
-        tx.record_playlist_file(&rel, playlist, *format, &hash, place.revision).await?;
+        tx.record_playlist_file(&at, playlist, *format, &hash, place.revision).await?;
         tx.commit().await?;
     }
 
     // 3. Files at paths the playlist no longer has.
     for row in store.playlist_files(playlist).await? {
-        if wanted.contains(&row.path) || !row.path.starts_with(Tree::Playlists.dir()) {
+        if wanted.contains(&row.location) || !row.location.is_mirror() {
             continue;
         }
-        if !edited_away.contains(&row.path) {
-            remove_if_ours(places, &row).await?;
+        if !edited_away.contains(&row.location) {
+            remove_if_ours(w, places, &row).await?;
             report.removed += 1;
         }
         let mut tx = store.write().await?;
-        tx.forget_playlist_file(&row.path).await?;
+        tx.forget_playlist_file(&row.location).await?;
         tx.commit().await?;
     }
     Ok(report)
+}
+
+/// A playlist entry as the file at `abs` says it: the library's names win for a matched entry (the
+/// file shows what plays), its location is the song's file, else its stream's URL.
+fn doc_entry(
+    e: &chorus_store::EntryRow,
+    facts: Option<&chorus_store::EntryFacts>,
+    format: Format,
+    places: &Places,
+    abs: &Path,
+) -> DocEntry {
+    let mut hints = e.hints.clone();
+    hints.location = hints.location.as_deref().map(|l| written_location(format, places, abs, l));
+    // An entry nothing here matches may still be a stream's URL.
+    let mut remote = hints.location.as_deref().and_then(StreamRef::from_url);
+    if let Some(f) = facts {
+        hints.title = f.title.clone().or(hints.title);
+        hints.artist = f.artist.clone().or(hints.artist);
+        hints.album = f.album.clone().or(hints.album);
+        hints.duration_ms = f.duration_ms.or(hints.duration_ms);
+        hints.recording_mbid = hints.recording_mbid.or_else(|| f.mbid.clone());
+        hints.isrc = hints.isrc.or_else(|| f.isrc.clone());
+        match (&f.file, &f.stream) {
+            (Some(song), _) => {
+                hints.location = Some(location_of(format, abs, song));
+                remote = None;
+            }
+            (None, Some(stream)) => {
+                hints.location = Some(stream.location());
+                remote = Some(stream.clone());
+            }
+            (None, None) => {}
+        }
+    }
+    DocEntry { hints, entry_uuid: Some(e.uid.to_string()), recording_uuid: facts.map(|f| f.uuid.clone()), remote }
 }
 
 /// The paths this playlist's files go to. Two playlists may share a name (or differ only in
@@ -231,7 +259,7 @@ async fn mirror_paths(
     };
     let plain = at(&place.name)?;
     for (_, p) in &plain {
-        if store.playlist_at_path_nocase(&lib_str(p)).await?.is_some_and(|other| other != playlist) {
+        if store.mirror_at_path_nocase(mirror_location(p).path()).await?.is_some_and(|other| other != playlist) {
             let short = place.uuid.split('-').next().unwrap_or(&place.uuid);
             return Ok(at(&format!("{} ({short})", place.name))?);
         }
@@ -239,8 +267,12 @@ async fn mirror_paths(
     Ok(plain)
 }
 
-fn lib_str(p: &LibPath) -> String {
-    p.as_path().to_string_lossy().into_owned()
+/// Where a file chorus writes is stored: its path inside the playlist folder ([`file_path`]
+/// builds it under `Playlists/`, which stands for that folder).
+fn mirror_location(p: &LibPath) -> FileLocation {
+    let path = p.as_path();
+    let rel = path.strip_prefix(Tree::Playlists.dir()).unwrap_or(path);
+    FileLocation::PlaylistDir(rel.to_string_lossy().into_owned())
 }
 
 async fn read_if_exists(abs: &Path) -> Result<Option<Vec<u8>>, SyncError> {
@@ -252,7 +284,7 @@ async fn read_if_exists(abs: &Path) -> Result<Option<Vec<u8>>, SyncError> {
 }
 
 /// Write beside the target and rename over it: a reader sees the old file or the new one.
-async fn write_atomic(abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
+async fn write_atomic(_: &LibraryWrite, abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
     let dir = abs.parent().unwrap_or(Path::new("."));
     tokio::fs::create_dir_all(dir).await.map_err(io(dir))?;
     let name = abs.file_name().map_or_else(Default::default, |n| n.to_string_lossy().into_owned());
@@ -263,8 +295,8 @@ async fn write_atomic(abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
 }
 
 /// Delete a file chorus wrote, only if it still holds what chorus wrote.
-async fn remove_if_ours(places: &Places, row: &PlaylistFileRow) -> Result<(), SyncError> {
-    let abs = places.file(&row.path);
+async fn remove_if_ours(_: &LibraryWrite, places: &Places, row: &PlaylistFileRow) -> Result<(), SyncError> {
+    let Some(abs) = places.file(&row.location) else { return Ok(()) };
     if let Some(b) = read_if_exists(&abs).await?
         && *blake3::hash(&b).as_bytes() == row.hash
     {
@@ -485,14 +517,14 @@ fn keep_fileless(
 }
 
 /// The hints kept for an entry read from a file. A location's relative form depends on where
-/// the file is, so it is stored without one ([`Places::song_stored`]). URLs are kept as written.
+/// the file is, so it is stored without one ([`Places::portable`]). URLs are kept as written.
 /// ([`written_location`] turns it back for another file.)
 pub(super) fn stored_hints(e: &DocEntry, at: FileAt<'_>) -> EntryHints {
     let mut h = e.hints.clone();
     if let Some(loc) = &h.location
         && let Some(abs) = absolute_location(loc, at.format, at.file)
     {
-        h.location = Some(at.places.song_stored(&abs));
+        h.location = Some(at.places.portable(&abs));
     }
     h
 }
@@ -502,11 +534,12 @@ fn written_location(format: Format, places: &Places, file: &Path, stored: &str) 
     if stored.contains("://") {
         return stored.to_owned();
     }
-    location_of(format, file, &places.song_file(stored))
+    // A song in a directory that is gone keeps its stored text.
+    places.portable_file(stored).map_or_else(|| stored.to_owned(), |abs| location_of(format, file, &abs))
 }
 
-/// Match one entry of a file: our recording uuid, then the library file it names, then the
-/// scrobble resolver (MBID → a unique ISRC → text). Several recordings for an ISRC and nothing
+/// Match one entry of a file: our recording uuid, then the stream or the library file it names,
+/// then the scrobble resolver (MBID → a unique ISRC → text). Several recordings for an ISRC and nothing
 /// better is `Ambiguous`, for the owner to pick.
 pub async fn match_entry(
     store: &Store,
@@ -519,6 +552,11 @@ pub async fn match_entry(
     {
         return Ok(EntryMatch::Resolved(r));
     }
+    if let Some(stream) = &e.remote
+        && let Some(r) = store.recording_of_stream(stream).await?
+    {
+        return Ok(EntryMatch::Resolved(r));
+    }
     if let Some(loc) = &e.hints.location
         && let Some((dir, lib)) = at.library_path(loc)
         && let Some(r) = store.recording_at_path(dir, &lib).await?
@@ -528,10 +566,15 @@ pub async fn match_entry(
     match_hints(store, &e.hints, cache).await
 }
 
-/// Match by what an entry says of its song (MBID → a unique ISRC → text), without its file
-/// location: [`match_entry`]'s last steps, and the re-match sweep's whole work (a stored
+/// Match by what an entry says of its song (a stream's URL → MBID → a unique ISRC → text), without
+/// its file location: [`match_entry`]'s last steps, and the re-match sweep's whole work (a stored
 /// entry's location is relative to a playlist file the sweep doesn't have).
 pub async fn match_hints(store: &Store, h: &EntryHints, cache: &mut FindCache) -> Result<EntryMatch, SyncError> {
+    if let Some(stream) = h.location.as_deref().and_then(StreamRef::from_url)
+        && let Some(r) = store.recording_of_stream(&stream).await?
+    {
+        return Ok(EntryMatch::Resolved(r));
+    }
     let text = match (&h.artist, &h.title) {
         (Some(a), Some(t)) => ListenText::new(a, t, h.album.as_deref()).ok(),
         _ => None,
@@ -590,10 +633,11 @@ pub async fn rematch_unmatched(store: &Store) -> Result<u32, SyncError> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::places::test_support::dir;
     use super::*;
 
     fn lib_places(playlist_dir: Option<&str>) -> Places {
-        let dirs = vec![(Id::from_raw(1), PathBuf::from("/lib")), (Id::from_raw(2), PathBuf::from("/more"))];
+        let dirs = vec![dir(1, "/lib"), dir(2, "/more")];
         Places::new(dirs, playlist_dir.map(PathBuf::from)).unwrap()
     }
 
@@ -637,17 +681,18 @@ mod tests {
         }
         let file = Path::new("/srv/playlists/owner/Late.m3u8");
         assert_eq!(location_of(Format::M3u8, file, Path::new("/lib/A/1.flac")), "../../../lib/A/1.flac");
-        // Stored song locations don't depend on the playlist file.
-        assert_eq!(places.song_stored(Path::new("/lib/A/1.flac")), "A/1.flac");
-        assert_eq!(places.song_stored(song), "/more/Burial/1 a.opus");
-        assert_eq!(places.song_file("A/1.flac"), Path::new("/lib/A/1.flac"));
-        assert_eq!(places.song_file("/more/Burial/1 a.opus"), song);
+        // Stored song locations don't depend on the playlist file, nor on which directory is first.
+        let (lib, more) = (dir(1, "/lib").uid, dir(2, "/more").uid);
+        assert_eq!(places.portable(Path::new("/lib/A/1.flac")), format!("chorus-dir:{lib}/A/1.flac"));
+        assert_eq!(places.portable(song), format!("chorus-dir:{more}/Burial/1 a.opus"));
+        assert_eq!(places.portable_file(&format!("chorus-dir:{lib}/A/1.flac")).unwrap(), Path::new("/lib/A/1.flac"));
+        assert_eq!(places.portable_file("/elsewhere/1 a.opus").unwrap(), Path::new("/elsewhere/1 a.opus"));
     }
 
     use chorus_domain::audio::Codec;
     use chorus_domain::id::{RecordingId, UserId};
     use chorus_store::Place;
-    use chorus_store::testutil::{DIR, add_file, file, store};
+    use chorus_store::testutil::{add_file, file, store};
 
     /// The blocks of an M3U8 we wrote: the header, then one block per entry (an entry ends at
     /// its location line, or at an `#EXTCHORUS:` line ending `nolocation`).
@@ -679,7 +724,7 @@ mod tests {
     async fn the_sweep_matches_entries_whose_song_arrived() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Wishes").await.unwrap();
         let wish = NewEntry {
             matched: EntryMatch::Unresolved,
@@ -711,7 +756,7 @@ mod tests {
         let scan = store.begin_scan(second).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let there = tx.upsert_local_file(&file("Sync/1.opus", "Near Dark", 1, Codec::Opus), scan).await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Both").await.unwrap();
         let new = |m| NewEntry { matched: EntryMatch::Resolved(m), hints: EntryHints::default() };
         tx.add_playlist_entries(owner, p, Place::End, &[new(here), new(there)]).await.unwrap();
@@ -720,7 +765,7 @@ mod tests {
 
         let places = Places::configured(&store).await.unwrap().unwrap();
         let mut cache = FindCache::default();
-        sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         let m3u_path = dir.path().join("Playlists/owner/Both.m3u8");
         let m3u = std::fs::read_to_string(&m3u_path).unwrap();
         let far_abs = other.path().join("Sync/1.opus");
@@ -757,7 +802,7 @@ mod tests {
         tx.set_server_settings(patch, &chorus_store::Actor::User(owner)).await.unwrap();
         tx.commit().await.unwrap();
         let places = Places::configured(&store).await.unwrap().unwrap();
-        sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         let moved_path = own.path().join("owner/Both.m3u8");
         let moved = std::fs::read_to_string(&moved_path).unwrap();
         for song in [dir.path().join("Sync/1.opus"), other.path().join("Sync/1.opus")] {
@@ -772,7 +817,7 @@ mod tests {
     async fn files_mirror_the_db_and_outside_edits_come_back() {
         let (store, dir) = store().await;
         let root = dir.path();
-        let places = Places::new(vec![(DIR, root.to_owned())], None).unwrap();
+        let places = Places::load(&store, None).await.unwrap().unwrap();
         let mut r = Vec::new();
         for (i, t) in ["Archangel", "Ghost Hardware", "Raver"].iter().enumerate() {
             r.push(
@@ -782,7 +827,7 @@ mod tests {
             );
         }
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Night bus").await.unwrap();
         let new = |m| NewEntry { matched: m, hints: EntryHints::default() };
         let wish = NewEntry {
@@ -795,13 +840,13 @@ mod tests {
         tx.commit().await.unwrap();
         let mut cache = FindCache::default();
 
-        let first = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let first = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((first.written, first.unchanged), (2, 0));
         let m3u = root.join("Playlists/owner/Night bus.m3u8");
         let text = std::fs::read_to_string(&m3u).unwrap();
         assert!(text.contains("\n../../Sync/0.opus\n"), "{text}");
         assert!(root.join("Playlists/owner/Night bus.xspf").exists());
-        let again = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let again = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((again.written, again.unchanged), (0, 2), "nothing changed, nothing written");
 
         // Outside: reverse the order, drop "Ghost Hardware", add a bare line for a library file.
@@ -810,7 +855,7 @@ mod tests {
         b.retain(|x| !x.contains("Ghost Hardware"));
         b.push("../../Sync/1.opus\n".into());
         std::fs::write(&m3u, format!("{head}{}", b.concat())).unwrap();
-        let edited = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let edited = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         // The bare line names the same recording as the dropped block: the same entry, moved.
         assert_eq!((edited.edits_read, edited.conflicts, edited.entries_added, edited.entries_removed), (1, 0, 0, 0));
         assert_eq!(order(&store, owner, p).await, [Some(r[2]), None, Some(r[0]), Some(r[1])]);
@@ -824,13 +869,13 @@ mod tests {
         let jelly =
             "#EXTM3U\n#EXTINF:1,Burial - Raver\n../../Sync/2.opus\n#EXTINF:1,Burial - Archangel\n../../Sync/0.opus\n";
         std::fs::write(&m3u, jelly).unwrap();
-        let jf = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let jf = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((jf.entries_added, jf.entries_removed), (0, 1), "{jf:?}");
         assert_eq!(order(&store, owner, p).await, [Some(r[2]), None, Some(r[0])], "the wish keeps its place");
         let mut tx = store.write().await.unwrap();
         tx.add_playlist_entries(owner, p, Place::End, &[new(EntryMatch::Resolved(r[1]))]).await.unwrap();
         tx.commit().await.unwrap();
-        sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
 
         // Conflict: chorus adds an entry, and the file (written before that) drops one.
         let text = std::fs::read_to_string(&m3u).unwrap();
@@ -840,7 +885,7 @@ mod tests {
         let (head, mut b) = blocks(&text);
         b.remove(0);
         std::fs::write(&m3u, format!("{head}{}", b.concat())).unwrap();
-        let conflict = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let conflict = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((conflict.conflicts, conflict.entries_removed), (1, 0));
         assert_eq!(order(&store, owner, p).await.len(), 5, "a conflict loses nothing");
 
@@ -848,7 +893,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         tx.rename_playlist(owner, p, "Night bus 2").await.unwrap();
         tx.commit().await.unwrap();
-        let renamed = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let renamed = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((renamed.written, renamed.removed), (2, 2));
         assert!(!m3u.exists() && root.join("Playlists/owner/Night bus 2.m3u8").exists());
     }
@@ -858,23 +903,28 @@ mod tests {
 mod location_tests {
     use super::*;
 
+    fn places_dir_uid() -> chorus_domain::id::LibraryDirUid {
+        super::super::places::test_support::dir(1, "/lib").uid
+    }
+
     /// research/12: an unmatched entry's location is re-based for the file it is written to.
     #[test]
     fn stored_locations_are_rebased_per_file() {
-        let places = Places::new(vec![(Id::from_raw(1), PathBuf::from("/lib"))], None).unwrap();
+        let places = Places::new(vec![super::super::places::test_support::dir(1, "/lib")], None).unwrap();
         let src = Path::new("/lib/Sync/Spotify/M3U/a.m3u8");
         let at = FileAt { format: Format::M3u8, file: src, places: &places };
         let mut e = DocEntry::default();
         e.hints.location = Some("../Tracks/X/Gone.ogg".into());
-        assert_eq!(stored_hints(&e, at).location.as_deref(), Some("Sync/Spotify/Tracks/X/Gone.ogg"));
+        let stored = format!("chorus-dir:{}/Sync/Spotify/Tracks/X/Gone.ogg", places_dir_uid());
+        assert_eq!(stored_hints(&e, at).location, Some(stored.clone()));
         e.hints.location = Some("../../../../elsewhere/b.ogg".into());
         assert_eq!(stored_hints(&e, at).location.as_deref(), Some("/elsewhere/b.ogg"), "outside: absolute");
         // Written into a file two folders down.
         let to = Path::new("/lib/Playlists/owner/b.m3u8");
-        assert_eq!(
-            written_location(Format::M3u8, &places, to, "Sync/Spotify/Tracks/X/Gone.ogg"),
-            "../../Sync/Spotify/Tracks/X/Gone.ogg"
-        );
+        assert_eq!(written_location(Format::M3u8, &places, to, &stored), "../../Sync/Spotify/Tracks/X/Gone.ogg");
+        // A song in a directory that is gone keeps its stored text.
+        let gone = "chorus-dir:00000000-0000-7000-8000-000000000000/x.ogg";
+        assert_eq!(written_location(Format::M3u8, &places, to, gone), gone);
         // Outside the library too: relative, always (the owner, session 009).
         assert_eq!(written_location(Format::Xspf, &places, to, "/elsewhere/b c.ogg"), "../../../elsewhere/b%20c.ogg");
         assert_eq!(written_location(Format::M3u8, &places, to, "https://y.t/x"), "https://y.t/x");

@@ -1,6 +1,7 @@
 //! A user's own settings, `GET/PATCH /api/me/settings` (design/SETTINGS.md). Mirrored to
 //! every device of the user, so they all agree.
 
+use chorus_domain::id::EventUid;
 use chorus_domain::settings::{ServerSettingKey, SettingValue};
 
 use crate::present;
@@ -11,6 +12,14 @@ use serde::{Deserialize, Serialize};
 pub struct UserSettingsDto {
     /// Show hidden songs, albums and artists (those with no copy present) in library reads.
     pub show_hidden: bool,
+    /// How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a
+    /// request names its own format or bitrate. Subsonic apps get the mobile preset; a native
+    /// request that doesn't say its network gets Wi-Fi's.
+    #[serde(default)]
+    pub stream_quality: chorus_domain::quality::StreamQuality,
+    /// The shuffler a client turns on when the user turns shuffle on (spread by default).
+    #[serde(default)]
+    pub shuffle_algorithm: chorus_domain::shuffle::Algorithm,
 }
 
 /// A change to some settings: a field left out stays as it is.
@@ -19,6 +28,11 @@ pub struct UserSettingsDto {
 pub struct UserSettingsPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_hidden: Option<bool>,
+    /// Both networks' presets (the whole value).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_quality: Option<chorus_domain::quality::StreamQuality>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shuffle_algorithm: Option<chorus_domain::shuffle::Algorithm>,
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.
@@ -32,6 +46,33 @@ pub struct ServerSettingsDto {
     /// The folder playlist files are written to (absolute, on the server); `null` is
     /// `Playlists/` in the first library directory.
     pub playlist_dir: Option<String>,
+    /// Read-only library mode: chorus writes nothing under a library directory (the playlist
+    /// file mirror pauses; scans and playlist imports still read). `chorusd serve
+    /// --read-only-library` turns it on and locks it (see `locked`).
+    pub library_read_only: bool,
+    /// Import the playlist files found in the library directories after each scan, as the
+    /// oldest enabled admin's playlists (on by default).
+    pub playlist_import_at_scan: bool,
+    /// Settings a start flag holds: a change away from their value answers 409 until the
+    /// server restarts without the flag. Show them disabled, naming the flag.
+    #[serde(default)]
+    pub locked: Vec<LockedSettingDto>,
+}
+
+/// A setting held by a `chorusd serve` flag.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LockedSettingDto {
+    pub key: ServerSettingKey,
+    pub by: chorus_domain::settings::SettingLock,
+    /// The flag as typed on the command line (`--read-only-library`), for display.
+    pub flag: String,
+}
+
+impl From<chorus_domain::settings::SettingLock> for LockedSettingDto {
+    fn from(lock: chorus_domain::settings::SettingLock) -> Self {
+        Self { key: lock.key(), by: lock, flag: lock.flag().to_owned() }
+    }
 }
 
 /// A change to some server settings: a field left out stays as it is; `playlist_dir: null`
@@ -46,6 +87,11 @@ pub struct ServerSettingsPatch {
     /// Must be an existing directory on the server.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub playlist_dir: Option<Option<String>>,
+    /// Refused (409) while `--read-only-library` locks it on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_read_only: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist_import_at_scan: Option<bool>,
 }
 
 /// One change to the server settings.
@@ -53,7 +99,7 @@ pub struct ServerSettingsPatch {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SettingEventDto {
     /// The journal event (undo it at `POST /api/admin/settings/history/{id}/undo`).
-    pub id: String,
+    pub id: EventUid,
     /// Unix ms.
     pub at: i64,
     /// `user:<id>`, or `scan`/`auto` (never for settings so far).
@@ -69,7 +115,7 @@ pub struct SettingEventDto {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SettingChangeDto {
     pub key: ServerSettingKey,
-    /// A number, a path or `null`, by key.
+    /// A flag, a number, a path or `null`, by key.
     pub before: SettingValue,
     pub after: SettingValue,
 }

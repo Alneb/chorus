@@ -65,6 +65,16 @@ pub enum CopyRule {}
 /// A library directory (`library_dir`, REFACTOR-library-dirs.md): a folder chorus scans.
 #[derive(Debug)]
 pub enum LibraryDir {}
+/// A user's account at a scrobble service (`scrobble_account`, REFACTOR-scrobble-accounts.md).
+#[derive(Debug)]
+pub enum ScrobbleAccount {}
+/// A listen-history import (`import_job`, design/API-ADMIN.md §Resumable imports).
+#[derive(Debug)]
+pub enum ImportJob {}
+
+/// A genre of the curated list (`genre`, docs/design/GENRES.md).
+#[derive(Debug)]
+pub enum Genre {}
 
 /// An entity marker's wire name. Ids are described to clients as named integer schemas
 /// (`TrackId`, `ArtistId`…, see the `openapi` module), so the generated TypeScript can brand them
@@ -96,5 +106,8 @@ entities!(
     Event,
     Review,
     CopyRule,
-    LibraryDir
+    LibraryDir,
+    ScrobbleAccount,
+    ImportJob,
+    Genre
 );

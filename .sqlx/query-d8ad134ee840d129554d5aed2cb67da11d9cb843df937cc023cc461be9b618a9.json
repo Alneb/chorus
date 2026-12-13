@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE outbox SET state = 'pending', next_at = ?1, updated_at = ?1\n               WHERE account_id = ?2 AND state = 'held'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "d8ad134ee840d129554d5aed2cb67da11d9cb843df937cc023cc461be9b618a9"
+}

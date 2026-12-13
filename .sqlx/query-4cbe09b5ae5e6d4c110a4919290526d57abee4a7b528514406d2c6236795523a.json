@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT lower(hex(hash)) AS \"h!: String\" FROM image",
+  "describe": {
+    "columns": [
+      {
+        "name": "h!: String",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4cbe09b5ae5e6d4c110a4919290526d57abee4a7b528514406d2c6236795523a"
+}

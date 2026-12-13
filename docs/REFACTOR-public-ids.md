@@ -1,6 +1,6 @@
 # Refactor: public ids are uuids (ROADMAP A6, step 1)
 
-**Status:** in progress (session 006).
+**Status:** built (sessions 006–008): every public id is a uuid, including users, devices and listens (session 008).
 
 ## Why
 Every API and Subsonic response used to name things by their SQLite row id (`/api/library/tracks/1234`, `tr-1234`). That has three problems:
@@ -45,3 +45,5 @@ Every library row already has a `uuid` column (UUIDv7, never reused), and the `r
 - The client-core tests pass against the new server.
 
 _Written in session-006 — 2026-12-09 (A6 step 1)._
+
+_Updated in session-010 — 2026-12-10 (status: built)._

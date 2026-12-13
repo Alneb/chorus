@@ -3,6 +3,7 @@
 #
 #   bash docs/scripts/gate.sh          # everything available
 #   bash docs/scripts/gate.sh rust     # only the Rust stages
+#   bash docs/scripts/gate.sh docs     # only the docs checks (the gap registry)
 #
 # Each stage is named and logged; the script stops at the first failing stage and says which.
 # Stages for the web UI (strict TS, eslint, svelte-check) and Android (gradlew check) switch on
@@ -14,6 +15,21 @@ cd "$root"
 only="${1:-all}"
 
 stage() { printf '\n== gate: %s\n' "$1"; }
+
+if [[ "$only" == all || "$only" == docs ]]; then
+  stage "docs: every gap marker in the design docs has a registry id (docs/GAPS.md)"
+  python3 "$here/gaps.py" --self-test
+  python3 "$here/gaps.py" --check
+  stage "normaliser: the Python ports agree with the Rust rules (METADATA.md §6.1)"
+  python3 "$here/normal.py" --self-test
+  python3 "$here/normal.py" --check
+  stage "metadata report: its numbers, its aggregates-only output, its policy mirror (MD1.9)"
+  python3 "$here/test_metadata_report.py" -q
+  stage "debt ratchet: no debt number may rise above docs/debt-baseline.json (docs/DEBT.md)"
+  python3 "$here/cohesion.py" --self-test
+  [[ -x "$here/jscpd/node_modules/.bin/jscpd" ]] || npm --prefix "$here/jscpd" ci --no-audit --no-fund
+  python3 "$here/debt.py" --check
+fi
 
 if [[ "$only" == all || "$only" == rust ]]; then
   stage "rustfmt (formatting is not a matter of taste here)"
@@ -31,6 +47,10 @@ if [[ "$only" == all || "$only" == web ]] && [[ -f web/package.json ]]; then
   (cd web && npm run --silent gen:api -- --check)
   stage "web: svelte-check (fail on warnings), eslint strict-type-checked"
   (cd web && npm run --silent check && npm run --silent lint)
+  stage "web: the rules shared with the other clients give the same answers (view-examples.json)"
+  (cd web && npm run --silent test)
+  stage "web: every theme is readable, light and dark (docs/design/STYLE.md)"
+  node web/scripts/check-contrast.mjs
 fi
 
 if [[ "$only" == all || "$only" == android ]] && [[ -x android/gradlew ]]; then

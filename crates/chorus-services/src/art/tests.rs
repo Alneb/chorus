@@ -1,0 +1,317 @@
+//! Cover art against real tagged files: ffmpeg makes a fraction of a second of silence in each
+//! container, lofty embeds a generated picture (no copyrighted art), the scanner records it.
+//! Tests that need ffmpeg skip with a message when it's missing (CI installs it).
+
+use std::path::{Path, PathBuf};
+
+use chorus_domain::path::LibRoot;
+use chorus_store::testutil::store_with_lib;
+use chorus_store::{AlbumOrder, Editions};
+use lofty::config::WriteOptions;
+use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::picture::{MimeType, Picture, PictureType};
+use lofty::probe::Probe;
+use lofty::tag::Tag;
+
+use super::*;
+use crate::scanner::Scanner;
+
+fn has_ffmpeg() -> bool {
+    let ok = std::process::Command::new("ffmpeg").arg("-version").output().is_ok();
+    if !ok {
+        eprintln!("skipped: ffmpeg not installed");
+    }
+    ok
+}
+
+/// A `w`×`h` PNG whose colour is `seed`: different seeds, different pictures.
+fn png(w: u32, h: u32, seed: u8) -> Vec<u8> {
+    let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([seed, x.to_le_bytes()[0], y.to_le_bytes()[0]]));
+    let mut out = Vec::new();
+    img.write_to(&mut Cursor::new(&mut out), ImageFormat::Png).unwrap();
+    out
+}
+
+/// Silence in the container `ext` names, tagged as `album` track `n`.
+fn audio(path: &Path, album: &str, n: u32) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let codec: &[&str] = match path.extension().unwrap().to_str().unwrap() {
+        "mp3" => &["-c:a", "libmp3lame", "-b:a", "32k"],
+        "flac" => &["-c:a", "flac"],
+        "opus" => &["-c:a", "libopus", "-b:a", "16k"],
+        "m4a" => &["-c:a", "aac", "-b:a", "32k"],
+        other => panic!("no recipe for {other}"),
+    };
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"])
+        .args(["-t", "0.2"])
+        .args(codec)
+        .args(["-metadata", &format!("album={album}"), "-metadata", "artist=Test Artist"])
+        .args(["-metadata", &format!("title=Track {n}"), "-metadata", &format!("track={n}")])
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "ffmpeg: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// Add `picture` (of `kind`) to `path`'s main tag.
+fn embed(path: &Path, picture: &[u8], kind: PictureType) {
+    let mut tagged = Probe::open(path).unwrap().read().unwrap();
+    if tagged.primary_tag().is_none() {
+        tagged.insert_tag(Tag::new(tagged.primary_tag_type()));
+    }
+    let pic = Picture::unchecked(picture.to_vec()).pic_type(kind).mime_type(MimeType::Png).build();
+    tagged.primary_tag_mut().unwrap().push_picture(pic);
+    tagged.save_to_path(path, WriteOptions::default()).unwrap();
+}
+
+struct Lib {
+    store: Store,
+    root: PathBuf,
+    art: ArtCache,
+    _dir: tempfile::TempDir,
+}
+
+impl Lib {
+    async fn new() -> Self {
+        let (store, dir) = store_with_lib().await;
+        let art = ArtCache::new(dir.path().join("art-cache"), 64 * 1024 * 1024).unwrap();
+        Self { store, root: dir.path().join("lib"), art, _dir: dir }
+    }
+
+    async fn scan(&self) {
+        Scanner::new(self.store.clone(), LibRoot::new(&self.root).unwrap()).scan().await.unwrap();
+    }
+
+    async fn album(&self, name: &str) -> Id<Release> {
+        let all = self.store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 100).await.unwrap();
+        all.iter().find(|a| a.name == name).unwrap_or_else(|| panic!("{name} in {all:?}")).id
+    }
+
+    async fn cover(&self, name: &str, size: Option<u32>) -> Option<Vec<u8>> {
+        let id = self.album(name).await;
+        let path = cover(&self.store, &self.art, id, size).await.unwrap()?;
+        assert!(path.starts_with(self.art.dir()), "served from the cache: {}", path.display());
+        Some(std::fs::read(path).unwrap())
+    }
+}
+
+#[test]
+fn sizes_round_up_to_an_edge() {
+    assert_eq!(thumb_edge(None), None);
+    assert_eq!(thumb_edge(Some(0)), None);
+    assert_eq!(thumb_edge(Some(1)), Some(64));
+    assert_eq!(thumb_edge(Some(300)), Some(512));
+    assert_eq!(thumb_edge(Some(1024)), Some(1024));
+    assert_eq!(thumb_edge(Some(1025)), None);
+}
+
+#[test]
+fn front_covers_rank_first_in_track_order() {
+    let f = |path: &str, pictures: Option<&str>| ArtFile {
+        dir: LibRoot::new("/lib").unwrap(),
+        path: LibPath::existing(path).unwrap(),
+        pictures: pictures.map(str::to_owned),
+    };
+    let h = |c: char| c.to_string().repeat(64);
+    let other = format!(r#"[{{"kind":"other","hash":"{}"}}]"#, h('a'));
+    let both = format!(r#"[{{"kind":"artist","hash":"{}"}},{{"kind":"coverfront","hash":"{}"}}]"#, h('b'), h('c'));
+    let bad = r#"[{"kind":"coverfront","hash":"../../etc/passwd"}]"#;
+    let files = [
+        f("A/1.m4a", Some(&other)),
+        f("A/2.mp3", None),
+        f("A/3.mp3", Some(bad)),
+        f("A/4.flac", Some(&both)),
+        f("A/4.flac", Some(&both)),
+    ];
+    let got = embedded_candidates(&files);
+    assert_eq!(
+        got,
+        [
+            Source::Embedded { file: "/lib/A/4.flac".into(), hash: h('c'), front: true },
+            Source::Embedded { file: "/lib/A/1.m4a".into(), hash: h('a'), front: false },
+        ]
+    );
+}
+
+/// The owner's case: covers only in the tags, in each container the library has.
+#[tokio::test]
+async fn each_container_serves_its_embedded_cover() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let lib = Lib::new().await;
+    let mut want = Vec::new();
+    for (i, ext) in ["mp3", "flac", "opus", "m4a"].into_iter().enumerate() {
+        let pic = png(8, 8, u8::try_from(i).unwrap() * 40);
+        let file = lib.root.join(format!("{ext}/01.{ext}"));
+        audio(&file, &format!("Album {ext}"), 1);
+        embed(&file, &pic, PictureType::CoverFront);
+        want.push((ext, pic));
+    }
+    lib.scan().await;
+    for (ext, pic) in want {
+        let got = lib.cover(&format!("Album {ext}"), None).await;
+        assert_eq!(got.as_deref(), Some(pic.as_slice()), "{ext}");
+    }
+}
+
+/// The owner's rule: the embedded cover wins over `cover.jpg` beside the music.
+#[tokio::test]
+async fn embedded_cover_wins_over_the_sidecar() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let lib = Lib::new().await;
+    let (pic, side) = (png(8, 8, 1), png(8, 8, 2));
+    audio(&lib.root.join("A/01.flac"), "A", 1);
+    embed(&lib.root.join("A/01.flac"), &pic, PictureType::CoverFront);
+    std::fs::write(lib.root.join("A/cover.jpg"), &side).unwrap();
+    lib.scan().await;
+    assert_eq!(lib.cover("A", None).await, Some(pic));
+}
+
+/// A front cover on track 2 beats another kind of picture on track 1.
+#[tokio::test]
+async fn front_cover_beats_other_pictures() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let lib = Lib::new().await;
+    let (artist, front) = (png(8, 8, 3), png(8, 8, 4));
+    for n in [1, 2] {
+        audio(&lib.root.join(format!("B/0{n}.mp3")), "B", n);
+    }
+    embed(&lib.root.join("B/01.mp3"), &artist, PictureType::Artist);
+    embed(&lib.root.join("B/02.mp3"), &front, PictureType::CoverFront);
+    lib.scan().await;
+    assert_eq!(lib.cover("B", None).await, Some(front));
+}
+
+/// Nothing embedded: the folder image, as before (its bytes unchanged, even when they aren't a
+/// real image); nothing at all: no cover.
+#[tokio::test]
+async fn sidecar_then_nothing() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let lib = Lib::new().await;
+    audio(&lib.root.join("C/01.opus"), "C", 1);
+    std::fs::write(lib.root.join("C/folder.png"), b"\x89PNG fake").unwrap();
+    audio(&lib.root.join("D/01.opus"), "D", 1);
+    lib.scan().await;
+    assert_eq!(lib.cover("C", None).await.as_deref(), Some(&b"\x89PNG fake"[..]));
+    let c = lib.album("C").await;
+    let entry = cover(&lib.store, &lib.art, c, None).await.unwrap().unwrap();
+    assert_eq!(entry.extension().unwrap(), "png", "the name's type when the bytes don't say");
+    assert_eq!(lib.cover("D", None).await, None);
+}
+
+/// A retagged file serves its new picture after the rescan; a removed one stops being a source.
+#[tokio::test]
+async fn changed_and_removed_files_follow_the_scan() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let lib = Lib::new().await;
+    let (old, new, side) = (png(8, 8, 5), png(8, 8, 6), png(8, 8, 7));
+    let (one, two) = (lib.root.join("E/01.flac"), lib.root.join("E/02.flac"));
+    audio(&one, "E", 1);
+    audio(&two, "E", 2);
+    embed(&one, &old, PictureType::CoverFront);
+    std::fs::write(lib.root.join("E/cover.png"), &side).unwrap();
+    lib.scan().await;
+    assert_eq!(lib.cover("E", None).await, Some(old.clone()));
+
+    audio(&one, "E", 1);
+    embed(&one, &new, PictureType::CoverFront);
+    lib.scan().await;
+    assert_eq!(lib.cover("E", None).await, Some(new));
+
+    std::fs::remove_file(&one).unwrap();
+    lib.scan().await;
+    assert_eq!(lib.cover("E", None).await, Some(side), "track 2 has no picture: the folder image");
+}
+
+/// `size` serves a cached JPEG no larger than the edge; a small cover is its own thumbnail.
+#[tokio::test]
+async fn thumbnails_shrink_and_are_cached() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let lib = Lib::new().await;
+    let big = png(300, 200, 8);
+    audio(&lib.root.join("F/01.m4a"), "F", 1);
+    embed(&lib.root.join("F/01.m4a"), &big, PictureType::CoverFront);
+    lib.scan().await;
+    let thumb = lib.cover("F", Some(100)).await.unwrap();
+    let img = image::load_from_memory(&thumb).unwrap();
+    assert_eq!(image::guess_format(&thumb).unwrap(), ImageFormat::Jpeg);
+    assert_eq!((img.width(), img.height()), (128, 85));
+    assert_eq!(lib.cover("F", Some(100)).await, Some(thumb), "the same entry again");
+    assert_eq!(lib.cover("F", Some(512)).await, Some(big.clone()), "never upscaled");
+    assert_eq!(lib.cover("F", Some(4000)).await, Some(big));
+    let entries = std::fs::read_dir(lib.art.dir()).unwrap().count();
+    assert_eq!(entries, 3, "original, 128 and 512");
+}
+
+/// The owner's library, read-only: scan it into a scratch database first
+/// (`chorusd --db <scratch>/chorus.db scan --root <library>`), then
+/// `CHORUS_ART_DB=<scratch>/chorus.db cargo test -p chorus-services --lib real_library -- --ignored --nocapture`.
+/// Counts releases with a cover under the old rule (sidecar only) and this one, lists the releases
+/// whose picture changed because the embedded one now wins, and those still without a cover.
+/// Extracts into a temporary cache, never beside the music.
+#[tokio::test]
+#[ignore = "needs a scanned real library (CHORUS_ART_DB)"]
+async fn real_library_cover_counts() {
+    let db = std::env::var("CHORUS_ART_DB").expect("CHORUS_ART_DB");
+    let store = Store::open(Path::new(&db), &chorus_store::StoreOptions::default()).await.unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let art = ArtCache::new(cache.path(), 8 << 30).unwrap();
+    let albums = store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 1_000_000).await.unwrap();
+    let (mut before, mut after, mut front, mut other, mut same, mut unreadable) = (0, 0, 0, 0, 0, 0);
+    let (mut changed, mut none) = (Vec::new(), Vec::new());
+    let dims = |p: &Path| image::image_dimensions(p).map_or_else(|_| "?".to_owned(), |(w, h)| format!("{w}×{h}"));
+    for a in &albums {
+        let sources = sources(&store, a.id).await.unwrap();
+        let side = sources.iter().find_map(|s| match s {
+            Source::Sidecar(p) => Some(p.clone()),
+            Source::Embedded { .. } | Source::Fetched(_) => None,
+        });
+        before += usize::from(side.is_some());
+        let mut served = None;
+        for s in &sources {
+            if let Some(p) = art.original(s).await {
+                served = Some((s.clone(), p));
+                break;
+            }
+            unreadable += usize::from(matches!(s, Source::Embedded { .. }));
+        }
+        let Some((source, path)) = served else {
+            none.push(a.name.clone());
+            continue;
+        };
+        after += 1;
+        let Source::Embedded { front: f, .. } = source else { continue };
+        if f {
+            front += 1;
+        } else {
+            other += 1;
+        }
+        let Some(side) = side else { continue };
+        if std::fs::read(&side).unwrap() == std::fs::read(&path).unwrap() {
+            same += 1;
+        } else {
+            changed.push(format!("{}: embedded {} replaces {} {}", a.name, dims(&path), dims(&side), side.display()));
+        }
+    }
+    println!("releases: {}; with a cover before (sidecar only): {before}; after: {after}", albums.len());
+    println!("  from embedded front covers: {front}; other embedded pictures: {other}; unreadable: {unreadable}");
+    println!("  embedded wins over an existing sidecar: {} (same bytes: {same})", same + changed.len());
+    println!("releases whose picture changed ({}):", changed.len());
+    for c in &changed {
+        println!("  {c}");
+    }
+    println!("still without a cover ({}): {none:?}", none.len());
+    assert!(albums.len() > 100, "a real library has hundreds of releases");
+}

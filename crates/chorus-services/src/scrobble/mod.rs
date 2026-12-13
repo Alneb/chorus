@@ -75,7 +75,7 @@ pub struct PlayResult {
     pub play: PlayId,
     pub heard: u64,
     pub ended: bool,
-    /// Listens this play has produced in all.
+    /// Listens this playthrough has produced in all (with the plays it was handed over from or to).
     pub listens_total: u32,
     /// Listens made by this batch.
     pub new_listens: Vec<ListenId>,
@@ -131,6 +131,12 @@ impl Scrobbles {
         &self.store
     }
 
+    /// The services over the same store, for an adapter that holds only this handle
+    /// (chorus-lb): its reads go through them, never the store (docs/REFACTOR-services.md).
+    pub const fn services(&self) -> crate::Services<'_> {
+        crate::Services::new(&self.store)
+    }
+
     /// Notified (one stored permit) whenever a listen that goes to the outbox is stored.
     pub fn outbox_wake(&self) -> Arc<Notify> {
         self.outbox_wake.clone()
@@ -163,8 +169,13 @@ impl Scrobbles {
         // Resolve first (reads only), so a link can also catch a duplicate spelled differently.
         let mut found = Vec::with_capacity(listens.len());
         for l in listens {
-            let unlinked = l.recording.is_none() && self.store.link_of(l.user, &l.text.key()).await?.is_none();
-            found.push(if unlinked { cache.find(&self.store, &l.text).await? } else { None });
+            // Unlinked texts, and linked ones this listen's MBID or ISRC could link better (Q28).
+            let resolve =
+                l.recording.is_none()
+                    && self.store.link_of(l.user, &l.text.key()).await?.is_none_or(|old| {
+                        old.method.upgradable_by(l.text.recording_mbid.is_some(), l.text.isrc.is_some())
+                    });
+            found.push(if resolve { cache.find(&self.store, &l.text).await? } else { None });
         }
         let mut tx = self.store.write().await?;
         let mut out = Vec::with_capacity(listens.len());
@@ -233,10 +244,10 @@ impl Scrobbles {
         };
         let v = progress.verdict;
         let mut new_listens = Vec::new();
-        if v.listens > progress.emitted
-            && let Some(start) = v.started_at
+        if progress.listens > progress.emitted
+            && let Some(start) = progress.since
         {
-            for n in progress.emitted..v.listens {
+            for n in progress.emitted..progress.listens {
                 let l = NewListen {
                     user,
                     at: split_listen_at(start, n, progress.duration.or(facts.text.duration)),
@@ -248,9 +259,11 @@ impl Scrobbles {
                     ListenInsert::Inserted(id) => new_listens.push(id),
                     // Another source (Pano watching the same phone) got there first: one listen.
                     ListenInsert::Duplicate(id) => debug!(listen = id.raw(), "play matched an existing listen"),
+                    // The user deleted this listen before (a replayed play): stays deleted.
+                    ListenInsert::Tombstoned => debug!("play matched a deleted listen"),
                 }
             }
-            tx.set_listens_emitted(play, v.listens).await?;
+            tx.add_listens_emitted(play, progress.listens - progress.emitted).await?;
         }
         tx.commit().await?;
         if !new_listens.is_empty() {
@@ -268,7 +281,7 @@ impl Scrobbles {
             play,
             heard: v.heard.get(),
             ended: v.ended.is_some(),
-            listens_total: v.listens.max(progress.emitted),
+            listens_total: progress.listens.max(progress.emitted),
             new_listens,
             new_events: progress.new_events,
         })

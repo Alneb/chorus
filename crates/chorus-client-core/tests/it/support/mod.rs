@@ -1,0 +1,230 @@
+//! A real chorusd in process for client-core's tests: the real `chorus_api::router` over a real
+//! store, served on a loopback port, with one user, one first-party device key and a small
+//! library (two tracks of one album). Never the network, never real credentials.
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use chorus_api::ApiState;
+use chorus_api::mode::Deployment;
+use chorus_auth::ServerKey;
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::{RecordingUid, TrackUid, UserId};
+use chorus_domain::path::LibRoot;
+use chorus_services::transcode::Transcoder;
+use chorus_store::Store;
+use chorus_store::testutil::{add_file, file};
+
+#[derive(Debug)]
+pub struct Server {
+    pub url: String,
+    pub key: String,
+    /// The owner's (an admin's) browser session, as a key [`Server::admin_api`] sends: the test
+    /// server turns `Bearer session:<token>` into the session cookie, so client-core's admin
+    /// methods (browser-only on a real server) reach their routes as an admin and decode 2xx.
+    pub admin_session: String,
+    /// The device `key` belongs to (a device reads and sets its own stream-quality override).
+    pub device: chorus_domain::id::DeviceUid,
+    pub store: Store,
+    pub user: UserId,
+    /// (track, recording) of the two tracks, in album order.
+    pub tracks: Vec<(TrackUid, RecordingUid)>,
+    pub dir: tempfile::TempDir,
+    /// Every request the server received, as (method, path without the query), in order: what
+    /// the layer parity test maps to OpenAPI operations.
+    pub hits: Hits,
+    /// Every answer, as (method, path without the query, status), in order: what the decode
+    /// sweep (layers.rs) maps to operations to know which 2xx bodies the client decoded.
+    pub answers: Answers,
+}
+
+pub type Hits = Arc<std::sync::Mutex<Vec<(String, String)>>>;
+pub type Answers = Arc<std::sync::Mutex<Vec<(String, String, u16)>>>;
+
+/// Runs after the server answered a request (path and query given), before the client sees the
+/// answer: a test's way to change the server between two pages of a walk.
+pub type Hook = Arc<dyn Fn(Store, String) -> futures_util::future::BoxFuture<'static, ()> + Send + Sync>;
+
+pub async fn start() -> Server {
+    start_hooked(None).await
+}
+
+pub async fn start_hooked(hook: Option<Hook>) -> Server {
+    let (store, dir) = chorus_store::testutil::store_with_lib().await;
+    let mut tracks = Vec::new();
+    for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
+        let (rec, track) =
+            add_file(&store, &file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus)).await;
+        tracks.push((store.uid_of(track).await.unwrap().unwrap(), store.uid_of(rec).await.unwrap().unwrap()));
+    }
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let device = chorus_auth::register_device(&store, user, "laptop TUI", DeviceKind::ChorusApp).await.unwrap();
+    std::fs::create_dir_all(dir.path().join("lib")).unwrap();
+    let state = ApiState {
+        search: chorus_services::search::Search::empty(store.clone()),
+        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
+        scans: chorus_services::scans::Scans::new(store.clone()),
+        store: store.clone(),
+        root: LibRoot::new(dir.path().join("lib")).unwrap(),
+        transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
+        art: chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap(),
+        key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
+        deployment: Deployment::local(),
+        connect: chorus_services::connect::Hub::new(),
+        secure_cookies: false,
+        public_origin: "http://127.0.0.1".into(),
+        logouts: tokio::sync::watch::Sender::new(0),
+        device_login: chorus_api::pairing::DeviceLogin::new(None, None),
+        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
+        // One fixed MusicBrainz release, so the metadata calls answer 2xx (the layers sweep).
+        ports: chorus_api::ports::Ports::none().with_metadata(chorus_services::metadata::Metadata::new(
+            store.clone(),
+            vec![std::sync::Arc::new(
+                chorus_services::metadata::fixed::FixedSource::release(
+                    "5b11f4ce-a62d-471e-81fc-a69a8278c7da",
+                    "Untrue",
+                    "Burial",
+                    &[("Archangel", 200_000)],
+                )
+                .unwrap(),
+            )],
+        )),
+        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
+        discover: chorus_services::discover::Discover::new(
+            vec![Arc::new(chorus_services::discover::Canned::ytmusic(&[(
+                "4IJI6soiQhI",
+                "Karma Police",
+                "Radiohead",
+                264,
+            )]))],
+            None,
+        ),
+    };
+    let mut app = chorus_api::router(Arc::new(state));
+    if let Some(hook) = hook {
+        let store = store.clone();
+        app = app.layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
+            let (hook, store) = (hook.clone(), store.clone());
+            async move {
+                let path = req.uri().path_and_query().map(ToString::to_string).unwrap_or_default();
+                let resp = next.run(req).await;
+                hook(store, path).await;
+                resp
+            }
+        }));
+    }
+    app = app.layer(axum::middleware::from_fn(session_key_as_cookie));
+    let hits: Hits = Arc::default();
+    let answers: Answers = Arc::default();
+    let (seen, answered) = (hits.clone(), answers.clone());
+    app = app.layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
+        let (method, path) = (req.method().to_string(), req.uri().path().to_owned());
+        seen.lock().unwrap().push((method.clone(), path.clone()));
+        let answered = answered.clone();
+        async move {
+            let resp = next.run(req).await;
+            answered.lock().unwrap().push((method, path, resp.status().as_u16()));
+            resp
+        }
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    let admin_session = admin_session(&store, user).await;
+    Server {
+        url,
+        key: device.api_key.expose().clone(),
+        admin_session,
+        device: device.device.uid,
+        store,
+        user,
+        tracks,
+        dir,
+        hits,
+        answers,
+    }
+}
+
+/// Admin is browser-only: the test server turns the test's `Bearer session:<token>` key into
+/// the session cookie, so client-core's admin methods reach their routes as an admin.
+async fn session_key_as_cookie(
+    mut req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let auth = req.headers().get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).map(str::to_owned);
+    if let Some(token) = auth.as_deref().and_then(|a| a.strip_prefix("Bearer session:")) {
+        let cookie = format!("chorus_session={token}");
+        req.headers_mut().remove(axum::http::header::AUTHORIZATION);
+        req.headers_mut().insert(axum::http::header::COOKIE, cookie.parse().unwrap());
+    }
+    next.run(req).await
+}
+
+/// A browser session of `user`, as the key [`session_key_as_cookie`] understands.
+async fn admin_session(store: &Store, user: UserId) -> String {
+    let (token, hash) = chorus_auth::new_session_token().unwrap();
+    let now =
+        i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.create_session(&hash, user, chorus_store::SessionMethod::Password, now + chorus_auth::SESSION_TTL_MS)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    format!("session:{}", token.expose())
+}
+
+impl Server {
+    pub fn api(&self) -> chorus_client_core::api::Api {
+        chorus_client_core::api::Api::new(&self.url, self.key.clone()).unwrap()
+    }
+
+    /// client-core as the owner's admin browser session (see [`Server::admin_session`]).
+    pub fn admin_api(&self) -> chorus_client_core::api::Api {
+        chorus_client_core::api::Api::new(&self.url, self.admin_session.clone()).unwrap()
+    }
+
+    /// A raw authenticated request, for setting things up the way another client would.
+    pub async fn call(&self, method: &str, path: &str, body: Option<serde_json::Value>) -> serde_json::Value {
+        let client = reqwest::Client::new();
+        let mut req = client.request(method.parse().unwrap(), format!("{}{path}", self.url)).bearer_auth(&self.key);
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        let resp = req.send().await.unwrap();
+        let status = resp.status();
+        let text = resp.text().await.unwrap();
+        assert!(status.is_success(), "{method} {path}: {status} {text}");
+        serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
+    }
+
+    /// The key of another device of the same user (a second client: phone, laptop…).
+    pub async fn device_key(&self, name: &str) -> String {
+        let d = chorus_auth::register_device(&self.store, self.user, name, DeviceKind::ChorusApp).await.unwrap();
+        d.api_key.expose().clone()
+    }
+
+    /// A client whose device holds the `admin` scope (no route mints one today; a device given
+    /// it later is what the admin calls are for).
+    /// A device key whose row lists `admin` (the server must refuse it anyway: admin is browser-only).
+    pub async fn admin_listed_key(&self) -> String {
+        let (key, hash) = chorus_auth::new_api_key().unwrap();
+        let mut scopes = DeviceKind::ChorusApp.default_scopes().to_vec();
+        scopes.push(chorus_domain::scope::Scope::Admin);
+        let mut tx = self.store.write().await.unwrap();
+        let id = tx.create_device(self.user, "admin console", DeviceKind::ChorusApp, &scopes, false).await.unwrap();
+        tx.add_api_key(id, &hash).await.unwrap();
+        tx.commit().await.unwrap();
+        key.expose().clone()
+    }
+
+    /// A temp mirror for this server.
+    pub async fn mirror(&self, dir: &std::path::Path) -> chorus_client_core::mirror::Mirror {
+        chorus_client_core::mirror::Mirror::open(&dir.join("mirror.db"), &self.url, "owner").await.unwrap()
+    }
+}

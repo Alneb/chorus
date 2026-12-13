@@ -96,10 +96,10 @@ async fn world() -> World {
     f.tags.recording_mbid = Some(Mbid::parse(OTHER_MBID).unwrap());
     let (near_dark, _) = add_file(&store, &f).await;
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     let k = chorus_domain::device::DeviceKind::Scrobbler;
     let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
-    tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::ListenBrainz).await;
     tx.commit().await.unwrap();
     World { s: Scrobbles::new(store), user, pano, archangel, near_dark, _dir: dir }
 }
@@ -278,13 +278,15 @@ async fn likes_follow_a_manual_link_and_listenbrainz_hears_the_mbid() {
     let text = listen(&w, 1_700_000_000_000, "Burial", "Near Dark (live)", None).await;
     // Loved on Pano before chorus knew the track: by text, LB can't take it (no MBID).
     w.s.set_like(w.user, LikeTarget::Text(Box::new(text.clone())), Some(Feeling::Love)).await.unwrap();
-    let jobs = store.jobs(w.user, Sink::ListenBrainz).await.unwrap();
+    let jobs =
+        store.jobs(chorus_store::sink_test_support::account_of(store, w.user, Sink::ListenBrainz).await).await.unwrap();
     assert!(matches!(&jobs[0].job, Job::Feedback { recording_mbid: None, .. }));
     // A person links the text to Near Dark, which has an MBID: the like follows and LB gets it.
     let done = w.s.link_key(w.user, &text.key(), w.near_dark, "owner").await.unwrap().unwrap();
     assert_eq!(done.listens, 1);
     assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), Some(Feeling::Love));
-    let jobs = store.jobs(w.user, Sink::ListenBrainz).await.unwrap();
+    let jobs =
+        store.jobs(chorus_store::sink_test_support::account_of(store, w.user, Sink::ListenBrainz).await).await.unwrap();
     let mbids: Vec<_> = jobs
         .iter()
         .filter_map(|j| match &j.job {
@@ -298,7 +300,7 @@ async fn likes_follow_a_manual_link_and_listenbrainz_hears_the_mbid() {
     assert_eq!((moved.before, moved.likes), (Some(w.near_dark), 1));
     assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), None);
     assert_eq!(store.feeling_about(w.user, w.archangel).await.unwrap(), Some(Feeling::Love));
-    let withdrawn = store.jobs(w.user, Sink::ListenBrainz).await.unwrap().into_iter().any(|j| {
+    let withdrawn = store.jobs(chorus_store::sink_test_support::account_of(store, w.user, Sink::ListenBrainz).await).await.unwrap().into_iter().any(|j| {
         matches!(&j.job, Job::Feedback { feeling: None, recording_mbid: Some(m), .. } if m.to_string() == OTHER_MBID)
     });
     assert!(withdrawn);
@@ -323,7 +325,7 @@ async fn a_like_unlinked_with_its_key_stays_unlinked_when_the_resolver_runs() {
     resolve::link_unlinked_all(store, 100).await.unwrap();
     assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), None, "kept unlinked");
     let open: Vec<_> = store
-        .jobs(w.user, Sink::ListenBrainz)
+        .jobs(chorus_store::sink_test_support::account_of(store, w.user, Sink::ListenBrainz).await)
         .await
         .unwrap()
         .into_iter()

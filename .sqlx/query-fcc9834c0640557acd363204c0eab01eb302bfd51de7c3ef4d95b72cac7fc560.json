@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.id AS \"file!: i64\", c.recording_id AS \"rec!: i64\" FROM file f JOIN copy c ON c.file_id = f.id\n               WHERE f.dir_id = (SELECT dir_id FROM scan WHERE id = ?) AND f.path = ? AND f.kind = 'audio'\n                 AND c.segment_start_ms IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "file!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "rec!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "fcc9834c0640557acd363204c0eab01eb302bfd51de7c3ef4d95b72cac7fc560"
+}

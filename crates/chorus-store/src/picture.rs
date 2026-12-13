@@ -1,0 +1,411 @@
+//! Pictures fetched from outside (`image`, `release_image`, `release_group_image`, `artist_image`;
+//! docs/design/COVER-ART.md §Fetched pictures): which one stands for an artist, album or edition,
+//! and what is still to be asked for. The bytes are files of the server's art cache, named by
+//! their hash; embedded and folder covers are found without these tables.
+
+use chorus_domain::change::{Change, Op};
+use chorus_domain::entity::{Artist, Release, ReleaseGroup};
+use chorus_domain::id::Id;
+use chorus_domain::source::Source;
+use chorus_metadata::model::{EntityKind, LinkMethod};
+use sqlx::Row;
+
+use crate::{Result, Store, StoreError, WriteTx};
+
+/// SQL built here from the constants of [`PictureOf::table`] (never from data).
+fn audited(sql: String) -> sqlx::AssertSqlSafe<String> {
+    sqlx::AssertSqlSafe(sql)
+}
+
+/// What a picture is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PictureOf {
+    Artist(Id<Artist>),
+    ReleaseGroup(Id<ReleaseGroup>),
+    Release(Id<Release>),
+}
+
+impl PictureOf {
+    const fn table(self) -> (&'static str, &'static str, i64) {
+        match self {
+            Self::Artist(id) => ("artist_image", "artist_id", id.raw()),
+            Self::ReleaseGroup(id) => ("release_group_image", "release_group_id", id.raw()),
+            Self::Release(id) => ("release_image", "release_id", id.raw()),
+        }
+    }
+
+    fn of(entity: EntityKind, id: i64) -> Option<Self> {
+        match entity {
+            EntityKind::Artist => Some(Self::Artist(Id::from_raw(id))),
+            EntityKind::ReleaseGroup => Some(Self::ReleaseGroup(Id::from_raw(id))),
+            EntityKind::Release => Some(Self::Release(Id::from_raw(id))),
+            EntityKind::Recording | EntityKind::Track => None,
+        }
+    }
+}
+
+/// A picture to keep.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewPicture {
+    pub hash: [u8; 32],
+    pub mime: &'static str,
+    /// Pixels, when the format could be read.
+    pub size: Option<(u32, u32)>,
+    pub page: Option<String>,
+    pub credit: Option<String>,
+    pub licence: Option<String>,
+}
+
+/// A kept picture: where its bytes are (the hash, in hex) and what to show with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptPicture {
+    pub hash: String,
+    pub source: Source,
+    pub page: Option<String>,
+    pub credit: Option<String>,
+    pub licence: Option<String>,
+}
+
+/// A release with no fetched picture, and its MusicBrainz ids to ask by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseToPicture {
+    pub release: Id<Release>,
+    pub group: Id<ReleaseGroup>,
+    pub release_mbid: Option<String>,
+    pub group_mbid: Option<String>,
+}
+
+/// An artist with no picture, and the ids to ask by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistToPicture {
+    pub artist: Id<Artist>,
+    pub mbid: Option<String>,
+    pub wikidata: Option<String>,
+}
+
+impl WriteTx {
+    /// `source`'s picture of `of`, in place of the one it gave before.
+    pub async fn put_picture(&mut self, of: PictureOf, source: Source, p: &NewPicture) -> Result<()> {
+        let (table, column, id) = of.table();
+        let (hash, size) = (&p.hash[..], p.size.map(|(w, h)| (i64::from(w), i64::from(h))));
+        let (width, height) = size.unzip();
+        sqlx::query!(
+            "INSERT INTO image (hash, mime, width, height, page, credit, licence) VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (hash) DO UPDATE SET page = excluded.page, credit = excluded.credit, licence = excluded.licence",
+            hash,
+            p.mime,
+            width,
+            height,
+            p.page,
+            p.credit,
+            p.licence
+        )
+        .execute(self.conn())
+        .await?;
+        sqlx::query(audited(format!("DELETE FROM {table} WHERE {column} = ? AND source = ?")))
+            .bind(id)
+            .bind(source.as_str())
+            .execute(self.conn())
+            .await?;
+        let (kind, front) = if table == "release_image" { (", kind", ", 'front'") } else { ("", "") };
+        // The same bytes from another source already: that row stands.
+        let sql = format!("INSERT OR IGNORE INTO {table} ({column}, image_hash, source{kind}) VALUES (?, ?, ?{front})");
+        sqlx::query(audited(sql)).bind(id).bind(hash).bind(source.as_str()).execute(self.conn()).await?;
+        self.record_pictured(of).await
+    }
+
+    /// Clients learn of a new picture through the entity's change.
+    async fn record_pictured(&mut self, of: PictureOf) -> Result<()> {
+        match of {
+            PictureOf::Artist(id) => self.record(Change::Artist { id, op: Op::Upsert }),
+            PictureOf::Release(id) => self.record(Change::Release { id, op: Op::Upsert }),
+            PictureOf::ReleaseGroup(group) => {
+                let group = group.raw();
+                let editions =
+                    sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id = ?"#, group)
+                        .fetch_all(self.conn())
+                        .await?;
+                for id in editions {
+                    self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Forget pictures whose files are gone (hashes in hex): they are fetched again.
+    pub async fn forget_pictures(&mut self, hashes: &[String]) -> Result<()> {
+        let list = serde_json::to_string(hashes).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        for table in ["release_image", "release_group_image", "artist_image"] {
+            let sql = format!("DELETE FROM {table} WHERE lower(hex(image_hash)) IN (SELECT value FROM json_each(?))");
+            sqlx::query(audited(sql)).bind(&list).execute(self.conn()).await?;
+        }
+        sqlx::query!("DELETE FROM image WHERE lower(hex(hash)) IN (SELECT value FROM json_each(?))", list)
+            .execute(self.conn())
+            .await?;
+        Ok(())
+    }
+
+    /// A link to `source` was lifted: what rested on it goes too. Without its MusicBrainz match an
+    /// entity loses the records that match named ([`LinkMethod::Record`]) and their claims; without
+    /// that or its Wikidata item it loses its fetched pictures (they may show another artist). If
+    /// the unlink is undone, the next pass links and fetches again.
+    pub(crate) async fn drop_derived(&mut self, entity: EntityKind, id: i64, source: Source) -> Result<()> {
+        match source {
+            Source::MusicBrainz => {
+                self.drop_named_records(entity, id).await?;
+                self.drop_fetched_pictures(entity, id).await
+            }
+            Source::Wikidata => self.drop_fetched_pictures(entity, id).await,
+            _ => Ok(()),
+        }
+    }
+
+    async fn drop_named_records(&mut self, entity: EntityKind, id: i64) -> Result<()> {
+        let (column, method, now) = (crate::claim::target(entity), LinkMethod::Record.as_str(), self.now().0);
+        let sources: Vec<String> = sqlx::query_scalar(audited(format!(
+            "DELETE FROM source_link WHERE {column} = ? AND method = ? AND state = 'linked' RETURNING source"
+        )))
+        .bind(id)
+        .bind(method)
+        .fetch_all(self.conn())
+        .await?;
+        for source in sources {
+            let sql = format!(
+                "UPDATE claim SET superseded_at = ? WHERE {column} = ? AND source = ? AND superseded_at IS NULL"
+            );
+            sqlx::query(audited(sql)).bind(now).bind(id).bind(source).execute(self.conn()).await?;
+        }
+        Ok(())
+    }
+
+    async fn drop_fetched_pictures(&mut self, entity: EntityKind, id: i64) -> Result<()> {
+        if let Some(of) = PictureOf::of(entity, id) {
+            let (table, column, id) = of.table();
+            let sql = format!("DELETE FROM {table} WHERE {column} = ? AND source NOT IN ('user', 'folder')");
+            sqlx::query(audited(sql)).bind(id).execute(self.conn()).await?;
+        }
+        Ok(())
+    }
+}
+
+/// A person's choice first, then a file beside the music, then the sources in this order.
+const ORDER: &str = "CASE x.source WHEN 'user' THEN 0 WHEN 'folder' THEN 1 WHEN 'coverart_archive' THEN 2 \
+                     WHEN 'fanart' THEN 3 WHEN 'wikidata' THEN 4 ELSE 5 END";
+
+impl Store {
+    /// The kept pictures of one thing, the one to show first.
+    pub async fn pictures(&self, of: PictureOf) -> Result<Vec<KeptPicture>> {
+        let (table, column, id) = of.table();
+        let sql = format!(
+            "SELECT lower(hex(i.hash)), x.source, i.page, i.credit, i.licence
+             FROM {table} x JOIN image i ON i.hash = x.image_hash WHERE x.{column} = ? ORDER BY {ORDER}, i.hash"
+        );
+        sqlx::query(audited(sql))
+            .bind(id)
+            .fetch_all(self.reader())
+            .await?
+            .into_iter()
+            .map(|r| {
+                let source: String = r.try_get(1)?;
+                Ok(KeptPicture {
+                    hash: r.try_get(0)?,
+                    source: Source::parse(&source).ok_or(StoreError::Corrupt {
+                        table: "image",
+                        column: "source",
+                        value: source,
+                    })?,
+                    page: r.try_get(2)?,
+                    credit: r.try_get(3)?,
+                    licence: r.try_get(4)?,
+                })
+            })
+            .collect()
+    }
+
+    /// An edition's kept pictures: its own, then its album's (release-group art stands for
+    /// editions without their own).
+    pub async fn release_pictures(&self, release: Id<Release>) -> Result<Vec<KeptPicture>> {
+        let mut out = self.pictures(PictureOf::Release(release)).await?;
+        if let Some(group) = self.album_of(release).await? {
+            out.extend(self.pictures(PictureOf::ReleaseGroup(group)).await?);
+        }
+        Ok(out)
+    }
+
+    /// The album an edition belongs to.
+    pub async fn album_of(&self, release: Id<Release>) -> Result<Option<Id<ReleaseGroup>>> {
+        let raw = release.raw();
+        let group = sqlx::query_scalar!(r#"SELECT release_group_id AS "g!: i64" FROM release WHERE id = ?"#, raw)
+            .fetch_optional(self.reader())
+            .await?;
+        Ok(group.map(Id::from_raw))
+    }
+
+    /// Every kept picture's hash, in hex.
+    pub async fn picture_hashes(&self) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar!(r#"SELECT lower(hex(hash)) AS "h!: String" FROM image"#)
+            .fetch_all(self.reader())
+            .await?)
+    }
+
+    /// Whether a question may be asked now: never asked, or due again. A picture found before but
+    /// no longer kept counts as due (only what has none is asked about).
+    pub async fn lookup_due(&self, source: Source, key: &str) -> Result<bool> {
+        let (source, now) = (source.as_str(), crate::now().0);
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "n!: i64" FROM lookup_cache
+               WHERE source = ? AND query_key = ? AND outcome = 'not_found' AND check_again_at > ?"#,
+            source,
+            key,
+            now
+        )
+        .fetch_one(self.reader())
+        .await?;
+        Ok(waiting == 0)
+    }
+
+    /// Editions matched with MusicBrainz (themselves or their album) that no fetched picture
+    /// stands for. Whether one has a cover of its own (in its files, in its folder) is the caller's check.
+    pub async fn releases_to_picture(&self) -> Result<Vec<ReleaseToPicture>> {
+        let rows = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", r.release_group_id AS "group!: i64",
+                      (SELECT l.external_id FROM source_link l WHERE l.release_id = r.id AND l.source = 'musicbrainz'
+                          AND l.kind = 'release' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS "release_mbid?: String",
+                      (SELECT l.external_id FROM source_link l WHERE l.release_group_id = r.release_group_id
+                          AND l.source = 'musicbrainz' AND l.kind = 'release_group' AND l.state = 'linked'
+                          ORDER BY l.id LIMIT 1) AS "group_mbid?: String"
+               FROM release r
+               WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting))
+                 AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)
+                 AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id)
+               ORDER BY r.id"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|r| r.release_mbid.is_some() || r.group_mbid.is_some())
+            .map(|r| ReleaseToPicture {
+                release: Id::from_raw(r.id),
+                group: Id::from_raw(r.group),
+                release_mbid: r.release_mbid,
+                group_mbid: r.group_mbid,
+            })
+            .collect())
+    }
+
+    /// Credited artists known to MusicBrainz or Wikidata that have no picture.
+    pub async fn artists_to_picture(&self) -> Result<Vec<ArtistToPicture>> {
+        let rows = sqlx::query!(
+            r#"SELECT a.id AS "id!: i64",
+                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'musicbrainz'
+                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS "mbid?: String",
+                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'wikidata'
+                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS "wikidata?: String"
+               FROM artist a
+               WHERE (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting)) AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)
+               ORDER BY a.id"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|r| r.mbid.is_some() || r.wikidata.is_some())
+            .map(|r| ArtistToPicture { artist: Id::from_raw(r.id), mbid: r.mbid, wikidata: r.wikidata })
+            .collect())
+    }
+
+    /// Artists and albums whose current links name a Wikidata item they aren't linked to yet:
+    /// what they are, and the link's value (`chorus_metadata::weblink`). An item a person refused
+    /// for them is not named again.
+    pub async fn wikidata_named(&self, limit: u32) -> Result<Vec<(EntityKind, i64, String)>> {
+        let limit = i64::from(limit);
+        let rows = sqlx::query!(
+            r#"SELECT c.artist_id AS "artist?: i64", c.release_group_id AS "group?: i64", MIN(c.value) AS "value!: String"
+               FROM claim c
+               WHERE c.field = 'link' AND c.superseded_at IS NULL AND c.value LIKE 'wikidata %'
+                 AND (c.artist_id IS NOT NULL OR c.release_group_id IS NOT NULL)
+                 AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.source = 'wikidata'
+                       AND (l.state = 'linked' OR c.value LIKE '%/' || l.external_id)
+                       AND (l.artist_id = c.artist_id OR l.release_group_id = c.release_group_id))
+               GROUP BY c.artist_id, c.release_group_id
+               ORDER BY c.artist_id, c.release_group_id LIMIT ?"#,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                let artist = r.artist.map(|id| (EntityKind::Artist, id));
+                let (kind, id) = artist.or_else(|| r.group.map(|id| (EntityKind::ReleaseGroup, id)))?;
+                Some((kind, id, r.value))
+            })
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+
+    use super::*;
+    use crate::testutil::{add_file, file, store};
+
+    fn picture(n: u8) -> NewPicture {
+        NewPicture {
+            hash: [n; 32],
+            mime: "image/jpeg",
+            size: Some((1200, 1200)),
+            page: Some(format!("https://example.org/{n}")),
+            credit: None,
+            licence: None,
+        }
+    }
+
+    /// One artist, one album with one edition.
+    async fn library(store: &Store) -> (Id<Artist>, Id<ReleaseGroup>, Id<Release>) {
+        add_file(store, &file("Sync/Burial/Untrue/01.opus", "Archangel", 1, Codec::Opus)).await;
+        let id = async |t: &str| -> i64 {
+            sqlx::query_scalar(audited(format!("SELECT id FROM {t} ORDER BY id LIMIT 1")))
+                .fetch_one(store.reader())
+                .await
+                .unwrap()
+        };
+        (Id::from_raw(id("artist").await), Id::from_raw(id("release_group").await), Id::from_raw(id("release").await))
+    }
+
+    #[tokio::test]
+    async fn an_editions_picture_wins_over_its_albums_and_sources_replace_their_own() {
+        let (store, _dir) = store().await;
+        let (artist, group, release) = library(&store).await;
+        let mut tx = store.write().await.unwrap();
+        tx.put_picture(PictureOf::ReleaseGroup(group), Source::CoverArtArchive, &picture(1)).await.unwrap();
+        tx.put_picture(PictureOf::Release(release), Source::CoverArtArchive, &picture(2)).await.unwrap();
+        tx.put_picture(PictureOf::Artist(artist), Source::Wikidata, &picture(3)).await.unwrap();
+        tx.put_picture(PictureOf::Artist(artist), Source::Fanart, &picture(4)).await.unwrap();
+        tx.put_picture(PictureOf::Artist(artist), Source::Fanart, &picture(5)).await.unwrap();
+        tx.commit().await.unwrap();
+        let first = |v: Vec<KeptPicture>| v.into_iter().map(|p| p.hash[..2].to_owned()).collect::<Vec<_>>();
+        assert_eq!(first(store.release_pictures(release).await.unwrap()), ["02", "01"]);
+        assert_eq!(first(store.pictures(PictureOf::Artist(artist)).await.unwrap()), ["05", "03"]);
+        assert_eq!(store.releases_to_picture().await.unwrap().len(), 0);
+
+        let mut tx = store.write().await.unwrap();
+        tx.forget_pictures(&["05".repeat(32)]).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(first(store.pictures(PictureOf::Artist(artist)).await.unwrap()), ["03"]);
+    }
+
+    #[tokio::test]
+    async fn a_question_with_no_answer_waits() {
+        let (store, _dir) = store().await;
+        let due = async || store.lookup_due(Source::CoverArtArchive, "front:release:x").await.unwrap();
+        assert!(due().await);
+        let mut tx = store.write().await.unwrap();
+        tx.put_lookup(Source::CoverArtArchive, "front:release:x", crate::LookupAnswer::NotFound).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(!due().await);
+    }
+}

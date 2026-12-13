@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT ordinal AS \"ordinal!: i64\", name, report FROM import_file WHERE job_id = ? ORDER BY ordinal",
+  "describe": {
+    "columns": [
+      {
+        "name": "ordinal!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "import_file",
+            "name": "ordinal"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_file",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "report",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "import_file",
+            "name": "report"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "882fd35c385fa64eaa831d72f53c295a5afda2f8b1efe98431de863134362907"
+}

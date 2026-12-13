@@ -10,6 +10,7 @@
 use chorus_domain::id::{ArtistId, ListenId, RecordingId, ReleaseId, TrackId, UserId};
 use chorus_domain::like::{Feeling, LikeTarget, after_unstar};
 use chorus_domain::listen::{ListenText, MessyKey};
+use chorus_domain::rating::{Stars, Target};
 use chorus_store::{DeletedListen, LikeKey, Mark, Store};
 use tracing::info;
 
@@ -24,6 +25,16 @@ pub struct LikeResult {
     pub after: Option<Feeling>,
     /// False when the feeling was already that (nothing logged or forwarded).
     pub changed: bool,
+}
+
+/// What rating a track did ([`Scrobbles::rate_track`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RatingResult {
+    /// False when the track already had that rating.
+    pub rating_changed: bool,
+    /// What the rating did to love/hate (5 → love, 1 → hate, 2–4 → cleared); `None` when the
+    /// rating was cleared (the feeling is left alone).
+    pub like: Option<LikeResult>,
 }
 
 impl Scrobbles {
@@ -92,6 +103,51 @@ impl Scrobbles {
         let recording = self.store.recording_of_track(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
         let target = LikeTarget::Recording(recording);
         if on { self.set_like(user, target, Some(Feeling::Love)).await } else { self.unlove(user, target).await }
+    }
+
+    /// Subsonic `setRating` of a library track (`None` clears the rating): [`Self::rate_recording`]
+    /// on its recording.
+    pub async fn rate_track(
+        &self,
+        user: UserId,
+        track: TrackId,
+        stars: Option<Stars>,
+    ) -> Result<RatingResult, ScrobbleError> {
+        let recording = self.store.recording_of_track(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
+        self.rate_recording(user, recording, stars).await
+    }
+
+    /// Rate a recording (`None` clears the rating). **The rating wins over love/hate** (owner,
+    /// 2026-12-11; `Stars::feeling_after_rating`): 5★ loves, 1★ hates, 2–4★ clear love and hate,
+    /// in the same write transaction as the rating. Clearing the rating leaves the feeling alone.
+    /// A feeling that changed is forwarded like any like. Every rating path for a song (native
+    /// API, Subsonic) comes through here, so they can't disagree.
+    pub async fn rate_recording(
+        &self,
+        user: UserId,
+        recording: RecordingId,
+        stars: Option<Stars>,
+    ) -> Result<RatingResult, ScrobbleError> {
+        let key = match stars {
+            Some(_) => Some(self.like_key(user, LikeTarget::Recording(recording)).await?),
+            None => None,
+        };
+        let mut tx = self.store.write().await?;
+        let rating_changed = tx.set_rating(user, Target::Recording(recording), stars).await?;
+        let like = match (&key, stars) {
+            (Some(key), Some(stars)) => {
+                let wish = stars.feeling_after_rating();
+                let set = tx.set_like(user, key, wish).await?;
+                Some(LikeResult { recording: Some(recording), before: set.before, after: wish, changed: set.changed })
+            }
+            _ => None,
+        };
+        tx.commit().await?;
+        if let Some(l) = like.as_ref().filter(|l| l.changed) {
+            self.outbox_wake.notify_one();
+            info!(user = user.raw(), recording = recording.raw(), before = ?l.before, after = ?l.after, "like set by a rating");
+        }
+        Ok(RatingResult { rating_changed, like })
     }
 
     /// Resolve the target, then set the feeling `decide` picks from the current one.

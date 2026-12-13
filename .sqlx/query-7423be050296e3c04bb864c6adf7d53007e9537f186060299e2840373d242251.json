@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.artist_id AS \"artist!: i64\", r.release_group_id AS \"group!: i64\"\n               FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id\n               WHERE p.artist_id IN (SELECT value FROM json_each(?1))\n               GROUP BY p.artist_id, r.release_group_id\n               ORDER BY p.artist_id, MIN(r.date_year) IS NULL, MIN(r.date_year), r.release_group_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "artist!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "group!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "release_group_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "7423be050296e3c04bb864c6adf7d53007e9537f186060299e2840373d242251"
+}

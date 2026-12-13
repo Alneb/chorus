@@ -159,7 +159,7 @@
 - **Measured here** (ffmpeg's chromaprint muxer, first 120 s, Opus files from `~/Music`):
   - raw **3,792 B per track** (948 u32), ~11 MB for the ~3k recordings;
   - bit-error rate vs the source: Opus 48 kb/s re-encode **0.014**, MP3 96 kb/s **0.008**, a different track **0.478**;
-  - remaster vs original not yet measured.
+  - remaster vs original not yet measured. [G-072]
 - **Take:** rusty-chromaprint (test2) behind a `Fingerprinter` adapter; raw fingerprints stored locally and matched locally first; online AcoustID only for MBID discovery.
 - **Avoid:** AcoustID ids as identity; whole-file-only matching (edits need segments).
 
@@ -331,3 +331,4 @@
   - whether the `m3u` crate keeps unknown directives.
 
 _Updated in session-005 — 2026-12-09 (new; parts A, B and C)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

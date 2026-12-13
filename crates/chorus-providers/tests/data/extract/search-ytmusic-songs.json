@@ -1,0 +1,71 @@
+{
+ "id": 3,
+ "ok": {
+  "items": [
+   {
+    "kind": "song",
+    "id": "4IJI6soiQhI",
+    "title": "Karma Police",
+    "artists": [
+     {
+      "name": "Radiohead",
+      "id": "UCr_iyUANcn9OX_yy9piYoLw"
+     }
+    ],
+    "album": {
+     "name": "OK Computer",
+     "id": "MPREb_yXhSI4FCUo6"
+    },
+    "duration_s": 265,
+    "year": null,
+    "track": null,
+    "thumbnail": "https://yt3.googleusercontent.com/SPHeXqlEhzw-pPbAx3AQU4HSD-XuSMlPtLsptfvHOjOTd6F_1ZbELaOYn1d8-jGZ5HW8O1R0pLqausuVZw=w120-h120-l90-rj",
+    "explicit": false,
+    "album_type": null
+   },
+   {
+    "kind": "song",
+    "id": "nbCOAPR33ME",
+    "title": "Karma Police",
+    "artists": [
+     {
+      "name": "Radiohead",
+      "id": "UCr_iyUANcn9OX_yy9piYoLw"
+     }
+    ],
+    "album": {
+     "name": "OK Computer OKNOTOK 1997 2017",
+     "id": "MPREb_b9Yfli6Cg79"
+    },
+    "duration_s": 262,
+    "year": null,
+    "track": null,
+    "thumbnail": "https://yt3.googleusercontent.com/gdMTA2cTkNFr6COYNygeVpgIpxR2yNg5MjaX02OQqmsU6NlymcR2mqWR0UZe2HaBYVSTHU8lIQamafQC=w120-h120-l90-rj",
+    "explicit": false,
+    "album_type": null
+   },
+   {
+    "kind": "song",
+    "id": "-UAm_4HI3qY",
+    "title": "Karma Police",
+    "artists": [
+     {
+      "name": "John Vanderslice",
+      "id": "UC7P0YHsfvEepPBmeJFUerpQ"
+     }
+    ],
+    "album": {
+     "name": "Philia: Artists Rise Against Islamophobia",
+     "id": "MPREb_LX6vwB7m6bW"
+    },
+    "duration_s": 241,
+    "year": null,
+    "track": null,
+    "thumbnail": "https://yt3.googleusercontent.com/iXBLHoTXwUmXAmMjD1m1INTCI78Mj4CN-FgweKi4kXrpZdGFFgihTOn3YLKQfWZEVm3esgE0TVJI0Bo=w120-h120-l90-rj",
+    "explicit": false,
+    "album_type": null
+   }
+  ]
+ },
+ "warnings": []
+}

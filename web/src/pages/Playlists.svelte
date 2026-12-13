@@ -1,0 +1,186 @@
+<script lang="ts">
+  import { playlists, type Playlist } from "../lib/data";
+  import { count, day } from "../lib/format";
+  import { changes } from "../lib/changes.svelte";
+  import { notices } from "../lib/notices.svelte";
+  import { deletedImports, eraseFolder, foldersIn, listsWithin, newFolder, pathTo, renameFolder, restore, type Folder } from "../lib/playlists";
+  import { href, router } from "../lib/router.svelte";
+  import { newPlaylist } from "../lib/ui/actions";
+  import { ask } from "../lib/ui/ask.svelte";
+  import Icon from "../lib/ui/Icon.svelte";
+  import LibraryHead from "../lib/ui/LibraryHead.svelte";
+  import Load from "../lib/ui/Load.svelte";
+  import { menu } from "../lib/ui/menu.svelte";
+  import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
+  import SortBy from "../lib/ui/SortBy.svelte";
+  import { arranged, type Choice } from "../lib/view";
+
+  /** The folder that is open; without it, the outermost level. */
+  const { at }: { at?: Folder["id"] } = $props();
+  let choice: Choice = $state.raw({ by: "title", reversed: false });
+  const keys = (p: Playlist): { title: string; owner: string; songs: number } => ({ title: p.name, owner: p.owner, songs: p.entries });
+
+  let folders: readonly Folder[] = $state.raw([]);
+  const load = $derived.by(() => {
+    void changes.playlists;
+    return async () => {
+      const all = await playlists();
+      folders = all.folders;
+      return all;
+    };
+  });
+
+  async function askFolder(parent: Folder["id"] | null = null): Promise<void> {
+    const name = await ask.name({ title: "New folder", action: "Create", name: "My folder" });
+    if (name !== undefined) await newFolder(name, parent);
+  }
+
+  async function askName(f: Folder): Promise<void> {
+    const name = await ask.name({ title: "Rename folder", action: "Rename", name: f.name });
+    if (name !== undefined && name !== f.name) await renameFolder(f.id, name);
+  }
+
+  async function askErase(f: Folder): Promise<void> {
+    const text = `Only the folder “${f.name}” goes. Its playlists move one level up.`;
+    if (await ask.sure({ title: "Delete this folder?", text, action: "Delete" })) {
+      await eraseFolder(f.id);
+      if (at === f.id) router.go(f.parent === null || f.parent === undefined ? { page: "playlists" } : { page: "folder", id: f.parent });
+    }
+  }
+
+  function more(e: MouseEvent, f: Folder): void {
+    menu.open(e, [
+      { label: "Rename…", icon: "edit", act: () => { notices.attempt(askName(f)); } },
+      { label: "New folder inside…", icon: "plus", act: () => { notices.attempt(askFolder(f.id)); } },
+      { label: "Delete…", icon: "trash", act: () => { notices.attempt(askErase(f)); } },
+    ]);
+  }
+
+  async function bringBack(source: string): Promise<void> {
+    await restore(source);
+    notices.say("It comes back with the next import of its folder.");
+  }
+</script>
+
+{#snippet cards(lists: readonly Playlist[])}
+  <div class="grid">
+    {#each arranged(lists, keys, choice) as p (p.id)}
+      <a href={href({ page: "playlist", id: p.id })}>
+        <PlaylistPicture id={p.id} name={p.name} size={180} />
+        <b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}{p.access === "owner" ? "" : ` · by ${p.owner}`}</small>
+      </a>
+    {/each}
+  </div>
+{/snippet}
+
+<LibraryHead page="playlists" title={folders.find((f) => f.id === at)?.name}>
+  <SortBy list="playlists" {choice} change={(c) => { choice = c; }} />
+  <button type="button" class="quiet" onclick={() => { notices.attempt(askFolder(at ?? null)); }}>New folder</button>
+  <button type="button" class="quiet" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" />New playlist</button>
+</LibraryHead>
+<Load {load}>
+  {#snippet children(all)}
+    {@const here = at === undefined ? all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) : all.playlists.filter((p) => p.folder === at)}
+    {@const inner = foldersIn(all.folders, at ?? null)}
+    {#if at !== undefined}
+      <nav aria-label="Folders"><a href="/playlists">Playlists</a>{#each pathTo(all.folders, at) as f (f.id)}<span>/</span><a href={href({ page: "folder", id: f.id })} aria-current={f.id === at ? "page" : undefined}>{f.name}</a>{/each}</nav>
+    {/if}
+    {#if inner.length > 0}
+      <ul class="folders">
+        {#each inner as f (f.id)}
+          <li><a href={href({ page: "folder", id: f.id })}><Icon name="folder" /><span><b class="cut">{f.name}</b><small>{count(listsWithin(all.folders, all.playlists, f.id).length, "playlist")}</small></span></a>
+            <button type="button" class="round" aria-label="More about {f.name}" onclick={(e) => { more(e, f); }}><Icon name="more" /></button></li>
+        {/each}
+      </ul>
+    {/if}
+    {@render cards(here)}
+    {#if here.length === 0 && inner.length === 0}<p class="none">Nothing here yet.</p>{/if}
+  {/snippet}
+</Load>
+<Load on={changes.playlists} load={deletedImports}>
+  {#snippet children(gone)}
+    {#if gone.length > 0}
+      <details>
+        <summary>Deleted imports <small>{count(gone.length, "playlist")}</small></summary>
+        <p>They came from files, and stay away until you want them back.</p>
+        <ul>
+          {#each gone as d (d.source)}
+            <li><b class="cut">{d.name}</b><small>deleted {day(d.deleted_at).toLowerCase()}</small>
+              <button type="button" class="quiet small" onclick={() => { notices.attempt(bringBack(d.source)); }}>Let it come back</button></li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
+  {/snippet}
+</Load>
+
+<style>
+  b {
+    margin-top: 9px;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0 28px 12px;
+    color: var(--ink-soft);
+  }
+  nav [aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .folders {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    padding: 4px 28px 18px;
+  }
+  .folders li {
+    gap: 0;
+    min-height: 60px;
+    padding-right: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+  }
+  .folders li:hover {
+    background: var(--hover);
+  }
+  .folders a {
+    display: flex;
+    flex: 1;
+    gap: 14px;
+    align-items: center;
+    min-width: 0;
+    padding: 10px 14px;
+  }
+  .folders span {
+    display: grid;
+    min-width: 0;
+  }
+  .none {
+    padding: 0 28px 28px;
+    color: var(--ink-soft);
+  }
+  details {
+    padding: 10px 28px 28px;
+  }
+  summary {
+    font-weight: 600;
+    cursor: pointer;
+  }
+  details p {
+    margin: 8px 0;
+    color: var(--ink-soft);
+  }
+  li {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    min-height: 46px;
+    border-bottom: 1px solid var(--line);
+  }
+  li b {
+    flex: 1;
+    margin: 0;
+  }
+</style>
