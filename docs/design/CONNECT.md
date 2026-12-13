@@ -116,15 +116,23 @@ The sync messages `hello` and `changed` share the socket (SYNC.md).
   instead of growing server memory. Most messages are snapshots, so the next one repairs the gap.
 - **Rooms are per user.** Another user's room is never touched (tested).
 
-## Gaps and next steps
+## Known limits, accepted
 - A position saved before the user's first queue edit has no row to land in (`UPDATE` matches nothing). There is
   nothing to resume in that case anyway, and the test documents it.
 - Hub state is per process. One chorusd is the deployment model, so that's fine.
+
+## Gaps and next steps
 - Track details aren't embedded in the queue DTO; clients resolve ids through the library routes or their mirror.
-  Embedding them is cheap to add if the web UI wants it.
-- Shuffle isn't modelled yet. The plan is a `shuffle` flag plus a stored permutation, so un-shuffling restores the
-  order.
-- Volume is relayed but not part of `PlayerView`.
+  Embedding them is cheap to add if the web UI wants it. [G-014]
+- Shuffle isn't built yet. Its design, with the two-layer queue (context + user queue) that replaces this flat
+  queue, is [SHUFFLE.md](SHUFFLE.md): a stored seed + permutation per pass, three algorithms (pure, spread,
+  weighted), the QueueOp changes and their Connect sync semantics. [G-015, G-113, G-150–G-156]
+- Volume is relayed but not part of `PlayerView`. [G-016]
 
 _Updated in session-001 and session-002 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (migrations squashed)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers in SHUFFLE.md)._
+
+**Two layers (session 013, SHUFFLE.md):** the queue is now Spotify's context + user queue. `Append` and `PlayNext` go to the user queue (end / front), which plays before the rest of the context and survives a new context; `Replace` starts a context of plain tracks and keeps the user queue; `Move` reorders only the user queue (a context entry moved there is promoted); new ops `PlayContext`, `Advance`/`Previous` (conditional on what plays now), `SetShuffle`, `ClearUserQueue`. `GET /api/queue` keeps the flat `entries`/`current` view and adds `state`, the whole two-layer document, which client-core's provisional queue uses so an offline replay matches the server [G-113, G-151].
+_Updated in session-013 — 2026-12-11 (two-layer queue)._

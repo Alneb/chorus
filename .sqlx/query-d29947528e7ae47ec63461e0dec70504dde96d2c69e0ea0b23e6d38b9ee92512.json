@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT payload, fetched_at FROM source_record WHERE source = ? AND kind = ? AND external_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "payload",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "source_record",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "name": "fetched_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "source_record",
+            "name": "fetched_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d29947528e7ae47ec63461e0dec70504dde96d2c69e0ea0b23e6d38b9ee92512"
+}

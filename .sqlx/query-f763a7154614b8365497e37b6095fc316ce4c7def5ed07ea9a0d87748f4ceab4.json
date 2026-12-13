@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET kind = 'remote', provider = ?, provider_ref = 'x'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f763a7154614b8365497e37b6095fc316ce4c7def5ed07ea9a0d87748f4ceab4"
+}

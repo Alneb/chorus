@@ -1,0 +1,151 @@
+//! MusicBrainz as a `MetadataSource`: documents become records, and each question sends the most
+//! exact query it allows.
+
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use chorus_metadata::lookup::{MetadataSource, Query, Related};
+use chorus_metadata::model::{
+    ArtistField, Facts, FieldId, RecordKind, RecordRef, ReleaseField, ReleaseGroupField, Source,
+};
+use chorus_metadata::normal::Length;
+use chorus_metadata_sources::musicbrainz::MusicBrainz;
+
+use crate::mock::{Mock, ok};
+
+const ID: &str = "11111111-1111-4111-8111-111111111111";
+
+/// A release document, cut to the fields read (shape checked against the live service, 2026-12-12).
+const RELEASE: &str = r#"{"id":"11111111-1111-4111-8111-111111111111","title":"Rival Dealer","status":"Official",
+ "date":"2013-12-11","country":"GB","barcode":"5055300379146","disambiguation":"",
+ "artist-credit":[{"name":"Burial","joinphrase":"","artist":{"id":"22222222-2222-4222-8222-222222222222","name":"Burial"}}],
+ "release-group":{"id":"33333333-3333-4333-8333-333333333333","title":"Rival Dealer","primary-type":"EP","secondary-types":["Mixtape/Street"],"first-release-date":"2013-12"},
+ "label-info":[{"catalog-number":"HDB080","label":{"id":"x","name":"Hyperdub"}}],
+ "media":[{"position":1,"format":"CD","track-count":2,"tracks":[
+   {"position":1,"number":"1","title":"Rival Dealer","length":646000,"artist-credit":[{"name":"Burial"}],
+    "recording":{"id":"44444444-4444-4444-8444-444444444444","title":"Rival Dealer","length":646000,"isrcs":["GBPVV1300001"]}},
+   {"position":2,"number":"2","title":"Hiders","length":null,
+    "recording":{"id":"55555555-5555-4555-8555-555555555555","title":"Hiders","length":284000,
+                 "artist-credit":[{"name":"Burial"}],"isrcs":[]}}]}]}"#;
+
+fn source(m: &Mock) -> MusicBrainz {
+    MusicBrainz::new(&m.base, None, Duration::ZERO).unwrap()
+}
+
+fn reference(kind: RecordKind) -> RecordRef {
+    RecordRef::new(Source::MusicBrainz, kind, ID).unwrap()
+}
+
+#[tokio::test]
+async fn a_release_document_is_a_full_record() {
+    let m = Mock::start(|_| ok(RELEASE)).await;
+    let r = source(&m).by_id(&reference(RecordKind::Release)).await.unwrap().unwrap();
+    assert_eq!(m.seen()[0].path, format!("/ws/2/release/{ID}"));
+    assert!(m.seen()[0].param("inc").unwrap().contains("recordings+artist-credits+isrcs"));
+    let value = |f| r.values(f).collect::<Vec<_>>();
+    assert_eq!(value(FieldId::Release(ReleaseField::Date)), ["2013-12-11"]);
+    assert_eq!(value(FieldId::Release(ReleaseField::Label)), ["Hyperdub"]);
+    assert_eq!(value(FieldId::Release(ReleaseField::Status)), ["official"]);
+    assert_eq!(value(FieldId::ReleaseGroup(ReleaseGroupField::PrimaryType)), ["ep"]);
+    assert_eq!(value(FieldId::ReleaseGroup(ReleaseGroupField::SecondaryType)), ["mixtape"]);
+    assert_eq!(value(FieldId::ReleaseGroup(ReleaseGroupField::FirstDate)), ["2013-12"]);
+    assert_eq!(r.group().unwrap().name, "Rival Dealer");
+    assert_eq!(r.tracks.len(), 2);
+    assert_eq!(r.tracks[0].isrcs, ["GBPVV1300001"]);
+    assert_eq!(r.tracks[1].length, Some(Length::millis(284_000)), "the recording's length when the track has none");
+    assert_eq!(r.tracks[1].artists, ["Burial"]);
+    assert_eq!((r.tracks[1].disc, r.tracks[1].track_position), (Some(1), Some(2)));
+    let again = source(&m).decode(&r.reference, &r.payload).unwrap();
+    assert_eq!(again, r, "the kept payload reads the same");
+}
+
+#[tokio::test]
+async fn a_missing_record_and_an_id_that_is_none_ask_nothing_twice() {
+    let m = Mock::start(|_| (StatusCode::NOT_FOUND, Vec::new(), "{}".to_owned())).await;
+    assert!(source(&m).by_id(&reference(RecordKind::Release)).await.unwrap().is_none());
+    let odd = RecordRef::new(Source::MusicBrainz, RecordKind::Release, "../artist/x?y").unwrap();
+    assert!(source(&m).by_id(&odd).await.unwrap().is_none());
+    assert_eq!(m.seen().len(), 1, "an id that isn't an MBID never reaches a URL");
+}
+
+#[tokio::test]
+async fn an_artist_document_has_aliases_and_members() {
+    let body = format!(
+        r#"{{"id":"{ID}","name":"Camel","sort-name":"Camel","type":"Group","disambiguation":"English prog band",
+        "aliases":[{{"name":"キャメル","locale":"ja"}}],
+        "genres":[{{"name":"progressive rock","count":10}},{{"name":"rock","count":5}},{{"name":"polka","count":-1}}],
+        "relations":[{{"type":"member of band","direction":"backward","artist":{{"id":"a","name":"Andrew Latimer"}}}},
+                     {{"type":"tribute","direction":"backward","artist":{{"id":"b","name":"Not Camel"}}}},
+                     {{"type":"wikidata","url":{{"resource":"https://www.wikidata.org/wiki/Q206160"}}}},
+                     {{"type":"fanpage","ended":true,"url":{{"resource":"https://gone.example.org/"}}}}]}}"#
+    );
+    let m = Mock::start(move |_| ok(&body)).await;
+    let r = source(&m).by_id(&reference(RecordKind::Artist)).await.unwrap().unwrap();
+    assert_eq!(r.values(FieldId::Artist(ArtistField::Alias)).collect::<Vec<_>>(), ["キャメル"]);
+    assert_eq!(r.values(FieldId::Artist(ArtistField::Kind)).collect::<Vec<_>>(), ["group"]);
+    let genres: Vec<_> = r
+        .stated
+        .iter()
+        .filter(|s| s.field == FieldId::Artist(ArtistField::Genre))
+        .map(|s| (s.value.as_str(), s.share.get()))
+        .collect();
+    assert_eq!(genres, [("progressive rock", 1.0), ("rock", 0.5)], "votes are shares; a genre voted down is none");
+    assert_eq!(r.related(Related::Member).map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Andrew Latimer"]);
+    let links: Vec<_> = r.values(FieldId::Artist(ArtistField::Link)).collect();
+    assert_eq!(links, ["wikidata https://www.wikidata.org/wiki/Q206160"], "a page that is gone is no link");
+    assert!(m.seen()[0].param("inc").unwrap().contains("url-rels"));
+}
+
+#[tokio::test]
+async fn the_most_exact_question_is_asked() {
+    let hit = |id: &str, n: u32| format!(r#"{{"id":"{id}","title":"Rival Dealer","track-count":{n}}}"#);
+    let recording = |releases: String| format!(r#"{{"id":"r","title":"t","releases":[{releases}]}}"#);
+    let body = format!(
+        r#"{{"recordings":[{},{}],"releases":[{}]}}"#,
+        recording(format!("{},{}", hit("box", 40), hit("album", 2))),
+        recording(hit("album", 2)),
+        hit("album", 2),
+    );
+    let m = Mock::start(move |_| ok(&body)).await;
+    let s = source(&m);
+    let mut q = Query {
+        kind: RecordKind::Release,
+        facts: Facts {
+            title: Some("Rival Dealer (Deluxe Edition)".into()),
+            artists: vec!["Burial".into()],
+            barcode: Some("5055300379146".into()),
+            ..Facts::default()
+        },
+        tracks: ["GBPVV1300001", "GBPVV1300002"].map(|i| Facts { isrcs: vec![i.into()], ..Facts::default() }).to_vec(),
+        partial: false,
+    };
+    s.candidates(&q, 5).await.unwrap();
+    q.facts.barcode = None;
+    let by_isrc = s.candidates(&q, 5).await.unwrap();
+    q.tracks.clear();
+    s.candidates(&q, 5).await.unwrap();
+    let asked: Vec<String> = m.seen().iter().map(|s| s.param("query").unwrap()).collect();
+    assert_eq!(asked[0], "barcode:5055300379146");
+    assert_eq!(asked[1], "isrc:GBPVV1300001 OR isrc:GBPVV1300002");
+    assert_eq!(asked[2], r#"release:"Rival Dealer" AND (artist:"Burial" OR artistname:"Burial")"#);
+    let ids: Vec<&str> = by_isrc.iter().map(|r| r.reference.external_id()).collect();
+    assert_eq!(ids, ["album", "box"], "the release holding both tracks comes first");
+}
+
+#[tokio::test]
+async fn an_artists_albums_are_read_page_by_page() {
+    let m = Mock::start(|s| {
+        let n: usize = s.param("offset").unwrap().parse().unwrap();
+        ok(&format!(
+            r#"{{"release-group-count":2,"release-groups":[{{"id":"4444444{n}-4444-4444-8444-444444444444",
+                "title":"Album {n}","primary-type":"Album","first-release-date":"200{n}-05"}}]}}"#
+        ))
+    })
+    .await;
+    let albums = source(&m).contents(&reference(RecordKind::Artist), 50).await.unwrap();
+    let read: Vec<_> =
+        albums.iter().map(|a| (a.facts.title.as_deref().unwrap(), a.facts.date.unwrap().to_string())).collect();
+    assert_eq!(read, [("Album 0", "2000-05".to_owned()), ("Album 1", "2001-05".to_owned())]);
+    assert_eq!(m.seen().len(), 2);
+    assert_eq!((m.seen()[1].path.as_str(), m.seen()[1].param("artist").as_deref()), ("/ws/2/release-group", Some(ID)));
+}

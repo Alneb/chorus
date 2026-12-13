@@ -164,7 +164,8 @@ impl Store {
             &sqlx::query_scalar!(
                 r#"SELECT json_group_array(json_array(t.id, t.release_id, t.recording_id, rec.created_at)) AS "j!: String"
                    FROM track t JOIN recording rec ON rec.id = t.recording_id
-                   JOIN release r ON r.id = t.release_id WHERE rec.hidden = 0 AND r.hidden = 0"#
+                   JOIN release r ON r.id = t.release_id WHERE rec.hidden = 0 AND r.hidden = 0
+                     AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)"#
             )
             .fetch_one(db)
             .await?,
@@ -247,8 +248,9 @@ impl Store {
     /// is rebuilt when this moves: it catches writes from other processes too (`chorusd scan`
     /// run beside a server), which the in-process change notifier cannot see.
     pub async fn library_generation(&self) -> Result<i64> {
-        // ORDER BY … DESC LIMIT 1 walks the primary key backwards and stops at the first library
-        // change; MAX() with a WHERE would scan the whole log.
+        // The partial index `change_library` holds only these entities (the WHERE must stay the
+        // index's, word for word, for SQLite to use it): one index entry, however many listens
+        // and likes came after the last library change (research/16 finding 5).
         Ok(sqlx::query_scalar!(
             r#"SELECT seq AS "seq!: i64" FROM change WHERE entity IN ('artist', 'release', 'recording', 'assets')
                ORDER BY seq DESC LIMIT 1"#

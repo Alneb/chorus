@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: String\", device_id, listens_emitted FROM play\n               WHERE recording_id = ? AND user_id = ? AND id <> ? AND started_at BETWEEN ? AND ?\n               ORDER BY started_at DESC LIMIT 50",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "device_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play",
+            "name": "device_id"
+          }
+        }
+      },
+      {
+        "name": "listens_emitted",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play",
+            "name": "listens_emitted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f4fe493dbc2207d7fa285108dc53fd9dcf6b5de8e6ea72934331fcd07d5a97ef"
+}

@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\", uuid, user_id, protocol, base_url FROM scrobble_account\n               WHERE user_id = ? AND enabled = 1 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "protocol",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "protocol"
+          }
+        }
+      },
+      {
+        "name": "base_url",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "base_url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6269cc098b0858756fc02d1db1927843d98c70010d000c54ed461a0f95f4fe7d"
+}

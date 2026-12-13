@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO extractor_hold (id, env, held_by, reason, held_at) VALUES (1, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "ef5371d44e8586301913ea57e954744cabec06e7a17406eb90c7a76e992dd218"
+}

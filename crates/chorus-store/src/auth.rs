@@ -8,6 +8,7 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::{Device, User};
 use chorus_domain::id::{Id, Uid};
 use chorus_domain::scope::Scope;
+use chorus_domain::user::UserName;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -207,9 +208,9 @@ impl RawDevice {
 }
 
 impl WriteTx {
-    pub async fn create_user(&mut self, name: &str, is_admin: bool) -> Result<Id<User>> {
+    pub async fn create_user(&mut self, name: &UserName, is_admin: bool) -> Result<Id<User>> {
         let now = self.now().0;
-        let uuid = crate::library::public_id();
+        let (uuid, name) = (crate::library::public_id(), name.as_str());
         let id = sqlx::query_scalar!(
             r#"INSERT INTO user (uuid, name, created_at, is_admin) VALUES (?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
@@ -231,6 +232,14 @@ impl WriteTx {
         legacy_login: bool,
     ) -> Result<Id<Device>> {
         let (owner, now, k, sc) = (user.raw(), self.now().0, kind.as_str(), scopes_to_text(scopes));
+        // A revoked device stays for its listens, but its name is free again.
+        sqlx::query!(
+            "UPDATE device SET name = name || ' (removed ' || id || ')' WHERE user_id = ? AND name = ? AND revoked_at IS NOT NULL",
+            owner,
+            name
+        )
+        .execute(self.conn())
+        .await?;
         let uuid = crate::library::public_id();
         let id = sqlx::query_scalar!(
             r#"INSERT INTO device (uuid, user_id, name, kind, scopes, legacy_login, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
@@ -330,7 +339,7 @@ impl Store {
 
     pub async fn user_by_name(&self, name: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE name = ? COLLATE NOCASE"#,
             name
         )
         .fetch_optional(self.reader())
@@ -376,7 +385,7 @@ impl Store {
     /// A user and their password hash, by name (the first step of a password login).
     pub async fn password_by_name(&self, name: &str) -> Result<Option<PasswordRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation, password_hash FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation, password_hash FROM user WHERE name = ? COLLATE NOCASE"#,
             name
         )
         .fetch_optional(self.reader())
@@ -415,7 +424,7 @@ impl Store {
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id
-               WHERE u.name = ? AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL
+               WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL
                ORDER BY d.id"#,
             user_name
         )
@@ -677,8 +686,8 @@ impl WriteTx {
         &mut self,
         issuer: &str,
         subject: &str,
-        link_by_name: Option<&str>,
-        new_name: &str,
+        link_by_name: Option<&UserName>,
+        new_name: &UserName,
     ) -> Result<OidcLink> {
         let known = sqlx::query!(
             r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
@@ -698,7 +707,7 @@ impl WriteTx {
             )?));
         }
         if let Some(name) = link_by_name
-            && let Some(user) = self.user_by_name_tx(name).await?
+            && let Some(user) = self.user_by_name_tx(name.as_str()).await?
         {
             let u = user.id.raw();
             let linked = sqlx::query_scalar!(
@@ -714,18 +723,21 @@ impl WriteTx {
             self.link_identity(issuer, subject, user.id).await?;
             return Ok(OidcLink::LinkedByName(user));
         }
-        if self.user_by_name_tx(new_name).await?.is_some() {
-            return Ok(OidcLink::NameTaken(new_name.to_owned()));
+        if self.user_by_name_tx(new_name.as_str()).await?.is_some() {
+            return Ok(OidcLink::NameTaken(new_name.to_string()));
         }
         let id = self.create_user(new_name, false).await?;
         self.link_identity(issuer, subject, id).await?;
-        let user = self.user_by_name_tx(new_name).await?.ok_or(StoreError::Refused("the new user vanished".into()))?;
+        let user = self
+            .user_by_name_tx(new_name.as_str())
+            .await?
+            .ok_or(StoreError::Refused("the new user vanished".into()))?;
         Ok(OidcLink::Created(user))
     }
 
     async fn user_by_name_tx(&mut self, name: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE name = ? COLLATE NOCASE"#,
             name
         )
         .fetch_optional(self.conn())
@@ -788,7 +800,10 @@ mod tests {
     async fn a_disabled_admin_is_no_admin_and_the_last_one_stays() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let (a, b) = (tx.create_user("a", true).await.unwrap(), tx.create_user("b", true).await.unwrap());
+        let (a, b) = (
+            tx.create_user(&chorus_domain::user::UserName::parse("a").unwrap(), true).await.unwrap(),
+            tx.create_user(&chorus_domain::user::UserName::parse("b").unwrap(), true).await.unwrap(),
+        );
         tx.commit().await.unwrap();
         let mut tx = store.write().await.unwrap();
         assert_eq!(tx.set_disabled(a, true).await.unwrap(), Some(Disabled::default()), "nothing to end");
@@ -815,7 +830,7 @@ mod tests {
     async fn devices_keys_and_revocation() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", true).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let k = DeviceKind::SubsonicApp;
         let d = tx.create_device(u, "Symfonium", k, k.default_scopes(), true).await.unwrap();
         tx.add_api_key(d, &[7; 32]).await.unwrap();
@@ -834,13 +849,21 @@ mod tests {
         assert_eq!(store.legacy_devices("owner").await.unwrap().len(), 0);
         let dev = store.device(d).await.unwrap().unwrap();
         assert!(dev.revoked && dev.generation == 2 && !dev.allows(Scope::Stream));
+
+        // Its name is free for the next one, however often.
+        for _ in 0..2 {
+            let mut tx = store.write().await.unwrap();
+            let again = tx.create_device(u, "Symfonium", k, k.default_scopes(), true).await.unwrap();
+            assert!(tx.revoke_device(again).await.unwrap());
+            tx.commit().await.unwrap();
+        }
     }
 
     #[tokio::test]
     async fn device_last_seen_is_written_at_most_once_a_minute() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", false).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
         let k = DeviceKind::ChorusApp;
         let d = tx.create_device(u, "laptop", k, k.default_scopes(), false).await.unwrap();
         tx.commit().await.unwrap();
@@ -868,7 +891,7 @@ mod tests {
     async fn identities_and_sessions() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", false).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
         tx.link_identity("https://auth.example", "sub-1", u).await.unwrap();
         tx.link_identity("https://auth.example", "sub-1", u).await.unwrap(); // idempotent
         tx.create_session(&[1; 32], u, SessionMethod::Oidc, 10_000).await.unwrap();
@@ -891,7 +914,7 @@ mod tests {
     async fn sessions_have_an_absolute_lifetime_and_logout_everywhere() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", false).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
         tx.create_session(&[1; 32], u, SessionMethod::Oidc, i64::MAX).await.unwrap();
         tx.create_session(&[2; 32], u, SessionMethod::Password, i64::MAX).await.unwrap();
         tx.commit().await.unwrap();
@@ -912,23 +935,46 @@ mod tests {
     async fn oidc_linking_is_decided_inside_the_transaction() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         // Linking by name is off: an existing name is refused, never taken.
         assert_eq!(
-            tx.link_oidc_identity("iss", "s1", None, "owner").await.unwrap(),
+            tx.link_oidc_identity("iss", "s1", None, &chorus_domain::user::UserName::parse("owner").unwrap())
+                .await
+                .unwrap(),
             OidcLink::NameTaken("owner".into())
         );
         // On: the first identity links the account...
-        let linked = tx.link_oidc_identity("iss", "s1", Some("owner"), "owner").await.unwrap();
+        let linked = tx
+            .link_oidc_identity(
+                "iss",
+                "s1",
+                Some(&chorus_domain::user::UserName::parse("owner").unwrap()),
+                &chorus_domain::user::UserName::parse("owner").unwrap(),
+            )
+            .await
+            .unwrap();
         assert!(matches!(&linked, OidcLink::LinkedByName(u) if u.id == owner && u.is_admin));
         // ...the same subject again is simply known...
         assert!(
-            matches!(tx.link_oidc_identity("iss", "s1", None, "x").await.unwrap(), OidcLink::Known(u) if u.id == owner)
+            matches!(tx.link_oidc_identity("iss", "s1", None, &chorus_domain::user::UserName::parse("x").unwrap()).await.unwrap(), OidcLink::Known(u) if u.id == owner)
         );
         // ...and a second subject of the same issuer can't take it over.
-        let other = tx.link_oidc_identity("iss", "s2", Some("owner"), "owner").await.unwrap();
+        let other = tx
+            .link_oidc_identity(
+                "iss",
+                "s2",
+                Some(&chorus_domain::user::UserName::parse("owner").unwrap()),
+                &chorus_domain::user::UserName::parse("owner").unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(other, OidcLink::NameTaken("owner".into()));
-        assert!(matches!(tx.link_oidc_identity("iss", "s3", None, "guest").await.unwrap(), OidcLink::Created(_)));
+        assert!(matches!(
+            tx.link_oidc_identity("iss", "s3", None, &chorus_domain::user::UserName::parse("guest").unwrap())
+                .await
+                .unwrap(),
+            OidcLink::Created(_)
+        ));
         // The UNIQUE index backs it: one identity per issuer per account.
         assert!(tx.link_identity("iss", "s4", owner).await.is_err());
         tx.link_identity("other-iss", "s1", owner).await.unwrap();
@@ -939,7 +985,7 @@ mod tests {
     async fn password_hashes_are_set_and_cleared() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", false).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
         tx.create_session(&[2; 32], u, SessionMethod::Password, 10_000).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(store.password_by_name("owner").await.unwrap().unwrap().hash, None);
@@ -961,8 +1007,8 @@ mod tests {
     async fn the_user_list_and_the_last_admin() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
-        let guest = tx.create_user("guest", false).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let guest = tx.create_user(&chorus_domain::user::UserName::parse("guest").unwrap(), false).await.unwrap();
         let k = DeviceKind::ChorusApp;
         let gone = tx.create_device(guest, "old", k, k.default_scopes(), false).await.unwrap();
         tx.create_device(guest, "new", k, k.default_scopes(), false).await.unwrap();

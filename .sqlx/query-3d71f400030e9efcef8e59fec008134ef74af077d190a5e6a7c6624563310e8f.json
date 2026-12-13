@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.path AS \"dir!: String\", f.path AS \"path!: String\",\n                      (SELECT json_extract(ft.tags, '$.pictures') FROM file_tags ft WHERE ft.file_id = f.id\n                       ORDER BY ft.seen_at DESC LIMIT 1) AS \"pictures: String\"\n               FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN copy c ON c.track_id = t.id AND c.kind = 'local' AND c.status = 'present'\n               JOIN file f ON f.id = c.file_id\n               JOIN library_dir d ON d.id = f.dir_id\n               WHERE t.release_id = ?\n               ORDER BY m.position, t.position, c.pick_rank DESC, f.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "dir!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "path!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "pictures: String",
+        "ordinal": 2,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "3d71f400030e9efcef8e59fec008134ef74af077d190a5e6a7c6624563310e8f"
+}

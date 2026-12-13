@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM server_setting_lock",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "d82439da4fac61c40e61d22796a6407b3cdd8c86b81af6913c322780aa8d8205"
+}

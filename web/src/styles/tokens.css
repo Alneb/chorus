@@ -1,0 +1,79 @@
+/* The look of chorus: every colour, size and font the screens may use (docs/design/STYLE.md).
+   Two independent switches on <html>: data-theme-name (the colours) and data-layout (the panes).
+   data-theme=light|dark overrides what the system asks for. */
+:root {
+  color-scheme: light dark;
+
+  /* Type */
+  --font-text: 'Figtree Variable', system-ui, sans-serif;
+  --font-title: 'Hanken Grotesk Variable', var(--font-text);
+  --weight-title: 800;
+  --size-small: 13px;
+  --size-text: 15px;
+  --size-heading: 18px;
+  --size-title: clamp(40px, 4.4vw, 64px);
+
+  /* Space and shape */
+  --gap-panes: 10px;
+  --radius-panel: 14px;
+  --radius-cover: 8px;
+  --radius-control: 10px;
+  --row-height: 44px;
+  --waveform-height: 36px;
+
+  /* Derived from the theme's colours, the same way in each */
+  --ink-soft: color-mix(in oklab, var(--ink) 70%, var(--panel));
+  --line: color-mix(in oklab, var(--ink) 13%, transparent);
+  --hover: color-mix(in oklab, var(--ink) 8%, transparent);
+  --waveform-rest: color-mix(in oklab, var(--ink) 34%, transparent);
+
+  /* Lamplight, the default */
+  --wall: light-dark(#cfae89, #0c0704);
+  --panel: light-dark(#f3e3cc, #1a100a);
+  --ink: light-dark(#33231a, #f6e9d8);
+  --accent: light-dark(#8f3a12, #ff9d4d);
+  --fill: var(--accent);
+  --on-fill: light-dark(#fff3e2, #241003);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+[data-theme-name='rosewood'] {
+  --wall: light-dark(#c99a98, #0d0406);
+  --panel: light-dark(#f4dfdb, #1d0b0f);
+  --ink: light-dark(#3a161c, #fae6e4);
+  --accent: light-dark(#861a35, #ff7f90);
+  --on-fill: light-dark(#fff1ef, #330a14);
+}
+
+[data-theme-name='moss'] {
+  --wall: light-dark(#a9b897, #050a06);
+  --panel: light-dark(#e8eeda, #0d170f);
+  --ink: light-dark(#1d2c1c, #ebf3e0);
+  --accent: light-dark(#335a22, #b6e07f);
+  --on-fill: light-dark(#f6fbe9, #142008);
+}
+
+/* Yellow can't be read as text on a light panel, so fills and text differ here. */
+[data-theme-name='citrus'] {
+  --wall: light-dark(#f2c500, #0a0903);
+  --panel: light-dark(#fff3bf, #16130a);
+  --ink: light-dark(#241f08, #fdf6d8);
+  --accent: light-dark(#7a5c00, #ffd91a);
+  --fill: #ffd91a;
+  --on-fill: #1d1802;
+}
+
+[data-theme-name='ink'] {
+  --wall: light-dark(#b9b9b7, #040405);
+  --panel: light-dark(#efefed, #101012);
+  --ink: light-dark(#1a1a1b, #f2f1ee);
+  --accent: light-dark(#1a1a1b, #f2f1ee);
+  --on-fill: light-dark(#fff, #161616);
+}

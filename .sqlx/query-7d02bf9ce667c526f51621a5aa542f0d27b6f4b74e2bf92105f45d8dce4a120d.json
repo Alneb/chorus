@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO extractor_env (name, yt_dlp, ytmusicapi, yt_dlp_ejs, state, canary, installed_at, updated_at)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n             ON CONFLICT (name) DO UPDATE SET\n                 yt_dlp = coalesce(excluded.yt_dlp, yt_dlp),\n                 ytmusicapi = coalesce(excluded.ytmusicapi, ytmusicapi),\n                 yt_dlp_ejs = coalesce(excluded.yt_dlp_ejs, yt_dlp_ejs),\n                 state = excluded.state,\n                 canary = coalesce(excluded.canary, canary),\n                 updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "7d02bf9ce667c526f51621a5aa542f0d27b6f4b74e2bf92105f45d8dce4a120d"
+}

@@ -15,23 +15,40 @@
 //!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
 //!   [`StoreError::Corrupt`], never a silent default.
 
+mod album_order;
+mod artist_find;
+mod artist_graph;
+mod audio_facts;
 mod auth;
 mod browse;
+mod browser_device;
 mod catalog;
+mod claim;
 mod copy_pin;
 mod copy_rule;
+mod extractor;
+mod genre;
+mod heard;
 mod identify;
+mod import_job;
 mod jobs;
 mod journal;
 mod library;
 mod library_dir;
 mod like;
 mod links;
+mod listen_stats;
+mod loudness;
+mod lyrics;
 mod merge;
+mod packed;
+mod picture;
 mod playlist;
 mod playlist_mirror;
 mod queue;
 mod rating;
+mod release_facts;
+mod remote;
 mod review;
 mod scan;
 mod scrobble;
@@ -39,6 +56,7 @@ mod search;
 mod settings;
 mod sink;
 mod sync;
+mod track_order;
 mod uid;
 mod write;
 
@@ -51,17 +69,26 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
+pub use album_order::{AlbumOrder, Editions};
+pub use artist_find::ArtistToFind;
+pub use artist_graph::{ArtistEdge, ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, KnownArtist};
+pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
-pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
+pub use browse::{AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
 };
+pub use claim::{ClaimCount, NewClaim};
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
+pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
+pub use genre::GenreRow;
+pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery};
 pub use identify::IdentifyReport;
+pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
 pub use library::{
@@ -70,18 +97,30 @@ pub use library::{
 pub use library_dir::{LibraryDirRow, Removed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
-pub use merge::{Actor, CreditRuleRow, Decision, Edit, Mark, MarkEvent, MergeKind, SettingEvent};
-pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow};
+pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
+pub use loudness::Unmeasured;
+pub use lyrics::{SidecarVersion, StoredLyrics};
+pub use merge::{
+    Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
+    PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
+};
+pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture};
+pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
-pub use queue::{QueueRefusal, StoredQueue};
+pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
+pub use release_facts::{RecordingToAsk, ReleaseFacts, ReleaseToAsk};
+pub use remote::{Materialised, NewStream, Placed};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{
     Claimed, DeletedListen, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal,
     RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
 };
-pub use sink::{SinkAccount, SinkError, SinkNote, SinkSummary};
+#[cfg(any(test, feature = "test-util"))]
+pub use sink::test_support as sink_test_support;
+pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use sync::{ChangeEntry, SyncWindow};
+pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use write::WriteTx;
 
@@ -115,6 +154,10 @@ pub enum StoreError {
     /// The user may see it but not do this (a viewer editing a shared playlist).
     #[error("not allowed: {0}")]
     Forbidden(&'static str),
+    /// A change that how the server was started forbids (a setting locked by a start flag): not
+    /// the caller's mistake in the request, nor ours; the message names what to change.
+    #[error("conflict: {0}")]
+    Conflict(String),
 }
 
 impl StoreError {
@@ -199,7 +242,7 @@ impl Store {
     pub async fn warm(&self) -> Result<u128> {
         let started = std::time::Instant::now();
         self.counts().await?;
-        self.albums(AlbumOrder::AlphabeticalByName, 0, 500).await?;
+        self.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 500).await?;
         self.tracks_page(1, 0).await?;
         Ok(started.elapsed().as_millis())
     }
@@ -235,11 +278,13 @@ pub(crate) fn now() -> UnixMs {
 #[allow(clippy::unwrap_used, clippy::missing_panics_doc)]
 pub mod testutil {
     use chorus_domain::audio::Codec;
-    use chorus_domain::id::{Id, RecordingId, TrackId};
+    use chorus_domain::device::DeviceKind;
+    use chorus_domain::id::{DeviceId, Id, RecordingId, TrackId, UserId};
     use chorus_domain::path::LibPath;
     use chorus_domain::time::{DurationMs, UnixMs};
+    use chorus_domain::user::UserName;
 
-    use super::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+    use super::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts, WriteTx};
 
     pub fn artist(name: &str) -> TagArtist {
         TagArtist { name: name.into(), join: String::new(), mbid: None }
@@ -268,6 +313,7 @@ pub mod testutil {
                 recording_mbid: None,
                 release_mbid: None,
                 isrcs: Vec::new(),
+                genres: Vec::new(),
             },
         }
     }
@@ -287,6 +333,14 @@ pub mod testutil {
         .await
         .unwrap();
         (rec, Id::from_raw(track))
+    }
+
+    /// An administrator, and a scrobbling client of theirs to submit listens with.
+    pub async fn scrobbler(tx: &mut WriteTx) -> (UserId, DeviceId) {
+        let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
+        let kind = DeviceKind::Scrobbler;
+        let client = tx.create_device(user, "pano", kind, kind.default_scopes(), false).await.unwrap();
+        (user, client)
     }
 
     /// A fresh store in a temporary directory (kept alive by the returned guard).

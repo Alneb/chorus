@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"id!: i64\", c.recording_id AS \"recording!: i64\", c.track_id AS \"track!: i64\",\n                      c.duration_ms, c.loudness\n               FROM track t JOIN copy c ON c.track_id = t.id\n               WHERE t.release_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n               ORDER BY c.track_id, c.pick_rank DESC, c.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "recording!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "track!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "track_id"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "loudness",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "loudness"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "78c341b3ccd5645e544821abfbefcaa04970557d61684202969feeaa812db7b9"
+}

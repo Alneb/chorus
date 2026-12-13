@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH RECURSIVE step(start) AS (\n                   SELECT strftime(?1, (?2 + ?4) / 1000, 'unixepoch')\n                   UNION ALL SELECT date(start, ?5) FROM step WHERE start < strftime(?1, (?3 + ?4) / 1000, 'unixepoch')),\n               heard AS MATERIALIZED (\n                   SELECT strftime(?1, (listened_at + ?4) / 1000, 'unixepoch') AS start, count(*) AS listens\n                   FROM listen WHERE user_id = ?6 AND listened_at >= ?2 GROUP BY 1)\n               SELECT s.start AS \"start!: String\", COALESCE(h.listens, 0) AS \"listens!: i64\"\n               FROM step s LEFT JOIN heard h ON h.start = s.start ORDER BY s.start",
+  "describe": {
+    "columns": [
+      {
+        "name": "start!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "listens!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "56198354a0470407862534fe4c6bb41023a58cf126b5abb4de8998fee2beea59"
+}

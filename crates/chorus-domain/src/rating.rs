@@ -38,6 +38,19 @@ impl Stars {
     pub const fn get(self) -> u8 {
         self.0
     }
+
+    /// The love/hate a song has after it is rated: **the rating wins** (owner, 2026-12-11,
+    /// reversing SCROBBLES.md question 16's "independent" default): 5★ = love, 1★ = hate, and
+    /// 2–4★ clear love and hate (`None`). Subsonic apps have stars where chorus has love and
+    /// hate, and love is what reaches ListenBrainz and Last.fm. Clearing the rating itself (no
+    /// stars) is not a `Stars` and leaves the feeling alone (the caller's `Option<Stars>`).
+    pub const fn feeling_after_rating(self) -> Option<crate::like::Feeling> {
+        match self.0 {
+            Self::MAX => Some(crate::like::Feeling::Love),
+            1 => Some(crate::like::Feeling::Hate),
+            _ => None,
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for Stars {
@@ -62,6 +75,10 @@ crate::wire_enum! {
     pub enum ExclusionScope {
         /// Never picked by shuffle or radio; still playable on purpose.
         ShuffleRadio = "shuffle_radio",
+        /// Never recommended from outside the library (M8, M9).
+        Recommendations = "recommendations",
+        /// Never shown in the release radar (M10).
+        ReleaseRadar = "release_radar",
     }
 }
 
@@ -101,6 +118,13 @@ mod tests {
         assert_eq!(Stars::from_subsonic(9), Err(9));
         assert!(serde_json::from_str::<Stars>("0").is_err());
         assert_eq!(serde_json::from_str::<Stars>("4").unwrap(), Stars::new(4).unwrap());
+    }
+
+    #[test]
+    fn five_stars_love_and_one_star_hates() {
+        use crate::like::Feeling;
+        let feelings: Vec<_> = (1..=5).map(|n| Stars::new(n).unwrap().feeling_after_rating()).collect();
+        assert_eq!(feelings, [Some(Feeling::Hate), None, None, None, Some(Feeling::Love)]);
     }
 
     #[test]

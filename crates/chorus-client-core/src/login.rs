@@ -187,6 +187,11 @@ impl Server {
         &self.base
     }
 
+    /// `url` as credentials are keyed (trailing slash added), however the user typed it.
+    pub fn canonical(url: &str) -> Result<String, LoginError> {
+        Ok(Self::new(url)?.base.to_string())
+    }
+
     fn at(&self, path: &str) -> Result<Url, LoginError> {
         self.base.join(path.trim_start_matches('/')).map_err(|_| LoginError::BadUrl(path.to_owned()))
     }
@@ -367,11 +372,135 @@ struct DeviceLoginOnly {
     device_login: DeviceLoginMethods,
 }
 
+/// How a device logs in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    /// A code a signed-in person approves at `<server>/pair`.
+    Pair,
+    /// A code entered at the identity provider (Authelia…).
+    Idp,
+}
+
+impl std::str::FromStr for Method {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s {
+            "pair" => Ok(Self::Pair),
+            "idp" => Ok(Self::Idp),
+            other => Err(format!("unknown login method `{other}`; use pair or idp")),
+        }
+    }
+}
+
+/// The method to use: the one asked for, else the IdP device flow when the server offers it,
+/// else pairing.
+pub fn choose_method(asked: Option<Method>, offers_idp: bool) -> Result<Method, LoginError> {
+    match (asked, offers_idp) {
+        (Some(Method::Idp), false) => {
+            Err(LoginError::Unsupported("this server has no IdP device flow; use pairing".into()))
+        }
+        (Some(m), _) => Ok(m),
+        (None, true) => Ok(Method::Idp),
+        (None, false) => Ok(Method::Pair),
+    }
+}
+
+/// What a UI shows while a login waits: open `page`, enter `code`, or open `complete` directly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prompt {
+    pub page: String,
+    pub code: String,
+    pub complete: Option<String>,
+    pub expires_in: Duration,
+}
+
+/// A finished login, already stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedIn {
+    /// The server URL as the credentials file keys it.
+    pub server: String,
+    pub user: String,
+    pub device: String,
+    pub stored_in: std::path::PathBuf,
+}
+
+#[derive(Debug, Error)]
+pub enum LogInError {
+    #[error(transparent)]
+    Login(#[from] LoginError),
+    #[error(transparent)]
+    Credentials(#[from] crate::credentials::CredentialsError),
+}
+
+/// The name a device gets unless the user picks one: "chorus <app> on <hostname>".
+pub fn default_device_name(app: &str) -> String {
+    let host = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_owned()).unwrap_or_default();
+    if host.is_empty() { format!("chorus {app}") } else { format!("chorus {app} on {host}") }
+}
+
+/// The whole device login every client runs: pick the method, show the code (`show`), wait for
+/// approval, check the key on `/api/me`, and store it in the default credentials file.
+pub async fn log_in(
+    url: &str,
+    asked: Option<Method>,
+    device_name: &str,
+    show: impl Fn(&Prompt),
+) -> Result<LoggedIn, LogInError> {
+    let server = Server::new(url)?;
+    let methods = server.methods().await?;
+    let kind = DeviceKind::ChorusApp;
+    let prompt = |code: &DeviceAuthorization, page: String, complete: Option<String>| Prompt {
+        page,
+        code: code.user_code.clone(),
+        complete,
+        expires_in: Duration::from_secs(code.expires_in),
+    };
+    let issued = match (choose_method(asked, methods.idp_device.is_some())?, &methods.idp_device) {
+        (Method::Idp, Some(info)) => {
+            let id_token = Idp::login(info, |code| {
+                show(&prompt(code, code.verification_uri.clone(), code.verification_uri_complete.clone()));
+            })
+            .await?;
+            server.idp_exchange(&id_token, device_name, kind).await?
+        }
+        (Method::Idp, None) | (Method::Pair, _) => {
+            let code = server.pair_start(device_name, kind).await?;
+            let complete = code.verification_uri_complete.as_deref().map(|c| server.resolve(c));
+            show(&prompt(&code, server.resolve(&code.verification_uri), complete));
+            let secs = Duration::from_secs;
+            wait_for(secs(code.interval), secs(code.expires_in), || server.pair_poll(&code.device_code)).await?
+        }
+    };
+    let user = server.whoami(&issued.api_key).await?;
+    let path = crate::credentials::default_path()?;
+    let device = issued.device_name.clone();
+    let stored_as = server.url().as_str().to_owned();
+    crate::credentials::save(&path, &stored_as, crate::credentials::Stored::new(issued, user.clone()))?;
+    Ok(LoggedIn { server: stored_as, user, device, stored_in: path })
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+
+    #[test]
+    fn choosing_the_login_method() {
+        assert_eq!(choose_method(None, true).unwrap(), Method::Idp);
+        assert_eq!(choose_method(None, false).unwrap(), Method::Pair);
+        assert_eq!(choose_method(Some(Method::Pair), true).unwrap(), Method::Pair);
+        assert!(matches!(choose_method(Some(Method::Idp), false), Err(LoginError::Unsupported(_))));
+        assert_eq!("idp".parse::<Method>(), Ok(Method::Idp));
+        assert!(default_device_name("TUI").starts_with("chorus TUI"));
+    }
+
+    #[test]
+    fn canonical_urls_key_the_credentials() {
+        assert_eq!(Server::canonical(" http://127.0.0.1:4599").unwrap(), "http://127.0.0.1:4599/");
+        assert_eq!(Server::canonical("https://m.example.org/chorus").unwrap(), "https://m.example.org/chorus/");
+        assert!(Server::canonical("ftp://x").is_err());
+    }
 
     /// A newer server's unknown auth mode and login method must not break an older client's login.
     #[test]

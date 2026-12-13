@@ -1,0 +1,170 @@
+// The one socket to the server: what changed (sync) and the shared player (Connect, CONNECT.md).
+import { api, type ClientMsg, type Push, type Schemas } from "./api/client";
+import { changes } from "./changes.svelte";
+import { curation } from "./curation.svelte";
+import { must } from "./data";
+import { marks } from "./marks.svelte";
+
+export type Endpoint = Schemas["EndpointView"];
+export type Shared = Extract<Push, { type: "player" }>;
+export type Order = Extract<Push, { type: "command" }>["command"];
+
+interface Player {
+  /** The queue was edited, here or elsewhere. */
+  queueChanged: () => void;
+  command: (order: Order) => void;
+  shared: (view: Shared) => void;
+}
+
+/** "Firefox on Linux", for the device list. */
+function browserName(): string {
+  const ua = navigator.userAgent;
+  const browser = ua.includes("Firefox") ? "Firefox" : ua.includes("Edg/") ? "Edge" : ua.includes("Chrome") ? "Chrome" : "Safari";
+  const system = ua.includes("Android")
+    ? "Android"
+    : /iPhone|iPad/.test(ua)
+      ? "iOS"
+      : ua.includes("Mac")
+        ? "Mac"
+        : ua.includes("Windows")
+          ? "Windows"
+          : "Linux";
+  return `${browser} on ${system}`;
+}
+
+class Live {
+  connected = $state(false);
+  me: number | undefined = $state();
+  endpoints: Endpoint[] = $state.raw([]);
+
+  #socket: WebSocket | undefined;
+  #player: Player | undefined;
+  #cursor: number | undefined;
+  #reading = false;
+  #quiet: ReturnType<typeof setTimeout> | undefined;
+  #missed = false;
+  #again = false;
+  #wait = 1000;
+
+  start(player: Player): void {
+    this.#player = player;
+    this.#open();
+  }
+
+  send(message: ClientMsg): void {
+    if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
+  }
+
+  #open(): void {
+    const socket = new WebSocket(`${window.location.origin.replace(/^http/, "ws")}/api/events`);
+    this.#socket = socket;
+    socket.addEventListener("open", () => {
+      this.#wait = 1000;
+      this.connected = true;
+      this.send({ type: "announce", name: browserName(), can_play: true });
+    });
+    socket.addEventListener("message", (e: MessageEvent<string>) => {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the server writes these from the same types
+      const push: Push = JSON.parse(e.data);
+      this.#take(push);
+    });
+    socket.addEventListener("close", (e) => {
+      this.connected = false;
+      this.me = undefined;
+      if (e.code === 4401) {
+        // The session ended: the sign-in page takes over.
+        window.location.reload();
+        return;
+      }
+      setTimeout(() => {
+        this.#open();
+      }, this.#wait);
+      this.#wait = Math.min(this.#wait * 2, 30_000);
+    });
+  }
+
+  #take(push: Push): void {
+    switch (push.type) {
+      case "hello":
+        // After a gap in the connection, everything since the last cursor is read.
+        if (this.#cursor === undefined) this.#cursor = push.latest;
+        else void this.#read();
+        break;
+      case "changed":
+        void this.#read();
+        break;
+      case "welcome":
+        this.me = push.endpoint;
+        break;
+      case "devices":
+        this.endpoints = push.endpoints;
+        break;
+      case "player":
+        this.#player?.shared(push);
+        break;
+      case "command":
+        this.#player?.command(push.command);
+        break;
+      case "error":
+        console.warn("chorus refused a message:", push.message);
+        break;
+      case "reviews":
+        curation.open = push.open;
+        break;
+      case "scan":
+        curation.scanning(push.progress ?? null);
+        break;
+    }
+  }
+
+  /** Read the changes since the cursor, one reader at a time, and tell whoever shows them. */
+  async #read(): Promise<void> {
+    if (this.#reading) {
+      this.#again = true;
+      return;
+    }
+    this.#reading = true;
+    try {
+      do {
+        this.#again = false;
+        const page = must(
+          await api.GET("/api/sync", { params: { query: { since: this.#cursor ?? 0, limit: 500 } } }),
+        );
+        this.#cursor = page.cursor;
+        this.#spread(new Set(page.changes.map((c) => c.entity)), page.reset);
+        if (page.more) this.#again = true;
+      } while (this.#again);
+    } catch {
+      // The socket's next message or reconnect asks again.
+    } finally {
+      this.#reading = false;
+    }
+  }
+
+  #spread(entities: Set<string>, all: boolean): void {
+    const any = (...names: string[]): boolean => all || names.some((n) => entities.has(n));
+    if (any("queue")) this.#player?.queueChanged();
+    if (any("like", "rating", "album_star", "artist_star", "exclusion")) void marks.load().catch(() => undefined);
+    if (any("listen")) changes.heard("history");
+    if (any("playlist")) changes.heard("playlists");
+    if (any("artist", "release", "recording", "assets", "copy_pin", "copy_rules")) this.#library();
+  }
+
+  /** Measuring loudness or fetching lyrics changes song after song for hours: tell the pages at
+      once the first time, then at most every half minute. */
+  #library(): void {
+    if (this.#quiet !== undefined) {
+      this.#missed = true;
+      return;
+    }
+    changes.heard("library");
+    this.#quiet = setTimeout(() => {
+      this.#quiet = undefined;
+      if (!this.#missed) return;
+      this.#missed = false;
+      this.#library();
+    }, 30_000);
+  }
+}
+
+export const live = new Live();

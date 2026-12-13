@@ -236,7 +236,7 @@ mod tests {
 
     async fn owner(store: &Store) -> UserId {
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", true).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.commit().await.unwrap();
         u
     }

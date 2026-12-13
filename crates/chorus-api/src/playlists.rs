@@ -16,21 +16,25 @@ use crate::extract::Query;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
-use chorus_domain::id::{Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
-use chorus_domain::playlist::{EntryMatch, FolderContents};
-use chorus_domain::scope::PlaylistsScope;
-use chorus_store::{EntryFacts, EntryRow, HasUid, NewEntry, Place, PlaylistRow};
+use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
+use chorus_domain::playlist::FolderContents;
+use chorus_domain::scope::{PlaylistsScope, Scope};
+use chorus_services::discover::identify::NotFound;
+use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow, TransferBy};
+use chorus_services::playlists::{Finder, FoundEntry};
 use chorus_wire::playlists::{
-    AddEntries, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto, Members,
-    MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries,
-    RestoreImport, Restored, SetMember,
+    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, EntryFound, EntryLookup, FindEntry, FolderDto,
+    FolderPatch, MatchEntry, MemberDto, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto,
+    PlaylistEditDto, PlaylistEditOp, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport,
+    Restored, SetMember, TransferPlaylist,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
 
+use crate::discover::hit_dto;
 use crate::found::{Found, live, uid_map};
 use crate::library::{Urls, track_dto};
-use crate::store_call::{store_err, write};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn me(auth: &Authed<PlaylistsScope>) -> UserId {
@@ -80,22 +84,22 @@ async fn playlist_dtos(state: &ApiState, rows: Vec<PlaylistRow>) -> Result<Vec<P
 
 /// One playlist as the caller sees it now (after a change).
 async fn playlist_dto(state: &ApiState, user: UserId, id: Id<Playlist>) -> Result<PlaylistDto, ApiError> {
-    let row = state.store.playlist(user, id).await.map_err(store_err)?;
+    let row = state.svc().playlists().playlist(user, id).await.map_err(service_err)?;
     Ok(playlist_dtos(state, vec![row]).await?.remove(0))
 }
 
 async fn members(state: &ApiState, user: UserId, id: Id<Playlist>) -> Result<Vec<MemberDto>, ApiError> {
-    let rows = state.store.playlist_members(user, id).await.map_err(store_err)?;
+    let rows = state.svc().playlists().playlist_members(user, id).await.map_err(service_err)?;
     Ok(rows.into_iter().map(|m| MemberDto { user: m.name, role: m.role }).collect())
 }
 
 async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Result<Vec<EntryDto>, ApiError> {
     let recordings: Vec<_> = rows.iter().filter_map(|e| e.matched.recording()).collect();
     let rec_uids = uid_map(state, &recordings).await?;
-    let tracks = state.store.playable_tracks(&recordings).await.map_err(store_err)?;
+    let tracks = state.svc().playlists().playable_tracks(&recordings).await.map_err(service_err)?;
     let mut names: HashMap<UserId, String> = HashMap::new();
     for u in rows.iter().filter_map(|e| e.added_by).collect::<HashSet<_>>() {
-        if let Some(user) = state.store.user_by_id(u).await.map_err(store_err)? {
+        if let Some(user) = state.svc().accounts().user_by_id(u).await.map_err(service_err)? {
             names.insert(u, user.name);
         }
     }
@@ -125,8 +129,8 @@ pub async fn list(
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<PlaylistList>, ApiError> {
     let user = me(&auth);
-    let rows = state.store.playlists(user).await.map_err(store_err)?;
-    let folders = state.store.playlist_folders(user).await.map_err(store_err)?;
+    let rows = state.svc().playlists().playlists(user).await.map_err(service_err)?;
+    let folders = state.svc().playlists().playlist_folders(user).await.map_err(service_err)?;
     let ids: Vec<_> = folders.iter().flat_map(|f| [Some(f.id), f.parent]).flatten().collect();
     let uids = uid_map(&state, &ids).await?;
     let folders = folders
@@ -153,7 +157,7 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<PlaylistDto>), ApiError> {
     let user = me(&auth);
     let folder = opt_row(&state, body.folder).await?;
-    let id = write(&state, async |tx| tx.create_playlist(user, folder, &body.name).await).await?;
+    let id = state.svc().playlists().create_playlist(user, folder, &body.name).await.map_err(service_err)?;
     Ok((StatusCode::CREATED, Json(playlist_dto(&state, user, id).await?)))
 }
 
@@ -168,7 +172,7 @@ pub async fn get(
 ) -> Result<Json<PlaylistDetail>, ApiError> {
     let user = me(&auth);
     let playlist = playlist_dto(&state, user, id).await?;
-    let entries = state.store.playlist_entries(user, id).await.map_err(store_err)?;
+    let entries = state.svc().playlists().playlist_entries(user, id).await.map_err(service_err)?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(PlaylistDetail {
         playlist,
@@ -192,16 +196,7 @@ pub async fn patch(
         Some(w) => Some(opt_row(&state, w.folder()).await?),
         None => None,
     };
-    write(&state, async |tx| {
-        if let Some(name) = &body.name {
-            tx.rename_playlist(user, id, name).await?;
-        }
-        if let Some(f) = folder {
-            tx.move_playlist(user, id, f).await?;
-        }
-        Ok(())
-    })
-    .await?;
+    state.svc().playlists().update_playlist(user, id, body.name.as_deref(), folder).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
 }
 
@@ -216,8 +211,26 @@ pub async fn delete(
     Found { id, .. }: Found<Playlist>,
 ) -> Result<StatusCode, ApiError> {
     let user = me(&auth);
-    write(&state, async |tx| tx.delete_playlist(user, id).await).await?;
+    state.svc().playlists().delete_playlist(user, id).await.map_err(service_err)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// "Save a copy": a new static playlist of the caller's with the entries of one they can see.
+/// The way to edit a chorus-made playlist, whose entries are read-only (403 on entry changes).
+#[utoipa::path(post, operation_id = "copy_playlist", path = "/api/playlists/{id}/copy", tag = "playlists",
+    params(("id" = PlaylistUid, Path)), request_body = CopyPlaylist, security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn copy(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Json(body): Json<CopyPlaylist>,
+) -> Result<(StatusCode, Json<PlaylistDto>), ApiError> {
+    let user = me(&auth);
+    let folder = opt_row(&state, body.folder).await?;
+    let copy =
+        state.svc().playlists().copy_playlist(user, id, folder, body.name.as_deref()).await.map_err(service_err)?;
+    Ok((StatusCode::CREATED, Json(playlist_dto(&state, user, copy).await?)))
 }
 
 /// Add library recordings (owner and editors).
@@ -233,15 +246,9 @@ pub async fn add_entries(
     let user = me(&auth);
     let recordings: Vec<Id<Recording>> = rows(&state, &body.recordings).await?;
     let place = opt_row(&state, body.before).await?.map_or(Place::End, Place::Before);
-    let facts = state.store.entry_facts(&recordings).await.map_err(store_err)?;
-    let new: Vec<NewEntry> = recordings
-        .iter()
-        .map(|r| NewEntry {
-            matched: EntryMatch::Resolved(*r),
-            hints: facts.get(r).map(EntryFacts::hints).unwrap_or_default(),
-        })
-        .collect();
-    let ids = write(&state, async |tx| tx.add_playlist_entries_as(user, id, place, &new, &body.ids).await).await?;
+    let new = state.svc().playlists().new_entries(&recordings).await.map_err(service_err)?;
+    let ids =
+        state.svc().playlists().add_playlist_entries_as(user, id, place, &new, &body.ids).await.map_err(service_err)?;
     let uids = uid_map(&state, &ids).await?;
     Ok(Json(EntriesAdded {
         playlist: playlist_dto(&state, user, id).await?,
@@ -262,7 +269,7 @@ pub async fn move_entry(
     let user = me(&auth);
     let entry = row(&state, body.entry).await?;
     let place = opt_row(&state, body.before).await?.map_or(Place::End, Place::Before);
-    write(&state, async |tx| tx.move_playlist_entry(user, id, entry, place).await).await?;
+    state.svc().playlists().move_playlist_entry(user, id, entry, place).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
 }
 
@@ -286,7 +293,7 @@ pub async fn remove_entries(
             Err(other) => return Err(other),
         }
     }
-    write(&state, async |tx| tx.remove_playlist_entries(user, id, &entries).await).await?;
+    state.svc().playlists().remove_playlist_entries(user, id, &entries).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
 }
 
@@ -302,7 +309,118 @@ pub async fn match_entry(
 ) -> Result<Json<PlaylistDto>, ApiError> {
     let user = me(&auth);
     let (entry, recording) = (row(&state, body.entry).await?, row(&state, body.recording).await?);
-    write(&state, async |tx| tx.match_playlist_entry(user, id, entry, recording).await).await?;
+    state.svc().playlists().match_playlist_entry(user, id, entry, recording).await.map_err(service_err)?;
+    Ok(Json(playlist_dto(&state, user, id).await?))
+}
+
+/// Find the stream an unmatched entry names: search the stream providers and compare title,
+/// artist and length. A sure match is kept when the caller may edit the playlist; an unsure one
+/// comes back as `offers` to choose from. Takes up to 8 s.
+#[utoipa::path(post, path = "/api/playlists/{id}/entries/find", tag = "playlists", params(("id" = PlaylistUid, Path)),
+    request_body = FindEntry, security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = EntryFound), (status = 404, body = ErrorBody)))]
+pub async fn find_entry(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Json(body): Json<FindEntry>,
+) -> Result<Json<EntryFound>, ApiError> {
+    let entry = row(&state, body.entry).await?;
+    let now = chorus_domain::time::UnixMs(crate::now_ms());
+    let with = Finder { discover: &state.discover, key: &state.key, now };
+    let found = state.svc().playlists().find_entry(me(&auth), id, entry, with).await.map_err(service_err)?;
+    let ended = |outcome| EntryFound { outcome, track: None, kept: false, offers: Vec::new() };
+    Ok(Json(match found {
+        FoundEntry::Plays { recording, kept } => {
+            let tracks = state.svc().playlists().playable_tracks(&[recording]).await.map_err(service_err)?;
+            let urls = Urls::for_principal(&auth.principal);
+            if let Some(t) = tracks.get(&recording) {
+                crate::discover::learn_about(&state, t.album_id);
+            }
+            let track = tracks.get(&recording).map(|t| track_dto(&state, &urls, t));
+            EntryFound { track, kept, ..ended(EntryLookup::Found) }
+        }
+        FoundEntry::Unsure(hits) => {
+            let offers = hits.iter().map(|h| hit_dto(h, &state.key, now)).collect();
+            EntryFound { offers, ..ended(EntryLookup::Unsure) }
+        }
+        FoundEntry::NotFound(NotFound::NoName) => ended(EntryLookup::NoName),
+        FoundEntry::NotFound(NotFound::NoResult) => ended(EntryLookup::NoResult),
+        FoundEntry::NotFound(NotFound::NoProvider) => ended(EntryLookup::NoProvider),
+    }))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct HistoryQuery {
+    /// Older than this edit (the previous page's `next`).
+    pub before: Option<EventUid>,
+    /// At most this many (default 50, at most 200).
+    pub limit: Option<u32>,
+}
+
+fn edit_dto(e: PlaylistEditRow) -> Result<PlaylistEditDto, ApiError> {
+    let uid = |t: &str| Uid::parse(t).map_err(|_| ApiError::Internal);
+    let op = match e.edit {
+        EntryEdit::Added { .. } => PlaylistEditOp::Added,
+        EntryEdit::Removed { .. } => PlaylistEditOp::Removed,
+        EntryEdit::Moved { .. } => PlaylistEditOp::Moved,
+        EntryEdit::Matched { .. } => PlaylistEditOp::Matched,
+    };
+    Ok(PlaylistEditDto {
+        id: uid(&e.uuid)?,
+        at: e.at,
+        by: e.by,
+        op,
+        entries: u32::try_from(e.edit.count()).unwrap_or(u32::MAX),
+        undoes: e.undoes.as_deref().map(uid).transpose()?,
+        undone_by: e.undone_by.as_deref().map(uid).transpose()?,
+    })
+}
+
+/// An event named by uuid, as a row id (unknown: not found).
+async fn event_id(state: &ApiState, uid: EventUid) -> Result<i64, ApiError> {
+    Ok(crate::found::named(state, uid, "playlist edit").await?.raw())
+}
+
+/// The playlist's history: every add, removal, move and hand match by a person, newest first
+/// (anyone who can read the playlist).
+#[utoipa::path(get, operation_id = "playlist_history", path = "/api/playlists/{id}/history", tag = "playlists",
+    params(("id" = PlaylistUid, Path), HistoryQuery), security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = PlaylistHistory), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn history(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Query(q): Query<HistoryQuery>,
+) -> Result<Json<PlaylistHistory>, ApiError> {
+    let before = match q.before {
+        Some(uid) => Some(event_id(&state, uid).await?),
+        None => None,
+    };
+    let limit = q.limit.unwrap_or(50).clamp(1, 200);
+    let rows = state.svc().playlists().playlist_history(me(&auth), id, before, limit + 1).await.map_err(service_err)?;
+    let more = rows.len() > limit as usize;
+    let items = rows.into_iter().take(limit as usize).map(edit_dto).collect::<Result<Vec<_>, _>>()?;
+    let next = if more { items.last().map(|e| e.id) } else { None };
+    Ok(Json(PlaylistHistory { items, next }))
+}
+
+/// Take back one edit of the playlist (owner and editors): removed entries come back in their
+/// places, added ones go, a move or a match is reversed. Refused once undone, or when those
+/// entries changed since. The answer is the playlist as it is now; the undo is itself an edit.
+#[utoipa::path(post, operation_id = "undo_playlist_edit", path = "/api/playlists/{id}/history/{edit}/undo", tag = "playlists",
+    params(("id" = PlaylistUid, Path), ("edit" = EventUid, Path)), security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody, description = "already undone, or changed since"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn undo_edit(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    axum::extract::Path((playlist, edit)): axum::extract::Path<(PlaylistUid, EventUid)>,
+) -> Result<Json<PlaylistDto>, ApiError> {
+    let (user, id) = (me(&auth), live(&state, playlist).await?);
+    let event = event_id(&state, edit).await?;
+    state.svc().playlists().undo_playlist_edit(user, id, event).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
 }
 
@@ -317,16 +435,63 @@ pub async fn set_member(
     Json(body): Json<SetMember>,
 ) -> Result<Json<Members>, ApiError> {
     let user = me(&auth);
-    // Only the owner learns whether a user name exists: the access check comes first.
-    let access = state.store.playlist_access(user, id).await.map_err(store_err)?;
-    match access {
-        None => return Err(ApiError::NotFound("playlist")),
-        Some(a) if !a.manages() => return Err(ApiError::NotAllowed("only the owner manages members")),
-        Some(_) => {}
-    }
-    let member = state.store.user_by_name(&body.user).await.map_err(store_err)?.ok_or(ApiError::NotFound("user"))?;
-    let changed = write(&state, async |tx| tx.set_playlist_member(user, id, member.id, body.role).await).await?;
+    require_owner(&state, user, id, "only the owner manages members").await?;
+    let member = state
+        .svc()
+        .accounts()
+        .user_by_name(&body.user)
+        .await
+        .map_err(service_err)?
+        .ok_or(ApiError::NotFound("user"))?;
+    let changed =
+        state.svc().playlists().set_playlist_member(user, id, member.id, body.role).await.map_err(service_err)?;
     Ok(Json(Members { changed, members: members(&state, user, id).await? }))
+}
+
+/// Hand the playlist to another user: its owner may, and so may an admin, for any user's
+/// playlist (owner decisions, session 012 and 2026-12-11; admin power needs a browser session,
+/// as every admin route). The new owner must be an enabled user; the previous owner stays on as
+/// an editor, the new owner stops being a member, and the playlist leaves the previous owner's
+/// folder. Every member's next sync sees it. A playlist chorus generates can't be handed over
+/// (400; save a copy). The answer is the playlist as the caller now sees it.
+#[utoipa::path(put, path = "/api/playlists/{id}/owner", tag = "playlists", operation_id = "transfer_playlist",
+    params(("id" = PlaylistUid, Path)), request_body = TransferPlaylist, security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody, description = "to themselves, a disabled account, or a generated playlist"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such playlist, or (for its owner) no such user")))]
+pub async fn transfer(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Json(body): Json<TransferPlaylist>,
+) -> Result<Json<PlaylistDto>, ApiError> {
+    let user = me(&auth);
+    // An admin may move any playlist (no membership needed, so no access check: a stranger
+    // admin learns nothing an admin can't already see). Everyone else must own it.
+    let by = if auth.principal.allows(Scope::Admin) {
+        TransferBy::Admin
+    } else {
+        require_owner(&state, user, id, "only the owner (or an admin) hands a playlist over").await?;
+        TransferBy::Owner(user)
+    };
+    let to = state
+        .svc()
+        .accounts()
+        .user_by_name(&body.user)
+        .await
+        .map_err(service_err)?
+        .ok_or(ApiError::NotFound("user"))?;
+    state.svc().playlists().transfer_playlist(by, id, to.id).await.map_err(service_err)?;
+    Ok(Json(playlist_dto(&state, user, id).await?))
+}
+
+/// Only the owner learns whether a user name exists: this access check comes before any user
+/// lookup, so a stranger gets the playlist's 404 and a member a 403.
+async fn require_owner(state: &ApiState, user: UserId, id: Id<Playlist>, why: &'static str) -> Result<(), ApiError> {
+    match state.svc().playlists().playlist_access(user, id).await.map_err(service_err)? {
+        None => Err(ApiError::NotFound("playlist")),
+        Some(a) if !a.manages() => Err(ApiError::NotAllowed(why)),
+        Some(_) => Ok(()),
+    }
 }
 
 /// The caller's folders are listed with `GET /api/playlists`; this makes a new one.
@@ -340,16 +505,17 @@ pub async fn create_folder(
 ) -> Result<(StatusCode, Json<FolderDto>), ApiError> {
     let user = me(&auth);
     let parent = opt_row(&state, body.parent).await?;
-    let id = write(&state, async |tx| tx.create_playlist_folder(user, parent, &body.name).await).await?;
+    let id = state.svc().playlists().create_playlist_folder(user, parent, &body.name).await.map_err(service_err)?;
     Ok((StatusCode::CREATED, Json(folder_dto(&state, user, id).await?)))
 }
 
 async fn folder_dto(state: &ApiState, user: UserId, id: Id<PlaylistFolder>) -> Result<FolderDto, ApiError> {
     let f = state
-        .store
+        .svc()
+        .playlists()
         .playlist_folders(user)
         .await
-        .map_err(store_err)?
+        .map_err(service_err)?
         .into_iter()
         .find(|f| f.id == id)
         .ok_or(ApiError::NotFound("playlist folder"))?;
@@ -377,16 +543,7 @@ pub async fn patch_folder(
         Some(w) => Some(opt_row(&state, w.folder()).await?),
         None => None,
     };
-    write(&state, async |tx| {
-        if let Some(name) = &body.name {
-            tx.rename_playlist_folder(user, id, name).await?;
-        }
-        if let Some(p) = parent {
-            tx.move_playlist_folder(user, id, p).await?;
-        }
-        Ok(())
-    })
-    .await?;
+    state.svc().playlists().update_folder(user, id, body.name.as_deref(), parent).await.map_err(service_err)?;
     Ok(Json(folder_dto(&state, user, id).await?))
 }
 
@@ -411,7 +568,7 @@ pub async fn delete_folder(
     Query(q): Query<DeleteFolderQuery>,
 ) -> Result<StatusCode, ApiError> {
     let (user, contents) = (me(&auth), q.contents.unwrap_or(FolderContents::Keep));
-    write(&state, async |tx| tx.delete_playlist_folder(user, id, contents).await).await?;
+    state.svc().playlists().delete_playlist_folder(user, id, contents).await.map_err(service_err)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -423,7 +580,7 @@ pub async fn deleted_imports(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<DeletedImportDto>>, ApiError> {
-    let rows = state.store.deleted_imports(me(&auth)).await.map_err(store_err)?;
+    let rows = state.svc().playlists().deleted_imports(me(&auth)).await.map_err(service_err)?;
     Ok(Json(
         rows.into_iter()
             .map(|d| DeletedImportDto { source: d.source, name: d.name, deleted_at: d.deleted_at })
@@ -441,6 +598,6 @@ pub async fn restore_import(
     Json(body): Json<RestoreImport>,
 ) -> Result<Json<Restored>, ApiError> {
     let user = me(&auth);
-    let restored = write(&state, async |tx| tx.restore_deleted_import(user, &body.source).await).await?;
+    let restored = state.svc().playlists().restore_deleted_import(user, &body.source).await.map_err(service_err)?;
     Ok(Json(Restored { restored }))
 }

@@ -13,6 +13,12 @@ pub struct QueueDto {
     pub repeat: Repeat,
     /// Where the last player was in the current entry (saved on pause, handoff, disconnect).
     pub position_ms: u64,
+    /// The whole two-layer queue (context, user queue, shuffle order, history: docs/design/
+    /// SHUFFLE.md), so a client's provisional copy applies edits exactly as the server does.
+    /// `entries` and `current` are its flat view, for clients that only show it. Absent from
+    /// servers before the two layers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<Box<chorus_domain::queue::Queue>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release SET date_year = ?1, date_month = ?2, date_day = ?3\n                     WHERE id = ?4 AND (date_year IS NOT ?1 OR date_month IS NOT ?2 OR date_day IS NOT ?3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "1a3abe181018a1ecb32c39e29281bd1d17d8720a8bb9fc7cedc9ec9ca0477435"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM dismissed_artist WHERE user_id = ? AND mbid = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "288c9ba234f56c1d96e9df22ef534396789adcc6cfe981be71d3ecd3b467d8c9"
+}

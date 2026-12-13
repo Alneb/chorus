@@ -20,7 +20,9 @@ pub mod decode;
 pub mod engine;
 pub mod fake;
 pub mod output;
+pub mod sound;
 pub mod source;
+pub mod spectrum;
 #[cfg(any(test, feature = "test-util"))]
 pub mod test_audio;
 
@@ -78,6 +80,9 @@ pub enum BackendEvent {
 /// See the module docs. Every method returns at once; real work happens on the backend's own
 /// threads, and results come back as [`BackendEvent`]s.
 pub trait AudioBackend: Send + Debug {
+    /// Facts the sound chain uses for `load` (its loudness, its place on its album); called just
+    /// before [`Self::load`] or [`Self::preload`]. A backend without a sound chain ignores it.
+    fn describe(&mut self, _load: LoadId, _sound: sound::TrackSound) {}
     /// Replace whatever plays with `source` from `start`, playing or paused. Drops any preload.
     fn load(&mut self, load: LoadId, source: Source, start: Position, play: bool);
     /// Decode `source` ahead, to follow the current load without a gap. Replaces an earlier preload.

@@ -24,7 +24,7 @@ Tests need `ffmpeg`; on Linux the client crates need the ALSA headers (`libasoun
   `bash docs/scripts/sqlx-prepare.sh` (needs `sqlx-cli` 0.9:
   `cargo install sqlx-cli --no-default-features --features sqlite`).
 - **`docs/api/openapi.json`**: the API contract. After changing a route or a DTO, run
-  `CHORUS_BLESS=1 cargo test -p chorus-api --test openapi` and review the diff.
+  `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::` and review the diff.
 - **`web/src/lib/api/schema.ts`**: `cd web && npm run gen:api` after the OpenAPI snapshot changes.
 
 ## Conventions
@@ -45,3 +45,4 @@ Tests need `ffmpeg`; on Linux the client crates need the ALSA headers (`libasoun
 ## Licence
 
 By contributing you agree that your contribution is licensed under AGPL-3.0-or-later.
+_Updated in session-013 — 2026-12-11 (integration tests are one binary per crate: `--test it <module>::`)._

@@ -253,6 +253,9 @@ pub struct MbLookups {
 pub struct OutboxCountDto {
     pub user: String,
     pub sink: Sink,
+    /// Which of the user's accounts (several may speak one protocol).
+    pub account: chorus_domain::id::ScrobbleAccountUid,
+    pub base_url: chorus_domain::outbox::BaseUrl,
     /// `true`: listens; `false`: other jobs (likes, deletions).
     pub listens: bool,
     pub state: DeliveryState,

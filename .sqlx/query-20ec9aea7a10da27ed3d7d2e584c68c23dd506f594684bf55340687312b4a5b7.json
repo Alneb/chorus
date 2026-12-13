@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT at, stage AS \"stage!: String\", env, ok AS \"ok!: bool\", detail FROM extractor_step ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "extractor_step",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "name": "stage!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_step",
+            "name": "stage"
+          }
+        }
+      },
+      {
+        "name": "env",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_step",
+            "name": "env"
+          }
+        }
+      },
+      {
+        "name": "ok!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "extractor_step",
+            "name": "ok"
+          }
+        }
+      },
+      {
+        "name": "detail",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_step",
+            "name": "detail"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "20ec9aea7a10da27ed3d7d2e584c68c23dd506f594684bf55340687312b4a5b7"
+}

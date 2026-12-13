@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\" FROM copy c\n               JOIN file f ON f.id = c.file_id\n               JOIN user_override o ON o.entity = 'copy' AND o.id = c.id AND o.field = 'recording'\n               JOIN recording r ON r.id = json_extract(o.value, '$.recording')\n               WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL\n                 AND json_extract(o.value, '$.from') = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c8d00e6a5c7dd368cc67240644c18649b1b8685cd5e2870852cf8713e5f29519"
+}

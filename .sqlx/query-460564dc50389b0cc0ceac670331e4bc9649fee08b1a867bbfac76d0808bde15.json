@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT k.account_id, k.acked_at FROM sink_ack k WHERE k.listen_id = ? ORDER BY k.account_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "account_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_ack",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "acked_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_ack",
+            "name": "acked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "460564dc50389b0cc0ceac670331e4bc9649fee08b1a867bbfac76d0808bde15"
+}

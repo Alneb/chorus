@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (SELECT COUNT(*) FROM track WHERE recording_id = ?1) + (SELECT COUNT(*) FROM copy WHERE recording_id = ?1)\n                        + (SELECT COUNT(*) FROM play WHERE recording_id = ?1) + (SELECT COUNT(*) FROM liked WHERE recording_id = ?1)\n                        + (SELECT COUNT(*) FROM rating WHERE recording_id = ?1) + (SELECT COUNT(*) FROM playlist_entry WHERE recording_id = ?1)\n                        AS \"n!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3f9cac0715659daced0486053b11eeb2e064749ab66556d00e1a8ca31d798363"
+}

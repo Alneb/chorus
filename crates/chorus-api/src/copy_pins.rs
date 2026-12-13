@@ -9,18 +9,17 @@ use std::sync::Arc;
 use crate::extract::{Json, Query};
 use axum::extract::State;
 use chorus_domain::entity::{Copy, Recording, Release};
-use chorus_domain::id::{Id, RecordingUid, ReleaseUid, Uid};
+use chorus_domain::id::{Id, RecordingUid, ReleaseUid};
 
 use chorus_domain::scope::PlaylistsScope;
-use chorus_store::{HasUid, Resolved};
 use chorus_wire::catalog::CopyList;
 use chorus_wire::per_user::{CopyPinDto, CopyPinIn};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::catalog::{View, copy_list};
-use crate::found::Found;
-use crate::store_call::{store_err, write};
+use crate::found::{Found, named};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// The caller's copy pins, oldest first.
@@ -31,11 +30,17 @@ pub async fn list(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<CopyPinDto>>, ApiError> {
-    let pins = state.store.copy_pins(auth.principal.user().id).await.map_err(store_err)?;
-    let recs = state.store.uids_of(&pins.iter().map(|p| p.recording).collect::<Vec<_>>()).await.map_err(store_err)?;
-    let eds =
-        state.store.uids_of(&pins.iter().filter_map(|p| p.edition).collect::<Vec<_>>()).await.map_err(store_err)?;
-    let copies = state.store.uids_of(&pins.iter().map(|p| p.copy).collect::<Vec<_>>()).await.map_err(store_err)?;
+    let pins = state.svc().copies().copy_pins(auth.principal.user().id).await.map_err(service_err)?;
+    let recs =
+        state.svc().ids().uids_of(&pins.iter().map(|p| p.recording).collect::<Vec<_>>()).await.map_err(service_err)?;
+    let eds = state
+        .svc()
+        .ids()
+        .uids_of(&pins.iter().filter_map(|p| p.edition).collect::<Vec<_>>())
+        .await
+        .map_err(service_err)?;
+    let copies =
+        state.svc().ids().uids_of(&pins.iter().map(|p| p.copy).collect::<Vec<_>>()).await.map_err(service_err)?;
     Ok(Json(
         pins.iter()
             .filter_map(|p| {
@@ -64,9 +69,9 @@ pub async fn set(
     Found { id, .. }: Found<Recording>,
     Json(body): Json<CopyPinIn>,
 ) -> Result<Json<CopyList>, ApiError> {
-    let copy: Id<Copy> = live(&state, body.copy, "copy").await?;
+    let copy: Id<Copy> = named(&state, body.copy, "copy").await?;
     let edition = match body.edition {
-        Some(e) => Some(live(&state, e, "edition").await?),
+        Some(e) => Some(named(&state, e, "edition").await?),
         None => None,
     };
     pin(&state, &auth, id, edition, Some(copy)).await
@@ -92,18 +97,10 @@ pub async fn clear(
     Query(q): Query<PinWhere>,
 ) -> Result<Json<CopyList>, ApiError> {
     let edition = match q.edition {
-        Some(e) => Some(live(&state, e, "edition").await?),
+        Some(e) => Some(named(&state, e, "edition").await?),
         None => None,
     };
     pin(&state, &auth, id, edition, None).await
-}
-
-/// The live row a uid names (following merges).
-async fn live<T: HasUid>(state: &ApiState, uid: Uid<T>, what: &'static str) -> Result<Id<T>, ApiError> {
-    match state.store.resolve_uid(uid).await.map_err(store_err)? {
-        Resolved::Live(id) | Resolved::Moved { id, .. } => Ok(id),
-        Resolved::Unknown => Err(ApiError::NotFound(what)),
-    }
 }
 
 async fn pin(
@@ -114,6 +111,6 @@ async fn pin(
     copy: Option<Id<Copy>>,
 ) -> Result<Json<CopyList>, ApiError> {
     let user = auth.principal.user().id;
-    write(state, async |tx| tx.set_copy_pin(user, rec, edition, copy).await).await?;
+    state.svc().copies().set_copy_pin(user, rec, edition, copy).await.map_err(service_err)?;
     Ok(Json(copy_list(state, &View::of(state, &auth.principal).await?, rec).await?))
 }

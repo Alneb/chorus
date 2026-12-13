@@ -1,0 +1,201 @@
+//! Search hits as things to act on (DISCOVERY.md §6). A hit is stateless: its id is a signed
+//! token holding what the provider said, so nothing is stored for a hit nobody touches and a
+//! client can't make the server add songs it never found. Playing, loving or playlisting one
+//! sends the id back, and [`Library::materialise`](crate::library::Library::materialise) gives it
+//! rows (chorus-store `remote.rs`).
+
+use std::time::Duration;
+
+use chorus_auth::{ServerKey, open_token, sign_token};
+use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_providers::stream::RemoteHit;
+use chorus_providers::stream::cover::CoverUrl;
+use chorus_store::{Materialised, NewStream, Store, TagArtist};
+use serde::{Deserialize, Serialize};
+use tracing::info;
+
+use super::Discover;
+use crate::error::{Result, ServiceError};
+
+/// How long a hit can be acted on (a search left open overnight still works).
+pub const HIT_TTL: Duration = Duration::from_secs(24 * 3600);
+const PURPOSE: &str = "remote-hit";
+
+/// What a hit id says. Short names: it is sent with every row of a search.
+#[derive(Debug, Serialize, Deserialize)]
+struct Claims {
+    /// `provider:key`.
+    s: String,
+    k: TrackKind,
+    t: String,
+    a: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    l: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    d: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    y: Option<i32>,
+    /// The picture's address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    p: Option<String>,
+    /// Issued at (Unix ms).
+    i: i64,
+}
+
+/// The signed id of a playable row; `None` for albums and artists, which are opened, not played.
+pub fn sign_hit(key: &ServerKey, h: &RemoteHit, now: UnixMs) -> Option<String> {
+    let RemoteRef::Track { stream, kind } = &h.target else { return None };
+    let claims = Claims {
+        s: stream.to_string(),
+        k: *kind,
+        t: h.title.clone(),
+        a: h.artists.clone(),
+        l: h.album.clone(),
+        d: h.duration_ms,
+        y: h.year,
+        p: h.thumbnail.clone(),
+        i: now.0,
+    };
+    Some(sign_token(key, PURPOSE, &serde_json::to_vec(&claims).ok()?))
+}
+
+/// What a hit id stands for, when this server signed it less than [`HIT_TTL`] ago.
+pub fn open_hit(key: &ServerKey, id: &str, now: UnixMs) -> Result<NewStream> {
+    let claims = claims(key, id, now)?;
+    let stream = stream_of(&claims)?;
+    let (title, artists) = names(claims.k, claims.t, claims.a);
+    Ok(NewStream {
+        stream,
+        title,
+        artists: credit(&artists),
+        album: claims.l,
+        year: claims.y,
+        duration: claims.d.map(DurationMs),
+    })
+}
+
+/// The picture a hit came with.
+pub fn hit_cover(key: &ServerKey, id: &str, now: UnixMs) -> Option<CoverUrl> {
+    let claims = claims(key, id, now).ok()?;
+    CoverUrl::parse(claims.p.as_deref()?, stream_of(&claims).ok()?.provider())
+}
+
+fn stream_of(claims: &Claims) -> Result<StreamRef> {
+    claims.s.parse().map_err(|_| ServiceError::Refused("not a stream".into()))
+}
+
+fn claims(key: &ServerKey, id: &str, now: UnixMs) -> Result<Claims> {
+    let claims: Claims = open_token(key, PURPOSE, id)
+        .and_then(|p| serde_json::from_slice(&p).ok())
+        .ok_or_else(|| ServiceError::Refused("not a search hit of this server".into()))?;
+    let age = u64::try_from(now.0.saturating_sub(claims.i)).unwrap_or(0);
+    if u128::from(age) >= HIT_TTL.as_millis() {
+        return Err(ServiceError::Refused("the search hit has expired: search again".into()));
+    }
+    Ok(claims)
+}
+
+/// The song's title and artists. A song row's are the label's. A video's or upload's "artist" is
+/// the channel, and the uploaders' convention is "Artist - Title" (the owner's rule: a channel is
+/// no artist alias), so a title of that shape names the artist itself.
+fn names(kind: TrackKind, title: String, artists: Vec<String>) -> (String, Vec<String>) {
+    match (kind, title.split_once(" - ")) {
+        (TrackKind::Video | TrackKind::Upload, Some((who, what)))
+            if !who.trim().is_empty() && !what.trim().is_empty() =>
+        {
+            (what.trim().to_owned(), vec![who.trim().to_owned()])
+        }
+        _ => (title, artists),
+    }
+}
+
+fn credit(names: &[String]) -> Vec<TagArtist> {
+    let names: Vec<&str> = names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()).collect();
+    let last = names.len().saturating_sub(1);
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| TagArtist {
+            name: (*n).to_owned(),
+            join: if i == last { String::new() } else { ", ".to_owned() },
+            mbid: None,
+        })
+        .collect()
+}
+
+impl Discover {
+    /// Give a hit its place in the library and start resolving it (it is about to be played, or
+    /// at least wanted). Idempotent: the same hit is the same copy.
+    pub(crate) async fn materialise(
+        &self,
+        store: &Store,
+        key: &ServerKey,
+        hit: &str,
+        now: UnixMs,
+    ) -> Result<Materialised> {
+        let new = open_hit(key, hit, now)?;
+        if new.artists.is_empty() {
+            return Err(ServiceError::Refused("the search hit names no artist".into()));
+        }
+        let done = crate::services::write(store, async |tx| tx.materialise_stream(&new).await).await?;
+        info!(stream = %new.stream, placed = ?done.placed, "search hit materialised");
+        self.prepare(vec![new.stream]);
+        Ok(done)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::title::RecordingVersion;
+
+    use super::*;
+
+    fn hit(kind: TrackKind, title: &str, artist: &str) -> RemoteHit {
+        RemoteHit {
+            target: RemoteRef::Track { stream: "youtube:4IJI6soiQhI".parse().unwrap(), kind },
+            title: title.into(),
+            version: RecordingVersion::Original,
+            artists: vec![artist.into(), "Someone".into()],
+            album: Some("OK Computer".into()),
+            duration_ms: Some(264_000),
+            year: Some(1997),
+            thumbnail: None,
+            explicit: false,
+            album_type: None,
+            plays: None,
+        }
+    }
+
+    #[test]
+    fn a_hit_id_comes_back_as_it_was_signed_and_only_then() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = ServerKey::load_or_create(&dir.path().join("a")).unwrap();
+        let other = ServerKey::load_or_create(&dir.path().join("b")).unwrap();
+        let t0 = UnixMs(1_700_000_000_000);
+        let id = sign_hit(&key, &hit(TrackKind::Song, "Karma Police", "Radiohead"), t0).unwrap();
+        let s = open_hit(&key, &id, UnixMs(t0.0 + 3_600_000)).unwrap();
+        assert_eq!((s.title.as_str(), s.album.as_deref(), s.year), ("Karma Police", Some("OK Computer"), Some(1997)));
+        assert_eq!(s.stream.to_string(), "youtube:4IJI6soiQhI");
+        assert_eq!(
+            s.artists.iter().flat_map(|a| [a.name.as_str(), a.join.as_str()]).collect::<String>(),
+            "Radiohead, Someone"
+        );
+
+        assert!(open_hit(&other, &id, t0).is_err(), "another server's");
+        assert!(open_hit(&key, &id, UnixMs(t0.0 + 25 * 3_600_000)).is_err(), "expired");
+        let mut forged = id.clone().into_bytes();
+        forged[5] = if forged[5] == b'A' { b'B' } else { b'A' };
+        assert!(open_hit(&key, &String::from_utf8(forged).unwrap(), t0).is_err(), "changed");
+        assert!(open_hit(&key, "", t0).is_err() && open_hit(&key, "a.b", t0).is_err());
+    }
+
+    #[test]
+    fn an_uploads_title_names_the_artist_not_its_channel() {
+        let own = |v: &str| v.to_owned();
+        let of = |k, t: &str| names(k, own(t), vec![own("SomeChannel")]);
+        assert_eq!(of(TrackKind::Video, "Radiohead - Karma Police"), (own("Karma Police"), vec![own("Radiohead")]));
+        assert_eq!(of(TrackKind::Video, "Karma Police"), (own("Karma Police"), vec![own("SomeChannel")]));
+        assert_eq!(of(TrackKind::Song, "Suite - Part 1"), (own("Suite - Part 1"), vec![own("SomeChannel")]));
+    }
+}

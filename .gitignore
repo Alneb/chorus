@@ -28,3 +28,5 @@ __pycache__/
 /docs/scripts/test_guard.py
 /docs/scripts/usage_guard.py
 /docs/scripts/usagelib.py
+# The extractor sidecar's development environment (uv sync --project extract).
+/extract/.venv/

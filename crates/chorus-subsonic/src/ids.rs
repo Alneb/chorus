@@ -6,7 +6,8 @@
 
 use chorus_domain::entity::{Artist, Playlist, Release, Track};
 use chorus_domain::id::{Id, Uid};
-use chorus_store::{HasUid, Store, StoreError};
+use chorus_services::model::HasUid;
+use chorus_services::{ServiceError, Services};
 
 /// A Subsonic id, resolved to the row that holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,15 +40,15 @@ fn parse(s: &str) -> Option<Parsed> {
 
 impl SubsonicId {
     /// The row `s` names today; `None` for a malformed or unknown id.
-    pub async fn find(store: &Store, s: &str) -> Result<Option<Self>, StoreError> {
-        async fn live<T: HasUid>(store: &Store, uid: Uid<T>) -> Result<Option<Id<T>>, StoreError> {
-            Ok(store.resolve_uid(uid).await?.id())
+    pub async fn find(svc: Services<'_>, s: &str) -> Result<Option<Self>, ServiceError> {
+        async fn live<T: HasUid>(svc: Services<'_>, uid: Uid<T>) -> Result<Option<Id<T>>, ServiceError> {
+            svc.ids().live(uid).await
         }
         Ok(match parse(s) {
-            Some(Parsed::Artist(u)) => live(store, u).await?.map(Self::Artist),
-            Some(Parsed::Album(u)) => live(store, u).await?.map(Self::Album),
-            Some(Parsed::Track(u)) => live(store, u).await?.map(Self::Track),
-            Some(Parsed::Playlist(u)) => live(store, u).await?.map(Self::Playlist),
+            Some(Parsed::Artist(u)) => live(svc, u).await?.map(Self::Artist),
+            Some(Parsed::Album(u)) => live(svc, u).await?.map(Self::Album),
+            Some(Parsed::Track(u)) => live(svc, u).await?.map(Self::Track),
+            Some(Parsed::Playlist(u)) => live(svc, u).await?.map(Self::Playlist),
             None => None,
         })
     }

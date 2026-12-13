@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id AS \"id!: i64\",\n                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'musicbrainz'\n                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"mbid?: String\",\n                      (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'wikidata'\n                          AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"wikidata?: String\"\n               FROM artist a\n               WHERE (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting)) AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)\n               ORDER BY a.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "mbid?: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "name": "wikidata?: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_link",
+            "name": "external_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "f7114636ac936c806913b08808adb73bfe794a504114aa95520bfeaa0e538d36"
+}

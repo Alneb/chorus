@@ -9,9 +9,9 @@
 
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState};
 use chorus_domain::entity::{Event, Review};
-use chorus_domain::id::{Id, Uid};
+use chorus_domain::id::{Id, ScrobbleAccountUid, Uid};
 use chorus_domain::identity::Evidence;
-use chorus_domain::outbox::{DeliveryState, Sink};
+use chorus_domain::outbox::{BaseUrl, DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
@@ -115,6 +115,9 @@ pub struct MbLookupCounts {
 pub struct OutboxCount {
     pub user: String,
     pub sink: Sink,
+    /// Which of the user's accounts (several may speak one protocol).
+    pub account: ScrobbleAccountUid,
+    pub base_url: BaseUrl,
     /// `true` for listens (`outbox`), `false` for other jobs (`sink_job`: likes, deletions).
     pub listens: bool,
     pub state: DeliveryState,
@@ -340,7 +343,7 @@ WITH ev AS (
            json_extract(e.payload, '$.into') AS t, json_extract(e.payload, '$.undoes') AS u
     FROM event e
     -- A user's own marks are their private journal (mark.rs), never the library's.
-    WHERE e.kind NOT IN ('mark', 'setting')
+    WHERE e.kind NOT IN ('mark', 'setting', 'playlist')
 )
 SELECT ev.id, ev.uuid, ev.at, ev.actor, ev.kind, ev.ent, ev.evidence, ev.confidence, ev.scorer,
        ev.undo IS NOT NULL AND ev.undone_by IS NULL AS undoable,
@@ -466,14 +469,14 @@ impl Store {
     /// Deliveries to the services per account, queue and state (every user: an admin view).
     pub async fn outbox_counts_by_account(&self) -> Result<Vec<OutboxCount>> {
         let rows = sqlx::query!(
-            r#"SELECT u.name AS "user!: String", q.sink AS "sink!: String", q.listens AS "listens!: bool",
-                      q.state AS "state!: String", q.n AS "n!: i64"
-               FROM (SELECT l.user_id, o.sink, 1 AS listens, o.state, COUNT(*) AS n
-                       FROM outbox o JOIN listen l ON l.id = o.listen_id GROUP BY l.user_id, o.sink, o.state
+            r#"SELECT u.name AS "user!: String", a.protocol AS "sink!: String", a.uuid AS "account!: String",
+                      a.base_url AS "base_url!: String", q.listens AS "listens!: bool", q.state AS "state!: String",
+                      q.n AS "n!: i64"
+               FROM (SELECT account_id, 1 AS listens, state, COUNT(*) AS n FROM outbox GROUP BY account_id, state
                      UNION ALL
-                     SELECT user_id, sink, 0, state, COUNT(*) FROM sink_job GROUP BY user_id, sink, state) q
-               JOIN user u ON u.id = q.user_id
-               ORDER BY u.name, q.sink, q.listens DESC, q.state"#
+                     SELECT account_id, 0, state, COUNT(*) FROM sink_job GROUP BY account_id, state) q
+               JOIN scrobble_account a ON a.id = q.account_id JOIN user u ON u.id = a.user_id
+               ORDER BY u.name, a.protocol, a.base_url, q.listens DESC, q.state"#
         )
         .fetch_all(self.reader())
         .await?;
@@ -482,6 +485,10 @@ impl Store {
                 Ok(OutboxCount {
                     user: r.user,
                     sink: Sink::parse(&r.sink).ok_or_else(|| corrupt("outbox", "sink", r.sink.clone()))?,
+                    account: Uid::parse(&r.account)
+                        .map_err(|_| corrupt("scrobble_account", "uuid", r.account.clone()))?,
+                    base_url: BaseUrl::parse(&r.base_url)
+                        .map_err(|_| corrupt("scrobble_account", "base_url", r.base_url.clone()))?,
                     listens: r.listens,
                     state: DeliveryState::parse(&r.state).ok_or_else(|| corrupt("outbox", "state", r.state.clone()))?,
                     count: count(r.n),

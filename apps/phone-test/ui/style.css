@@ -1,0 +1,6 @@
+:root { color-scheme: dark; }
+body { margin: 0; padding: calc(env(safe-area-inset-top) + 48px) 24px 24px; background: #1a110b; color: #f7ead9; font: 17px/1.5 system-ui; }
+button { width: 100%; min-height: 60px; border: 0; border-radius: 30px; background: #ff9a45; color: #1a110b; font: 700 19px system-ui; }
+button:disabled { opacity: 0.4; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; }
+dd { margin: 0; text-align: right; font-weight: 600; }

@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT cr.recording_id AS \"rec!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      cr.role AS \"role!: String\", cr.credited_as, cr.source AS \"source!: String\"\n               FROM credit_role cr\n               JOIN artist a ON a.id = cr.artist_id\n               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               WHERE cr.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR a.hidden = 0)\n               ORDER BY cr.recording_id, cr.role, al.sort_key, cr.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "rec!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "credit_role",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "role!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "credit_role",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "name": "credited_as",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "credit_role",
+            "name": "credited_as"
+          }
+        }
+      },
+      {
+        "name": "source!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "credit_role",
+            "name": "source"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "9b4c070c866fb6481e1a64d3221f7be593ba7c8c082c18b0450aa1f3e5325835"
+}

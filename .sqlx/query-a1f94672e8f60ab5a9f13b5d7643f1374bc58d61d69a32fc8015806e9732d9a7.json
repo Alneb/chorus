@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO artist_edge (record_id, relation, to_mbid, name, share) VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "a1f94672e8f60ab5a9f13b5d7643f1374bc58d61d69a32fc8015806e9732d9a7"
+}

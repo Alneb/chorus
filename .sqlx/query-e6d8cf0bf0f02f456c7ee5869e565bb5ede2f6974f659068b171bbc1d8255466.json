@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE playlist_file SET playlist_id = ?1, format = ?2, hash = ?3, revision = ?4, synced_at = ?5\n             WHERE place = ?6 AND dir_id IS ?7 AND path = ?8",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "e6d8cf0bf0f02f456c7ee5869e565bb5ede2f6974f659068b171bbc1d8255466"
+}

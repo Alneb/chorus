@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id AS \"u!: i64\" FROM device WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "u!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5ca13fac87743f3e6096c46774929999959e916c797547248e539ae9d392a7d2"
+}

@@ -16,11 +16,11 @@ use crate::extract::Query;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
-use chorus_auth::oidc::{Login, resolve_user};
+use chorus_auth::oidc::Login;
 use chorus_auth::password::LoginRefusal;
 use chorus_auth::return_to::ReturnTo;
-use chorus_auth::{AuthError, SESSION_TTL_MS, app_password, hash_api_key, new_session_token, register_device};
-use chorus_store::{SessionMethod, UserRow};
+use chorus_auth::{AuthError, SESSION_TTL_MS, app_password, hash_api_key, new_session_token};
+use chorus_services::model::{SessionMethod, UserRow};
 use chorus_wire::login::{AuthMethods, NewDeviceKey, PasswordLogin, TokenRequest};
 use serde::Deserialize;
 use tracing::{info, warn};
@@ -151,7 +151,7 @@ pub async fn oidc_callback(
             return oidc_refused(&state, StatusCode::UNAUTHORIZED, FAILED);
         }
     };
-    let user = match resolve_user(&state.store, &oidc.policy, &identity).await {
+    let user = match state.svc().accounts().resolve_oidc_user(&oidc.policy, &identity).await {
         Ok(u) => u,
         Err(e) => {
             warn!(error = %e, subject = %identity.subject, "OIDC identity refused");
@@ -184,9 +184,12 @@ pub(crate) async fn start_session(
         ApiError::Internal
     };
     let (token, hash) = new_session_token().map_err(|e| fail(&e))?;
-    let mut tx = state.store.write().await.map_err(|e| fail(&e))?;
-    tx.create_session(&hash, user.id, method, now_ms() + SESSION_TTL_MS).await.map_err(|e| fail(&e))?;
-    tx.commit().await.map_err(|e| fail(&e))?;
+    state
+        .svc()
+        .accounts()
+        .create_session(&hash, user.id, method, now_ms() + SESSION_TTL_MS)
+        .await
+        .map_err(|e| fail(&e))?;
     set_cookie(state, state.cookie_name(), token.expose(), SESSION_TTL_MS / 1000).ok_or(ApiError::Internal)
 }
 
@@ -195,12 +198,7 @@ pub(crate) async fn start_session(
 pub async fn logout(State(state): State<Arc<ApiState>>, headers: HeaderMap) -> Response {
     if let Some(token) = cookie(&headers, state.cookie_name()) {
         let hash = hash_api_key(token);
-        let deleted = async {
-            let mut tx = state.store.write().await?;
-            tx.delete_session(&hash).await?;
-            tx.commit().await.map(drop)
-        };
-        match deleted.await {
+        match state.svc().accounts().delete_session(&hash).await {
             // Wake every event socket to re-check its credentials (the session is gone now).
             Ok(()) => state.logouts.send_modify(|n| *n += 1),
             Err(e) => warn!(error = %e, "could not delete a session at logout"),
@@ -220,7 +218,7 @@ async fn check_password(
     client: ClientAddr,
 ) -> Result<UserRow, Response> {
     let Some(logins) = state.deployment.passwords() else { return Err(not_offered(state, LoginMethod::Password)) };
-    match logins.login(&state.store, username.trim(), password, client.0).await {
+    match state.svc().accounts().password_login(logins, username.trim(), password, client.0).await {
         Ok(Ok(user)) => Ok(user),
         Ok(Err(LoginRefusal::WrongCredentials)) => {
             info!(client = ?client.0, "password login refused");
@@ -292,7 +290,7 @@ pub async fn token(State(state): State<Arc<ApiState>>, client: ClientAddr, Json(
         Ok(u) => u,
         Err(r) => return r,
     };
-    let new = match register_device(&state.store, user.id, &req.device_name, req.kind).await {
+    let new = match state.svc().accounts().register_device(user.id, &req.device_name, req.kind).await {
         Ok(n) => n,
         Err(e @ AuthError::DeviceName(_)) => return ApiError::Invalid(e.to_string()).into_response(),
         Err(e @ AuthError::DeviceNameTaken(_)) => return ApiError::Conflict(e.to_string()).into_response(),

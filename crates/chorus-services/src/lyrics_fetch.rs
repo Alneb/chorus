@@ -1,0 +1,350 @@
+//! Fetching lyrics from providers (docs/design/LYRICS.md §8): a sweep over recordings the files
+//! say nothing about, asking one provider per pass through the [`LyricsLookup`] seam (chorusd
+//! wires LRCLIB's client to it; tests a fake). Answers go into the database only: the library
+//! is never written.
+//!
+//! **Gate:** only recordings with no synced version and no instrumental verdict are asked about
+//! (owner, 2026-12-11: fetch synced lyrics even when the files have plain text; the provider's
+//! synced version then ranks first, the file's plain text stays); an answer (found,
+//! instrumental, not found) stands for [`ASK_AGAIN_AFTER_MS`].
+//!
+//! **On demand** ([`lookup_now`]): a client playing a song without synced lyrics asks the server
+//! to look now (`POST /api/library/recordings/{id}/lyrics/fetch`), through the same client and
+//! the same one-request-a-second pacing as the sweep, with the same gate and the same answers. **Failures** are logged with their class and
+//! never stored as answers, except a permanent one (the request itself is wrong, say a title
+//! LRCLIB refuses), which is kept as "not found" so it is not re-sent every pass. A rate limit or
+//! an auth refusal ends the pass.
+
+use chorus_domain::entity::Recording;
+use chorus_domain::id::Id;
+use chorus_domain::lyrics::{ASK_AGAIN_AFTER_MS, LookupOutcome, Lyrics, LyricsKind, LyricsSource, LyricsSync, Version};
+use chorus_domain::retry::RetryClass;
+use chorus_domain::time::UnixMs;
+use chorus_store::Store;
+use tracing::{info, warn};
+
+use crate::error::Result;
+use crate::services::write;
+
+/// Recordings asked about per pass (about a minute at one a second). The next pass continues.
+pub const PER_PASS: u32 = 60;
+
+/// The song as the library knows it: what a provider matches on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SongFacts {
+    pub artist: String,
+    pub title: String,
+    pub album: String,
+    pub duration_secs: u64,
+}
+
+/// A provider's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fetched {
+    /// Synced (LRC) and/or plain text.
+    Lyrics {
+        synced: Option<String>,
+        plain: Option<String>,
+    },
+    Instrumental,
+    NotFound,
+}
+
+/// A failed call: how to treat it, and a short text (no URL, no credential).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LookupError {
+    pub class: RetryClass,
+    pub message: String,
+}
+
+/// One lyrics provider, as the sweep needs it.
+pub trait LyricsLookup: Send + Sync {
+    /// Which source its answers are stored as.
+    fn source(&self) -> LyricsSource;
+    fn get(&self, song: &SongFacts) -> impl Future<Output = std::result::Result<Fetched, LookupError>> + Send;
+}
+
+/// What one pass did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FetchReport {
+    pub asked: u32,
+    pub found: u32,
+    pub instrumental: u32,
+    pub not_found: u32,
+    pub failed: u32,
+    /// Without a duration the provider can't tell takes apart: not asked.
+    pub no_duration: u32,
+}
+
+/// The versions an answer becomes: synced first, plain beside it (both originals; the plain one
+/// shares the synced one's slot and only lands when there is no synced text).
+fn versions(f: &Fetched) -> Vec<Version> {
+    match f {
+        Fetched::Lyrics { synced, plain } => [synced, plain]
+            .into_iter()
+            .flatten()
+            .filter_map(|t| Version::from_text(t, LyricsKind::Original, None))
+            .collect(),
+        Fetched::Instrumental => {
+            Version::from_text("[au: instrumental]", LyricsKind::Original, None).into_iter().collect()
+        }
+        Fetched::NotFound => Vec::new(),
+    }
+}
+
+fn now() -> UnixMs {
+    UnixMs(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX)),
+    )
+}
+
+/// What [`lookup_now`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LookupNow {
+    /// Asked now; the answer is stored (found, instrumental or not found).
+    Asked(LookupOutcome),
+    /// Not asked: the recording already has a synced version.
+    HasSynced,
+    /// Not asked: its files say it is instrumental.
+    Instrumental,
+    /// Not asked: the provider answered within [`ASK_AGAIN_AFTER_MS`]; that answer stands.
+    AskedRecently(LookupOutcome),
+    /// Not asked: no present copy with a duration to match on.
+    NotPlayable,
+    /// The provider couldn't answer now (network, rate limit); nothing stored.
+    Unavailable(String),
+}
+
+/// Ask `lookup` about one recording now, unless the gate says it needn't (the sweep's gate,
+/// checked exactly by parsing the versions).
+pub async fn lookup_now<L: LyricsLookup>(store: &Store, lookup: &L, rec: Id<Recording>) -> Result<LookupNow> {
+    let source = lookup.source();
+    for v in store.lyrics_of(rec).await? {
+        match chorus_domain::lyrics::parse(&v.body).lyrics {
+            Some(Lyrics::Instrumental) => return Ok(LookupNow::Instrumental),
+            Some(l) if l.sync() != LyricsSync::None => return Ok(LookupNow::HasSynced),
+            _ => {}
+        }
+    }
+    if let Some((outcome, at)) = store.lyrics_lookup(rec, source).await?
+        && at.0 >= now().0.saturating_sub(ASK_AGAIN_AFTER_MS)
+    {
+        return Ok(LookupNow::AskedRecently(outcome));
+    }
+    let tracks = store.playable_tracks(&[rec]).await?;
+    let Some(song) = tracks.get(&rec).and_then(song_facts) else { return Ok(LookupNow::NotPlayable) };
+    let outcome = match lookup.get(&song).await {
+        Ok(f) => f,
+        Err(e) if e.class == RetryClass::Permanent => {
+            warn!(source = %source, error = %e.message, "lyrics lookup refused; kept as not found");
+            Fetched::NotFound
+        }
+        Err(e) => {
+            warn!(source = %source, error = %e.message, "on-demand lyrics lookup failed");
+            return Ok(LookupNow::Unavailable(e.message));
+        }
+    };
+    let mut r = FetchReport::default();
+    let stored = store_answer(store, rec, source, &outcome, &mut r).await?;
+    info!(source = %source, outcome = stored.as_str(), "on-demand lyrics lookup");
+    Ok(LookupNow::Asked(stored))
+}
+
+/// What a provider matches on, from a playable track; `None` without a duration (the provider
+/// can't tell takes apart).
+fn song_facts(t: &chorus_store::TrackRow) -> Option<SongFacts> {
+    let ms = t.duration_ms.filter(|d| *d > 0)?;
+    Some(SongFacts {
+        artist: t.artist.clone(),
+        title: t.title.clone(),
+        album: t.album.clone(),
+        duration_secs: ms.div_ceil(1000),
+    })
+}
+
+/// One pass: ask `lookup` about up to `limit` recordings.
+pub async fn sweep<L: LyricsLookup>(store: &Store, lookup: &L, limit: u32) -> Result<FetchReport> {
+    let source = lookup.source();
+    let due = store.lyrics_candidates(source, UnixMs(now().0.saturating_sub(ASK_AGAIN_AFTER_MS)), limit).await?;
+    let tracks = store.playable_tracks(&due).await?;
+    let mut r = FetchReport::default();
+    for rec in due {
+        let Some(t) = tracks.get(&rec) else { continue };
+        let Some(song) = song_facts(t) else {
+            r.no_duration += 1;
+            continue;
+        };
+        r.asked += 1;
+        let outcome = match lookup.get(&song).await {
+            Ok(f) => f,
+            Err(e) => match e.class {
+                RetryClass::Transient => {
+                    warn!(source = %source, error = %e.message, "lyrics lookup failed; asked again next pass");
+                    r.failed += 1;
+                    continue;
+                }
+                RetryClass::Permanent => {
+                    warn!(source = %source, error = %e.message, "lyrics lookup refused; kept as not found");
+                    r.failed += 1;
+                    Fetched::NotFound
+                }
+                RetryClass::RateLimited { .. } | RetryClass::Auth => {
+                    warn!(source = %source, error = %e.message, "lyrics lookups stop for this pass");
+                    r.failed += 1;
+                    break;
+                }
+            },
+        };
+        store_answer(store, rec, source, &outcome, &mut r).await?;
+    }
+    if r.asked > 0 || r.no_duration > 0 {
+        info!(
+            source = %source,
+            asked = r.asked,
+            found = r.found,
+            instrumental = r.instrumental,
+            not_found = r.not_found,
+            failed = r.failed,
+            no_duration = r.no_duration,
+            "lyrics lookup pass"
+        );
+    }
+    Ok(r)
+}
+
+async fn store_answer(
+    store: &Store,
+    rec: Id<Recording>,
+    source: LyricsSource,
+    f: &Fetched,
+    r: &mut FetchReport,
+) -> Result<LookupOutcome> {
+    let found = versions(f);
+    let outcome = match f {
+        Fetched::Instrumental => LookupOutcome::Instrumental,
+        Fetched::Lyrics { .. } if !found.is_empty() => LookupOutcome::Found,
+        Fetched::Lyrics { .. } | Fetched::NotFound => LookupOutcome::NotFound,
+    };
+    match outcome {
+        LookupOutcome::Found => r.found += 1,
+        LookupOutcome::Instrumental => r.instrumental += 1,
+        LookupOutcome::NotFound => r.not_found += 1,
+    }
+    write(store, async |tx| {
+        if !found.is_empty() {
+            tx.replace_fetched_lyrics(rec, source, &found).await?;
+        }
+        tx.record_lyrics_lookup(rec, source, outcome).await
+    })
+    .await?;
+    Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use chorus_domain::audio::Codec;
+    use chorus_store::testutil::{DIR, file, store};
+
+    use super::*;
+
+    /// Answers by title; records what it was asked.
+    struct Fake(Mutex<Vec<SongFacts>>);
+
+    // A fake answers at once; the trait's methods are async for the real client.
+    #[allow(clippy::unused_async_trait_impl)]
+    impl LyricsLookup for Fake {
+        fn source(&self) -> LyricsSource {
+            LyricsSource::Lrclib
+        }
+        async fn get(&self, song: &SongFacts) -> std::result::Result<Fetched, LookupError> {
+            self.0.lock().unwrap().push(song.clone());
+            Ok(match song.title.as_str() {
+                "Archangel" => {
+                    Fetched::Lyrics { synced: Some("[00:12.00] Tell me".into()), plain: Some("Tell me".into()) }
+                }
+                "Endorphin" => Fetched::Instrumental,
+                "Busy" => {
+                    return Err(LookupError { class: RetryClass::Transient, message: "timeout".into() });
+                }
+                _ => Fetched::NotFound,
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_pass_stores_answers_and_never_asks_twice() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan(DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for (n, t) in ["Archangel", "Endorphin", "Near Dark", "Busy"].iter().enumerate() {
+            let n = u32::try_from(n).unwrap() + 1;
+            tx.upsert_local_file(&file(&format!("Sync/a/{n}.opus"), t, n, Codec::Opus), scan).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let fake = Fake(Mutex::new(Vec::new()));
+        let r = sweep(&store, &fake, 10).await.unwrap();
+        assert_eq!((r.asked, r.found, r.instrumental, r.not_found, r.failed), (4, 1, 1, 1, 1));
+        let asked = fake.0.lock().unwrap().clone();
+        assert_eq!(
+            asked[0],
+            SongFacts {
+                artist: "Burial".into(),
+                title: "Archangel".into(),
+                album: "Untrue".into(),
+                duration_secs: 200
+            }
+        );
+
+        // Found, instrumental and not-found answers stand; the failed one is asked again.
+        fake.0.lock().unwrap().clear();
+        let again = sweep(&store, &fake, 10).await.unwrap();
+        assert_eq!(again.asked, 1);
+        assert_eq!(fake.0.lock().unwrap()[0].title, "Busy");
+
+        let tracks = store.tracks_page(10, 0).await.unwrap();
+        let arch = tracks.iter().find(|t| t.title == "Archangel").unwrap().recording;
+        let shown =
+            crate::Services::new(&store).lyrics().of(arch, chorus_domain::catalog::HiddenRows::Exclude).await.unwrap();
+        assert_eq!(shown.len(), 1, "the plain text shares the synced one's slot");
+        assert_eq!(shown[0].stored.source, LyricsSource::Lrclib);
+        assert_eq!(shown[0].lyrics.sync(), chorus_domain::lyrics::LyricsSync::Line);
+    }
+
+    #[tokio::test]
+    async fn lookup_now_asks_once_and_then_answers_from_the_store() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan(DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for (n, t) in ["Archangel", "Near Dark", "Busy"].iter().enumerate() {
+            let n = u32::try_from(n).unwrap() + 1;
+            tx.upsert_local_file(&file(&format!("Sync/a/{n}.opus"), t, n, Codec::Opus), scan).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let tracks = store.tracks_page(10, 0).await.unwrap();
+        let rec = |title: &str| tracks.iter().find(|t| t.title == title).unwrap().recording;
+        let fake = Fake(Mutex::new(Vec::new()));
+        let asked = || fake.0.lock().unwrap().len();
+
+        // Found: stored as synced, so the next call doesn't ask.
+        assert_eq!(lookup_now(&store, &fake, rec("Archangel")).await.unwrap(), LookupNow::Asked(LookupOutcome::Found));
+        assert_eq!(lookup_now(&store, &fake, rec("Archangel")).await.unwrap(), LookupNow::HasSynced);
+        assert_eq!(asked(), 1);
+
+        // Not found: the answer stands for ASK_AGAIN_AFTER_MS.
+        let near = rec("Near Dark");
+        assert_eq!(lookup_now(&store, &fake, near).await.unwrap(), LookupNow::Asked(LookupOutcome::NotFound));
+        assert_eq!(lookup_now(&store, &fake, near).await.unwrap(), LookupNow::AskedRecently(LookupOutcome::NotFound));
+        assert_eq!(asked(), 2);
+
+        // A transient failure stores nothing: the next call asks again.
+        let busy = rec("Busy");
+        assert_eq!(lookup_now(&store, &fake, busy).await.unwrap(), LookupNow::Unavailable("timeout".into()));
+        assert!(matches!(lookup_now(&store, &fake, busy).await.unwrap(), LookupNow::Unavailable(_)));
+        assert_eq!(asked(), 4);
+        assert_eq!(store.lyrics_lookup(busy, LyricsSource::Lrclib).await.unwrap(), None);
+    }
+}

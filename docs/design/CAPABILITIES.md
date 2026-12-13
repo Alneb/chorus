@@ -1,0 +1,192 @@
+# Capabilities: every feature through every layer [G-112]
+
+The owner (2026-12-11): "expand the way we do tests so that features in the code propagate to all
+clients, API etc, and gaps as well". **"Done" = server + native API + client-core + TUI; Subsonic
+where the protocol has a call; the web from phase D (a registered gap until then).**
+
+## The shape: a table the tests read
+The matrix lives in this file, as one Markdown table: one row per user-visible feature, one column per
+layer. The same pattern as CLIENT-CORE.md's offline plan, which `parity.rs` parses and checks
+against the code. A test (`chorus-client-core/tests/it/capabilities.rs`, planned) parses the table
+and fails when the table and the code disagree:
+
+| Check | Fails when |
+|---|---|
+| every `operationId` in the API column exists in the OpenAPI document | a route was renamed or removed |
+| every OpenAPI operation is in some row, or in the test's exemption list with a reason | a new route has no row yet: write it, so its client and TUI cells must be filled or gapped |
+| every client-core cell names a `pub async fn` / `pub fn` that exists in `crates/chorus-client-core/src` | a client method is missing or renamed |
+| every TUI cell names an `Action` variant in `crates/chorus-tui/src/action.rs` (or a view: `view:Settings`) | the TUI never got it |
+| every Subsonic cell names a method the Subsonic dispatcher knows (`chorus-subsonic`'s method enum), or is `n/a` | a Subsonic method went missing |
+| an empty layer (`—`) has a gap id `G-nnn` in the Gaps column, and that id is registered in GAPS.md | a layer is silently missing |
+| the Web column is a gap id (until phase D) or a page of `web/src/pages` (`Album`) | — |
+
+So a feature missing from a layer is either a failing check or a registered gap, never silent.
+
+## Cell vocabulary
+- `name`: the thing exists (an operationId, a client-core function, a TUI action).
+- `n/a (why)`: the layer has no such concept (Subsonic has no playlist ownership transfer).
+- `—`: missing; the row's Gaps cell must hold a registered gap for it.
+- `n/a (automatic: …)`: the layer does it with no user action (client-core's player records a
+  listen, the session syncs), so there is no action to name.
+- `n/a (present outside …)`: the layer has it where the check can't name it: the TUI signs in at
+  start-up (`chorus-tui/src/login.rs`, not an `Action`), and the bare M1 web pages live in
+  `web/src/*.svelte`, not under `web/src/pages`. The cell says where, so a reader can check by hand.
+- One Web gap per area: G-200 browsing and search, G-201 the player, G-202 playlists, G-203 a
+  person's marks, G-204 curation, G-205 the account page, G-206 the admin pages (plus older ids
+  where one already named the page: G-050, G-086, G-092, G-131, G-155).
+
+## The matrix
+Every API operation has a row since session 013; new rows come with new routes; `debt.py` counts the API operations with no row yet
+(`capability_gaps`), and that number may only fall.
+
+| Feature | API | Subsonic | client-core | TUI | Web | Gaps |
+|---|---|---|---|---|---|---|
+| Love / hate a song | `put`, `delete`, `list` | `star`, `unstar`, `getStarred2` | `set_like`, `likes` | `Love`, `Hate` | `Song`, `Songs` | G-203 |
+| Rate a song, album or artist (a song's rating wins over love/hate) | `rate`, `unrate`, `ratings` | `setRating` | `set_rating`, `ratings`, `rate`, `rating` | `Rate1`, `Rate2`, `Rate3`, `Rate4`, `Rate5`, `Unrate` | `Song`, `Album`, `Artist` | G-203 |
+| This device's stream quality | `device_stream_quality`, `set_device_stream_quality` | n/a (a Subsonic app is a device; its key's override applies) | `device_stream_quality`, `set_device_stream_quality` | `view:Settings` | — | G-205 |
+| Alerts (an account needing credentials) | `alerts` | n/a | `alerts` | `view:Settings` | — | G-033 |
+| Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import`, `files_at`, `import_line` | `view:Settings` | `Settings` | G-131 |
+| Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | `MemberOwner` | `Playlist` | G-131, G-202 |
+| Browse albums and their editions | `list_release_groups`, `get_release_group`, `get_release` | `getAlbumList2`, `getAlbumList`, `getAlbum` | `release_groups`, `release_groups_after`, `release_group`, `release`, `album_page`, `arranged` | `ShowLibrary`, `OpenPage`, `LibraryFilter`, `Sort`, `view:Library`, `view:Page` | `Grid`, `Album` | G-200 |
+| Artist pages (discography, credits) | `get_artist_profile` | `getArtists`, `getArtist` | `artist_profile`, `artist_page` | `OpenPage`, `NextArtist`, `PrevArtist`, `view:Page` | `Artist` | G-200 |
+| A song's details and its copies | `get_recording`, `list_recording_copies` | `getSong` | `recording`, `recording_copies`, `copies`, `song_page` | `view:Page` | `Song` | G-200 |
+| Library totals (files per codec) | `library_stats` | n/a (no such call) | `library_stats` | `view:Settings` | `Settings` | G-200 |
+| The old album, artist and track lists (the model routes replace them) | `albums`, `album`, `artists`, `artist`, `tracks`, `track` | n/a (Subsonic keeps its own album view) | `albums_after`, `album`, `artists_after`, `artist`, `tracks_after`, `track` | n/a (the TUI browses the model documents in the mirror; `track` serves the player, see the play row) | n/a (the web is to use the model routes) | |
+| A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | `random_tracks`, `play_mix` | `PlayMix` | `Home`, `Songs` | G-259, G-200 |
+| Browse by genre | `genres`, `genre_tracks`, `genre_albums` | `getGenres`, `getSongsByGenre`, `getAlbumList2` | `genres`, `genre_tracks`, `genre_albums`, `genre_line` | `Genres`, `PlayMix` | `Genres`, `Genre` | G-200 |
+| Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | `Search` | G-200 |
+| Search the stream providers (YouTube Music, YouTube) through the server | `discover_search` | — | `discover_search`, `search` | `ShowDiscover`, `Search`, `view:Discover` | `Search`, `Discover` | G-179, G-187 |
+| Play, love or playlist a stream found by a search (the server gives it a track) | `discover_materialise` | n/a (kept streams are ordinary songs) | `materialise`, `note` | `Activate`, `Enqueue`, `PlayNext`, `Love`, `Hate`, `view:Discover` | `Discover` | G-187 |
+| Discover home: artists for you, songs to rediscover, each with why; "not interested" | `discover_home`, `discover_dismiss_artist` | n/a (no such call) | `discover_home`, `dismiss_artist` | — | — | G-314, G-183, G-186, G-187 |
+| Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `discover_album`, `discover_artist`, `discover_find`, `discover_save_album` | n/a (no such call) | `full_album`, `full_artist`, `find_song`, `save_album` | `OpenWhole`, `StarAlbum`, `Activate`, `view:Discover` | — | G-366, G-187 |
+| Artists related to an artist (bands, members, similar) | `discover_related_artists` | `getArtistInfo2` | `related_artists` | — | — | G-181, G-247, G-187 |
+| Waveform in the position bar | `track_waveform` | n/a (no such call) | `track_waveform` | — | `Now` | G-344 |
+| Skip the parts of a stream that aren't music (SponsorBlock) | `track_skips` | n/a (no such call) | `track_skips` | — | — | G-187 |
+| Stream provider and extractor health | `discover_providers` | n/a (no such call) | `discover_providers`, `providers`, `providers_line` | `ShowDiscover`, `view:Discover` | — | G-187 |
+| Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | `Songs`, `Now` | G-201 |
+| Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | — | G-201 |
+| Cover art | `cover`, `artist_image`, `found_cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | `Album`, `Now` | G-200 |
+| Artist and album information | `artist_info`, `release_group_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `info_lines` | `Info` | `Artist`, `Album` | G-200, G-333 |
+| Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | `Now` | G-201 |
+| Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | — | G-201 |
+| Where each value came from: every source's claims and the links (sources explorer) | `entity_sources` | n/a (no such concept) | `entity_sources` | `Sources` | `Edit` | G-305 |
+| Link a song, album, edition or artist to a source's record by hand | `link_entity_source` | n/a (no such concept) | `link_entity_source` | `Activate` | `Edit` | G-305 |
+| "This match is wrong": unlink from a source for good | `unlink_entity_source` | n/a (no such concept) | `unlink_entity_source` | `SourceUnlink` | `Edit` | G-305 |
+| "Use this value": a source's claim becomes the field's manual edit | `use_entity_claim` | n/a (no such concept) | `use_entity_claim` | `Activate` | `Edit` | G-305 |
+| The metadata sources: on/off and what each has said | `metadata_sources` | n/a (no such concept) | `metadata_sources`, `source_status_line` | `view:Settings` | `Tidy` | G-305 |
+| Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | `metadata_record` | n/a (no such concept) | `metadata_record`, `record_lines` | `SourceRecord` | — | G-305 |
+| Find the right release: ask a source now, candidates judged against ours | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` | `Edit` | G-305 |
+| Which recording does a song sound like (AcoustID, on demand) | `metadata_lookup` | n/a (no such concept) | `metadata_lookup` | `SourceLookup` on a song | `Edit` | G-305 |
+| Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | `Now` | G-201 |
+| Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | `Listens`, `ListenRemove` | `History` | G-086 |
+| Recently and most played albums and songs | `heard_albums`, `heard_songs` | `getAlbumList2` | `heard_albums`, `heard_songs` | — | `Home` | G-116 |
+| Most played artists, and listening statistics | `heard_artists`, `listen_stats` | n/a (no such call) | `heard_artists`, `listen_stats` | — | `Stats` | G-086 |
+| Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens` | `Listens`, `Activate`, `ListenRemove`, `ListensResolve` | `Links` | G-086 |
+| The shared queue and Chorus Connect (play here, move playback, remote control) | `get`, `edit`, `events` | `getPlayQueue`, `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex` | `queue`, `edit_queue`, `events`, `command`, `transfer`, `play_here` | `Enqueue`, `PlayNext`, `MoveUp`, `MoveDown`, `Remove`, `ClearQueue`, `Devices`, `view:Queue` | `Now` | G-155, G-201 |
+| Sync the library and per-user data into the mirror | `changes`, `snapshot_artists`, `snapshot_release_groups`, `snapshot_releases`, `snapshot_recordings`, `snapshot_recording_copies` | n/a (Subsonic apps keep their own cache) | `sync`, `snapshot_artists`, `snapshot_release_groups`, `snapshot_releases`, `snapshot_recordings`, `snapshot_recording_copies`, `pass` | n/a (automatic: the session syncs at start and on every change push) | n/a (the browser reads the server; the desktop web UI goes through client-core) | |
+| Browse playlists | `list_playlists`, `get_playlist` | `getPlaylists`, `getPlaylist` | `playlists`, `playlist`, `playlist_page` | `ShowPlaylists`, `view:Playlists` | `Playlists`, `Playlist` | |
+| Create, rename, copy or delete a playlist | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `createPlaylist`, `updatePlaylist`, `deletePlaylist` | `create_playlist`, `patch_playlist`, `copy_playlist`, `delete_playlist` | `AddToPlaylist`, `PlaylistRename`, `PlaylistCopy`, `PlaylistDelete` | `Playlists`, `Playlist` | |
+| A playlist's entries (add, remove, move, match an unmatched entry) | `add_entries`, `remove_entries`, `move_entry`, `match_entry`, `find_entry` | `updatePlaylist` | `add_entries`, `add_entries_as`, `remove_entries`, `move_entry`, `match_entry`, `find_entry` | `AddToPlaylist`, `MoveDown`, `MoveUp`, `Remove`, `Activate` | `Playlist` | G-202 |
+| A playlist's history and undo | `playlist_history`, `undo_playlist_edit` | n/a (no history in Subsonic) | `playlist_history`, `undo_playlist_edit` | `PlaylistHistory`, `Activate` | `Playlist` | |
+| Share a playlist (members by user name) | `set_member` | n/a (Subsonic has only a public flag) | `set_member` | `PlaylistSharing`, `Activate`, `MemberRemove` | `Playlist` | G-202 |
+| Playlist folders | `create_folder`, `patch_folder`, `delete_folder` | n/a (no folders in Subsonic) | `create_folder`, `patch_folder`, `delete_folder` | — | `Playlists` | G-133, G-202 |
+| Restore a deleted imported playlist | `deleted_imports`, `restore_import` | n/a | `deleted_imports`, `restore_import`, `deleted_import_line` | `view:Settings` | `Playlists` | G-202 |
+| Import a folder of playlist files; write playlist files now (admin) | `admin_import_playlist_dir`, `admin_sync_playlist_files` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | `Server` | G-206 |
+| Star an album or artist | `stars`, `star`, `unstar` | `star`, `unstar`, `getStarred`, `getStarred2` | `stars`, `set_star`, `toggle_album_star` | `StarAlbum` | `Album`, `Artist` | G-203 |
+| Hide a song, album or artist (exclusions) | `exclusions`, `exclude`, `include` | n/a (hidden songs never reach Subsonic apps) | `exclusions`, `set_exclusion`, `toggle_hidden` | `Hide` | `Song`, `Album`, `Artist` | G-203 |
+| My journal of likes, ratings, stars and hides, with undo | `my_journal`, `undo_my_change` | n/a | `my_journal`, `undo_my_change` | `Journal`, `Activate` | `Marks` | G-203 |
+| Choose which copy plays (copy pins and copy rules) | `copy_pins`, `set_copy_pin`, `clear_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | n/a (one file per song in Subsonic) | `copy_pins`, `set_copy_pin`, `pin_copy`, `copy_rules`, `set_copy_rule`, `delete_copy_rule`, `set_general` | `SongPage`, `Activate`, `PinOnEdition`, `view:Settings` | `Song` | G-203 |
+| My settings (stream quality per network, show hidden) | `my_settings`, `set_my_settings` | n/a | `my_settings`, `set_my_settings`, `current`, `set_quality`, `set_show_hidden` | `Settings`, `SettingNext`, `SettingPrev`, `view:Settings` | `Settings` | G-205 |
+| My scrobble accounts: see them | `sink_list` | n/a | `sinks`, `account_line`, `account_detail` | `view:Settings` | `Settings` | G-050 |
+| My scrobble accounts: link, switch on or off, retry, remove | `sink_set_listenbrainz`, `sink_lastfm_start`, `sink_lastfm_finish`, `sink_enable`, `sink_disable`, `sink_retry`, `sink_remove` | n/a | `set_listenbrainz_token`, `lastfm_start`, `lastfm_finish`, `set_sink_enabled`, `retry_sink`, `remove_sink`, `connect_listenbrainz`, `start_lastfm`, `finish_lastfm` | `view:Settings`, `AccountRetry`, `AccountRemove` | `Settings` | G-215, G-050 |
+| My devices, app passwords, password and "log out everywhere" | `my_devices`, `account_create_device`, `account_revoke_device`, `account_device_password`, `account_change_password`, `logout_everywhere` | n/a | n/a (a person's own account action: browser session only) | n/a (a person's own account action: browser session only) | `Settings` | G-205 |
+| Sign a device in (pairing, password or IdP token, who am I) | `methods`, `device_start`, `device_token`, `token`, `oidc_device_exchange`, `me` | n/a (a Subsonic app signs in with an app password) | `methods`, `pair_start`, `pair_poll`, `password_token`, `idp_exchange`, `whoami`, `log_in` | n/a (at start-up, `chorus-tui/src/login.rs`, before any action) | n/a (a browser signs in with a session, not a device key) | |
+| Approve or deny a device's pairing | `device_pending`, `device_approve`, `device_deny` | n/a | n/a (a person's own account action: browser session only) | n/a (a person's own account action: browser session only) | n/a (present outside `web/src/routes`: `web/src/Pair.svelte`) | |
+| Browser sign-in and sign-out (password, OIDC) | `password_login`, `logout`, `oidc_login`, `oidc_callback` | n/a | n/a (browser session only) | n/a (browser session only) | n/a (present outside `web/src/routes`: `App.svelte`, `lib/PasswordLogin.svelte`, `lib/session.ts`) | |
+| Review inbox (merge suggestions, batch decisions) | `list_reviews`, `get_review`, `decide_review`, `decide_reviews` | n/a | `reviews`, `review`, `decide_review`, `decide_reviews` | `Journal`, `ReviewAccept`, `ReviewReject` | `Tidy` | G-204 |
+| Library history and undo | `list_history`, `entity_history`, `undo_event` | n/a | `history`, `entity_history`, `undo_event` | `Journal`, `Activate` | `Tidy`, `Edit` | G-204 |
+| Edit the library (artist, album, edition, song, copy; move a track) | `edit_artist`, `edit_release_group`, `edit_release`, `edit_recording`, `edit_copy`, `move_track` | n/a | `edit_artist`, `edit_release_group`, `edit_release`, `edit_recording`, `edit_copy`, `move_track` | — | `Edit` | G-133, G-204 |
+| Merge and split (songs, editions, albums) | `merge_entities`, `split_recording`, `split_release`, `split_release_group` | n/a | `merge`, `split_recording`, `split_release`, `split_release_group` | — | `Edit` | G-133, G-204 |
+| Credit rules (how artist credits are split) | `list_credit_rules`, `put_credit_rule` | n/a | `credit_rules`, `put_credit_rule` | — | `Tidy` | G-133, G-204 |
+| Library scans (start one, see its progress) | `start_scan`, `scan_status` | `startScan`, `getScanStatus` | `start_scan`, `scan_status`, `scan_line` | `view:Settings` | `Server` | G-204 |
+| Users (create, admin, curator, disable, password, log out) | `admin_users`, `admin_create_user`, `admin_set_admin`, `set_curator`, `admin_set_disabled`, `admin_set_password`, `admin_logout_user` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | `Server` | G-206 |
+| Every user's devices (admin) | `admin_devices`, `admin_revoke_device` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | `Server` | G-206 |
+| The extractor's automatic updates: status, history, hold, check now (admin) | `admin_extractor`, `admin_extractor_hold`, `admin_extractor_check` | n/a | `admin_extractor`, `set_extractor_hold`, `check_extractor` | n/a (admin is browser-only) | `Server` | G-187 |
+| Background jobs and every user's scrobble accounts (admin) | `jobs_status`, `admin_sinks` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | `Server` | G-206 |
+| Server settings, with undo (admin) | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a (admin is browser-only) | `Server` | G-092 |
+| Library folders (admin) | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | `getMusicFolders` | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | n/a (admin is browser-only) | `Server` | G-206 |
+
+## Why a table in a doc, not code
+- The owner's third pain is docs vs reality. A table the tests read is a doc that can't drift.
+- It is readable as the answer to "what is half-done?" without running anything.
+- Prior art: the offline-plan table (CLIENT-CORE.md, `parity.rs`), the gap registry (`gaps.py`),
+  and Rust's own `tests/ui` expectations. Kubernetes' API "feature gates" table and Firefox's
+  `browser-compat-data` (MDN BCD, CC0) also keep a per-feature, per-platform support matrix as
+  data checked in CI. That last one is the closest model: support is data, and tests compare it
+  with reality.
+
+_Written in session-013 — 2026-12-11 (design; the check is G-112's build)._
+
+## What the matrix shows (session 013)
+All 150 API operations sit in 51 rows (`capability_gaps` 137 → 0). Cells marked `—`, per layer
+(no table here on purpose: every `| ` line after §The matrix is read as a matrix row):
+
+- **Subsonic: 2** — the play queue (`getPlayQueue`/`savePlayQueue`, G-153) and scans
+  (`startScan`/`getScanStatus`, G-218).
+- **client-core: 1** — playing one chosen copy (`/stream/copies/{id}`, G-213). Every other route
+  a device key may call has its typed method.
+- **TUI: 24** — the real hole. Measured against the owner's "done" (server + native API +
+  client-core + TUI; Subsonic where it applies), 26 of 51 rows are done and 25 are half-done:
+  24 of those 25 lack the TUI, and 23 of the 24 already have their client-core methods (the
+  25th, Connect, lacks only Subsonic's play queue).
+- **Web: 46** — expected before phase D (G-200–G-206 by area, with G-050, G-086, G-092, G-131,
+  G-155); the other five rows are `n/a` (sign-in, pairing approval, sync, the old list routes).
+
+**The biggest holes** (half-done features, by rows and by how often the owner would hit them):
+1. Playlist editing in the TUI: create, rename, copy, delete, entries, members, folders, history,
+   transfer and restoring a deleted import (7 rows; G-133, G-217). The TUI can browse playlists
+   and nothing else.
+2. A person's marks beyond love/hate in the TUI: rate (G-157), star (G-210), hide (G-211), the
+   journal with undo (G-132). client-core's `writes::Op` already carries `Rate`, `Star` and
+   `Exclude` with their offline mirror updates, so these are keys and a popup, not plumbing.
+3. Scrobbling in the TUI: listen history and link fixing (G-086); listen imports are built (G-158). The owner's rule
+   that every user-facing action needs a UI makes these more than polish.
+4. Curation in the TUI: the review inbox and library history (G-132), scans (G-216), edits,
+   merges, splits and credit rules (G-133; the owner put editing last in the TUI).
+5. Which copy plays: copy pins and rules (G-212) and playing a chosen copy (G-213, the only row
+   missing in client-core too).
+
+**Recommended order to close them** (the owner's TUI order is Settings → Exploring → review
+inbox + journal, with editing last):
+1. Rate, star, hide in the TUI (G-157, G-210, G-211): the smallest change for three rows.
+2. Settings-area rows: built (listen imports G-158, scrobble accounts G-215, library totals G-214).
+3. Exploring: copy pins and rules (G-212) with chosen-copy playback in client-core and the TUI
+   (G-213).
+4. Review inbox, journal and library history (G-132), then scans (G-216) and the two small
+   Subsonic calls (G-218).
+5. Listen history and link fixing (G-086).
+6. Playlist editing and library editing (G-133, G-217), then the queue's Subsonic mapping with the
+   two-layer queue (G-153).
+7. The web, area by area, in phase D (G-200–G-206).
+
+_Updated in session-013 — 2026-12-11 (rows for every API operation, G-200–G-218 registered, the per-layer counts)._
+_Updated in session-013 — 2026-12-11 (discovery B1: provider search and health, the extractor's admin routes)._
+_Updated in session-013 — 2026-12-11 (on-demand lyrics lookup row, G-220)._
+
+_Updated in session-015 — 2026-12-11 (the TUI song page)._
+
+_Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
+_Updated in session-016 — 2026-12-11 (G-244, G-246; TUI imports, library control and mixes)._
+
+_Updated in session-017 — 2026-12-12 (scans, deleted imports and copy pins reach the TUI; scans reach Subsonic. The counts above are session 013's)._
+_Updated in session-017 — 2026-12-12 (the sources explorer rows, MD1.8a)._
+_Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TUI, G-213)._
+_Updated in session-017 — 2026-12-12 (the TUI Journal: my changes, library history, review inbox, G-132)._
+_Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 parts 1–5; the Subsonic play queue, G-153)._
+_Updated in session-017 — 2026-12-12 (the TUI's source records and sources' status, G-304)._
+_Updated in session-016 — 2026-12-11._
+_Updated in session-017 — 2026-12-12 (discover_materialise, track_skips)._
+_Updated in session-017 — 2026-12-12 (copy pins per edition and the copy preference in the TUI, G-212)._
+_Updated after session-017 — 2026-12-12 (genre browsing)._
+_Updated after session-017 — 2026-12-12 (artist and album information)._
+_Updated after session-017 — 2026-12-13 (the Discover home, related artists, albums and artists in full)._

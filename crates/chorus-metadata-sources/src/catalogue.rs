@@ -1,0 +1,255 @@
+//! The Spotify catalogue file as a source (docs/design/CATALOGUE.md): one SQLite file prepared
+//! outside chorus, opened read-only, absent on most servers. Its tables, encodings and lookup
+//! costs are that document's; this module implements its recommended lookups (§6).
+//!
+//! * Exact: by ISRC, by Spotify id, an album by UPC with its tracks.
+//! * An album with its tracks, and an artist's albums. The file may leave out tracks nobody plays, so
+//!   an album can have fewer here than its `track_count` says.
+//! * Text: the artist's tracks filtered by title; the full-text index only for an artist the file
+//!   doesn't know by that name or one with very many tracks (never `ORDER BY rank`, §6).
+//! * Nothing outside the file ever holds its rowids: they change with each snapshot. References are
+//!   Spotify ids.
+
+use std::path::Path;
+use std::time::Duration;
+
+use chorus_domain::retry::RetryClass;
+use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
+use chorus_metadata::model::{RecordKind, RecordRef, Source};
+use chorus_metadata::normal::{NameKey, Title};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+use tracing::{info, warn};
+
+use document::{Document, Row, album_record, isrc_number, spotify_bytes};
+
+mod document;
+
+/// The file format this reader knows (`meta.schema_version`).
+const SCHEMA_VERSION: &str = "2";
+/// The name-key rules the file's keys must come from (`meta.name_key_fixture_sha256`): with other
+/// rules the text lookups miss names, so the file should be rebuilt.
+pub const NAME_KEY_FIXTURE: &str = "9afedfe67c3f9b7d51c6a052aebdc2d1e0cc4937a658988c920a8304eee41d00";
+/// Above this many credited tracks an artist's walk costs more than the text index.
+const HUGE_ARTIST: i64 = 20_000;
+/// Rows a text lookup reads before sorting by popularity.
+const MAX_ROWS: i64 = 200;
+
+/// The opened file.
+#[derive(Debug, Clone)]
+pub struct Catalogue {
+    db: SqlitePool,
+}
+
+impl Catalogue {
+    /// Open the file read-only and check its format.
+    pub async fn open(path: &Path) -> Result<Self, SourceError> {
+        let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
+        let db = SqlitePoolOptions::new().max_connections(4).connect_with(options).await.map_err(|e| failed(&e))?;
+        let c = Self { db };
+        let version = c.meta("schema_version").await?.unwrap_or_default();
+        if version != SCHEMA_VERSION {
+            return Err(refused(format!(
+                "the catalogue file has format {version:?}, this chorus reads {SCHEMA_VERSION}"
+            )));
+        }
+        if c.meta("name_key_fixture_sha256").await?.as_deref() != Some(NAME_KEY_FIXTURE) {
+            warn!(
+                "the catalogue was prepared with other name rules: rebuild it with catalogue-prepare.py (ids still work)"
+            );
+        }
+        let tracks = c.meta("count_track").await?.unwrap_or_default();
+        info!(path = %path.display(), tracks, "Spotify catalogue opened");
+        Ok(c)
+    }
+
+    async fn meta(&self, key: &str) -> Result<Option<String>, SourceError> {
+        sqlx::query_scalar("SELECT value FROM meta WHERE key = ?")
+            .bind(key)
+            .fetch_optional(&self.db)
+            .await
+            .map_err(|e| failed(&e))
+    }
+
+    /// Tracks with this ISRC, the most popular first (one recording is on several albums).
+    async fn by_isrc(&self, isrc: &str) -> Result<Vec<Document>, SourceError> {
+        let isrc = isrc.trim().to_uppercase();
+        let tail = "WHERE t.isrc = ? ORDER BY t.popularity DESC, t.rowid";
+        match isrc_number(&isrc) {
+            Some(n) => self.tracks(tail, |q| q.bind(n)).await,
+            None => self.tracks(tail, |q| q.bind(isrc.clone())).await,
+        }
+    }
+
+    /// Tracks by a tail whose one parameter is a Spotify id.
+    async fn by_spotify_id(&self, tail: &str, id: &str) -> Result<Vec<Document>, SourceError> {
+        match spotify_bytes(id) {
+            Some(b) => self.tracks(tail, |q| q.bind(b.to_vec())).await,
+            None => self.tracks(tail, |q| q.bind(id.to_owned())).await,
+        }
+    }
+
+    async fn album(&self, id: &str) -> Result<Option<Record>, SourceError> {
+        const TAIL: &str =
+            "WHERE t.album = (SELECT rowid FROM album WHERE sp_id = ?) ORDER BY t.disc, t.number, t.rowid";
+        Ok(album_record(self.by_spotify_id(TAIL, id).await?))
+    }
+
+    /// The artist's own albums, the latest first, each read from one of its tracks: those where they
+    /// are the main artist of half the tracks or more. On others they only appear.
+    async fn albums_of(&self, artist: &str) -> Result<Vec<Document>, SourceError> {
+        let tail = format!(
+            "WHERE t.rowid IN (
+               SELECT min(o.rowid) FROM (SELECT track FROM track_artist WHERE position = 0
+                   AND artist = (SELECT rowid FROM artist WHERE sp_id = ?) LIMIT {HUGE_ARTIST}) x
+               JOIN track o ON o.rowid = x.track GROUP BY o.album
+               HAVING count(*) * 2 >= (SELECT count(*) FROM track p WHERE p.album = o.album))"
+        );
+        let mut albums = self.by_spotify_id(&tail, artist).await?;
+        albums.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| a.album_id.cmp(&b.album_id)));
+        Ok(albums)
+    }
+
+    /// Tracks that may be this song: artist first, the text index as the fallback (module docs).
+    async fn by_text(&self, title: &str, artist: &str) -> Result<Vec<Document>, SourceError> {
+        let words: Vec<String> = NameKey::text(Title::parse(title).core())
+            .as_str()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        let key = NameKey::artist(artist);
+        let credited: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM artist a JOIN track_artist x ON x.artist = a.rowid WHERE a.name_key = ? LIMIT ?)",
+        )
+        .bind(key.as_str())
+        .bind(HUGE_ARTIST + 1)
+        .fetch_one(&self.db)
+        .await
+        .map_err(|e| failed(&e))?;
+        if (1..=HUGE_ARTIST).contains(&credited) {
+            // Every title word inside the key; `instr` needs no escaping.
+            let words = serde_json::to_string(&words).unwrap_or_default();
+            let tail = format!(
+                "WHERE t.rowid IN (SELECT x.track FROM artist a JOIN track_artist x ON x.artist = a.rowid WHERE a.name_key = ?)
+                   AND NOT EXISTS (SELECT 1 FROM json_each(?) w WHERE instr(t.name_key, w.value) = 0)
+                 ORDER BY t.popularity DESC, t.rowid LIMIT {MAX_ROWS}"
+            );
+            return self.tracks(&tail, |q| q.bind(key.as_str().to_owned()).bind(words.clone())).await;
+        }
+        // Words quoted: none is an operator.
+        let quoted = |words: &[String]| words.iter().map(|w| format!("\"{w}\"")).collect::<Vec<_>>().join(" ");
+        let artist_words: Vec<String> =
+            key.as_str().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect();
+        let mut asked = format!("title : ({})", quoted(&words));
+        if !artist_words.is_empty() {
+            asked = format!("{asked} AND artist : ({})", quoted(&artist_words));
+        }
+        let tail = format!(
+            "WHERE t.rowid IN (SELECT rowid FROM track_fts WHERE track_fts MATCH ? LIMIT {MAX_ROWS})
+             ORDER BY t.popularity DESC, t.rowid"
+        );
+        self.tracks(&tail, |q| q.bind(asked.clone())).await
+    }
+
+    /// Tracks by a `WHERE …` of this module's own text (never data), with everything a record shows.
+    async fn tracks<'q>(
+        &self,
+        tail: &str,
+        bind: impl FnOnce(Statement<'q>) -> Statement<'q>,
+    ) -> Result<Vec<Document>, SourceError> {
+        let sql = format!(
+            "SELECT {id}, {isrc}, t.name, t.duration_ms, t.disc, t.number, t.popularity, {album_id}, b.name, {upc}, {date},
+                    b.date_precision, b.total_tracks, (SELECT name FROM album_type WHERE code = b.type),
+                    (SELECT name FROM label WHERE code = b.label),
+                    (SELECT json_group_array(json_array({artist_id}, a.name) ORDER BY x.position)
+                       FROM track_artist x JOIN artist a ON a.rowid = x.artist WHERE x.track = t.rowid)
+             FROM track t JOIN album b ON b.rowid = t.album {tail}",
+            id = typed("t.sp_id"),
+            isrc = typed("t.isrc"),
+            album_id = typed("b.sp_id"),
+            upc = typed("b.upc"),
+            date = typed("b.release_date"),
+            artist_id = typed("a.sp_id"),
+        );
+        let rows = bind(sqlx::query_as(sqlx::AssertSqlSafe(sql))).fetch_all(&self.db).await.map_err(|e| failed(&e))?;
+        Ok(rows.into_iter().map(Document::read).collect())
+    }
+}
+
+type Statement<'q> = sqlx::query::QueryAs<'q, sqlx::Sqlite, Row, sqlx::sqlite::SqliteArguments>;
+
+/// A value with its SQLite type ("blob:1F…", "integer:12"): the encodings tell rows apart by type
+/// (CATALOGUE.md §3).
+fn typed(column: &str) -> String {
+    format!("typeof({column}) || ':' || iif(typeof({column}) = 'blob', hex({column}), {column})")
+}
+
+fn failed(e: &sqlx::Error) -> SourceError {
+    SourceError { origin: Source::Catalogue, class: RetryClass::Permanent, message: format!("catalogue file: {e}") }
+}
+
+fn refused(message: String) -> SourceError {
+    SourceError { origin: Source::Catalogue, class: RetryClass::Permanent, message }
+}
+
+impl MetadataSource for Catalogue {
+    fn source(&self) -> Source {
+        Source::Catalogue
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            kinds: &[RecordKind::Track, RecordKind::Album],
+            by_isrc: true,
+            by_barcode: false,
+            text_search: true,
+        }
+    }
+
+    async fn by_id(&self, reference: &RecordRef) -> Result<Option<Record>, SourceError> {
+        let id = reference.external_id();
+        match reference.kind {
+            RecordKind::Track => {
+                let found = self.by_spotify_id("WHERE t.sp_id = ?", id).await?;
+                Ok(found.into_iter().next().and_then(Document::record))
+            }
+            RecordKind::Album => self.album(id).await,
+            other => Err(refused(format!("{other} records aren't looked up in the catalogue"))),
+        }
+    }
+
+    fn decode(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError> {
+        let unreadable = |e: serde_json::Error| refused(format!("unreadable record: {e}"));
+        let record = if reference.kind == RecordKind::Album {
+            album_record(serde_json::from_str(payload).map_err(unreadable)?)
+        } else {
+            serde_json::from_str::<Document>(payload).map_err(unreadable)?.record()
+        };
+        record.ok_or_else(|| refused("a record without an id".to_owned()))
+    }
+
+    async fn contents(&self, of: &RecordRef, limit: usize) -> Result<Vec<Record>, SourceError> {
+        if of.kind != RecordKind::Artist {
+            return Err(refused(format!("a {} holds no albums", of.kind)));
+        }
+        let albums = self.albums_of(of.external_id()).await?;
+        // Read from one track each: no list of tracks, and nothing to keep.
+        let partial = |r: Record| Record { tracks: Vec::new(), payload: String::new(), ..r };
+        Ok(albums.into_iter().take(limit).filter_map(|d| album_record(vec![d])).map(partial).collect())
+    }
+
+    async fn candidates(&self, query: &Query, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let f = &query.facts;
+        let found = if let Some(isrc) = f.isrcs.first() {
+            self.by_isrc(isrc).await?
+        } else if let (Some(title), Some(artist)) = (&f.title, f.artists.first()) {
+            self.by_text(title, artist).await?
+        } else {
+            Vec::new()
+        };
+        Ok(found.into_iter().take(limit).filter_map(Document::record).collect())
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE scrobble_account SET last_error = ?1, last_error_text = ?2, last_error_at = ?3,\n                           state = CASE WHEN ?1 = 'auth' THEN 'needs_auth' ELSE state END,\n                           updated_at = CASE WHEN ?1 = 'auth' THEN ?3 ELSE updated_at END\n                       WHERE id = ?4 AND generation = ?5 AND (state = 'active' OR ?1 = 'auth')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "b9f1e360552095c7f8ee69b309c429cafb7ab1bf3328b23b45c7c41a1510fee1"
+}

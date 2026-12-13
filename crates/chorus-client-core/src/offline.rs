@@ -1,0 +1,361 @@
+//! Music kept on this device (G-012; docs/design/CLIENT-CORE.md §Offline manager).
+//!
+//! * **Pins** ([`Pin`]: an album, an artist, a playlist, a song, the loved songs) are kept in
+//!   full. What a pin means is read from the mirror after every sync, so a playlist that grows
+//!   or an album that gains a song downloads the new ones, and a song no pin wants any more goes.
+//! * **The smart cache** (off until switched on) fetches the next [`AHEAD`] queued songs and
+//!   keeps what was played, within a byte budget, least recently played out first.
+//! * Files live only in `<mirror dir>/files/`, named `<track>.audio`: chorus never writes
+//!   anywhere else on a client. The audio format is read from the bytes.
+//! * [`LocalFirst`] makes the player prefer a local file; nothing else in the player knows.
+//!
+//! One task owns the downloads ([`worker`]); a UI reads [`OfflineView`] and calls [`Offline`].
+
+use std::collections::{BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use chorus_domain::id::{ArtistUid, PlaylistUid, ReleaseGroupUid, TrackUid};
+use chorus_domain::like::Feeling;
+use chorus_domain::quality::Quality;
+use chorus_domain::skip::SkipSegment;
+use chorus_domain::time::DurationMs;
+use chorus_wire::library::SkipDto;
+use tokio::sync::{Notify, watch};
+use tracing::warn;
+
+use crate::api::Api;
+use crate::audio::Source;
+use crate::audio::sound::TrackSound;
+use crate::library::Library;
+use crate::mirror::{Mirror, MirrorError};
+use crate::player::{BoxFuture, CopyChoice, Playable, TrackSource};
+
+mod worker;
+
+pub(crate) use worker::{Feeds, spawn};
+
+/// Queued songs the smart cache fetches ahead.
+pub const AHEAD: usize = 5;
+/// The smart cache's budget until the person picks another.
+pub const SMART_BYTES: u64 = 2 * GB;
+const GB: u64 = 1 << 30;
+/// The budgets a settings row steps through.
+const BUDGETS: [u64; 6] = [GB, 2 * GB, 5 * GB, 10 * GB, 20 * GB, 50 * GB];
+
+chorus_domain::wire_enum! {
+    /// `offline_pin.kind`.
+    pub enum PinKind {
+        Album = "album",
+        Artist = "artist",
+        Playlist = "playlist",
+        Track = "track",
+        Loved = "loved",
+    }
+}
+
+/// Something to keep on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Pin {
+    Album(ReleaseGroupUid),
+    Artist(ArtistUid),
+    Playlist(PlaylistUid),
+    Track(TrackUid),
+    /// Every loved song.
+    Loved,
+}
+
+impl Pin {
+    pub const fn kind(self) -> PinKind {
+        match self {
+            Self::Album(_) => PinKind::Album,
+            Self::Artist(_) => PinKind::Artist,
+            Self::Playlist(_) => PinKind::Playlist,
+            Self::Track(_) => PinKind::Track,
+            Self::Loved => PinKind::Loved,
+        }
+    }
+
+    /// The entity's uuid; `""` for the loved songs.
+    pub fn id(self) -> String {
+        match self {
+            Self::Album(u) => u.to_string(),
+            Self::Artist(u) => u.to_string(),
+            Self::Playlist(u) => u.to_string(),
+            Self::Track(u) => u.to_string(),
+            Self::Loved => String::new(),
+        }
+    }
+
+    /// The songs it keeps now.
+    pub fn tracks(self, lib: &Library) -> Vec<TrackUid> {
+        match self {
+            Self::Album(g) => lib.album(g).map(|a| a.tracks.clone()).unwrap_or_default(),
+            Self::Artist(a) => lib.artist(a).map(|a| lib.artist_tracks(a)).unwrap_or_default(),
+            Self::Playlist(p) => lib.playlists.iter().find(|l| l.id == p).map(|l| l.tracks.clone()).unwrap_or_default(),
+            Self::Track(t) => vec![t],
+            Self::Loved => {
+                // A set: the download order shouldn't change with every reload of a hash map.
+                let loved: BTreeSet<TrackUid> = lib
+                    .likes
+                    .iter()
+                    .filter(|(_, f)| **f == Feeling::Love)
+                    .filter_map(|(r, _)| lib.by_recording.get(r).copied())
+                    .collect();
+                loved.into_iter().collect()
+            }
+        }
+    }
+
+    /// Its name on screen.
+    pub fn title(self, lib: &Library) -> String {
+        match self {
+            Self::Album(g) => lib.album(g).map(|a| format!("{} — {}", a.title, a.credit)),
+            Self::Artist(a) => lib.artist(a).map(|a| a.name.clone()),
+            Self::Playlist(p) => lib.playlists.iter().find(|l| l.id == p).map(|l| l.name.clone()),
+            Self::Track(t) => lib.track(t).map(|t| format!("{} — {}", t.title, t.credit)),
+            Self::Loved => Some("Loved songs".to_owned()),
+        }
+        .unwrap_or_else(|| "(no longer in the library)".to_owned())
+    }
+}
+
+/// One downloaded track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfflineFile {
+    pub track: TrackUid,
+    pub bytes: u64,
+    pub quality: Quality,
+    /// A pin wants it: never evicted.
+    pub pinned: bool,
+    pub duration_ms: Option<u64>,
+    pub skips: Vec<SkipDto>,
+    /// So ReplayGain and gapless album joins work offline.
+    pub sound: TrackSound,
+    pub used_at: i64,
+}
+
+/// How this device keeps music (the device's own choice, not the account's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OfflineSettings {
+    /// What is downloaded from now on; files already here stay as they are.
+    pub quality: Quality,
+    pub smart: bool,
+    pub smart_bytes: u64,
+}
+
+impl Default for OfflineSettings {
+    fn default() -> Self {
+        Self { quality: Quality::Original, smart: false, smart_bytes: SMART_BYTES }
+    }
+}
+
+impl OfflineSettings {
+    /// The next (or previous) smart-cache choice: off, then each budget.
+    #[must_use]
+    pub fn step_smart(self, forward: bool) -> Self {
+        let now = if self.smart { BUDGETS.iter().position(|b| *b >= self.smart_bytes).map_or(1, |i| i + 1) } else { 0 };
+        let n = BUDGETS.len() + 1;
+        match if forward { (now + 1) % n } else { (now + n - 1) % n } {
+            0 => Self { smart: false, ..self },
+            i => Self { smart: true, smart_bytes: BUDGETS[i - 1], ..self },
+        }
+    }
+
+    pub fn smart_label(self) -> String {
+        if self.smart {
+            format!("the next {AHEAD} songs and recent ones, up to {}", size_label(self.smart_bytes))
+        } else {
+            "off".to_owned()
+        }
+    }
+}
+
+/// "812 MB", "4.1 GB".
+pub fn size_label(bytes: u64) -> String {
+    let mb = bytes / (1 << 20);
+    if mb < 1024 { format!("{mb} MB") } else { format!("{}.{} GB", mb / 1024, (mb % 1024) * 10 / 1024) }
+}
+
+/// What a UI shows.
+#[derive(Debug, Clone, Default)]
+pub struct OfflineView {
+    pub settings: OfflineSettings,
+    pub pins: Vec<Pin>,
+    /// The tracks that play without the server.
+    pub here: Arc<HashSet<TrackUid>>,
+    pub bytes: u64,
+    /// Pinned songs still to download.
+    pub waiting: usize,
+    pub downloading: usize,
+    /// Why downloads are stuck, or the last song that couldn't be downloaded.
+    pub problem: Option<String>,
+}
+
+impl OfflineView {
+    pub fn pinned(&self, pin: Pin) -> bool {
+        self.pins.contains(&pin)
+    }
+
+    /// "3 pins · 120 songs · 4.1 GB · 12 to download".
+    pub fn line(&self) -> String {
+        if self.pins.is_empty() && self.here.is_empty() {
+            return "nothing kept on this device".to_owned();
+        }
+        let plural = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+        let mut parts = vec![plural(self.pins.len(), "pin"), plural(self.here.len(), "song"), size_label(self.bytes)];
+        if self.waiting + self.downloading > 0 {
+            parts.push(format!("{} to download", self.waiting + self.downloading));
+        }
+        parts.extend(self.problem.clone());
+        parts.join(" · ")
+    }
+}
+
+/// Where the files are.
+#[derive(Debug, Clone)]
+pub struct Files(PathBuf);
+
+impl Files {
+    pub fn new(dir: PathBuf) -> Self {
+        Self(dir)
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn path(&self, track: TrackUid) -> PathBuf {
+        self.0.join(format!("{track}.audio"))
+    }
+
+    fn part(&self, track: TrackUid) -> PathBuf {
+        self.0.join(format!("{track}.part"))
+    }
+}
+
+/// The handle a UI holds; cheap to clone.
+#[derive(Debug, Clone)]
+pub struct Offline {
+    mirror: Mirror,
+    changed: Arc<Notify>,
+    view: watch::Receiver<OfflineView>,
+}
+
+impl Offline {
+    /// Keep `pin` on this device, or stop keeping it.
+    pub async fn pin(&self, pin: Pin, on: bool) -> Result<(), MirrorError> {
+        self.mirror.set_pin(pin, on).await?;
+        self.changed.notify_one();
+        Ok(())
+    }
+
+    pub async fn set(&self, settings: OfflineSettings) -> Result<(), MirrorError> {
+        self.mirror.set_offline_settings(settings).await?;
+        self.changed.notify_one();
+        Ok(())
+    }
+
+    pub fn view(&self) -> watch::Receiver<OfflineView> {
+        self.view.clone()
+    }
+}
+
+/// The player's source: a file kept here, else `server`.
+#[derive(Debug)]
+pub struct LocalFirst<S> {
+    mirror: Mirror,
+    files: Files,
+    /// A copy the person asked for by name streams, even when another copy is here.
+    choice: CopyChoice,
+    server: Arc<S>,
+}
+
+impl<S: TrackSource + 'static> LocalFirst<S> {
+    pub fn new(mirror: Mirror, files: Files, choice: CopyChoice, server: S) -> Self {
+        Self { mirror, files, choice, server: Arc::new(server) }
+    }
+}
+
+/// The kept file of `track`, when its row and its bytes are both here.
+async fn kept(mirror: &Mirror, files: &Files, track: TrackUid) -> Option<OfflineFile> {
+    let file = mirror.offline_file(track).await.unwrap_or_else(|e| {
+        warn!(error = %e, "offline: can't read what is kept here; streaming");
+        None
+    })?;
+    let whole = std::fs::metadata(files.path(track)).is_ok_and(|m| m.len() == file.bytes);
+    if !whole {
+        warn!(%track, "offline: the kept file is gone or cut short; streaming");
+    }
+    whole.then_some(file)
+}
+
+impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
+    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
+        let (mirror, files, server) = (self.mirror.clone(), self.files.clone(), self.server.clone());
+        let asked_for_a_copy = self.choice.is_set(track);
+        Box::pin(async move {
+            if !asked_for_a_copy && let Some(f) = kept(&mirror, &files, track).await {
+                if let Err(e) = mirror.touch_offline_file(track).await {
+                    warn!(error = %e, "offline: couldn't note the play");
+                }
+                return Ok(Playable {
+                    source: Source::File(files.path(track)),
+                    streamed: !f.skips.is_empty(),
+                    duration: f.duration_ms.map(DurationMs),
+                    sound: f.sound,
+                });
+            }
+            server.source(track).await
+        })
+    }
+
+    fn skips(&self, track: TrackUid) -> BoxFuture<'static, Vec<SkipSegment>> {
+        let (mirror, files, server) = (self.mirror.clone(), self.files.clone(), self.server.clone());
+        Box::pin(async move {
+            match kept(&mirror, &files, track).await {
+                Some(f) => f.skips.into_iter().map(Into::into).collect(),
+                None => server.skips(track).await,
+            }
+        })
+    }
+}
+
+/// What the worker needs.
+#[derive(Debug, Clone)]
+pub(crate) struct Parts {
+    pub api: Api,
+    pub mirror: Mirror,
+    pub files: Files,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_smart_cache_steps_through_off_and_every_budget() {
+        let mut s = OfflineSettings::default();
+        assert_eq!(s.smart_label(), "off");
+        let mut seen = Vec::new();
+        for _ in 0..BUDGETS.len() {
+            s = s.step_smart(true);
+            assert!(s.smart);
+            seen.push(s.smart_bytes);
+        }
+        assert_eq!(seen, BUDGETS);
+        assert!(!s.step_smart(true).smart, "wraps to off");
+        assert_eq!(s.step_smart(false).smart_bytes, BUDGETS[BUDGETS.len() - 2]);
+    }
+
+    #[test]
+    fn the_line_counts_what_is_here_and_what_is_coming() {
+        let mut v = OfflineView::default();
+        assert_eq!(v.line(), "nothing kept on this device");
+        v.pins.push(Pin::Loved);
+        v.here = Arc::new([TrackUid::from_u128(1), TrackUid::from_u128(2)].into());
+        v.bytes = 4_400_000_000;
+        v.waiting = 3;
+        assert_eq!(v.line(), "1 pin · 2 songs · 4.0 GB · 3 to download");
+    }
+}

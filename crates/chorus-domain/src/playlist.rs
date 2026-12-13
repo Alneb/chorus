@@ -11,7 +11,7 @@
 use fractional_index::FractionalIndex;
 use serde::{Deserialize, Serialize};
 
-use crate::id::RecordingId;
+use crate::id::{LibraryDirId, RecordingId};
 
 crate::wire_enum! {
     /// `playlist.kind`.
@@ -22,6 +22,23 @@ crate::wire_enum! {
         Smart = "smart",
         /// Mirrors a playlist made elsewhere (a ListenBrainz "created for" list), refreshed.
         External = "external",
+        /// Made and refreshed by chorus (`Generator`): read-only, "save a copy" makes a static
+        /// one (owner, session 009).
+        Generated = "generated",
+    }
+}
+
+crate::wire_enum! {
+    /// Which chorus feature makes a `Generated` playlist (`playlist.generator`).
+    pub enum Generator {
+        /// Songs captured from streams by the Atlas plugin (M7).
+        Captured = "captured",
+        /// New releases of followed artists (M10).
+        ReleaseRadar = "release_radar",
+        /// Daily mixes (M9).
+        DailyMix = "daily_mix",
+        /// Discovery mixes from outside the library (phase E).
+        Discover = "discover",
     }
 }
 
@@ -79,6 +96,82 @@ impl FileFormat {
 
     /// The formats chorus writes for a playlist of its own (a JSPF is only kept where imported).
     pub const MIRRORED: [Self; 2] = [Self::M3u8, Self::Xspf];
+}
+
+crate::wire_enum! {
+    /// What a playlist file's stored path is relative to (`playlist_file.place`).
+    pub enum FilePlace {
+        /// The playlist folder: the `playlist_dir` setting, or `Playlists/` in the oldest
+        /// library folder when unset. chorus' own files live here.
+        PlaylistDir = "playlist_dir",
+        /// A library folder, named by id: an imported source inside the music.
+        LibraryDir = "library_dir",
+        /// Anywhere else (an imported source outside every folder).
+        Absolute = "absolute",
+    }
+}
+
+/// Where a playlist file is, independent of which library folder happens to be first (the
+/// schema audit: a path relative to "the first folder" changed meaning when folders did).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum FileLocation {
+    /// Relative to the playlist folder (`owner/Moods/Late.m3u8`).
+    PlaylistDir(String),
+    /// Relative to a library folder.
+    LibraryDir(LibraryDirId, String),
+    /// An absolute path.
+    Absolute(String),
+}
+
+impl FileLocation {
+    /// From the stored columns; `None` when they don't agree (the table's CHECKs say the same).
+    pub fn from_parts(place: FilePlace, dir: Option<LibraryDirId>, path: String) -> Option<Self> {
+        let absolute = path.starts_with('/');
+        match (place, dir) {
+            (FilePlace::PlaylistDir, None) if !absolute && !path.is_empty() => Some(Self::PlaylistDir(path)),
+            (FilePlace::LibraryDir, Some(d)) if !absolute && !path.is_empty() => Some(Self::LibraryDir(d, path)),
+            (FilePlace::Absolute, None) if absolute => Some(Self::Absolute(path)),
+            _ => None,
+        }
+    }
+
+    pub const fn place(&self) -> FilePlace {
+        match self {
+            Self::PlaylistDir(_) => FilePlace::PlaylistDir,
+            Self::LibraryDir(..) => FilePlace::LibraryDir,
+            Self::Absolute(_) => FilePlace::Absolute,
+        }
+    }
+
+    pub const fn dir(&self) -> Option<LibraryDirId> {
+        match self {
+            Self::LibraryDir(d, _) => Some(*d),
+            Self::PlaylistDir(_) | Self::Absolute(_) => None,
+        }
+    }
+
+    pub fn path(&self) -> &str {
+        match self {
+            Self::PlaylistDir(p) | Self::LibraryDir(_, p) | Self::Absolute(p) => p,
+        }
+    }
+
+    /// Whether chorus wrote it (its own files are in the playlist folder; sources are elsewhere).
+    pub const fn is_mirror(&self) -> bool {
+        matches!(self, Self::PlaylistDir(_))
+    }
+}
+
+/// One text per location, for logs (it holds a row id: never sent to clients; the portable form
+/// with the directory uuid is the services' `Places::portable`).
+impl std::fmt::Display for FileLocation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::PlaylistDir(p) => write!(f, "playlist_dir:{p}"),
+            Self::LibraryDir(d, p) => write!(f, "library_dir:{}:{p}", d.raw()),
+            Self::Absolute(p) => write!(f, "absolute:{p}"),
+        }
+    }
 }
 
 /// What matching an entry found. The recording exists exactly when it is resolved, which the
@@ -247,6 +340,23 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn file_locations_round_trip_through_their_columns_and_refuse_mixed_ones() {
+        let d = crate::id::Id::from_raw(3);
+        for l in [
+            FileLocation::PlaylistDir("owner/Late.m3u8".into()),
+            FileLocation::LibraryDir(d, "Sync/LB/w26.jspf".into()),
+            FileLocation::Absolute("/elsewhere/x.m3u8".into()),
+        ] {
+            assert_eq!(FileLocation::from_parts(l.place(), l.dir(), l.path().to_owned()), Some(l.clone()));
+        }
+        assert_eq!(FileLocation::from_parts(FilePlace::LibraryDir, None, "a".into()), None, "no folder");
+        assert_eq!(FileLocation::from_parts(FilePlace::PlaylistDir, Some(d), "a".into()), None, "a folder too many");
+        assert_eq!(FileLocation::from_parts(FilePlace::Absolute, None, "rel".into()), None, "not absolute");
+        assert_eq!(FileLocation::from_parts(FilePlace::PlaylistDir, None, "/abs".into()), None, "absolute");
+        assert_eq!(FileLocation::LibraryDir(d, "a.m3u8".into()).to_string(), "library_dir:3:a.m3u8");
+    }
 
     #[test]
     fn access_follows_roles() {

@@ -17,44 +17,21 @@ use chorus_domain::entity::{Artist, Event, Recording, Release, ReleaseGroup, Rev
 use chorus_domain::id::{EventUid, Id, ReviewUid, Uid, UserId};
 use chorus_domain::identity::Evidence;
 use chorus_domain::scope::{AdminScope, CurateScope, LibraryScope};
-use chorus_store::{
-    Actor, Decision, EventFilter, EventRow, HasUid, MergeKind, ReviewFilter, ReviewRow, StoreError, WriteTx,
-};
+use chorus_services::model::{Actor, Decision, EventFilter, EventRow, HasUid, MergeKind, ReviewFilter, ReviewRow};
 use chorus_wire::curation::{
     BatchDecided, CodecCount, CuratorDto, Decide, DecideBatch, Decided, EventDto, EventPage, IdentifySummary,
     JobsStatus, LibraryRef, LibraryStats, MbLookups, MergeRequest, OutboxCountDto, ReviewDto, ReviewPage,
     ScanReportDto, ScanStatus, SetCurator, SideDto, SideFacts,
 };
 use serde::Deserialize;
-use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, live};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
-
-/// A store refusal as the caller's answer; anything else is logged and a 500.
-fn store_err(e: StoreError) -> ApiError {
-    match e {
-        StoreError::NotFound(what) => ApiError::NotFound(what),
-        StoreError::Forbidden(why) => ApiError::NotAllowed(why),
-        StoreError::Refused(why) => ApiError::Invalid(why),
-        e => {
-            warn!(error = %e, "curation store error");
-            ApiError::Internal
-        }
-    }
-}
 
 fn me(auth: &Authed<CurateScope>) -> UserId {
     auth.principal.user().id
-}
-
-/// Run `f` in one write transaction, committed only when it succeeds (so a batch is all or nothing).
-async fn write<T>(state: &ApiState, f: impl AsyncFnOnce(&mut WriteTx) -> Result<T, StoreError>) -> Result<T, ApiError> {
-    let mut tx = state.store.write().await.map_err(store_err)?;
-    let out = f(&mut tx).await.map_err(store_err)?;
-    tx.commit().await.map_err(store_err)?;
-    Ok(out)
 }
 
 /// A uuid the store holds as text, as a typed reference of `entity`'s kind.
@@ -98,7 +75,7 @@ async fn review_dto(state: &ApiState, row: ReviewRow) -> Result<ReviewDto, ApiEr
     if let Some(entity) = row.kind.merges() {
         for subject in &row.subjects {
             let Some(subject_ref) = library_ref(entity, subject) else { continue };
-            let now = state.store.review_side(entity, subject).await.map_err(store_err)?;
+            let now = state.svc().curation().review_side(entity, subject).await.map_err(service_err)?;
             sides.push(SideDto {
                 subject: subject_ref,
                 now: now.and_then(|f| {
@@ -126,7 +103,7 @@ async fn review_dto(state: &ApiState, row: ReviewRow) -> Result<ReviewDto, ApiEr
         created_at: row.created_at,
         decided_at: row.decided_at,
         event: row.event,
-        decidable: row.state == ReviewState::Open && chorus_store::review_decidable(row.kind),
+        decidable: row.state == ReviewState::Open && chorus_services::curation::decidable(row.kind),
     })
 }
 
@@ -146,8 +123,8 @@ pub async fn reviews(
         limit: q.limit.unwrap_or(50).min(500),
         offset: q.offset.unwrap_or(0),
     };
-    let (rows, total) = state.store.reviews(filter).await.map_err(store_err)?;
-    let open = state.store.open_reviews().await.map_err(store_err)?;
+    let (rows, total) = state.svc().curation().reviews(filter).await.map_err(service_err)?;
+    let open = state.svc().curation().open_reviews().await.map_err(service_err)?;
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
         items.push(review_dto(&state, row).await?);
@@ -164,19 +141,23 @@ pub async fn review(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Review>,
 ) -> Result<Json<ReviewDto>, ApiError> {
-    let row = state.store.review(id).await.map_err(store_err)?.ok_or(ApiError::NotFound("review"))?;
+    let row = state.svc().curation().review(id).await.map_err(service_err)?.ok_or(ApiError::NotFound("review"))?;
     Ok(Json(review_dto(&state, row).await?))
 }
 
-/// Decide one item inside `tx`, as the caller.
-async fn decide_in(
-    tx: &mut WriteTx,
-    (id, uid): (Id<Review>, ReviewUid),
-    verdict: chorus_domain::curation::Verdict,
+/// Decide items in one transaction as `user` (all or none); each answer, and the event it made.
+async fn decide_all(
+    state: &ApiState,
+    items: &[((Id<Review>, ReviewUid), chorus_domain::curation::Verdict)],
     user: UserId,
-) -> Result<(Decided, Option<i64>), StoreError> {
-    let outcome = tx.decide_review(id, verdict, user).await?;
-    Ok((Decided { id: uid, outcome: outcome.wire(), event: None }, outcome.event()))
+) -> Result<Vec<(Decided, Option<i64>)>, ApiError> {
+    let rows: Vec<_> = items.iter().map(|&((id, _), verdict)| (id, verdict)).collect();
+    let outcomes = state.svc().curation().decide_reviews(&rows, user).await.map_err(service_err)?;
+    Ok(items
+        .iter()
+        .zip(outcomes)
+        .map(|(&((_, uid), _), o)| (Decided { id: uid, outcome: o.wire(), event: None }, o.event()))
+        .collect())
 }
 
 /// The public id of an event made in a transaction that has committed.
@@ -199,7 +180,8 @@ pub async fn decide(
     Json(body): Json<Decide>,
 ) -> Result<Json<Decided>, ApiError> {
     let user = me(&auth);
-    let (mut decided, event) = write(&state, async |tx| decide_in(tx, (id, uid), body.verdict, user).await).await?;
+    let (mut decided, event) =
+        decide_all(&state, &[((id, uid), body.verdict)], user).await?.pop().ok_or(ApiError::Internal)?;
     decided.event = event_uid(&state, event).await?;
     Ok(Json(decided))
 }
@@ -219,14 +201,7 @@ pub async fn decide_batch(
     for d in &body.decisions {
         items.push(((live(&state, d.id).await?, d.id), d.verdict));
     }
-    let results = write(&state, async |tx| {
-        let mut out = Vec::with_capacity(items.len());
-        for &(item, verdict) in &items {
-            out.push(decide_in(tx, item, verdict, user).await?);
-        }
-        Ok(out)
-    })
-    .await?;
+    let results = decide_all(&state, &items, user).await?;
     let mut decided = Vec::with_capacity(results.len());
     for (mut d, event) in results {
         d.event = event_uid(&state, event).await?;
@@ -305,7 +280,7 @@ pub async fn history(
     Query(q): Query<HistoryQuery>,
 ) -> Result<Json<EventPage>, ApiError> {
     let filter = q.filter(&state).await?;
-    let rows = state.store.events(&filter).await.map_err(store_err)?;
+    let rows = state.svc().curation().events(&filter).await.map_err(service_err)?;
     Ok(Json(event_page(rows, filter.limit)))
 }
 
@@ -329,12 +304,18 @@ pub async fn entity_history(
         LibraryRef::Release(u) => u.to_string(),
         LibraryRef::Recording(u) => u.to_string(),
     };
-    let rows = state.store.entity_events(kind, &text, &filter).await.map_err(store_err)?;
+    let rows = state.svc().curation().entity_events(kind, &text, &filter).await.map_err(service_err)?;
     Ok(Json(event_page(rows, filter.limit)))
 }
 
 pub(crate) async fn event_by_id(state: &ApiState, id: i64) -> Result<EventDto, ApiError> {
-    let row = state.store.event(Id::from_raw(id)).await.map_err(store_err)?.ok_or(ApiError::NotFound("event"))?;
+    let row = state
+        .svc()
+        .curation()
+        .event(Id::from_raw(id))
+        .await
+        .map_err(service_err)?
+        .ok_or(ApiError::NotFound("event"))?;
     Ok(event_dto(row))
 }
 
@@ -352,7 +333,7 @@ pub async fn undo(
     Found { id, .. }: Found<Event>,
 ) -> Result<Json<EventDto>, ApiError> {
     let actor = Actor::User(me(&auth));
-    let split = write(&state, async |tx| tx.undo_event(id.raw(), &actor).await).await?;
+    let split = state.svc().curation().undo_event(id.raw(), &actor).await.map_err(service_err)?;
     Ok(Json(event_by_id(&state, split).await?))
 }
 
@@ -382,14 +363,14 @@ pub async fn merge(
         scorer: None,
         features: None,
     };
-    let event = write(&state, async |tx| tx.merge(kind, from, into, &why).await).await?;
+    let event = state.svc().curation().merge(kind, from, into, &why).await.map_err(service_err)?;
     Ok((StatusCode::CREATED, Json(event_by_id(&state, event).await?)))
 }
 
 // ───────────────────────────── scans, stats and jobs ─────────────────────────────
 
 async fn scan_status(state: &ApiState) -> Result<ScanStatus, ApiError> {
-    let last = state.store.last_scan().await.map_err(store_err)?;
+    let last = state.svc().curation().last_scan().await.map_err(service_err)?;
     let identify: Option<IdentifySummary> = state.scans.last_identify();
     Ok(ScanStatus {
         running: state.scans.progress(),
@@ -441,7 +422,7 @@ pub async fn stats(
     _auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<LibraryStats>, ApiError> {
-    let c = state.store.counts().await.map_err(store_err)?;
+    let c = state.svc().curation().counts().await.map_err(service_err)?;
     let mut by_codec: Vec<CodecCount> =
         c.by_codec.into_iter().map(|(codec, files)| CodecCount { codec, files }).collect();
     by_codec.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| a.codec.cmp(&b.codec)));
@@ -461,13 +442,21 @@ pub async fn stats(
     responses((status = 200, body = JobsStatus), (status = 403, body = ErrorBody)))]
 pub async fn jobs(_auth: Authed<AdminScope>, State(state): State<Arc<ApiState>>) -> Result<Json<JobsStatus>, ApiError> {
     let now = chorus_domain::time::UnixMs(crate::now_ms());
-    let mb = state.store.mb_lookup_counts(now).await.map_err(store_err)?;
-    let outbox = state.store.outbox_counts_by_account().await.map_err(store_err)?;
+    let mb = state.svc().curation().mb_lookup_counts(now).await.map_err(service_err)?;
+    let outbox = state.svc().curation().outbox_counts_by_account().await.map_err(service_err)?;
     Ok(Json(JobsStatus {
         musicbrainz: MbLookups { matched: mb.matched, waiting: mb.waiting, due: mb.due },
         outbox: outbox
             .into_iter()
-            .map(|o| OutboxCountDto { user: o.user, sink: o.sink, listens: o.listens, state: o.state, count: o.count })
+            .map(|o| OutboxCountDto {
+                user: o.user,
+                sink: o.sink,
+                account: o.account,
+                base_url: o.base_url,
+                listens: o.listens,
+                state: o.state,
+                count: o.count,
+            })
             .collect(),
         scan: state.scans.progress(),
     }))
@@ -485,7 +474,8 @@ pub async fn set_curator(
     Json(body): Json<SetCurator>,
 ) -> Result<Json<CuratorDto>, ApiError> {
     let user = crate::accounts::named(&state, uid).await?;
-    write(&state, async |tx| tx.set_curator(user.id, body.curator).await).await?;
-    let user = state.store.user_by_id(user.id).await.map_err(store_err)?.ok_or(ApiError::NotFound("user"))?;
+    state.svc().accounts().set_curator(user.id, body.curator).await.map_err(service_err)?;
+    let user =
+        state.svc().accounts().user_by_id(user.id).await.map_err(service_err)?.ok_or(ApiError::NotFound("user"))?;
     Ok(Json(CuratorDto { id: user.uid, curates: user.curates(), curator: user.curator, user: user.name }))
 }
