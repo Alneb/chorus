@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 23:41:13 CET
+Last regenerated: 2026-12-13 23:42:35 CET
 
 ## Summary
 
-- Commits: 827
+- Commits: 829
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,8 +13,10 @@ Last regenerated: 2026-12-13 23:41:13 CET
 ## Graph
 
 ```
-* 26924c49 2026-12-13 alneb  (HEAD -> main) feat: like every song of a playlist at once, and download a whole album in one step
-* 4cfa9f03 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 3d62e9e9 2026-12-13 alneb  (HEAD -> main) fix(image): ship requirements-deps.txt beside the extractor so its self-updates work; the no-sandbox warning says why (forced, or nothing usable)
+* 4750562e 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 26924c49 2026-12-13 alneb  feat: like every song of a playlist at once, and download a whole album in one step
+* 4cfa9f03 2026-12-13 alneb  docs: history
 * 60245ef0 2026-12-13 alneb  feat: the Server page reworked (an overview with problems, then tabs) and Tidy up inbox-first; the apps keep recent music offline by default
 * f55c1d47 2026-12-13 alneb  docs: history
 * 2e1c4ca7 2026-12-13 alneb  refactor: pay back the debt the last commits raised (CI's docs gate failed on it); three exemptions fewer than before
@@ -1560,6 +1562,23 @@ Last regenerated: 2026-12-13 23:41:13 CET
 ```
 
 ## Commits with stats
+
+### 3d62e9e9 — fix(image): ship requirements-deps.txt beside the extractor so its self-updates work; the no-sandbox warning says why (forced, or nothing usable)
+
+- Author: alneb
+- Date: 2026-12-13
+
+ Dockerfile                                 | 2 ++
+ crates/chorus-providers/src/extract/mod.rs | 7 ++++++-
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+### 4750562e — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 45 +++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 41 insertions(+), 4 deletions(-)
 
 ### 26924c49 — feat: like every song of a playlist at once, and download a whole album in one step
 
