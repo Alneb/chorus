@@ -1,0 +1,28 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT y.year AS \"year!: i32\", COUNT(*) AS \"albums!: i64\"\n               FROM album_front f JOIN release r ON r.id = f.release_id AND r.hidden = 0 AND r.owned = 1\n               JOIN release_year y ON y.release_id = r.id\n               WHERE y.year IS NOT NULL GROUP BY y.year ORDER BY y.year DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "year!: i32",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "albums!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "3d8088129bf56386bad19cdf4eae1c7d48e7947edc6fb1ec09b4c37b18dc6cc2"
+}
