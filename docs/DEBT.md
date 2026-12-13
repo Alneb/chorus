@@ -10,7 +10,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 6 | 6 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 27 | 27 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Functions over 80 lines (production code) | 26 | 26 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 7 | 7 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 58 | 58 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 11 | 11 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
@@ -18,7 +18,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Files doing several unrelated jobs (cohesion split candidates) | 10 | 10 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 76 | 76 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
-| Public functions only tests call | 29 | 29 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
+| Public functions only tests call | 26 | 26 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 46 | 46 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,
@@ -103,7 +103,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-store/src/merge.rs:1246 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:326 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:490 clippy::expect_used, clippy::missing_panics_doc`
-- `crates/chorus-tui/src/app.rs:933 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
+- `crates/chorus-tui/src/app.rs:789 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-tui/src/art.rs:269 deprecated`
 - `crates/chorus-tui/src/ui/mod.rs:340 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-api/tests/it/common/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
@@ -152,12 +152,11 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (27)
+### Functions over 80 lines (production code) (26)
 
 | File | Count |
 |---|---:|
 | `crates/chorus-store/src/catalog.rs` | 2 |
-| `crates/chorus-tui/src/app.rs` | 2 |
 | `crates/chorus-api/src/lib.rs` | 1 |
 | `crates/chorus-client-core/src/writes.rs` | 1 |
 | `crates/chorus-perf/src/scrobbles.rs` | 1 |
@@ -180,6 +179,7 @@ None.
 | `crates/chorus-store/src/search.rs` | 1 |
 | `crates/chorus-subsonic/src/lib.rs` | 1 |
 | `crates/chorus-tui/src/action.rs` | 1 |
+| `crates/chorus-tui/src/app.rs` | 1 |
 | `crates/chorus-tui/src/ui/mod.rs` | 1 |
 
 <details><summary>every location</summary>
@@ -207,9 +207,8 @@ None.
 - `crates/chorus-store/src/scrobble.rs:637 append_play_events (91 lines)`
 - `crates/chorus-store/src/search.rs:146 search_library (98 lines)`
 - `crates/chorus-subsonic/src/lib.rs:430 dispatch (86 lines)`
-- `crates/chorus-tui/src/action.rs:232 group_of (91 lines)`
-- `crates/chorus-tui/src/app.rs:521 on_event (89 lines)`
-- `crates/chorus-tui/src/app.rs:1042 run (103 lines)`
+- `crates/chorus-tui/src/action.rs:233 group_of (92 lines)`
+- `crates/chorus-tui/src/app.rs:865 run (104 lines)`
 - `crates/chorus-tui/src/ui/mod.rs:296 draw_player (109 lines)`
 
 </details>
@@ -222,7 +221,7 @@ None.
 - `crates/chorus-store/src/merge.rs 1360 lines`
 - `crates/chorus-store/src/playlist.rs 1496 lines`
 - `crates/chorus-store/src/scrobble.rs 1515 lines`
-- `crates/chorus-tui/src/app.rs 2595 lines`
+- `crates/chorus-tui/src/app.rs 2234 lines`
 
 ### Layer exemptions (operations excused from a layer or a 2xx test) (58)
 
@@ -453,17 +452,17 @@ None.
 
 None.
 
-### Public functions only tests call (29)
+### Public functions only tests call (26)
 
 | File | Count |
 |---|---:|
-| `Api` | 4 |
 | `sound` | 3 |
 | `WriteTx` | 3 |
 | `OfflineSettings` | 2 |
 | `Uid` | 2 |
 | `LastFm` | 2 |
 | `Store` | 2 |
+| `Api` | 1 |
 | `ConnectHandle` | 1 |
 | `PlaylistPage` | 1 |
 | `Server` | 1 |
@@ -479,9 +478,6 @@ None.
 <details><summary>every location</summary>
 
 - `Api::check_extractor crates/chorus-client-core/src/api.rs:408`
-- `Api::full_album crates/chorus-client-core/src/api.rs:531`
-- `Api::full_artist crates/chorus-client-core/src/api.rs:536`
-- `Api::find_song crates/chorus-client-core/src/api.rs:541`
 - `sound::step_preset crates/chorus-client-core/src/audio/sound.rs:116`
 - `sound::equaliser_label crates/chorus-client-core/src/audio/sound.rs:127`
 - `sound::step_crossfade crates/chorus-client-core/src/audio/sound.rs:133`
@@ -550,15 +546,15 @@ None.
 
 <details><summary>every location</summary>
 
-- `App::run crates/chorus-tui/src/app.rs:1042 (CCN 96)`
-- `App::on_event crates/chorus-tui/src/app.rs:521 (CCN 56)`
+- `App::run crates/chorus-tui/src/app.rs:865 (CCN 97)`
+- `App::on_event crates/chorus-tui/src/app.rs:526 (CCN 56)`
 - `Method::parse crates/chorus-subsonic/src/lib.rs:161 (CCN 45)`
 - `title::classify crates/chorus-domain/src/title.rs:194 (CCN 34)`
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:430 (CCN 34)`
 - `ui::draw_player crates/chorus-tui/src/ui/mod.rs:296 (CCN 30)`
-- `App::activate crates/chorus-tui/src/app.rs:2002 (CCN 29)`
+- `App::activate crates/chorus-tui/src/app.rs:1647 (CCN 29)`
 - `WriteTx::edit_because crates/chorus-store/src/edit.rs:250 (CCN 27)`
-- `Key::parse crates/chorus-tui/src/action.rs:355 (CCN 27)`
+- `Key::parse crates/chorus-tui/src/action.rs:357 (CCN 27)`
 - `views::server_setting crates/chorus-tui/src/ui/views.rs:510 (CCN 26)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:169 (CCN 25)`
 - `sync::sync_change crates/chorus-api/src/sync.rs:126 (CCN 24)`
@@ -573,8 +569,8 @@ None.
 - `identity::judge_recordings crates/chorus-domain/src/identity.rs:124 (CCN 20)`
 - `Scanner::object crates/chorus-providers/src/import/json_stream.rs:214 (CCN 20)`
 - `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:286 (CCN 20)`
-- `Key::label crates/chorus-tui/src/action.rs:402 (CCN 20)`
-- `App::change_setting crates/chorus-tui/src/app.rs:1642 (CCN 20)`
+- `Key::label crates/chorus-tui/src/action.rs:404 (CCN 20)`
+- `App::change_setting crates/chorus-tui/src/app/settings.rs:24 (CCN 20)`
 - `sync::fetch crates/chorus-client-core/src/sync.rs:215 (CCN 19)`
 - `Change::entity crates/chorus-domain/src/change.rs:202 (CCN 19)`
 - `writes::apply crates/chorus-client-core/src/writes.rs:130 (CCN 18)`
@@ -595,7 +591,7 @@ None.
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
 - `Edit::place crates/chorus-store/src/edit.rs:126 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`
-- `App::overlay_list crates/chorus-tui/src/app.rs:1748 (CCN 16)`
+- `App::overlay_list crates/chorus-tui/src/app.rs:1468 (CCN 16)`
 
 </details>
 

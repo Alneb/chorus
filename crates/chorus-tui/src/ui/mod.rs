@@ -569,8 +569,15 @@ fn view_picks(app: &App) -> Picks {
             (Ps, A::PlaylistCopy, "copy"),
             (Ps, A::PlaylistDelete, "delete"),
         ],
+        View::Discover if !app.discover.pages.is_empty() => &[
+            (Li, A::Activate, "play · open"),
+            (Li, A::Enqueue, "enqueue"),
+            (G, A::Love, "love"),
+            (G, A::StarAlbum, "save album"),
+            (G, A::Home, "back"),
+        ],
         View::Discover => &[
-            (Li, A::Activate, "play"),
+            (Li, A::Activate, "play · open"),
             (Li, A::Enqueue, "enqueue"),
             (Li, A::PlayNext, "play next"),
             (G, A::Love, "love"),

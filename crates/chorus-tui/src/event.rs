@@ -63,6 +63,8 @@ pub enum Event {
     Outside(Vec<TrackDto>),
     /// The stream providers' health, one line (Discover's header before a search).
     DiscoverProviders(Result<String, String>),
+    /// An album or artist in full, or the offers to choose a song from.
+    Full(Result<Box<chorus_client_core::whole::FullPage>, String>),
     /// The Discover home's rows.
     DiscoverHome(Result<Vec<chorus_client_core::discover::HomeRow>, String>),
     /// One line for the status bar.

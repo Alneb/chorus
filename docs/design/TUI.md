@@ -221,7 +221,7 @@ Rendered from the action table, so a rebinding in `keys.toml` shows; key in the 
 | Queue | `Enter` play · `x` remove · `J` move · `r` shuffle on/off (G-224, built session 013) |
 | Library | `Enter` open · play · `o` page · `e` enqueue · `/` search |
 | Playlists | `Enter` open · `e` enqueue · `a` play next |
-| Discover | `Enter` play · `e` enqueue · `a` play next · love · `/` search; on the home: an artist's `Enter` opens their page or searches for them, hate = not interested; an empty search goes back to the home |
+| Discover | `Enter` play · `e` enqueue · `a` play next · love · `/` search; on the home: an artist's `Enter` opens their page or searches for them, hate = not interested; an empty search goes back to the home. An album or artist opens in full [G-366]: every track, missing albums too; `Enter` plays (a song without a known stream is looked for, and asked about when unsure), `S` saves the album, `Esc` goes back. `W` on a library album or artist page opens the same |
 | Search (typing) | type to search · `Esc` results |
 | Search (results) | `Enter` play · open · `o` page · `e` enqueue · `/` type |
 | Settings | `→` change · `←` back · `Esc` home |
@@ -551,6 +551,7 @@ _Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
 _Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing; the Queue view's sections, G-154; edition pins and the copy preference, G-212)._
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
 _Updated in session-017 — 2026-12-12 (Discover rows play)._
+_Updated after session-017 — 2026-12-13 (albums and artists in full)._
 _Updated after session-017 — 2026-12-12 (marked rows, G-091)._
 _Updated after session-017 — 2026-12-12 (owner requests, G-314–G-320)._
 _Updated after session-017 — 2026-12-12 (the Genres popup)._

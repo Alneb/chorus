@@ -6,10 +6,10 @@
   "ignored_tests": 6,
   "layer_exemptions": 58,
   "long_files": 7,
-  "long_functions": 27,
+  "long_functions": 26,
   "split_candidates": 10,
   "test_binaries": 11,
-  "test_only_pub_fns": 29,
+  "test_only_pub_fns": 26,
   "todos": 0,
   "unused_pub_fns": 0,
   "unwraps_in_src": 0

@@ -32,7 +32,8 @@ impl App {
             View::Library => Some(ListKind::Library),
             View::Playlists => Some(ListKind::Playlists),
             View::Search => Some(ListKind::Search),
-            View::Discover => Some(ListKind::Discover),
+            // An open album or artist has its own order.
+            View::Discover => self.discover.pages.is_empty().then_some(ListKind::Discover),
             View::Page => match &self.page()?.kind {
                 page::Kind::Playlist(_) => Some(ListKind::Playlist),
                 page::Kind::Artist(_) => Some(ListKind::Artist),

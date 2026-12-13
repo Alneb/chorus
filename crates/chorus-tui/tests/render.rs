@@ -42,6 +42,9 @@ use ratatui_image::picker::Picker;
 #[path = "render/marks.rs"]
 mod marks;
 
+/// Albums and artists in full [G-366].
+#[path = "render/full.rs"]
+mod full;
 /// The Genres popup's step [G-245].
 #[path = "render/genres.rs"]
 mod genres;
@@ -625,6 +628,7 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
         a.snapshot.queue.entries().last().is_some_and(|e| a.track(e.track).is_some_and(|t| t.title.contains("(Live)")))
     })
     .await;
+    full::opens_and_closes(app);
     app.run(Action::ShowPlaylists);
     assert!(show("playlists", &screen(app)).contains("No playlists on the server yet."));
     app.run(Action::Settings);

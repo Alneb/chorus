@@ -27,6 +27,7 @@
 //! can feed it later (DISCOVERY.md §21); [`Aliases`] is today's in-memory book.
 
 use crate::matching::fold;
+use crate::stream_evidence::Reading;
 use crate::title::{RecordingVersion, Title};
 
 mod aliases;
@@ -643,15 +644,42 @@ fn artist_basis(w: &Wanted<'_>, o: &Offer<'_>, artist: f64) -> ArtistBasis {
     }
 }
 
-/// The rows' indices, best first; equal scores keep the provider's order.
-pub fn rank(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, StreamScore)> {
-    rank_with(w, offers, &Aliases::default())
+/// The wanted song in a reading's words. Only its names are taken: our length stays, and a reading of
+/// another version or length is another recording, whatever its ISRC says (shared ISRCs are common).
+fn read_as<'a>(w: &Wanted<'a>, r: &'a Reading) -> Option<Wanted<'a>> {
+    let same = wanted_version(w.title, w.album) == wanted_version(&r.title, r.album.as_deref());
+    let near = length_delta(w.duration_ms, r.duration_ms)
+        .is_none_or(|(len, d)| d <= MatchProfile::Own.length_tolerance_ms(len));
+    (same && near).then_some(Wanted {
+        title: &r.title,
+        artist: &r.artist,
+        album: r.album.as_deref(),
+        duration_ms: w.duration_ms.or(r.duration_ms),
+        origin: w.origin,
+    })
 }
 
-/// [`rank`] with alias evidence.
-pub fn rank_with(w: &Wanted<'_>, offers: &[Offer<'_>], aliases: &dyn NameEvidence) -> Vec<(usize, StreamScore)> {
-    let mut scored: Vec<(usize, StreamScore)> =
-        offers.iter().enumerate().map(|(i, o)| (i, score_with(w, o, aliases))).collect();
+/// The rows' indices, best first; equal scores keep the provider's order.
+pub fn rank(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, StreamScore)> {
+    rank_with(w, &[], offers, &Aliases::default())
+}
+
+/// [`rank`] with alias evidence and other readings of the wanted song: a row counts as well as it
+/// fits the best of them.
+pub fn rank_with(
+    w: &Wanted<'_>,
+    readings: &[Reading],
+    offers: &[Offer<'_>],
+    aliases: &dyn NameEvidence,
+) -> Vec<(usize, StreamScore)> {
+    let readings: Vec<Wanted<'_>> = readings.iter().filter_map(|r| read_as(w, r)).collect();
+    // Our own names are kept unless a reading fits better.
+    let best = |o: &Offer<'_>| {
+        let ours = score_with(w, o, aliases);
+        let others = readings.iter().map(|r| score_with(r, o, aliases));
+        others.fold(ours, |best, s| if s.total > best.total { s } else { best })
+    };
+    let mut scored: Vec<(usize, StreamScore)> = offers.iter().enumerate().map(|(i, o)| (i, best(o))).collect();
     scored.sort_by(|a, b| b.1.total.total_cmp(&a.1.total).then(a.0.cmp(&b.0)));
     scored
 }

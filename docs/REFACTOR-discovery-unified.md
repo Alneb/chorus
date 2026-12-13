@@ -305,6 +305,9 @@ rule (the first official one, the shortest if several), not by what the user has
   (corrected), so **no test has run yet**.
 - 2026-12-13, not compiled or tested yet: artists' photos by name (`ffb7541`, G-102); album tracks and
   artists' albums from the catalogue and MusicBrainz (`7332116`); albums and artists in full (§7b).
+- 2026-12-13, not compiled or tested yet: the TUI's pages for §7b (Enter on a Discover row, `W` on an album
+  or artist page, `S` saves); the matcher takes other readings of a song (§7a), used only by the search
+  evaluation so far (`--readings`).
 - The list above of what to resume stands for step 2: tests of store, providers, api, client-core, server, tui; clippy; the gate; then commit the
   guard, the contact and step 2 apart. Then the artists' photos (drafted, not applied).
 

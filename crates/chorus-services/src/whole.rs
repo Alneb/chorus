@@ -29,7 +29,6 @@ use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteArtist, RemoteHit, StreamError};
 use chorus_store::{AlbumRow, RowSource, Store, TrackRow};
-use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use crate::discover::Discover;
@@ -606,8 +605,9 @@ async fn record_of_artist(
 fn record_card(r: Record) -> Option<AlbumCard> {
     // A release can't be opened by its own page: only an album can.
     let opens = [RecordKind::Album, RecordKind::ReleaseGroup].contains(&r.reference.kind);
+    let kind = r.values(FieldId::ReleaseGroup(ReleaseGroupField::PrimaryType)).next().map(str::to_owned);
     opens.then(|| AlbumCard {
-        kind: r.values(FieldId::ReleaseGroup(ReleaseGroupField::PrimaryType)).next().map(str::to_owned),
+        kind,
         title: r.facts.title.unwrap_or_default(),
         date: r.facts.date,
         tracks: r.facts.track_count,

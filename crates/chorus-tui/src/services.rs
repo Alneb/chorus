@@ -19,6 +19,7 @@ use chorus_client_core::lyrics;
 use chorus_client_core::player::Command;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
+use chorus_client_core::whole::{self, Place};
 use chorus_client_core::writes::Op;
 use chorus_domain::id::{
     ArtistUid, CopyUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid, TrackUid,
@@ -242,6 +243,38 @@ impl Services {
         self.spawn(async move {
             let placed = client.api().materialise(&hit).await;
             Event::Materialised { track: placed.map(|m| Box::new(m.track)).map_err(|e| e.to_string()), then }
+        });
+    }
+
+    /// An album or artist with everything on it, ours or not.
+    pub fn open_full(&self, place: Place) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::Full(whole::open(client.api(), place).await.map(Box::new).map_err(|e| e.to_string()))
+        });
+    }
+
+    /// Look for a listed song's stream, then do `then` with it, or ask which one it is.
+    pub fn find_song(&self, id: String, title: String, then: HitUse) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            match whole::find(client.api(), &id, title.trim()).await {
+                Ok(whole::Found::Sure(hit)) => {
+                    let placed = client.api().materialise(&hit).await;
+                    Event::Materialised { track: placed.map(|m| Box::new(m.track)).map_err(|e| e.to_string()), then }
+                }
+                Ok(whole::Found::Choose(page)) => Event::Full(Ok(Box::new(page))),
+                Ok(whole::Found::Nothing(why)) => Event::Notice(why.to_owned()),
+                Err(e) => Event::Notice(format!("can't look for it: {e}")),
+            }
+        });
+    }
+
+    /// Love an album that isn't (all) here, and keep its streams.
+    pub fn save_album(&self, at: String) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::Notice(whole::save(client.api(), &at).await.unwrap_or_else(|e| format!("can't save it: {e}")))
         });
     }
 

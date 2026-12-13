@@ -1,6 +1,7 @@
 //! The Discover screen: shelves of what to play next, or the answer of a search.
 
 use chorus_client_core::discover::{HomeRow, Row};
+use chorus_client_core::whole::FullRow;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
@@ -13,6 +14,9 @@ use crate::app::App;
 /// Discover: the server's shelves, each thing with why; after a search of the stream providers, one
 /// row per hit with its source badge, kind, artists, album and length.
 pub(super) fn draw(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    if !app.discover.pages.is_empty() {
+        return draw_full(f, app, theme, area);
+    }
     let d = &app.discover;
     let sub = match (&d.answer, d.busy) {
         (_, true) => "searching…".to_owned(),
@@ -45,6 +49,24 @@ pub(super) fn draw(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         return empty(f, results, why);
     }
     list(f, &mut app.hits, theme, results, items, &mut app.discover.list);
+}
+
+/// An album or artist in full: what is here bold, the rest plain.
+fn draw_full(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let Some(v) = app.discover.pages.last_mut() else { return };
+    let rest = header(f, theme, area, &v.page.title, &v.page.sub);
+    if v.page.rows.is_empty() {
+        return empty(f, rest, "Nothing is known of it.");
+    }
+    let line = |r: &FullRow| {
+        let title = if r.here { theme.strong() } else { text() };
+        ListItem::new(Line::from(vec![
+            Span::styled(format!(" {}", r.title), title),
+            Span::styled(format!("   {}", r.more), dim()),
+        ]))
+    };
+    let items = v.page.rows.iter().map(line).collect();
+    list(f, &mut app.hits, theme, rest, items, &mut v.list);
 }
 
 fn home_line(theme: Theme, r: &HomeRow) -> Line<'static> {
