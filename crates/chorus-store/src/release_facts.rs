@@ -60,7 +60,7 @@ impl WriteTx {
 }
 
 impl Store {
-    /// Releases (shown or visiting) `source` was never asked about, or whose miss is due again: those whose tags
+    /// Releases `source` was never asked about, or whose miss is due again: those whose tags
     /// carry an MBID first (sure answers, one request each).
     pub async fn releases_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<ReleaseToAsk>> {
         self.releases_due(source, now, limit, None).await
@@ -88,7 +88,7 @@ impl Store {
             r#"SELECT q.id AS "id!: i64", q.key AS "key!: String" FROM (
                  SELECT r.id, r.mbid, 'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key
                  FROM release r JOIN track t ON t.release_id = r.id
-                 WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting)) AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q
+                 WHERE r.hidden = 0 AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
                WHERE c.query_key IS NULL OR c.check_again_at <= ?2
                ORDER BY q.mbid IS NULL, q.id LIMIT ?3"#,
@@ -142,13 +142,13 @@ impl Store {
         Ok(Some(ReleaseFacts { release, group: r.grp, query, recordings, artists: credit.artists }))
     }
 
-    /// Songs (shown or visiting) `source` was never asked about, or whose miss is due again.
+    /// Songs `source` was never asked about, or whose miss is due again.
     pub async fn recordings_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<RecordingToAsk>> {
         let (source, limit) = (source.as_str(), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT q.id AS "id!: i64", q.key AS "key!: String"
                FROM (SELECT id, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording r
-                     WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM recording_visiting))) q
+                     WHERE r.hidden = 0) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
                WHERE c.query_key IS NULL OR c.check_again_at <= ?2 ORDER BY q.id LIMIT ?3"#,
             source,

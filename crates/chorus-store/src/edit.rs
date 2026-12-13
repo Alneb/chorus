@@ -48,7 +48,7 @@ pub enum Edit {
     ArtistKind(Id<Artist>, Option<ArtistKind>),
     ArtistSortName(Id<Artist>, Option<String>),
     ArtistDisambiguation(Id<Artist>, Option<String>),
-    /// `true` locks the recording hidden; `false` lifts the lock (the scan's rule then decides).
+    /// `true` hides the recording; `false` shows it again.
     HideRecording(Id<Recording>, bool),
     CopyProvenance(Id<Copy>, Provenance),
     /// Move a track (with its copies) to a disc of another edition, or within its own; at the
@@ -309,6 +309,9 @@ impl WriteTx {
         ) {
             self.settle_library().await?;
         }
+        if let Edit::HideRecording(id, _) = edit {
+            self.record_albums_of(id.raw()).await?;
+        }
         match edit {
             Edit::HideRecording(id, true) => self.record(Change::Recording { id: *id, op: Op::Delete }),
             Edit::CopyProvenance(..) => {
@@ -431,6 +434,14 @@ impl WriteTx {
         for r in payload["releases"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
             self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
         }
+    }
+
+    /// A song hidden or shown again changes the page of every album it is on.
+    async fn record_albums_of(&mut self, recording: i64) -> Result<()> {
+        for r in self.releases_of(&[recording]).await? {
+            self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
+        }
+        Ok(())
     }
 
     /// A pin must name one of the album's own editions.
@@ -635,6 +646,9 @@ impl WriteTx {
             // Only a credit rule that no credit printed yet names no entity.
             return if payload.get("parts").is_some() { Ok(()) } else { Err(corrupt("event", payload)) };
         };
+        if entity == "recording" {
+            self.record_albums_of(id).await?;
+        }
         if let Some(c) = change_of(entity, id) {
             self.record(c);
         }

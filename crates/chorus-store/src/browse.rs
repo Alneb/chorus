@@ -218,7 +218,7 @@ impl Store {
         let (limit, offset) = (i64::from(limit), i64::from(offset));
         let ids = sqlx::query_scalar!(
             r#"SELECT a.id AS "id!: i64" FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
-               WHERE EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = a.id AND r.hidden = 0)
+               WHERE EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = a.id AND r.hidden = 0 AND r.owned = 1)
                ORDER BY al.sort_key, a.id
                LIMIT ?1 OFFSET ?2"#,
             limit,
@@ -237,9 +237,9 @@ impl Store {
         let list = id_list(ids)?;
         let rows = sqlx::query!(
             r#"SELECT al.artist_id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
-                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS "albums!: i64",
+                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
                       EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS "pictured!: i64"
-               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting))
+               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
             list
         )
@@ -266,9 +266,9 @@ impl Store {
         let raw = id.raw();
         let row = sqlx::query!(
             r#"SELECT al.text AS "name!: String", a.uuid AS "uid!: String",
-                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0) AS "albums!: i64",
+                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
                       EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS "pictured!: i64"
-               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting))
+               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.artist_id = ?1 AND al.is_primary = 1"#,
             raw
         )
@@ -286,15 +286,15 @@ impl Store {
         .transpose()
     }
 
-    /// Releases crediting an artist, oldest first.
+    /// The artist's albums here, oldest first; of an artist with none here, those somebody streamed.
     pub async fn albums_by_artist(&self, id: Id<Artist>, editions: Editions) -> Result<Vec<AlbumRow>> {
         let (raw, every) = (id.raw(), editions == Editions::Every);
         let ids = sqlx::query_scalar!(
             r#"SELECT r.id AS "id!: i64" FROM release r
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE (r.hidden = 0 OR (r.id IN (SELECT id FROM release_visiting) AND EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.hidden = 1)))
+               WHERE r.hidden = 0 AND (r.owned = 1 OR EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.owned = 0))
                  AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?1)
-                 AND (?2 OR r.hidden = 1 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
+                 AND (?2 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
                ORDER BY r.date_year, ra.text COLLATE NOCASE, r.id"#,
             raw,
             every
@@ -320,12 +320,12 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
-                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND (rec.hidden = 0 OR r.hidden = 1)) AS "songs!: i64",
-                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND (rec.hidden = 0 OR r.hidden = 1)) AS "duration!: i64",
+                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "songs!: i64",
+                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "duration!: i64",
                       (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
                         JOIN track t ON t.id = tg.track_id WHERE t.release_id = r.id GROUP BY g.id ORDER BY SUM(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
                FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting)) AND r.id IN (SELECT value FROM json_each(?1))"#,
+               WHERE r.hidden = 0 AND r.id IN (SELECT value FROM json_each(?1))"#,
             list
         )
         .fetch_all(self.reader())
@@ -416,8 +416,8 @@ impl Store {
         let raw = id.raw();
         let ids = sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN medium m ON m.id = t.medium_id
-               JOIN recording rec ON rec.id = t.recording_id JOIN release r ON r.id = t.release_id
-               WHERE t.release_id = ? AND (rec.hidden = 0 OR r.hidden = 1)
+               JOIN recording rec ON rec.id = t.recording_id
+               WHERE t.release_id = ? AND rec.hidden = 0
                ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id"#,
             raw
         )
@@ -457,7 +457,7 @@ impl Store {
     pub async fn tracks_page(&self, limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
         let (limit, offset) = (i64::from(limit), i64::from(offset));
         let ids =
-            sqlx::query_scalar!(r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE rec.hidden = 0 ORDER BY t.id LIMIT ?1 OFFSET ?2"#, limit, offset)
+            sqlx::query_scalar!(r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE rec.hidden = 0 AND rec.owned = 1 ORDER BY t.id LIMIT ?1 OFFSET ?2"#, limit, offset)
                 .fetch_all(self.reader())
                 .await?;
         self.track_rows(&ids).await
@@ -469,7 +469,7 @@ impl Store {
         let limit = i64::from(limit);
         let ids = sqlx::query_scalar!(
             r#"SELECT a.id AS "id!: i64" FROM artist a
-               WHERE a.id > ?1 AND EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = a.id AND r.hidden = 0)
+               WHERE a.id > ?1 AND EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = a.id AND r.hidden = 0 AND r.owned = 1)
                ORDER BY a.id LIMIT ?2"#,
             after,
             limit
@@ -484,7 +484,7 @@ impl Store {
     pub async fn albums_after(&self, after: i64, limit: u32) -> Result<Keyset<AlbumRow>> {
         let limit = i64::from(limit);
         let ids = sqlx::query_scalar!(
-            r#"SELECT id AS "id!: i64" FROM release WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2"#,
+            r#"SELECT id AS "id!: i64" FROM release WHERE id > ?1 AND hidden = 0 AND owned = 1 ORDER BY id LIMIT ?2"#,
             after,
             limit
         )
@@ -499,7 +499,7 @@ impl Store {
         let limit = i64::from(limit);
         let ids = sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id
-               WHERE t.id > ?1 AND rec.hidden = 0 ORDER BY t.id LIMIT ?2"#,
+               WHERE t.id > ?1 AND rec.hidden = 0 AND rec.owned = 1 ORDER BY t.id LIMIT ?2"#,
             after,
             limit
         )

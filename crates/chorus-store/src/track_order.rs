@@ -19,7 +19,7 @@ impl Store {
             TrackOrder::Newest => {
                 sqlx::query_scalar!(
                     r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id
-                   WHERE rec.hidden = 0 ORDER BY t.id DESC LIMIT ?1 OFFSET ?2"#,
+                   WHERE rec.hidden = 0 AND rec.owned = 1 ORDER BY t.id DESC LIMIT ?1 OFFSET ?2"#,
                     limit,
                     offset
                 )
@@ -29,7 +29,7 @@ impl Store {
             TrackOrder::ByTitle => {
                 sqlx::query_scalar!(
                     r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id
-                   WHERE rec.hidden = 0 ORDER BY t.title COLLATE NOCASE, t.id LIMIT ?1 OFFSET ?2"#,
+                   WHERE rec.hidden = 0 AND rec.owned = 1 ORDER BY t.title COLLATE NOCASE, t.id LIMIT ?1 OFFSET ?2"#,
                     limit,
                     offset
                 )
@@ -40,7 +40,7 @@ impl Store {
                 sqlx::query_scalar!(
                     r#"SELECT t.id AS "id!: i64" FROM track t JOIN recording rec ON rec.id = t.recording_id
                    LEFT JOIN artist_credit_part c ON c.credit_id = t.credit_id AND c.position = 0
-                   WHERE rec.hidden = 0
+                   WHERE rec.hidden = 0 AND rec.owned = 1
                    ORDER BY c.credited_as COLLATE NOCASE, t.title COLLATE NOCASE, t.id LIMIT ?1 OFFSET ?2"#,
                     limit,
                     offset

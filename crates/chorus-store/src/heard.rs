@@ -72,7 +72,7 @@ impl Store {
             r#"SELECT p.artist_id AS "id!: i64", count(*) AS "plays!: i64", max(l.listened_at) AS "last!: i64"
                FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
                JOIN recording c ON c.id = k.recording_id JOIN artist_credit_part p ON p.credit_id = c.credit_id
-               JOIN artist a ON a.id = p.artist_id AND (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting))
+               JOIN artist a ON a.id = p.artist_id AND a.hidden = 0
                WHERE l.user_id = ?1 AND l.listened_at >= ?2
                GROUP BY 1 ORDER BY CASE WHEN ?3 THEN count(*) END DESC, 3 DESC, 1 LIMIT ?4 OFFSET ?5"#,
             user,
@@ -143,12 +143,12 @@ impl Store {
             r#"WITH heard AS MATERIALIZED (
                    SELECT k.recording_id AS rec, count(*) AS plays, max(l.listened_at) AS last
                    FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
-                   JOIN recording c ON c.id = k.recording_id AND (c.hidden = 0 OR c.id IN (SELECT id FROM recording_visiting))
+                   JOIN recording c ON c.id = k.recording_id AND c.hidden = 0
                    WHERE l.user_id = ?1 AND l.listened_at >= ?2 GROUP BY k.recording_id),
                placed AS MATERIALIZED (
                    SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id
-                           WHERE t.recording_id = h.rec AND (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting))
-                           ORDER BY r.hidden, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last
+                           WHERE t.recording_id = h.rec AND r.hidden = 0
+                           ORDER BY r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last
                    FROM heard h)
                SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS "id!: i64", sum(p.plays) AS "plays!: i64", max(p.last) AS "last!: i64"
                FROM placed p JOIN track t ON t.id = p.track

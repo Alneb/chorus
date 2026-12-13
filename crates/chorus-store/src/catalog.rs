@@ -6,10 +6,10 @@
 //! The browse rows (`browse.rs`) stay as they are: they are the flat Subsonic-shaped views.
 //! These are the full shapes, for the native API and the web UI.
 //!
-//! **Hidden rows.** Every read takes a [`HiddenRows`]: with `Exclude` (what every route passes
-//! until the per-user "show hidden songs" setting exists) a hidden row reads as absent, the
-//! same as the browse reads. A hidden recording's copies are all gone by definition, so for
-//! copies `Exclude` means "present copies only".
+//! **Hidden rows.** Every read takes a [`HiddenRows`]: with `Exclude` a hidden row reads as
+//! absent, the same as the browse reads; for copies it also means "present copies only". Lists
+//! name owned albums only; a read by id and the snapshot walk answer whatever nobody hid
+//! (DISCOVERY.md §Reachable, owned, hidden).
 //!
 //! **Not applied yet:** `user_override`. The manual-edits step (A6, next) is its first writer
 //! and adds it to these reads (decided by the owner's coordinator, session 007).
@@ -71,6 +71,8 @@ pub struct GroupRow {
     pub mbid: Option<String>,
     /// Every edition is hidden.
     pub hidden: bool,
+    /// An edition is owned: the album is in the library's lists.
+    pub owned: bool,
     /// When the library first held it (its row was made: the first scan that found it).
     pub added: chorus_domain::time::UnixMs,
 }
@@ -119,7 +121,7 @@ pub struct EditionTrackRow {
     pub title: String,
     pub credit: Vec<CreditPartRow>,
     pub duration_ms: Option<u64>,
-    /// Its recording is hidden (no present copy).
+    /// A person hid its recording.
     pub hidden: bool,
     /// `/stream/{track}` has a file to play for it.
     pub playable: bool,
@@ -137,6 +139,8 @@ pub struct RecordingDetail {
     pub mbid: Option<String>,
     pub version: Option<RecordingVersion>,
     pub hidden: bool,
+    /// A file of it is here.
+    pub owned: bool,
     pub appearances: Vec<AppearanceRow>,
     pub roles: Vec<RoleRow>,
 }
@@ -240,6 +244,8 @@ pub struct ArtistProfileRow {
     pub disambiguation: Option<String>,
     pub mbid: Option<String>,
     pub hidden: bool,
+    /// An owned release credits them: they are in the library's artist list.
+    pub owned: bool,
     pub aliases: Vec<AliasRow>,
     pub relations: Vec<RelationRow>,
     /// The albums whose editions credit the artist, oldest first.
@@ -314,7 +320,7 @@ impl Store {
             r#"SELECT g.id AS "id!: i64" FROM release_group g
                JOIN release r ON r.id = COALESCE(g.default_release_id, (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id))
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE ?3 OR EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0)
+               WHERE EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (?3 OR v.hidden = 0))
                ORDER BY ra.text COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2"#,
             limit,
             offset,
@@ -428,7 +434,7 @@ impl Store {
         let (limit, all) = (i64::from(limit), hidden.include());
         let ids = sqlx::query_scalar!(
             r#"SELECT g.id AS "id!: i64" FROM release_group g
-               WHERE g.id > ?1 AND (?3 OR EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0))
+               WHERE g.id > ?1 AND EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (?3 OR v.hidden = 0))
                ORDER BY g.id LIMIT ?2"#,
             after,
             limit,
@@ -465,7 +471,8 @@ impl Store {
                        WHERE r.release_group_id = g.id ORDER BY (r.id = g.default_release_id) DESC, r.id LIMIT 1) AS "title!: String",
                       ifnull(CAST(substr(g.first_date, 1, 4) AS INTEGER), (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id)) AS "first_year?: i64",
                       (SELECT COUNT(*) FROM release r WHERE r.release_group_id = g.id AND (?2 OR r.hidden = 0)) AS "editions!: i64",
-                      NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS "hidden!: bool"
+                      NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS "hidden!: bool",
+                      EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1) AS "owned!: bool"
                FROM release_group g LEFT JOIN release dr ON dr.id = g.default_release_id
                WHERE g.id IN (SELECT value FROM json_each(?1))"#,
             list,
@@ -491,6 +498,7 @@ impl Store {
                 pinned: r.pinned == 1,
                 mbid: r.mbid,
                 hidden: r.hidden,
+                owned: r.owned,
                 added: chorus_domain::time::UnixMs(r.added),
             };
             out.push((r.id, row));
@@ -546,7 +554,7 @@ impl Store {
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", r.release_group_id AS "group!: i64", g.uuid AS "group_uid!: String",
                       ra.text AS "title!: String", r.credit_id AS "credit!: i64",
                       r.date_year, r.date_month, r.date_day, r.status, r.country, r.barcode, r.packaging, r.disambiguation, r.mbid,
-                      r.hidden AS "hidden!: bool",
+                      r.hidden AS "hidden!: bool", r.owned AS "owned!: bool",
                       EXISTS (SELECT 1 FROM track t JOIN copy c ON c.track_id = t.id
                               WHERE t.release_id = r.id AND c.kind = 'local' AND c.status = 'present' AND c.lossless = 1) AS "lossless!: bool",
                       (SELECT COUNT(*) FROM track t JOIN copy c ON c.track_id = t.id
@@ -601,6 +609,7 @@ impl Store {
                 rank: EditionRank {
                     key: id,
                     hidden: r.hidden,
+                    owned: r.owned,
                     owned_lossless: r.lossless,
                     present_copies: u32_of(r.present),
                     tracks: u32_of(r.tracks),
@@ -690,7 +699,7 @@ impl Store {
         let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
         let heads = sqlx::query!(
             r#"SELECT rec.id AS "id!: i64", rec.uuid AS "uid!: String", al.text AS "title!: String", rec.credit_id AS "credit!: i64",
-                      rec.duration_ms, rec.isrc, rec.mbid, rec.version, rec.hidden AS "hidden!: bool"
+                      rec.duration_ms, rec.isrc, rec.mbid, rec.version, rec.hidden AS "hidden!: bool", rec.owned AS "owned!: bool"
                FROM recording rec JOIN recording_alias al ON al.recording_id = rec.id AND al.is_primary = 1
                WHERE rec.id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -767,6 +776,7 @@ impl Store {
                 mbid: r.mbid,
                 version: opt_wire("recording", "version", r.version, RecordingVersion::parse)?,
                 hidden: r.hidden,
+                owned: r.owned,
                 appearances: appearances.remove(&r.id).unwrap_or_default(),
                 roles: roles.remove(&r.id).unwrap_or_default(),
             };
@@ -949,7 +959,7 @@ impl Store {
         let (list, all) = (id_list(&raw_ids(ids))?, hidden.include());
         let heads = sqlx::query!(
             r#"SELECT a.id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String", a.sort_name, a.kind,
-                      a.disambiguation, a.mbid, a.hidden AS "hidden!: bool"
+                      a.disambiguation, a.mbid, a.hidden AS "hidden!: bool", a.owned AS "owned!: bool"
                FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE a.id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -1022,6 +1032,7 @@ impl Store {
                 disambiguation: a.disambiguation,
                 mbid: a.mbid,
                 hidden: a.hidden,
+                owned: a.owned,
                 aliases: aliases.remove(&a.id).unwrap_or_default(),
                 relations: relations.remove(&a.id).unwrap_or_default(),
                 groups: albums.remove(&a.id).unwrap_or_default(),
@@ -1120,9 +1131,10 @@ mod tests {
         assert_eq!(titles, [("Song 1", true), ("Song 2", true), ("Song 3", true)]);
     }
 
-    /// A hidden recording reads as absent unless asked for, and so do the copies that went.
+    /// A song whose file is gone keeps its page and its place on the album, out of the lists; one a
+    /// person hid reads as absent unless asked for.
     #[tokio::test]
-    async fn hidden_rows_are_absent_unless_included() {
+    async fn a_gone_file_is_not_owned_and_only_a_person_hides() {
         let (store, _dir) = store().await;
         two_editions(&store).await;
         // Song 3's only copy disappears.
@@ -1142,17 +1154,26 @@ mod tests {
             )
             .await,
         );
-        assert_eq!(store.recording_detail(rec, HiddenRows::Exclude).await.unwrap(), None);
-        let shown = store.recording_detail(rec, HiddenRows::Include).await.unwrap().unwrap();
-        assert!(shown.hidden);
+        let deluxe: Id<Release> =
+            Id::from_raw(one_id(&store, "SELECT release_id FROM release_alias WHERE text = 'Untrue (Deluxe)'").await);
+        let songs = async |h| {
+            let media = store.edition_media(deluxe, h).await.unwrap();
+            media.iter().flat_map(|m| &m.tracks).map(|t| t.playable).collect::<Vec<_>>()
+        };
+        let gone = store.recording_detail(rec, HiddenRows::Exclude).await.unwrap().unwrap();
+        assert!(!gone.hidden && !gone.owned);
+        assert_eq!(songs(HiddenRows::Exclude).await, [true, true, false]);
         assert_eq!(store.recording_copies(rec, HiddenRows::Exclude, None).await.unwrap(), Vec::new());
         let copies = store.recording_copies(rec, HiddenRows::Include, None).await.unwrap();
         assert_eq!((copies.len(), copies[0].status, copies[0].streamable), (1, CopyStatus::Missing, false));
-        let deluxe: Id<Release> =
-            Id::from_raw(one_id(&store, "SELECT release_id FROM release_alias WHERE text = 'Untrue (Deluxe)'").await);
-        let count = |m: Vec<MediumRow>| m.iter().map(|m| m.tracks.len()).sum::<usize>();
-        assert_eq!(count(store.edition_media(deluxe, HiddenRows::Exclude).await.unwrap()), 2);
-        assert_eq!(count(store.edition_media(deluxe, HiddenRows::Include).await.unwrap()), 3);
+
+        let mut tx = store.write().await.unwrap();
+        tx.edit(&crate::Edit::HideRecording(rec, true), &crate::Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.recording_detail(rec, HiddenRows::Exclude).await.unwrap(), None);
+        assert!(store.recording_detail(rec, HiddenRows::Include).await.unwrap().unwrap().hidden);
+        assert_eq!(songs(HiddenRows::Exclude).await.len(), 2);
+        assert_eq!(songs(HiddenRows::Include).await.len(), 3);
     }
 
     /// The deluxe Song 1 gets a second copy, a FLAC (without a bitrate tag) next to the Opus.

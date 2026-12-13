@@ -488,15 +488,18 @@ impl Mirror {
         rows.iter().map(|r| DocKey::parse(r.try_get(0)?, r.try_get(1)?)).collect()
     }
 
-    /// Every stored document of `kind`, by its sort column then id, `limit` from `offset`.
+    /// A page of the stored documents of `kind`, by its sort column then id. Albums are the library's
+    /// list, as the server answers it: only the owned ones.
     pub async fn list<T: DeserializeOwned>(&self, kind: DocKind, offset: u32, limit: u32) -> Result<Vec<T>> {
-        let rows =
-            sqlx::query("SELECT id, body FROM doc WHERE kind = ? ORDER BY sort COLLATE NOCASE, id LIMIT ? OFFSET ?")
-                .bind(kind.as_str())
-                .bind(limit)
-                .bind(offset)
-                .fetch_all(&self.pool)
-                .await?;
+        let rows = sqlx::query(
+            "SELECT id, body FROM doc WHERE kind = ? AND (kind <> 'group' OR ifnull(body ->> '$.group.owned', 1))
+                 ORDER BY sort COLLATE NOCASE, id LIMIT ? OFFSET ?",
+        )
+        .bind(kind.as_str())
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
         decode_rows(kind, &rows)
     }
 

@@ -332,7 +332,7 @@ fn library(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             let totals = format!(
                 "{} artists · {} albums · {} tracks",
                 app.library.artists.len(),
-                app.library.albums.len(),
+                app.library.albums.values().filter(|a| a.owned).count(),
                 app.library.tracks.len()
             );
             match app.tree.arrangement.label() {

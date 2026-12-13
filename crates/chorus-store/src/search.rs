@@ -164,7 +164,8 @@ impl Store {
             &sqlx::query_scalar!(
                 r#"SELECT json_group_array(json_array(t.id, t.release_id, t.recording_id, rec.created_at)) AS "j!: String"
                    FROM track t JOIN recording rec ON rec.id = t.recording_id
-                   JOIN release r ON r.id = t.release_id WHERE rec.hidden = 0 AND r.hidden = 0"#
+                   JOIN release r ON r.id = t.release_id WHERE rec.hidden = 0 AND r.hidden = 0
+                     AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)"#
             )
             .fetch_one(db)
             .await?,

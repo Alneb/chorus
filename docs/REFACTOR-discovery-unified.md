@@ -293,7 +293,7 @@ rule (the first official one, the shortest if several), not by what the user has
 - 2026-12-13: the catalogue measured (§7a) and moved to step 3.
 - After merging main: streamed songs nobody kept count as enrichable and known too. Wherever this work
   filters `hidden = 0` (`artist_graph.rs`: `artists_to_relate` and the library look-ups; the catalogue
-  step), also take the `…_visiting` views; count listens, not plays (a song handed between devices is one).
+  step), filter by `hidden`, not `owned`; count listens, not plays (a song handed between devices is one).
 - 2026-12-13: **heavy work paused at the owner's wish** (the laptop was overloaded). State: the whole
   workspace compiles with step 2, the TUI's home and the contact. A full test run of ten crates had five
   failures: one real (the client read "not interested"'s empty answer as JSON), four in tests. All five

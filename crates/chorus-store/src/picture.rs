@@ -276,7 +276,7 @@ impl Store {
                           AND l.source = 'musicbrainz' AND l.kind = 'release_group' AND l.state = 'linked'
                           ORDER BY l.id LIMIT 1) AS "group_mbid?: String"
                FROM release r
-               WHERE (r.hidden = 0 OR r.id IN (SELECT id FROM release_visiting))
+               WHERE r.hidden = 0
                  AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)
                  AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id)
                ORDER BY r.id"#
@@ -304,7 +304,7 @@ impl Store {
                       (SELECT l.external_id FROM source_link l WHERE l.artist_id = a.id AND l.source = 'wikidata'
                           AND l.kind = 'artist' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS "wikidata?: String"
                FROM artist a
-               WHERE (a.hidden = 0 OR a.id IN (SELECT id FROM artist_visiting)) AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)
+               WHERE a.hidden = 0 AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)
                ORDER BY a.id"#
         )
         .fetch_all(self.reader())

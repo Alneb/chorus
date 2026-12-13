@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct UserSettingsDto {
-    /// Show hidden songs, albums and artists (those with no copy present) in library reads.
+    /// Show hidden songs, albums and artists (those a person hid) in library reads.
     pub show_hidden: bool,
     /// How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a
     /// request names its own format or bitrate. Subsonic apps get the mobile preset; a native

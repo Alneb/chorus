@@ -61,8 +61,7 @@ pub struct RecordingEdit {
     pub title: Option<String>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub version: Option<Option<RecordingVersion>>,
-    /// `true` keeps the song hidden whatever the scan finds; `false` lets the scan decide again
-    /// (it shows only a song with a present copy).
+    /// `true` hides the song from everyone who doesn't show hidden rows; `false` shows it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
 }
