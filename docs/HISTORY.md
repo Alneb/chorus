@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 20:20:10 CET
+Last regenerated: 2026-12-13 21:11:59 CET
 
 ## Summary
 
-- Commits: 813
+- Commits: 817
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-13 20:20:10 CET
 ## Graph
 
 ```
-* d13361da 2026-12-13 alneb  (HEAD -> main) feat(client-core): a login gate's header on every request (API, socket, streams, login); chorus login --gate
+* 40a883fb 2026-12-13 alneb  (HEAD -> main) feat(app): chorus as a Tauri app for Linux and Android (docs/design/APP.md)
+* dbea9042 2026-12-13 alneb  feat(web): the app's side of the page: the connect screen, a player driving the core, offline keep and settings
+* 7c9c9cd2 2026-12-13 alneb  feat(client-core): every way an app signs in (password, IdP code, pairing, a pasted device key), a login page in front told apart; the bridge's raw requests, pushes and offline answers
+* d7ef65ad 2026-12-13 alneb  docs: history
+* d13361da 2026-12-13 alneb  feat(client-core): a login gate's header on every request (API, socket, streams, login); chorus login --gate
 * 09f79ea5 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
 * de95e849 2026-12-13 alneb  fix: a catalogue that can't be opened leaves the server running, with a warning; readings measured and kept off
 * 434deb7e 2026-12-13 alneb  docs: history
@@ -1544,6 +1548,90 @@ Last regenerated: 2026-12-13 20:20:10 CET
 ```
 
 ## Commits with stats
+
+### 40a883fb — feat(app): chorus as a Tauri app for Linux and Android (docs/design/APP.md)
+
+- Author: alneb
+- Date: 2026-12-13
+
+ apps/chorus/.gitignore                 |    8 +
+ apps/chorus/Cargo.lock                 | 7140 ++++++++++++++++++++++++++++++++
+ apps/chorus/Cargo.toml                 |   43 +
+ apps/chorus/android/MainActivity.kt    |   17 +
+ apps/chorus/android/Native.kt          |   32 +
+ apps/chorus/android/PlaybackService.kt |  139 +
+ apps/chorus/android/manifest.py        |   14 +
+ apps/chorus/android/signing.py         |   37 +
+ apps/chorus/build.rs                   |    3 +
+ apps/chorus/build.sh                   |   31 +
+ apps/chorus/capabilities/default.json  |    1 +
+ apps/chorus/icons/icon.png             |  Bin 0 -> 1816 bytes
+ apps/chorus/src/android.rs             |  140 +
+ apps/chorus/src/bridge.rs              |   96 +
+ apps/chorus/src/lib.rs                 |  202 +
+ apps/chorus/src/main.rs                |    6 +
+ apps/chorus/src/media.rs               |   67 +
+ apps/chorus/src/offline.rs             |  106 +
+ apps/chorus/src/player.rs              |  162 +
+ apps/chorus/src/sign_in.rs             |  156 +
+ apps/chorus/tauri.conf.json            |   17 +
+ docs/design/APP.md                     |   89 +
+ 22 files changed, 8506 insertions(+)
+
+### dbea9042 — feat(web): the app's side of the page: the connect screen, a player driving the core, offline keep and settings
+
+- Author: alneb
+- Date: 2026-12-13
+
+ web/package-lock.json                     |  21 ++
+ web/package.json                          |   2 +
+ web/src/App.svelte                        |  32 ++-
+ web/src/lib/AppSignIn.svelte              | 337 ++++++++++++++++++++++++++++++
+ web/src/lib/api/client.ts                 |   6 +-
+ web/src/lib/app.ts                        |  49 +++++
+ web/src/lib/live.svelte.ts                |  12 +-
+ web/src/lib/offline.svelte.ts             |  62 ++++++
+ web/src/lib/player/core.svelte.ts         | 200 ++++++++++++++++++
+ web/src/lib/player/index.ts               |   4 +-
+ web/src/lib/ui/Cover.svelte               |   3 +-
+ web/src/lib/ui/KeepHere.svelte            |  27 +++
+ web/src/lib/ui/icons.ts                   |   1 +
+ web/src/lib/ui/settings/ThisDevice.svelte |  44 ++++
+ web/src/pages/Album.svelte                |   3 +-
+ web/src/pages/Artist.svelte               |   2 +
+ web/src/pages/Playlist.svelte             |   2 +
+ web/src/pages/Settings.svelte             |   2 +
+ 18 files changed, 801 insertions(+), 8 deletions(-)
+
+### 7c9c9cd2 — feat(client-core): every way an app signs in (password, IdP code, pairing, a pasted device key), a login page in front told apart; the bridge's raw requests, pushes and offline answers
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-api/src/lib.rs                  |   4 +
+ crates/chorus-client-core/src/api.rs          |  43 ++++++++
+ crates/chorus-client-core/src/connect.rs      |   6 +-
+ crates/chorus-client-core/src/login.rs        | 149 ++++++++++++++++++++++++--
+ crates/chorus-client-core/src/reads.rs        |  59 ++++++++++
+ crates/chorus-client-core/src/session.rs      |  16 ++-
+ crates/chorus-client-core/tests/it/connect.rs |   1 +
+ crates/chorus-client-core/tests/it/gate.rs    |  23 ++++
+ crates/chorus-client-core/tests/it/layers.rs  |   4 +-
+ crates/chorus-client-core/tests/it/main.rs    |   1 +
+ crates/chorus-client-core/tests/it/parity.rs  |  54 ++++++++++
+ crates/chorus-client-core/tests/it/sign_in.rs |  98 +++++++++++++++++
+ crates/chorus-wire/src/login.rs               |   2 +
+ docs/api/openapi.json                         |  11 ++
+ web/src/lib/api/schema.ts                     |   1 +
+ 15 files changed, 460 insertions(+), 12 deletions(-)
+
+### d7ef65ad — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 56 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 52 insertions(+), 4 deletions(-)
 
 ### d13361da — feat(client-core): a login gate's header on every request (API, socket, streams, login); chorus login --gate
 
@@ -13842,16 +13930,6 @@ Last regenerated: 2026-12-13 20:20:10 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 1]
+## main...origin/main [adelante 5]
  M docs/HISTORY.md
- M web/package-lock.json
- M web/package.json
- M web/src/lib/api/client.ts
- M web/src/lib/live.svelte.ts
- M web/src/lib/player/index.ts
- M web/src/lib/ui/Cover.svelte
-?? docs/design/APP.md
-?? web/src/lib/AppSignIn.svelte
-?? web/src/lib/app.ts
-?? web/src/lib/player/core.svelte.ts
 ```
