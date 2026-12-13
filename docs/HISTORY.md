@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 23:42:35 CET
+Last regenerated: 2026-12-13 23:54:03 CET
 
 ## Summary
 
-- Commits: 829
+- Commits: 831
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,8 +13,10 @@ Last regenerated: 2026-12-13 23:42:35 CET
 ## Graph
 
 ```
-* 3d62e9e9 2026-12-13 alneb  (HEAD -> main) fix(image): ship requirements-deps.txt beside the extractor so its self-updates work; the no-sandbox warning says why (forced, or nothing usable)
-* 4750562e 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* f0d81604 2026-12-13 alneb  (HEAD -> main) fix(oidc): an ID token without the username or groups is completed from the IdP's userinfo endpoint (Authelia 4.39+ leaves them out; the first real login was refused for it)
+* 93d61767 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 3d62e9e9 2026-12-13 alneb  fix(image): ship requirements-deps.txt beside the extractor so its self-updates work; the no-sandbox warning says why (forced, or nothing usable)
+* 4750562e 2026-12-13 alneb  docs: history
 * 26924c49 2026-12-13 alneb  feat: like every song of a playlist at once, and download a whole album in one step
 * 4cfa9f03 2026-12-13 alneb  docs: history
 * 60245ef0 2026-12-13 alneb  feat: the Server page reworked (an overview with problems, then tabs) and Tidy up inbox-first; the apps keep recent music offline by default
@@ -1562,6 +1564,25 @@ Last regenerated: 2026-12-13 23:42:35 CET
 ```
 
 ## Commits with stats
+
+### f0d81604 — fix(oidc): an ID token without the username or groups is completed from the IdP's userinfo endpoint (Authelia 4.39+ leaves them out; the first real login was refused for it)
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-api/tests/it/common/mod.rs |  9 ++++++
+ crates/chorus-api/tests/it/modes.rs      | 43 ++++++++++++++++++++--------
+ crates/chorus-auth/src/device_flow.rs    | 15 ++++++----
+ crates/chorus-auth/src/oidc.rs           | 49 +++++++++++++++++++++++++++++---
+ 4 files changed, 94 insertions(+), 22 deletions(-)
+
+### 93d61767 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 27 +++++++++++++++++++++++----
+ 1 file changed, 23 insertions(+), 4 deletions(-)
 
 ### 3d62e9e9 — fix(image): ship requirements-deps.txt beside the extractor so its self-updates work; the no-sandbox warning says why (forced, or nothing usable)
 
