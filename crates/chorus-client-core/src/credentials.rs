@@ -27,11 +27,14 @@ pub struct Stored {
     pub device_name: String,
     pub device_id: chorus_domain::id::DeviceUid,
     pub api_key: String,
+    /// The header a login gate in front of the server wants (absent in older files).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate: Option<crate::gate::Gate>,
 }
 
 impl Stored {
-    pub fn new(key: NewDeviceKey, user: String) -> Self {
-        Self { user, device_name: key.device_name, device_id: key.device_id, api_key: key.api_key }
+    pub fn new(key: NewDeviceKey, user: String, gate: Option<crate::gate::Gate>) -> Self {
+        Self { user, device_name: key.device_name, device_id: key.device_id, api_key: key.api_key, gate }
     }
 }
 
@@ -111,6 +114,7 @@ mod tests {
             device_name: "tui".into(),
             device_id: chorus_domain::id::Uid::from_u128(1),
             api_key: "k".into(),
+            gate: None,
         };
         let mut all = BTreeMap::new();
         assert_eq!(choose(&all, None), Choice::NoLogins);
@@ -132,6 +136,7 @@ mod tests {
             device_name: "tui".into(),
             device_id: chorus_domain::id::Uid::from_u128(0x7e57_000e),
             api_key: key.into(),
+            gate: None,
         };
         save(&path, "https://a", entry("chk_1")).unwrap();
         save(&path, "https://b", entry("chk_2")).unwrap();

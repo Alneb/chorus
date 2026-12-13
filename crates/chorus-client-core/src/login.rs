@@ -9,6 +9,7 @@
 //!
 //! Pairing polls with [`wait_for`], which honours `interval` and `slow_down` the same way.
 
+use crate::gate::Gate;
 use std::future::Future;
 use std::time::Duration;
 
@@ -131,10 +132,11 @@ where
     }
 }
 
-fn client() -> Result<reqwest::Client, LoginError> {
+fn client(gate: Option<&Gate>) -> Result<reqwest::Client, LoginError> {
     Ok(reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
+        .default_headers(Gate::headers(gate))
         .build()?)
 }
 
@@ -169,10 +171,16 @@ async fn poll_response<T: serde::de::DeserializeOwned>(resp: reqwest::Response) 
 pub struct Server {
     base: Url,
     http: reqwest::Client,
+    gate: Option<Gate>,
 }
 
 impl Server {
     pub fn new(url: &str) -> Result<Self, LoginError> {
+        Self::gated(url, None)
+    }
+
+    /// Behind a login gate that wants `gate` on every request ([`crate::gate`]).
+    pub fn gated(url: &str, gate: Option<Gate>) -> Result<Self, LoginError> {
         let mut base = Url::parse(url.trim()).map_err(|_| LoginError::BadUrl(url.to_owned()))?;
         if !matches!(base.scheme(), "http" | "https") || base.cannot_be_a_base() {
             return Err(LoginError::BadUrl(url.to_owned()));
@@ -180,7 +188,7 @@ impl Server {
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
         }
-        Ok(Self { base, http: client()? })
+        Ok(Self { base, http: client(gate.as_ref())?, gate })
     }
 
     pub fn url(&self) -> &Url {
@@ -442,11 +450,12 @@ pub fn default_device_name(app: &str) -> String {
 /// approval, check the key on `/api/me`, and store it in the default credentials file.
 pub async fn log_in(
     url: &str,
+    gate: Option<Gate>,
     asked: Option<Method>,
     device_name: &str,
     show: impl Fn(&Prompt),
 ) -> Result<LoggedIn, LogInError> {
-    let server = Server::new(url)?;
+    let server = Server::gated(url, gate)?;
     let methods = server.methods().await?;
     let kind = DeviceKind::ChorusApp;
     let prompt = |code: &DeviceAuthorization, page: String, complete: Option<String>| Prompt {
@@ -475,7 +484,11 @@ pub async fn log_in(
     let path = crate::credentials::default_path()?;
     let device = issued.device_name.clone();
     let stored_as = server.url().as_str().to_owned();
-    crate::credentials::save(&path, &stored_as, crate::credentials::Stored::new(issued, user.clone()))?;
+    crate::credentials::save(
+        &path,
+        &stored_as,
+        crate::credentials::Stored::new(issued, user.clone(), server.gate.clone()),
+    )?;
     Ok(LoggedIn { server: stored_as, user, device, stored_in: path })
 }
 

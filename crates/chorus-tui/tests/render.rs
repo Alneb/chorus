@@ -276,6 +276,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
             device_name: "test TUI".into(),
             device_id: srv.device,
             api_key: srv.key.clone(),
+            gate: None,
         },
     };
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };

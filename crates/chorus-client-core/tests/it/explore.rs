@@ -25,6 +25,7 @@ async fn search_pages_covers_and_settings() {
             device_name: "laptop TUI".into(),
             device_id: chorus_domain::id::Uid::from_u128(7),
             api_key: server.key.clone(),
+            gate: None,
         },
     };
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };

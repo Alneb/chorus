@@ -214,6 +214,9 @@ async fn open(api: &Api) -> Result<Socket, String> {
     let mut req = url.as_str().into_client_request().map_err(|e| e.to_string())?;
     let auth = HeaderValue::from_str(&auth).map_err(|_| "the API key is not a valid header value".to_owned())?;
     req.headers_mut().insert("authorization", auth);
+    if let Some(gate) = api.gate() {
+        gate.put(req.headers_mut());
+    }
     let (socket, _) = tokio_tungstenite::connect_async(req).await.map_err(|e| e.to_string())?;
     Ok(socket)
 }

@@ -30,11 +30,38 @@ pub mod test_audio;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LoadId(pub u64);
 
+/// A stream URL, with the login gate's header when the server sits behind one.
+#[derive(Clone, PartialEq, Eq)]
+pub struct StreamUrl {
+    pub url: String,
+    pub gate: Option<crate::gate::Gate>,
+}
+
+impl std::fmt::Debug for StreamUrl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The URL carries a signature: only its path is shown.
+        let path = self.url.split('?').next().unwrap_or_default();
+        f.debug_struct("StreamUrl").field("url", &path).field("gate", &self.gate).finish()
+    }
+}
+
+impl From<&str> for StreamUrl {
+    fn from(url: &str) -> Self {
+        Self { url: url.to_owned(), gate: None }
+    }
+}
+
+impl From<String> for StreamUrl {
+    fn from(url: String) -> Self {
+        Self { url, gate: None }
+    }
+}
+
 /// Where the audio comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     /// A (signed) stream URL.
-    Url(String),
+    Url(StreamUrl),
     /// A file of the offline cache.
     File(PathBuf),
 }
