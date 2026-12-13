@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 22:52:01 CET
+Last regenerated: 2026-12-13 23:41:13 CET
 
 ## Summary
 
-- Commits: 825
+- Commits: 827
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,8 +13,10 @@ Last regenerated: 2026-12-13 22:52:01 CET
 ## Graph
 
 ```
-* 60245ef0 2026-12-13 alneb  (HEAD -> main) feat: the Server page reworked (an overview with problems, then tabs) and Tidy up inbox-first; the apps keep recent music offline by default
-* f55c1d47 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 26924c49 2026-12-13 alneb  (HEAD -> main) feat: like every song of a playlist at once, and download a whole album in one step
+* 4cfa9f03 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 60245ef0 2026-12-13 alneb  feat: the Server page reworked (an overview with problems, then tabs) and Tidy up inbox-first; the apps keep recent music offline by default
+* f55c1d47 2026-12-13 alneb  docs: history
 * 2e1c4ca7 2026-12-13 alneb  refactor: pay back the debt the last commits raised (CI's docs gate failed on it); three exemptions fewer than before
 * 87d50108 2026-12-13 alneb  docs: history
 * 747f8762 2026-12-13 alneb  feat: a device may manage the server when granted (at sign-in, or from a browser), the apps show the Server page then
@@ -1558,6 +1560,41 @@ Last regenerated: 2026-12-13 22:52:01 CET
 ```
 
 ## Commits with stats
+
+### 26924c49 — feat: like every song of a playlist at once, and download a whole album in one step
+
+- Author: alneb
+- Date: 2026-12-13
+
+ apps/chorus/android/signing.py               |  20 ++++-
+ apps/chorus/build.sh                         |   5 +-
+ crates/chorus-api/src/lib.rs                 |   1 +
+ crates/chorus-api/src/playlists.rs           |  25 ++++++-
+ crates/chorus-api/tests/it/ownership.rs      |   1 +
+ crates/chorus-api/tests/it/playlists.rs      |  29 ++++++++
+ crates/chorus-client-core/src/playlists.rs   |   7 ++
+ crates/chorus-client-core/tests/it/layers.rs |   1 +
+ crates/chorus-services/src/scrobble/likes.rs |  67 ++++++++++++++++-
+ crates/chorus-store/src/like.rs              |  34 ++++++++-
+ crates/chorus-store/src/mark.rs              |   2 +-
+ crates/chorus-wire/src/playlists.rs          |  22 ++++++
+ docs/api/openapi.json                        | 107 +++++++++++++++++++++++++++
+ docs/design/CAPABILITIES.md                  |   4 +-
+ docs/design/CLIENT-CORE.md                   |   3 +-
+ web/src/lib/api/schema.ts                    |  89 ++++++++++++++++++++++
+ web/src/lib/found.ts                         |  18 +++++
+ web/src/pages/Album.svelte                   |   6 +-
+ web/src/pages/Found.svelte                   |   6 +-
+ web/src/pages/Playlist.svelte                |  15 +++-
+ 20 files changed, 441 insertions(+), 21 deletions(-)
+
+### 4cfa9f03 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 79 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 74 insertions(+), 5 deletions(-)
 
 ### 60245ef0 — feat: the Server page reworked (an overview with problems, then tabs) and Tidy up inbox-first; the apps keep recent music offline by default
 
