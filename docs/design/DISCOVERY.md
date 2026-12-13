@@ -404,6 +404,8 @@ gone, is not one of them.
 - Lyrics, MusicBrainz, the catalogue and the picture sources are asked about them as about owned songs.
   Until 2026-12-13 each of these left them out, because they read "hidden" as "not interesting".
 - MusicBrainz is asked as soon as the song gets its place, not when the sweep comes to it.
+- The year shown is the edition's own, else the album's first (`release_group.first_date`): MusicBrainz may
+  list several equal editions of a streamed album, and then no edition is chosen, only the album.
 - Their release is **partial** (`Query::partial`): one streamed song of a sixteen-track album can't reach
   the three agreeing tracks that prove an owned album. The service's own album title, the artist, and
   every streamed song agreeing in title and length are enough; anything less links nothing, and nobody

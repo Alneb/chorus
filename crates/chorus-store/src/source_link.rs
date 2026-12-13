@@ -762,7 +762,7 @@ impl Store {
 mod tests {
     use chorus_domain::audio::Codec;
     use chorus_metadata::lookup::{Related, RelatedRecord, Stated};
-    use chorus_metadata::model::{Facts, ReleaseField, Share};
+    use chorus_metadata::model::{Facts, ReleaseField, ReleaseGroupField, Share};
 
     use super::*;
     use crate::testutil::{add_file, file, store};
@@ -836,6 +836,31 @@ mod tests {
         tx.put_record_claims(&record()).await.unwrap();
         tx.commit().await.unwrap();
         done
+    }
+
+    /// Nobody can tell which edition this is, but the album's first year is known.
+    #[tokio::test]
+    async fn an_undated_edition_shows_the_albums_first_year() {
+        let (store, _dir) = store().await;
+        let a = album(&store).await;
+        let group = text(&store, "SELECT release_group_id FROM release").await.parse().unwrap();
+        let mut tx = store.write().await.unwrap();
+        sqlx::query("UPDATE release SET date_year = NULL, date_month = NULL, date_day = NULL")
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        let row = tx.put_record(&mb(RecordKind::ReleaseGroup, GROUP), "{}").await.unwrap();
+        let first = NewClaim {
+            field: FieldId::ReleaseGroup(ReleaseGroupField::FirstDate),
+            entity: group,
+            value: "2007-11-05".into(),
+            source: Source::MusicBrainz,
+            share: Share::FULL,
+        };
+        tx.put_claims(Origin::Record(row), &[first]).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.album_rows(&[a.release]).await.unwrap()[0].year, Some(2007));
+        assert_eq!(text(&store, "SELECT first_date FROM release_group").await, "2007-11-05");
     }
 
     const COUNTRY: &str = "SELECT country FROM release";

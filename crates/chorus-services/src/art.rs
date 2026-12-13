@@ -349,6 +349,12 @@ fn extract(file: &Path, want: &str) -> Result<Option<Extracted>, String> {
 }
 
 /// The extension of an image by its bytes, for the types a browser shows.
+/// The type of a picture chorus shows, by its bytes.
+pub(crate) fn mime_of(bytes: &[u8]) -> Option<&'static str> {
+    sniff(bytes)?;
+    Some(image::guess_format(bytes).ok()?.to_mime_type())
+}
+
 fn sniff(bytes: &[u8]) -> Option<&'static str> {
     match image::guess_format(bytes).ok()? {
         ImageFormat::Jpeg => Some("jpg"),

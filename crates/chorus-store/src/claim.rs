@@ -92,15 +92,7 @@ enum Shown {
 const fn shown_in(field: FieldId) -> Shown {
     match field {
         FieldId::Release(f) => release_shown_in(f),
-        FieldId::ReleaseGroup(f) => match f {
-            ReleaseGroupField::PrimaryType => Shown::Column("primary_type"),
-            ReleaseGroupField::SecondaryType => Shown::Array("secondary_types"),
-            ReleaseGroupField::Genre => Shown::Tags,
-            ReleaseGroupField::Title
-            | ReleaseGroupField::Mbid
-            | ReleaseGroupField::Description
-            | ReleaseGroupField::Link => Shown::Elsewhere,
-        },
+        FieldId::ReleaseGroup(f) => group_shown_in(f),
         FieldId::Artist(f) => match f {
             ArtistField::SortName => Shown::Column("sort_name"),
             ArtistField::Kind => Shown::Column("kind"),
@@ -113,6 +105,19 @@ const fn shown_in(field: FieldId) -> Shown {
         // A recording's version is read from its title, its length measured: see `library.rs`.
         FieldId::Recording(RecordingField::Genre) => Shown::Tags,
         FieldId::Recording(_) | FieldId::Track(_) => Shown::Elsewhere,
+    }
+}
+
+const fn group_shown_in(field: ReleaseGroupField) -> Shown {
+    match field {
+        ReleaseGroupField::PrimaryType => Shown::Column("primary_type"),
+        ReleaseGroupField::FirstDate => Shown::Column("first_date"),
+        ReleaseGroupField::SecondaryType => Shown::Array("secondary_types"),
+        ReleaseGroupField::Genre => Shown::Tags,
+        ReleaseGroupField::Title
+        | ReleaseGroupField::Mbid
+        | ReleaseGroupField::Description
+        | ReleaseGroupField::Link => Shown::Elsewhere,
     }
 }
 

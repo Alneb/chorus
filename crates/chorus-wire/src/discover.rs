@@ -29,7 +29,8 @@ pub struct RemoteHitDto {
     pub album: Option<String>,
     pub duration_ms: Option<u64>,
     pub year: Option<i32>,
-    pub thumbnail: Option<String>,
+    /// Its picture, served by chorusd (add `&size=` or `?size=` for a thumbnail).
+    pub cover_url: Option<String>,
     pub explicit: bool,
     /// The version words of the title, by the library's rules ("Live" → `live`).
     pub version: RecordingVersion,

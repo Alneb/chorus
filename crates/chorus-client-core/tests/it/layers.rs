@@ -58,6 +58,7 @@ const EXEMPT: &[(&str, &str)] = &[
     ("stream", "a signed media URL the player fetches"),
     ("stream_copy", "a signed media URL the player fetches"),
     ("cover", "a signed image URL the UI fetches"),
+    ("found_cover", "a signed image URL the UI fetches"),
     ("artist_image", "a signed image URL the UI fetches"),
     // A WebSocket: chorus_client_core::connect holds it (tests/connect.rs).
     ("events", "the event socket, opened by the Connect client"),

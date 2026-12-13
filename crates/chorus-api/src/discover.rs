@@ -8,12 +8,17 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
+use axum::http::header;
+use axum::response::IntoResponse;
+use chorus_auth::ServerKey;
 use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
 use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
 use chorus_domain::source::Source;
 use chorus_domain::stream::ExtractorHealth;
+use chorus_domain::time::UnixMs;
+use chorus_services::discover::cover::{fetch_found, found_path, open_found};
 use chorus_services::discover::hits::{hit_cover, sign_hit};
 use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
@@ -80,14 +85,14 @@ pub async fn search(
     let kinds = kinds(q.kinds.as_deref())?;
     let wait = Duration::from_millis(u64::from(q.wait_ms.unwrap_or(1500).clamp(100, 10_000)));
     let answer = state.discover.search(&q.q, kinds, q.limit.unwrap_or(20), wait).await.map_err(service_err)?;
-    let now = chorus_domain::time::UnixMs(crate::now_ms());
-    Ok(Json(search_dto(answer, |h| sign_hit(&state.key, h, now))))
+    let now = UnixMs(crate::now_ms());
+    Ok(Json(search_dto(answer, &state.key, now)))
 }
 
-fn search_dto(a: SearchAnswer, sign: impl Fn(&RemoteHit) -> Option<String>) -> DiscoverSearch {
+fn search_dto(a: SearchAnswer, key: &ServerKey, now: UnixMs) -> DiscoverSearch {
     DiscoverSearch {
         query: a.query,
-        hits: a.hits.iter().map(|h| hit_dto(h, sign(h))).collect(),
+        hits: a.hits.iter().map(|h| hit_dto(h, key, now)).collect(),
         providers: a
             .providers
             .into_iter()
@@ -122,7 +127,7 @@ pub async fn materialise(
     State(state): State<Arc<ApiState>>,
     Json(body): Json<Materialise>,
 ) -> Result<Json<Materialised>, ApiError> {
-    let now = chorus_domain::time::UnixMs(crate::now_ms());
+    let now = UnixMs(crate::now_ms());
     let m =
         state.svc().library().materialise(&state.discover, &state.key, &body.hit, now).await.map_err(service_err)?;
     let row = state.svc().library().track(m.track).await.map_err(service_err)?.ok_or(ApiError::NotFound("track"))?;
@@ -153,10 +158,10 @@ pub(crate) fn learn_about(state: &ApiState, release: Id<Release>) {
     });
 }
 
-pub(crate) fn hit_dto(h: &RemoteHit, hit: Option<String>) -> RemoteHitDto {
+pub(crate) fn hit_dto(h: &RemoteHit, key: &ServerKey, now: UnixMs) -> RemoteHitDto {
     use chorus_domain::stream::RemoteRef;
     RemoteHitDto {
-        hit,
+        hit: sign_hit(key, h, now),
         provider: h.provider(),
         kind: h.target.kind(),
         provider_ref: h.target.key(),
@@ -165,7 +170,7 @@ pub(crate) fn hit_dto(h: &RemoteHit, hit: Option<String>) -> RemoteHitDto {
         album: h.album.clone(),
         duration_ms: h.duration_ms,
         year: h.year,
-        thumbnail: h.thumbnail.clone(),
+        cover_url: h.thumbnail.as_deref().and_then(|p| found_path(key, p, h.provider())),
         explicit: h.explicit,
         version: h.version,
         album_type: h.album_type.clone(),
@@ -174,6 +179,30 @@ pub(crate) fn hit_dto(h: &RemoteHit, hit: Option<String>) -> RemoteHitDto {
             RemoteRef::Album(_) | RemoteRef::Artist(_) => None,
         },
     }
+}
+
+/// How large a found picture is wanted.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FoundSize {
+    /// Its side in pixels, rounded up to the next thumbnail size.
+    pub size: Option<u32>,
+}
+
+/// The picture of a search row (`RemoteHitDto::cover_url`), fetched from its provider: clients talk
+/// to chorusd only. The signed address is the permission, as for `/cover/{id}`.
+#[utoipa::path(get, path = "/cover/found/{token}", tag = "media", operation_id = "found_cover",
+    params(("token" = String, Path), FoundSize), security(()),
+    responses((status = 200, description = "the picture", content_type = "image/*"),
+        (status = 400, body = ErrorBody), (status = 502, body = ErrorBody)))]
+pub async fn found_cover(
+    State(state): State<Arc<ApiState>>,
+    Path(token): Path<String>,
+    Query(q): Query<FoundSize>,
+) -> Result<impl IntoResponse, ApiError> {
+    let cover = open_found(&state.key, &token).map_err(service_err)?;
+    let (bytes, mime) = fetch_found(&cover, q.size).await.map_err(ApiError::Upstream)?;
+    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=604800")], bytes))
 }
 
 /// Each stream provider's state (ok, degraded, paused after failures, broken) and the extractor
@@ -306,7 +335,7 @@ pub(crate) async fn extractor_alerts(d: &Discover) -> Vec<AlertDto> {
                 event: ExtractorUpdateEvent::Broken,
                 env: st.versions.and_then(|v| v.yt_dlp).map(|v| format!("yt-dlp {v}")),
                 detail: error,
-                at: chorus_domain::time::UnixMs(crate::now_ms()),
+                at: UnixMs(crate::now_ms()),
             });
         }
     }

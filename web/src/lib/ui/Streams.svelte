@@ -50,7 +50,7 @@
   };
 </script>
 
-<Load {load}>
+<Load {load} waiting="Looking on the streaming services…">
   {#snippet children(r)}
     {@const songs = arranged(r.hits.filter(fresh), keys, choice)}
     {#if songs.length > 0 || mine.length === 0}
@@ -61,7 +61,7 @@
         {@const t = placed[ref(h)]}
         <li class="song" class:now={t !== undefined && player.track?.id === t.id} class:busy={busy === ref(h)} oncontextmenu={(e) => { more(e, h); }}>
           <button type="button" class="pic" aria-label="Play {h.title}" disabled={busy !== undefined} onclick={() => { play(h); }}>
-            <Cover url={t?.cover_url} name={h.album ?? h.title} size={40} /><span class="p"><Icon name="play" fill size={15} /></span>
+            <Cover url={t?.cover_url ?? h.cover_url} name={h.album ?? h.title} size={40} /><span class="p"><Icon name="play" fill size={15} /></span>
           </button>
           <span>
             <button type="button" class="title cut" disabled={busy !== undefined} onclick={() => { play(h); }}>{h.title}</button>

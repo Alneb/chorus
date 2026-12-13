@@ -214,6 +214,8 @@ fields!(
         Title = "title",
         PrimaryType = "primary_type",
         SecondaryType = "secondary_type",
+        /// When its first edition came out; holds even where our edition isn't known.
+        FirstDate = "first_date",
         Mbid = "mbid",
         /// One claim per genre, each source apart.
         Genre = "genre",
