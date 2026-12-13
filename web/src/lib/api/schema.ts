@@ -6042,6 +6042,14 @@ export interface components {
             /** @enum {string} */
             kind: "artists_for_you";
         } | {
+            albums: components["schemas"]["SuggestedAlbumDto"][];
+            /** @enum {string} */
+            kind: "albums_for_you";
+        } | {
+            /** @enum {string} */
+            kind: "songs_for_you";
+            songs: components["schemas"]["FullTrackDto"][];
+        } | {
             /** @enum {string} */
             kind: "rediscover";
             songs: components["schemas"]["HeardSong"][];
@@ -6396,11 +6404,26 @@ export interface components {
             mobile: components["schemas"]["Quality"];
             wifi: components["schemas"]["Quality"];
         };
+        /** @description An album the library doesn't have, by an artist the user plays. */
+        SuggestedAlbumDto: {
+            artist: string;
+            /** @description For `/api/discover/album`. */
+            at: string;
+            /** @description Its cover, served by chorusd. */
+            cover_url?: string | null;
+            /** @description `1997`, `1997-05` or `1997-05-21`. */
+            date?: string | null;
+            title: string;
+            /** Format: int32 */
+            tracks?: number | null;
+        };
         /** @description An artist to try, with the reason to show: "because you listen to …". */
         SuggestedArtistDto: {
             artist: components["schemas"]["DiscoverArtist"];
             /** @description The user's own artists it rests on, the strongest first; at most three. */
             because: components["schemas"]["DiscoverArtist"][];
+            /** @description Who proposed them: `listenbrainz`, `musicbrainz`. */
+            sources?: string[];
         };
         /** @description A link that may be wrong. */
         SuspectDto: {
@@ -7155,6 +7178,7 @@ export type SchemaStatedDto = components['schemas']['StatedDto'];
 export type SchemaStatsPoint = components['schemas']['StatsPoint'];
 export type SchemaStatsStep = components['schemas']['StatsStep'];
 export type SchemaStreamQuality = components['schemas']['StreamQuality'];
+export type SchemaSuggestedAlbumDto = components['schemas']['SuggestedAlbumDto'];
 export type SchemaSuggestedArtistDto = components['schemas']['SuggestedArtistDto'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
