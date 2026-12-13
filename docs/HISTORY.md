@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 03:56:48 CET
+Last regenerated: 2026-12-13 04:19:15 CET
 
 ## Summary
 
-- Commits: 767
+- Commits: 769
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-13 03:56:48 CET
 ## Graph
 
 ```
-* 44af8a4 2026-12-13 alneb  (HEAD -> main) test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
+* 34f250e 2026-12-13 alneb  (HEAD -> main) feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
+* c3cb234 2026-12-13 alneb  docs: history
+* 44af8a4 2026-12-13 alneb  test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
 * 21a092d 2026-12-13 alneb  feat(web): make and change playlists, rate songs
 * 5f5f533 2026-12-13 alneb  docs: history
 * 4ae764e 2026-12-13 alneb  feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
@@ -1135,6 +1137,50 @@ Last regenerated: 2026-12-13 03:56:48 CET
 ```
 
 ## Commits with stats
+
+### 34f250e — feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
+
+- Author: alneb
+- Date: 2026-12-13
+
+ ...26b2c6abbf5b4dc051cea02afc6dcbd777e1e2bf1a.json |  35 ++++
+ crates/chorus-api/src/heard.rs                     |  89 +++++++++
+ crates/chorus-api/src/lib.rs                       |   3 +
+ crates/chorus-api/tests/it/ownership.rs            |  11 +-
+ crates/chorus-api/tests/it/plays.rs                |  17 ++
+ crates/chorus-client-core/src/listens.rs           |  19 +-
+ crates/chorus-client-core/tests/it/layers.rs       |   2 +
+ crates/chorus-client-core/tests/it/parity.rs       |   2 +
+ crates/chorus-services/src/model.rs                |   3 +-
+ crates/chorus-services/src/per_user.rs             |   7 +-
+ crates/chorus-store/src/heard.rs                   | 163 +++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-subsonic/src/lib.rs                  |  42 +++-
+ crates/chorus-subsonic/tests/it/http.rs            |   8 +
+ crates/chorus-wire/src/plays.rs                    |  21 ++
+ docs/GAPS.md                                       |   8 +-
+ docs/api/openapi.json                              | 221 +++++++++++++++++++++
+ docs/design/API.md                                 |   1 +
+ docs/design/CAPABILITIES.md                        |   1 +
+ docs/design/CLIENT-CORE.md                         |   2 +
+ docs/design/SUBSONIC.md                            |   2 +-
+ docs/design/WEB.md                                 |   1 +
+ web/src/lib/api/schema.ts                          | 121 +++++++++++
+ web/src/lib/data.ts                                |  18 ++
+ web/src/lib/format.ts                              |  11 +
+ web/src/lib/listening.ts                           |  28 +--
+ web/src/lib/ui/AlbumCard.svelte                    |   2 +-
+ web/src/lib/ui/Shelf.svelte                        |  24 ++-
+ web/src/pages/Home.svelte                          |  35 +++-
+ 29 files changed, 848 insertions(+), 51 deletions(-)
+
+### c3cb234 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 72 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 68 insertions(+), 4 deletions(-)
 
 ### 44af8a4 — test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
 
@@ -12221,6 +12267,6 @@ Last regenerated: 2026-12-13 03:56:48 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 422]
+## main...origin/main [adelante 424]
  M docs/HISTORY.md
 ```
