@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 19:13:29 CET
+Last regenerated: 2026-12-13 19:34:50 CET
 
 ## Summary
 
-- Commits: 805
+- Commits: 809
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,1254 +13,1571 @@ Last regenerated: 2026-12-13 19:13:29 CET
 ## Graph
 
 ```
-* 1b0c984 2026-12-13 alneb  (HEAD -> main) docs: shared songs measured on the real catalogue
-* bd223ae 2026-12-13 alneb  feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
-* 5624304 2026-12-13 alneb  docs: the blend as built; the API description by hand
-* 5d49db9 2026-12-13 alneb  feat: albums and songs to try on the Discover home [G-183, G-314]
-* 13392d9 2026-12-13 alneb  feat: albums and songs to try are prepared daily
-* 5d3cab9 2026-12-13 alneb  feat(domain): one list from what several sources propose, by rank
-* bbe4292 2026-12-13 alneb  fix: a downloaded file is read by its contents, not its unfinished name
-* 08027d0 2026-12-13 alneb  chore: generated files
-* 05676d7 2026-12-13 alneb  fix(tui): the switches read the settings
-* b988cb8 2026-12-13 alneb  feat: ListenBrainz's weekly playlists, and a love that downloads, both per person [G-180 part, G-168]
-* 31ef127 2026-12-13 alneb  fix(web): the quality menu opens at its button
-* 13bf587 2026-12-13 alneb  feat(web): a device's own sound quality [G-205]
-* 3596652 2026-12-13 alneb  feat: streamed songs are kept on the server, and can be owned as files [G-167, G-168 part, G-175 part]
-* ad5d198 2026-12-13 alneb  fix: an artist nobody lists yet shows a provider's page of them; clippy; the saved filter in the story test
-* 32d68db 2026-12-13 alneb  feat: browse by year and by composer [G-120, G-119]
-* c318358 2026-12-13 alneb  fix: a saved album keeps its cover and its order; search keeps its words in the address
-* fecd3af 2026-12-13 alneb  feat(web): whole albums and artists, saving, a Saved filter, Discover's suggestions [G-366, G-187, G-314]
-* ee35591 2026-12-13 alneb  fix: clippy, tests for owned, and songs nothing plays stay out of the queue
-* 2b25e77 2026-12-13 alneb  feat: a saved album's songs are looked for in the background; hidden songs stay off album pages [G-366]
-* 9f2e7e9 2026-12-13 alneb  fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
-* d9bcff0 2026-12-13 alneb  wip save
-* 8469d13 2026-12-13 alneb  refactor(store): releases settle in their own step
-* d920b63 2026-12-13 alneb  feat!: hidden is only what a person hid; owned says a file is here [G-363, G-310]
-* 832b7ff 2026-12-13 alneb  fix(tests): a bare payload is put as one; format
-* 5ce7837 2026-12-13 alneb  fix(providers): Bandcamp pictures by the art's number, at the size wanted
-* 3a093f1 2026-12-13 alneb  fix: a query says whether it is partial
-* 2438f6c 2026-12-13 alneb  feat: Discover from every service, whole albums and artists, saving [G-366, G-181, G-183, G-314 part]
-* 2779064 2026-12-13 alneb  docs: the Last.fm installation key exists
-* d62b2aa 2026-12-13 alneb  docs: history
-* 04e2505 2026-12-13 alneb  feat: covers on search rows before they play; an undated album shows its first year
-* 63c1126 2026-12-13 alneb  docs: history
-* 5f08d73 2026-12-13 alneb  feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
-* 98a7275 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
-| * e9a0430 2026-12-13 alneb  docs: shared songs measured on the real catalogue
-| * 55353a4 2026-12-13 alneb  feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
-| * ce1d437 2026-12-13 alneb  docs: the blend as built; the API description by hand
-| * 8bee959 2026-12-13 alneb  feat: albums and songs to try on the Discover home [G-183, G-314]
-| * 80ac9e2 2026-12-13 alneb  feat: albums and songs to try are prepared daily
-| * 90554a4 2026-12-13 alneb  feat(domain): one list from what several sources propose, by rank
-| * 8eb6883 2026-12-13 alneb  fix: a downloaded file is read by its contents, not its unfinished name
-| * 0e9ba91 2026-12-13 alneb  chore: generated files
-| * e70adfc 2026-12-13 alneb  fix(tui): the switches read the settings
-| * 7c58a4a 2026-12-13 alneb  feat: ListenBrainz's weekly playlists, and a love that downloads, both per person [G-180 part, G-168]
-| * a88abcc 2026-12-13 alneb  fix(web): the quality menu opens at its button
-| * 6c9caea 2026-12-13 alneb  feat(web): a device's own sound quality [G-205]
-| * 3665952 2026-12-13 alneb  feat: streamed songs are kept on the server, and can be owned as files [G-167, G-168 part, G-175 part]
-| * 744b60b 2026-12-13 alneb  fix: an artist nobody lists yet shows a provider's page of them; clippy; the saved filter in the story test
-| * 5d26458 2026-12-13 alneb  feat: browse by year and by composer [G-120, G-119]
-| * 3938a93 2026-12-13 alneb  fix: a saved album keeps its cover and its order; search keeps its words in the address
-| * 932a7ab 2026-12-13 alneb  feat(web): whole albums and artists, saving, a Saved filter, Discover's suggestions [G-366, G-187, G-314]
-| * 18a4523 2026-12-13 alneb  fix: clippy, tests for owned, and songs nothing plays stay out of the queue
-| * e624695 2026-12-13 alneb  feat: a saved album's songs are looked for in the background; hidden songs stay off album pages [G-366]
-| * 5f5a9eb 2026-12-13 alneb  fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
-| * c65b3b4 2026-12-13 alneb  wip save
-| * 262a42b 2026-12-13 alneb  refactor(store): releases settle in their own step
-| * ec3d6a1 2026-12-13 alneb  feat!: hidden is only what a person hid; owned says a file is here [G-363, G-310]
-| | * 883a175 2026-12-13 alneb  (origin/work/blend) wip: shared songs and clippy fixes, round 2
-| | * 14ff0fb 2026-12-13 alneb  wip: the blend, round 1
-| | | * 669c6b0 2026-12-13 alneb  (origin/work/owned) wip: downloads fixed, round 9
-| | | * d9635f2 2026-12-13 alneb  Weekly playlists, round 8b
-| | | * c213d59 2026-12-13 alneb  Weekly playlists, round 8
-| | | * 33c5bca 2026-12-13 alneb  Stream cache and downloads, round 7
-| | | * ba32248 2026-12-13 alneb  Hidden and owned, years, composers, round 6
-| | | * aabd7f2 2026-12-13 alneb  Hidden and owned, years, composers, round 6
-| | | * 41d70f4 2026-12-13 alneb  Hidden and owned, round 5
-| | | * 608514e 2026-12-13 alneb  Hidden and owned, round 4
-| | | * f643727 2026-12-13 alneb  Hidden and owned, round 3
-| | | * 610418e 2026-12-13 alneb  Hidden and owned, round 2
-| | | * 16081cf 2026-12-13 alneb  Hidden and owned, round 1
-| | |/  
-| | | * 717df91 2026-12-13 alneb  chore: generated files
-| | | * bedd646 2026-12-13 alneb  fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
-| | |/  
-| |/|   
-| * | 112dc53 2026-12-13 alneb  fix(tests): a bare payload is put as one; format
-| * | 7bad62a 2026-12-13 alneb  fix(providers): Bandcamp pictures by the art's number, at the size wanted
-| * | 4b17c3d 2026-12-13 alneb  fix: a query says whether it is partial
-| * |   2e3f8dd 2026-12-13 alneb  merge: discovery-unified onto main with covers
-| |\ \  
-| | * | e78f019 2026-12-13 alneb  (discovery-unified) fix(client-core): an offer's badge is read before its album moves
-| | * | c6f4b51 2026-12-13 alneb  feat(tui): albums and artists in full; fix(services): record_card borrows [G-366]
-| | * | 31a6bed 2026-12-13 alneb  feat(matcher): other readings of a song help its names, never its version or length [G-170 part]
-| | * | 8a6fdc1 2026-12-13 alneb  feat: albums and artists in full, a song's stream on demand, one save [G-366]
-| | * | 7332116 2026-12-13 alneb  feat(metadata): an album's tracks and an artist's albums, from the catalogue and MusicBrainz [G-173 part]
-| | * | 9a442ab 2026-12-13 alneb  refactor: the terminal's Discover screen in its own file; three copied blocks folded; web client types
-| | * | ffb7541 2026-12-13 alneb  feat: artists' photos by name, only with an album of ours to tell namesakes apart [G-102]
-| | * | 1d78a8d 2026-12-13 alneb  docs(api): a malformed artist id in 'not interested' answers 422, as the server does
-| | * | e8fac83 2026-12-13 alneb  feat: a Discover home from related artists and what a person plays [G-181, G-183, G-314 part]
-| | * | 32668d7 2026-12-13 alneb  feat: requests name the project's public address as their contact
-| | * | bdcba37 2026-12-13 alneb  test(server): a failed test no longer leaves its chorusd running
-| | * | 5ea4151 2026-12-13 alneb  docs: private figures out of the plan; what the blend test said. ci: work branches
-| | * | a60836c 2026-12-13 alneb  docs: how the catalogue helps to find media, and how that is judged [G-170 part]
-| | * | 134622b 2026-12-13 alneb  docs: the catalogue names streamed songs: measured, and first in its step [G-173 part]
-| | * | deb9c0d 2026-12-13 alneb  docs: every recommender proposes, one algorithm picks [G-183 part]
-| | * | c9001c4 2026-12-13 alneb  docs: discovery, metadata and statistics as one plan, with the catalogue measured
-| | * | fda1eaf 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
-| |/ /  
-|/| |   
-| * | 9dc4e0d 2026-12-13 alneb  base: main + covers
-|/ /  
-* | 71df5bf 2026-12-13 alneb  docs: history
-* | ddf489e 2026-12-13 alneb  feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
-* | a39a554 2026-12-13 alneb  docs: history
-* | 34f250e 2026-12-13 alneb  feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
-* | c3cb234 2026-12-13 alneb  docs: history
-* | 44af8a4 2026-12-13 alneb  test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
-* | 21a092d 2026-12-13 alneb  feat(web): make and change playlists, rate songs
-* | 5f5f533 2026-12-13 alneb  docs: history
-* | 4ae764e 2026-12-13 alneb  feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
-* | 44ceef7 2026-12-12 alneb  docs: history
-* | 46da77e 2026-12-12 alneb  feat(web): the web UI: library, player, queue, lyrics, history, command palette
-* |   1a59d64 2026-12-12 alneb  merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
-|\ \  
-| * | ec3b97b 2026-12-12 alneb  (metadata) feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
-| * | c489de7 2026-12-12 alneb  feat(scanner): audio checksums and fingerprints in the background, moved files keep their rows [G-195, G-017 part] (not compiled yet)
-| * | 5e8985d 2026-12-12 alneb  feat(metadata): covers, portraits, artist and album information [G-102 done, G-247 part] (not compiled yet)
-| * | c89b5d2 2026-12-12 alneb  feat(metadata): genres end to end [G-245 done, G-057 part] (not compiled yet)
-* | | cf493c6 2026-12-12 alneb  docs: history
-* | | da832b4 2026-12-12 alneb  docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
-* | | 51a4728 2026-12-12 alneb  feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
-* | | 12cb00a 2026-12-12 alneb  fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
-|/ /  
-* | efad3c6 2026-12-12 alneb  docs: history
-* | 2df7a5a 2026-12-12 alneb  feat(tui): mark several rows and act on all of them [G-091 part]
-* | 6fad5f1 2026-12-12 alneb  docs: history
-* | bf94627 2026-12-12 alneb  feat(tui,client-core): the general copy preference in Settings [G-212 done]
-* | 48e727c 2026-12-12 alneb  docs: history
-* | 9c8109a 2026-12-12 alneb  feat(tui,client-core): pin a copy on its own edition [G-212 part]
-* | 1ec93f8 2026-12-12 alneb  docs: history
-* | 2a3f6b6 2026-12-12 alneb  feat(domain,server): chorusd shuffle-metrics [G-156 done]
-* | e4a0599 2026-12-12 alneb  docs: history
-* | e8ea75f 2026-12-12 alneb  feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
-* | 70f228f 2026-12-12 alneb  docs: history
-* | 7e8bf93 2026-12-12 alneb  feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
-* | 156a216 2026-12-12 alneb  docs: history
-* | 029a0b5 2026-12-12 alneb  feat(client-core): the player moves on with the queue's Advance [G-151 done]
-* | a81817a 2026-12-12 alneb  docs: history
-* | c6227c3 2026-12-12 alneb  feat(tui,client-core): the Queue view in sections [G-154 done]
-* | 236487a 2026-12-12 alneb  docs: history
-* |   6508584 2026-12-12 alneb  Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
-|\ \  
-| * | 0bb45c6 2026-12-12 alneb  (discovery) docs: history
-| * | a9bdab6 2026-12-12 alneb  feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
-| * | 9d9208c 2026-12-12 alneb  docs: history
-| * | 9d60fe8 2026-12-12 alneb  feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
-| * | c7c4a66 2026-12-11 alneb  docs: history
-| * | 6637722 2026-12-11 alneb  feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
-| * | 20f53c4 2026-12-11 alneb  docs: history
-| * |   032d05e 2026-12-11 alneb  Merge main into discovery (68 commits: G-215 scrobble accounts popup, G-244, G-246 random mixes, TUI song page, measurement scripts)
-| |\ \  
-| * | | b7d17a8 2026-12-11 alneb  docs: history
-| * | | b0a5742 2026-12-11 alneb  feat(eval): search_eval profiles (stream/own), alias book, video-sourced labels, sure-and-right; docs: owner feedback on the misses recorded (research/19, DISCOVERY §10, REFACTOR-discovery-speed, G-170)
-| * | | 2c4be98 2026-12-11 alneb  docs: history
-| * | | 297c20e 2026-12-11 alneb  feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
-| * | | 3fc9599 2026-12-11 alneb  docs: history
-| * | | c0a1fa3 2026-12-11 alneb  feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
-| * | | fc8d9b0 2026-12-11 alneb  docs: history
-| * | | dbfa578 2026-12-11 alneb  feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
-| * | | 6c59b0b 2026-12-11 alneb  docs: history
-| * | | 68844ed 2026-12-11 alneb  docs(index): REFACTOR-discovery-speed
-| * | | c4f1da0 2026-12-11 alneb  docs: history
-| * | | 8aac6b8 2026-12-11 alneb  feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
-| * | | ab10edb 2026-12-11 alneb  docs: history
-| * | | 60126d9 2026-12-11 alneb  feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
-| * | | c2d2d3a 2026-12-11 alneb  docs: history
-| * | | cadf373 2026-12-11 alneb  wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
-| * | | b089142 2026-12-11 alneb  docs: history
-| * | | 035b4e8 2026-12-11 alneb  feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
-| * | | 238f093 2026-12-11 alneb  docs: history
-| * | | 0cfbd95 2026-12-11 alneb  wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
-| * | | 45106b7 2026-12-11 alneb  wip(discover B1): debt paid back — the sidecar sends whole kbps and milliseconds (no float casts, two clippy allows gone); client-core admin_extractor/set_extractor_hold/check_extractor; the layers sweep also runs as an admin browser session so admin routes' 2xx bodies decode (layer exemptions 60 → 55)
-| * | | 9e4a1e5 2026-12-11 alneb  docs(discover B1): REFACTOR-discovery-b1.md (as built, findings, open questions), DISCOVERY.md B1 as-built notes, GAPS (G-160/G-189 done; G-161/G-162/G-186 partial with what is left), CREDITS (sidecar libraries, uv, bubblewrap, the coldstore ytm_helper port), ARCHITECTURE crate map, INDEX
-| * | | 079b586 2026-12-11 alneb  docs: history
-| * | | e33b973 2026-12-11 alneb  wip(discover B1): YouTube URLs answer 403 until 'available_at' (yt-dlp sleeps for it): the sidecar returns it, Resolved carries it, the canary waits before its ranged GET; the canary shares the live cache and logs a per-probe summary with excused probes marked (found by a real update run)
-| * | | 18e2cfc 2026-12-11 alneb  docs: history
-| * | | 7ebdc7f 2026-12-11 alneb  wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
-| * | | 24f6ad6 2026-12-11 alneb  docs: history
-| * | | 2407fd0 2026-12-11 alneb  wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
-| * | | c5ed747 2026-12-11 alneb  docs: history
-| * | | 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
-| * | | 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
-| * | | 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-* | | | 766f4c0 2026-12-12 alneb  docs: history
-* | | | 196bc8c 2026-12-12 alneb  feat(tui,client-core): a source's record and the sources' status in the TUI [G-304 done]
-* | | | 00b4bee 2026-12-12 alneb  docs: history
-* | | | 924b006 2026-12-12 alneb  feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
-* | | | 3e1bb23 2026-12-12 alneb  docs: history
-* | | | 01766ce 2026-12-12 alneb  feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
-* | | | ab8b7dd 2026-12-12 alneb  docs: history
-* | | | 314b4a3 2026-12-12 alneb  feat(tui,client-core): playlist sharing in the TUI: members, roles, hand-over [G-133 part 4]
-* | | | 0e00d9f 2026-12-12 alneb  docs: history
-* | | | f1d93d4 2026-12-12 alneb  feat(tui,client-core): playlist history and undo in the TUI [G-133 part 3]
-* | | | d32261a 2026-12-12 alneb  docs: history
-* | | | 934efb7 2026-12-12 alneb  feat(tui): playlist editing, part 2: rename, save a copy, delete [G-133]
-* | | | 7b11a1b 2026-12-12 alneb  docs: history
-* | | | f40f446 2026-12-12 alneb  feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
-* | | | 4d7b2a9 2026-12-12 alneb  docs: history
-* | | | 54e0d34 2026-12-12 alneb  feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
-* | | | 370edb0 2026-12-12 alneb  docs: history
-* | | | 9771904 2026-12-12 alneb  feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
-* | | | cbb7307 2026-12-12 alneb  docs: history
-* | | | 5085c9f 2026-12-12 alneb  feat(tui,client-core): play one chosen copy, this once [G-213]
-* | | | 3a1a5f2 2026-12-12 alneb  docs: history
-* | | |   d422d56 2026-12-12 alneb  merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
-|\ \ \ \  
-| * | | | 489713b 2026-12-12 alneb  docs: history
-| * | | | 6ab11ca 2026-12-12 alneb  feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
-| * | | | c936e25 2026-12-12 alneb  docs: history
-| * | | | d97a799 2026-12-12 alneb  feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
-| * | | | db594ec 2026-12-12 alneb  docs: history
-| * | | | a5b4dab 2026-12-12 alneb  feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
-| * | | | ea560ed 2026-12-12 alneb  docs: history
-| * | | | b8f97e8 2026-12-12 alneb  feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
-| * | | | 42f9735 2026-12-12 alneb  docs: history
-| * | | | d96d322 2026-12-12 alneb  feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
-| * | | | ac84616 2026-12-12 alneb  docs: history
-| * | | | ba83657 2026-12-12 alneb  feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
-| * | | |   e257023 2026-12-12 alneb  Merge branch 'main' into metadata
+* be4d6891 2026-12-13 alneb  (HEAD -> main) build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
+* 5022aa1f 2026-12-13 alneb  docs: history
+* 66066dff 2026-12-13 alneb  fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
+* 01cff9fd 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* afe2e029 2026-12-13 alneb  docs: shared songs measured on the real catalogue
+* 4b9058dd 2026-12-13 alneb  feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
+* 64c6872c 2026-12-13 alneb  docs: the blend as built; the API description by hand
+* 5a4ba9c8 2026-12-13 alneb  feat: albums and songs to try on the Discover home [G-183, G-314]
+* b6ef8108 2026-12-13 alneb  feat: albums and songs to try are prepared daily
+* 3ae6ccdc 2026-12-13 alneb  feat(domain): one list from what several sources propose, by rank
+* 7ddae70d 2026-12-13 alneb  fix: a downloaded file is read by its contents, not its unfinished name
+* 9dc8b3b0 2026-12-13 alneb  chore: generated files
+* aa40ec91 2026-12-13 alneb  fix(tui): the switches read the settings
+* 81694a03 2026-12-13 alneb  feat: ListenBrainz's weekly playlists, and a love that downloads, both per person [G-180 part, G-168]
+* 0c3fcda4 2026-12-13 alneb  fix(web): the quality menu opens at its button
+* 9a35f34a 2026-12-13 alneb  feat(web): a device's own sound quality [G-205]
+* 00e76a98 2026-12-13 alneb  feat: streamed songs are kept on the server, and can be owned as files [G-167, G-168 part, G-175 part]
+* 73554059 2026-12-13 alneb  fix: an artist nobody lists yet shows a provider's page of them; clippy; the saved filter in the story test
+* 2f6331f8 2026-12-13 alneb  feat: browse by year and by composer [G-120, G-119]
+* 23782ee5 2026-12-13 alneb  fix: a saved album keeps its cover and its order; search keeps its words in the address
+* 13adbd6a 2026-12-13 alneb  feat(web): whole albums and artists, saving, a Saved filter, Discover's suggestions [G-366, G-187, G-314]
+* 84aead19 2026-12-13 alneb  fix: clippy, tests for owned, and songs nothing plays stay out of the queue
+* a302ed1a 2026-12-13 alneb  feat: a saved album's songs are looked for in the background; hidden songs stay off album pages [G-366]
+* f50a61b2 2026-12-13 alneb  fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
+* 1cbfe408 2026-12-13 alneb  wip save
+* 33cad97f 2026-12-13 alneb  refactor(store): releases settle in their own step
+* 245664f7 2026-12-13 alneb  feat!: hidden is only what a person hid; owned says a file is here [G-363, G-310]
+* 170f263e 2026-12-13 alneb  fix(tests): a bare payload is put as one; format
+* 103b9186 2026-12-13 alneb  fix(providers): Bandcamp pictures by the art's number, at the size wanted
+* 24615a47 2026-12-13 alneb  fix: a query says whether it is partial
+* 1d0b6435 2026-12-13 alneb  feat: Discover from every service, whole albums and artists, saving [G-366, G-181, G-183, G-314 part]
+* 09df0aaf 2026-12-13 alneb  docs: the Last.fm installation key exists
+* abbc9712 2026-12-13 alneb  docs: history
+* 41fab3d8 2026-12-13 alneb  feat: covers on search rows before they play; an undated album shows its first year
+* 35d9bb03 2026-12-13 alneb  docs: history
+* 3fa7ced2 2026-12-13 alneb  feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
+* 1ff75b39 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
+* aa385629 2026-12-13 alneb  docs: history
+* f7158d4f 2026-12-13 alneb  feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
+* 191b2b27 2026-12-13 alneb  docs: history
+* 4b422dfb 2026-12-13 alneb  feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
+* 18813de0 2026-12-13 alneb  docs: history
+* dc3be8ae 2026-12-13 alneb  test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
+* 4aafc305 2026-12-13 alneb  feat(web): make and change playlists, rate songs
+* 0437ac08 2026-12-13 alneb  docs: history
+* 71a388b2 2026-12-13 alneb  feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
+* 031146af 2026-12-12 alneb  docs: history
+* c8668fde 2026-12-12 alneb  feat(web): the web UI: library, player, queue, lyrics, history, command palette
+*   d0b6f546 2026-12-12 alneb  merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
+|\  
+| * d9cbc718 2026-12-12 alneb  feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
+| * 04c92059 2026-12-12 alneb  feat(scanner): audio checksums and fingerprints in the background, moved files keep their rows [G-195, G-017 part] (not compiled yet)
+| * 446afdbd 2026-12-12 alneb  feat(metadata): covers, portraits, artist and album information [G-102 done, G-247 part] (not compiled yet)
+| * de7cc52d 2026-12-12 alneb  feat(metadata): genres end to end [G-245 done, G-057 part] (not compiled yet)
+* | ce4e425d 2026-12-12 alneb  docs: history
+* | b1779dda 2026-12-12 alneb  docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
+* | 3dbc0ae1 2026-12-12 alneb  feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
+* | f8ba6ca7 2026-12-12 alneb  fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
+|/  
+* 06897fe1 2026-12-12 alneb  docs: history
+* 2ed4cbd6 2026-12-12 alneb  feat(tui): mark several rows and act on all of them [G-091 part]
+* 42dd280d 2026-12-12 alneb  docs: history
+* a9b4e4bc 2026-12-12 alneb  feat(tui,client-core): the general copy preference in Settings [G-212 done]
+* edc236d5 2026-12-12 alneb  docs: history
+* fb24630f 2026-12-12 alneb  feat(tui,client-core): pin a copy on its own edition [G-212 part]
+* 53b73f36 2026-12-12 alneb  docs: history
+* 2e4e4e2d 2026-12-12 alneb  feat(domain,server): chorusd shuffle-metrics [G-156 done]
+* c508dcc6 2026-12-12 alneb  docs: history
+* b0f4a79b 2026-12-12 alneb  feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
+* 94c4206a 2026-12-12 alneb  docs: history
+* 895f9d53 2026-12-12 alneb  feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
+* b068fb0c 2026-12-12 alneb  docs: history
+* d9e0fb91 2026-12-12 alneb  feat(client-core): the player moves on with the queue's Advance [G-151 done]
+* 8bfd2d6a 2026-12-12 alneb  docs: history
+* 0f603f6b 2026-12-12 alneb  feat(tui,client-core): the Queue view in sections [G-154 done]
+* 488f4e46 2026-12-12 alneb  docs: history
+*   91984503 2026-12-12 alneb  Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
+|\  
+| * 25882ff2 2026-12-12 alneb  docs: history
+| * ce7f6f55 2026-12-12 alneb  feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
+| * 40e562e6 2026-12-12 alneb  docs: history
+| * e41965eb 2026-12-12 alneb  feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
+| * 877cbeac 2026-12-11 alneb  docs: history
+| * 7e019808 2026-12-11 alneb  feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
+| * 93e5c767 2026-12-11 alneb  docs: history
+| *   60d91207 2026-12-11 alneb  Merge main into discovery (68 commits: G-215 scrobble accounts popup, G-244, G-246 random mixes, TUI song page, measurement scripts)
+| |\  
+| * | e798931f 2026-12-11 alneb  docs: history
+| * | 043bc637 2026-12-11 alneb  feat(eval): search_eval profiles (stream/own), alias book, video-sourced labels, sure-and-right; docs: owner feedback on the misses recorded (research/19, DISCOVERY §10, REFACTOR-discovery-speed, G-170)
+| * | 7b68e48b 2026-12-11 alneb  docs: history
+| * | d40a56f5 2026-12-11 alneb  feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
+| * | da1beea0 2026-12-11 alneb  docs: history
+| * | 4b4b7722 2026-12-11 alneb  feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
+| * | e345ffdf 2026-12-11 alneb  docs: history
+| * | cfba0bea 2026-12-11 alneb  feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
+| * | 169cd649 2026-12-11 alneb  docs: history
+| * | 1fac4bbb 2026-12-11 alneb  docs(index): REFACTOR-discovery-speed
+| * | 71c3e21d 2026-12-11 alneb  docs: history
+| * | 61fc8479 2026-12-11 alneb  feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
+| * | 971674a3 2026-12-11 alneb  docs: history
+| * | 4b7b1d91 2026-12-11 alneb  feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
+| * | 02314ec9 2026-12-11 alneb  docs: history
+| * | 9349e7ab 2026-12-11 alneb  wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
+| * | c7f6d34a 2026-12-11 alneb  docs: history
+| * | dab2d5a7 2026-12-11 alneb  feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
+| * | 4f44c14c 2026-12-11 alneb  docs: history
+| * | d11874bd 2026-12-11 alneb  wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
+| * | af3b6940 2026-12-11 alneb  wip(discover B1): debt paid back — the sidecar sends whole kbps and milliseconds (no float casts, two clippy allows gone); client-core admin_extractor/set_extractor_hold/check_extractor; the layers sweep also runs as an admin browser session so admin routes' 2xx bodies decode (layer exemptions 60 → 55)
+| * | ffbce599 2026-12-11 alneb  docs(discover B1): REFACTOR-discovery-b1.md (as built, findings, open questions), DISCOVERY.md B1 as-built notes, GAPS (G-160/G-189 done; G-161/G-162/G-186 partial with what is left), CREDITS (sidecar libraries, uv, bubblewrap, the coldstore ytm_helper port), ARCHITECTURE crate map, INDEX
+| * | 9be95f61 2026-12-11 alneb  docs: history
+| * | e51f9828 2026-12-11 alneb  wip(discover B1): YouTube URLs answer 403 until 'available_at' (yt-dlp sleeps for it): the sidecar returns it, Resolved carries it, the canary waits before its ranged GET; the canary shares the live cache and logs a per-probe summary with excused probes marked (found by a real update run)
+| * | 9004b39e 2026-12-11 alneb  docs: history
+| * | da56c44f 2026-12-11 alneb  wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
+| * | 4afdda01 2026-12-11 alneb  docs: history
+| * | ae01e189 2026-12-11 alneb  wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
+| * | ec3c018e 2026-12-11 alneb  docs: history
+| * | eef2f546 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
+| * | a12e69d0 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
+| * | 93424c2f 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+* | | 73593bfe 2026-12-12 alneb  docs: history
+* | | c5be1545 2026-12-12 alneb  feat(tui,client-core): a source's record and the sources' status in the TUI [G-304 done]
+* | | 90a1112f 2026-12-12 alneb  docs: history
+* | | 931ed93c 2026-12-12 alneb  feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
+* | | 499d5426 2026-12-12 alneb  docs: history
+* | | d855ef70 2026-12-12 alneb  feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
+* | | 29a49694 2026-12-12 alneb  docs: history
+* | | b10052db 2026-12-12 alneb  feat(tui,client-core): playlist sharing in the TUI: members, roles, hand-over [G-133 part 4]
+* | | 49db9dbc 2026-12-12 alneb  docs: history
+* | | 036ba5df 2026-12-12 alneb  feat(tui,client-core): playlist history and undo in the TUI [G-133 part 3]
+* | | 94206003 2026-12-12 alneb  docs: history
+* | | 138268ac 2026-12-12 alneb  feat(tui): playlist editing, part 2: rename, save a copy, delete [G-133]
+* | | d968c964 2026-12-12 alneb  docs: history
+* | | b286be81 2026-12-12 alneb  feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
+* | | 6a466c7e 2026-12-12 alneb  docs: history
+* | | f70cb97b 2026-12-12 alneb  feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
+* | | 778237c8 2026-12-12 alneb  docs: history
+* | | d141c0e8 2026-12-12 alneb  feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
+* | | 3f48874c 2026-12-12 alneb  docs: history
+* | | 9d6054d9 2026-12-12 alneb  feat(tui,client-core): play one chosen copy, this once [G-213]
+* | | 184c18f6 2026-12-12 alneb  docs: history
+* | |   5d3adab6 2026-12-12 alneb  merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
+|\ \ \  
+| * | | c27c481d 2026-12-12 alneb  docs: history
+| * | | 78dde845 2026-12-12 alneb  feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
+| * | | 4cfe9b92 2026-12-12 alneb  docs: history
+| * | | ccf95e8f 2026-12-12 alneb  feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
+| * | | 385033c2 2026-12-12 alneb  docs: history
+| * | | e1daa8f3 2026-12-12 alneb  feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
+| * | | 4acdf8eb 2026-12-12 alneb  docs: history
+| * | | 9427ea9d 2026-12-12 alneb  feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
+| * | | b3af3b99 2026-12-12 alneb  docs: history
+| * | | 34f83a48 2026-12-12 alneb  feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
+| * | | 4c23b873 2026-12-12 alneb  docs: history
+| * | | 3765f8dc 2026-12-12 alneb  feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
+| * | |   c9581536 2026-12-12 alneb  Merge branch 'main' into metadata
+| |\ \ \  
+| * | | | 3e5d8a9b 2026-12-12 alneb  feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
+| * | | | 0fe02621 2026-12-11 alneb  feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
+| * | | | 7796a13c 2026-12-11 alneb  docs: history
+| * | | | 6f50d26a 2026-12-11 alneb  feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
+| * | | | 392a2647 2026-12-11 alneb  docs: history
+| * | | |   9584a713 2026-12-11 alneb  merge: catalogue into metadata (MD1.1, owner session 016)
 | |\ \ \ \  
-| * | | | | c54fdc7 2026-12-12 alneb  feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
-| * | | | | 4a791cf 2026-12-11 alneb  feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
-| * | | | | fbf2d31 2026-12-11 alneb  docs: history
-| * | | | | d1ad6c4 2026-12-11 alneb  feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
-| * | | | | a66ca53 2026-12-11 alneb  docs: history
-| * | | | |   a6c31be 2026-12-11 alneb  merge: catalogue into metadata (MD1.1, owner session 016)
-| |\ \ \ \ \  
-| | * | | | | f9c3840 2026-12-11 alneb  (catalogue) docs: history
-| | * | | | | c2432a6 2026-12-11 alneb  docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
-| | * | | | | 8b1a302 2026-12-11 alneb  docs: history
-| | * | | | | 784b410 2026-12-11 alneb  docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
-| | * | | | | e66969a 2026-12-11 alneb  docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
-| | * | | | | 23ed3dc 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
-| | * | | | | c32eaca 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
-| | * | | | | 3c81e16 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
-| | * | | | | 4fe26d1 2026-12-11 alneb  feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
-| | * | | | | 2b7c0fa 2026-12-11 alneb  feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
-| | * | | | | 0a97276 2026-12-11 alneb  docs: history
-| | * | | | | a3caf31 2026-12-11 alneb  wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
-| | * | | | | 98d4e5f 2026-12-11 alneb  docs: history
-| | * | | | | a039bcc 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
-| | * | | | | d9169d4 2026-12-11 alneb  docs: history
-| | * | | | | 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
-| | * | | | | aafc229 2026-12-11 alneb  docs: history
-| | * | | | | 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
-| | * | | | | 2720fbb 2026-12-11 alneb  docs: history
-| | * | | | | 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
-| | | |/ / /  
+| | * | | | eeb25f68 2026-12-11 alneb  docs: history
+| | * | | | d0f33b85 2026-12-11 alneb  docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
+| | * | | | ca1fd530 2026-12-11 alneb  docs: history
+| | * | | | 8cdcd64b 2026-12-11 alneb  docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
+| | * | | | db8c4e04 2026-12-11 alneb  docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
+| | * | | | d6051277 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
+| | * | | | 480c1359 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
+| | * | | | 7d122cd8 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
+| | * | | | 8f74cee3 2026-12-11 alneb  feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
+| | * | | | 55ac2a8e 2026-12-11 alneb  feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
+| | * | | | f98f45f2 2026-12-11 alneb  docs: history
+| | * | | | 4697d832 2026-12-11 alneb  wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
+| | * | | | 41e58045 2026-12-11 alneb  docs: history
+| | * | | | 709b3d1f 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+| | * | | | 17ed7755 2026-12-11 alneb  docs: history
+| | * | | | 7e73925b 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
+| | * | | | e80fa527 2026-12-11 alneb  docs: history
+| | * | | | 855d57e8 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+| | * | | | 791b3202 2026-12-11 alneb  docs: history
+| | * | | | 3b5aa5fb 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+| | | |/ /  
+| | |/| |   
+| * | | | 07f7a5f1 2026-12-11 alneb  docs: history
+| * | | | 2bd1abc4 2026-12-11 alneb  docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
+| * | | | 22708375 2026-12-11 alneb  docs: history
+| * | | | ce035fca 2026-12-11 alneb  docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+| | |_|/  
+| |/| |   
+* | | | 4130ac53 2026-12-12 alneb  docs: history
+* | | | 8d8020b0 2026-12-12 alneb  fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
+| |_|/  
+|/| |   
+* | | 191d9e0b 2026-12-12 alneb  docs: history
+* | | 87a86624 2026-12-12 alneb  feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
+* | | b47bbd04 2026-12-11 alneb  docs: history
+* | | 42304105 2026-12-11 alneb  feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
+|/ /  
+* | 35d85327 2026-12-11 alneb  docs: history
+* | f4a930f6 2026-12-11 alneb  feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
+* | 224379cd 2026-12-11 alneb  docs: history
+* | d1cb5014 2026-12-11 alneb  feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
+* | 52e52a2e 2026-12-11 alneb  docs: history
+* | 121b4cda 2026-12-11 alneb  feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
+* | ac6f4a43 2026-12-11 alneb  docs: history
+* | 6da38cb7 2026-12-11 alneb  feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
+* | be746e31 2026-12-11 alneb  docs: history
+* | 8317ffb2 2026-12-11 alneb  feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
+* | fb9d2d8a 2026-12-11 alneb  docs: history
+* | 78317e03 2026-12-11 alneb  docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
+* | 1c28104e 2026-12-11 alneb  docs: history
+* | 7521087b 2026-12-11 alneb  docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
+* | c34c574c 2026-12-11 alneb  docs: history
+* | 46ebc432 2026-12-11 alneb  docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
+* | 48e4b838 2026-12-11 alneb  docs: history
+* | e832c751 2026-12-11 alneb  feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
+* | 15504e67 2026-12-11 alneb  docs: history
+* | a6d09cb5 2026-12-11 alneb  docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
+* | 261d0625 2026-12-11 alneb  docs: history
+* | 0494f756 2026-12-11 alneb  fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
+* | c8956ed8 2026-12-11 alneb  docs: history
+* | 88292dfb 2026-12-11 alneb  refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
+* | d2ed2c2d 2026-12-11 alneb  docs: history
+* | 9674e5ac 2026-12-11 alneb  feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
+* | a88f83b4 2026-12-11 alneb  docs: history
+* | f490b314 2026-12-11 alneb  feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
+* | 5e39954e 2026-12-11 alneb  docs: history
+* | d364b243 2026-12-11 alneb  feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
+* | 6501b958 2026-12-11 alneb  docs: history
+* | 02aba8f5 2026-12-11 alneb  ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
+* | 66cc8bf0 2026-12-11 alneb  docs: history
+* | 88bdd1e2 2026-12-11 alneb  feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
+* | 625828cf 2026-12-11 alneb  docs: history
+* | 3f3313b9 2026-12-11 alneb  feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
+* | 4f67c414 2026-12-11 alneb  docs: history
+* | 6ab6df92 2026-12-11 alneb  feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
+* | 3dea6e57 2026-12-11 alneb  docs: history
+* | b7dd4c1f 2026-12-11 alneb  feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
+* | c6bd7d56 2026-12-11 alneb  docs: history
+* | 646b3898 2026-12-11 alneb  refactor(scripts): rustscan.py, the Rust scan shared by the measurement scripts; bodies end at their closing brace (a small lexer skips strings, chars, comments), line spans, file items; a #[cfg(test)] on one fn now marks it test
+* | 28641cfd 2026-12-11 alneb  docs: history
+* | 50a24527 2026-12-11 alneb  feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
+* | 0f72c713 2026-12-11 alneb  docs: history
+* | 48d4297f 2026-12-11 alneb  feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
+* | 1c2a816c 2026-12-11 alneb  docs: history
+* | 33ba0e3e 2026-12-11 alneb  feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
+* | d11aa5b3 2026-12-11 alneb  docs: history
+* | 2dbe5ec2 2026-12-11 alneb  docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
+* | 0e90d5ff 2026-12-11 alneb  docs: history
+* | 1850ab74 2026-12-11 alneb  feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
+* | 5d4a26bd 2026-12-11 alneb  docs: history
+* | 71b1e414 2026-12-11 alneb  feat(imports): listen-merge second-chance merges (end-stamped scrobbles, version suffixes), Spotify duplicate rows, merges.txt for review; spotify-playlists-to-jspf.py converts every Spotify playlist export (Exportify, account data, SpotMyBackup) to JSPF (session 014)
+* | b909ccc7 2026-12-11 alneb  docs: history
+* | f9a76d6e 2026-12-11 alneb  feat(imports): listen-merge.py merges ListenBrainz + Last.fm CSV + Spotify extended history into one LB-format import zip; LISTEN-MERGE.md documents every export format met and the dedup rules (session 014)
+* | 33fb36d8 2026-12-11 alneb  docs: history
+* | 1587e9ab 2026-12-11 alneb  feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
+* | 00013c99 2026-12-11 alneb  test(store): name the new lyrics-candidate test files (G-220)
+* | ada81dbd 2026-12-11 alneb  wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
+* | 7b4d03e8 2026-12-11 alneb  wip(lyrics): client-core LyricsStore asks the server to look a song up now when it has nothing synced, once per song per session (G-220); OpenAPI + web types for the fetch route
+* | 3fc98022 2026-12-11 alneb  wip(lyrics): on-demand LRCLIB lookup (G-220): POST /api/library/recordings/{id}/lyrics/fetch through an API port sharing the sweep's client; sweep gate now 'no synced version and no instrumental verdict' (plain-only songs asked after wordless ones); store lyrics_lookup reader — OpenAPI bless, client-core call, tests pending
+* | 39755064 2026-12-11 alneb  docs: history
+* | b02072e0 2026-12-11 alneb  feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
+* | 520049b4 2026-12-11 alneb  feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
+* | 5b9f0c0c 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
+* | cb76e41f 2026-12-11 alneb  docs: history
+* | d6e6a076 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+|/  
+* 9b860f76 2026-12-11 alneb  docs: history
+* f6c74322 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
+* 9c2ac3cb 2026-12-11 alneb  docs: history
+* f92535fa 2026-12-11 alneb  docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
+* b5859ee5 2026-12-11 alneb  docs: history
+* 80cf2373 2026-12-11 alneb  fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
+* 841efb89 2026-12-11 alneb  docs: history
+* 5c54df51 2026-12-11 alneb  docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
+| * e8a5b2ee 2026-12-13 alneb  (backup/main-before-clean) docs: history
+| * 1b0c9840 2026-12-13 alneb  docs: shared songs measured on the real catalogue
+| * bd223ae3 2026-12-13 alneb  feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
+| * 56243048 2026-12-13 alneb  docs: the blend as built; the API description by hand
+| * 5d49db9a 2026-12-13 alneb  feat: albums and songs to try on the Discover home [G-183, G-314]
+| * 13392d96 2026-12-13 alneb  feat: albums and songs to try are prepared daily
+| * 5d3cab9f 2026-12-13 alneb  feat(domain): one list from what several sources propose, by rank
+| * bbe4292e 2026-12-13 alneb  fix: a downloaded file is read by its contents, not its unfinished name
+| * 08027d0c 2026-12-13 alneb  chore: generated files
+| * 05676d7f 2026-12-13 alneb  fix(tui): the switches read the settings
+| * b988cb85 2026-12-13 alneb  feat: ListenBrainz's weekly playlists, and a love that downloads, both per person [G-180 part, G-168]
+| * 31ef1271 2026-12-13 alneb  fix(web): the quality menu opens at its button
+| * 13bf587d 2026-12-13 alneb  feat(web): a device's own sound quality [G-205]
+| * 35966523 2026-12-13 alneb  feat: streamed songs are kept on the server, and can be owned as files [G-167, G-168 part, G-175 part]
+| * ad5d1986 2026-12-13 alneb  fix: an artist nobody lists yet shows a provider's page of them; clippy; the saved filter in the story test
+| * 32d68db7 2026-12-13 alneb  feat: browse by year and by composer [G-120, G-119]
+| * c3183582 2026-12-13 alneb  fix: a saved album keeps its cover and its order; search keeps its words in the address
+| * fecd3afe 2026-12-13 alneb  feat(web): whole albums and artists, saving, a Saved filter, Discover's suggestions [G-366, G-187, G-314]
+| * ee355911 2026-12-13 alneb  fix: clippy, tests for owned, and songs nothing plays stay out of the queue
+| * 2b25e779 2026-12-13 alneb  feat: a saved album's songs are looked for in the background; hidden songs stay off album pages [G-366]
+| * 9f2e7e99 2026-12-13 alneb  fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
+| * d9bcff07 2026-12-13 alneb  wip save
+| * 8469d133 2026-12-13 alneb  refactor(store): releases settle in their own step
+| * d920b632 2026-12-13 alneb  feat!: hidden is only what a person hid; owned says a file is here [G-363, G-310]
+| * 832b7ffb 2026-12-13 alneb  fix(tests): a bare payload is put as one; format
+| * 5ce7837e 2026-12-13 alneb  fix(providers): Bandcamp pictures by the art's number, at the size wanted
+| * 3a093f1c 2026-12-13 alneb  fix: a query says whether it is partial
+| * 2438f6cc 2026-12-13 alneb  feat: Discover from every service, whole albums and artists, saving [G-366, G-181, G-183, G-314 part]
+| * 27790645 2026-12-13 alneb  docs: the Last.fm installation key exists
+| * d62b2aa8 2026-12-13 alneb  docs: history
+| * 04e25054 2026-12-13 alneb  feat: covers on search rows before they play; an undated album shows its first year
+| * 63c11268 2026-12-13 alneb  docs: history
+| * 5f08d73f 2026-12-13 alneb  feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
+| * 98a72755 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
+| | * e9a0430f 2026-12-13 alneb  docs: shared songs measured on the real catalogue
+| | * 55353a45 2026-12-13 alneb  feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
+| | * ce1d437b 2026-12-13 alneb  docs: the blend as built; the API description by hand
+| | * 8bee959f 2026-12-13 alneb  feat: albums and songs to try on the Discover home [G-183, G-314]
+| | * 80ac9e22 2026-12-13 alneb  feat: albums and songs to try are prepared daily
+| | * 90554a49 2026-12-13 alneb  feat(domain): one list from what several sources propose, by rank
+| | * 8eb68834 2026-12-13 alneb  fix: a downloaded file is read by its contents, not its unfinished name
+| | * 0e9ba917 2026-12-13 alneb  chore: generated files
+| | * e70adfc3 2026-12-13 alneb  fix(tui): the switches read the settings
+| | * 7c58a4a6 2026-12-13 alneb  feat: ListenBrainz's weekly playlists, and a love that downloads, both per person [G-180 part, G-168]
+| | * a88abccf 2026-12-13 alneb  fix(web): the quality menu opens at its button
+| | * 6c9caea1 2026-12-13 alneb  feat(web): a device's own sound quality [G-205]
+| | * 36659521 2026-12-13 alneb  feat: streamed songs are kept on the server, and can be owned as files [G-167, G-168 part, G-175 part]
+| | * 744b60b7 2026-12-13 alneb  fix: an artist nobody lists yet shows a provider's page of them; clippy; the saved filter in the story test
+| | * 5d264585 2026-12-13 alneb  feat: browse by year and by composer [G-120, G-119]
+| | * 3938a93e 2026-12-13 alneb  fix: a saved album keeps its cover and its order; search keeps its words in the address
+| | * 932a7ab0 2026-12-13 alneb  feat(web): whole albums and artists, saving, a Saved filter, Discover's suggestions [G-366, G-187, G-314]
+| | * 18a4523b 2026-12-13 alneb  fix: clippy, tests for owned, and songs nothing plays stay out of the queue
+| | * e6246953 2026-12-13 alneb  feat: a saved album's songs are looked for in the background; hidden songs stay off album pages [G-366]
+| | * 5f5a9eb4 2026-12-13 alneb  fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
+| | * c65b3b45 2026-12-13 alneb  wip save
+| | * 262a42b0 2026-12-13 alneb  refactor(store): releases settle in their own step
+| | * ec3d6a17 2026-12-13 alneb  feat!: hidden is only what a person hid; owned says a file is here [G-363, G-310]
+| | | * 883a1758 2026-12-13 alneb  (origin/work/blend) wip: shared songs and clippy fixes, round 2
+| | | * 14ff0fb9 2026-12-13 alneb  wip: the blend, round 1
+| | | | * 669c6b06 2026-12-13 alneb  (origin/work/owned) wip: downloads fixed, round 9
+| | | | * d9635f29 2026-12-13 alneb  Weekly playlists, round 8b
+| | | | * c213d594 2026-12-13 alneb  Weekly playlists, round 8
+| | | | * 33c5bcae 2026-12-13 alneb  Stream cache and downloads, round 7
+| | | | * ba322488 2026-12-13 alneb  Hidden and owned, years, composers, round 6
+| | | | * aabd7f2c 2026-12-13 alneb  Hidden and owned, years, composers, round 6
+| | | | * 41d70f4c 2026-12-13 alneb  Hidden and owned, round 5
+| | | | * 608514ee 2026-12-13 alneb  Hidden and owned, round 4
+| | | | * f643727a 2026-12-13 alneb  Hidden and owned, round 3
+| | | | * 610418ed 2026-12-13 alneb  Hidden and owned, round 2
+| | | | * 16081cfc 2026-12-13 alneb  Hidden and owned, round 1
+| | | |/  
+| | | | * 717df919 2026-12-13 alneb  chore: generated files
+| | | | * bedd6463 2026-12-13 alneb  fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
+| | | |/  
+| | |/|   
+| | * | 112dc539 2026-12-13 alneb  fix(tests): a bare payload is put as one; format
+| | * | 7bad62a6 2026-12-13 alneb  fix(providers): Bandcamp pictures by the art's number, at the size wanted
+| | * | 4b17c3d6 2026-12-13 alneb  fix: a query says whether it is partial
+| | * |   2e3f8dda 2026-12-13 alneb  merge: discovery-unified onto main with covers
+| | |\ \  
+| | | * | e78f0195 2026-12-13 alneb  (discovery-unified) fix(client-core): an offer's badge is read before its album moves
+| | | * | c6f4b517 2026-12-13 alneb  feat(tui): albums and artists in full; fix(services): record_card borrows [G-366]
+| | | * | 31a6bede 2026-12-13 alneb  feat(matcher): other readings of a song help its names, never its version or length [G-170 part]
+| | | * | 8a6fdc1c 2026-12-13 alneb  feat: albums and artists in full, a song's stream on demand, one save [G-366]
+| | | * | 73321160 2026-12-13 alneb  feat(metadata): an album's tracks and an artist's albums, from the catalogue and MusicBrainz [G-173 part]
+| | | * | 9a442ab9 2026-12-13 alneb  refactor: the terminal's Discover screen in its own file; three copied blocks folded; web client types
+| | | * | ffb75417 2026-12-13 alneb  feat: artists' photos by name, only with an album of ours to tell namesakes apart [G-102]
+| | | * | 1d78a8d6 2026-12-13 alneb  docs(api): a malformed artist id in 'not interested' answers 422, as the server does
+| | | * | e8fac839 2026-12-13 alneb  feat: a Discover home from related artists and what a person plays [G-181, G-183, G-314 part]
+| | | * | 32668d7a 2026-12-13 alneb  feat: requests name the project's public address as their contact
+| | | * | bdcba37a 2026-12-13 alneb  test(server): a failed test no longer leaves its chorusd running
+| | | * | 5ea4151f 2026-12-13 alneb  docs: private figures out of the plan; what the blend test said. ci: work branches
+| | | * | a60836c6 2026-12-13 alneb  docs: how the catalogue helps to find media, and how that is judged [G-170 part]
+| | | * | 134622b3 2026-12-13 alneb  docs: the catalogue names streamed songs: measured, and first in its step [G-173 part]
+| | | * | deb9c0db 2026-12-13 alneb  docs: every recommender proposes, one algorithm picks [G-183 part]
+| | | * | c9001c4f 2026-12-13 alneb  docs: discovery, metadata and statistics as one plan, with the catalogue measured
+| | | * | fda1eaff 2026-12-13 alneb  fix(scrobble): a web page with status 200 is not a delivered listen
+| | |/ /  
+| |/| |   
+| | * | 9dc4e0d5 2026-12-13 alneb  base: main + covers
+| |/ /  
+| * | 71df5bf3 2026-12-13 alneb  docs: history
+| * | ddf489ed 2026-12-13 alneb  feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
+| * | a39a5546 2026-12-13 alneb  docs: history
+| * | 34f250ec 2026-12-13 alneb  feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
+| * | c3cb2344 2026-12-13 alneb  docs: history
+| * | 44af8a4e 2026-12-13 alneb  test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
+| * | 21a092d5 2026-12-13 alneb  feat(web): make and change playlists, rate songs
+| * | 5f5f5334 2026-12-13 alneb  docs: history
+| * | 4ae764e8 2026-12-13 alneb  feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
+| * | 44ceef78 2026-12-12 alneb  docs: history
+| * | 46da77e8 2026-12-12 alneb  feat(web): the web UI: library, player, queue, lyrics, history, command palette
+| * |   1a59d645 2026-12-12 alneb  merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
+| |\ \  
+| | * | ec3b97b5 2026-12-12 alneb  (metadata) feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
+| | * | c489de7e 2026-12-12 alneb  feat(scanner): audio checksums and fingerprints in the background, moved files keep their rows [G-195, G-017 part] (not compiled yet)
+| | * | 5e8985dd 2026-12-12 alneb  feat(metadata): covers, portraits, artist and album information [G-102 done, G-247 part] (not compiled yet)
+| | * | c89b5d21 2026-12-12 alneb  feat(metadata): genres end to end [G-245 done, G-057 part] (not compiled yet)
+| * | | cf493c60 2026-12-12 alneb  docs: history
+| * | | da832b49 2026-12-12 alneb  docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
+| * | | 51a47280 2026-12-12 alneb  feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
+| * | | 12cb00af 2026-12-12 alneb  fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
+| |/ /  
+| * | efad3c6b 2026-12-12 alneb  docs: history
+| * | 2df7a5a8 2026-12-12 alneb  feat(tui): mark several rows and act on all of them [G-091 part]
+| * | 6fad5f19 2026-12-12 alneb  docs: history
+| * | bf946275 2026-12-12 alneb  feat(tui,client-core): the general copy preference in Settings [G-212 done]
+| * | 48e727ca 2026-12-12 alneb  docs: history
+| * | 9c8109ac 2026-12-12 alneb  feat(tui,client-core): pin a copy on its own edition [G-212 part]
+| * | 1ec93f81 2026-12-12 alneb  docs: history
+| * | 2a3f6b62 2026-12-12 alneb  feat(domain,server): chorusd shuffle-metrics [G-156 done]
+| * | e4a0599a 2026-12-12 alneb  docs: history
+| * | e8ea75f4 2026-12-12 alneb  feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
+| * | 70f228f5 2026-12-12 alneb  docs: history
+| * | 7e8bf93c 2026-12-12 alneb  feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
+| * | 156a216a 2026-12-12 alneb  docs: history
+| * | 029a0b57 2026-12-12 alneb  feat(client-core): the player moves on with the queue's Advance [G-151 done]
+| * | a81817a3 2026-12-12 alneb  docs: history
+| * | c6227c3f 2026-12-12 alneb  feat(tui,client-core): the Queue view in sections [G-154 done]
+| * | 236487ac 2026-12-12 alneb  docs: history
+| * |   6508584b 2026-12-12 alneb  Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
+| |\ \  
+| | * | 0bb45c65 2026-12-12 alneb  (discovery) docs: history
+| | * | a9bdab6b 2026-12-12 alneb  feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
+| | * | 9d9208c2 2026-12-12 alneb  docs: history
+| | * | 9d60fe88 2026-12-12 alneb  feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
+| | * | c7c4a66e 2026-12-11 alneb  docs: history
+| | * | 6637722b 2026-12-11 alneb  feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
+| | * | 20f53c4b 2026-12-11 alneb  docs: history
+| | * |   032d05ef 2026-12-11 alneb  Merge main into discovery (68 commits: G-215 scrobble accounts popup, G-244, G-246 random mixes, TUI song page, measurement scripts)
+| | |\ \  
+| | * | | b7d17a85 2026-12-11 alneb  docs: history
+| | * | | b0a57428 2026-12-11 alneb  feat(eval): search_eval profiles (stream/own), alias book, video-sourced labels, sure-and-right; docs: owner feedback on the misses recorded (research/19, DISCOVERY §10, REFACTOR-discovery-speed, G-170)
+| | * | | 2c4be982 2026-12-11 alneb  docs: history
+| | * | | 297c20e6 2026-12-11 alneb  feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
+| | * | | 3fc95995 2026-12-11 alneb  docs: history
+| | * | | c0a1fa3c 2026-12-11 alneb  feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
+| | * | | fc8d9b0a 2026-12-11 alneb  docs: history
+| | * | | dbfa578a 2026-12-11 alneb  feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
+| | * | | 6c59b0b7 2026-12-11 alneb  docs: history
+| | * | | 68844edb 2026-12-11 alneb  docs(index): REFACTOR-discovery-speed
+| | * | | c4f1da0f 2026-12-11 alneb  docs: history
+| | * | | 8aac6b86 2026-12-11 alneb  feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
+| | * | | ab10edbf 2026-12-11 alneb  docs: history
+| | * | | 60126d9b 2026-12-11 alneb  feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
+| | * | | c2d2d3ad 2026-12-11 alneb  docs: history
+| | * | | cadf3733 2026-12-11 alneb  wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
+| | * | | b0891422 2026-12-11 alneb  docs: history
+| | * | | 035b4e87 2026-12-11 alneb  feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
+| | * | | 238f0932 2026-12-11 alneb  docs: history
+| | * | | 0cfbd958 2026-12-11 alneb  wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
+| | * | | 45106b7e 2026-12-11 alneb  wip(discover B1): debt paid back — the sidecar sends whole kbps and milliseconds (no float casts, two clippy allows gone); client-core admin_extractor/set_extractor_hold/check_extractor; the layers sweep also runs as an admin browser session so admin routes' 2xx bodies decode (layer exemptions 60 → 55)
+| | * | | 9e4a1e55 2026-12-11 alneb  docs(discover B1): REFACTOR-discovery-b1.md (as built, findings, open questions), DISCOVERY.md B1 as-built notes, GAPS (G-160/G-189 done; G-161/G-162/G-186 partial with what is left), CREDITS (sidecar libraries, uv, bubblewrap, the coldstore ytm_helper port), ARCHITECTURE crate map, INDEX
+| | * | | 079b5864 2026-12-11 alneb  docs: history
+| | * | | e33b9730 2026-12-11 alneb  wip(discover B1): YouTube URLs answer 403 until 'available_at' (yt-dlp sleeps for it): the sidecar returns it, Resolved carries it, the canary waits before its ranged GET; the canary shares the live cache and logs a per-probe summary with excused probes marked (found by a real update run)
+| | * | | 18e2cfc4 2026-12-11 alneb  docs: history
+| | * | | 7ebdc7f6 2026-12-11 alneb  wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
+| | * | | 24f6ad62 2026-12-11 alneb  docs: history
+| | * | | 2407fd03 2026-12-11 alneb  wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
+| | * | | c5ed7473 2026-12-11 alneb  docs: history
+| | * | | 1e717d62 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
+| | * | | 88408906 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
+| | * | | 9095f418 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+| * | | | 766f4c0c 2026-12-12 alneb  docs: history
+| * | | | 196bc8c6 2026-12-12 alneb  feat(tui,client-core): a source's record and the sources' status in the TUI [G-304 done]
+| * | | | 00b4bee5 2026-12-12 alneb  docs: history
+| * | | | 924b0066 2026-12-12 alneb  feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
+| * | | | 3e1bb23e 2026-12-12 alneb  docs: history
+| * | | | 01766ce4 2026-12-12 alneb  feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
+| * | | | ab8b7dd2 2026-12-12 alneb  docs: history
+| * | | | 314b4a35 2026-12-12 alneb  feat(tui,client-core): playlist sharing in the TUI: members, roles, hand-over [G-133 part 4]
+| * | | | 0e00d9f7 2026-12-12 alneb  docs: history
+| * | | | f1d93d48 2026-12-12 alneb  feat(tui,client-core): playlist history and undo in the TUI [G-133 part 3]
+| * | | | d32261a8 2026-12-12 alneb  docs: history
+| * | | | 934efb74 2026-12-12 alneb  feat(tui): playlist editing, part 2: rename, save a copy, delete [G-133]
+| * | | | 7b11a1bf 2026-12-12 alneb  docs: history
+| * | | | f40f446f 2026-12-12 alneb  feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
+| * | | | 4d7b2a9c 2026-12-12 alneb  docs: history
+| * | | | 54e0d34f 2026-12-12 alneb  feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
+| * | | | 370edb01 2026-12-12 alneb  docs: history
+| * | | | 97719049 2026-12-12 alneb  feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
+| * | | | cbb73070 2026-12-12 alneb  docs: history
+| * | | | 5085c9fa 2026-12-12 alneb  feat(tui,client-core): play one chosen copy, this once [G-213]
+| * | | | 3a1a5f2a 2026-12-12 alneb  docs: history
+| * | | |   d422d560 2026-12-12 alneb  merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
+| |\ \ \ \  
+| | * | | | 489713be 2026-12-12 alneb  docs: history
+| | * | | | 6ab11ca0 2026-12-12 alneb  feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
+| | * | | | c936e256 2026-12-12 alneb  docs: history
+| | * | | | d97a799b 2026-12-12 alneb  feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
+| | * | | | db594ecc 2026-12-12 alneb  docs: history
+| | * | | | a5b4dab5 2026-12-12 alneb  feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
+| | * | | | ea560ed4 2026-12-12 alneb  docs: history
+| | * | | | b8f97e8c 2026-12-12 alneb  feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
+| | * | | | 42f97350 2026-12-12 alneb  docs: history
+| | * | | | d96d322d 2026-12-12 alneb  feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
+| | * | | | ac846162 2026-12-12 alneb  docs: history
+| | * | | | ba836571 2026-12-12 alneb  feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
+| | * | | |   e2570235 2026-12-12 alneb  Merge branch 'main' into metadata
+| | |\ \ \ \  
+| | * | | | | c54fdc70 2026-12-12 alneb  feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
+| | * | | | | 4a791cfe 2026-12-11 alneb  feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
+| | * | | | | fbf2d310 2026-12-11 alneb  docs: history
+| | * | | | | d1ad6c44 2026-12-11 alneb  feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
+| | * | | | | a66ca539 2026-12-11 alneb  docs: history
+| | * | | | |   a6c31bec 2026-12-11 alneb  merge: catalogue into metadata (MD1.1, owner session 016)
+| | |\ \ \ \ \  
+| | | * | | | | f9c38406 2026-12-11 alneb  (catalogue) docs: history
+| | | * | | | | c2432a66 2026-12-11 alneb  docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
+| | | * | | | | 8b1a3021 2026-12-11 alneb  docs: history
+| | | * | | | | 784b4103 2026-12-11 alneb  docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
+| | | * | | | | e66969ac 2026-12-11 alneb  docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
+| | | * | | | | 23ed3dc4 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
+| | | * | | | | c32eaca3 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
+| | | * | | | | 3c81e166 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
+| | | * | | | | 4fe26d13 2026-12-11 alneb  feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
+| | | * | | | | 2b7c0fa7 2026-12-11 alneb  feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
+| | | * | | | | 0a972764 2026-12-11 alneb  docs: history
+| | | * | | | | a3caf314 2026-12-11 alneb  wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
+| | | * | | | | 98d4e5f7 2026-12-11 alneb  docs: history
+| | | * | | | | a039bccd 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+| | | * | | | | d9169d42 2026-12-11 alneb  docs: history
+| | | * | | | | 7de5ba74 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
+| | | * | | | | aafc2294 2026-12-11 alneb  docs: history
+| | | * | | | | 785095bd 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+| | | * | | | | 2720fbbe 2026-12-11 alneb  docs: history
+| | | * | | | | 39ffbb1f 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+| | | | |/ / /  
+| | | |/| | |   
+| | * | | | | 6987b229 2026-12-11 alneb  docs: history
+| | * | | | | 905e9288 2026-12-11 alneb  docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
+| | * | | | | f5f8e4af 2026-12-11 alneb  docs: history
+| | * | | | | 2d96453d 2026-12-11 alneb  docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+| | | |_|/ /  
 | | |/| | |   
-| * | | | | 6987b22 2026-12-11 alneb  docs: history
-| * | | | | 905e928 2026-12-11 alneb  docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
-| * | | | | f5f8e4a 2026-12-11 alneb  docs: history
-| * | | | | 2d96453 2026-12-11 alneb  docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+| * | | | | 41a88862 2026-12-12 alneb  docs: history
+| * | | | | 88dc224c 2026-12-12 alneb  fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
 | | |_|/ /  
 | |/| | |   
-* | | | | 41a8886 2026-12-12 alneb  docs: history
-* | | | | 88dc224 2026-12-12 alneb  fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
-| |_|/ /  
-|/| | |   
-* | | | 27df4d5 2026-12-12 alneb  docs: history
-* | | | 63ac413 2026-12-12 alneb  feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
-* | | | 37bf3a6 2026-12-11 alneb  docs: history
-* | | | c0946f5 2026-12-11 alneb  feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
-|/ / /  
-* | | f86e23e 2026-12-11 alneb  docs: history
-* | | a99d1bd 2026-12-11 alneb  feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
-* | | 4a07178 2026-12-11 alneb  docs: history
-* | | b40d531 2026-12-11 alneb  feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
-* | | d04132e 2026-12-11 alneb  docs: history
-* | | fe050f9 2026-12-11 alneb  feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
-* | | 52b15a9 2026-12-11 alneb  docs: history
-* | | fa9cd0f 2026-12-11 alneb  feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
-* | | ff81ecb 2026-12-11 alneb  docs: history
-* | | c587227 2026-12-11 alneb  feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
-* | | 8dfc585 2026-12-11 alneb  docs: history
-* | | 456d5a1 2026-12-11 alneb  docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
-* | | af34ec1 2026-12-11 alneb  docs: history
-* | | f9a384b 2026-12-11 alneb  docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
-* | | 874b282 2026-12-11 alneb  docs: history
-* | | 4b8056d 2026-12-11 alneb  docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
-* | | 103b3ec 2026-12-11 alneb  docs: history
-* | | a17fc08 2026-12-11 alneb  feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
-* | | 27f0e5c 2026-12-11 alneb  docs: history
-* | | 524775e 2026-12-11 alneb  docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
-* | | c56d0f0 2026-12-11 alneb  docs: history
-* | | edc0774 2026-12-11 alneb  fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
-* | | 843d32d 2026-12-11 alneb  docs: history
-* | | 7cc9542 2026-12-11 alneb  refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
-* | | 4e3f358 2026-12-11 alneb  docs: history
-* | | c5af325 2026-12-11 alneb  feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
-* | | 9c0b549 2026-12-11 alneb  docs: history
-* | | b8601f9 2026-12-11 alneb  feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
-* | | a588314 2026-12-11 alneb  docs: history
-* | | 1997ab5 2026-12-11 alneb  feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
-* | | 5cf78f6 2026-12-11 alneb  docs: history
-* | | bb4a963 2026-12-11 alneb  ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
-* | | 664992c 2026-12-11 alneb  docs: history
-* | | d657ae6 2026-12-11 alneb  feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
-* | | d01bad9 2026-12-11 alneb  docs: history
-* | | a42b35b 2026-12-11 alneb  feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
-* | | 22967c3 2026-12-11 alneb  docs: history
-* | | afee44f 2026-12-11 alneb  feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
-* | | db9c5de 2026-12-11 alneb  docs: history
-* | | d4328a2 2026-12-11 alneb  feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
-* | | b071b58 2026-12-11 alneb  docs: history
-* | | 9c6fa82 2026-12-11 alneb  refactor(scripts): rustscan.py, the Rust scan shared by the measurement scripts; bodies end at their closing brace (a small lexer skips strings, chars, comments), line spans, file items; a #[cfg(test)] on one fn now marks it test
-* | | b962e49 2026-12-11 alneb  docs: history
-* | | 05e1d5c 2026-12-11 alneb  feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
-* | | 90fbdcf 2026-12-11 alneb  docs: history
-* | | 308c4d6 2026-12-11 alneb  feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
-* | | 4f67b56 2026-12-11 alneb  docs: history
-* | | 49c4eda 2026-12-11 alneb  feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
-* | | 182a22e 2026-12-11 alneb  docs: history
-* | | c5c3aea 2026-12-11 alneb  docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
-* | | 4e446b7 2026-12-11 alneb  docs: history
-* | | 418abdf 2026-12-11 alneb  feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
-* | | 3bb0db7 2026-12-11 alneb  docs: history
-* | | d7b209d 2026-12-11 alneb  feat(imports): listen-merge second-chance merges (end-stamped scrobbles, version suffixes), Spotify duplicate rows, merges.txt for review; spotify-playlists-to-jspf.py converts every Spotify playlist export (Exportify, account data, SpotMyBackup) to JSPF (session 014)
-* | | db3bb67 2026-12-11 alneb  docs: history
-* | | 6414736 2026-12-11 alneb  feat(imports): listen-merge.py merges ListenBrainz + Last.fm CSV + Spotify extended history into one LB-format import zip; LISTEN-MERGE.md documents every export format met and the dedup rules (session 014)
-* | | 45fd86e 2026-12-11 alneb  docs: history
-* | | 7ef4281 2026-12-11 alneb  feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
-* | | a17e3f9 2026-12-11 alneb  test(store): name the new lyrics-candidate test files (G-220)
-* | | 07b6e47 2026-12-11 alneb  wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
-* | | c3be792 2026-12-11 alneb  wip(lyrics): client-core LyricsStore asks the server to look a song up now when it has nothing synced, once per song per session (G-220); OpenAPI + web types for the fetch route
-* | | d725a7b 2026-12-11 alneb  wip(lyrics): on-demand LRCLIB lookup (G-220): POST /api/library/recordings/{id}/lyrics/fetch through an API port sharing the sweep's client; sweep gate now 'no synced version and no instrumental verdict' (plain-only songs asked after wordless ones); store lyrics_lookup reader — OpenAPI bless, client-core call, tests pending
-* | | 0d4d619 2026-12-11 alneb  docs: history
-* | | 542d002 2026-12-11 alneb  feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
-* | | cefa9f1 2026-12-11 alneb  feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
-* | | 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
-* | | c9ae3e6 2026-12-11 alneb  docs: history
-* | | fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+| * | | | 27df4d57 2026-12-12 alneb  docs: history
+| * | | | 63ac413f 2026-12-12 alneb  feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
+| * | | | 37bf3a60 2026-12-11 alneb  docs: history
+| * | | | c0946f5b 2026-12-11 alneb  feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
+| |/ / /  
+| * | | f86e23eb 2026-12-11 alneb  docs: history
+| * | | a99d1bd7 2026-12-11 alneb  feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
+| * | | 4a071785 2026-12-11 alneb  docs: history
+| * | | b40d5312 2026-12-11 alneb  feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
+| * | | d04132ef 2026-12-11 alneb  docs: history
+| * | | fe050f9f 2026-12-11 alneb  feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
+| * | | 52b15a9f 2026-12-11 alneb  docs: history
+| * | | fa9cd0f1 2026-12-11 alneb  feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
+| * | | ff81ecbb 2026-12-11 alneb  docs: history
+| * | | c5872279 2026-12-11 alneb  feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
+| * | | 8dfc5859 2026-12-11 alneb  docs: history
+| * | | 456d5a12 2026-12-11 alneb  docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
+| * | | af34ec13 2026-12-11 alneb  docs: history
+| * | | f9a384be 2026-12-11 alneb  docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
+| * | | 874b2826 2026-12-11 alneb  docs: history
+| * | | 4b8056db 2026-12-11 alneb  docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
+| * | | 103b3ec4 2026-12-11 alneb  docs: history
+| * | | a17fc08c 2026-12-11 alneb  feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
+| * | | 27f0e5cd 2026-12-11 alneb  docs: history
+| * | | 524775eb 2026-12-11 alneb  docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
+| * | | c56d0f03 2026-12-11 alneb  docs: history
+| * | | edc07741 2026-12-11 alneb  fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
+| * | | 843d32d0 2026-12-11 alneb  docs: history
+| * | | 7cc95424 2026-12-11 alneb  refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
+| * | | 4e3f3581 2026-12-11 alneb  docs: history
+| * | | c5af3256 2026-12-11 alneb  feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
+| * | | 9c0b549a 2026-12-11 alneb  docs: history
+| * | | b8601f9e 2026-12-11 alneb  feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
+| * | | a5883142 2026-12-11 alneb  docs: history
+| * | | 1997ab55 2026-12-11 alneb  feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
+| * | | 5cf78f6a 2026-12-11 alneb  docs: history
+| * | | bb4a9636 2026-12-11 alneb  ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
+| * | | 664992c4 2026-12-11 alneb  docs: history
+| * | | d657ae63 2026-12-11 alneb  feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
+| * | | d01bad92 2026-12-11 alneb  docs: history
+| * | | a42b35b3 2026-12-11 alneb  feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
+| * | | 22967c3a 2026-12-11 alneb  docs: history
+| * | | afee44ff 2026-12-11 alneb  feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
+| * | | db9c5de4 2026-12-11 alneb  docs: history
+| * | | d4328a26 2026-12-11 alneb  feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
+| * | | b071b587 2026-12-11 alneb  docs: history
+| * | | 9c6fa827 2026-12-11 alneb  refactor(scripts): rustscan.py, the Rust scan shared by the measurement scripts; bodies end at their closing brace (a small lexer skips strings, chars, comments), line spans, file items; a #[cfg(test)] on one fn now marks it test
+| * | | b962e49d 2026-12-11 alneb  docs: history
+| * | | 05e1d5c4 2026-12-11 alneb  feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
+| * | | 90fbdcf8 2026-12-11 alneb  docs: history
+| * | | 308c4d6a 2026-12-11 alneb  feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
+| * | | 4f67b564 2026-12-11 alneb  docs: history
+| * | | 49c4edab 2026-12-11 alneb  feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
+| * | | 182a22ef 2026-12-11 alneb  docs: history
+| * | | c5c3aea4 2026-12-11 alneb  docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
+| * | | 4e446b71 2026-12-11 alneb  docs: history
+| * | | 418abdfc 2026-12-11 alneb  feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
+| * | | 3bb0db7d 2026-12-11 alneb  docs: history
+| * | | d7b209d6 2026-12-11 alneb  feat(imports): listen-merge second-chance merges (end-stamped scrobbles, version suffixes), Spotify duplicate rows, merges.txt for review; spotify-playlists-to-jspf.py converts every Spotify playlist export (Exportify, account data, SpotMyBackup) to JSPF (session 014)
+| * | | db3bb672 2026-12-11 alneb  docs: history
+| * | | 64147366 2026-12-11 alneb  feat(imports): listen-merge.py merges ListenBrainz + Last.fm CSV + Spotify extended history into one LB-format import zip; LISTEN-MERGE.md documents every export format met and the dedup rules (session 014)
+| * | | 45fd86e1 2026-12-11 alneb  docs: history
+| * | | 7ef4281a 2026-12-11 alneb  feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
+| * | | a17e3f9e 2026-12-11 alneb  test(store): name the new lyrics-candidate test files (G-220)
+| * | | 07b6e47a 2026-12-11 alneb  wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
+| * | | c3be792b 2026-12-11 alneb  wip(lyrics): client-core LyricsStore asks the server to look a song up now when it has nothing synced, once per song per session (G-220); OpenAPI + web types for the fetch route
+| * | | d725a7bc 2026-12-11 alneb  wip(lyrics): on-demand LRCLIB lookup (G-220): POST /api/library/recordings/{id}/lyrics/fetch through an API port sharing the sweep's client; sweep gate now 'no synced version and no instrumental verdict' (plain-only songs asked after wordless ones); store lyrics_lookup reader — OpenAPI bless, client-core call, tests pending
+| * | | 0d4d619b 2026-12-11 alneb  docs: history
+| * | | 542d0026 2026-12-11 alneb  feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
+| * | | cefa9f10 2026-12-11 alneb  feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
+| * | | 06361385 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
+| * | | c9ae3e67 2026-12-11 alneb  docs: history
+| * | | fd0dee0d 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+| |/ /  
+| * | e43e1bf4 2026-12-11 alneb  docs: history
+| * | f31e957d 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
+| * | d291a95e 2026-12-11 alneb  docs: history
+| * | 394a0aaf 2026-12-11 alneb  docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
+| * | c295e604 2026-12-11 alneb  docs: history
+| * | e9484ede 2026-12-11 alneb  fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
+| * | 069517b1 2026-12-11 alneb  docs: history
+| * | 0685e24a 2026-12-11 alneb  docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
 |/ /  
-* | e43e1bf 2026-12-11 alneb  docs: history
-* | f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
-* | d291a95 2026-12-11 alneb  docs: history
-* | 394a0aa 2026-12-11 alneb  docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
-* | c295e60 2026-12-11 alneb  docs: history
-* | e9484ed 2026-12-11 alneb  fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
-* | 069517b 2026-12-11 alneb  docs: history
-* | 0685e24 2026-12-11 alneb  docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
-* | 21ca956 2026-12-11 alneb  docs: history
-* | a6bd588 2026-12-11 alneb  feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
-* | cbaf00e 2026-12-11 alneb  docs: history
-* | c63a38c 2026-12-11 alneb  feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
-* | 8c1d029 2026-12-11 alneb  docs(connect): gap ids on the two-layer note
-* | adad9e9 2026-12-11 alneb  docs: history
-* | cda810d 2026-12-11 alneb  feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
-* | 045ffe1 2026-12-11 alneb  wip(queue): workspace compiles on the two-layer queue; 4 tests to adapt (TUI reorder within the user queue, v1 dangling current, the DTO must carry the layers, openapi)
-* | 6c714c6 2026-12-11 alneb  wip(queue): the two-layer queue in chorus-domain (context + user queue, shuffle order, Advance/Previous, v1 read path); 16 tests incl. a 5000-case proptest (G-113, G-151)
-* | 846da29 2026-12-11 alneb  docs: history
-* | 78182ec 2026-12-11 alneb  feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
-* | 30c837a 2026-12-11 alneb  feat(tui): library totals on Settings (G-214)
-* | 93f2034 2026-12-11 alneb  refactor(tui): App::run dispatches to named methods (repeat, enqueue mode, remove, search, settings, cover); long functions back to 26
-* | 5f28803 2026-12-11 alneb  docs: history
-* | afd7623 2026-12-11 alneb  feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
-* | d90551d 2026-12-11 alneb  docs: history
-* |   f716183 2026-12-11 alneb  Merge branch 'worktree-agent-a0e0518cb83ece16f'
+* | 21ca956d 2026-12-11 alneb  docs: history
+* | a6bd588d 2026-12-11 alneb  feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
+* | cbaf00e8 2026-12-11 alneb  docs: history
+* | c63a38c5 2026-12-11 alneb  feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
+* | 8c1d0297 2026-12-11 alneb  docs(connect): gap ids on the two-layer note
+* | adad9e95 2026-12-11 alneb  docs: history
+* | cda810d7 2026-12-11 alneb  feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
+* | 045ffe1e 2026-12-11 alneb  wip(queue): workspace compiles on the two-layer queue; 4 tests to adapt (TUI reorder within the user queue, v1 dangling current, the DTO must carry the layers, openapi)
+* | 6c714c62 2026-12-11 alneb  wip(queue): the two-layer queue in chorus-domain (context + user queue, shuffle order, Advance/Previous, v1 read path); 16 tests incl. a 5000-case proptest (G-113, G-151)
+* | 846da297 2026-12-11 alneb  docs: history
+* | 78182ec1 2026-12-11 alneb  feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
+* | 30c837ae 2026-12-11 alneb  feat(tui): library totals on Settings (G-214)
+* | 93f20341 2026-12-11 alneb  refactor(tui): App::run dispatches to named methods (repeat, enqueue mode, remove, search, settings, cover); long functions back to 26
+* | 5f28803f 2026-12-11 alneb  docs: history
+* | afd76235 2026-12-11 alneb  feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
+* | d90551de 2026-12-11 alneb  docs: history
+* |   f7161837 2026-12-11 alneb  Merge branch 'worktree-agent-a0e0518cb83ece16f'
 |\ \  
-| * | 7ccdddb 2026-12-11 alneb  docs: history
-| * | 5782e6d 2026-12-11 alneb  docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
-* | | df3deee 2026-12-11 alneb  perf(client-core): read a whole document kind in one ordered query, not OFFSET pages (research/16 #7.2)
-* | | ea44b3a 2026-12-11 alneb  perf(subsonic): cache each user's marks, keyed by their newest private change and the library generation (research/16 #6); SubsonicState::new
-* | | 55b4edd 2026-12-11 alneb  perf(caches): keep a cache's size in memory and walk only when over budget (art and transcode; research/16 #9: filling the cache was O(N²))
+| * | 7ccdddb6 2026-12-11 alneb  docs: history
+| * | 5782e6d8 2026-12-11 alneb  docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
+* | | df3deee4 2026-12-11 alneb  perf(client-core): read a whole document kind in one ordered query, not OFFSET pages (research/16 #7.2)
+* | | ea44b3a3 2026-12-11 alneb  perf(subsonic): cache each user's marks, keyed by their newest private change and the library generation (research/16 #6); SubsonicState::new
+* | | 55b4edd6 2026-12-11 alneb  perf(caches): keep a cache's size in memory and walk only when over budget (art and transcode; research/16 #9: filling the cache was O(N²))
 |/ /  
-* | 5b2eca2 2026-12-11 alneb  test(capabilities): the feature-propagation matrix (G-112): CAPABILITIES.md's table checked by a test, capability_gaps ratcheted in debt.py (137), TUI gaps G-157/G-158
-* | 94e974b 2026-12-11 alneb  docs(perf): the search p99 tail is the first index build after start-up (by design)
-* | fb96a9f 2026-12-11 alneb  perf(harness): sample public uuids from the run DB (integer ids 404ed since the public-ids refactor), synthetic rows under the real library root (v3); A7 100k rerun recorded in PERF.md: all budgets met but PSS 282 MiB, search p99 tail ~790 ms
-* | e5efeed 2026-12-11 alneb  docs(capabilities): the feature-propagation matrix design (G-112)
-* | a3b892f 2026-12-11 alneb  perf: the profile is perf-release (target/perf/ is the harness work dir); capped.sh starts sccache.service before a build
-* | 5df381b 2026-12-11 alneb  docs(build): sccache as its own service (a build-spawned server holds the build lock forever)
-* | f2e023c 2026-12-11 alneb  docs: history
-* | 135075c 2026-12-11 alneb  feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
-* | f7db8e9 2026-12-11 alneb  wip(imports): store layer for resumable imports (G-002): import_job + import_file tables, ImportJobRow, create/finish/end, running jobs for the start-up resume
-* | 9c3b799 2026-12-11 alneb  docs(api-admin): resumable imports: where the loop lives
-* | beac457 2026-12-11 alneb  docs(api-admin): resumable imports designed (G-002, owner 2026-12-11)
-* | b80c535 2026-12-11 alneb  docs: history
-* | b163694 2026-12-11 alneb  perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
-* | 0862ae5 2026-12-11 alneb  debt: layer exemptions count only the excuse lists (EXEMPT, NO_2XX_*), not ONLINE_ONLY decisions: 57
-* | 48a846d 2026-12-11 alneb  docs: history
-* | 347c0ee 2026-12-11 alneb  feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
-* | 2f0953c 2026-12-11 alneb  feat(client-core, tui): this device's own stream quality: Api::{device_stream_quality, set_device_stream_quality}, account_settings::{device_quality, set_device_quality, step_device}, a cycling TUI Settings row; two layer exemptions gone
-* | 5661ab8 2026-12-11 alneb  docs: history
-* | b877c84 2026-12-11 alneb  feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
-* | c2e706c 2026-12-11 alneb  docs(gaps): G-128 done
-* | f085da7 2026-12-11 alneb  docs(build): one test binary per crate measured: edit loop 162 s → 26 s, build dir 16 → 7.7 GB
-* | 7529d22 2026-12-11 alneb  debt: drop 47 per-file unwrap/expect allows (the tests/it crate root allows them once); accept ignored_tests 5 → 6: lyrics' real-data test needs a folder of real .lrc files (run by hand)
-* | 241a291 2026-12-11 alneb  docs: history
-* | 2b2e452 2026-12-11 alneb  test: one integration-test binary per crate (tests/it/main.rs) for api, client-core, providers, server, subsonic, lb; snapshot_queries stays separate (process-wide tracing subscriber)
-* |   e75a40e 2026-12-11 alneb  Merge synced lyrics (C2): scanner, services, LRCLIB, native + Subsonic routes, client-core, TUI
+* | 5b2eca21 2026-12-11 alneb  test(capabilities): the feature-propagation matrix (G-112): CAPABILITIES.md's table checked by a test, capability_gaps ratcheted in debt.py (137), TUI gaps G-157/G-158
+* | 94e974bb 2026-12-11 alneb  docs(perf): the search p99 tail is the first index build after start-up (by design)
+* | fb96a9fd 2026-12-11 alneb  perf(harness): sample public uuids from the run DB (integer ids 404ed since the public-ids refactor), synthetic rows under the real library root (v3); A7 100k rerun recorded in PERF.md: all budgets met but PSS 282 MiB, search p99 tail ~790 ms
+* | e5efeed4 2026-12-11 alneb  docs(capabilities): the feature-propagation matrix design (G-112)
+* | a3b892fe 2026-12-11 alneb  perf: the profile is perf-release (target/perf/ is the harness work dir); capped.sh starts sccache.service before a build
+* | 5df381b1 2026-12-11 alneb  docs(build): sccache as its own service (a build-spawned server holds the build lock forever)
+* | f2e023c1 2026-12-11 alneb  docs: history
+* | 135075cd 2026-12-11 alneb  feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
+* | f7db8e93 2026-12-11 alneb  wip(imports): store layer for resumable imports (G-002): import_job + import_file tables, ImportJobRow, create/finish/end, running jobs for the start-up resume
+* | 9c3b7999 2026-12-11 alneb  docs(api-admin): resumable imports: where the loop lives
+* | beac4578 2026-12-11 alneb  docs(api-admin): resumable imports designed (G-002, owner 2026-12-11)
+* | b80c5352 2026-12-11 alneb  docs: history
+* | b1636942 2026-12-11 alneb  perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
+* | 0862ae52 2026-12-11 alneb  debt: layer exemptions count only the excuse lists (EXEMPT, NO_2XX_*), not ONLINE_ONLY decisions: 57
+* | 48a846d0 2026-12-11 alneb  docs: history
+* | 347c0ee4 2026-12-11 alneb  feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
+* | 2f0953cd 2026-12-11 alneb  feat(client-core, tui): this device's own stream quality: Api::{device_stream_quality, set_device_stream_quality}, account_settings::{device_quality, set_device_quality, step_device}, a cycling TUI Settings row; two layer exemptions gone
+* | 5661ab84 2026-12-11 alneb  docs: history
+* | b877c84e 2026-12-11 alneb  feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
+* | c2e706cb 2026-12-11 alneb  docs(gaps): G-128 done
+* | f085da78 2026-12-11 alneb  docs(build): one test binary per crate measured: edit loop 162 s → 26 s, build dir 16 → 7.7 GB
+* | 7529d220 2026-12-11 alneb  debt: drop 47 per-file unwrap/expect allows (the tests/it crate root allows them once); accept ignored_tests 5 → 6: lyrics' real-data test needs a folder of real .lrc files (run by hand)
+* | 241a2915 2026-12-11 alneb  docs: history
+* | 2b2e452a 2026-12-11 alneb  test: one integration-test binary per crate (tests/it/main.rs) for api, client-core, providers, server, subsonic, lb; snapshot_queries stays separate (process-wide tracing subscriber)
+* |   e75a40e5 2026-12-11 alneb  Merge synced lyrics (C2): scanner, services, LRCLIB, native + Subsonic routes, client-core, TUI
 |\ \  
-| * | 1867a7f 2026-12-11 alneb  fix(tui): clippy match_same_arms in the lyrics test helper
-| * |   4272692 2026-12-11 alneb  Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
+| * | 1867a7f3 2026-12-11 alneb  fix(tui): clippy match_same_arms in the lyrics test helper
+| * |   4272692f 2026-12-11 alneb  Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
 | |\ \  
-| * | | 5627aef 2026-12-11 alneb  test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
-| * | | 6079960 2026-12-11 alneb  test: assert_eq on empty lyrics (clippy assert_is_empty)
-| * | | 09e7c7b 2026-12-11 alneb  feat(api): lyrics in the OpenAPI snapshot and the web client types
-| * | | 7a9c14b 2026-12-11 alneb  fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
-| * | | fa0aa9b 2026-12-10 alneb  test(services): the scan's lyrics fixture uses the test store with a library dir
-| * | | 5469565 2026-12-10 alneb  style: rustfmt the lyrics changes
-| * | | 548447a 2026-12-10 alneb  wip(docs): lyrics as built
-| * | | d16374f 2026-12-10 alneb  wip(tui): synced lyrics on Now playing
-| * | | c94b5d6 2026-12-10 alneb  wip(server): lyrics wiring (LRCLIB task, --lrclib)
-| * | | e094019 2026-12-10 alneb  wip(client-core): lyrics cache and current line
-| * | | 16088ec 2026-12-10 alneb  wip(api,subsonic): lyrics routes, getLyricsBySongId and getLyrics
-| * | | dded6b6 2026-12-10 alneb  wip(services): scan embedded lyrics and .lrc sidecars; lyrics service and LRCLIB fetch
-| * | | c0f016d 2026-12-10 alneb  wip(providers): LRCLIB client
-| * | | 9a3a35f 2026-12-10 alneb  wip(store): lyrics storage (embedded, sidecar, fetched versions; lyrics_lookup), audio-only file counts
-| * | |   6c66295 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ae19dc76045fd97d7 (cover-art and adapter follow-ups, before the TUI lyrics view)
+| * | | 5627aef1 2026-12-11 alneb  test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
+| * | | 60799600 2026-12-11 alneb  test: assert_eq on empty lyrics (clippy assert_is_empty)
+| * | | 09e7c7ba 2026-12-11 alneb  feat(api): lyrics in the OpenAPI snapshot and the web client types
+| * | | 7a9c14bf 2026-12-11 alneb  fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
+| * | | fa0aa9bd 2026-12-10 alneb  test(services): the scan's lyrics fixture uses the test store with a library dir
+| * | | 54695650 2026-12-10 alneb  style: rustfmt the lyrics changes
+| * | | 548447ac 2026-12-10 alneb  wip(docs): lyrics as built
+| * | | d16374fd 2026-12-10 alneb  wip(tui): synced lyrics on Now playing
+| * | | c94b5d69 2026-12-10 alneb  wip(server): lyrics wiring (LRCLIB task, --lrclib)
+| * | | e094019a 2026-12-10 alneb  wip(client-core): lyrics cache and current line
+| * | | 16088ec3 2026-12-10 alneb  wip(api,subsonic): lyrics routes, getLyricsBySongId and getLyrics
+| * | | dded6b61 2026-12-10 alneb  wip(services): scan embedded lyrics and .lrc sidecars; lyrics service and LRCLIB fetch
+| * | | c0f016d3 2026-12-10 alneb  wip(providers): LRCLIB client
+| * | | 9a3a35f3 2026-12-10 alneb  wip(store): lyrics storage (embedded, sidecar, fetched versions; lyrics_lookup), audio-only file counts
+| * | |   6c662956 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ae19dc76045fd97d7 (cover-art and adapter follow-ups, before the TUI lyrics view)
 | |\ \ \  
-| * | | | 011589f 2026-12-10 alneb  feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
-| * | | | 4dcddf5 2026-12-10 alneb  docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
-* | | | | fcf9928 2026-12-11 alneb  perf(store): WriteTx::record dedups with a HashSet (was Vec::contains, quadratic in changes per transaction; research/16 #1)
-* | | | | da37576 2026-12-11 alneb  docs(index): research/16
-* | | | | 32c3934 2026-12-11 alneb  docs: history
-* | | | | c450066 2026-12-11 alneb  feat(ratings): a song's star rating wins over love/hate (G-143): 5★ love, 1★ hate, 2–4★ clear; native API and Subsonic share Scrobbles::rate_recording
-* | | | | b32e11c 2026-12-11 alneb  docs(perf): cold static performance review
-* | | | | 27c8d1a 2026-12-11 alneb  fix(domain): drop orphan combining marks in name keys (key::tests::idempotent failed on "I.¯A["); regression test
-* | | | | 5db73ee 2026-12-11 alneb  debt: docs/scripts/debt.py measures the debt into a generated docs/DEBT.md; the gate ratchets it (G-110, first slice)
-* | | | | fb3290d 2026-12-11 alneb  docs(build): measured before/after; the bottleneck is 28 test crates, not linking
-* | | | | 09b8cc6 2026-12-11 alneb  docs: history
-* | | | |   4e5a94d 2026-12-11 alneb  Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
+| * | | | 011589fd 2026-12-10 alneb  feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
+| * | | | 4dcddf5a 2026-12-10 alneb  docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
+* | | | | fcf99286 2026-12-11 alneb  perf(store): WriteTx::record dedups with a HashSet (was Vec::contains, quadratic in changes per transaction; research/16 #1)
+* | | | | da375764 2026-12-11 alneb  docs(index): research/16
+* | | | | 32c3934f 2026-12-11 alneb  docs: history
+* | | | | c450066e 2026-12-11 alneb  feat(ratings): a song's star rating wins over love/hate (G-143): 5★ love, 1★ hate, 2–4★ clear; native API and Subsonic share Scrobbles::rate_recording
+* | | | | b32e11c3 2026-12-11 alneb  docs(perf): cold static performance review
+* | | | | 27c8d1aa 2026-12-11 alneb  fix(domain): drop orphan combining marks in name keys (key::tests::idempotent failed on "I.¯A["); regression test
+* | | | | 5db73ee3 2026-12-11 alneb  debt: docs/scripts/debt.py measures the debt into a generated docs/DEBT.md; the gate ratchets it (G-110, first slice)
+* | | | | fb3290d1 2026-12-11 alneb  docs(build): measured before/after; the bottleneck is 28 test crates, not linking
+* | | | | 09b8cc69 2026-12-11 alneb  docs: history
+* | | | |   4e5a94df 2026-12-11 alneb  Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
 |\ \ \ \ \  
-| * | | | | 7b14cbb 2026-12-11 alneb  docs: history
-| * | | | | 534c463 2026-12-11 alneb  docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
-| * | | | | 817a924 2026-12-11 alneb  docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
-* | | | | |   ffdaae1 2026-12-11 alneb  Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
+| * | | | | 7b14cbbd 2026-12-11 alneb  docs: history
+| * | | | | 534c4637 2026-12-11 alneb  docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
+| * | | | | 817a9243 2026-12-11 alneb  docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
+* | | | | |   ffdaae1d 2026-12-11 alneb  Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
 |\ \ \ \ \ \  
 | |_|_|_|/ /  
 |/| | | | |   
-| * | | | | b2abebe 2026-12-11 alneb  docs: history
-| * | | | | 6320531 2026-12-11 alneb  docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
-| * | | | | d6bb3b4 2026-12-11 alneb  docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
-| * | | | | f4f1a15 2026-12-11 alneb  docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
+| * | | | | b2abebec 2026-12-11 alneb  docs: history
+| * | | | | 63205315 2026-12-11 alneb  docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
+| * | | | | d6bb3b48 2026-12-11 alneb  docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
+| * | | | | f4f1a15e 2026-12-11 alneb  docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
 | |/ / / /  
-* | | | | 54652aa 2026-12-11 alneb  docs: history
-* | | | | 697f32f 2026-12-11 alneb  docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+* | | | | 54652aa1 2026-12-11 alneb  docs: history
+* | | | | 697f32fa 2026-12-11 alneb  docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
 |/ / / /  
-* | | | 054fd65 2026-12-11 alneb  docs: history
-* | | | 18b592d 2026-12-11 alneb  docs(gaps): register the shuffle design's G-150–G-156
-* | | | deb52ce 2026-12-11 alneb  docs: history
-* | | | e9e3918 2026-12-11 alneb  docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
-* | | | 6a06b9c 2026-12-11 alneb  docs: history
-* | | | 266cd26 2026-12-11 alneb  docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
-* | | |   89400ef 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
+* | | | 054fd650 2026-12-11 alneb  docs: history
+* | | | 18b592dc 2026-12-11 alneb  docs(gaps): register the shuffle design's G-150–G-156
+* | | | deb52ce8 2026-12-11 alneb  docs: history
+* | | | e9e3918a 2026-12-11 alneb  docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
+* | | | 6a06b9c6 2026-12-11 alneb  docs: history
+* | | | 266cd26c 2026-12-11 alneb  docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
+* | | |   89400ef0 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
 |\ \ \ \  
-| * | | | 58a4cfe 2026-12-11 alneb  docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
-| * | | | 4da0bf2 2026-12-11 alneb  docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
-| * | | | 573926a 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
-| * | | | cf16fa8 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
-| * | | | 42bd723 2026-12-11 alneb  style: rustfmt the snapshot batching
-| * | | | fec92e4 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
-| * | | | 6b955a8 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
-| * | | | 5567615 2026-12-10 alneb  wip(api): openapi and web types for SnapshotPage
-| * | | | 7204079 2026-12-10 alneb  wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
-| * | | | 4fddaab 2026-12-10 alneb  wip(store): batched detail reads for the snapshot pages (fixed statements per page)
-* | | | |   b5ca204 2026-12-11 alneb  merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
+| * | | | 58a4cfe3 2026-12-11 alneb  docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
+| * | | | 4da0bf2b 2026-12-11 alneb  docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
+| * | | | 573926a0 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
+| * | | | cf16fa8b 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
+| * | | | 42bd7230 2026-12-11 alneb  style: rustfmt the snapshot batching
+| * | | | fec92e41 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
+| * | | | 6b955a87 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
+| * | | | 55676154 2026-12-10 alneb  wip(api): openapi and web types for SnapshotPage
+| * | | | 72040798 2026-12-10 alneb  wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
+| * | | | 4fddaab8 2026-12-10 alneb  wip(store): batched detail reads for the snapshot pages (fixed statements per page)
+* | | | |   b5ca2046 2026-12-11 alneb  merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
 |\ \ \ \ \  
-| * | | | | 5b455a8 2026-12-11 alneb  docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
-| * | | | | 7fb2055 2026-12-11 alneb  feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
-| * | | | | d5c935a 2026-12-10 alneb  wip: playlist ownership transfer (store, services, API, client-core); gates pending
-| * | | | | 20d9e01 2026-12-10 alneb  wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
+| * | | | | 5b455a81 2026-12-11 alneb  docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
+| * | | | | 7fb20554 2026-12-11 alneb  feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
+| * | | | | d5c935a7 2026-12-10 alneb  wip: playlist ownership transfer (store, services, API, client-core); gates pending
+| * | | | | 20d9e018 2026-12-10 alneb  wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
 | | |_|/ /  
 | |/| | |   
-* | | | | d1dbff2 2026-12-11 alneb  docs: history
-* | | | | 734f004 2026-12-11 alneb  docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
-* | | | | 9f0d7f9 2026-12-11 alneb  docs: history
-* | | | | a5679a5 2026-12-11 alneb  docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
-* | | | | 2446dfb 2026-12-11 alneb  docs: history
-* | | | | f0536a3 2026-12-11 alneb  docs(art): owner decided embedded cover always wins, even over a larger sidecar
-* | | | | f48ee08 2026-12-11 alneb  docs: history
-* | | | |   24041c4 2026-12-11 alneb  merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
+* | | | | d1dbff2c 2026-12-11 alneb  docs: history
+* | | | | 734f0043 2026-12-11 alneb  docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
+* | | | | 9f0d7f9a 2026-12-11 alneb  docs: history
+* | | | | a5679a53 2026-12-11 alneb  docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
+* | | | | 2446dfb9 2026-12-11 alneb  docs: history
+* | | | | f0536a32 2026-12-11 alneb  docs(art): owner decided embedded cover always wins, even over a larger sidecar
+* | | | | f48ee080 2026-12-11 alneb  docs: history
+* | | | |   24041c42 2026-12-11 alneb  merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
 |\ \ \ \ \  
 | |/ / / /  
 |/| | | |   
-| * | | | 1706a36 2026-12-11 alneb  style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
-| * | | |   f5c8972 2026-12-10 alneb  merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
+| * | | | 1706a36b 2026-12-11 alneb  style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
+| * | | |   f5c89720 2026-12-10 alneb  merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
 | |\ \ \ \  
 | |/ / / /  
 |/| | | |   
-* | | | | 300c991 2026-12-10 alneb  docs: history
-* | | | |   bf704dc 2026-12-10 alneb  merge: adapter follow-ups (read-only settings, 409, setRating feelings, deleted_before, chorus-lb behind services) (session 012)
+* | | | | 300c991c 2026-12-10 alneb  docs: history
+* | | | |   bf704dc5 2026-12-10 alneb  merge: adapter follow-ups (read-only settings, 409, setRating feelings, deleted_before, chorus-lb behind services) (session 012)
 |\ \ \ \ \  
 | |_|/ / /  
 |/| | | |   
-| * | | |   5d552cd 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ad3605bc848e49473
+| * | | |   5d552cd1 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ad3605bc848e49473
 | |\ \ \ \  
 | |/ / / /  
 |/| | | |   
-| * | | | 3f9c75c 2026-12-10 alneb  docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
-| * | | | 84898ce 2026-12-10 alneb  test(client-core): the stream-quality exemptions state the real reason
-| * | | | 090e427 2026-12-10 alneb  refactor(lb): chorus-lb reaches the store only through chorus-services
-| * | | | 7b7b112 2026-12-10 alneb  feat(wire): the listen import report carries deleted_before (tombstoned listens)
-| * | | | 13c17d4 2026-12-10 alneb  feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
-| * | | | 9354e48 2026-12-10 alneb  fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
-| * | | | 7aeae6a 2026-12-10 alneb  feat(api): the admin settings carry library_read_only and playlist_import_at_scan
+| * | | | 3f9c75c3 2026-12-10 alneb  docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
+| * | | | 84898ce9 2026-12-10 alneb  test(client-core): the stream-quality exemptions state the real reason
+| * | | | 090e427b 2026-12-10 alneb  refactor(lb): chorus-lb reaches the store only through chorus-services
+| * | | | 7b7b1125 2026-12-10 alneb  feat(wire): the listen import report carries deleted_before (tombstoned listens)
+| * | | | 13c17d4a 2026-12-10 alneb  feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
+| * | | | 9354e485 2026-12-10 alneb  fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
+| * | | | 7aeae6ad 2026-12-10 alneb  feat(api): the admin settings carry library_read_only and playlist_import_at_scan
 | | |/ /  
 | |/| |   
-| | * | 8e7cdd2 2026-12-10 alneb  refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
-| | * | e9f36b2 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
-| | * | a5362b8 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
-| | * | 68afb33 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
+| | * | 8e7cdd25 2026-12-10 alneb  refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
+| | * | e9f36b28 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
+| | * | a5362b82 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
+| | * | 68afb337 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
 | |/ /  
 |/| |   
-* | | d4b4e0e 2026-12-10 alneb  docs: history
-* | | c2d64b0 2026-12-10 alneb  docs: history, session 012 continuation
-* | | 3f18d08 2026-12-10 alneb  style(tui): last clippy semicolon and rustfmt after the art merge
-* | | 96a7806 2026-12-10 alneb  style(tui): clippy semicolons after the art merge
-* | |   2385a79 2026-12-10 alneb  merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
+* | | d4b4e0e7 2026-12-10 alneb  docs: history
+* | | c2d64b04 2026-12-10 alneb  docs: history, session 012 continuation
+* | | 3f18d08e 2026-12-10 alneb  style(tui): last clippy semicolon and rustfmt after the art merge
+* | | 96a78065 2026-12-10 alneb  style(tui): clippy semicolons after the art merge
+* | |   2385a794 2026-12-10 alneb  merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
 |\ \ \  
 | |/ /  
 |/| |   
-| * | d5ddcb1 2026-12-10 alneb  docs: history
-| * | 06becf3 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
-| * | 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
-| * | d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
-| * | 181530a 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
-| * | febd513 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
-* | | 9ce3031 2026-12-10 alneb  docs: history
-* | | 3c4f594 2026-12-10 alneb  refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
-* | |   34ac2bc 2026-12-10 alneb  merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
+| * | d5ddcb1f 2026-12-10 alneb  docs: history
+| * | 06becf30 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+| * | 1f3b3ae6 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+| * | d5f85feb 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+| * | 181530a6 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+| * | febd5134 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+* | | 9ce3031f 2026-12-10 alneb  docs: history
+* | | 3c4f5941 2026-12-10 alneb  refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
+* | |   34ac2bca 2026-12-10 alneb  merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
 |\ \ \  
 | |/ /  
 |/| |   
-| * | d43ee62 2026-12-10 alneb  docs: history
-| * | d3367a4 2026-12-10 alneb  feat(api): a device key may read and set its own device's stream quality (owner, session 012)
-| * |   9332478 2026-12-10 alneb  Merge branch 'main' into services-refactor
+| * | d43ee627 2026-12-10 alneb  docs: history
+| * | d3367a49 2026-12-10 alneb  feat(api): a device key may read and set its own device's stream quality (owner, session 012)
+| * |   93324785 2026-12-10 alneb  Merge branch 'main' into services-refactor
 | |\ \  
-| * | | 573bfd1 2026-12-10 alneb  test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
-| * | | fb049bf 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
-| * | | db08042 2026-12-10 alneb  refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
-| * | | e75b6a0 2026-12-10 alneb  refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
-| * | | cdfca1b 2026-12-10 alneb  refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
-| * | | 2b0fd84 2026-12-10 alneb  refactor(api): settings and library directories go through the settings service
-| * | | d621d3e 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
-| * | | 52d094c 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
-| * | | 1309a8a 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
-* | | | c733879 2026-12-10 alneb  docs: history
-* | | |   431e3c3 2026-12-10 alneb  merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
+| * | | 573bfd19 2026-12-10 alneb  test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
+| * | | fb049bf4 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
+| * | | db080424 2026-12-10 alneb  refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
+| * | | e75b6a00 2026-12-10 alneb  refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
+| * | | cdfca1b9 2026-12-10 alneb  refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
+| * | | 2b0fd845 2026-12-10 alneb  refactor(api): settings and library directories go through the settings service
+| * | | d621d3ee 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
+| * | | 52d094cf 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
+| * | | 1309a8a0 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
+* | | | c7338790 2026-12-10 alneb  docs: history
+* | | |   431e3c3a 2026-12-10 alneb  merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
 |\ \ \ \  
 | |_|/ /  
 |/| | |   
-| * | | 2a0ea8d 2026-12-10 alneb  docs: history
-| * | | 43ab495 2026-12-10 alneb  feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
-| * | | f85db05 2026-12-10 alneb  test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
-| * | | 7daeadf 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
-| * | | d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
+| * | | 2a0ea8d9 2026-12-10 alneb  docs: history
+| * | | 43ab4950 2026-12-10 alneb  feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
+| * | | f85db05e 2026-12-10 alneb  test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
+| * | | 7daeadf6 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
+| * | | d06a731f 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
 | |/ /  
-* | | df85199 2026-12-10 alneb  docs: history
-* | | 6e65e68 2026-12-10 alneb  feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
-* | | ac3b79a 2026-12-10 alneb  docs: history
-* | |   319253c 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+* | | df851994 2026-12-10 alneb  docs: history
+* | | 6e65e689 2026-12-10 alneb  feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
+* | | ac3b79a6 2026-12-10 alneb  docs: history
+* | |   319253c6 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
 |\ \ \  
 | |/ /  
 |/| |   
-| * | 35bfa9a 2026-12-10 alneb  docs: history
-| * | 5d8a84e 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
-| * | 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
-| * | ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
-| * | 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
+| * | 35bfa9aa 2026-12-10 alneb  docs: history
+| * | 5d8a84e5 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
+| * | 9945bd13 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
+| * | ba9b0fe2 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
+| * | 22a6be25 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
 |/ /  
-* | 2fbf0a8 2026-12-10 alneb  docs(roadmap): shuffle gets its own design pass
-* | 57134cc 2026-12-10 alneb  docs: history
-* | d4cadc2 2026-12-10 alneb  docs(manual-edits): a playlist's history and undo
-* | aafd63f 2026-12-10 alneb  docs: history
-* | 168f6b1 2026-12-10 alneb  feat(playlists): per-playlist history of entry edits with undo (and redo)
-* | 4b43b1b 2026-12-10 alneb  docs: history
-* | fdc9783 2026-12-10 alneb  feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
-* |   50f3f28 2026-12-10 alneb  Merge branch 'worktree-agent-a4a66ddbae0ad62a6'
+* | 2fbf0a8e 2026-12-10 alneb  docs(roadmap): shuffle gets its own design pass
+* | 57134cc9 2026-12-10 alneb  docs: history
+* | d4cadc2c 2026-12-10 alneb  docs(manual-edits): a playlist's history and undo
+* | aafd63f0 2026-12-10 alneb  docs: history
+* | 168f6b15 2026-12-10 alneb  feat(playlists): per-playlist history of entry edits with undo (and redo)
+* | 4b43b1ba 2026-12-10 alneb  docs: history
+* | fdc9783e 2026-12-10 alneb  feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
+* |   50f3f28d 2026-12-10 alneb  Merge branch 'worktree-agent-a4a66ddbae0ad62a6'
 |\ \  
-| * | 1ed0df0 2026-12-10 alneb  (worktree-agent-a4a66ddbae0ad62a6) docs: TUI first slice as built (layout, client-core split, prior art taken, open questions 6-8), client-core session/library/playing, tui-demo.sh in the index, credits
-| * | 48c10c9 2026-12-10 alneb  refactor(client-core,tui): move everything not TUI-specific into client-core
-| * | e5562dc 2026-12-10 alneb  feat(tui): first usable slice: frame, library/queue/now/search views, transport via the player actor, help and devices overlays, tui-demo.sh
+| * | 1ed0df06 2026-12-10 alneb  (worktree-agent-a4a66ddbae0ad62a6) docs: TUI first slice as built (layout, client-core split, prior art taken, open questions 6-8), client-core session/library/playing, tui-demo.sh in the index, credits
+| * | 48c10c9a 2026-12-10 alneb  refactor(client-core,tui): move everything not TUI-specific into client-core
+| * | e5562dc4 2026-12-10 alneb  feat(tui): first usable slice: frame, library/queue/now/search views, transport via the player actor, help and devices overlays, tui-demo.sh
 | |/  
-* | 362fb00 2026-12-10 alneb  docs: history
-* | df8fccb 2026-12-10 alneb  feat(playback): stream quality per person (Wi-Fi and mobile presets) and per-device overrides; Subsonic apps get the mobile preset
-* |   0b68930 2026-12-10 alneb  Merge branch 'worktree-agent-aa94c3f916347b84b'
+* | 362fb009 2026-12-10 alneb  docs: history
+* | df8fccb3 2026-12-10 alneb  feat(playback): stream quality per person (Wi-Fi and mobile presets) and per-device overrides; Subsonic apps get the mobile preset
+* |   0b689306 2026-12-10 alneb  Merge branch 'worktree-agent-aa94c3f916347b84b'
 |\ \  
-| * | 8ca1ae6 2026-12-10 alneb  (worktree-agent-aa94c3f916347b84b) docs(index): every doc listed (the four API design docs, the plan history files), three scripts added, entries updated to their state (A7)
-| * | 36c5042 2026-12-10 alneb  docs(architecture): crate map, diagram and data flows as built (A7); the hexagonal rule as built; perf section corrected
-| * | 54103a9 2026-12-10 alneb  docs(identity): IDENTITY.md marked built / tables only / design only per section (A7); REFACTOR-base-schema §13 corrections applied; private host name removed
-| * | 8b061fa 2026-12-10 alneb  docs(store): STORE.md rewritten as built (A7): table groups, keys, journal and undo, hidden rows, library directories, settings, scrobble accounts, playlists, the one-file rule; private paths removed
-* | | 4ae3839 2026-12-10 alneb  docs: history
-* | | 1de7196 2026-12-10 alneb  docs(roadmap): A1–A6 and the schema phase done; A7 started; TUI started early
+| * | 8ca1ae60 2026-12-10 alneb  (worktree-agent-aa94c3f916347b84b) docs(index): every doc listed (the four API design docs, the plan history files), three scripts added, entries updated to their state (A7)
+| * | 36c50429 2026-12-10 alneb  docs(architecture): crate map, diagram and data flows as built (A7); the hexagonal rule as built; perf section corrected
+| * | 54103a9b 2026-12-10 alneb  docs(identity): IDENTITY.md marked built / tables only / design only per section (A7); REFACTOR-base-schema §13 corrections applied; private host name removed
+| * | 8b061fae 2026-12-10 alneb  docs(store): STORE.md rewritten as built (A7): table groups, keys, journal and undo, hidden rows, library directories, settings, scrobble accounts, playlists, the one-file rule; private paths removed
+* | | 4ae3839a 2026-12-10 alneb  docs: history
+* | | 1de7196b 2026-12-10 alneb  docs(roadmap): A1–A6 and the schema phase done; A7 started; TUI started early
 |/ /  
-* | bac9ba4 2026-12-10 alneb  docs: history
-* | 7623ada 2026-12-10 alneb  feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
-* | da379cc 2026-12-10 alneb  docs: history
-* | f2049c0 2026-12-10 alneb  feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
-* | bcfa51d 2026-12-10 alneb  docs: history
-* | 5dcac28 2026-12-10 alneb  feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
-* | 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
-* | 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
+* | bac9ba48 2026-12-10 alneb  docs: history
+* | 7623adaf 2026-12-10 alneb  feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
+* | da379ccd 2026-12-10 alneb  docs: history
+* | f2049c0a 2026-12-10 alneb  feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
+* | bcfa51db 2026-12-10 alneb  docs: history
+* | 5dcac28d 2026-12-10 alneb  feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
+* | 1fba7be8 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
+* | 6b37dfe8 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
 |/  
-| * fd666c7 2026-12-13 alneb  (origin/work/merge) Merged tree, round 4
-| * fe6358b 2026-12-13 alneb  Merged tree, round 3
-| * 1342aec 2026-12-13 alneb  wip: discovery merged, round 2
-| * 3af2351 2026-12-13 alneb  wip: discovery merged onto main
+| * fd666c7e 2026-12-13 alneb  (origin/work/merge) Merged tree, round 4
+| * fe6358ba 2026-12-13 alneb  Merged tree, round 3
+| * 1342aece 2026-12-13 alneb  wip: discovery merged, round 2
+| * 3af23515 2026-12-13 alneb  wip: discovery merged onto main
 |/  
-| * 261d3f2 2026-12-13 alneb  (origin/work/streams) wip: covers on search rows, an album's first year (round 6)
-| * 56a1dfe 2026-12-13 alneb  wip: covers on search rows
-| * cdf02a7 2026-12-13 alneb  wip: covers on search rows; an album's first year
-| * ee5e667 2026-12-13 alneb  wip: the gate reports every stage on work branches
-| * d87c604 2026-12-13 alneb  wip: compile fix
-| * c268b37 2026-12-13 alneb  wip: compile fixes; CI builds chorusd for work branches
-| * 5328cf4 2026-12-13 alneb  wip: web pages, one song whatever its source, albums once
+| * 261d3f22 2026-12-13 alneb  (origin/work/streams) wip: covers on search rows, an album's first year (round 6)
+| * 56a1dfeb 2026-12-13 alneb  wip: covers on search rows
+| * cdf02a72 2026-12-13 alneb  wip: covers on search rows; an album's first year
+| * ee5e6678 2026-12-13 alneb  wip: the gate reports every stage on work branches
+| * d87c6041 2026-12-13 alneb  wip: compile fix
+| * c268b371 2026-12-13 alneb  wip: compile fixes; CI builds chorusd for work branches
+| * 5328cf41 2026-12-13 alneb  wip: web pages, one song whatever its source, albums once
 |/  
-| * c883bff 2026-12-13 alneb  (origin/work/discovery) wip: discovery unified, round 4
-| * 7eda4cc 2026-12-13 alneb  wip: whole albums and artists, for CI
-| * e3850b8 2026-12-13 alneb  wip: artist photos by name, ratchets paid, for CI
-| * 0e965bf 2026-12-13 alneb  wip: the Discover home, for CI
+| * c883bffa 2026-12-13 alneb  (origin/work/discovery) wip: discovery unified, round 4
+| * 7eda4ccb 2026-12-13 alneb  wip: whole albums and artists, for CI
+| * e3850b80 2026-12-13 alneb  wip: artist photos by name, ratchets paid, for CI
+| * 0e965bfe 2026-12-13 alneb  wip: the Discover home, for CI
 |/  
-| * 4be5662 2026-12-10 dependabot[bot]  (origin/dependabot/cargo/cargo-3e18b63c0e) build(deps): bump the cargo group with 2 updates
+| * 4be56623 2026-12-10 dependabot[bot]  (origin/dependabot/cargo/cargo-3e18b63c0e) build(deps): bump the cargo group with 2 updates
 |/  
-* d65233a 2026-12-10 alneb  (origin/main, origin/HEAD) docs: history
-* fda2633 2026-12-10 alneb  ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
-* 55bc30a 2026-12-10 alneb  docs: history
-* 87ce4fc 2026-12-10 alneb  chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
-* 52ca9cb 2026-12-10 alneb  feat(playlists): moving the playlist folder moves the playlist files; song paths in playlist files are always relative
-* 9d36ec9 2026-12-10 alneb  feat(personal): per-edition copy pins (copy_preference.release_id; PUT/DELETE /api/copy-pins/{recording} take an edition; copy lists say pinned_on)
-* d1728b8 2026-12-10 alneb  docs: history, session 009 log
-* b739c98 2026-12-10 alneb  feat: copy rules; several library directories; the playlist folder setting
-* 86703b4 2026-12-10 alneb  docs: history
-* ccec1fc 2026-12-10 alneb  test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
-* 6ae58a2 2026-12-10 alneb  docs: history
-* 820802d 2026-12-10 alneb  test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
-* b5fd070 2026-12-10 alneb  feat(accounts): disable a user (PUT /api/admin/users/{user}/disabled, chorusd user disable|enable|list)
-* 92949eb 2026-12-10 alneb  docs: history
-* 3b17515 2026-12-10 alneb  feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
-* 95e16df 2026-12-10 alneb  docs: history
-* 3504f26 2026-12-10 alneb  docs: history
-* d03cf6f 2026-12-10 alneb  docs: API-FINISH (copy pins); session log
-* 773a0c7 2026-12-10 alneb  feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
-* 35f09a6 2026-12-10 alneb  docs: history
-* 3b7ae43 2026-12-10 alneb  docs: API-FINISH progress (copy pick); session log
-* 41014c1 2026-12-10 alneb  feat(store): lossless-first default copy pick (copy.pick_rank)
-* 4743561 2026-12-10 alneb  docs: history
-* 261c2bf 2026-12-10 alneb  docs: API-FINISH progress; session log
-* 39ebbf1 2026-12-10 alneb  feat(personal): ratings carry rated_at and are listed by it
-* 22ef863 2026-12-10 alneb  docs: history
-* 8e194a9 2026-12-10 alneb  docs: API-FINISH progress; session log
-* 6ab1dc4 2026-12-10 alneb  feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
-* ffdfa1a 2026-12-10 alneb  docs: history
-* 29b8464 2026-12-10 alneb  docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
-* 208abf6 2026-12-10 alneb  docs: history
-* 620447e 2026-12-10 alneb  docs: REFACTOR-library-dirs (settings slice 3 plan, defaults); INDEX; session log
-* e6bcc30 2026-12-10 alneb  docs: history
-* 7ebdbcf 2026-12-10 alneb  docs: MIRROR offline search; session log
-* 9a041ea 2026-12-10 alneb  feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
-* c47dd6e 2026-12-10 alneb  docs: history
-* 0d2e4fe 2026-12-10 alneb  docs: SETTINGS slice 2 built; session log
-* 58d938b 2026-12-10 alneb  feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
-* eb65e2d 2026-12-10 alneb  docs: history
-* dc0f129 2026-12-10 alneb  docs: INDEX trailer
-* 598f244 2026-12-10 alneb  docs: history
-* 48dc8bb 2026-12-10 alneb  docs: SETTINGS (slice 1 built, the bugs it found); INDEX
-* d7a3e6e 2026-12-10 alneb  docs: history
-* e900ca6 2026-12-10 alneb  docs: session log
-* 0ef1690 2026-12-10 alneb  fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
-* 5b702bc 2026-12-10 alneb  docs: history
-* 1a79fdb 2026-12-10 alneb  feat(settings): per-user settings (GET/PATCH /api/me/settings), mirrored; "show hidden" honoured by the catalogue reads
-* 327bbe2 2026-12-10 alneb  docs: history
-* 674c31e 2026-12-10 alneb  docs: per-user journal (MANUAL-EDITS); session log
-* eb066e8 2026-12-10 alneb  feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
-* e281fda 2026-12-10 alneb  docs: history
-* 6a0d14f 2026-12-10 alneb  docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
-* e3452c9 2026-12-10 alneb  fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
-* 2585f73 2026-12-10 alneb  feat(curation): credit rules, splitting or joining printed credits (PUT/GET /api/library/credit-rules), undoable
-* 569be7e 2026-12-10 alneb  feat(curation): move a track to another edition or disc (POST /api/library/tracks/{id}/move), locked and undoable
-* 59c99cc 2026-12-10 alneb  docs: history
-* 0e737a5 2026-12-10 alneb  docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
-* a235fff 2026-12-10 alneb  feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
-* 6da475b 2026-12-10 alneb  docs: history
-* 3a156a5 2026-12-10 alneb  feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
-* dff1519 2026-12-10 alneb  docs: manual edits slice 1 as built; index; session log
-* 99ddeb8 2026-12-10 alneb  feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
-* e6e2e8c 2026-12-10 alneb  docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
-* 4cc8fa0 2026-12-10 alneb  feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
-* edfb038 2026-12-10 alneb  feat(mirror): the write outbox (safe offline writes, optimistic, rebased after each sync); client-chosen playlist entry ids
-* 0a5b9a7 2026-12-10 alneb  docs: mirror as built; session 008 log
-* 366691c 2026-12-10 alneb  feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
-* 2e3baa3 2026-12-10 alneb  style: cargo fmt (drift from the A6 merges)
-* 95a33e8 2026-12-09 alneb  docs: mirror redesign (MIRROR.md), with open questions
-* a0c923f 2026-12-09 alneb  docs(roadmap): status per milestone after session 007
-* 35a8a0d 2026-12-09 alneb  docs: A6 close-out audit (API-FINISH.md)
-* 6b402fe 2026-12-09 alneb  feat(api): router-wide scope and ownership sweeps; admin browser-only; JSON extractor rejections; survivor uuid in 308; playlist folder import is admin
-*   edc2b2e 2026-12-09 alneb  merge: A6 accounts, devices, sinks, imports and admin routes
+* d65233ac 2026-12-10 alneb  docs: history
+* fda26333 2026-12-10 alneb  ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
+* 55bc30a9 2026-12-10 alneb  docs: history
+* 87ce4fc9 2026-12-10 alneb  chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
+* 52ca9cbe 2026-12-10 alneb  feat(playlists): moving the playlist folder moves the playlist files; song paths in playlist files are always relative
+* 9d36ec92 2026-12-10 alneb  feat(personal): per-edition copy pins (copy_preference.release_id; PUT/DELETE /api/copy-pins/{recording} take an edition; copy lists say pinned_on)
+* d1728b8d 2026-12-10 alneb  docs: history, session 009 log
+* b739c98a 2026-12-10 alneb  feat: copy rules; several library directories; the playlist folder setting
+* 86703b4e 2026-12-10 alneb  docs: history
+* ccec1fcd 2026-12-10 alneb  test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
+* 6ae58a21 2026-12-10 alneb  docs: history
+* 820802dd 2026-12-10 alneb  test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
+* b5fd0703 2026-12-10 alneb  feat(accounts): disable a user (PUT /api/admin/users/{user}/disabled, chorusd user disable|enable|list)
+* 92949eb8 2026-12-10 alneb  docs: history
+* 3b175150 2026-12-10 alneb  feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
+* 95e16dfb 2026-12-10 alneb  docs: history
+* 3504f26d 2026-12-10 alneb  docs: history
+* d03cf6fb 2026-12-10 alneb  docs: API-FINISH (copy pins); session log
+* 773a0c7e 2026-12-10 alneb  feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
+* 35f09a66 2026-12-10 alneb  docs: history
+* 3b7ae439 2026-12-10 alneb  docs: API-FINISH progress (copy pick); session log
+* 41014c11 2026-12-10 alneb  feat(store): lossless-first default copy pick (copy.pick_rank)
+* 47435612 2026-12-10 alneb  docs: history
+* 261c2bf5 2026-12-10 alneb  docs: API-FINISH progress; session log
+* 39ebbf1c 2026-12-10 alneb  feat(personal): ratings carry rated_at and are listed by it
+* 22ef863a 2026-12-10 alneb  docs: history
+* 8e194a97 2026-12-10 alneb  docs: API-FINISH progress; session log
+* 6ab1dc4a 2026-12-10 alneb  feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
+* ffdfa1ac 2026-12-10 alneb  docs: history
+* 29b84648 2026-12-10 alneb  docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
+* 208abf6c 2026-12-10 alneb  docs: history
+* 620447e6 2026-12-10 alneb  docs: REFACTOR-library-dirs (settings slice 3 plan, defaults); INDEX; session log
+* e6bcc301 2026-12-10 alneb  docs: history
+* 7ebdbcf7 2026-12-10 alneb  docs: MIRROR offline search; session log
+* 9a041ea6 2026-12-10 alneb  feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
+* c47dd6ee 2026-12-10 alneb  docs: history
+* 0d2e4fe8 2026-12-10 alneb  docs: SETTINGS slice 2 built; session log
+* 58d938b5 2026-12-10 alneb  feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
+* eb65e2d0 2026-12-10 alneb  docs: history
+* dc0f1292 2026-12-10 alneb  docs: INDEX trailer
+* 598f2448 2026-12-10 alneb  docs: history
+* 48dc8bb6 2026-12-10 alneb  docs: SETTINGS (slice 1 built, the bugs it found); INDEX
+* d7a3e6ec 2026-12-10 alneb  docs: history
+* e900ca6b 2026-12-10 alneb  docs: session log
+* 0ef16902 2026-12-10 alneb  fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
+* 5b702bc5 2026-12-10 alneb  docs: history
+* 1a79fdb1 2026-12-10 alneb  feat(settings): per-user settings (GET/PATCH /api/me/settings), mirrored; "show hidden" honoured by the catalogue reads
+* 327bbe21 2026-12-10 alneb  docs: history
+* 674c31e3 2026-12-10 alneb  docs: per-user journal (MANUAL-EDITS); session log
+* eb066e8e 2026-12-10 alneb  feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
+* e281fda5 2026-12-10 alneb  docs: history
+* 6a0d14fd 2026-12-10 alneb  docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
+* e3452c9e 2026-12-10 alneb  fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
+* 2585f734 2026-12-10 alneb  feat(curation): credit rules, splitting or joining printed credits (PUT/GET /api/library/credit-rules), undoable
+* 569be7ea 2026-12-10 alneb  feat(curation): move a track to another edition or disc (POST /api/library/tracks/{id}/move), locked and undoable
+* 59c99cc5 2026-12-10 alneb  docs: history
+* 0e737a58 2026-12-10 alneb  docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
+* a235fff8 2026-12-10 alneb  feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
+* 6da475b4 2026-12-10 alneb  docs: history
+* 3a156a59 2026-12-10 alneb  feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
+* dff15198 2026-12-10 alneb  docs: manual edits slice 1 as built; index; session log
+* 99ddeb8e 2026-12-10 alneb  feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
+* e6e2e8c4 2026-12-10 alneb  docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
+* 4cc8fa0e 2026-12-10 alneb  feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
+* edfb0386 2026-12-10 alneb  feat(mirror): the write outbox (safe offline writes, optimistic, rebased after each sync); client-chosen playlist entry ids
+* 0a5b9a79 2026-12-10 alneb  docs: mirror as built; session 008 log
+* 366691c4 2026-12-10 alneb  feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
+* 2e3baa37 2026-12-10 alneb  style: cargo fmt (drift from the A6 merges)
+* 95a33e81 2026-12-09 alneb  docs: mirror redesign (MIRROR.md), with open questions
+* a0c923fd 2026-12-09 alneb  docs(roadmap): status per milestone after session 007
+* 35a8a0db 2026-12-09 alneb  docs: A6 close-out audit (API-FINISH.md)
+* 6b402fe4 2026-12-09 alneb  feat(api): router-wide scope and ownership sweeps; admin browser-only; JSON extractor rejections; survivor uuid in 308; playlist folder import is admin
+*   edc2b2ed 2026-12-09 alneb  merge: A6 accounts, devices, sinks, imports and admin routes
 |\  
-| * 2e35e5f 2026-12-09 alneb  fix(api): admin routes clippy-clean after rebase; per_user uses store_call; chorusd serve split (ports helper, beside_db)
-| * a935d2a 2026-12-09 alneb  feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
-* | 623e724 2026-12-09 alneb  docs: session log (three A6 merges, owner answers)
-* |   dbc19b4 2026-12-09 alneb  merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
+| * 2e35e5f5 2026-12-09 alneb  fix(api): admin routes clippy-clean after rebase; per_user uses store_call; chorusd serve split (ports helper, beside_db)
+| * a935d2a3 2026-12-09 alneb  feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
+* | 623e724e 2026-12-09 alneb  docs: session log (three A6 merges, owner answers)
+* |   dbc19b41 2026-12-09 alneb  merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
 |\ \  
-| * | 2b6a20f 2026-12-09 alneb  feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
-| * | 3897947 2026-12-09 alneb  feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
-| * |   26d5de0 2026-12-09 alneb  merge main into curation branch
+| * | 2b6a20f2 2026-12-09 alneb  feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
+| * | 38979473 2026-12-09 alneb  feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
+| * |   26d5de06 2026-12-09 alneb  merge main into curation branch
 | |\ \  
-| * | | b8e3ec4 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
-| * | | ab870b9 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
-* | | |   048b229 2026-12-09 alneb  merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
+| * | | b8e3ec48 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
+| * | | ab870b96 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
+* | | |   048b229b 2026-12-09 alneb  merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
 |\ \ \ \  
 | |_|_|/  
 |/| | |   
-| * | | b436e24 2026-12-09 alneb  feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
-| * | | 16b0b53 2026-12-09 alneb  feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
-| * | | 978bc79 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
-| * | |   f55f44e 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
+| * | | b436e240 2026-12-09 alneb  feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
+| * | | 16b0b53f 2026-12-09 alneb  feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
+| * | | 978bc79c 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
+| * | |   f55f44e0 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
 | |\ \ \  
 | | | |/  
 | | |/|   
-| * | | 555caa5 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
-| * | | 1d5d29a 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
-* | | | e12344c 2026-12-09 alneb  docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
-* | | |   8e38584 2026-12-09 alneb  merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
+| * | | 555caa59 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
+| * | | 1d5d29a3 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+* | | | e12344ca 2026-12-09 alneb  docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
+* | | |   8e385847 2026-12-09 alneb  merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
 |\ \ \ \  
-| * | | | 7e0b939 2026-12-09 alneb  feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
-| * | | | 478fb19 2026-12-09 alneb  feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
-| * | | | ac305f6 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+| * | | | 7e0b9390 2026-12-09 alneb  feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
+| * | | | 478fb191 2026-12-09 alneb  feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
+| * | | | ac305f6f 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
 | | |_|/  
 | |/| |   
-* | | | b7f242f 2026-12-09 alneb  build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
+* | | | b7f242f5 2026-12-09 alneb  build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
 | |_|/  
 |/| |   
-* | | cc2901f 2026-12-09 alneb  docs: session log (client parity, mirror decision, agents resumed)
-* | | 27d16c2 2026-12-09 alneb  feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
+* | | cc2901f4 2026-12-09 alneb  docs: session log (client parity, mirror decision, agents resumed)
+* | | 27d16c26 2026-12-09 alneb  feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
 | |/  
 |/|   
-* | feeec25 2026-12-09 alneb  docs: history
-* | b809f4c 2026-12-09 alneb  feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
+* | feeec250 2026-12-09 alneb  docs: history
+* | b809f4cd 2026-12-09 alneb  feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
 |/  
-* a142d7e 2026-12-09 alneb  docs: history
-* d3d588e 2026-12-09 alneb  feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
-* 378ab57 2026-12-09 alneb  docs: history
-* 5393ce4 2026-12-09 alneb  feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
-* 998efa7 2026-12-09 alneb  docs: history
-* 439e87d 2026-12-09 alneb  feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
-* 2da2f30 2026-12-09 alneb  docs: history
-* 4205997 2026-12-09 alneb  fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
-* 17b47a7 2026-12-09 alneb  docs: history
-* 5333694 2026-12-09 alneb  feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
-* 8317692 2026-12-09 alneb  docs: history
-* b80550b 2026-12-09 alneb  feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
-* 1ace249 2026-12-09 alneb  docs: history
-* 856081f 2026-12-09 alneb  feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
-* 3b77623 2026-12-09 alneb  docs: history
-* 96f0283 2026-12-09 alneb  feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
-* b555f66 2026-12-09 alneb  docs: history
-* d269a22 2026-12-09 alneb  test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
-* 714be0d 2026-12-09 alneb  docs: history
-* 2ba115a 2026-12-09 alneb  feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
-* b9508fd 2026-12-09 alneb  docs: history
-* 61d3daa 2026-12-09 alneb  feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
-* f0c94cd 2026-12-09 alneb  docs: history
-* d6987fe 2026-12-09 alneb  docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
-* 11d7359 2026-12-09 alneb  docs: history
-* 84fb1b4 2026-12-09 alneb  feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
-* d55340e 2026-12-09 alneb  docs: history
-* 9dd1576 2026-12-09 alneb  feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
-* 144f448 2026-12-09 alneb  docs: history
-* 728f3d4 2026-12-09 alneb  docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
-* ced2cfd 2026-12-09 alneb  docs: history
-* 81367a2 2026-12-09 alneb  feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
-* 3c147b4 2026-12-09 alneb  docs: history
-* e891a91 2026-12-09 alneb  feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
-* 23b7531 2026-12-09 alneb  docs: history
-* f34effc 2026-12-09 alneb  feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
-* 3fc0eff 2026-12-09 alneb  docs: history
-* 4203f81 2026-12-09 alneb  feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
-* b39f33e 2026-12-09 alneb  docs: history
-* b877354 2026-12-09 alneb  feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
-* 610edae 2026-12-09 alneb  docs: history
-* 34c8de6 2026-12-09 alneb  feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
-* 4689fac 2026-12-09 alneb  docs: history
+* a142d7e9 2026-12-09 alneb  docs: history
+* d3d588e5 2026-12-09 alneb  feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
+* 378ab57b 2026-12-09 alneb  docs: history
+* 5393ce4e 2026-12-09 alneb  feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
+* 998efa7e 2026-12-09 alneb  docs: history
+* 439e87d5 2026-12-09 alneb  feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
+* 2da2f30b 2026-12-09 alneb  docs: history
+* 4205997e 2026-12-09 alneb  fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
+* 17b47a7c 2026-12-09 alneb  docs: history
+* 53336945 2026-12-09 alneb  feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
+* 83176927 2026-12-09 alneb  docs: history
+* b80550b0 2026-12-09 alneb  feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
+* 1ace249f 2026-12-09 alneb  docs: history
+* 856081f8 2026-12-09 alneb  feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
+* 3b776235 2026-12-09 alneb  docs: history
+* 96f0283f 2026-12-09 alneb  feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
+* b555f66f 2026-12-09 alneb  docs: history
+* d269a225 2026-12-09 alneb  test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
+* 714be0da 2026-12-09 alneb  docs: history
+* 2ba115a3 2026-12-09 alneb  feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
+* b9508fd8 2026-12-09 alneb  docs: history
+* 61d3daa6 2026-12-09 alneb  feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
+* f0c94cde 2026-12-09 alneb  docs: history
+* d6987fe5 2026-12-09 alneb  docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
+* 11d73597 2026-12-09 alneb  docs: history
+* 84fb1b49 2026-12-09 alneb  feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
+* d55340e6 2026-12-09 alneb  docs: history
+* 9dd15765 2026-12-09 alneb  feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
+* 144f448b 2026-12-09 alneb  docs: history
+* 728f3d42 2026-12-09 alneb  docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
+* ced2cfda 2026-12-09 alneb  docs: history
+* 81367a29 2026-12-09 alneb  feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
+* 3c147b47 2026-12-09 alneb  docs: history
+* e891a91f 2026-12-09 alneb  feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
+* 23b7531e 2026-12-09 alneb  docs: history
+* f34effce 2026-12-09 alneb  feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
+* 3fc0effe 2026-12-09 alneb  docs: history
+* 4203f816 2026-12-09 alneb  feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
+* b39f33e9 2026-12-09 alneb  docs: history
+* b8773540 2026-12-09 alneb  feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
+* 610edaee 2026-12-09 alneb  docs: history
+* 34c8de62 2026-12-09 alneb  feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
+* 4689fac7 2026-12-09 alneb  docs: history
 * 8daaae38 2026-12-09 alneb  feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
-* b7fb155 2026-12-09 alneb  docs: history
-* bb49b9b 2026-12-09 alneb  feat(store): release groups, media and printed tracks (A2 slice 5)
-* 0c1994f 2026-12-09 alneb  docs: history
-* bf82f8e 2026-12-09 alneb  fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
-* 162014a 2026-12-09 alneb  docs: history
-* 15e4798 2026-12-09 alneb  refactor(store): shared artist credits (A2 slice 4)
-* fe8d239 2026-12-09 alneb  docs: history
-* 6c3d2c1 2026-12-09 alneb  feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
-* 3ee67d1 2026-12-09 alneb  docs: history
-* 0759bcc 2026-12-09 alneb  feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
-* e438449 2026-12-09 alneb  docs: history
-* 9aae1f4 2026-12-09 alneb  refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
-* 4c59d11 2026-12-09 alneb  docs: history
-* 395aae9 2026-12-09 alneb  feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
-* 843e283 2026-12-09 alneb  docs: history
-* 21e1be9 2026-12-09 alneb  refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
-* f471eff 2026-12-09 alneb  docs(refactor): A2 slice plan
-* 3e6e3fe 2026-12-09 alneb  docs: history
-* 0f80ca0 2026-12-09 alneb  feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
-* ec6e3cf 2026-12-09 alneb  docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
-* 4651526 2026-12-09 alneb  docs: history
-* c3c1806 2026-12-09 alneb  docs(research/10): local models for the organiser on the N100
-* a3971e3 2026-12-09 alneb  docs: history
-* 60d68de 2026-12-09 alneb  docs(roadmap): what others already did with the Spotify scrape
-* 8d1145f 2026-12-09 alneb  docs: history
-* 1265c08 2026-12-09 alneb  docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
-* e5c1714 2026-12-09 alneb  docs: history
-* 03f8aa9 2026-12-09 alneb  docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
-* 3b9093d 2026-12-09 alneb  docs: history
-* 998f3b2 2026-12-09 alneb  docs: ROADMAP.md, the working order after session 005's decisions
-* 05d8e38 2026-12-09 alneb  docs(refactor): scorer hooks (features, scorer version, match_label)
-* 99a5162 2026-12-09 alneb  docs: owner's answers to the base schema's open questions
-* f4a1de8 2026-12-09 alneb  docs: history
-* 0c3b2b0 2026-12-09 alneb  docs: base schema refactor design for review; INDEX; session log
-* 3102354 2026-12-09 alneb  docs(research/09): part A (MusicBrainz, Discogs, AcoustID, ISRC; measured on real data)
-* 4797cbf 2026-12-09 alneb  docs(research/09): part B (beets, Picard, Lidarr, Navidrome, Roon, playlist formats)
-* 56aa22a 2026-12-09 alneb  docs(research/09): identity prior art, part C (owner code, chorus today, crates)
-* a4c29aa 2026-12-09 alneb  docs: session-005 crash recovery, build memory note
-* d314634 2026-12-09 alneb  fix(audio): clamp decoder output to full scale and survive a decoder panic
-* 6923d82 2026-12-09 alneb  docs(research): real-library identity measurements (read-only scan of homeserver)
-* d0d98ca 2026-12-09 alneb  docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
-* 069dc95 2026-12-09 alneb  docs(identity): versions grouped in the UI, counted separately
-* 6185347 2026-12-09 alneb  docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
-* f64c456 2026-12-09 alneb  fix(client-core): read only device_login from /api/auth/methods
-* 254b619 2026-12-09 alneb  refactor: chorus-wire crate shares the API's DTOs between server and client-core
-* 8ef5238 2026-12-09 alneb  docs: session 005 answers (opus, terminal, lyrics, order)
-* b276af2 2026-12-09 alneb  docs: owner answers every M2 open question (session 005)
-* de00b81 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
-* 26fc263 2026-12-09 alneb  feat(client-core): symphonia + libopus + cpal audio engine
-* 0bb27cd 2026-12-09 alneb  docs: update HISTORY.md
-* 8b9b24d 2026-12-09 alneb  docs: update HISTORY.md
-* e7ea81d 2026-12-09 alneb  docs(plan): M3 progress
-* 6e0d3c2 2026-12-09 alneb  docs: update HISTORY.md
-* bd7f301 2026-12-09 alneb  docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
-* 190a8f6 2026-12-09 alneb  docs: update HISTORY.md
-* 1de9199 2026-12-09 alneb  feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
-* f03606b 2026-12-09 alneb  docs: update HISTORY.md
-* b8a95d8 2026-12-09 alneb  test(api): keyset assertions in their own helper (clippy too_many_lines)
-* 838549a 2026-12-09 alneb  docs: update HISTORY.md
-* b4ab3ac 2026-12-09 alneb  feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
-* 157062e 2026-12-09 alneb  docs: update HISTORY.md
-* ffaf290 2026-12-09 alneb  docs: update HISTORY.md
-* 5730fe0 2026-12-09 alneb  docs: update HISTORY.md
-* 3b456e9 2026-12-09 alneb  docs: update HISTORY.md
-* 6abd321 2026-12-09 alneb  feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
-* 8ed56c0 2026-12-09 alneb  fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
-* c346375 2026-12-09 alneb  docs: update HISTORY.md
-* f8b11b6 2026-12-09 alneb  docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
-* 11c42b3 2026-12-09 alneb  docs: update HISTORY.md
-* a9700c9 2026-12-09 alneb  docs: update HISTORY.md
-* b3df283 2026-12-09 alneb  docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
-* 46698f4 2026-12-09 alneb  docs: update HISTORY.md
-* f918678 2026-12-09 alneb  perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
-* 4091724 2026-12-09 alneb  perf(store): migration 0006 and a cheaper unlinked report
-* 0ff2066 2026-12-09 alneb  fix(outbox): pass again at once while a pass is full
-* e73bbbf 2026-12-09 alneb  docs: update HISTORY.md
-* 9f42b62 2026-12-09 alneb  perf(import): resolve each distinct text once per import (FindCache)
-* 37fa4e2 2026-12-09 alneb  fix(plays): a play holds at most 1000 events across requests
-* 0a0f9aa 2026-12-09 alneb  docs: update HISTORY.md
-* 6c3b672 2026-12-09 alneb  fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
-* b040cf6 2026-12-09 alneb  docs: update HISTORY.md
-* cd3d739 2026-12-09 alneb  fix(providers): bounded answers and capped import items
-* 2e94e36 2026-12-09 alneb  docs: update HISTORY.md
-* 5b6dd5c 2026-12-09 alneb  docs: update HISTORY.md
-* ef4e9ee 2026-12-09 alneb  docs: M2 night review — findings table, ingress time rule, open questions 21–26
-* 5557703 2026-12-09 alneb  docs: update HISTORY.md
-* fcb11d0 2026-12-09 alneb  fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
-* e94b789 2026-12-09 alneb  docs: update HISTORY.md
-* ed72cbb 2026-12-09 alneb  fix(outbox): one failed request settles the user's other batches without sending them
-* 3b260eb 2026-12-09 alneb  docs: update HISTORY.md
-* 2af525c 2026-12-09 alneb  fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
-* a828172 2026-12-09 alneb  docs: update HISTORY.md
-* 72da028 2026-12-09 alneb  fix(likes): the relink sweep respects a person's "keep unlinked"
-* 07dea60 2026-12-09 alneb  fix(musicbrainz): space requests from the previous answer, not the previous send
-* a5f1f1f 2026-12-09 alneb  docs: update HISTORY.md
-* 23f5c7f 2026-12-09 alneb  docs: update HISTORY.md
-* 6e2469c 2026-12-09 alneb  docs: update HISTORY.md
-* 7a80769 2026-12-09 alneb  docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
-* aa2cf75 2026-12-09 alneb  feat(scrobbles): MusicBrainz resolver step (off by default) and link management
-* eaf8960 2026-12-09 alneb  docs: update HISTORY.md
-* 46f7617 2026-12-09 alneb  docs: update HISTORY.md
-* 95b7223 2026-12-09 alneb  docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
-* d81c746 2026-12-08 alneb  docs: update HISTORY.md
-* f114749 2026-12-08 alneb  test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
-* d0d4e59 2026-12-08 alneb  docs: update HISTORY.md
-* ec455fc 2026-12-08 alneb  scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
-* 6721a63 2026-12-08 alneb  docs: update HISTORY.md
-* 06e0da4 2026-12-08 alneb  scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
-* 808e5cc 2026-12-08 alneb  docs: update HISTORY.md
-* 4a51f17 2026-12-08 alneb  docs: update HISTORY.md
-* f4051f2 2026-12-08 alneb  docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
-* c671bba 2026-12-08 alneb  docs: update HISTORY.md
-* e32fd77 2026-12-08 alneb  test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
-* b5519af 2026-12-08 alneb  docs: update HISTORY.md
-* 79b6365 2026-12-08 alneb  server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
-* 9c2802c 2026-12-08 alneb  docs: update HISTORY.md
-* ce3a7f4 2026-12-08 alneb  store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
-* 3d5450a 2026-12-08 alneb  docs: update HISTORY.md
-*   f0c00bc 2026-12-08 alneb  merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
+* b7fb155c 2026-12-09 alneb  docs: history
+* bb49b9b4 2026-12-09 alneb  feat(store): release groups, media and printed tracks (A2 slice 5)
+* 0c1994f2 2026-12-09 alneb  docs: history
+* bf82f8e8 2026-12-09 alneb  fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
+* 162014ad 2026-12-09 alneb  docs: history
+* 15e4798a 2026-12-09 alneb  refactor(store): shared artist credits (A2 slice 4)
+* fe8d2393 2026-12-09 alneb  docs: history
+* 6c3d2c1f 2026-12-09 alneb  feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
+* 3ee67d16 2026-12-09 alneb  docs: history
+* 0759bcc1 2026-12-09 alneb  feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
+* e4384491 2026-12-09 alneb  docs: history
+* 9aae1f40 2026-12-09 alneb  refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
+* 4c59d11a 2026-12-09 alneb  docs: history
+* 395aae96 2026-12-09 alneb  feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
+* 843e283c 2026-12-09 alneb  docs: history
+* 21e1be92 2026-12-09 alneb  refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
+* f471eff0 2026-12-09 alneb  docs(refactor): A2 slice plan
+* 3e6e3fe4 2026-12-09 alneb  docs: history
+* 0f80ca0c 2026-12-09 alneb  feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
+* ec6e3cfb 2026-12-09 alneb  docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
+* 46515269 2026-12-09 alneb  docs: history
+* c3c18061 2026-12-09 alneb  docs(research/10): local models for the organiser on the N100
+* a3971e3a 2026-12-09 alneb  docs: history
+* 60d68de1 2026-12-09 alneb  docs(roadmap): what others already did with the Spotify scrape
+* 8d1145f7 2026-12-09 alneb  docs: history
+* 1265c08e 2026-12-09 alneb  docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
+* e5c1714c 2026-12-09 alneb  docs: history
+* 03f8aa97 2026-12-09 alneb  docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
+* 3b9093d8 2026-12-09 alneb  docs: history
+* 998f3b27 2026-12-09 alneb  docs: ROADMAP.md, the working order after session 005's decisions
+* 05d8e381 2026-12-09 alneb  docs(refactor): scorer hooks (features, scorer version, match_label)
+* 99a51624 2026-12-09 alneb  docs: owner's answers to the base schema's open questions
+* f4a1de8b 2026-12-09 alneb  docs: history
+* 0c3b2b08 2026-12-09 alneb  docs: base schema refactor design for review; INDEX; session log
+* 3102354b 2026-12-09 alneb  docs(research/09): part A (MusicBrainz, Discogs, AcoustID, ISRC; measured on real data)
+* 4797cbf5 2026-12-09 alneb  docs(research/09): part B (beets, Picard, Lidarr, Navidrome, Roon, playlist formats)
+* 56aa22a2 2026-12-09 alneb  docs(research/09): identity prior art, part C (owner code, chorus today, crates)
+* a4c29aa7 2026-12-09 alneb  docs: session-005 crash recovery, build memory note
+* d3146345 2026-12-09 alneb  fix(audio): clamp decoder output to full scale and survive a decoder panic
+* 6923d821 2026-12-09 alneb  docs(research): real-library identity measurements (read-only scan of homeserver)
+* d0d98caf 2026-12-09 alneb  docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
+* 069dc95b 2026-12-09 alneb  docs(identity): versions grouped in the UI, counted separately
+* 61853476 2026-12-09 alneb  docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
+* f64c4565 2026-12-09 alneb  fix(client-core): read only device_login from /api/auth/methods
+* 254b6197 2026-12-09 alneb  refactor: chorus-wire crate shares the API's DTOs between server and client-core
+* 8ef5238c 2026-12-09 alneb  docs: session 005 answers (opus, terminal, lyrics, order)
+* b276af2f 2026-12-09 alneb  docs: owner answers every M2 open question (session 005)
+* de00b81c 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
+* 26fc263b 2026-12-09 alneb  feat(client-core): symphonia + libopus + cpal audio engine
+* 0bb27cd7 2026-12-09 alneb  docs: update HISTORY.md
+* 8b9b24d9 2026-12-09 alneb  docs: update HISTORY.md
+* e7ea81d7 2026-12-09 alneb  docs(plan): M3 progress
+* 6e0d3c2d 2026-12-09 alneb  docs: update HISTORY.md
+* bd7f3015 2026-12-09 alneb  docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
+* 190a8f61 2026-12-09 alneb  docs: update HISTORY.md
+* 1de9199a 2026-12-09 alneb  feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
+* f03606bf 2026-12-09 alneb  docs: update HISTORY.md
+* b8a95d87 2026-12-09 alneb  test(api): keyset assertions in their own helper (clippy too_many_lines)
+* 838549a4 2026-12-09 alneb  docs: update HISTORY.md
+* b4ab3ac4 2026-12-09 alneb  feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
+* 157062ef 2026-12-09 alneb  docs: update HISTORY.md
+* ffaf2909 2026-12-09 alneb  docs: update HISTORY.md
+* 5730fe0a 2026-12-09 alneb  docs: update HISTORY.md
+* 3b456e9d 2026-12-09 alneb  docs: update HISTORY.md
+* 6abd3211 2026-12-09 alneb  feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
+* 8ed56c08 2026-12-09 alneb  fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
+* c3463755 2026-12-09 alneb  docs: update HISTORY.md
+* f8b11b60 2026-12-09 alneb  docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
+* 11c42b3b 2026-12-09 alneb  docs: update HISTORY.md
+* a9700c99 2026-12-09 alneb  docs: update HISTORY.md
+* b3df283b 2026-12-09 alneb  docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
+* 46698f49 2026-12-09 alneb  docs: update HISTORY.md
+* f918678e 2026-12-09 alneb  perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
+* 40917248 2026-12-09 alneb  perf(store): migration 0006 and a cheaper unlinked report
+* 0ff2066f 2026-12-09 alneb  fix(outbox): pass again at once while a pass is full
+* e73bbbfa 2026-12-09 alneb  docs: update HISTORY.md
+* 9f42b62d 2026-12-09 alneb  perf(import): resolve each distinct text once per import (FindCache)
+* 37fa4e29 2026-12-09 alneb  fix(plays): a play holds at most 1000 events across requests
+* 0a0f9aa0 2026-12-09 alneb  docs: update HISTORY.md
+* 6c3b672f 2026-12-09 alneb  fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
+* b040cf67 2026-12-09 alneb  docs: update HISTORY.md
+* cd3d739a 2026-12-09 alneb  fix(providers): bounded answers and capped import items
+* 2e94e367 2026-12-09 alneb  docs: update HISTORY.md
+* 5b6dd5c1 2026-12-09 alneb  docs: update HISTORY.md
+* ef4e9eeb 2026-12-09 alneb  docs: M2 night review — findings table, ingress time rule, open questions 21–26
+* 5557703a 2026-12-09 alneb  docs: update HISTORY.md
+* fcb11d07 2026-12-09 alneb  fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
+* e94b7899 2026-12-09 alneb  docs: update HISTORY.md
+* ed72cbbb 2026-12-09 alneb  fix(outbox): one failed request settles the user's other batches without sending them
+* 3b260eb4 2026-12-09 alneb  docs: update HISTORY.md
+* 2af525c8 2026-12-09 alneb  fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
+* a828172d 2026-12-09 alneb  docs: update HISTORY.md
+* 72da0282 2026-12-09 alneb  fix(likes): the relink sweep respects a person's "keep unlinked"
+* 07dea608 2026-12-09 alneb  fix(musicbrainz): space requests from the previous answer, not the previous send
+* a5f1f1f3 2026-12-09 alneb  docs: update HISTORY.md
+* 23f5c7f9 2026-12-09 alneb  docs: update HISTORY.md
+* 6e2469c7 2026-12-09 alneb  docs: update HISTORY.md
+* 7a807697 2026-12-09 alneb  docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
+* aa2cf75d 2026-12-09 alneb  feat(scrobbles): MusicBrainz resolver step (off by default) and link management
+* eaf8960e 2026-12-09 alneb  docs: update HISTORY.md
+* 46f76175 2026-12-09 alneb  docs: update HISTORY.md
+* 95b7223d 2026-12-09 alneb  docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
+* d81c7463 2026-12-08 alneb  docs: update HISTORY.md
+* f114749e 2026-12-08 alneb  test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
+* d0d4e599 2026-12-08 alneb  docs: update HISTORY.md
+* ec455fc7 2026-12-08 alneb  scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
+* 6721a63d 2026-12-08 alneb  docs: update HISTORY.md
+* 06e0da4f 2026-12-08 alneb  scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
+* 808e5cca 2026-12-08 alneb  docs: update HISTORY.md
+* 4a51f178 2026-12-08 alneb  docs: update HISTORY.md
+* f4051f2d 2026-12-08 alneb  docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
+* c671bbac 2026-12-08 alneb  docs: update HISTORY.md
+* e32fd774 2026-12-08 alneb  test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
+* b5519af2 2026-12-08 alneb  docs: update HISTORY.md
+* 79b63652 2026-12-08 alneb  server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
+* 9c2802c6 2026-12-08 alneb  docs: update HISTORY.md
+* ce3a7f43 2026-12-08 alneb  store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
+* 3d5450a9 2026-12-08 alneb  docs: update HISTORY.md
+*   f0c00bc4 2026-12-08 alneb  merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
 |\  
-| * 2fe79ed 2026-12-08 alneb  docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
-| * d4aa6fa 2026-12-08 alneb  test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
-| * bdd9a3c 2026-12-08 alneb  providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
-| * ab02d63 2026-12-08 alneb  auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
-* | 99b1d17 2026-12-08 alneb  docs: update HISTORY.md
-* | a68b82e 2026-12-08 alneb  docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
+| * 2fe79edd 2026-12-08 alneb  docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
+| * d4aa6faa 2026-12-08 alneb  test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
+| * bdd9a3cd 2026-12-08 alneb  providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
+| * ab02d63a 2026-12-08 alneb  auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
+* | 99b1d171 2026-12-08 alneb  docs: update HISTORY.md
+* | a68b82e4 2026-12-08 alneb  docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
 |/  
-* 32b7dd8 2026-12-08 alneb  docs: update HISTORY.md
-* 399d988 2026-12-08 alneb  ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
-* c32092e 2026-12-08 alneb  docs: update HISTORY.md
-* e2e4e6f 2026-12-08 alneb  services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
-* 50ce1b4 2026-12-08 alneb  docs: update HISTORY.md
-* 02e7936 2026-12-08 alneb  store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
-* d64b3e3 2026-12-08 alneb  docs: update HISTORY.md
-* e67c511 2026-12-08 alneb  domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
-* a74781f 2026-12-08 alneb  docs: update HISTORY.md
-* c0ec92d 2026-12-08 alneb  docs: update HISTORY.md
-* e574ba3 2026-12-08 alneb  docs: update HISTORY.md
-* 312d80b 2026-12-08 alneb  docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
-* 7301c69 2026-12-08 alneb  docs: update HISTORY.md
-* 1378778 2026-12-08 alneb  store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
-* 6b09648 2026-12-08 alneb  docs: update HISTORY.md
-* 7378ff6 2026-12-08 alneb  docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
-* b64d30b 2026-12-08 alneb  auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
-* ed04898 2026-12-08 alneb  auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
-* cdc734c 2026-12-08 alneb  docs: update HISTORY.md
-* 7697a36 2026-12-08 alneb  docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
-* 3928ad8 2026-12-08 alneb  docs: update HISTORY.md
-* 019470b 2026-12-08 alneb  auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
-* 624bf51 2026-12-08 alneb  docs: update HISTORY.md
-* b8a1ced 2026-12-08 alneb  auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
-* a261113 2026-12-08 alneb  docs: update HISTORY.md
-* c228586 2026-12-08 alneb  docs: update HISTORY.md
-* a119399 2026-12-08 alneb  docs: update HISTORY.md
-* d24eee1 2026-12-08 alneb  docs: update HISTORY.md
-* 2876036 2026-12-08 alneb  plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
-* fd6080c 2026-12-08 alneb  docs: update HISTORY.md
-* 8629c08 2026-12-08 alneb  auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
-* 8eb1456 2026-12-08 alneb  docs: update HISTORY.md
-* 3dabe3c 2026-12-08 alneb  docs: update HISTORY.md
-* 3fe0287 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
-* c1a40eb 2026-12-08 alneb  docs: update HISTORY.md
-* c71a188 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
-* efbe512 2026-12-08 alneb  docs: update HISTORY.md
-* 2fad2f9 2026-12-08 alneb  search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
-* 1468be2 2026-12-08 alneb  docs: update HISTORY.md
-* 7e83fc5 2026-12-08 alneb  M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
-* 1b031a8 2026-12-08 alneb  docs: update HISTORY.md
-* 830ed2e 2026-12-08 alneb  build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
-* f8ecd81 2026-12-08 alneb  docs: update HISTORY.md
-* 19b4f6a 2026-12-08 alneb  perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
-* bd3a9f8 2026-12-08 alneb  docs: HISTORY.md
-* 3f8dcf9 2026-12-08 alneb  M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
-* bf9b287 2026-12-08 alneb  docs: HISTORY.md
-* 72aa3a4 2026-12-08 alneb  M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
-| * c45d27a 2026-12-09 alneb  (worktree-agent-adacff18f3b4140cc, worktree-agent-a5bfdf9ed11e4b854) docs: A6 close-out audit (API-FINISH.md)
-| * 2ec8521 2026-12-09 alneb  feat(api): router-wide scope and ownership sweeps; admin browser-only; JSON extractor rejections; survivor uuid in 308; playlist folder import is admin
-| *   c5a358f 2026-12-09 alneb  merge: A6 accounts, devices, sinks, imports and admin routes
+* 32b7dd86 2026-12-08 alneb  docs: update HISTORY.md
+* 399d988d 2026-12-08 alneb  ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
+* c32092e1 2026-12-08 alneb  docs: update HISTORY.md
+* e2e4e6f9 2026-12-08 alneb  services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
+* 50ce1b44 2026-12-08 alneb  docs: update HISTORY.md
+* 02e79365 2026-12-08 alneb  store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
+* d64b3e3a 2026-12-08 alneb  docs: update HISTORY.md
+* e67c511b 2026-12-08 alneb  domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
+* a74781f8 2026-12-08 alneb  docs: update HISTORY.md
+* c0ec92d1 2026-12-08 alneb  docs: update HISTORY.md
+* e574ba3a 2026-12-08 alneb  docs: update HISTORY.md
+* 312d80bd 2026-12-08 alneb  docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
+* 7301c69d 2026-12-08 alneb  docs: update HISTORY.md
+* 1378778e 2026-12-08 alneb  store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
+* 6b09648d 2026-12-08 alneb  docs: update HISTORY.md
+* 7378ff69 2026-12-08 alneb  docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
+* b64d30b0 2026-12-08 alneb  auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
+* ed048983 2026-12-08 alneb  auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
+* cdc734ca 2026-12-08 alneb  docs: update HISTORY.md
+* 7697a36e 2026-12-08 alneb  docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
+* 3928ad89 2026-12-08 alneb  docs: update HISTORY.md
+* 019470b3 2026-12-08 alneb  auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
+* 624bf51b 2026-12-08 alneb  docs: update HISTORY.md
+* b8a1ced5 2026-12-08 alneb  auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
+* a2611136 2026-12-08 alneb  docs: update HISTORY.md
+* c228586b 2026-12-08 alneb  docs: update HISTORY.md
+* a1193992 2026-12-08 alneb  docs: update HISTORY.md
+* d24eee1d 2026-12-08 alneb  docs: update HISTORY.md
+* 28760361 2026-12-08 alneb  plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
+* fd6080ce 2026-12-08 alneb  docs: update HISTORY.md
+* 8629c084 2026-12-08 alneb  auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
+* 8eb14568 2026-12-08 alneb  docs: update HISTORY.md
+* 3dabe3cd 2026-12-08 alneb  docs: update HISTORY.md
+* 3fe02876 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
+* c1a40ebb 2026-12-08 alneb  docs: update HISTORY.md
+* c71a1885 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
+* efbe5128 2026-12-08 alneb  docs: update HISTORY.md
+* 2fad2f94 2026-12-08 alneb  search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
+* 1468be26 2026-12-08 alneb  docs: update HISTORY.md
+* 7e83fc5d 2026-12-08 alneb  M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
+* 1b031a87 2026-12-08 alneb  docs: update HISTORY.md
+* 830ed2ed 2026-12-08 alneb  build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
+* f8ecd813 2026-12-08 alneb  docs: update HISTORY.md
+* 19b4f6a9 2026-12-08 alneb  perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
+* bd3a9f87 2026-12-08 alneb  docs: HISTORY.md
+* 3f8dcf9c 2026-12-08 alneb  M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
+* bf9b287b 2026-12-08 alneb  docs: HISTORY.md
+* 72aa3a40 2026-12-08 alneb  M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
+| * c45d27a2 2026-12-09 alneb  (worktree-agent-adacff18f3b4140cc, worktree-agent-a5bfdf9ed11e4b854) docs: A6 close-out audit (API-FINISH.md)
+| * 2ec8521a 2026-12-09 alneb  feat(api): router-wide scope and ownership sweeps; admin browser-only; JSON extractor rejections; survivor uuid in 308; playlist folder import is admin
+| *   c5a358f3 2026-12-09 alneb  merge: A6 accounts, devices, sinks, imports and admin routes
 | |\  
-| | * 75c43d5 2026-12-09 alneb  fix(api): admin routes clippy-clean after rebase; per_user uses store_call; chorusd serve split (ports helper, beside_db)
-| | * 3632505 2026-12-09 alneb  feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
-| * | 7981d6d 2026-12-09 alneb  docs: session log (three A6 merges, owner answers)
-| * |   8285b73 2026-12-09 alneb  merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
+| | * 75c43d5d 2026-12-09 alneb  fix(api): admin routes clippy-clean after rebase; per_user uses store_call; chorusd serve split (ports helper, beside_db)
+| | * 36325055 2026-12-09 alneb  feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
+| * | 7981d6dc 2026-12-09 alneb  docs: session log (three A6 merges, owner answers)
+| * |   8285b73d 2026-12-09 alneb  merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
 | |\ \  
-| | * | bee4d6b 2026-12-09 alneb  feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
-| | * | 416f2e2 2026-12-09 alneb  feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
-| | * |   18f1b9d 2026-12-09 alneb  merge main into curation branch
+| | * | bee4d6bd 2026-12-09 alneb  feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
+| | * | 416f2e26 2026-12-09 alneb  feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
+| | * |   18f1b9de 2026-12-09 alneb  merge main into curation branch
 | | |\ \  
-| | * | | 0d86a68 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
-| | * | | 5176cac 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
-| * | | |   ceaf288 2026-12-09 alneb  merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
+| | * | | 0d86a685 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
+| | * | | 5176cacd 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
+| * | | |   ceaf2888 2026-12-09 alneb  merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
 | |\ \ \ \  
 | | |_|_|/  
 | |/| | |   
-| | * | | 8a9d946 2026-12-09 alneb  feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
-| | * | | 44d08e5 2026-12-09 alneb  feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
-| | * | | 7d13b69 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
-| | * | |   ab1b9af 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
+| | * | | 8a9d9464 2026-12-09 alneb  feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
+| | * | | 44d08e59 2026-12-09 alneb  feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
+| | * | | 7d13b695 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
+| | * | |   ab1b9af3 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
 | | |\ \ \  
 | | | | |/  
 | | | |/|   
-| | * | | 8ff3a88 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
-| | * | | b19835b 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
-| * | | | b70e0ef 2026-12-09 alneb  docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
-| * | | |   c086880 2026-12-09 alneb  merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
+| | * | | 8ff3a882 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
+| | * | | b19835bc 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+| * | | | b70e0ef9 2026-12-09 alneb  docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
+| * | | |   c0868803 2026-12-09 alneb  merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
 | |\ \ \ \  
-| | * | | | 1b60669 2026-12-09 alneb  feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
-| | * | | | 7e8d718 2026-12-09 alneb  feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
-| | * | | | 8d3bd95 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+| | * | | | 1b606695 2026-12-09 alneb  feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
+| | * | | | 7e8d718a 2026-12-09 alneb  feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
+| | * | | | 8d3bd95d 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
 | | | |_|/  
 | | |/| |   
-| * | | | 56c0f78 2026-12-09 alneb  build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
+| * | | | 56c0f788 2026-12-09 alneb  build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
 | | |_|/  
 | |/| |   
-| * | | f847486 2026-12-09 alneb  docs: session log (client parity, mirror decision, agents resumed)
-| * | | abe8f53 2026-12-09 alneb  feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
+| * | | f847486f 2026-12-09 alneb  docs: session log (client parity, mirror decision, agents resumed)
+| * | | abe8f537 2026-12-09 alneb  feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
 | | |/  
 | |/|   
-| * | e9ff05a 2026-12-09 alneb  docs: history
-| * | c9da99b 2026-12-09 alneb  feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
+| * | e9ff05ac 2026-12-09 alneb  docs: history
+| * | c9da99b6 2026-12-09 alneb  feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
 | |/  
-| * e7d25d8 2026-12-09 alneb  docs: history
-| * b26b7b1 2026-12-09 alneb  feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
-| * 66596ae 2026-12-09 alneb  docs: history
-| * 93510fd 2026-12-09 alneb  feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
-| * 2ec64b5 2026-12-09 alneb  docs: history
-| * a426ad7 2026-12-09 alneb  feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
-| * 29bfa83 2026-12-09 alneb  docs: history
-| * 6662c8a 2026-12-09 alneb  fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
-| * 34cba60 2026-12-09 alneb  docs: history
-| * fd6f760 2026-12-09 alneb  feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
-| * f89c7a8 2026-12-09 alneb  docs: history
-| * a071e39 2026-12-09 alneb  feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
-| * b90b106 2026-12-09 alneb  docs: history
-| * eba3719 2026-12-09 alneb  feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
-| * 7bf4fdb 2026-12-09 alneb  docs: history
-| * b78e1b9 2026-12-09 alneb  feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
-| * b76d9e2 2026-12-09 alneb  docs: history
-| * 7a2a661 2026-12-09 alneb  test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
-| * 1424b29 2026-12-09 alneb  docs: history
-| * 40560aa 2026-12-09 alneb  feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
-| * 346c97a 2026-12-09 alneb  docs: history
-| * e2c5711 2026-12-09 alneb  feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
-| * 03b167d 2026-12-09 alneb  docs: history
-| * ff172f9 2026-12-09 alneb  docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
-| * 043a597 2026-12-09 alneb  docs: history
-| * 0435b46 2026-12-09 alneb  feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
-| * f32ea95 2026-12-09 alneb  docs: history
-| * 46daec0 2026-12-09 alneb  feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
-| * 5148ed4 2026-12-09 alneb  docs: history
-| * a0c6bbf 2026-12-09 alneb  docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
-| * 42b85d5 2026-12-09 alneb  docs: history
-| * 2f50e6c 2026-12-09 alneb  feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
-| * 7988e4c 2026-12-09 alneb  docs: history
-| * 8a34e22 2026-12-09 alneb  feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
-| * f2cf139 2026-12-09 alneb  docs: history
-| * 851bdb6 2026-12-09 alneb  feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
-| * a6a5bb3 2026-12-09 alneb  docs: history
-| * 303c944 2026-12-09 alneb  feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
-| * 6156552 2026-12-09 alneb  docs: history
-| * 478ff7a 2026-12-09 alneb  feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
-| * ad62479 2026-12-09 alneb  docs: history
-| * ed0f3e9 2026-12-09 alneb  feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
-| * 4e850df 2026-12-09 alneb  docs: history
-| * 4a233f0 2026-12-09 alneb  feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
-| * 76e54e0 2026-12-09 alneb  docs: history
-| * ba9a3e3 2026-12-09 alneb  feat(store): release groups, media and printed tracks (A2 slice 5)
-| * 63df291 2026-12-09 alneb  docs: history
-| * e56d9ad 2026-12-09 alneb  fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
-| * 895fc06 2026-12-09 alneb  docs: history
-| * 10bf74f 2026-12-09 alneb  refactor(store): shared artist credits (A2 slice 4)
-| * f6de168 2026-12-09 alneb  docs: history
-| * 96d9124 2026-12-09 alneb  feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
-| * afef252 2026-12-09 alneb  docs: history
-| * 0a4088d 2026-12-09 alneb  feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
-| * 3cb1894 2026-12-09 alneb  docs: history
-| * 32cadda 2026-12-09 alneb  refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
-| * 3a6d5b3 2026-12-09 alneb  docs: history
-| * bb8ca68 2026-12-09 alneb  feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
-| * c13c26e 2026-12-09 alneb  docs: history
-| * f832d43 2026-12-09 alneb  refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
-| * 98da40b 2026-12-09 alneb  docs(refactor): A2 slice plan
-| * 0751920 2026-12-09 alneb  docs: history
-| * 0ea56c5 2026-12-09 alneb  feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
-| * 4586d00 2026-12-09 alneb  docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
-| * 030d4ed 2026-12-09 alneb  docs: history
-| * edcbad3 2026-12-09 alneb  docs(research/10): local models for the organiser on the N100
-| * cff98fa 2026-12-09 alneb  docs: history
-| * ab4a0eb 2026-12-09 alneb  docs(roadmap): what others already did with the Spotify scrape
-| * e212dfb 2026-12-09 alneb  docs: history
-| * d6b2b2e 2026-12-09 alneb  docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
-| * 43d5587 2026-12-09 alneb  docs: history
-| * e3b1d54 2026-12-09 alneb  docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
-| * ee17749 2026-12-09 alneb  docs: history
-| * 2343ab5 2026-12-09 alneb  docs: ROADMAP.md, the working order after session 005's decisions
-| * f6c6e59 2026-12-09 alneb  docs(refactor): scorer hooks (features, scorer version, match_label)
-| * 123193d 2026-12-09 alneb  docs: owner's answers to the base schema's open questions
-| * 583e75b 2026-12-09 alneb  docs: history
-| * 572b67b 2026-12-09 alneb  docs: base schema refactor design for review; INDEX; session log
-| * baa45be 2026-12-09 alneb  docs(research/09): part A (MusicBrainz, Discogs, AcoustID, ISRC; measured on real data)
-| * 0a1d34a 2026-12-09 alneb  docs(research/09): part B (beets, Picard, Lidarr, Navidrome, Roon, playlist formats)
-| * 45539d9 2026-12-09 alneb  docs(research/09): identity prior art, part C (owner code, chorus today, crates)
-| * 842a68c 2026-12-09 alneb  docs: session-005 crash recovery, build memory note
-| * dca0d74 2026-12-09 alneb  fix(audio): clamp decoder output to full scale and survive a decoder panic
-| * d9d4548 2026-12-09 alneb  docs(research): real-library identity measurements (read-only scan of homeserver)
-| * 7f1a2c7 2026-12-09 alneb  docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
-| * fd45572 2026-12-09 alneb  docs(identity): versions grouped in the UI, counted separately
-| * 2ba9049 2026-12-09 alneb  docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
-| * e047646 2026-12-09 alneb  fix(client-core): read only device_login from /api/auth/methods
-| * f6bacc0 2026-12-09 alneb  refactor: chorus-wire crate shares the API's DTOs between server and client-core
-| * c449ea9 2026-12-09 alneb  docs: session 005 answers (opus, terminal, lyrics, order)
-| * c7e65d2 2026-12-09 alneb  docs: owner answers every M2 open question (session 005)
-| * 0b497ea 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
-| * f47c651 2026-12-09 alneb  feat(client-core): symphonia + libopus + cpal audio engine
-| * d1bc2e4 2026-12-09 alneb  docs: update HISTORY.md
-| * bd2627a 2026-12-09 alneb  docs: update HISTORY.md
-| * cb2e17b 2026-12-09 alneb  docs(plan): M3 progress
-| * ada3844 2026-12-09 alneb  docs: update HISTORY.md
-| * 6ef2690 2026-12-09 alneb  docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
-| * 1c57c10 2026-12-09 alneb  docs: update HISTORY.md
-| * 1f719e7 2026-12-09 alneb  feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
-| * 023c85f 2026-12-09 alneb  docs: update HISTORY.md
-| * b55ab23 2026-12-09 alneb  test(api): keyset assertions in their own helper (clippy too_many_lines)
-| * 6f90ea8 2026-12-09 alneb  docs: update HISTORY.md
-| * 264a510 2026-12-09 alneb  feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
-| * c56e34b 2026-12-09 alneb  docs: update HISTORY.md
-| * 164d466 2026-12-09 alneb  docs: update HISTORY.md
-| * 6ed5206 2026-12-09 alneb  docs: update HISTORY.md
-| * d1ab604 2026-12-09 alneb  docs: update HISTORY.md
-| * b686a5b 2026-12-09 alneb  feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
-| * 7dedd0d 2026-12-09 alneb  fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
-| * 42562da 2026-12-09 alneb  docs: update HISTORY.md
-| * f426bad 2026-12-09 alneb  docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
-| * 271f3fe 2026-12-09 alneb  docs: update HISTORY.md
-| * 336bd58 2026-12-09 alneb  docs: update HISTORY.md
-| * 47e8d36 2026-12-09 alneb  docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
-| * 4495f5b 2026-12-09 alneb  docs: update HISTORY.md
-| * f4aa185 2026-12-09 alneb  perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
-| * 1f39510 2026-12-09 alneb  perf(store): migration 0006 and a cheaper unlinked report
-| * 54c7b4b 2026-12-09 alneb  fix(outbox): pass again at once while a pass is full
-| * 9de3ec9 2026-12-09 alneb  docs: update HISTORY.md
-| * 87f277c 2026-12-09 alneb  perf(import): resolve each distinct text once per import (FindCache)
-| * 3a3bf68 2026-12-09 alneb  fix(plays): a play holds at most 1000 events across requests
-| * e30cbbb 2026-12-09 alneb  docs: update HISTORY.md
-| * cf82107 2026-12-09 alneb  fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
-| * de54130 2026-12-09 alneb  docs: update HISTORY.md
-| * 0954f4c 2026-12-09 alneb  fix(providers): bounded answers and capped import items
-| * 197e389 2026-12-09 alneb  docs: update HISTORY.md
-| * 8d22f8c 2026-12-09 alneb  docs: update HISTORY.md
-| * 064161f 2026-12-09 alneb  docs: M2 night review — findings table, ingress time rule, open questions 21–26
-| * 69a0eb8 2026-12-09 alneb  docs: update HISTORY.md
-| * 8075abf 2026-12-09 alneb  fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
-| * a00ebaa 2026-12-09 alneb  docs: update HISTORY.md
-| * f4d05b2 2026-12-09 alneb  fix(outbox): one failed request settles the user's other batches without sending them
-| * caa61aa 2026-12-09 alneb  docs: update HISTORY.md
-| * 491a3a3 2026-12-09 alneb  fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
-| * f97b2dd 2026-12-09 alneb  docs: update HISTORY.md
-| * 6a3c978 2026-12-09 alneb  fix(likes): the relink sweep respects a person's "keep unlinked"
-| * 7f19421 2026-12-09 alneb  fix(musicbrainz): space requests from the previous answer, not the previous send
-| * 17a7f1f 2026-12-09 alneb  docs: update HISTORY.md
-| * b5bb1cc 2026-12-09 alneb  docs: update HISTORY.md
-| * d801b71 2026-12-09 alneb  docs: update HISTORY.md
-| * 6e3f176 2026-12-09 alneb  docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
-| * 9140951 2026-12-09 alneb  feat(scrobbles): MusicBrainz resolver step (off by default) and link management
-| * fc97dc0 2026-12-09 alneb  docs: update HISTORY.md
-| * 870591b 2026-12-09 alneb  docs: update HISTORY.md
-| * e7558b4 2026-12-09 alneb  docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
-| * ec7ddcf 2026-12-08 alneb  docs: update HISTORY.md
-| * 87e1001 2026-12-08 alneb  test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
-| * c652514 2026-12-08 alneb  docs: update HISTORY.md
-| * aad6354 2026-12-08 alneb  scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
-| * 7ddb3f8 2026-12-08 alneb  docs: update HISTORY.md
-| * 84d35b5 2026-12-08 alneb  scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
-| * e4d0320 2026-12-08 alneb  docs: update HISTORY.md
-| * 29a5302 2026-12-08 alneb  docs: update HISTORY.md
-| * c738db0 2026-12-08 alneb  docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
-| * 3776b8d 2026-12-08 alneb  docs: update HISTORY.md
-| * 9b9209d 2026-12-08 alneb  test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
-| * 363b0a6 2026-12-08 alneb  docs: update HISTORY.md
-| * ce709ae 2026-12-08 alneb  server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
-| * 6eac25d 2026-12-08 alneb  docs: update HISTORY.md
-| * 7f4d6be 2026-12-08 alneb  store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
-| * 8f54430 2026-12-08 alneb  docs: update HISTORY.md
-| *   43195a7 2026-12-08 alneb  merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
+| * e7d25d8b 2026-12-09 alneb  docs: history
+| * b26b7b13 2026-12-09 alneb  feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
+| * 66596ae2 2026-12-09 alneb  docs: history
+| * 93510fd0 2026-12-09 alneb  feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
+| * 2ec64b52 2026-12-09 alneb  docs: history
+| * a426ad7a 2026-12-09 alneb  feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
+| * 29bfa83c 2026-12-09 alneb  docs: history
+| * 6662c8ac 2026-12-09 alneb  fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
+| * 34cba601 2026-12-09 alneb  docs: history
+| * fd6f760b 2026-12-09 alneb  feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
+| * f89c7a80 2026-12-09 alneb  docs: history
+| * a071e39d 2026-12-09 alneb  feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
+| * b90b106c 2026-12-09 alneb  docs: history
+| * eba3719a 2026-12-09 alneb  feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
+| * 7bf4fdb9 2026-12-09 alneb  docs: history
+| * b78e1b9d 2026-12-09 alneb  feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
+| * b76d9e2d 2026-12-09 alneb  docs: history
+| * 7a2a6619 2026-12-09 alneb  test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
+| * 1424b29e 2026-12-09 alneb  docs: history
+| * 40560aac 2026-12-09 alneb  feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
+| * 346c97ab 2026-12-09 alneb  docs: history
+| * e2c57110 2026-12-09 alneb  feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
+| * 03b167d9 2026-12-09 alneb  docs: history
+| * ff172f9b 2026-12-09 alneb  docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
+| * 043a597c 2026-12-09 alneb  docs: history
+| * 0435b467 2026-12-09 alneb  feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
+| * f32ea951 2026-12-09 alneb  docs: history
+| * 46daec0f 2026-12-09 alneb  feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
+| * 5148ed43 2026-12-09 alneb  docs: history
+| * a0c6bbf1 2026-12-09 alneb  docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
+| * 42b85d5a 2026-12-09 alneb  docs: history
+| * 2f50e6c6 2026-12-09 alneb  feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
+| * 7988e4c0 2026-12-09 alneb  docs: history
+| * 8a34e224 2026-12-09 alneb  feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
+| * f2cf1392 2026-12-09 alneb  docs: history
+| * 851bdb6a 2026-12-09 alneb  feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
+| * a6a5bb33 2026-12-09 alneb  docs: history
+| * 303c9442 2026-12-09 alneb  feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
+| * 6156552a 2026-12-09 alneb  docs: history
+| * 478ff7ac 2026-12-09 alneb  feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
+| * ad62479d 2026-12-09 alneb  docs: history
+| * ed0f3e97 2026-12-09 alneb  feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
+| * 4e850dfc 2026-12-09 alneb  docs: history
+| * 4a233f02 2026-12-09 alneb  feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
+| * 76e54e00 2026-12-09 alneb  docs: history
+| * ba9a3e3d 2026-12-09 alneb  feat(store): release groups, media and printed tracks (A2 slice 5)
+| * 63df2910 2026-12-09 alneb  docs: history
+| * e56d9ad7 2026-12-09 alneb  fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
+| * 895fc064 2026-12-09 alneb  docs: history
+| * 10bf74ff 2026-12-09 alneb  refactor(store): shared artist credits (A2 slice 4)
+| * f6de1681 2026-12-09 alneb  docs: history
+| * 96d9124c 2026-12-09 alneb  feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
+| * afef252e 2026-12-09 alneb  docs: history
+| * 0a4088db 2026-12-09 alneb  feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
+| * 3cb18944 2026-12-09 alneb  docs: history
+| * 32caddad 2026-12-09 alneb  refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
+| * 3a6d5b3d 2026-12-09 alneb  docs: history
+| * bb8ca680 2026-12-09 alneb  feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
+| * c13c26ed 2026-12-09 alneb  docs: history
+| * f832d43d 2026-12-09 alneb  refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
+| * 98da40b9 2026-12-09 alneb  docs(refactor): A2 slice plan
+| * 07519205 2026-12-09 alneb  docs: history
+| * 0ea56c53 2026-12-09 alneb  feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
+| * 4586d008 2026-12-09 alneb  docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
+| * 030d4ed9 2026-12-09 alneb  docs: history
+| * edcbad35 2026-12-09 alneb  docs(research/10): local models for the organiser on the N100
+| * cff98fa2 2026-12-09 alneb  docs: history
+| * ab4a0eb4 2026-12-09 alneb  docs(roadmap): what others already did with the Spotify scrape
+| * e212dfbe 2026-12-09 alneb  docs: history
+| * d6b2b2e2 2026-12-09 alneb  docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
+| * 43d55879 2026-12-09 alneb  docs: history
+| * e3b1d541 2026-12-09 alneb  docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
+| * ee177498 2026-12-09 alneb  docs: history
+| * 2343ab55 2026-12-09 alneb  docs: ROADMAP.md, the working order after session 005's decisions
+| * f6c6e594 2026-12-09 alneb  docs(refactor): scorer hooks (features, scorer version, match_label)
+| * 123193da 2026-12-09 alneb  docs: owner's answers to the base schema's open questions
+| * 583e75bc 2026-12-09 alneb  docs: history
+| * 572b67ba 2026-12-09 alneb  docs: base schema refactor design for review; INDEX; session log
+| * baa45bef 2026-12-09 alneb  docs(research/09): part A (MusicBrainz, Discogs, AcoustID, ISRC; measured on real data)
+| * 0a1d34a8 2026-12-09 alneb  docs(research/09): part B (beets, Picard, Lidarr, Navidrome, Roon, playlist formats)
+| * 45539d9b 2026-12-09 alneb  docs(research/09): identity prior art, part C (owner code, chorus today, crates)
+| * 842a68cd 2026-12-09 alneb  docs: session-005 crash recovery, build memory note
+| * dca0d740 2026-12-09 alneb  fix(audio): clamp decoder output to full scale and survive a decoder panic
+| * d9d4548c 2026-12-09 alneb  docs(research): real-library identity measurements (read-only scan of homeserver)
+| * 7f1a2c70 2026-12-09 alneb  docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
+| * fd45572f 2026-12-09 alneb  docs(identity): versions grouped in the UI, counted separately
+| * 2ba90494 2026-12-09 alneb  docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
+| * e0476464 2026-12-09 alneb  fix(client-core): read only device_login from /api/auth/methods
+| * f6bacc07 2026-12-09 alneb  refactor: chorus-wire crate shares the API's DTOs between server and client-core
+| * c449ea91 2026-12-09 alneb  docs: session 005 answers (opus, terminal, lyrics, order)
+| * c7e65d21 2026-12-09 alneb  docs: owner answers every M2 open question (session 005)
+| * 0b497eaf 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
+| * f47c6511 2026-12-09 alneb  feat(client-core): symphonia + libopus + cpal audio engine
+| * d1bc2e46 2026-12-09 alneb  docs: update HISTORY.md
+| * bd2627a6 2026-12-09 alneb  docs: update HISTORY.md
+| * cb2e17bf 2026-12-09 alneb  docs(plan): M3 progress
+| * ada3844c 2026-12-09 alneb  docs: update HISTORY.md
+| * 6ef26907 2026-12-09 alneb  docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
+| * 1c57c10f 2026-12-09 alneb  docs: update HISTORY.md
+| * 1f719e7c 2026-12-09 alneb  feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
+| * 023c85f1 2026-12-09 alneb  docs: update HISTORY.md
+| * b55ab239 2026-12-09 alneb  test(api): keyset assertions in their own helper (clippy too_many_lines)
+| * 6f90ea8d 2026-12-09 alneb  docs: update HISTORY.md
+| * 264a5106 2026-12-09 alneb  feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
+| * c56e34ba 2026-12-09 alneb  docs: update HISTORY.md
+| * 164d466b 2026-12-09 alneb  docs: update HISTORY.md
+| * 6ed52060 2026-12-09 alneb  docs: update HISTORY.md
+| * d1ab6041 2026-12-09 alneb  docs: update HISTORY.md
+| * b686a5b5 2026-12-09 alneb  feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
+| * 7dedd0db 2026-12-09 alneb  fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
+| * 42562da4 2026-12-09 alneb  docs: update HISTORY.md
+| * f426bad6 2026-12-09 alneb  docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
+| * 271f3fe6 2026-12-09 alneb  docs: update HISTORY.md
+| * 336bd58f 2026-12-09 alneb  docs: update HISTORY.md
+| * 47e8d363 2026-12-09 alneb  docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
+| * 4495f5bb 2026-12-09 alneb  docs: update HISTORY.md
+| * f4aa185e 2026-12-09 alneb  perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
+| * 1f395107 2026-12-09 alneb  perf(store): migration 0006 and a cheaper unlinked report
+| * 54c7b4bc 2026-12-09 alneb  fix(outbox): pass again at once while a pass is full
+| * 9de3ec9b 2026-12-09 alneb  docs: update HISTORY.md
+| * 87f277c9 2026-12-09 alneb  perf(import): resolve each distinct text once per import (FindCache)
+| * 3a3bf686 2026-12-09 alneb  fix(plays): a play holds at most 1000 events across requests
+| * e30cbbb3 2026-12-09 alneb  docs: update HISTORY.md
+| * cf821070 2026-12-09 alneb  fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
+| * de541303 2026-12-09 alneb  docs: update HISTORY.md
+| * 0954f4c8 2026-12-09 alneb  fix(providers): bounded answers and capped import items
+| * 197e3892 2026-12-09 alneb  docs: update HISTORY.md
+| * 8d22f8cd 2026-12-09 alneb  docs: update HISTORY.md
+| * 064161f8 2026-12-09 alneb  docs: M2 night review — findings table, ingress time rule, open questions 21–26
+| * 69a0eb80 2026-12-09 alneb  docs: update HISTORY.md
+| * 8075abfa 2026-12-09 alneb  fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
+| * a00ebaad 2026-12-09 alneb  docs: update HISTORY.md
+| * f4d05b24 2026-12-09 alneb  fix(outbox): one failed request settles the user's other batches without sending them
+| * caa61aaf 2026-12-09 alneb  docs: update HISTORY.md
+| * 491a3a3e 2026-12-09 alneb  fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
+| * f97b2dd2 2026-12-09 alneb  docs: update HISTORY.md
+| * 6a3c978e 2026-12-09 alneb  fix(likes): the relink sweep respects a person's "keep unlinked"
+| * 7f19421c 2026-12-09 alneb  fix(musicbrainz): space requests from the previous answer, not the previous send
+| * 17a7f1f1 2026-12-09 alneb  docs: update HISTORY.md
+| * b5bb1ccb 2026-12-09 alneb  docs: update HISTORY.md
+| * d801b712 2026-12-09 alneb  docs: update HISTORY.md
+| * 6e3f176b 2026-12-09 alneb  docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
+| * 91409511 2026-12-09 alneb  feat(scrobbles): MusicBrainz resolver step (off by default) and link management
+| * fc97dc06 2026-12-09 alneb  docs: update HISTORY.md
+| * 870591b7 2026-12-09 alneb  docs: update HISTORY.md
+| * e7558b43 2026-12-09 alneb  docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
+| * ec7ddcf2 2026-12-08 alneb  docs: update HISTORY.md
+| * 87e10010 2026-12-08 alneb  test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
+| * c6525146 2026-12-08 alneb  docs: update HISTORY.md
+| * aad63541 2026-12-08 alneb  scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
+| * 7ddb3f8e 2026-12-08 alneb  docs: update HISTORY.md
+| * 84d35b5f 2026-12-08 alneb  scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
+| * e4d0320a 2026-12-08 alneb  docs: update HISTORY.md
+| * 29a5302c 2026-12-08 alneb  docs: update HISTORY.md
+| * c738db03 2026-12-08 alneb  docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
+| * 3776b8dc 2026-12-08 alneb  docs: update HISTORY.md
+| * 9b9209d7 2026-12-08 alneb  test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
+| * 363b0a68 2026-12-08 alneb  docs: update HISTORY.md
+| * ce709ae5 2026-12-08 alneb  server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
+| * 6eac25da 2026-12-08 alneb  docs: update HISTORY.md
+| * 7f4d6bed 2026-12-08 alneb  store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
+| * 8f544301 2026-12-08 alneb  docs: update HISTORY.md
+| *   43195a7d 2026-12-08 alneb  merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
 | |\  
-| | * 8614e32 2026-12-08 alneb  docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
-| | * 2210258 2026-12-08 alneb  test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
-| | * 83a0892 2026-12-08 alneb  providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
-| | * 8e291af 2026-12-08 alneb  auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
-| * | b77edfb 2026-12-08 alneb  docs: update HISTORY.md
-| * | d21759a 2026-12-08 alneb  docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
+| | * 8614e324 2026-12-08 alneb  docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
+| | * 22102580 2026-12-08 alneb  test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
+| | * 83a08929 2026-12-08 alneb  providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
+| | * 8e291af1 2026-12-08 alneb  auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
+| * | b77edfbe 2026-12-08 alneb  docs: update HISTORY.md
+| * | d21759a6 2026-12-08 alneb  docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
 | |/  
-| * bf45e21 2026-12-08 alneb  docs: update HISTORY.md
-| * be194c1 2026-12-08 alneb  ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
-| * eb8df94 2026-12-08 alneb  docs: update HISTORY.md
-| * 37e27a3 2026-12-08 alneb  services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
-| * 6d4c290 2026-12-08 alneb  docs: update HISTORY.md
-| * 687245a 2026-12-08 alneb  store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
-| * 0ef1579 2026-12-08 alneb  docs: update HISTORY.md
-| * 777fe15 2026-12-08 alneb  domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
-| * 6259b5d 2026-12-08 alneb  docs: update HISTORY.md
-| * e84f2bc 2026-12-08 alneb  docs: update HISTORY.md
-| * 32e310f 2026-12-08 alneb  docs: update HISTORY.md
-| * 9e60527 2026-12-08 alneb  docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
-| * 9aa24b5 2026-12-08 alneb  docs: update HISTORY.md
-| * 44ec6d3 2026-12-08 alneb  store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
-| * 2fef0b7 2026-12-08 alneb  docs: update HISTORY.md
-| * 9afe214 2026-12-08 alneb  docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
-| * 0059467 2026-12-08 alneb  auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
-| * e7d9d91 2026-12-08 alneb  auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
-| * f3761c7 2026-12-08 alneb  docs: update HISTORY.md
-| * ec8a2bd 2026-12-08 alneb  docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
-| * a49949f 2026-12-08 alneb  docs: update HISTORY.md
-| * 1790c8f 2026-12-08 alneb  auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
-| * 6c3b6d1 2026-12-08 alneb  docs: update HISTORY.md
-| * 36f9cd1 2026-12-08 alneb  auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
-| * 288bcbb 2026-12-08 alneb  docs: update HISTORY.md
-| * eb9f8fd 2026-12-08 alneb  docs: update HISTORY.md
-| * c36cfa8 2026-12-08 alneb  docs: update HISTORY.md
-| * 1545990 2026-12-08 alneb  docs: update HISTORY.md
-| * 99a3f77 2026-12-08 alneb  plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
-| * de3af59 2026-12-08 alneb  docs: update HISTORY.md
-| * df93cf2 2026-12-08 alneb  auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
-| * c7ab476 2026-12-08 alneb  docs: update HISTORY.md
-| * cbc8fcf 2026-12-08 alneb  docs: update HISTORY.md
-| * e0ac8f9 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
-| * 5473df1 2026-12-08 alneb  docs: update HISTORY.md
-| * 0616082 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
-| * 5a8e63e 2026-12-08 alneb  docs: update HISTORY.md
-| * ba688bb 2026-12-08 alneb  search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
-| * 2977308 2026-12-08 alneb  docs: update HISTORY.md
-| * 7436cd0 2026-12-08 alneb  M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
-| * 3d34a24 2026-12-08 alneb  docs: update HISTORY.md
-| * 2a03c73 2026-12-08 alneb  build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
-| * 31716b3 2026-12-08 alneb  docs: update HISTORY.md
-| * cb2c826 2026-12-08 alneb  perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
-| * e0403d3 2026-12-08 alneb  docs: HISTORY.md
-| * 4c61804 2026-12-08 alneb  M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
-| * 0682511 2026-12-08 alneb  docs: HISTORY.md
-| * ed60e56 2026-12-08 alneb  M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
+| * bf45e219 2026-12-08 alneb  docs: update HISTORY.md
+| * be194c10 2026-12-08 alneb  ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
+| * eb8df94d 2026-12-08 alneb  docs: update HISTORY.md
+| * 37e27a30 2026-12-08 alneb  services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
+| * 6d4c2901 2026-12-08 alneb  docs: update HISTORY.md
+| * 687245ad 2026-12-08 alneb  store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
+| * 0ef15798 2026-12-08 alneb  docs: update HISTORY.md
+| * 777fe157 2026-12-08 alneb  domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
+| * 6259b5d6 2026-12-08 alneb  docs: update HISTORY.md
+| * e84f2bc0 2026-12-08 alneb  docs: update HISTORY.md
+| * 32e310f7 2026-12-08 alneb  docs: update HISTORY.md
+| * 9e605270 2026-12-08 alneb  docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
+| * 9aa24b5a 2026-12-08 alneb  docs: update HISTORY.md
+| * 44ec6d32 2026-12-08 alneb  store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
+| * 2fef0b78 2026-12-08 alneb  docs: update HISTORY.md
+| * 9afe2143 2026-12-08 alneb  docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
+| * 00594676 2026-12-08 alneb  auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
+| * e7d9d915 2026-12-08 alneb  auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
+| * f3761c74 2026-12-08 alneb  docs: update HISTORY.md
+| * ec8a2bd9 2026-12-08 alneb  docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
+| * a49949fd 2026-12-08 alneb  docs: update HISTORY.md
+| * 1790c8f7 2026-12-08 alneb  auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
+| * 6c3b6d1c 2026-12-08 alneb  docs: update HISTORY.md
+| * 36f9cd15 2026-12-08 alneb  auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
+| * 288bcbb5 2026-12-08 alneb  docs: update HISTORY.md
+| * eb9f8fd1 2026-12-08 alneb  docs: update HISTORY.md
+| * c36cfa8e 2026-12-08 alneb  docs: update HISTORY.md
+| * 15459901 2026-12-08 alneb  docs: update HISTORY.md
+| * 99a3f77d 2026-12-08 alneb  plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
+| * de3af599 2026-12-08 alneb  docs: update HISTORY.md
+| * df93cf29 2026-12-08 alneb  auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
+| * c7ab476a 2026-12-08 alneb  docs: update HISTORY.md
+| * cbc8fcf5 2026-12-08 alneb  docs: update HISTORY.md
+| * e0ac8f97 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
+| * 5473df1c 2026-12-08 alneb  docs: update HISTORY.md
+| * 06160828 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
+| * 5a8e63ee 2026-12-08 alneb  docs: update HISTORY.md
+| * ba688bb1 2026-12-08 alneb  search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
+| * 29773082 2026-12-08 alneb  docs: update HISTORY.md
+| * 7436cd0b 2026-12-08 alneb  M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
+| * 3d34a248 2026-12-08 alneb  docs: update HISTORY.md
+| * 2a03c73d 2026-12-08 alneb  build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
+| * 31716b35 2026-12-08 alneb  docs: update HISTORY.md
+| * cb2c8268 2026-12-08 alneb  perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
+| * e0403d36 2026-12-08 alneb  docs: HISTORY.md
+| * 4c618041 2026-12-08 alneb  M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
+| * 06825110 2026-12-08 alneb  docs: HISTORY.md
+| * ed60e56c 2026-12-08 alneb  M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
 |/  
-* 168a40e 2026-12-08 alneb  docs: HISTORY.md
-* 3c48329 2026-12-08 alneb  M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
-* 71abd4a 2026-12-08 alneb  docs: HISTORY.md
-* 31950a7 2026-12-08 alneb  M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
-* 4e2c348 2026-12-08 alneb  docs: HISTORY.md
-* eac8e1b 2026-12-08 alneb  M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
-* 98a3bd9 2026-12-08 alneb  docs: HISTORY.md
-* 75703cc 2026-12-08 alneb  M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
-* 8bc42b7 2026-12-08 alneb  docs: HISTORY.md
-* 644bba7 2026-12-08 alneb  M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
-* f54aa17 2026-12-08 alneb  docs: HISTORY.md
-* 245f7c9 2026-12-08 alneb  M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
-* 7d3db39 2026-12-08 alneb  docs: HISTORY.md
-* 29e7564 2026-12-08 alneb  M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
-* e97fb1b 2026-12-08 alneb  docs: HISTORY.md
-* f529103 2026-12-08 alneb  M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
-* aaff512 2026-12-08 alneb  docs: HISTORY.md
-* f4c79fe 2026-12-08 alneb  M1: OpenSubsonic first cut (chorusd serve)
-* f19477c 2026-12-08 alneb  docs: HISTORY.md
-* 44e2a88 2026-12-08 alneb  M1: browse read models (artists, albums, tracks, search, best file, cover folder)
-* 53baff4 2026-12-08 alneb  docs: HISTORY.md
-* ebd37ce 2026-12-08 alneb  docs: HISTORY.md
-* 3963432 2026-12-08 alneb  M1: store + scanner
-* 5f49854 2026-12-08 alneb  docs: HISTORY.md
-* 352f71c 2026-12-08 alneb  M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
-* e140d47 2026-12-08 alneb  docs: HISTORY.md
-* 5b5bb61 2026-12-08 alneb  M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
-* 62a42e5 2026-12-08 alneb  docs: HISTORY.md
-* 1cbbd17 2026-12-08 alneb  M0: chorus foundations: workspace, chorus-domain types, gate, merged plan, research, ADRs
+* 168a40e5 2026-12-08 alneb  docs: HISTORY.md
+* 3c483299 2026-12-08 alneb  M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
+* 71abd4ad 2026-12-08 alneb  docs: HISTORY.md
+* 31950a73 2026-12-08 alneb  M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
+* 4e2c348b 2026-12-08 alneb  docs: HISTORY.md
+* eac8e1be 2026-12-08 alneb  M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
+* 98a3bd92 2026-12-08 alneb  docs: HISTORY.md
+* 75703cca 2026-12-08 alneb  M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
+* 8bc42b74 2026-12-08 alneb  docs: HISTORY.md
+* 644bba7b 2026-12-08 alneb  M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
+* f54aa172 2026-12-08 alneb  docs: HISTORY.md
+* 245f7c90 2026-12-08 alneb  M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
+* 7d3db396 2026-12-08 alneb  docs: HISTORY.md
+* 29e75641 2026-12-08 alneb  M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
+* e97fb1be 2026-12-08 alneb  docs: HISTORY.md
+* f529103d 2026-12-08 alneb  M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
+* aaff5121 2026-12-08 alneb  docs: HISTORY.md
+* f4c79fe9 2026-12-08 alneb  M1: OpenSubsonic first cut (chorusd serve)
+* f19477cf 2026-12-08 alneb  docs: HISTORY.md
+* 44e2a88c 2026-12-08 alneb  M1: browse read models (artists, albums, tracks, search, best file, cover folder)
+* 53baff41 2026-12-08 alneb  docs: HISTORY.md
+* ebd37ced 2026-12-08 alneb  docs: HISTORY.md
+* 39634329 2026-12-08 alneb  M1: store + scanner
+* 5f49854e 2026-12-08 alneb  docs: HISTORY.md
+* 352f71c2 2026-12-08 alneb  M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
+* e140d474 2026-12-08 alneb  docs: HISTORY.md
+* 5b5bb616 2026-12-08 alneb  M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
+* 62a42e54 2026-12-08 alneb  docs: HISTORY.md
+* 1cbbd17b 2026-12-08 alneb  M0: chorus foundations: workspace, chorus-domain types, gate, merged plan, research, ADRs
 ```
 
 ## Commits with stats
 
-### 1b0c984 — docs: shared songs measured on the real catalogue
+### be4d6891 — build: the image on Debian 13 (ffmpeg 7.1, Python 3.13); loudness works with ffmpeg 5.1 too
+
+- Author: alneb
+- Date: 2026-12-13
+
+ .github/workflows/image.yml            | 6 ++++--
+ Dockerfile                             | 8 ++++----
+ crates/chorus-services/src/loudness.rs | 8 ++++++--
+ docs/DEPLOY.md                         | 4 +++-
+ 4 files changed, 17 insertions(+), 9 deletions(-)
+
+### 5022aa1f — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 4231 +++++++++++++++++++++++++++++--------------------------
+ 1 file changed, 2252 insertions(+), 1979 deletions(-)
+
+### 66066dff — fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
+
+- Author: alneb
+- Date: 2026-12-13
+
+ crates/chorus-providers/src/extract/launch.rs | 28 +++++++++++++++++++++++++--
+ docs/DEPLOY.md                                |  8 ++++++++
+ docs/REFACTOR-discovery-b1.md                 |  4 ++++
+ docs/design/DISCOVERY.md                      |  6 ++++--
+ 4 files changed, 42 insertions(+), 4 deletions(-)
+
+### 01cff9fd — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 1819 ++++++++++++++++++++++++++++++++++++++++---------------
+ 1 file changed, 1331 insertions(+), 488 deletions(-)
+
+### afe2e029 — docs: shared songs measured on the real catalogue
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1268,7 +1585,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-discovery-unified.md | 5 ++++-
  1 file changed, 4 insertions(+), 1 deletion(-)
 
-### bd223ae — feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
+### 4b9058dd — feat: artists who share songs in the catalogue, a third voice of the suggestions [G-181 part]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1309,7 +1626,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |   2 +-
  34 files changed, 749 insertions(+), 79 deletions(-)
 
-### 5624304 — docs: the blend as built; the API description by hand
+### 64c6872c — docs: the blend as built; the API description by hand
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1321,7 +1638,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts          | 24 ++++++++++
  5 files changed, 143 insertions(+), 3 deletions(-)
 
-### 5d49db9 — feat: albums and songs to try on the Discover home [G-183, G-314]
+### 5a4ba9c8 — feat: albums and songs to try on the Discover home [G-183, G-314]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1342,7 +1659,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/pages/Discover.svelte             |  13 ++++
  14 files changed, 294 insertions(+), 23 deletions(-)
 
-### 13392d9 — feat: albums and songs to try are prepared daily
+### b6ef8108 — feat: albums and songs to try are prepared daily
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1358,7 +1675,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/suggestion.rs          | 161 ++++++++++++++
  9 files changed, 671 insertions(+), 29 deletions(-)
 
-### 5d3cab9 — feat(domain): one list from what several sources propose, by rank
+### 3ae6ccdc — feat(domain): one list from what several sources propose, by rank
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1366,7 +1683,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-domain/src/recommend.rs | 113 +++++++++++++++++++++++++++++-----
  1 file changed, 98 insertions(+), 15 deletions(-)
 
-### bbe4292 — fix: a downloaded file is read by its contents, not its unfinished name
+### 7ddae70d — fix: a downloaded file is read by its contents, not its unfinished name
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1376,7 +1693,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CAPABILITIES.md                         |  2 +-
  3 files changed, 16 insertions(+), 9 deletions(-)
 
-### 08027d0 — chore: generated files
+### 9dc8b3b0 — chore: generated files
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1411,7 +1728,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  685 +++++++------
  28 files changed, 1479 insertions(+), 836 deletions(-)
 
-### 05676d7 — fix(tui): the switches read the settings
+### aa40ec91 — fix(tui): the switches read the settings
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1419,7 +1736,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/src/ui/views.rs | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 
-### b988cb8 — feat: ListenBrainz's weekly playlists, and a love that downloads, both per person [G-180 part, G-168]
+### 81694a03 — feat: ListenBrainz's weekly playlists, and a love that downloads, both per person [G-180 part, G-168]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1455,7 +1772,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/ui/settings/Listening.svelte          |   5 +-
  29 files changed, 437 insertions(+), 41 deletions(-)
 
-### 31ef127 — fix(web): the quality menu opens at its button
+### 0c3fcda4 — fix(web): the quality menu opens at its button
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1463,7 +1780,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/ui/settings/Devices.svelte | 2 ++
  1 file changed, 2 insertions(+)
 
-### 13bf587 — feat(web): a device's own sound quality [G-205]
+### 9a35f34a — feat(web): a device's own sound quality [G-205]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1473,7 +1790,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/ui/settings/Listening.svelte |  6 +-----
  3 files changed, 21 insertions(+), 9 deletions(-)
 
-### 3596652 — feat: streamed songs are kept on the server, and can be owned as files [G-167, G-168 part, G-175 part]
+### 00e76a98 — feat: streamed songs are kept on the server, and can be owned as files [G-167, G-168 part, G-175 part]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1534,7 +1851,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/pages/Tidy.svelte                          |   2 +
  54 files changed, 1983 insertions(+), 83 deletions(-)
 
-### ad5d198 — fix: an artist nobody lists yet shows a provider's page of them; clippy; the saved filter in the story test
+### 73554059 — fix: an artist nobody lists yet shows a provider's page of them; clippy; the saved filter in the story test
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1548,7 +1865,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/tests/render.rs                  |  4 +--
  7 files changed, 98 insertions(+), 25 deletions(-)
 
-### 32d68db — feat: browse by year and by composer [G-120, G-119]
+### 2f6331f8 — feat: browse by year and by composer [G-120, G-119]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1606,7 +1923,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/pages/Grid.svelte                      |  15 +-
  51 files changed, 1039 insertions(+), 126 deletions(-)
 
-### c318358 — fix: a saved album keeps its cover and its order; search keeps its words in the address
+### 23782ee5 — fix: a saved album keeps its cover and its order; search keeps its words in the address
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1633,7 +1950,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/ui/words.svelte.ts                     | 12 +++--
  20 files changed, 211 insertions(+), 75 deletions(-)
 
-### fecd3af — feat(web): whole albums and artists, saving, a Saved filter, Discover's suggestions [G-366, G-187, G-314]
+### 13adbd6a — feat(web): whole albums and artists, saving, a Saved filter, Discover's suggestions [G-366, G-187, G-314]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1667,7 +1984,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/pages/Grid.svelte                |  19 +-
  27 files changed, 1071 insertions(+), 153 deletions(-)
 
-### ee35591 — fix: clippy, tests for owned, and songs nothing plays stay out of the queue
+### 84aead19 — fix: clippy, tests for owned, and songs nothing plays stay out of the queue
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1762,7 +2079,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/api/openapi.json                              | 699 ++++++++++++++++++++-
  88 files changed, 1576 insertions(+), 466 deletions(-)
 
-### 2b25e77 — feat: a saved album's songs are looked for in the background; hidden songs stay off album pages [G-366]
+### a302ed1a — feat: a saved album's songs are looked for in the background; hidden songs stay off album pages [G-366]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1787,7 +2104,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DISCOVERY.md                          |   6 +
  18 files changed, 446 insertions(+), 210 deletions(-)
 
-### 9f2e7e9 — fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
+### f50a61b2 — fix(services): an artist's full page lists one edition per album; sqlx-prepare reports every crate's errors
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1796,7 +2113,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/sqlx-prepare.sh        | 2 +-
  2 files changed, 3 insertions(+), 3 deletions(-)
 
-### d9bcff0 — wip save
+### 1cbfe408 — wip save
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1805,7 +2122,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/album_save.rs    | 147 +++++++++++++++++++++++++++
  2 files changed, 315 insertions(+)
 
-### 8469d13 — refactor(store): releases settle in their own step
+### 33cad97f — refactor(store): releases settle in their own step
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1815,7 +2132,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/debt-baseline.json            |  4 +--
  3 files changed, 50 insertions(+), 50 deletions(-)
 
-### d920b63 — feat!: hidden is only what a person hid; owned says a file is here [G-363, G-310]
+### 245664f7 — feat!: hidden is only what a person hid; owned says a file is here [G-363, G-310]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1864,7 +2181,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MANUAL-EDITS.md                    |   3 +-
  42 files changed, 387 insertions(+), 343 deletions(-)
 
-### 832b7ff — fix(tests): a bare payload is put as one; format
+### 170f263e — fix(tests): a bare payload is put as one; format
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1873,7 +2190,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/source_link.rs              | 2 +-
  2 files changed, 3 insertions(+), 2 deletions(-)
 
-### 5ce7837 — fix(providers): Bandcamp pictures by the art's number, at the size wanted
+### 103b9186 — fix(providers): Bandcamp pictures by the art's number, at the size wanted
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1882,7 +2199,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-providers/src/stream/cover.rs    | 19 ++++++++++++++++++-
  2 files changed, 28 insertions(+), 3 deletions(-)
 
-### 3a093f1 — fix: a query says whether it is partial
+### 24615a47 — fix: a query says whether it is partial
 
 - Author: alneb
 - Date: 2026-12-13
@@ -1892,7 +2209,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/metadata/pictures.rs     | 1 +
  3 files changed, 3 insertions(+), 2 deletions(-)
 
-### 2438f6c — feat: Discover from every service, whole albums and artists, saving [G-366, G-181, G-183, G-314 part]
+### 1d0b6435 — feat: Discover from every service, whole albums and artists, saving [G-366, G-181, G-183, G-314 part]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2013,7 +2330,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 214 +++++++
  114 files changed, 6952 insertions(+), 917 deletions(-)
 
-### 2779064 — docs: the Last.fm installation key exists
+### 09df0aaf — docs: the Last.fm installation key exists
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2021,7 +2338,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SINKS-IMPORTS.md | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 
-### d62b2aa — docs: history
+### abbc9712 — docs: history
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2029,7 +2346,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 127 +++++++++++++++++++++++++++++++++++++++-----------------
  1 file changed, 90 insertions(+), 37 deletions(-)
 
-### 04e2505 — feat: covers on search rows before they play; an undated album shows its first year
+### 41fab3d8 — feat: covers on search rows before they play; an undated album shows its first year
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2068,7 +2385,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/ui/Streams.svelte                      |  4 +-
  32 files changed, 396 insertions(+), 115 deletions(-)
 
-### 63c1126 — docs: history
+### 35d9bb03 — docs: history
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2076,7 +2393,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 253 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-
  1 file changed, 249 insertions(+), 4 deletions(-)
 
-### 5f08d73 — feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
+### 3fa7ced2 — feat(web): statistics, scrobbling, genres, tidying up, server administration [G-050, G-200, G-204, G-206, G-131, G-086 part, G-203 part, G-205 part, G-305 part, G-092 part]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2169,43 +2486,20 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/accounts.rs                 |   4 +
  crates/chorus-wire/src/plays.rs                    |  48 +++-
  crates/chorus-wire/src/settings.rs                 |   3 +-
- docs/ARCHITECTURE.md                               |   4 +-
- docs/CREDITS.md                                    |  10 +-
  docs/DEBT.md                                       | 162 ++++++-------
- docs/GAPS.md                                       |  68 +++---
- docs/INDEX.md                                      |   8 +-
- docs/PLAN.md                                       |   2 +-
+ docs/GAPS.md                                       |  40 ++--
  docs/REFACTOR-build-setup.md                       |   6 +-
- docs/REFACTOR-discovery-b1.md                      |   4 +-
- docs/REFACTOR-discovery-b2.md                      |   2 +-
- docs/REFACTOR-discovery-speed.md                   |   6 +-
- docs/ROADMAP.md                                    |   8 +-
  docs/api/openapi.json                              | 265 ++++++++++++++++++++-
  docs/debt-baseline.json                            |   2 +-
- docs/design/API-LIBRARY-MODEL.md                   |   2 +-
- docs/design/API.md                                 |   4 +-
- docs/design/CAPABILITIES.md                        |  77 +++---
- docs/design/CATALOGUE.md                           |   4 +-
- docs/design/CLIENT-CORE.md                         |  14 +-
+ docs/design/API.md                                 |   2 +
+ docs/design/CAPABILITIES.md                        |  53 +++--
+ docs/design/CLIENT-CORE.md                         |   2 +
  docs/design/COVER-ART.md                           |   7 +
- docs/design/DISCOVERY.md                           |  63 ++++-
- docs/design/IDENTITY.md                            |   2 +-
- docs/design/LISTEN-MERGE.md                        |   4 +-
- docs/design/LYRICS.md                              |   2 +-
- docs/design/METADATA.md                            |   6 +-
+ docs/design/DISCOVERY.md                           |  45 ++++
+ docs/design/LISTEN-MERGE.md                        |   2 +-
  docs/design/PERF.md                                |  21 ++
  docs/design/SCROBBLES.md                           |   2 +
- docs/design/SHUFFLE.md                             |  16 +-
- docs/design/SINKS-IMPORTS.md                       |   4 +-
- docs/design/STORE.md                               |   2 +-
- docs/design/SUBSONIC.md                            |   8 +-
- docs/design/TAGS-AND-RENAMER.md                    |   2 +-
- docs/design/TUI.md                                 |  22 +-
  docs/design/WEB.md                                 |  13 +
- docs/research/13-discovery.md                      |   2 +-
- docs/research/17-catalogue-tiers.md                |   4 +-
- docs/research/18-feature-inventory.md              |   6 +-
- docs/research/19-stream-speed.md                   |  10 +-
  docs/scripts/gate.sh                               |  20 +-
  web/src/Shell.svelte                               |  21 +-
  web/src/lib/api/schema.ts                          | 159 ++++++++++++-
@@ -2262,9 +2556,9 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/pages/Stats.svelte                         | 181 ++++++++++++++
  web/src/pages/Tidy.svelte                          |  24 ++
  web/src/styles/base.css                            | 103 ++++++++
- 181 files changed, 5068 insertions(+), 985 deletions(-)
+ 158 files changed, 4957 insertions(+), 874 deletions(-)
 
-### 98a7275 — fix(scrobble): a web page with status 200 is not a delivered listen
+### 1ff75b39 — fix(scrobble): a web page with status 200 is not a delivered listen
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2273,7 +2567,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  .../chorus-providers/tests/it/listenbrainz_sink.rs | 20 ++++++++++++++++++++
  2 files changed, 41 insertions(+), 1 deletion(-)
 
-### 71df5bf — docs: history
+### aa385629 — docs: history
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2281,7 +2575,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 88 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 84 insertions(+), 4 deletions(-)
 
-### ddf489e — feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
+### f7158d4f — feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2351,7 +2645,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/styles/base.css                            |  18 +++
  63 files changed, 1829 insertions(+), 253 deletions(-)
 
-### a39a554 — docs: history
+### 191b2b27 — docs: history
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2359,7 +2653,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 54 ++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 50 insertions(+), 4 deletions(-)
 
-### 34f250e — feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
+### 4b422dfb — feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2395,7 +2689,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/pages/Home.svelte                          |  35 +++-
  29 files changed, 848 insertions(+), 51 deletions(-)
 
-### c3cb234 — docs: history
+### 18813de0 — docs: history
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2403,7 +2697,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 72 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 68 insertions(+), 4 deletions(-)
 
-### 44af8a4 — test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
+### dc3be8ae — test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2427,7 +2721,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  apps/phone-test/ui/style.css               |    6 +
  17 files changed, 7197 insertions(+)
 
-### 21a092d — feat(web): make and change playlists, rate songs
+### 4aafc305 — feat(web): make and change playlists, rate songs
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2456,7 +2750,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/pages/Playlists.svelte  |   7 +-
  22 files changed, 547 insertions(+), 97 deletions(-)
 
-### 5f5f533 — docs: history
+### 0437ac08 — docs: history
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2464,7 +2758,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 46 +++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 41 insertions(+), 5 deletions(-)
 
-### 4ae764e — feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
+### 71a388b2 — feat(web): the shared rules in TypeScript, sorting on playlists, compressed files
 
 - Author: alneb
 - Date: 2026-12-13
@@ -2490,7 +2784,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/vite.config.ts                                 |  26 +++-
  19 files changed, 451 insertions(+), 39 deletions(-)
 
-### 44ceef7 — docs: history
+### 031146af — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2498,7 +2792,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 343 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-
  1 file changed, 337 insertions(+), 6 deletions(-)
 
-### 46da77e — feat(web): the web UI: library, player, queue, lyrics, history, command palette
+### c8668fde — feat(web): the web UI: library, player, queue, lyrics, history, command palette
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2583,12 +2877,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/vite.config.ts                    |   2 +-
  78 files changed, 5548 insertions(+), 88 deletions(-)
 
-### 1a59d64 — merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
+### d0b6f546 — merge: metadata sources (genres, covers, artist information, fingerprints), and the server's side of the web UI
 
 - Author: alneb
 - Date: 2026-12-12
 
-### cf493c6 — docs: history
+### ce4e425d — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2596,7 +2890,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 159 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 154 insertions(+), 5 deletions(-)
 
-### da832b4 — docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
+### b1779dda — docs: one UI for browser, desktop and phone, with the mockups so far [G-337–G-344]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2620,7 +2914,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/mockups/src/term.css   |  15 ++++++
  17 files changed, 573 insertions(+), 1 deletion(-)
 
-### 51a4728 — feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
+### 3dbc0ae1 — feat: offline files, the sound chain, sorting, song details and streams for unmatched playlist songs
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2719,7 +3013,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 112 ++++
  92 files changed, 4931 insertions(+), 590 deletions(-)
 
-### 12cb00a — fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
+### f8ba6ca7 — fix(client-core): the song shown is the song heard after a shuffle the server orders otherwise
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2728,7 +3022,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/src/queue_sync.rs   | 86 ++++++++++++++++++++-------
  2 files changed, 115 insertions(+), 22 deletions(-)
 
-### ec3b97b — feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
+### d9cbc718 — feat(metadata): ask AcoustID what a song sounds like; fingerprints documented [G-017, G-195 done] (not compiled yet)
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2768,7 +3062,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                                 |   4 +-
  33 files changed, 539 insertions(+), 48 deletions(-)
 
-### c489de7 — feat(scanner): audio checksums and fingerprints in the background, moved files keep their rows [G-195, G-017 part] (not compiled yet)
+### 04c92059 — feat(scanner): audio checksums and fingerprints in the background, moved files keep their rows [G-195, G-017 part] (not compiled yet)
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2790,7 +3084,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/library.rs                 |   2 +-
  15 files changed, 690 insertions(+), 23 deletions(-)
 
-### 5e8985d — feat(metadata): covers, portraits, artist and album information [G-102 done, G-247 part] (not compiled yet)
+### 446afdbd — feat(metadata): covers, portraits, artist and album information [G-102 done, G-247 part] (not compiled yet)
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2878,7 +3172,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/metadata-report.py                    |   4 +-
  81 files changed, 3093 insertions(+), 209 deletions(-)
 
-### c89b5d2 — feat(metadata): genres end to end [G-245 done, G-057 part] (not compiled yet)
+### de7cc52d — feat(metadata): genres end to end [G-245 done, G-057 part] (not compiled yet)
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2957,7 +3251,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/metadata-report.py                    |   4 +-
  72 files changed, 1428 insertions(+), 97 deletions(-)
 
-### efad3c6 — docs: history
+### 06897fe1 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2965,7 +3259,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++++++----
  1 file changed, 36 insertions(+), 4 deletions(-)
 
-### 2df7a5a — feat(tui): mark several rows and act on all of them [G-091 part]
+### 2ed4cbd6 — feat(tui): mark several rows and act on all of them [G-091 part]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2987,7 +3281,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                          |  17 +++-
  15 files changed, 453 insertions(+), 51 deletions(-)
 
-### 6fad5f1 — docs: history
+### 42dd280d — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -2995,7 +3289,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 35 +++++++++++++++++++++++++++++++----
  1 file changed, 31 insertions(+), 4 deletions(-)
 
-### bf94627 — feat(tui,client-core): the general copy preference in Settings [G-212 done]
+### a9b4e4bc — feat(tui,client-core): the general copy preference in Settings [G-212 done]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3012,7 +3306,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                          |   9 ++-
  10 files changed, 176 insertions(+), 8 deletions(-)
 
-### 48e727c — docs: history
+### edc236d5 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3020,7 +3314,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
  1 file changed, 29 insertions(+), 4 deletions(-)
 
-### 9c8109a — feat(tui,client-core): pin a copy on its own edition [G-212 part]
+### fb24630f — feat(tui,client-core): pin a copy on its own edition [G-212 part]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3035,7 +3329,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                       | 10 +++++++-
  8 files changed, 83 insertions(+), 28 deletions(-)
 
-### 1ec93f8 — docs: history
+### 53b73f36 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3043,7 +3337,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
  1 file changed, 29 insertions(+), 4 deletions(-)
 
-### 2a3f6b6 — feat(domain,server): chorusd shuffle-metrics [G-156 done]
+### 2e4e4e2d — feat(domain,server): chorusd shuffle-metrics [G-156 done]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3058,7 +3352,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SHUFFLE.md                      |  33 ++++++-
  8 files changed, 300 insertions(+), 11 deletions(-)
 
-### e4a0599 — docs: history
+### c508dcc6 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3066,7 +3360,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++++++----
  1 file changed, 35 insertions(+), 4 deletions(-)
 
-### e8ea75f — feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
+### b0f4a79b — feat(client-core): unconfirmed queue edits survive a restart [G-009 done]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3087,7 +3381,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SHUFFLE.md                             |  4 +-
  14 files changed, 308 insertions(+), 13 deletions(-)
 
-### 70f228f — docs: history
+### 94c4206a — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3095,7 +3389,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 29 +++++++++++++++++++++++++----
  1 file changed, 25 insertions(+), 4 deletions(-)
 
-### 7e8bf93 — feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
+### 895f9d53 — feat(domain,store): recency and play-through in the shuffle weights [G-152 part]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3106,7 +3400,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SHUFFLE.md              |  24 ++++++
  4 files changed, 210 insertions(+), 13 deletions(-)
 
-### 156a216 — docs: history
+### b068fb0c — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3114,7 +3408,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 29 +++++++++++++++++++++++++----
  1 file changed, 25 insertions(+), 4 deletions(-)
 
-### 029a0b5 — feat(client-core): the player moves on with the queue's Advance [G-151 done]
+### d9e0fb91 — feat(client-core): the player moves on with the queue's Advance [G-151 done]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3125,7 +3419,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SHUFFLE.md                        | 20 ++++++++++++++++-
  4 files changed, 82 insertions(+), 9 deletions(-)
 
-### a81817a — docs: history
+### 8bfd2d6a — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3133,7 +3427,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 34 ++++++++++++++++++++++++++++++----
  1 file changed, 30 insertions(+), 4 deletions(-)
 
-### c6227c3 — feat(tui,client-core): the Queue view in sections [G-154 done]
+### 0f603f6b — feat(tui,client-core): the Queue view in sections [G-154 done]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3149,7 +3443,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                          |   8 +-
  9 files changed, 300 insertions(+), 49 deletions(-)
 
-### 236487a — docs: history
+### 488f4e46 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3157,12 +3451,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 1037 +++++++++++++++++++++++++++++++++++++++++++++----------
  1 file changed, 857 insertions(+), 180 deletions(-)
 
-### 6508584 — Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
+### 91984503 — Merge the discovery lane into main (40 commits: B1–B3, SponsorBlock, the stream matcher)
 
 - Author: alneb
 - Date: 2026-12-12
 
-### 766f4c0 — docs: history
+### 73593bfe — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3170,7 +3464,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 41 +++++++++++++++++++++++++++++++++++++----
  1 file changed, 37 insertions(+), 4 deletions(-)
 
-### 196bc8c — feat(tui,client-core): a source's record and the sources' status in the TUI [G-304 done]
+### c5be1545 — feat(tui,client-core): a source's record and the sources' status in the TUI [G-304 done]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3193,7 +3487,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                       |  16 +++-
  16 files changed, 381 insertions(+), 52 deletions(-)
 
-### 00b4bee — docs: history
+### 90a1112f — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3201,7 +3495,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 36 ++++++++++++++++++++++++++++++++----
  1 file changed, 32 insertions(+), 4 deletions(-)
 
-### 924b006 — feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
+### 931ed93c — feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic indexBasedQueue [G-153]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3219,7 +3513,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SUBSONIC.md                            |   2 +
  11 files changed, 382 insertions(+), 17 deletions(-)
 
-### 3e1bb23 — docs: history
+### 499d5426 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3227,7 +3521,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++++++----
  1 file changed, 35 insertions(+), 4 deletions(-)
 
-### 01766ce — feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
+### d855ef70 — feat(tui,client-core): match an unmatched playlist entry in the TUI [G-133 part 5]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3248,7 +3542,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                          |  10 +-
  14 files changed, 410 insertions(+), 183 deletions(-)
 
-### ab8b7dd — docs: history
+### 29a49694 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3256,7 +3550,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 38 ++++++++++++++++++++++++++++++++++----
  1 file changed, 34 insertions(+), 4 deletions(-)
 
-### 314b4a3 — feat(tui,client-core): playlist sharing in the TUI: members, roles, hand-over [G-133 part 4]
+### b10052db — feat(tui,client-core): playlist sharing in the TUI: members, roles, hand-over [G-133 part 4]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3276,7 +3570,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                          |  13 ++-
  13 files changed, 341 insertions(+), 27 deletions(-)
 
-### 0e00d9f — docs: history
+### 49db9dbc — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3284,7 +3578,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++++++----
  1 file changed, 36 insertions(+), 4 deletions(-)
 
-### f1d93d4 — feat(tui,client-core): playlist history and undo in the TUI [G-133 part 3]
+### 036ba5df — feat(tui,client-core): playlist history and undo in the TUI [G-133 part 3]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3306,7 +3600,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                          |  12 +-
  15 files changed, 378 insertions(+), 159 deletions(-)
 
-### d32261a — docs: history
+### 94206003 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3314,7 +3608,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 35 +++++++++++++++++++++++++++++++----
  1 file changed, 31 insertions(+), 4 deletions(-)
 
-### 934efb7 — feat(tui): playlist editing, part 2: rename, save a copy, delete [G-133]
+### 138268ac — feat(tui): playlist editing, part 2: rename, save a copy, delete [G-133]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3331,7 +3625,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                     |  14 +++-
  10 files changed, 244 insertions(+), 40 deletions(-)
 
-### 7b11a1b — docs: history
+### d968c964 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3339,7 +3633,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++++++----
  1 file changed, 36 insertions(+), 4 deletions(-)
 
-### f40f446 — feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
+### b286be81 — feat(tui,client-core): playlist editing, part 1: add, new playlist, move, remove [G-133]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3361,7 +3655,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                       | 21 ++++++-
  15 files changed, 436 insertions(+), 31 deletions(-)
 
-### 4d7b2a9 — docs: history
+### 6a466c7e — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3369,7 +3663,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++++++----
  1 file changed, 35 insertions(+), 4 deletions(-)
 
-### 54e0d34 — feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
+### f70cb97b — feat(tui,client-core): the Listens popup: history, unlinked texts, doubtful links [G-086 TUI part]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3390,7 +3684,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                       |  13 +++
  14 files changed, 543 insertions(+), 20 deletions(-)
 
-### 370edb0 — docs: history
+### 778237c8 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3398,7 +3692,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 41 +++++++++++++++++++++++++++++++++++++----
  1 file changed, 37 insertions(+), 4 deletions(-)
 
-### 9771904 — feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
+### d141c0e8 — feat(tui,client-core): the Journal: my changes, library history, review inbox [G-132]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3421,7 +3715,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                       |  12 ++
  16 files changed, 781 insertions(+), 101 deletions(-)
 
-### cbb7307 — docs: history
+### 3f48874c — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3429,7 +3723,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++-----
  1 file changed, 33 insertions(+), 5 deletions(-)
 
-### 5085c9f — feat(tui,client-core): play one chosen copy, this once [G-213]
+### 9d6054d9 — feat(tui,client-core): play one chosen copy, this once [G-213]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3447,7 +3741,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                                 |  7 +++
  11 files changed, 166 insertions(+), 30 deletions(-)
 
-### 3a1a5f2 — docs: history
+### 184c18f6 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3455,12 +3749,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 662 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 620 insertions(+), 42 deletions(-)
 
-### d422d56 — merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
+### 5d3adab6 — merge: metadata lane (MD1.1–MD1.9: claims, consensus, MusicBrainz and catalogue sources, sources API, TUI Sources popup, use-a-claim, metadata report)
 
 - Author: alneb
 - Date: 2026-12-12
 
-### 489713b — docs: history
+### c27c481d — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3468,7 +3762,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 45 ++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 42 insertions(+), 3 deletions(-)
 
-### 6ab11ca — feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
+### 78dde845 — feat(metadata): "use this value": a source's claim becomes the field's manual edit [G-303 done]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3497,7 +3791,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                      |  96 ++++++++++++++++
  22 files changed, 520 insertions(+), 20 deletions(-)
 
-### c936e25 — docs: history
+### 4cfe9b92 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3505,7 +3799,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++-------
  1 file changed, 32 insertions(+), 7 deletions(-)
 
-### d97a799 — feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
+### ccf95e8f — feat(scripts): metadata-report.py: coverage, disagreements, decisions, lifted links, holdout audit [G-308 part, MD1.9]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3517,7 +3811,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/test_metadata_report.py | 161 +++++++++++++++++++++++++++
  5 files changed, 371 insertions(+), 5 deletions(-)
 
-### 41a8886 — docs: history
+### 4130ac53 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3525,7 +3819,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 262 +++++++++++++++++++++++++++++++-------------------------
  1 file changed, 145 insertions(+), 117 deletions(-)
 
-### 88dc224 — fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
+### 8d8020b0 — fix(scripts): prune-targets matches cargo 1.100's fingerprint file names (freed 0 MiB before)
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3533,7 +3827,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/prune-targets.sh | 9 ++++++---
  1 file changed, 6 insertions(+), 3 deletions(-)
 
-### db594ec — docs: history
+### 385033c2 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3541,7 +3835,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
  1 file changed, 34 insertions(+), 3 deletions(-)
 
-### a5b4dab — feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
+### e1daa8f3 — feat(tui): the Sources popup: where values came from, unlink, ask MusicBrainz, link [G-304 part, MD1.8c]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3562,7 +3856,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                  |   3 +
  14 files changed, 481 insertions(+), 19 deletions(-)
 
-### ea560ed — docs: history
+### 4acdf8eb — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3570,7 +3864,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 43 ++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 40 insertions(+), 3 deletions(-)
 
-### b8f97e8 — feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
+### 9427ea9d — feat(metadata): a source's record and the on-demand lookup over the API [G-303 part, MD1.8b]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3597,7 +3891,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                         | 266 +++++++++++
  20 files changed, 1284 insertions(+), 9 deletions(-)
 
-### 42f9735 — docs: history
+### b3af3b99 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3605,7 +3899,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 44 insertions(+), 3 deletions(-)
 
-### d96d322 — feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
+### 34f83a48 — feat(metadata): the sources explorer's routes, wire and client calls [G-303 part, MD1.8a]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3636,7 +3930,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                      | 360 +++++++++++++++
  24 files changed, 1620 insertions(+), 33 deletions(-)
 
-### ac84616 — docs: history
+### 4c23b873 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3644,7 +3938,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 639 +++++++++++++++++++++++++++++++++++++++++++++-----------
  1 file changed, 520 insertions(+), 119 deletions(-)
 
-### ba83657 — feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
+### 3765f8dc — feat(metadata): sources crate, MusicBrainz and catalogue sources, release matching, catalogue links [G-302, G-235 part, G-173 part, MD1.4–MD1.7]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3726,12 +4020,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  11 +-
  75 files changed, 5230 insertions(+), 322 deletions(-)
 
-### e257023 — Merge branch 'main' into metadata
+### c9581536 — Merge branch 'main' into metadata
 
 - Author: alneb
 - Date: 2026-12-12
 
-### 27df4d5 — docs: history
+### 191d9e0b — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3739,7 +4033,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 138 ++++++++++++++++++++++++++++++++++++++++++++------------
  1 file changed, 110 insertions(+), 28 deletions(-)
 
-### 63ac413 — feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
+### 87a86624 — feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G-212 part, G-221, G-115]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3795,7 +4089,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/18-feature-inventory.md         |   8 +-
  49 files changed, 1205 insertions(+), 298 deletions(-)
 
-### 0bb45c6 — docs: history
+### 25882ff2 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3803,7 +4097,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 127 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 123 insertions(+), 4 deletions(-)
 
-### a9bdab6 — feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
+### ce7f6f55 — feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3911,7 +4205,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 158 ++++++++-
  101 files changed, 3776 insertions(+), 704 deletions(-)
 
-### c54fdc7 — feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
+### 3e5d8a9b — feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3933,7 +4227,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/write.rs                   |  15 +-
  15 files changed, 969 insertions(+), 8 deletions(-)
 
-### 9d9208c — docs: history
+### 40e562e6 — docs: history
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3941,7 +4235,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 45 ++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 40 insertions(+), 5 deletions(-)
 
-### 9d60fe8 — feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
+### e41965eb — feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
 
 - Author: alneb
 - Date: 2026-12-12
@@ -3963,7 +4257,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DISCOVERY.md                           |  12 +-
  15 files changed, 505 insertions(+), 16 deletions(-)
 
-### 4a791cf — feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
+### 0fe02621 — feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
 
 - Author: alneb
 - Date: 2026-12-11
@@ -3978,7 +4272,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/normal.py                             | 180 ++++++++++++
  8 files changed, 677 insertions(+), 81 deletions(-)
 
-### fbf2d31 — docs: history
+### 7796a13c — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -3986,7 +4280,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 259 ++++++++++++++++++++++++++++++++------------------------
  1 file changed, 150 insertions(+), 109 deletions(-)
 
-### d1ad6c4 — feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
+### 6f50d26a — feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4015,7 +4309,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/METADATA.md                    |   3 +-
  22 files changed, 1599 insertions(+), 16 deletions(-)
 
-### c7c4a66 — docs: history
+### 877cbeac — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4023,7 +4317,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 91 ++++++++++++++++++++++++++++++++++++++++-----------------
  1 file changed, 65 insertions(+), 26 deletions(-)
 
-### 6637722 — feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
+### 7e019808 — feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4043,7 +4337,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/19-stream-speed.md                   |  47 +-
  13 files changed, 1129 insertions(+), 390 deletions(-)
 
-### a66ca53 — docs: history
+### 392a2647 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4051,12 +4345,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 396 ++++++++++++++++++++++++++++++++++++++++++--------------
  1 file changed, 296 insertions(+), 100 deletions(-)
 
-### a6c31be — merge: catalogue into metadata (MD1.1, owner session 016)
+### 9584a713 — merge: catalogue into metadata (MD1.1, owner session 016)
 
 - Author: alneb
 - Date: 2026-12-11
 
-### 6987b22 — docs: history
+### 07f7a5f1 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4064,7 +4358,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 171 ++++++++++++++++++++++++++++++++------------------------
  1 file changed, 99 insertions(+), 72 deletions(-)
 
-### 905e928 — docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
+### 2bd1abc4 — docs(metadata): owner's answers to METADATA.md §17 — two crates (rules + sources), catalogue reader in MD1, C-day after both merges, all claims stored, values-only offline, badges, MB auto-link when sure, band members only via MB membership (others to review); Q14 open
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4073,7 +4367,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/METADATA.md | 31 ++++++++++++++++++++++++++++---
  2 files changed, 29 insertions(+), 4 deletions(-)
 
-### 37bf3a6 — docs: history
+### b47bbd04 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4081,7 +4375,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 199 ++++++++++++++++++++++++++++++++++++--------------------
  1 file changed, 128 insertions(+), 71 deletions(-)
 
-### c0946f5 — feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
+### 42304105 — feat(tui): play a mix, listen imports, library filter and sort [G-259, G-158, G-226, G-118 part]
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4119,7 +4413,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |   5 +
  31 files changed, 1310 insertions(+), 177 deletions(-)
 
-### 20f53c4 — docs: history
+### 93e5c767 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4127,12 +4421,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 1036 ++++++++++++++++++++++++++++++++++++++++++++-----------
  1 file changed, 841 insertions(+), 195 deletions(-)
 
-### 032d05e — Merge main into discovery (68 commits: G-215 scrobble accounts popup, G-244, G-246 random mixes, TUI song page, measurement scripts)
+### 60d91207 — Merge main into discovery (68 commits: G-215 scrobble accounts popup, G-244, G-246 random mixes, TUI song page, measurement scripts)
 
 - Author: alneb
 - Date: 2026-12-11
 
-### f5f8e4a — docs: history
+### 22708375 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4140,7 +4434,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 +++++++++++++++++++++++++++-----
  1 file changed, 27 insertions(+), 5 deletions(-)
 
-### 2d96453 — docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+### ce035fca — docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4152,7 +4446,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/METADATA.md | 866 ++++++++++++++++++++++++++++++++++++++++++++++++
  5 files changed, 907 insertions(+), 9 deletions(-)
 
-### f86e23e — docs: history
+### 35d85327 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4160,7 +4454,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 48 ++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 44 insertions(+), 4 deletions(-)
 
-### a99d1bd — feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
+### f4a930f6 — feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4190,7 +4484,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                    |  67 ++++++++++++
  23 files changed, 557 insertions(+), 40 deletions(-)
 
-### 4a07178 — docs: history
+### 224379cd — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4198,7 +4492,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 ++++++++++++++++++++++++++++----
  1 file changed, 28 insertions(+), 4 deletions(-)
 
-### b40d531 — feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
+### d1cb5014 — feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4212,7 +4506,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/18-feature-inventory.md   |   7 +-
  7 files changed, 267 insertions(+), 86 deletions(-)
 
-### d04132e — docs: history
+### 52e52a2e — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4220,7 +4514,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 48 +++++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 43 insertions(+), 5 deletions(-)
 
-### fe050f9 — feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
+### 121b4cda — feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4246,7 +4540,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                                |  12 +-
  19 files changed, 749 insertions(+), 86 deletions(-)
 
-### b7d17a8 — docs: history
+### e798931f — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4254,7 +4548,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
  1 file changed, 29 insertions(+), 4 deletions(-)
 
-### b0a5742 — feat(eval): search_eval profiles (stream/own), alias book, video-sourced labels, sure-and-right; docs: owner feedback on the misses recorded (research/19, DISCOVERY §10, REFACTOR-discovery-speed, G-170)
+### 043bc637 — feat(eval): search_eval profiles (stream/own), alias book, video-sourced labels, sure-and-right; docs: owner feedback on the misses recorded (research/19, DISCOVERY §10, REFACTOR-discovery-speed, G-170)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4267,7 +4561,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/search-eval-aliases.py             | 22 +++---
  6 files changed, 161 insertions(+), 27 deletions(-)
 
-### 52b15a9 — docs: history
+### ac6f4a43 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4275,7 +4569,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 34 +++++++++++++++++++++++++++++-----
  1 file changed, 29 insertions(+), 5 deletions(-)
 
-### fa9cd0f — feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
+### 6da38cb7 — feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4287,7 +4581,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                |  2 +-
  5 files changed, 55 insertions(+), 31 deletions(-)
 
-### 2c4be98 — docs: history
+### 7b68e48b — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4295,7 +4589,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 ++++++++++++++++++++++++++----
  1 file changed, 26 insertions(+), 4 deletions(-)
 
-### 297c20e — feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
+### d40a56f5 — feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4305,7 +4599,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/search-eval-aliases.py             | 119 ++++++++
  3 files changed, 428 insertions(+), 69 deletions(-)
 
-### ff81ecb — docs: history
+### be746e31 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4313,7 +4607,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 44 +++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 39 insertions(+), 5 deletions(-)
 
-### c587227 — feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
+### 8317ffb2 — feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4335,7 +4629,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                | 11 +++++
  15 files changed, 237 insertions(+), 86 deletions(-)
 
-### 3fc9599 — docs: history
+### da1beea0 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4343,7 +4637,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 52 ++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 48 insertions(+), 4 deletions(-)
 
-### c0a1fa3 — feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
+### 4b4b7722 — feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4373,7 +4667,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  extract/tests/test_protocol.py                     |  49 ++-
  23 files changed, 1148 insertions(+), 31 deletions(-)
 
-### 8dfc585 — docs: history
+### fb9d2d8a — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4381,7 +4675,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 26 ++++++++++++++++++++++----
  1 file changed, 22 insertions(+), 4 deletions(-)
 
-### 456d5a1 — docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
+### 78317e03 — docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4389,7 +4683,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/GAPS.md | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 
-### af34ec1 — docs: history
+### 1c28104e — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4397,7 +4691,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 73 +++++++++++++++++++++++++++++++++++++--------------------
  1 file changed, 47 insertions(+), 26 deletions(-)
 
-### f9a384b — docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
+### 7521087b — docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4406,7 +4700,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/18-feature-inventory.md | 1 +
  2 files changed, 5 insertions(+), 3 deletions(-)
 
-### fc8d9b0 — docs: history
+### e345ffdf — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4414,7 +4708,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++++-----
  1 file changed, 34 insertions(+), 5 deletions(-)
 
-### dbfa578 — feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
+### cfba0bea — feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4427,7 +4721,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  extract/src/chorus_extract/options.py         |  7 +-
  6 files changed, 128 insertions(+), 15 deletions(-)
 
-### 874b282 — docs: history
+### c34c574c — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4435,7 +4729,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 +++++++++++++++++++++++----
  1 file changed, 23 insertions(+), 4 deletions(-)
 
-### 4b8056d — docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
+### 46ebc432 — docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4444,7 +4738,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/18-feature-inventory.md | 12 +++++++-----
  2 files changed, 11 insertions(+), 8 deletions(-)
 
-### 103b3ec — docs: history
+### 48e4b838 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4452,7 +4746,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 54 ++++++++++++++++++++++++++++++++++++++++++++++++------
  1 file changed, 48 insertions(+), 6 deletions(-)
 
-### a17fc08 — feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
+### e832c751 — feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4476,7 +4770,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/18-feature-inventory.md        |  6 +--
  17 files changed, 160 insertions(+), 36 deletions(-)
 
-### f9c3840 — docs: history
+### eeb25f68 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4484,7 +4778,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 94 +++++++++++++++++++++++++++++++++++++++++++--------------
  1 file changed, 71 insertions(+), 23 deletions(-)
 
-### c2432a6 — docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
+### d0f33b85 — docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4494,7 +4788,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/17-catalogue-tiers.md | 52 +++++++++++++++++++++++++++++++++----
  3 files changed, 67 insertions(+), 26 deletions(-)
 
-### 6c59b0b — docs: history
+### 169cd649 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4502,7 +4796,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 68844ed — docs(index): REFACTOR-discovery-speed
+### 1fac4bbb — docs(index): REFACTOR-discovery-speed
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4510,7 +4804,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/INDEX.md | 1 +
  1 file changed, 1 insertion(+)
 
-### c4f1da0 — docs: history
+### 71c3e21d — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4518,7 +4812,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 42 ++++++++++++++++++++++++++++++++----------
  1 file changed, 32 insertions(+), 10 deletions(-)
 
-### 8aac6b8 — feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
+### 61fc8479 — feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4537,7 +4831,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/search-eval-sample.py                 |  54 ++
  12 files changed, 1239 insertions(+), 19 deletions(-)
 
-### ab10edb — docs: history
+### 971674a3 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4545,7 +4839,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 74 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 69 insertions(+), 5 deletions(-)
 
-### 60126d9 — feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
+### 4b7b1d91 — feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4566,7 +4860,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/19-stream-speed.md                   | 199 +++++++++++++++++
  14 files changed, 934 insertions(+), 23 deletions(-)
 
-### 27f0e5c — docs: history
+### 15504e67 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4574,7 +4868,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 ++++++++++++++++++++++++----
  1 file changed, 24 insertions(+), 4 deletions(-)
 
-### 524775e — docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
+### a6d09cb5 — docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4584,7 +4878,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/18-feature-inventory.md | 191 ++++++++++++++++++++++++++++++++++
  3 files changed, 216 insertions(+), 10 deletions(-)
 
-### c56d0f0 — docs: history
+### 261d0625 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4592,7 +4886,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 +++++++++++++++++++++++----
  1 file changed, 23 insertions(+), 4 deletions(-)
 
-### edc0774 — fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
+### 0494f756 — fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4601,7 +4895,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/debt.py | 26 +++++++++++++++-----------
  2 files changed, 16 insertions(+), 12 deletions(-)
 
-### 843d32d — docs: history
+### c8956ed8 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4609,7 +4903,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
  1 file changed, 27 insertions(+), 4 deletions(-)
 
-### 7cc9542 — refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
+### 88292dfb — refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4622,7 +4916,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/unused.py     | 20 +++-----------------
  6 files changed, 33 insertions(+), 43 deletions(-)
 
-### 4e3f358 — docs: history
+### d2ed2c2d — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4630,7 +4924,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
  1 file changed, 29 insertions(+), 4 deletions(-)
 
-### c5af325 — feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
+### 9674e5ac — feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4645,7 +4939,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/debt.py       | 10 ++++-
  8 files changed, 275 insertions(+), 8 deletions(-)
 
-### 9c0b549 — docs: history
+### a88f83b4 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4653,7 +4947,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 ++++++++++++++++++++++++++++----
  1 file changed, 28 insertions(+), 4 deletions(-)
 
-### b8601f9 — feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
+### f490b314 — feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4667,7 +4961,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/unused.py  | 128 ++++++++++++++++++++++++++++++++++++++++++++++++
  7 files changed, 275 insertions(+), 5 deletions(-)
 
-### a588314 — docs: history
+### 5e39954e — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4675,7 +4969,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 26 ++++++++++++++++++++++----
  1 file changed, 22 insertions(+), 4 deletions(-)
 
-### 1997ab5 — feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
+### d364b243 — feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4683,7 +4977,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/gaps.py | 26 ++++++++++++++++++++++++++
  1 file changed, 26 insertions(+)
 
-### 5cf78f6 — docs: history
+### 6501b958 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4691,7 +4985,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 +++++++++++++++++++++++----
  1 file changed, 23 insertions(+), 4 deletions(-)
 
-### bb4a963 — ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
+### 02aba8f5 — ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4700,7 +4994,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/rustscan.py |  3 ++-
  2 files changed, 19 insertions(+), 2 deletions(-)
 
-### 664992c — docs: history
+### 66cc8bf0 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4708,7 +5002,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 ++++++++++++++++++++++++++----
  1 file changed, 26 insertions(+), 4 deletions(-)
 
-### d657ae6 — feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
+### 88bdd1e2 — feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4720,7 +5014,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/gaps.py    |   7 ++
  5 files changed, 448 insertions(+), 5 deletions(-)
 
-### d01bad9 — docs: history
+### 625828cf — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4728,7 +5022,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 ++++++++++++++++++++++++++----
  1 file changed, 26 insertions(+), 4 deletions(-)
 
-### a42b35b — feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
+### 3f3313b9 — feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4740,7 +5034,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/coupling.py | 195 +++++++++++++++++++++++++++++++++++++++++++++++
  5 files changed, 302 insertions(+), 3 deletions(-)
 
-### 22967c3 — docs: history
+### 4f67c414 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4748,7 +5042,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 36 ++++++++++++++++++++++++++++++++----
  1 file changed, 32 insertions(+), 4 deletions(-)
 
-### afee44f — feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
+### 6ab6df92 — feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4766,7 +5060,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/jscpd/package.json      |   9 ++
  11 files changed, 674 insertions(+), 4 deletions(-)
 
-### db9c5de — docs: history
+### 3dea6e57 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4774,7 +5068,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 71 ++++++++++++++++++++++++++++++++++++++++-----------------
  1 file changed, 50 insertions(+), 21 deletions(-)
 
-### d4328a2 — feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
+### b7dd4c1f — feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4791,7 +5085,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/gate.sh        |   1 +
  10 files changed, 582 insertions(+), 16 deletions(-)
 
-### 8b1a302 — docs: history
+### ca1fd530 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4799,7 +5093,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 133 +++++++++++++++++++++++++++++++++++++++++++++++++-------
  1 file changed, 118 insertions(+), 15 deletions(-)
 
-### 784b410 — docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
+### 8cdcd64b — docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4807,7 +5101,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/17-catalogue-tiers.md | 23 ++++++++++++++++++++++-
  1 file changed, 22 insertions(+), 1 deletion(-)
 
-### b071b58 — docs: history
+### c6bd7d56 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4815,7 +5109,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 62 +++++++++++++++++++++++++++++++++++++++------------------
  1 file changed, 43 insertions(+), 19 deletions(-)
 
-### 9c6fa82 — refactor(scripts): rustscan.py, the Rust scan shared by the measurement scripts; bodies end at their closing brace (a small lexer skips strings, chars, comments), line spans, file items; a #[cfg(test)] on one fn now marks it test
+### 646b3898 — refactor(scripts): rustscan.py, the Rust scan shared by the measurement scripts; bodies end at their closing brace (a small lexer skips strings, chars, comments), line spans, file items; a #[cfg(test)] on one fn now marks it test
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4825,7 +5119,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/rustscan.py | 232 +++++++++++++++++++++++++++++++++++++++++++++++
  3 files changed, 238 insertions(+), 84 deletions(-)
 
-### c2d2d3a — docs: history
+### 02314ec9 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4833,7 +5127,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 34 +++++++++++++++++++++++++++++++---
  1 file changed, 31 insertions(+), 3 deletions(-)
 
-### cadf373 — wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
+### 9349e7ab — wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4851,7 +5145,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  extract/src/chorus_extract/items.py                |  17 +-
  11 files changed, 451 insertions(+), 2 deletions(-)
 
-### b089142 — docs: history
+### c7f6d34a — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4859,7 +5153,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 101 +++++++++++++++++++++++++++++++++++++++++++++++---------
  1 file changed, 86 insertions(+), 15 deletions(-)
 
-### 035b4e8 — feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
+### dab2d5a7 — feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4900,7 +5194,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DISCOVERY.md                           |  13 +-
  34 files changed, 1212 insertions(+), 208 deletions(-)
 
-### b962e49 — docs: history
+### 28641cfd — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4908,7 +5202,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 +++++++++++++++++++++++----
  1 file changed, 23 insertions(+), 4 deletions(-)
 
-### 05e1d5c — feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
+### 50a24527 — feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4917,7 +5211,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/layers.py |  2 +-
  2 files changed, 22 insertions(+), 22 deletions(-)
 
-### 90fbdcf — docs: history
+### 0f72c713 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4925,7 +5219,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 +++++++++++++++++++++++----
  1 file changed, 23 insertions(+), 4 deletions(-)
 
-### 308c4d6 — feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
+### 48d4297f — feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4934,7 +5228,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/layers.py | 103 +++++++++++++++------
  2 files changed, 195 insertions(+), 144 deletions(-)
 
-### 4f67b56 — docs: history
+### 1c2a816c — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4942,7 +5236,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++-----
  1 file changed, 31 insertions(+), 5 deletions(-)
 
-### 49c4eda — feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
+### 33ba0e3e — feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4957,7 +5251,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/layers.py                   | 279 +++++++++++++++++++++++++++
  8 files changed, 839 insertions(+), 17 deletions(-)
 
-### e66969a — docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
+### db8c4e04 — docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4965,7 +5259,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/17-catalogue-tiers.md | 97 ++++++++++++++++++++++++++++++++-----
  1 file changed, 85 insertions(+), 12 deletions(-)
 
-### 182a22e — docs: history
+### d11aa5b3 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4973,7 +5267,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 29 ++++++++++++++++++++++++-----
  1 file changed, 24 insertions(+), 5 deletions(-)
 
-### c5c3aea — docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
+### 2dbe5ec2 — docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4981,7 +5275,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 10 ++++++++++
  1 file changed, 10 insertions(+)
 
-### 23ed3dc — docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
+### d6051277 — docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4991,7 +5285,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DISCOVERY.md |   4 +-
  3 files changed, 178 insertions(+), 1 deletion(-)
 
-### 4e446b7 — docs: history
+### 0e90d5ff — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -4999,7 +5293,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 ++++++++++++++++++++++++++-----
  1 file changed, 26 insertions(+), 5 deletions(-)
 
-### 418abdf — feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
+### 1850ab74 — feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5008,7 +5302,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/listen-merge.py | 143 +++++++++++++++++++++++++++++++++++++++++--
  2 files changed, 174 insertions(+), 12 deletions(-)
 
-### c32eaca — feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
+### 480c1359 — feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5016,7 +5310,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/catalogue-bench.py | 163 ++++++++++++++++++++++++++++++++++++++++
  1 file changed, 163 insertions(+)
 
-### 3c81e16 — docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
+### 7d122cd8 — docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5024,7 +5318,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DISCOVERY.md | 67 ++++++++++++++++++++++++++++++++++++++----------
  1 file changed, 53 insertions(+), 14 deletions(-)
 
-### 3bb0db7 — docs: history
+### 5d4a26bd — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5032,7 +5326,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 52 +++++++++++++++++++++++++++++++++++++---------------
  1 file changed, 37 insertions(+), 15 deletions(-)
 
-### d7b209d — feat(imports): listen-merge second-chance merges (end-stamped scrobbles, version suffixes), Spotify duplicate rows, merges.txt for review; spotify-playlists-to-jspf.py converts every Spotify playlist export (Exportify, account data, SpotMyBackup) to JSPF (session 014)
+### 71b1e414 — feat(imports): listen-merge second-chance merges (end-stamped scrobbles, version suffixes), Spotify duplicate rows, merges.txt for review; spotify-playlists-to-jspf.py converts every Spotify playlist export (Exportify, account data, SpotMyBackup) to JSPF (session 014)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5042,7 +5336,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/spotify-playlists-to-jspf.py | 258 ++++++++++++++++++++++++++++++
  3 files changed, 359 insertions(+)
 
-### 4fe26d1 — feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
+### 8f74cee3 — feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5051,7 +5345,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/test_catalogue_prepare.py | 109 ++++++++--
  2 files changed, 372 insertions(+), 86 deletions(-)
 
-### 2b7c0fa — feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
+### 55ac2a8e — feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5063,7 +5357,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/catalogue-link-cases.py               |  82 ++++++++++++++++
  5 files changed, 288 insertions(+), 7 deletions(-)
 
-### db3bb67 — docs: history
+### b909ccc7 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5071,7 +5365,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 48 ++++++++++++++++++++++++++++++++++++++++++------
  1 file changed, 42 insertions(+), 6 deletions(-)
 
-### 6414736 — feat(imports): listen-merge.py merges ListenBrainz + Last.fm CSV + Spotify extended history into one LB-format import zip; LISTEN-MERGE.md documents every export format met and the dedup rules (session 014)
+### f9a76d6e — feat(imports): listen-merge.py merges ListenBrainz + Last.fm CSV + Spotify extended history into one LB-format import zip; LISTEN-MERGE.md documents every export format met and the dedup rules (session 014)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5081,7 +5375,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/listen-merge.py | 371 +++++++++++++++++++++++++++++++++++++++++++
  3 files changed, 424 insertions(+)
 
-### 238f093 — docs: history
+### 4f44c14c — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5089,7 +5383,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 60 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 56 insertions(+), 4 deletions(-)
 
-### 0cfbd95 — wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
+### d11874bd — wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5097,7 +5391,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/it/support/mod.rs | 55 ++++++++++++-----------
  1 file changed, 30 insertions(+), 25 deletions(-)
 
-### 45106b7 — wip(discover B1): debt paid back — the sidecar sends whole kbps and milliseconds (no float casts, two clippy allows gone); client-core admin_extractor/set_extractor_hold/check_extractor; the layers sweep also runs as an admin browser session so admin routes' 2xx bodies decode (layer exemptions 60 → 55)
+### af3b6940 — wip(discover B1): debt paid back — the sidecar sends whole kbps and milliseconds (no float casts, two clippy allows gone); client-core admin_extractor/set_extractor_hold/check_extractor; the layers sweep also runs as an admin browser session so admin routes' 2xx bodies decode (layer exemptions 60 → 55)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5114,7 +5408,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  extract/src/chorus_extract/handlers.py             |  4 +-
  10 files changed, 103 insertions(+), 46 deletions(-)
 
-### 9e4a1e5 — docs(discover B1): REFACTOR-discovery-b1.md (as built, findings, open questions), DISCOVERY.md B1 as-built notes, GAPS (G-160/G-189 done; G-161/G-162/G-186 partial with what is left), CREDITS (sidecar libraries, uv, bubblewrap, the coldstore ytm_helper port), ARCHITECTURE crate map, INDEX
+### ffbce599 — docs(discover B1): REFACTOR-discovery-b1.md (as built, findings, open questions), DISCOVERY.md B1 as-built notes, GAPS (G-160/G-189 done; G-161/G-162/G-186 partial with what is left), CREDITS (sidecar libraries, uv, bubblewrap, the coldstore ytm_helper port), ARCHITECTURE crate map, INDEX
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5127,7 +5421,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DISCOVERY.md      |  19 ++++
  6 files changed, 282 insertions(+), 11 deletions(-)
 
-### 0a97276 — docs: history
+### f98f45f2 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5135,7 +5429,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
  1 file changed, 27 insertions(+), 4 deletions(-)
 
-### a3caf31 — wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
+### 4697d832 — wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5144,7 +5438,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/test_catalogue_prepare.py |  87 +++++++++--
  2 files changed, 295 insertions(+), 57 deletions(-)
 
-### 079b586 — docs: history
+### 9be95f61 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5152,7 +5446,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 +++++++++++++++++++++++++++---
  1 file changed, 27 insertions(+), 3 deletions(-)
 
-### e33b973 — wip(discover B1): YouTube URLs answer 403 until 'available_at' (yt-dlp sleeps for it): the sidecar returns it, Resolved carries it, the canary waits before its ranged GET; the canary shares the live cache and logs a per-probe summary with excused probes marked (found by a real update run)
+### e51f9828 — wip(discover B1): YouTube URLs answer 403 until 'available_at' (yt-dlp sleeps for it): the sidecar returns it, Resolved carries it, the canary waits before its ranged GET; the canary shares the live cache and logs a per-probe summary with excused probes marked (found by a real update run)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5166,7 +5460,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  extract/src/chorus_extract/handlers.py             |  3 +++
  7 files changed, 49 insertions(+), 11 deletions(-)
 
-### 18e2cfc — docs: history
+### 9004b39e — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5174,7 +5468,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 48 +++++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 43 insertions(+), 5 deletions(-)
 
-### 7ebdc7f — wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
+### da56c44f — wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5201,7 +5495,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 244 +++++++++++++-
  20 files changed, 1065 insertions(+), 46 deletions(-)
 
-### 98d4e5f — docs: history
+### 41e58045 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5209,7 +5503,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++--------
  1 file changed, 32 insertions(+), 8 deletions(-)
 
-### a039bcc — docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+### 709b3d1f — docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5221,7 +5515,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DISCOVERY.md | 1 +
  5 files changed, 13 insertions(+), 6 deletions(-)
 
-### 24f6ad6 — docs: history
+### 4afdda01 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5229,7 +5523,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 52 +++++++++++++++++++++++++++++++++++++++++++---------
  1 file changed, 43 insertions(+), 9 deletions(-)
 
-### 2407fd0 — wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
+### ae01e189 — wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5247,7 +5541,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  extract/requirements-deps.txt                      | 561 +++++++++++++++++++++
  11 files changed, 2110 insertions(+), 2 deletions(-)
 
-### d9169d4 — docs: history
+### 17ed7755 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5255,7 +5549,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++-----
  1 file changed, 32 insertions(+), 5 deletions(-)
 
-### 7de5ba7 — wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
+### 7e73925b — wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5264,7 +5558,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/17-catalogue-tiers.md | 177 ++++++++++++++++++++++++++++++++++++
  2 files changed, 216 insertions(+), 22 deletions(-)
 
-### 45fd86e — docs: history
+### 33fb36d8 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5272,7 +5566,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 25 ++++++++++++++++++++-----
  1 file changed, 20 insertions(+), 5 deletions(-)
 
-### 7ef4281 — feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
+### 1587e9ab — feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5282,10 +5576,10 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md                            | 71 +++++++++++++++++++++++++++---
  docs/ROADMAP.md                            |  3 +-
  docs/design/CAPABILITIES.md                |  2 +
- docs/design/LYRICS.md                      | 25 +++++++++--
- 6 files changed, 129 insertions(+), 15 deletions(-)
+ docs/design/LYRICS.md                      | 23 ++++++++--
+ 6 files changed, 128 insertions(+), 14 deletions(-)
 
-### c5ed747 — docs: history
+### ec3c018e — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5293,7 +5587,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 128 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 123 insertions(+), 5 deletions(-)
 
-### a17e3f9 — test(store): name the new lyrics-candidate test files (G-220)
+### 00013c99 — test(store): name the new lyrics-candidate test files (G-220)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5301,7 +5595,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/lyrics.rs | 2 ++
  1 file changed, 2 insertions(+)
 
-### 1e717d6 — wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
+### eef2f546 — wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5347,7 +5641,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                         | 225 +++++++++
  39 files changed, 2200 insertions(+), 18 deletions(-)
 
-### 07b6e47 — wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
+### ada81dbd — wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5355,7 +5649,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-server/src/main.rs | 9 +++++----
  1 file changed, 5 insertions(+), 4 deletions(-)
 
-### c3be792 — wip(lyrics): client-core LyricsStore asks the server to look a song up now when it has nothing synced, once per song per session (G-220); OpenAPI + web types for the fetch route
+### 7b4d03e8 — wip(lyrics): client-core LyricsStore asks the server to look a song up now when it has nothing synced, once per song per session (G-220); OpenAPI + web types for the fetch route
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5365,7 +5659,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts               | 74 +++++++++++++++++++++++++++
  3 files changed, 231 insertions(+), 2 deletions(-)
 
-### d725a7b — wip(lyrics): on-demand LRCLIB lookup (G-220): POST /api/library/recordings/{id}/lyrics/fetch through an API port sharing the sweep's client; sweep gate now 'no synced version and no instrumental verdict' (plain-only songs asked after wordless ones); store lyrics_lookup reader — OpenAPI bless, client-core call, tests pending
+### 3fc98022 — wip(lyrics): on-demand LRCLIB lookup (G-220): POST /api/library/recordings/{id}/lyrics/fetch through an API port sharing the sweep's client; sweep gate now 'no synced version and no instrumental verdict' (plain-only songs asked after wordless ones); store lyrics_lookup reader — OpenAPI bless, client-core call, tests pending
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5382,7 +5676,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/lyrics.rs                   | 33 ++++++++
  10 files changed, 312 insertions(+), 35 deletions(-)
 
-### aafc229 — docs: history
+### e80fa527 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5390,7 +5684,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 34 +++++++++++++++++++++++++++++-----
  1 file changed, 29 insertions(+), 5 deletions(-)
 
-### 785095b — wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+### 855d57e8 — wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5399,7 +5693,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/test_catalogue_prepare.py |  93 ++++++++
  2 files changed, 476 insertions(+)
 
-### 0d4d619 — docs: history
+### 39755064 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5407,7 +5701,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 71 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 65 insertions(+), 6 deletions(-)
 
-### 542d002 — feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
+### b02072e0 — feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5423,7 +5717,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                  |  33 +++++++--
  9 files changed, 303 insertions(+), 82 deletions(-)
 
-### cefa9f1 — feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
+### 520049b4 — feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5432,7 +5726,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts |  3 +++
  2 files changed, 17 insertions(+)
 
-### 8840890 — wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
+### a12e69d0 — wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5460,7 +5754,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-providers/tests/it/main.rs           |   1 +
  21 files changed, 3082 insertions(+), 2 deletions(-)
 
-### 0636138 — wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
+### 5b9f0c0c — wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5478,7 +5772,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/settings.rs                |  5 ++
  11 files changed, 191 insertions(+), 24 deletions(-)
 
-### 2720fbb — docs: history
+### 791b3202 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5486,7 +5780,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++-----
  1 file changed, 31 insertions(+), 5 deletions(-)
 
-### 39ffbb1 — wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+### 3b5aa5fb — wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5497,7 +5791,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/test_catalogue_prepare.py             | 232 ++++++
  4 files changed, 1426 insertions(+)
 
-### c9ae3e6 — docs: history
+### cb76e41f — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5505,7 +5799,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 ++++++++++++++++++++++++++----
  1 file changed, 26 insertions(+), 4 deletions(-)
 
-### fd0dee0 — docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+### d6e6a076 — docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5515,7 +5809,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/IDENTITY.md |  7 +++++++
  3 files changed, 24 insertions(+), 4 deletions(-)
 
-### 9095f41 — wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+### 93424c2f — wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5532,7 +5826,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  extract/uv.lock                        | 688 +++++++++++++++++++++++++++++++++
  10 files changed, 1585 insertions(+)
 
-### e43e1bf — docs: history
+### 9b860f76 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5540,7 +5834,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
  1 file changed, 27 insertions(+), 4 deletions(-)
 
-### f31e957 — docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
+### f6c74322 — docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5553,7 +5847,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md              |  4 ++--
  6 files changed, 77 insertions(+), 41 deletions(-)
 
-### d291a95 — docs: history
+### 9c2ac3cb — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5561,7 +5855,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 34 ++++++++++++++++++++++++++++++----
  1 file changed, 30 insertions(+), 4 deletions(-)
 
-### 394a0aa — docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
+### f92535fa — docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5577,7 +5871,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  .../plan-history/roadmap-2026-12-09-to-12-11.md    | 280 +++++++++
  9 files changed, 751 insertions(+), 292 deletions(-)
 
-### c295e60 — docs: history
+### b5859ee5 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5585,7 +5879,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 ++++++++++++++++++++++++----
  1 file changed, 24 insertions(+), 4 deletions(-)
 
-### e9484ed — fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
+### 80cf2373 — fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5595,7 +5889,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/scanner/lyrics_tests.rs | 24 ++++++++++++++++++++++
  3 files changed, 46 insertions(+), 6 deletions(-)
 
-### 069517b — docs: history
+### 841efb89 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5603,7 +5897,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 ++++++++++++++++++++++++----
  1 file changed, 24 insertions(+), 4 deletions(-)
 
-### 0685e24 — docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
+### 5c54df51 — docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5613,7 +5907,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TAGS-AND-RENAMER.md | 43 ++++++++++++++++++++++++++++++++---------
  3 files changed, 69 insertions(+), 12 deletions(-)
 
-### 21ca956 — docs: history
+### 21ca956d — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5621,7 +5915,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 ++++++++++++++++++++++++----
  1 file changed, 24 insertions(+), 4 deletions(-)
 
-### a6bd588 — feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
+### a6bd588d — feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5631,7 +5925,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/GAPS.md                        |   8 +--
  3 files changed, 168 insertions(+), 6 deletions(-)
 
-### cbaf00e — docs: history
+### cbaf00e8 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5639,7 +5933,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 42 ++++++++++++++++++++++++++++++++++++++----
  1 file changed, 38 insertions(+), 4 deletions(-)
 
-### c63a38c — feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
+### c63a38c5 — feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5654,7 +5948,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/GAPS.md                             |  8 ++++----
  8 files changed, 68 insertions(+), 19 deletions(-)
 
-### 8c1d029 — docs(connect): gap ids on the two-layer note
+### 8c1d0297 — docs(connect): gap ids on the two-layer note
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5662,7 +5956,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CONNECT.md | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 
-### adad9e9 — docs: history
+### adad9e95 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5670,7 +5964,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 65 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 61 insertions(+), 4 deletions(-)
 
-### cda810d — feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
+### cda810d7 — feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5690,7 +5984,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                     | 135 +++++++
  13 files changed, 726 insertions(+), 44 deletions(-)
 
-### 045ffe1 — wip(queue): workspace compiles on the two-layer queue; 4 tests to adapt (TUI reorder within the user queue, v1 dangling current, the DTO must carry the layers, openapi)
+### 045ffe1e — wip(queue): workspace compiles on the two-layer queue; 4 tests to adapt (TUI reorder within the user queue, v1 dangling current, the DTO must carry the layers, openapi)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5705,7 +5999,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/src/app.rs                  |  4 +--
  8 files changed, 37 insertions(+), 29 deletions(-)
 
-### 6c714c6 — wip(queue): the two-layer queue in chorus-domain (context + user queue, shuffle order, Advance/Previous, v1 read path); 16 tests incl. a 5000-case proptest (G-113, G-151)
+### 6c714c62 — wip(queue): the two-layer queue in chorus-domain (context + user queue, shuffle order, Advance/Previous, v1 read path); 16 tests incl. a 5000-case proptest (G-113, G-151)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5715,7 +6009,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-domain/src/queue/tests.rs            | 300 +++++++
  3 files changed, 998 insertions(+), 177 deletions(-)
 
-### 846da29 — docs: history
+### 846da297 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5723,7 +6017,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 56 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 52 insertions(+), 4 deletions(-)
 
-### 78182ec — feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
+### 78182ec1 — feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5737,7 +6031,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SHUFFLE.md              |   5 +-
  7 files changed, 521 insertions(+), 7 deletions(-)
 
-### 30c837a — feat(tui): library totals on Settings (G-214)
+### 30c837ae — feat(tui): library totals on Settings (G-214)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5750,7 +6044,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CAPABILITIES.md       |  2 +-
  6 files changed, 67 insertions(+), 5 deletions(-)
 
-### 93f2034 — refactor(tui): App::run dispatches to named methods (repeat, enqueue mode, remove, search, settings, cover); long functions back to 26
+### 93f20341 — refactor(tui): App::run dispatches to named methods (repeat, enqueue mode, remove, search, settings, cover); long functions back to 26
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5759,7 +6053,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/DEBT.md                 |  8 ++---
  2 files changed, 46 insertions(+), 34 deletions(-)
 
-### 5f28803 — docs: history
+### 5f28803f — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5767,7 +6061,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 ++++++++++++++++++++++++++++----
  1 file changed, 28 insertions(+), 4 deletions(-)
 
-### afd7623 — feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
+### afd76235 — feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5781,7 +6075,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                            |  3 +-
  7 files changed, 145 insertions(+), 10 deletions(-)
 
-### d90551d — docs: history
+### d90551de — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5789,12 +6083,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 65 +++++++++++++++++++++++++++++++++++++++++++++++++++------
  1 file changed, 59 insertions(+), 6 deletions(-)
 
-### f716183 — Merge branch 'worktree-agent-a0e0518cb83ece16f'
+### f7161837 — Merge branch 'worktree-agent-a0e0518cb83ece16f'
 
 - Author: alneb
 - Date: 2026-12-11
 
-### df3deee — perf(client-core): read a whole document kind in one ordered query, not OFFSET pages (research/16 #7.2)
+### df3deee4 — perf(client-core): read a whole document kind in one ordered query, not OFFSET pages (research/16 #7.2)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5804,7 +6098,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/16-perf-static-review.md   |  3 ++-
  3 files changed, 20 insertions(+), 15 deletions(-)
 
-### ea44b3a — perf(subsonic): cache each user's marks, keyed by their newest private change and the library generation (research/16 #6); SubsonicState::new
+### ea44b3a3 — perf(subsonic): cache each user's marks, keyed by their newest private change and the library generation (research/16 #6); SubsonicState::new
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5818,7 +6112,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/16-perf-static-review.md             |  5 +++-
  7 files changed, 99 insertions(+), 21 deletions(-)
 
-### 7ccdddb — docs: history
+### 7ccdddb6 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5826,7 +6120,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 101 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 96 insertions(+), 5 deletions(-)
 
-### 5782e6d — docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
+### 5782e6d8 — docs(capabilities): a matrix row for every API operation (capability_gaps 137 → 0), gaps G-200–G-218 for the missing layers, what the matrix shows; G-112 done
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5837,7 +6131,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CAPABILITIES.md | 108 ++++++++++++++++-
  4 files changed, 133 insertions(+), 298 deletions(-)
 
-### 55b4edd — perf(caches): keep a cache's size in memory and walk only when over budget (art and transcode; research/16 #9: filling the cache was O(N²))
+### 55b4edd6 — perf(caches): keep a cache's size in memory and walk only when over budget (art and transcode; research/16 #9: filling the cache was O(N²))
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5848,7 +6142,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/16-perf-static-review.md   |  3 +-
  4 files changed, 74 insertions(+), 20 deletions(-)
 
-### 5b2eca2 — test(capabilities): the feature-propagation matrix (G-112): CAPABILITIES.md's table checked by a test, capability_gaps ratcheted in debt.py (137), TUI gaps G-157/G-158
+### 5b2eca21 — test(capabilities): the feature-propagation matrix (G-112): CAPABILITIES.md's table checked by a test, capability_gaps ratcheted in debt.py (137), TUI gaps G-157/G-158
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5862,7 +6156,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/debt.py                               |  19 +-
  7 files changed, 497 insertions(+), 47 deletions(-)
 
-### 94e974b — docs(perf): the search p99 tail is the first index build after start-up (by design)
+### 94e974bb — docs(perf): the search p99 tail is the first index build after start-up (by design)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5870,7 +6164,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/PERF.md | 8 ++++++--
  1 file changed, 6 insertions(+), 2 deletions(-)
 
-### fb96a9f — perf(harness): sample public uuids from the run DB (integer ids 404ed since the public-ids refactor), synthetic rows under the real library root (v3); A7 100k rerun recorded in PERF.md: all budgets met but PSS 282 MiB, search p99 tail ~790 ms
+### fb96a9fd — perf(harness): sample public uuids from the run DB (integer ids 404ed since the public-ids refactor), synthetic rows under the real library root (v3); A7 100k rerun recorded in PERF.md: all budgets met but PSS 282 MiB, search p99 tail ~790 ms
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5882,7 +6176,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/PERF.md             | 46 +++++++++++++++++++
  5 files changed, 127 insertions(+), 28 deletions(-)
 
-### e5efeed — docs(capabilities): the feature-propagation matrix design (G-112)
+### e5efeed4 — docs(capabilities): the feature-propagation matrix design (G-112)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5891,7 +6185,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CAPABILITIES.md | 52 +++++++++++++++++++++++++++++++++++++++++++++
  2 files changed, 53 insertions(+)
 
-### a3b892f — perf: the profile is perf-release (target/perf/ is the harness work dir); capped.sh starts sccache.service before a build
+### a3b892fe — perf: the profile is perf-release (target/perf/ is the harness work dir); capped.sh starts sccache.service before a build
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5902,7 +6196,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/perf.sh                   | 4 ++--
  4 files changed, 6 insertions(+), 6 deletions(-)
 
-### 5df381b — docs(build): sccache as its own service (a build-spawned server holds the build lock forever)
+### 5df381b1 — docs(build): sccache as its own service (a build-spawned server holds the build lock forever)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5910,7 +6204,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-build-setup.md | 10 ++++++++++
  1 file changed, 10 insertions(+)
 
-### f2e023c — docs: history
+### f2e023c1 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5918,7 +6212,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 80 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 76 insertions(+), 4 deletions(-)
 
-### 135075c — feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
+### 135075cd — feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5941,7 +6235,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                    |  22 +--
  16 files changed, 245 insertions(+), 170 deletions(-)
 
-### f7db8e9 — wip(imports): store layer for resumable imports (G-002): import_job + import_file tables, ImportJobRow, create/finish/end, running jobs for the start-up resume
+### f7db8e93 — wip(imports): store layer for resumable imports (G-002): import_job + import_file tables, ImportJobRow, create/finish/end, running jobs for the start-up resume
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5961,7 +6255,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/lib.rs                     |   2 +
  13 files changed, 745 insertions(+), 1 deletion(-)
 
-### 9c3b799 — docs(api-admin): resumable imports: where the loop lives
+### 9c3b7999 — docs(api-admin): resumable imports: where the loop lives
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5969,7 +6263,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-ADMIN.md | 5 +++--
  1 file changed, 3 insertions(+), 2 deletions(-)
 
-### beac457 — docs(api-admin): resumable imports designed (G-002, owner 2026-12-11)
+### beac4578 — docs(api-admin): resumable imports designed (G-002, owner 2026-12-11)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5977,7 +6271,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-ADMIN.md | 26 +++++++++++++++++++++++++-
  1 file changed, 25 insertions(+), 1 deletion(-)
 
-### b80c535 — docs: history
+### b80c5352 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -5985,7 +6279,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 44 ++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 40 insertions(+), 4 deletions(-)
 
-### b163694 — perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
+### b1636942 — perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6000,7 +6294,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/perf.sh                           |  9 ++++++---
  8 files changed, 70 insertions(+), 13 deletions(-)
 
-### 0862ae5 — debt: layer exemptions count only the excuse lists (EXEMPT, NO_2XX_*), not ONLINE_ONLY decisions: 57
+### 0862ae52 — debt: layer exemptions count only the excuse lists (EXEMPT, NO_2XX_*), not ONLINE_ONLY decisions: 57
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6010,7 +6304,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/debt.py    |   4 +-
  3 files changed, 39 insertions(+), 96 deletions(-)
 
-### 48a846d — docs: history
+### 48a846d0 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6018,7 +6312,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 74 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 70 insertions(+), 4 deletions(-)
 
-### 347c0ee — feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
+### 347c0ee4 — feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6053,7 +6347,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  75 ++++++++++++
  28 files changed, 516 insertions(+), 20 deletions(-)
 
-### 2f0953c — feat(client-core, tui): this device's own stream quality: Api::{device_stream_quality, set_device_stream_quality}, account_settings::{device_quality, set_device_quality, step_device}, a cycling TUI Settings row; two layer exemptions gone
+### 2f0953cd — feat(client-core, tui): this device's own stream quality: Api::{device_stream_quality, set_device_stream_quality}, account_settings::{device_quality, set_device_quality, step_device}, a cycling TUI Settings row; two layer exemptions gone
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6073,7 +6367,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                                |  3 +-
  13 files changed, 184 insertions(+), 71 deletions(-)
 
-### 5661ab8 — docs: history
+### 5661ab84 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6081,7 +6375,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 115 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 111 insertions(+), 4 deletions(-)
 
-### b877c84 — feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
+### b877c84e — feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6097,7 +6391,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts               | 11 ++---
  9 files changed, 121 insertions(+), 38 deletions(-)
 
-### c2e706c — docs(gaps): G-128 done
+### c2e706cb — docs(gaps): G-128 done
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6105,7 +6399,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/GAPS.md | 8 ++++----
  1 file changed, 4 insertions(+), 4 deletions(-)
 
-### f085da7 — docs(build): one test binary per crate measured: edit loop 162 s → 26 s, build dir 16 → 7.7 GB
+### f085da78 — docs(build): one test binary per crate measured: edit loop 162 s → 26 s, build dir 16 → 7.7 GB
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6113,7 +6407,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-build-setup.md | 42 +++++++++++++++++++++++++++++++-----------
  1 file changed, 31 insertions(+), 11 deletions(-)
 
-### 7529d22 — debt: drop 47 per-file unwrap/expect allows (the tests/it crate root allows them once); accept ignored_tests 5 → 6: lyrics' real-data test needs a folder of real .lrc files (run by hand)
+### 7529d220 — debt: drop 47 per-file unwrap/expect allows (the tests/it crate root allows them once); accept ignored_tests 5 → 6: lyrics' real-data test needs a folder of real .lrc files (run by hand)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6175,7 +6469,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/debt-baseline.json                            |   4 +-
  55 files changed, 135 insertions(+), 288 deletions(-)
 
-### 241a291 — docs: history
+### 241a2915 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6183,7 +6477,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 551 +++++++++++++++++++++++++++++++++++++++++++++-----------
  1 file changed, 445 insertions(+), 106 deletions(-)
 
-### 2b2e452 — test: one integration-test binary per crate (tests/it/main.rs) for api, client-core, providers, server, subsonic, lb; snapshot_queries stays separate (process-wide tracing subscriber)
+### 2b2e452a — test: one integration-test binary per crate (tests/it/main.rs) for api, client-core, providers, server, subsonic, lb; snapshot_queries stays separate (process-wide tracing subscriber)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6260,12 +6554,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/OPENAPI.md                             |   3 +-
  70 files changed, 452 insertions(+), 472 deletions(-)
 
-### e75a40e — Merge synced lyrics (C2): scanner, services, LRCLIB, native + Subsonic routes, client-core, TUI
+### e75a40e5 — Merge synced lyrics (C2): scanner, services, LRCLIB, native + Subsonic routes, client-core, TUI
 
 - Author: alneb
 - Date: 2026-12-11
 
-### fcf9928 — perf(store): WriteTx::record dedups with a HashSet (was Vec::contains, quadratic in changes per transaction; research/16 #1)
+### fcf99286 — perf(store): WriteTx::record dedups with a HashSet (was Vec::contains, quadratic in changes per transaction; research/16 #1)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6274,7 +6568,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/write.rs   | 10 ++++++++--
  2 files changed, 10 insertions(+), 4 deletions(-)
 
-### da37576 — docs(index): research/16
+### da375764 — docs(index): research/16
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6282,7 +6576,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/INDEX.md | 2 ++
  1 file changed, 2 insertions(+)
 
-### 32c3934 — docs: history
+### 32c3934f — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6290,7 +6584,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 72 insertions(+), 5 deletions(-)
 
-### c450066 — feat(ratings): a song's star rating wins over love/hate (G-143): 5★ love, 1★ hate, 2–4★ clear; native API and Subsonic share Scrobbles::rate_recording
+### c450066e — feat(ratings): a song's star rating wins over love/hate (G-143): 5★ love, 1★ hate, 2–4★ clear; native API and Subsonic share Scrobbles::rate_recording
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6306,7 +6600,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SCROBBLES.md                     |  3 +-
  9 files changed, 96 insertions(+), 44 deletions(-)
 
-### b32e11c — docs(perf): cold static performance review
+### b32e11c3 — docs(perf): cold static performance review
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6314,7 +6608,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/16-perf-static-review.md | 513 +++++++++++++++++++++++++++++++++
  1 file changed, 513 insertions(+)
 
-### 27c8d1a — fix(domain): drop orphan combining marks in name keys (key::tests::idempotent failed on "I.¯A["); regression test
+### 27c8d1aa — fix(domain): drop orphan combining marks in name keys (key::tests::idempotent failed on "I.¯A["); regression test
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6322,7 +6616,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-domain/src/key.rs | 18 +++++++++++++++++-
  1 file changed, 17 insertions(+), 1 deletion(-)
 
-### 5db73ee — debt: docs/scripts/debt.py measures the debt into a generated docs/DEBT.md; the gate ratchets it (G-110, first slice)
+### 5db73ee3 — debt: docs/scripts/debt.py measures the debt into a generated docs/DEBT.md; the gate ratchets it (G-110, first slice)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6334,7 +6628,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/gate.sh    |   2 +
  5 files changed, 870 insertions(+)
 
-### 1867a7f — fix(tui): clippy match_same_arms in the lyrics test helper
+### 1867a7f3 — fix(tui): clippy match_same_arms in the lyrics test helper
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6342,7 +6636,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/src/ui/views.rs | 3 +--
  1 file changed, 1 insertion(+), 2 deletions(-)
 
-### fb3290d — docs(build): measured before/after; the bottleneck is 28 test crates, not linking
+### fb3290d1 — docs(build): measured before/after; the bottleneck is 28 test crates, not linking
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6350,7 +6644,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-build-setup.md | 23 +++++++++++++++++------
  1 file changed, 17 insertions(+), 6 deletions(-)
 
-### 09b8cc6 — docs: history
+### 09b8cc69 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6358,12 +6652,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 109 +++++++++++++++++++++++++++++++++++++++++++++++---------
  1 file changed, 92 insertions(+), 17 deletions(-)
 
-### 4e5a94d — Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
+### 4e5a94df — Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
 
 - Author: alneb
 - Date: 2026-12-11
 
-### 7b14cbb — docs: history
+### 7b14cbbd — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6371,7 +6665,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 138 +++++++++++++++++++++++++++++++++++++-------------------
  1 file changed, 92 insertions(+), 46 deletions(-)
 
-### 534c463 — docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
+### 534c4637 — docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6383,12 +6677,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DISCOVERY.md | 1039 ++++++++++++++++++++++++++++++++++++++++++++++
  5 files changed, 1148 insertions(+), 35 deletions(-)
 
-### ffdaae1 — Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
+### ffdaae1d — Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
 
 - Author: alneb
 - Date: 2026-12-11
 
-### b2abebe — docs: history
+### b2abebec — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6396,7 +6690,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 237 ++++++++++++++++++++++++++++++++++----------------------
  1 file changed, 143 insertions(+), 94 deletions(-)
 
-### 6320531 — docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
+### 63205315 — docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6406,7 +6700,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 13 +++++++++++--
  3 files changed, 16 insertions(+), 2 deletions(-)
 
-### d6bb3b4 — docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
+### d6bb3b48 — docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6415,12 +6709,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TAGS-AND-RENAMER.md | 532 ++++++++++++++++++++++++++++++++++++++++
  2 files changed, 553 insertions(+), 9 deletions(-)
 
-### 4272692 — Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
+### 4272692f — Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
 
 - Author: alneb
 - Date: 2026-12-11
 
-### 817a924 — docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
+### 817a9243 — docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6428,7 +6722,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/13-discovery.md | 653 ++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 653 insertions(+)
 
-### 54652aa — docs: history
+### 54652aa1 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6436,7 +6730,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
  1 file changed, 29 insertions(+), 4 deletions(-)
 
-### 697f32f — docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+### 697f32fa — docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6448,7 +6742,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SHUFFLE.md | 108 ++++++++++++++++++++-----------------------------
  5 files changed, 56 insertions(+), 69 deletions(-)
 
-### f4f1a15 — docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
+### f4f1a15e — docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6456,7 +6750,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/15-tag-writing-renaming.md | 263 +++++++++++++++++++++++++++++++
  1 file changed, 263 insertions(+)
 
-### 054fd65 — docs: history
+### 054fd650 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6464,7 +6758,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 26 ++++++++++++++++++++++----
  1 file changed, 22 insertions(+), 4 deletions(-)
 
-### 18b592d — docs(gaps): register the shuffle design's G-150–G-156
+### 18b592dc — docs(gaps): register the shuffle design's G-150–G-156
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6472,7 +6766,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/GAPS.md | 19 +++++++++++++------
  1 file changed, 13 insertions(+), 6 deletions(-)
 
-### deb52ce — docs: history
+### deb52ce8 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6480,7 +6774,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 ++++++++++++++++++++++-----
  1 file changed, 22 insertions(+), 5 deletions(-)
 
-### e9e3918 — docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
+### e9e3918a — docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6488,7 +6782,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SHUFFLE.md | 728 +++++++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 728 insertions(+)
 
-### 6a06b9c — docs: history
+### 6a06b9c6 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6496,7 +6790,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 339 +++++++++++++++++++++++++++++++++++++++++++++++---------
  1 file changed, 289 insertions(+), 50 deletions(-)
 
-### 266cd26 — docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
+### 266cd26c — docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6504,7 +6798,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/14-shuffle.md | 211 ++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 211 insertions(+)
 
-### 5627aef — test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
+### 5627aef1 — test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6513,17 +6807,17 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-subsonic/tests/http.rs     | 47 ++++++++++++++++++++++++++++-
  2 files changed, 98 insertions(+), 1 deletion(-)
 
-### 89400ef — merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
+### 89400ef0 — merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
 
 - Author: alneb
 - Date: 2026-12-11
 
-### b5ca204 — merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
+### b5ca2046 — merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
 
 - Author: alneb
 - Date: 2026-12-11
 
-### 58a4cfe — docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
+### 58a4cfe3 — docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6532,7 +6826,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/PERF.md   | 41 +++++++++++++++++++++++++++++++++++++++++
  2 files changed, 42 insertions(+), 1 deletion(-)
 
-### 5b455a8 — docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
+### 5b455a81 — docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6540,7 +6834,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SCROBBLES.md | 3 ++-
  1 file changed, 2 insertions(+), 1 deletion(-)
 
-### 7fb2055 — feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
+### 7fb20554 — feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6558,7 +6852,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts            | 79 +++++++++++++++++++++++++++++++
  11 files changed, 221 insertions(+), 18 deletions(-)
 
-### d1dbff2 — docs: history
+### d1dbff2c — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6566,7 +6860,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 26 ++++++++++++++++++++++----
  1 file changed, 22 insertions(+), 4 deletions(-)
 
-### 734f004 — docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
+### 734f0043 — docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6574,7 +6868,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 45 ++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 42 insertions(+), 3 deletions(-)
 
-### 9f0d7f9 — docs: history
+### 9f0d7f9a — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6582,7 +6876,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++-------
  1 file changed, 40 insertions(+), 7 deletions(-)
 
-### a5679a5 — docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
+### a5679a53 — docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6599,7 +6893,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md               |   8 +-
  10 files changed, 354 insertions(+), 35 deletions(-)
 
-### 6079960 — test: assert_eq on empty lyrics (clippy assert_is_empty)
+### 60799600 — test: assert_eq on empty lyrics (clippy assert_is_empty)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6609,7 +6903,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/src/ui/views.rs         | 2 +-
  3 files changed, 5 insertions(+), 5 deletions(-)
 
-### 09e7c7b — feat(api): lyrics in the OpenAPI snapshot and the web client types
+### 09e7c7ba — feat(api): lyrics in the OpenAPI snapshot and the web client types
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6618,7 +6912,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts | 118 ++++++++++++++++++++++
  2 files changed, 363 insertions(+)
 
-### 4da0bf2 — docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
+### 4da0bf2b — docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6628,7 +6922,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/tui-demo.sh |  4 +++-
  3 files changed, 25 insertions(+), 1 deletion(-)
 
-### 573926a — perf(client-core): put_many writes a snapshot page in three statements
+### 573926a0 — perf(client-core): put_many writes a snapshot page in three statements
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6637,7 +6931,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/src/sync.rs   |  8 +---
  2 files changed, 49 insertions(+), 24 deletions(-)
 
-### 2446dfb — docs: history
+### 2446dfb9 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6645,7 +6939,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 ++++++++++++++++++++++++------
  1 file changed, 24 insertions(+), 6 deletions(-)
 
-### f0536a3 — docs(art): owner decided embedded cover always wins, even over a larger sidecar
+### f0536a32 — docs(art): owner decided embedded cover always wins, even over a larger sidecar
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6653,7 +6947,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/COVER-ART.md | 13 +++++++------
  1 file changed, 7 insertions(+), 6 deletions(-)
 
-### f48ee08 — docs: history
+### f48ee080 — docs: history
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6661,12 +6955,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 171 +++++++++++++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 156 insertions(+), 15 deletions(-)
 
-### 24041c4 — merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
+### 24041c42 — merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
 
 - Author: alneb
 - Date: 2026-12-11
 
-### 1706a36 — style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
+### 1706a36b — style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6681,7 +6975,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-subsonic/tests/http.rs         | 5 ++++-
  8 files changed, 20 insertions(+), 8 deletions(-)
 
-### 7a9c14b — fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
+### 7a9c14bf — fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6692,7 +6986,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/scanner.rs      |  4 ++--
  4 files changed, 30 insertions(+), 18 deletions(-)
 
-### cf16fa8 — wip(tui): syncing line in the Library header, progressive reload, render test
+### cf16fa8b — wip(tui): syncing line in the Library header, progressive reload, render test
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6702,7 +6996,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/tests/render.rs | 24 +++++++++++++++++--
  3 files changed, 81 insertions(+), 6 deletions(-)
 
-### 42bd723 — style: rustfmt the snapshot batching
+### 42bd7230 — style: rustfmt the snapshot batching
 
 - Author: alneb
 - Date: 2026-12-11
@@ -6715,12 +7009,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/catalog.rs       |  6 ++++-
  6 files changed, 61 insertions(+), 25 deletions(-)
 
-### f5c8972 — merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
+### f5c89720 — merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
 
 - Author: alneb
 - Date: 2026-12-10
 
-### fec92e4 — wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
+### fec92e41 — wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6730,7 +7024,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/session.rs | 4 ++--
  3 files changed, 12 insertions(+), 4 deletions(-)
 
-### fa0aa9b — test(services): the scan's lyrics fixture uses the test store with a library dir
+### fa0aa9bd — test(services): the scan's lyrics fixture uses the test store with a library dir
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6738,7 +7032,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/scanner/lyrics_tests.rs | 27 +++++++++++-----------
  1 file changed, 13 insertions(+), 14 deletions(-)
 
-### 6b955a8 — wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
+### 6b955a87 — wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6751,7 +7045,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/sync.rs  |  36 ++++++-
  6 files changed, 262 insertions(+), 42 deletions(-)
 
-### 5567615 — wip(api): openapi and web types for SnapshotPage
+### 55676154 — wip(api): openapi and web types for SnapshotPage
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6760,7 +7054,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts |  275 ++++----
  2 files changed, 986 insertions(+), 971 deletions(-)
 
-### d5c935a — wip: playlist ownership transfer (store, services, API, client-core); gates pending
+### d5c935a7 — wip: playlist ownership transfer (store, services, API, client-core); gates pending
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6781,7 +7075,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CLIENT-CORE.md                         |  2 +
  14 files changed, 253 insertions(+), 8 deletions(-)
 
-### 5469565 — style: rustfmt the lyrics changes
+### 54695650 — style: rustfmt the lyrics changes
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6804,7 +7098,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/lyrics.rs                   | 11 ++++----
  16 files changed, 95 insertions(+), 51 deletions(-)
 
-### 8e7cdd2 — refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
+### 8e7cdd25 — refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6812,7 +7106,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-server/src/main.rs | 46 ++++++++++++++++++++++++++++------------
  1 file changed, 32 insertions(+), 14 deletions(-)
 
-### 7204079 — wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
+### 72040798 — wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6824,7 +7118,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/sync.rs              |  16 +++
  5 files changed, 321 insertions(+), 93 deletions(-)
 
-### 4fddaab — wip(store): batched detail reads for the snapshot pages (fixed statements per page)
+### 4fddaab8 — wip(store): batched detail reads for the snapshot pages (fixed statements per page)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6856,7 +7150,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/copy_pin.rs                |  30 +-
  25 files changed, 918 insertions(+), 443 deletions(-)
 
-### 548447a — wip(docs): lyrics as built
+### 548447ac — wip(docs): lyrics as built
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6871,7 +7165,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md         | 15 ++++++++----
  8 files changed, 71 insertions(+), 30 deletions(-)
 
-### d16374f — wip(tui): synced lyrics on Now playing
+### d16374fd — wip(tui): synced lyrics on Now playing
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6883,7 +7177,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/tests/render.rs |  15 ++++-
  5 files changed, 187 insertions(+), 9 deletions(-)
 
-### c94b5d6 — wip(server): lyrics wiring (LRCLIB task, --lrclib)
+### c94b5d69 — wip(server): lyrics wiring (LRCLIB task, --lrclib)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6894,7 +7188,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-server/tests/e2e.rs  |   5 +-
  4 files changed, 170 insertions(+), 3 deletions(-)
 
-### e094019 — wip(client-core): lyrics cache and current line
+### e094019a — wip(client-core): lyrics cache and current line
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6908,7 +7202,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/parity.rs |   1 +
  7 files changed, 172 insertions(+), 2 deletions(-)
 
-### 16088ec — wip(api,subsonic): lyrics routes, getLyricsBySongId and getLyrics
+### 16088ec3 — wip(api,subsonic): lyrics routes, getLyricsBySongId and getLyrics
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6922,7 +7216,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/lyrics.rs      | 128 ++++++++++++++++++++++++++++++++
  7 files changed, 325 insertions(+), 3 deletions(-)
 
-### dded6b6 — wip(services): scan embedded lyrics and .lrc sidecars; lyrics service and LRCLIB fetch
+### dded6b61 — wip(services): scan embedded lyrics and .lrc sidecars; lyrics service and LRCLIB fetch
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6936,7 +7230,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/scanner/lyrics_tests.rs | 114 ++++++++++
  7 files changed, 803 insertions(+), 35 deletions(-)
 
-### c0f016d — wip(providers): LRCLIB client
+### c0f016d3 — wip(providers): LRCLIB client
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6946,7 +7240,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-providers/tests/lrclib_client.rs |  50 +++++++
  3 files changed, 231 insertions(+), 1 deletion(-)
 
-### 9a3a35f — wip(store): lyrics storage (embedded, sidecar, fetched versions; lyrics_lookup), audio-only file counts
+### 9a3a35f3 — wip(store): lyrics storage (embedded, sidecar, fetched versions; lyrics_lookup), audio-only file counts
 
 - Author: alneb
 - Date: 2026-12-10
@@ -6973,7 +7267,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/merge.rs                   |   1 +
  20 files changed, 764 insertions(+), 10 deletions(-)
 
-### 20d9e01 — wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
+### 20d9e018 — wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7002,7 +7296,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 46 ++++++++++++--
  22 files changed, 487 insertions(+), 43 deletions(-)
 
-### e9f36b2 — chore(api): openapi + TS client for the cover size parameter
+### e9f36b28 — chore(api): openapi + TS client for the cover size parameter
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7011,7 +7305,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts | 15 +++++++++++++++
  2 files changed, 48 insertions(+)
 
-### a5362b8 — docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
+### a5362b82 — docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7028,7 +7322,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md       |   3 +-
  10 files changed, 201 insertions(+), 13 deletions(-)
 
-### 68afb33 — feat(art): serve cover art embedded in audio files, from a server-side art cache
+### 68afb337 — feat(art): serve cover art embedded in audio files, from a server-side art cache
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7059,12 +7353,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/tests/render.rs                  |   1 +
  24 files changed, 897 insertions(+), 70 deletions(-)
 
-### 6c66295 — Merge branch 'main' into worktree-agent-ae19dc76045fd97d7 (cover-art and adapter follow-ups, before the TUI lyrics view)
+### 6c662956 — Merge branch 'main' into worktree-agent-ae19dc76045fd97d7 (cover-art and adapter follow-ups, before the TUI lyrics view)
 
 - Author: alneb
 - Date: 2026-12-10
 
-### 011589f — feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
+### 011589fd — feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7074,7 +7368,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/LYRICS.md              |   4 +-
  3 files changed, 879 insertions(+), 2 deletions(-)
 
-### 300c991 — docs: history
+### 300c991c — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7082,17 +7376,17 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 140 ++++++++++++++++++++++++++++++++++++++++++++++++++------
  1 file changed, 126 insertions(+), 14 deletions(-)
 
-### bf704dc — merge: adapter follow-ups (read-only settings, 409, setRating feelings, deleted_before, chorus-lb behind services) (session 012)
+### bf704dc5 — merge: adapter follow-ups (read-only settings, 409, setRating feelings, deleted_before, chorus-lb behind services) (session 012)
 
 - Author: alneb
 - Date: 2026-12-10
 
-### 5d552cd — Merge branch 'main' into worktree-agent-ad3605bc848e49473
+### 5d552cd1 — Merge branch 'main' into worktree-agent-ad3605bc848e49473
 
 - Author: alneb
 - Date: 2026-12-10
 
-### 3f9c75c — docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
+### 3f9c75c3 — docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7103,7 +7397,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SETTINGS.md   | 21 ++++++++++++++-------
  4 files changed, 42 insertions(+), 19 deletions(-)
 
-### 84898ce — test(client-core): the stream-quality exemptions state the real reason
+### 84898ce9 — test(client-core): the stream-quality exemptions state the real reason
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7111,7 +7405,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/layers.rs | 8 ++++++--
  1 file changed, 6 insertions(+), 2 deletions(-)
 
-### 090e427 — refactor(lb): chorus-lb reaches the store only through chorus-services
+### 090e427b — refactor(lb): chorus-lb reaches the store only through chorus-services
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7127,7 +7421,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/scrobble/mod.rs |  6 ++++++
  9 files changed, 42 insertions(+), 16 deletions(-)
 
-### 7b7b112 — feat(wire): the listen import report carries deleted_before (tombstoned listens)
+### 7b7b1125 — feat(wire): the listen import report carries deleted_before (tombstoned listens)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7139,7 +7433,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts             |  6 ++++++
  5 files changed, 47 insertions(+), 1 deletion(-)
 
-### 13c17d4 — feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
+### 13c17d4a — feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7149,7 +7443,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-subsonic/tests/http.rs         | 34 ++++++++++++++++++++++
  3 files changed, 95 insertions(+), 5 deletions(-)
 
-### 9354e48 — fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
+### 9354e485 — fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7159,7 +7453,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-api/tests/admin.rs      | 16 ++++++++++++++++
  3 files changed, 39 insertions(+), 14 deletions(-)
 
-### d4b4e0e — docs: history
+### d4b4e0e7 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7167,7 +7461,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 17 +++++++++++++----
  1 file changed, 13 insertions(+), 4 deletions(-)
 
-### c2d64b0 — docs: history, session 012 continuation
+### c2d64b04 — docs: history, session 012 continuation
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7175,7 +7469,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 241 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 226 insertions(+), 15 deletions(-)
 
-### 3f18d08 — style(tui): last clippy semicolon and rustfmt after the art merge
+### 3f18d08e — style(tui): last clippy semicolon and rustfmt after the art merge
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7183,7 +7477,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/src/ui/views.rs | 3 ++-
  1 file changed, 2 insertions(+), 1 deletion(-)
 
-### 7aeae6a — feat(api): the admin settings carry library_read_only and playlist_import_at_scan
+### 7aeae6ad — feat(api): the admin settings carry library_read_only and playlist_import_at_scan
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7197,7 +7491,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                  | 19 +++++++++++++++++-
  7 files changed, 113 insertions(+), 19 deletions(-)
 
-### 96a7806 — style(tui): clippy semicolons after the art merge
+### 96a78065 — style(tui): clippy semicolons after the art merge
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7206,12 +7500,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/src/ui/views.rs | 2 +-
  2 files changed, 2 insertions(+), 2 deletions(-)
 
-### 2385a79 — merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
+### 2385a794 — merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
 
 - Author: alneb
 - Date: 2026-12-10
 
-### d5ddcb1 — docs: history
+### d5ddcb1f — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7219,7 +7513,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 144 +++++++++++++++++++++++++++++++++++++++++++-------------
  1 file changed, 112 insertions(+), 32 deletions(-)
 
-### 4dcddf5 — docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
+### 4dcddf5a — docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7229,7 +7523,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/LYRICS.md | 254 ++++++++++++++++++++++++++++++++++++++++++++++++++
  3 files changed, 269 insertions(+), 6 deletions(-)
 
-### 06becf3 — docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+### 06becf30 — docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7238,7 +7532,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md | 50 ++++++++++++++++++++++++++++++++++++++++++++------
  2 files changed, 46 insertions(+), 6 deletions(-)
 
-### 1f3b3ae — fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+### 1f3b3ae6 — fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7253,7 +7547,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/tests/render.rs |   8 +-
  8 files changed, 770 insertions(+), 142 deletions(-)
 
-### d5f85fe — build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+### d5f85feb — build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7261,7 +7555,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  Cargo.toml | 25 +++++++++++++++++++++++++
  1 file changed, 25 insertions(+)
 
-### 181530a — fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+### 181530a6 — fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7270,7 +7564,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/src/media_keys.rs |  50 ++++++--
  2 files changed, 189 insertions(+), 31 deletions(-)
 
-### febd513 — style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+### febd5134 — style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7286,7 +7580,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/src/ui/overlay.rs        | 13 +++++++++----
  9 files changed, 69 insertions(+), 36 deletions(-)
 
-### 9ce3031 — docs: history
+### 9ce3031f — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7294,7 +7588,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 210 ++++++++++++++++++++++++++++++++++++++++++++++++--------
  1 file changed, 182 insertions(+), 28 deletions(-)
 
-### 3c4f594 — refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
+### 3c4f5941 — refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7302,12 +7596,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-subsonic/src/lib.rs | 49 +++++++++++++++++++++------------------
  1 file changed, 26 insertions(+), 23 deletions(-)
 
-### 34ac2bc — merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
+### 34ac2bca — merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
 
 - Author: alneb
 - Date: 2026-12-10
 
-### d43ee62 — docs: history
+### d43ee627 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7315,7 +7609,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 201 ++++++++++++++++++++++++++++++++++++++++++++++++++------
  1 file changed, 180 insertions(+), 21 deletions(-)
 
-### d3367a4 — feat(api): a device key may read and set its own device's stream quality (owner, session 012)
+### d3367a49 — feat(api): a device key may read and set its own device's stream quality (owner, session 012)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7328,7 +7622,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts           | 16 +++++---
  6 files changed, 139 insertions(+), 36 deletions(-)
 
-### c733879 — docs: history
+### c7338790 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7336,12 +7630,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 168 ++++++++++++++++++++++++++++++++++++++++++++++++--------
  1 file changed, 145 insertions(+), 23 deletions(-)
 
-### 431e3c3 — merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
+### 431e3c3a — merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
 
 - Author: alneb
 - Date: 2026-12-10
 
-### 2a0ea8d — docs: history
+### 2a0ea8d9 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7349,7 +7643,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 164 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 158 insertions(+), 6 deletions(-)
 
-### 43ab495 — feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
+### 43ab4950 — feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7379,12 +7673,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SCROBBLES.md                           | 12 +--
  23 files changed, 359 insertions(+), 55 deletions(-)
 
-### 9332478 — Merge branch 'main' into services-refactor
+### 93324785 — Merge branch 'main' into services-refactor
 
 - Author: alneb
 - Date: 2026-12-10
 
-### df85199 — docs: history
+### df851994 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7392,7 +7686,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++--------
  1 file changed, 31 insertions(+), 8 deletions(-)
 
-### 6e65e68 — feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
+### 6e65e689 — feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7404,7 +7698,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                |  3 +++
  5 files changed, 63 insertions(+), 5 deletions(-)
 
-### f85db05 — test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
+### f85db05e — test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7417,7 +7711,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CLIENT-CORE.md                     | 179 +++++++++++
  6 files changed, 657 insertions(+), 123 deletions(-)
 
-### ac3b79a — docs: history
+### ac3b79a6 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7425,12 +7719,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 35 ++++++++++++++++++++++++++---------
  1 file changed, 26 insertions(+), 9 deletions(-)
 
-### 319253c — merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+### 319253c6 — merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
 
 - Author: alneb
 - Date: 2026-12-10
 
-### 35bfa9a — docs: history
+### 35bfa9aa — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7438,7 +7732,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 110 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 104 insertions(+), 6 deletions(-)
 
-### 5d8a84e — docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
+### 5d8a84e5 — docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7448,7 +7742,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md         | 127 ++++++++++++++++++++++++++++++++++++++++++---
  3 files changed, 138 insertions(+), 7 deletions(-)
 
-### 573bfd1 — test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
+### 573bfd19 — test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7460,7 +7754,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-services.md              |  76 ++++++++++++++++++
  5 files changed, 226 insertions(+), 7 deletions(-)
 
-### fb049bf — refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
+### fb049bf4 — refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7472,7 +7766,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-subsonic/src/playlists.rs | 136 ++++++++++++--------------------
  5 files changed, 128 insertions(+), 142 deletions(-)
 
-### db08042 — refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
+### db080424 — refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7495,7 +7789,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-api/src/sync.rs       |  27 ++++------
  16 files changed, 155 insertions(+), 229 deletions(-)
 
-### e75b6a0 — refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
+### e75b6a00 — refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7511,7 +7805,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/sync.rs      |  30 +++++
  9 files changed, 406 insertions(+)
 
-### 9945bd1 — test(client-core): search test builds its Library in one initializer (clippy pedantic)
+### 9945bd13 — test(client-core): search test builds its Library in one initializer (clippy pedantic)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7519,7 +7813,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/src/search.rs | 12 +++++++-----
  1 file changed, 7 insertions(+), 5 deletions(-)
 
-### ba9b0fe — feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
+### ba9b0fe2 — feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7543,7 +7837,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/tests/render.rs   | 191 +++++++++---
  17 files changed, 2558 insertions(+), 634 deletions(-)
 
-### 7daeadf — feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
+### 7daeadf6 — feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7570,7 +7864,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |   6 +-
  20 files changed, 715 insertions(+), 108 deletions(-)
 
-### 22a6be2 — feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
+### 22a6be25 — feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7591,7 +7885,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/explore.rs        |  75 ++
  14 files changed, 2600 insertions(+), 37 deletions(-)
 
-### cdfca1b — refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
+### cdfca1b9 — refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7600,7 +7894,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-api/src/edits.rs    | 25 ++++------
  2 files changed, 49 insertions(+), 74 deletions(-)
 
-### 2b0fd84 — refactor(api): settings and library directories go through the settings service
+### 2b0fd845 — refactor(api): settings and library directories go through the settings service
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7609,7 +7903,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-api/src/settings.rs     | 18 +++++++++---------
  2 files changed, 15 insertions(+), 15 deletions(-)
 
-### d621d3e — refactor(api): library, catalogue and snapshot reads go through the library and catalog services
+### d621d3ee — refactor(api): library, catalogue and snapshot reads go through the library and catalog services
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7619,7 +7913,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-api/src/snapshot.rs |  5 ++--
  3 files changed, 55 insertions(+), 36 deletions(-)
 
-### 52d094c — refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
+### 52d094cf — refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7629,7 +7923,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-api/src/pairing.rs  | 10 +++----
  3 files changed, 46 insertions(+), 48 deletions(-)
 
-### 1309a8a — refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
+### 1309a8a0 — refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7652,7 +7946,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-services.md              | 168 +++++++++++++++++++++++++++++++++
  16 files changed, 802 insertions(+), 8 deletions(-)
 
-### d06a731 — docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
+### d06a731f — docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7687,7 +7981,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/gate.sh                   |   7 +
  28 files changed, 806 insertions(+), 172 deletions(-)
 
-### 2fbf0a8 — docs(roadmap): shuffle gets its own design pass
+### 2fbf0a8e — docs(roadmap): shuffle gets its own design pass
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7695,7 +7989,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 
-### 57134cc — docs: history
+### 57134cc9 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7703,7 +7997,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 26 ++++++++++++++++++++++----
  1 file changed, 22 insertions(+), 4 deletions(-)
 
-### d4cadc2 — docs(manual-edits): a playlist's history and undo
+### d4cadc2c — docs(manual-edits): a playlist's history and undo
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7711,7 +8005,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MANUAL-EDITS.md | 32 +++++++++++++++++++++++++++++++-
  1 file changed, 31 insertions(+), 1 deletion(-)
 
-### aafd63f — docs: history
+### aafd63f0 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7719,7 +8013,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 46 ++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 42 insertions(+), 4 deletions(-)
 
-### 168f6b1 — feat(playlists): per-playlist history of entry edits with undo (and redo)
+### 168f6b15 — feat(playlists): per-playlist history of entry edits with undo (and redo)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7747,7 +8041,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 158 ++++++++++++
  21 files changed, 1193 insertions(+), 15 deletions(-)
 
-### 4b43b1b — docs: history
+### 4b43b1ba — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7755,7 +8049,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 176 +++++++++++++++++++++++++++++++++++++++++++++++++-------
  1 file changed, 155 insertions(+), 21 deletions(-)
 
-### fdc9783 — feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
+### fdc9783e — feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7801,12 +8095,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 230 ++++++++++-
  39 files changed, 1884 insertions(+), 35 deletions(-)
 
-### 50f3f28 — Merge branch 'worktree-agent-a4a66ddbae0ad62a6'
+### 50f3f28d — Merge branch 'worktree-agent-a4a66ddbae0ad62a6'
 
 - Author: alneb
 - Date: 2026-12-10
 
-### 1ed0df0 — docs: TUI first slice as built (layout, client-core split, prior art taken, open questions 6-8), client-core session/library/playing, tui-demo.sh in the index, credits
+### 1ed0df06 — docs: TUI first slice as built (layout, client-core split, prior art taken, open questions 6-8), client-core session/library/playing, tui-demo.sh in the index, credits
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7817,7 +8111,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md         | 36 ++++++++++++++++++++++--------------
  4 files changed, 40 insertions(+), 16 deletions(-)
 
-### 48c10c9 — refactor(client-core,tui): move everything not TUI-specific into client-core
+### 48c10c9a — refactor(client-core,tui): move everything not TUI-specific into client-core
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7848,7 +8142,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-tui/tests/render.rs                  |  24 +-
  24 files changed, 1155 insertions(+), 673 deletions(-)
 
-### 362fb00 — docs: history
+### 362fb009 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7856,7 +8150,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 158 +++++++++++++++++++++++++++++++++++++++-----------------
  1 file changed, 110 insertions(+), 48 deletions(-)
 
-### df8fccb — feat(playback): stream quality per person (Wi-Fi and mobile presets) and per-device overrides; Subsonic apps get the mobile preset
+### df8fccb3 — feat(playback): stream quality per person (Wi-Fi and mobile presets) and per-device overrides; Subsonic apps get the mobile preset
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7910,12 +8204,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 126 ++++++++++++++++
  47 files changed, 1023 insertions(+), 118 deletions(-)
 
-### 0b68930 — Merge branch 'worktree-agent-aa94c3f916347b84b'
+### 0b689306 — Merge branch 'worktree-agent-aa94c3f916347b84b'
 
 - Author: alneb
 - Date: 2026-12-10
 
-### e5562dc — feat(tui): first usable slice: frame, library/queue/now/search views, transport via the player actor, help and devices overlays, tui-demo.sh
+### e5562dc4 — feat(tui): first usable slice: frame, library/queue/now/search views, transport via the player actor, help and devices overlays, tui-demo.sh
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7942,7 +8236,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/tui-demo.sh            |  164 ++++++
  20 files changed, 3989 insertions(+), 105 deletions(-)
 
-### 4ae3839 — docs: history
+### 4ae3839a — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7950,7 +8244,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 76 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 71 insertions(+), 5 deletions(-)
 
-### 1de7196 — docs(roadmap): A1–A6 and the schema phase done; A7 started; TUI started early
+### 1de7196b — docs(roadmap): A1–A6 and the schema phase done; A7 started; TUI started early
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7958,7 +8252,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 26 ++++++++++++++------------
  1 file changed, 14 insertions(+), 12 deletions(-)
 
-### 8ca1ae6 — docs(index): every doc listed (the four API design docs, the plan history files), three scripts added, entries updated to their state (A7)
+### 8ca1ae60 — docs(index): every doc listed (the four API design docs, the plan history files), three scripts added, entries updated to their state (A7)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7966,7 +8260,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/INDEX.md | 20 ++++++++++++++------
  1 file changed, 14 insertions(+), 6 deletions(-)
 
-### 36c5042 — docs(architecture): crate map, diagram and data flows as built (A7); the hexagonal rule as built; perf section corrected
+### 36c50429 — docs(architecture): crate map, diagram and data flows as built (A7); the hexagonal rule as built; perf section corrected
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7974,7 +8268,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ARCHITECTURE.md | 169 ++++++++++++++++++++++++++++++---------------------
  1 file changed, 100 insertions(+), 69 deletions(-)
 
-### 54103a9 — docs(identity): IDENTITY.md marked built / tables only / design only per section (A7); REFACTOR-base-schema §13 corrections applied; private host name removed
+### 54103a9b — docs(identity): IDENTITY.md marked built / tables only / design only per section (A7); REFACTOR-base-schema §13 corrections applied; private host name removed
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7982,7 +8276,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/IDENTITY.md | 186 +++++++++++++++++++++++++-----------------------
  1 file changed, 97 insertions(+), 89 deletions(-)
 
-### 8b061fa — docs(store): STORE.md rewritten as built (A7): table groups, keys, journal and undo, hidden rows, library directories, settings, scrobble accounts, playlists, the one-file rule; private paths removed
+### 8b061fae — docs(store): STORE.md rewritten as built (A7): table groups, keys, journal and undo, hidden rows, library directories, settings, scrobble accounts, playlists, the one-file rule; private paths removed
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7990,7 +8284,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md | 405 ++++++++++++++++++++++++++++++---------------------
  1 file changed, 236 insertions(+), 169 deletions(-)
 
-### bac9ba4 — docs: history
+### bac9ba48 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -7998,7 +8292,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
  1 file changed, 29 insertions(+), 4 deletions(-)
 
-### 7623ada — feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
+### 7623adaf — feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8013,7 +8307,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                  | 71 +++++++++++++++++++++++
  8 files changed, 239 insertions(+), 6 deletions(-)
 
-### da379cc — docs: history
+### da379ccd — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8021,7 +8315,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 37 +++++++++++++++++++++++++++++++++----
  1 file changed, 33 insertions(+), 4 deletions(-)
 
-### f2049c0 — feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
+### f2049c0a — feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8040,7 +8334,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/playlist.rs                | 241 ++++++++++++++++++---
  12 files changed, 449 insertions(+), 41 deletions(-)
 
-### bcfa51d — docs: history
+### bcfa51db — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8048,7 +8342,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 131 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 127 insertions(+), 4 deletions(-)
 
-### 5dcac28 — feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
+### 5dcac28d — feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8170,7 +8464,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 116 +++--
  115 files changed, 3407 insertions(+), 1620 deletions(-)
 
-### 1fba7be — feat(api): listens are named by uuid; Connect names devices by uuid
+### 1fba7be8 — feat(api): listens are named by uuid; Connect names devices by uuid
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8199,7 +8493,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |   62 +-
  22 files changed, 1202 insertions(+), 781 deletions(-)
 
-### 6b37dfe — feat(schema): apply the schema audit's lists, keys and indexes
+### 6b37dfe8 — feat(schema): apply the schema audit's lists, keys and indexes
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8299,7 +8593,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/per_user.rs                 |   5 +-
  93 files changed, 750 insertions(+), 409 deletions(-)
 
-### d65233a — docs: history
+### d65233ac — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8307,7 +8601,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 35 +++++++++++++++++++++++++++++++----
  1 file changed, 31 insertions(+), 4 deletions(-)
 
-### fda2633 — ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
+### fda26333 — ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8324,7 +8618,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/ci-annotate.mjs           | 87 ++++++++++++++++++++++++++++++++++
  10 files changed, 253 insertions(+), 54 deletions(-)
 
-### 55bc30a — docs: history
+### 55bc30a9 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8332,7 +8626,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 3935 +++++++++++++++++++++++--------------------------------
  1 file changed, 1662 insertions(+), 2273 deletions(-)
 
-### 87ce4fc — chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
+### 87ce4fc9 — chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8399,7 +8693,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/12-playlist-players.md               |   4 +-
  60 files changed, 1446 insertions(+), 201 deletions(-)
 
-### 52ca9cb — feat(playlists): moving the playlist folder moves the playlist files; song paths in playlist files are always relative
+### 52ca9cbe — feat(playlists): moving the playlist folder moves the playlist files; song paths in playlist files are always relative
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8415,7 +8709,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SETTINGS.md                            |   2 +-
  9 files changed, 343 insertions(+), 59 deletions(-)
 
-### 9d36ec9 — feat(personal): per-edition copy pins (copy_preference.release_id; PUT/DELETE /api/copy-pins/{recording} take an edition; copy lists say pinned_on)
+### 9d36ec92 — feat(personal): per-edition copy pins (copy_preference.release_id; PUT/DELETE /api/copy-pins/{recording} take an edition; copy lists say pinned_on)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8446,7 +8740,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  19 +++-
  24 files changed, 422 insertions(+), 91 deletions(-)
 
-### d1728b8 — docs: history, session 009 log
+### d1728b8d — docs: history, session 009 log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8454,7 +8748,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 168 +++++++++++++++++++++++++++++++++++++++++++++++++-------
  1 file changed, 147 insertions(+), 21 deletions(-)
 
-### b739c98 — feat: copy rules; several library directories; the playlist folder setting
+### b739c98a — feat: copy rules; several library directories; the playlist folder setting
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8581,7 +8875,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 528 ++++++++++++-
  120 files changed, 4776 insertions(+), 577 deletions(-)
 
-### 86703b4 — docs: history
+### 86703b4e — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8589,7 +8883,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 44 insertions(+), 3 deletions(-)
 
-### ccec1fc — test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
+### ccec1fcd — test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8603,7 +8897,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-FINISH.md              |  17 ++++-
  7 files changed, 317 insertions(+), 4 deletions(-)
 
-### 6ae58a2 — docs: history
+### 6ae58a21 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8611,7 +8905,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 73 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 70 insertions(+), 3 deletions(-)
 
-### 820802d — test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
+### 820802dd — test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8624,7 +8918,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/support/mod.rs |  13 +-
  6 files changed, 377 insertions(+), 2 deletions(-)
 
-### b5fd070 — feat(accounts): disable a user (PUT /api/admin/users/{user}/disabled, chorusd user disable|enable|list)
+### b5fd0703 — feat(accounts): disable a user (PUT /api/admin/users/{user}/disabled, chorusd user disable|enable|list)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8664,7 +8958,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  97 +++++++++++++
  33 files changed, 797 insertions(+), 133 deletions(-)
 
-### 92949eb — docs: history
+### 92949eb8 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8672,7 +8966,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 74 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 71 insertions(+), 3 deletions(-)
 
-### 3b17515 — feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
+### 3b175150 — feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8727,7 +9021,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  63 +++++----
  48 files changed, 824 insertions(+), 349 deletions(-)
 
-### 95e16df — docs: history
+### 95e16dfb — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8735,7 +9029,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 3504f26 — docs: history
+### 3504f26d — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8743,7 +9037,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 21 ++++++++++++++++-----
  1 file changed, 16 insertions(+), 5 deletions(-)
 
-### d03cf6f — docs: API-FINISH (copy pins); session log
+### d03cf6fb — docs: API-FINISH (copy pins); session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8752,7 +9046,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-FINISH.md |  3 ++-
  2 files changed, 53 insertions(+), 4 deletions(-)
 
-### 773a0c7 — feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
+### 773a0c7e — feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8788,7 +9082,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 179 +++++++++++++++-
  29 files changed, 1000 insertions(+), 87 deletions(-)
 
-### 35f09a6 — docs: history
+### 35f09a66 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8796,7 +9090,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 17 ++++++++++++++---
  1 file changed, 14 insertions(+), 3 deletions(-)
 
-### 3b7ae43 — docs: API-FINISH progress (copy pick); session log
+### 3b7ae439 — docs: API-FINISH progress (copy pick); session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8805,7 +9099,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-FINISH.md |  3 ++-
  2 files changed, 31 insertions(+), 4 deletions(-)
 
-### 41014c1 — feat(store): lossless-first default copy pick (copy.pick_rank)
+### 41014c11 — feat(store): lossless-first default copy pick (copy.pick_rank)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8821,7 +9115,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/playlist_mirror.rs                |  3 +++
  9 files changed, 37 insertions(+), 20 deletions(-)
 
-### 4743561 — docs: history
+### 47435612 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8829,7 +9123,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 17 ++++++++++++++---
  1 file changed, 14 insertions(+), 3 deletions(-)
 
-### 261c2bf — docs: API-FINISH progress; session log
+### 261c2bf5 — docs: API-FINISH progress; session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8838,7 +9132,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-FINISH.md |  3 ++-
  2 files changed, 30 insertions(+), 4 deletions(-)
 
-### 39ebbf1 — feat(personal): ratings carry rated_at and are listed by it
+### 39ebbf1c — feat(personal): ratings carry rated_at and are listed by it
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8853,7 +9147,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                              |  4 +++-
  8 files changed, 54 insertions(+), 18 deletions(-)
 
-### 22ef863 — docs: history
+### 22ef863a — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8861,7 +9155,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 21 ++++++++++++++++-----
  1 file changed, 16 insertions(+), 5 deletions(-)
 
-### 8e194a9 — docs: API-FINISH progress; session log
+### 8e194a97 — docs: API-FINISH progress; session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8870,7 +9164,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-FINISH.md |  6 ++++++
  2 files changed, 32 insertions(+), 3 deletions(-)
 
-### 6ab1dc4 — feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
+### 6ab1dc4a — feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8881,7 +9175,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/playlist_files/sync.rs | 61 ++++++++++++++++++++-
  4 files changed, 157 insertions(+), 16 deletions(-)
 
-### ffdfa1a — docs: history
+### ffdfa1ac — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8889,7 +9183,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 ++++++++++++++++++++++++---
  1 file changed, 24 insertions(+), 3 deletions(-)
 
-### 29b8464 — docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
+### 29b84648 — docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8897,7 +9191,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-library-dirs.md | 7 ++++++-
  1 file changed, 6 insertions(+), 1 deletion(-)
 
-### 208abf6 — docs: history
+### 208abf6c — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8905,7 +9199,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 29 ++++++++++++++++++++++++++---
  1 file changed, 26 insertions(+), 3 deletions(-)
 
-### 620447e — docs: REFACTOR-library-dirs (settings slice 3 plan, defaults); INDEX; session log
+### 620447e6 — docs: REFACTOR-library-dirs (settings slice 3 plan, defaults); INDEX; session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8915,7 +9209,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SETTINGS.md       |  2 +-
  3 files changed, 49 insertions(+), 2 deletions(-)
 
-### e6bcc30 — docs: history
+### e6bcc301 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8923,7 +9217,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 21 ++++++++++++++++-----
  1 file changed, 16 insertions(+), 5 deletions(-)
 
-### 7ebdbcf — docs: MIRROR offline search; session log
+### 7ebdbcf7 — docs: MIRROR offline search; session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8932,7 +9226,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MIRROR.md |  3 ++-
  2 files changed, 27 insertions(+), 4 deletions(-)
 
-### 9a041ea — feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
+### 9a041ea6 — feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8942,7 +9236,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/parity.rs          | 15 +++++++-
  3 files changed, 79 insertions(+), 1 deletion(-)
 
-### c47dd6e — docs: history
+### c47dd6ee — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8950,7 +9244,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 21 ++++++++++++++++-----
  1 file changed, 16 insertions(+), 5 deletions(-)
 
-### 0d2e4fe — docs: SETTINGS slice 2 built; session log
+### 0d2e4fe8 — docs: SETTINGS slice 2 built; session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8959,7 +9253,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SETTINGS.md | 15 ++++++++------
  2 files changed, 60 insertions(+), 9 deletions(-)
 
-### 58d938b — feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
+### 58d938b5 — feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
 
 - Author: alneb
 - Date: 2026-12-10
@@ -8995,7 +9289,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 223 +++++++++++++-
  29 files changed, 1353 insertions(+), 32 deletions(-)
 
-### eb65e2d — docs: history
+### eb65e2d0 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9003,7 +9297,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### dc0f129 — docs: INDEX trailer
+### dc0f1292 — docs: INDEX trailer
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9011,7 +9305,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/INDEX.md | 1 +
  1 file changed, 1 insertion(+)
 
-### 598f244 — docs: history
+### 598f2448 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9019,7 +9313,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 25 ++++++++++++++++++++++---
  1 file changed, 22 insertions(+), 3 deletions(-)
 
-### 48dc8bb — docs: SETTINGS (slice 1 built, the bugs it found); INDEX
+### 48dc8bb6 — docs: SETTINGS (slice 1 built, the bugs it found); INDEX
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9028,7 +9322,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SETTINGS.md | 8 ++++++--
  2 files changed, 7 insertions(+), 2 deletions(-)
 
-### d7a3e6e — docs: history
+### d7a3e6ec — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9036,7 +9330,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 16 +++++++++++++---
  1 file changed, 13 insertions(+), 3 deletions(-)
 
-### e900ca6 — docs: session log
+### e900ca6b — docs: session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9044,7 +9338,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 +++++++++++++++++++++++++++---
  1 file changed, 27 insertions(+), 3 deletions(-)
 
-### 0ef1690 — fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
+### 0ef16902 — fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9058,7 +9352,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/library.rs                 | 64 +++++++++++++++++++++-
  7 files changed, 194 insertions(+), 32 deletions(-)
 
-### 5b702bc — docs: history
+### 5b702bc5 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9066,7 +9360,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 65 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 62 insertions(+), 3 deletions(-)
 
-### 1a79fdb — feat(settings): per-user settings (GET/PATCH /api/me/settings), mirrored; "show hidden" honoured by the catalogue reads
+### 1a79fdb1 — feat(settings): per-user settings (GET/PATCH /api/me/settings), mirrored; "show hidden" honoured by the catalogue reads
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9106,7 +9400,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 127 +++++++++++++++
  33 files changed, 960 insertions(+), 101 deletions(-)
 
-### 327bbe2 — docs: history
+### 327bbe21 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9114,7 +9408,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 21 ++++++++++++++++-----
  1 file changed, 16 insertions(+), 5 deletions(-)
 
-### 674c31e — docs: per-user journal (MANUAL-EDITS); session log
+### 674c31e3 — docs: per-user journal (MANUAL-EDITS); session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9123,7 +9417,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MANUAL-EDITS.md | 10 ++++++++++
  2 files changed, 54 insertions(+), 3 deletions(-)
 
-### eb066e8 — feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
+### eb066e8e — feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9152,7 +9446,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 162 +++++++++-
  22 files changed, 1376 insertions(+), 9 deletions(-)
 
-### e281fda — docs: history
+### e281fda5 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9160,7 +9454,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 17 ++++++++++++++---
  1 file changed, 14 insertions(+), 3 deletions(-)
 
-### 6a0d14f — docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
+### 6a0d14fd — docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9169,7 +9463,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MANUAL-EDITS.md | 34 +++++++++++++++++--
  2 files changed, 111 insertions(+), 5 deletions(-)
 
-### e3452c9 — fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
+### e3452c9e — fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9178,7 +9472,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/library.rs                 | 31 ++++++++++++++++++++++
  2 files changed, 33 insertions(+), 2 deletions(-)
 
-### 2585f73 — feat(curation): credit rules, splitting or joining printed credits (PUT/GET /api/library/credit-rules), undoable
+### 2585f734 — feat(curation): credit rules, splitting or joining printed credits (PUT/GET /api/library/credit-rules), undoable
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9212,7 +9506,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 119 ++++++-
  27 files changed, 1296 insertions(+), 24 deletions(-)
 
-### 569be7e — feat(curation): move a track to another edition or disc (POST /api/library/tracks/{id}/move), locked and undoable
+### 569be7ea — feat(curation): move a track to another edition or disc (POST /api/library/tracks/{id}/move), locked and undoable
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9233,7 +9527,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  85 +++++++++++
  14 files changed, 698 insertions(+), 56 deletions(-)
 
-### 59c99cc — docs: history
+### 59c99cc5 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9241,7 +9535,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 18 +++++++++++++++---
  1 file changed, 15 insertions(+), 3 deletions(-)
 
-### 0e737a5 — docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
+### 0e737a58 — docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9251,7 +9545,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MANUAL-EDITS.md | 12 ++++++++++--
  3 files changed, 50 insertions(+), 7 deletions(-)
 
-### a235fff — feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
+### a235fff8 — feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9275,7 +9569,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |   4 +-
  17 files changed, 596 insertions(+), 21 deletions(-)
 
-### 6da475b — docs: history
+### 6da475b4 — docs: history
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9283,7 +9577,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 23 ++++++++++++++++++++---
  1 file changed, 20 insertions(+), 3 deletions(-)
 
-### 3a156a5 — feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
+### 3a156a59 — feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9298,7 +9592,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts        |  3 +-
  8 files changed, 178 insertions(+), 21 deletions(-)
 
-### dff1519 — docs: manual edits slice 1 as built; index; session log
+### dff15198 — docs: manual edits slice 1 as built; index; session log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9309,7 +9603,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MANUAL-EDITS.md | 10 +++++++
  4 files changed, 72 insertions(+), 11 deletions(-)
 
-### 99ddeb8 — feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
+### 99ddeb8e — feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9339,7 +9633,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 313 ++++++++++++-
  23 files changed, 1992 insertions(+), 15 deletions(-)
 
-### e6e2e8c — docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
+### e6e2e8c4 — docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9350,7 +9644,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MIRROR.md      | 15 ++++++++++++-
  4 files changed, 72 insertions(+), 7 deletions(-)
 
-### 4cc8fa0 — feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
+### 4cc8fa0e — feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9364,7 +9658,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/tests/client.rs          | 41 ++++++++++
  7 files changed, 155 insertions(+), 6 deletions(-)
 
-### edfb038 — feat(mirror): the write outbox (safe offline writes, optimistic, rebased after each sync); client-chosen playlist entry ids
+### edfb0386 — feat(mirror): the write outbox (safe offline writes, optimistic, rebased after each sync); client-chosen playlist entry ids
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9385,7 +9679,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |   6 +
  14 files changed, 656 insertions(+), 11 deletions(-)
 
-### 0a5b9a7 — docs: mirror as built; session 008 log
+### 0a5b9a79 — docs: mirror as built; session 008 log
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9394,7 +9688,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MIRROR.md |  18 +++
  2 files changed, 311 insertions(+), 24 deletions(-)
 
-### 366691c — feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
+### 366691c4 — feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9420,7 +9714,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 436 +++++++++++
  19 files changed, 2940 insertions(+), 653 deletions(-)
 
-### 2e3baa3 — style: cargo fmt (drift from the A6 merges)
+### 2e3baa37 — style: cargo fmt (drift from the A6 merges)
 
 - Author: alneb
 - Date: 2026-12-10
@@ -9479,7 +9773,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/sync.rs                | 68 +++++++++++++++++-----
  52 files changed, 604 insertions(+), 250 deletions(-)
 
-### 95a33e8 — docs: mirror redesign (MIRROR.md), with open questions
+### 95a33e81 — docs: mirror redesign (MIRROR.md), with open questions
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9488,7 +9782,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/MIRROR.md | 106 ++++++++++++++++++++++++++++++++++++++++++++++++++
  2 files changed, 107 insertions(+)
 
-### a0c923f — docs(roadmap): status per milestone after session 007
+### a0c923fd — docs(roadmap): status per milestone after session 007
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9496,7 +9790,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 23 ++++++++++++++++-------
  1 file changed, 16 insertions(+), 7 deletions(-)
 
-### 35a8a0d — docs: A6 close-out audit (API-FINISH.md)
+### 35a8a0db — docs: A6 close-out audit (API-FINISH.md)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9505,7 +9799,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-FINISH.md | 34 ++++++++++++++++++++++++++++++++++
  2 files changed, 36 insertions(+)
 
-### 6b402fe — feat(api): router-wide scope and ownership sweeps; admin browser-only; JSON extractor rejections; survivor uuid in 308; playlist folder import is admin
+### 6b402fe4 — feat(api): router-wide scope and ownership sweeps; admin browser-only; JSON extractor rejections; survivor uuid in 308; playlist folder import is admin
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9546,12 +9840,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                      | 297 ++++++++--------
  34 files changed, 1040 insertions(+), 684 deletions(-)
 
-### edc2b2e — merge: A6 accounts, devices, sinks, imports and admin routes
+### edc2b2ed — merge: A6 accounts, devices, sinks, imports and admin routes
 
 - Author: alneb
 - Date: 2026-12-09
 
-### 2e35e5f — fix(api): admin routes clippy-clean after rebase; per_user uses store_call; chorusd serve split (ports helper, beside_db)
+### 2e35e5f5 — fix(api): admin routes clippy-clean after rebase; per_user uses store_call; chorusd serve split (ports helper, beside_db)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9564,7 +9858,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-ADMIN.md                 |  2 +-
  6 files changed, 30 insertions(+), 23 deletions(-)
 
-### 623e724 — docs: session log (three A6 merges, owner answers)
+### 623e724e — docs: session log (three A6 merges, owner answers)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9572,17 +9866,17 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 274 +++++++++++++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 251 insertions(+), 23 deletions(-)
 
-### dbc19b4 — merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
+### dbc19b41 — merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
 
 - Author: alneb
 - Date: 2026-12-09
 
-### 048b229 — merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
+### 048b229b — merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
 
 - Author: alneb
 - Date: 2026-12-09
 
-### a935d2a — feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
+### a935d2a3 — feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9631,7 +9925,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 3252 ++++++++++---
  42 files changed, 9390 insertions(+), 1854 deletions(-)
 
-### 2b6a20f — feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
+### 2b6a20f2 — feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9641,7 +9935,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/CREDITS.md                     |  2 ++
  3 files changed, 27 insertions(+), 13 deletions(-)
 
-### b436e24 — feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
+### b436e240 — feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9654,7 +9948,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                  | 760 +++++++++++++++++++++++++++++
  6 files changed, 917 insertions(+), 12 deletions(-)
 
-### e12344c — docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
+### e12344ca — docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9663,12 +9957,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-PER-USER.md |   2 +
  2 files changed, 108 insertions(+), 12 deletions(-)
 
-### 8e38584 — merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
+### 8e385847 — merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
 
 - Author: alneb
 - Date: 2026-12-09
 
-### 16b0b53 — feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
+### 16b0b53f — feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9680,7 +9974,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/api/openapi.json                      | 1685 +++++++++++++++++++++++++++-
  5 files changed, 2025 insertions(+), 21 deletions(-)
 
-### 3897947 — feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
+### 38979473 — feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9691,7 +9985,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts        | 1091 +++++++++-
  4 files changed, 4506 insertions(+), 1191 deletions(-)
 
-### 7e0b939 — feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
+### 7e0b9390 — feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9707,7 +10001,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                   | 2108 +++++++++++++++++++++++----
  9 files changed, 1933 insertions(+), 305 deletions(-)
 
-### 978bc79 — feat(store): library-model catalog reads; sqlx data
+### 978bc79c — feat(store): library-model catalog reads; sqlx data
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9731,7 +10025,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  ...6fc4483ff123f1ba7164f4f6f23998a2db711a622.json} |   4 +-
  17 files changed, 1573 insertions(+), 2 deletions(-)
 
-### b7f242f — build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
+### b7f242f5 — build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9739,12 +10033,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 26 ++++++++++++++++++++------
  1 file changed, 20 insertions(+), 6 deletions(-)
 
-### 26d5de0 — merge main into curation branch
+### 26d5de06 — merge main into curation branch
 
 - Author: alneb
 - Date: 2026-12-09
 
-### b8e3ec4 — test(store): journal reads, undo refusals, inbox and job counts; sqlx data
+### b8e3ec48 — test(store): journal reads, undo refusals, inbox and job counts; sqlx data
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9775,12 +10069,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/journal.rs                 | 138 +++++++++++++++++++++
  24 files changed, 832 insertions(+), 91 deletions(-)
 
-### f55f44e — Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
+### f55f44e0 — Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
 
 - Author: alneb
 - Date: 2026-12-09
 
-### 555caa5 — wip(api): library model catalog reads (domain, store, wire, api draft)
+### 555caa59 — wip(api): library model catalog reads (domain, store, wire, api draft)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9800,7 +10094,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/lib.rs          |   1 +
  13 files changed, 1918 insertions(+), 35 deletions(-)
 
-### cc2901f — docs: session log (client parity, mirror decision, agents resumed)
+### cc2901f4 — docs: session log (client parity, mirror decision, agents resumed)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9808,7 +10102,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 65 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 61 insertions(+), 4 deletions(-)
 
-### ab870b9 — wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
+### ab870b96 — wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9850,7 +10144,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/sync.rs                 |   4 +
  35 files changed, 2296 insertions(+), 101 deletions(-)
 
-### 27d16c2 — feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
+### 27d16c26 — feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9867,7 +10161,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                    | 1302 ++++++++++++++++++++++----
  10 files changed, 1354 insertions(+), 190 deletions(-)
 
-### 478fb19 — feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
+### 478fb191 — feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9881,7 +10175,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-PER-USER.md                 |  116 +++
  7 files changed, 1261 insertions(+), 66 deletions(-)
 
-### 1d5d29a — feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+### 1d5d29a3 — feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9891,7 +10185,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/uid.rs     | 13 +++++++++++++
  3 files changed, 21 insertions(+)
 
-### ac305f6 — feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+### ac305f6f — feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9917,7 +10211,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-wire/src/per_user.rs                 |  98 +++++++
  19 files changed, 1154 insertions(+), 42 deletions(-)
 
-### feeec25 — docs: history
+### feeec250 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9925,7 +10219,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 34 +++++++++++++++++++++++++++++++---
  1 file changed, 31 insertions(+), 3 deletions(-)
 
-### b809f4c — feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
+### b809f4cd — feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9939,7 +10233,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-SURFACE.md           |  6 ++++-
  7 files changed, 101 insertions(+), 22 deletions(-)
 
-### a142d7e — docs: history
+### a142d7e9 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9947,7 +10241,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 46 +++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 43 insertions(+), 3 deletions(-)
 
-### d3d588e — feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
+### d3d588e5 — feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9974,7 +10268,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-SURFACE.md                         |   10 +
  20 files changed, 2569 insertions(+), 71 deletions(-)
 
-### 378ab57 — docs: history
+### 378ab57b — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -9982,7 +10276,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
  1 file changed, 34 insertions(+), 3 deletions(-)
 
-### 5393ce4 — feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
+### 5393ce4e — feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10003,7 +10297,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/playlist.rs                | 247 ++++++++++++++++++++-
  14 files changed, 456 insertions(+), 26 deletions(-)
 
-### 998efa7 — docs: history
+### 998efa7e — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10011,7 +10305,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 95 +++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 92 insertions(+), 3 deletions(-)
 
-### 439e87d — feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
+### 439e87d5 — feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10084,7 +10378,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API-SURFACE.md                         |   70 +
  66 files changed, 3499 insertions(+), 2298 deletions(-)
 
-### 2da2f30 — docs: history
+### 2da2f30b — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10092,7 +10386,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 33 ++++++++++++++++++++++++++++++---
  1 file changed, 30 insertions(+), 3 deletions(-)
 
-### 4205997 — fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
+### 4205997e — fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10105,7 +10399,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/12-playlist-players.md               | 217 +++++++++++++++++++++
  6 files changed, 432 insertions(+), 32 deletions(-)
 
-### 17b47a7 — docs: history
+### 17b47a7c — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10113,7 +10407,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
  1 file changed, 34 insertions(+), 3 deletions(-)
 
-### 5333694 — feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
+### 53336945 — feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10130,7 +10424,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-base-schema.md                       |  2 +-
  10 files changed, 225 insertions(+), 4 deletions(-)
 
-### 8317692 — docs: history
+### 83176927 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10138,7 +10432,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 52 +++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 49 insertions(+), 3 deletions(-)
 
-### b80550b — feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
+### b80550b0 — feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10171,7 +10465,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/11-playlist-libraries.md             |  18 +
  26 files changed, 1009 insertions(+), 84 deletions(-)
 
-### 1ace249 — docs: history
+### 1ace249f — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10179,7 +10473,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 +++++++++++++++++++++++++---
  1 file changed, 25 insertions(+), 3 deletions(-)
 
-### 856081f — feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
+### 856081f8 — feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10190,7 +10484,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/playlist_mirror.rs         |  30 +-
  4 files changed, 575 insertions(+), 7 deletions(-)
 
-### 3b77623 — docs: history
+### 3b776235 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10198,7 +10492,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 53 ++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 50 insertions(+), 3 deletions(-)
 
-### 96f0283 — feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
+### 96f0283f — feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10234,7 +10528,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/review.rs                  |  14 +-
  29 files changed, 1049 insertions(+), 98 deletions(-)
 
-### b555f66 — docs: history
+### b555f66f — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10242,7 +10536,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 25 ++++++++++++++++++++++---
  1 file changed, 22 insertions(+), 3 deletions(-)
 
-### d269a22 — test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
+### d269a225 — test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10251,7 +10545,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/11-playlist-libraries.md           | 20 ++++++++++++++-
  2 files changed, 50 insertions(+), 1 deletion(-)
 
-### 714be0d — docs: history
+### 714be0da — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10259,7 +10553,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
  1 file changed, 29 insertions(+), 3 deletions(-)
 
-### 2ba115a — feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
+### 2ba115a3 — feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10274,7 +10568,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/playlist_files/xspf.rs |  96 ++++++++++++
  8 files changed, 540 insertions(+)
 
-### b9508fd — docs: history
+### b9508fd8 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10282,7 +10576,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 60 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 57 insertions(+), 3 deletions(-)
 
-### 61d3daa — feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
+### 61d3daa6 — feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10323,7 +10617,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/scrobble.rs                |  26 +-
  34 files changed, 1706 insertions(+), 45 deletions(-)
 
-### f0c94cd — docs: history
+### f0c94cde — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10331,7 +10625,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 ++++++++++++++++++++++++++++---
  1 file changed, 28 insertions(+), 3 deletions(-)
 
-### d6987fe — docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
+### d6987fe5 — docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10341,7 +10635,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/11-playlist-libraries.md | 17 +++++++++++++++++
  3 files changed, 21 insertions(+), 1 deletion(-)
 
-### 11d7359 — docs: history
+### 11d73597 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10349,7 +10643,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 44 insertions(+), 3 deletions(-)
 
-### 84fb1b4 — feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
+### 84fb1b49 — feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10376,7 +10670,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  35 ++++-
  20 files changed, 825 insertions(+), 45 deletions(-)
 
-### d55340e — docs: history
+### d55340e6 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10384,7 +10678,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 66 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 63 insertions(+), 3 deletions(-)
 
-### 9dd1576 — feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
+### 9dd15765 — feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10430,7 +10724,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |   9 +-
  39 files changed, 1038 insertions(+), 196 deletions(-)
 
-### 144f448 — docs: history
+### 144f448b — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10438,7 +10732,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 35 ++++++++++++++++++++++++++++++-----
  1 file changed, 30 insertions(+), 5 deletions(-)
 
-### 728f3d4 — docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
+### 728f3d42 — docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10450,7 +10744,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md         |  1 +
  5 files changed, 111 insertions(+), 1 deletion(-)
 
-### ced2cfd — docs: history
+### ced2cfda — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10458,7 +10752,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
  1 file changed, 29 insertions(+), 3 deletions(-)
 
-### 81367a2 — feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
+### 81367a29 — feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10474,7 +10768,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/review.rs                  | 224 +++++++++++++++++++++
  9 files changed, 422 insertions(+), 4 deletions(-)
 
-### 3c147b4 — docs: history
+### 3c147b47 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10482,7 +10776,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 +++++++++++++++++++++++++---
  1 file changed, 25 insertions(+), 3 deletions(-)
 
-### e891a91 — feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
+### e891a91f — feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10492,7 +10786,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md                                          |  3 ++-
  3 files changed, 24 insertions(+), 9 deletions(-)
 
-### 23b7531 — docs: history
+### 23b7531e — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10500,7 +10794,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
  1 file changed, 29 insertions(+), 3 deletions(-)
 
-### f34effc — feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
+### f34effce — feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10513,7 +10807,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |   2 +
  6 files changed, 219 insertions(+), 3 deletions(-)
 
-### 3fc0eff — docs: history
+### 3fc0effe — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10521,7 +10815,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++-------
  1 file changed, 30 insertions(+), 7 deletions(-)
 
-### 4203f81 — feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
+### 4203f816 — feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10534,7 +10828,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/identity-goals.py                     | 64 ++++++++++++++++++++++
  6 files changed, 131 insertions(+), 6 deletions(-)
 
-### b39f33e — docs: history
+### b39f33e9 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10542,7 +10836,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 58 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 55 insertions(+), 3 deletions(-)
 
-### b877354 — feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
+### b8773540 — feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10583,7 +10877,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-subsonic/tests/http.rs               |   2 +-
  34 files changed, 1859 insertions(+), 47 deletions(-)
 
-### 610edae — docs: history
+### 610edaee — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10591,7 +10885,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 ++++++++++++++++++++++++++++---
  1 file changed, 28 insertions(+), 3 deletions(-)
 
-### 34c8de6 — feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
+### 34c8de62 — feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10602,7 +10896,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-domain/src/title.rs    | 285 +++++++++++++++++++++++++++++++++++
  4 files changed, 616 insertions(+)
 
-### 4689fac — docs: history
+### 4689fac7 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10619,7 +10913,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                           |   2 +
  2 files changed, 418 insertions(+)
 
-### b7fb155 — docs: history
+### b7fb155c — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10627,7 +10921,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 72 insertions(+), 5 deletions(-)
 
-### bb49b9b — feat(store): release groups, media and printed tracks (A2 slice 5)
+### bb49b9b4 — feat(store): release groups, media and printed tracks (A2 slice 5)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10676,7 +10970,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |  10 +-
  42 files changed, 1152 insertions(+), 123 deletions(-)
 
-### 0c1994f — docs: history
+### 0c1994f2 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10684,7 +10978,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 ++++++++++++++++++++++++---
  1 file changed, 24 insertions(+), 3 deletions(-)
 
-### bf82f8e — fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
+### bf82f8e8 — fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10693,7 +10987,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                  |   8 ++-
  2 files changed, 112 insertions(+), 10 deletions(-)
 
-### 162014a — docs: history
+### 162014ad — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10701,7 +10995,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 58 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 55 insertions(+), 3 deletions(-)
 
-### 15e4798 — refactor(store): shared artist credits (A2 slice 4)
+### 15e4798a — refactor(store): shared artist credits (A2 slice 4)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10742,7 +11036,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |  4 +-
  34 files changed, 286 insertions(+), 220 deletions(-)
 
-### fe8d239 — docs: history
+### fe8d2393 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10750,7 +11044,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 43 ++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 40 insertions(+), 3 deletions(-)
 
-### 6c3d2c1 — feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
+### 6c3d2c1f — feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10776,7 +11070,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |   4 +-
  19 files changed, 474 insertions(+), 3 deletions(-)
 
-### 3ee67d1 — docs: history
+### 3ee67d16 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10784,7 +11078,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 63 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 60 insertions(+), 3 deletions(-)
 
-### 0759bcc — feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
+### 0759bcc1 — feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10830,7 +11124,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |   8 +-
  39 files changed, 506 insertions(+), 123 deletions(-)
 
-### e438449 — docs: history
+### e4384491 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10838,7 +11132,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 60 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 57 insertions(+), 3 deletions(-)
 
-### 9aae1f4 — refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
+### 9aae1f40 — refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10880,7 +11174,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |   9 +-
  35 files changed, 657 insertions(+), 153 deletions(-)
 
-### 4c59d11 — docs: history
+### 4c59d11a — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10888,7 +11182,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 48 +++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 45 insertions(+), 3 deletions(-)
 
-### 395aae9 — feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
+### 395aae96 — feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10919,7 +11213,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |   6 +
  24 files changed, 302 insertions(+), 96 deletions(-)
 
-### 843e283 — docs: history
+### 843e283c — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10927,7 +11221,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 50 +++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 47 insertions(+), 3 deletions(-)
 
-### 21e1be9 — refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
+### 21e1be92 — refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10941,7 +11235,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |   3 +
  7 files changed, 329 insertions(+), 339 deletions(-)
 
-### f471eff — docs(refactor): A2 slice plan
+### f471eff0 — docs(refactor): A2 slice plan
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10949,7 +11243,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-base-schema.md | 24 ++++++++++++++++++++++++
  1 file changed, 24 insertions(+)
 
-### 3e6e3fe — docs: history
+### 3e6e3fe4 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10957,7 +11251,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 50 +++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 47 insertions(+), 3 deletions(-)
 
-### 0f80ca0 — feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
+### 0f80ca0c — feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10974,7 +11268,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/CREDITS.md                              |   2 +
  10 files changed, 703 insertions(+), 65 deletions(-)
 
-### ec6e3cf — docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
+### ec6e3cfb — docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10982,7 +11276,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 14 ++++++++++++++
  1 file changed, 14 insertions(+)
 
-### 4651526 — docs: history
+### 46515269 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -10990,7 +11284,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 29 ++++++++++++++++++++++++++---
  1 file changed, 26 insertions(+), 3 deletions(-)
 
-### c3c1806 — docs(research/10): local models for the organiser on the N100
+### c3c18061 — docs(research/10): local models for the organiser on the N100
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11000,7 +11294,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/10-organiser-models.md | 139 +++++++++++++++++++++++++++++++++++
  3 files changed, 143 insertions(+), 3 deletions(-)
 
-### a3971e3 — docs: history
+### a3971e3a — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11008,7 +11302,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 60d68de — docs(roadmap): what others already did with the Spotify scrape
+### 60d68de1 — docs(roadmap): what others already did with the Spotify scrape
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11016,7 +11310,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 5 +++++
  1 file changed, 5 insertions(+)
 
-### 8d1145f — docs: history
+### 8d1145f7 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11024,7 +11318,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 ++++++++++++++++++++++++---
  1 file changed, 24 insertions(+), 3 deletions(-)
 
-### 1265c08 — docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
+### 1265c08e — docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11032,7 +11326,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 22 +++++++++++-----------
  1 file changed, 11 insertions(+), 11 deletions(-)
 
-### e5c1714 — docs: history
+### e5c1714c — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11040,7 +11334,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 33 +++++++++++++++++++++++++--------
  1 file changed, 25 insertions(+), 8 deletions(-)
 
-### 03f8aa9 — docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
+### 03f8aa97 — docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11048,7 +11342,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 41 +++++++++++++++++++++++++++++++----------
  1 file changed, 31 insertions(+), 10 deletions(-)
 
-### 3b9093d — docs: history
+### 3b9093d8 — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11056,7 +11350,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 59 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 56 insertions(+), 3 deletions(-)
 
-### 998f3b2 — docs: ROADMAP.md, the working order after session 005's decisions
+### 998f3b27 — docs: ROADMAP.md, the working order after session 005's decisions
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11066,7 +11360,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/ROADMAP.md | 112 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
  3 files changed, 115 insertions(+)
 
-### 05d8e38 — docs(refactor): scorer hooks (features, scorer version, match_label)
+### 05d8e381 — docs(refactor): scorer hooks (features, scorer version, match_label)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11074,7 +11368,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-base-schema.md | 4 ++++
  1 file changed, 4 insertions(+)
 
-### 99a5162 — docs: owner's answers to the base schema's open questions
+### 99a51624 — docs: owner's answers to the base schema's open questions
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11082,7 +11376,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-base-schema.md | 15 +++++++++------
  1 file changed, 9 insertions(+), 6 deletions(-)
 
-### f4a1de8 — docs: history
+### f4a1de8b — docs: history
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11090,7 +11384,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 113 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 110 insertions(+), 3 deletions(-)
 
-### 0c3b2b0 — docs: base schema refactor design for review; INDEX; session log
+### 0c3b2b08 — docs: base schema refactor design for review; INDEX; session log
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11099,7 +11393,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/REFACTOR-base-schema.md | 264 +++++++++++++++++++++++++++++++++++++++++++
  2 files changed, 266 insertions(+)
 
-### 3102354 — docs(research/09): part A (MusicBrainz, Discogs, AcoustID, ISRC; measured on real data)
+### 3102354b — docs(research/09): part A (MusicBrainz, Discogs, AcoustID, ISRC; measured on real data)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11107,7 +11401,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/09-identity-prior-art.md | 103 ++++++++++++++++++++++++++++++++-
  1 file changed, 101 insertions(+), 2 deletions(-)
 
-### 4797cbf — docs(research/09): part B (beets, Picard, Lidarr, Navidrome, Roon, playlist formats)
+### 4797cbf5 — docs(research/09): part B (beets, Picard, Lidarr, Navidrome, Roon, playlist formats)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11115,7 +11409,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/09-identity-prior-art.md | 125 ++++++++++++++++++++++++++++++++-
  1 file changed, 123 insertions(+), 2 deletions(-)
 
-### 56aa22a — docs(research/09): identity prior art, part C (owner code, chorus today, crates)
+### 56aa22a2 — docs(research/09): identity prior art, part C (owner code, chorus today, crates)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11123,7 +11417,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/09-identity-prior-art.md | 113 +++++++++++++++++++++++++++++++++
  1 file changed, 113 insertions(+)
 
-### a4c29aa — docs: session-005 crash recovery, build memory note
+### a4c29aa7 — docs: session-005 crash recovery, build memory note
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11131,7 +11425,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 48 ++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 44 insertions(+), 4 deletions(-)
 
-### d314634 — fix(audio): clamp decoder output to full scale and survive a decoder panic
+### d3146345 — fix(audio): clamp decoder output to full scale and survive a decoder panic
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11140,7 +11434,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/07-m3-clients.md                | 43 ++++++++++++++++
  2 files changed, 107 insertions(+), 8 deletions(-)
 
-### 6923d82 — docs(research): real-library identity measurements (read-only scan of homeserver)
+### 6923d821 — docs(research): real-library identity measurements (read-only scan of homeserver)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11150,7 +11444,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/identity-report.py | 83 +++++++++++++++++++++++++++++++++++++++++
  3 files changed, 111 insertions(+), 3 deletions(-)
 
-### d0d98ca — docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
+### d0d98caf — docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11158,7 +11452,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/PLAN.md | 12 +++++++++++-
  1 file changed, 11 insertions(+), 1 deletion(-)
 
-### 069dc95 — docs(identity): versions grouped in the UI, counted separately
+### 069dc95b — docs(identity): versions grouped in the UI, counted separately
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11167,7 +11461,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/IDENTITY.md |  2 +-
  2 files changed, 27 insertions(+), 7 deletions(-)
 
-### 6185347 — docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
+### 61853476 — docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11177,7 +11471,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/IDENTITY.md | 114 ++++++++++++++++++++++++++++++++++++++++++++++++
  3 files changed, 187 insertions(+), 3 deletions(-)
 
-### f64c456 — fix(client-core): read only device_login from /api/auth/methods
+### f64c4565 — fix(client-core): read only device_login from /api/auth/methods
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11185,7 +11479,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-client-core/src/login.rs | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 254b619 — refactor: chorus-wire crate shares the API's DTOs between server and client-core
+### 254b6197 — refactor: chorus-wire crate shares the API's DTOs between server and client-core
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11235,7 +11529,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/OPENAPI.md                       |  15 +-
  43 files changed, 1025 insertions(+), 1034 deletions(-)
 
-### 8ef5238 — docs: session 005 answers (opus, terminal, lyrics, order)
+### 8ef5238c — docs: session 005 answers (opus, terminal, lyrics, order)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11243,7 +11537,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 21 ++++++++++++++++++---
  1 file changed, 18 insertions(+), 3 deletions(-)
 
-### b276af2 — docs: owner answers every M2 open question (session 005)
+### b276af2f — docs: owner answers every M2 open question (session 005)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11253,7 +11547,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SINKS-IMPORTS.md |  8 +++++---
  3 files changed, 47 insertions(+), 24 deletions(-)
 
-### de00b81 — docs: owner answers M3 and M2 open questions (session 005)
+### de00b81c — docs: owner answers M3 and M2 open questions (session 005)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11267,7 +11561,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/TUI.md                          | 13 +++++-----
  7 files changed, 61 insertions(+), 26 deletions(-)
 
-### 26fc263 — feat(client-core): symphonia + libopus + cpal audio engine
+### 26fc263b — feat(client-core): symphonia + libopus + cpal audio engine
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11286,7 +11580,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CLIENT-CORE.md                        |  66 +-
  12 files changed, 3023 insertions(+), 19 deletions(-)
 
-### 0bb27cd — docs: update HISTORY.md
+### 0bb27cd7 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11294,7 +11588,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 8b9b24d — docs: update HISTORY.md
+### 8b9b24d9 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11302,7 +11596,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### e7ea81d — docs(plan): M3 progress
+### e7ea81d7 — docs(plan): M3 progress
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11310,7 +11604,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/PLAN.md | 3 ++-
  1 file changed, 2 insertions(+), 1 deletion(-)
 
-### 6e0d3c2 — docs: update HISTORY.md
+### 6e0d3c2d — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11318,7 +11612,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 ++++++++++++++++++++++++---
  1 file changed, 24 insertions(+), 3 deletions(-)
 
-### bd7f301 — docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
+### bd7f3015 — docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11327,7 +11621,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/07-m3-clients.md | 20 ++++++++++++++++++++
  2 files changed, 30 insertions(+), 3 deletions(-)
 
-### 190a8f6 — docs: update HISTORY.md
+### 190a8f61 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11335,7 +11629,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++++++---
  1 file changed, 36 insertions(+), 3 deletions(-)
 
-### 1de9199 — feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
+### 1de9199a — feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11357,7 +11651,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CLIENT-CORE.md                     |  37 ++-
  15 files changed, 1311 insertions(+), 35 deletions(-)
 
-### f03606b — docs: update HISTORY.md
+### f03606bf — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11365,7 +11659,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 25 ++++++++++++++++++++++---
  1 file changed, 22 insertions(+), 3 deletions(-)
 
-### b8a95d8 — test(api): keyset assertions in their own helper (clippy too_many_lines)
+### b8a95d87 — test(api): keyset assertions in their own helper (clippy too_many_lines)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11373,7 +11667,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-api/tests/library.rs | 42 +++++++++++++++++++++-----------------
  1 file changed, 23 insertions(+), 19 deletions(-)
 
-### 838549a — docs: update HISTORY.md
+### 838549a4 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11381,7 +11675,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 42 +++++++++++++++++++++++++++++++++++++++---
  1 file changed, 39 insertions(+), 3 deletions(-)
 
-### b4ab3ac — feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
+### b4ab3ac4 — feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11406,7 +11700,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 119 +++++++++-
  18 files changed, 843 insertions(+), 114 deletions(-)
 
-### 157062e — docs: update HISTORY.md
+### 157062ef — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11414,7 +11708,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### ffaf290 — docs: update HISTORY.md
+### ffaf2909 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11422,7 +11716,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 5730fe0 — docs: update HISTORY.md
+### 5730fe0a — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11430,7 +11724,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 3b456e9 — docs: update HISTORY.md
+### 3b456e9d — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11438,7 +11732,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 61 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 58 insertions(+), 3 deletions(-)
 
-### 6abd321 — feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
+### 6abd3211 — feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11463,7 +11757,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/PLAN.md                                       |   3 +-
  18 files changed, 3386 insertions(+), 11 deletions(-)
 
-### 8ed56c0 — fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
+### 8ed56c08 — fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11480,7 +11774,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  5 ++
  10 files changed, 163 insertions(+), 41 deletions(-)
 
-### c346375 — docs: update HISTORY.md
+### c3463755 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11488,7 +11782,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 27 ++++++++++++++++++++++++---
  1 file changed, 24 insertions(+), 3 deletions(-)
 
-### f8b11b6 — docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
+### f8b11b60 — docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11499,7 +11793,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/07-m3-clients.md | 114 ++++++++++++++++++++++++
  4 files changed, 386 insertions(+)
 
-### 11c42b3 — docs: update HISTORY.md
+### 11c42b3b — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11507,7 +11801,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### a9700c9 — docs: update HISTORY.md
+### a9700c99 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11515,7 +11809,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 26 +++++++++++++++++++++++---
  1 file changed, 23 insertions(+), 3 deletions(-)
 
-### b3df283 — docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
+### b3df283b — docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11523,7 +11817,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SCROBBLES.md | 6 +++---
  1 file changed, 3 insertions(+), 3 deletions(-)
 
-### 46698f4 — docs: update HISTORY.md
+### 46698f49 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11531,7 +11825,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 55 +++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 51 insertions(+), 4 deletions(-)
 
-### f918678 — perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
+### f918678e — perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11544,7 +11838,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SCROBBLES.md            |  28 +-
  6 files changed, 693 insertions(+), 19 deletions(-)
 
-### 4091724 — perf(store): migration 0006 and a cheaper unlinked report
+### 40917248 — perf(store): migration 0006 and a cheaper unlinked report
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11557,7 +11851,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                                |  4 ++++
  6 files changed, 45 insertions(+), 30 deletions(-)
 
-### 0ff2066 — fix(outbox): pass again at once while a pass is full
+### 0ff2066f — fix(outbox): pass again at once while a pass is full
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11567,7 +11861,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/scrobble/tests.rs  | 24 ++++++++++++++++++++++++
  3 files changed, 39 insertions(+), 3 deletions(-)
 
-### e73bbbf — docs: update HISTORY.md
+### e73bbbfa — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11575,7 +11869,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 40 +++++++++++++++++++++++++++++++++++++---
  1 file changed, 37 insertions(+), 3 deletions(-)
 
-### 9f42b62 — perf(import): resolve each distinct text once per import (FindCache)
+### 9f42b62d — perf(import): resolve each distinct text once per import (FindCache)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11586,7 +11880,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/scrobble/tests.rs   | 58 ++++++++++++++++++++++++++
  4 files changed, 128 insertions(+), 10 deletions(-)
 
-### 37fa4e2 — fix(plays): a play holds at most 1000 events across requests
+### 37fa4e29 — fix(plays): a play holds at most 1000 events across requests
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11597,7 +11891,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/scrobble.rs        | 10 +++++--
  4 files changed, 59 insertions(+), 2 deletions(-)
 
-### 0a0f9aa — docs: update HISTORY.md
+### 0a0f9aa0 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11605,7 +11899,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 26 +++++++++++++++++++++++---
  1 file changed, 23 insertions(+), 3 deletions(-)
 
-### 6c3b672 — fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
+### 6c3b672f — fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11615,7 +11909,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SCROBBLES.md                           |  3 +-
  3 files changed, 87 insertions(+), 9 deletions(-)
 
-### b040cf6 — docs: update HISTORY.md
+### b040cf67 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11623,7 +11917,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 35 ++++++++++++++++++++++++++++++++---
  1 file changed, 32 insertions(+), 3 deletions(-)
 
-### cd3d739 — fix(providers): bounded answers and capped import items
+### cd3d739a — fix(providers): bounded answers and capped import items
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11642,7 +11936,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SINKS-IMPORTS.md                       |  21 +-
  12 files changed, 601 insertions(+), 83 deletions(-)
 
-### 2e94e36 — docs: update HISTORY.md
+### 2e94e367 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11650,7 +11944,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 5b6dd5c — docs: update HISTORY.md
+### 5b6dd5c1 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11658,7 +11952,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 25 ++++++++++++++++++++++---
  1 file changed, 22 insertions(+), 3 deletions(-)
 
-### ef4e9ee — docs: M2 night review — findings table, ingress time rule, open questions 21–26
+### ef4e9eeb — docs: M2 night review — findings table, ingress time rule, open questions 21–26
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11666,7 +11960,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SCROBBLES.md | 54 +++++++++++++++++++++++++++++++++++++++++-------
  1 file changed, 47 insertions(+), 7 deletions(-)
 
-### 5557703 — docs: update HISTORY.md
+### 5557703a — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11674,7 +11968,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### fcb11d0 — fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
+### fcb11d07 — fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11682,7 +11976,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-providers/src/listenbrainz.rs | 5 ++++-
  1 file changed, 4 insertions(+), 1 deletion(-)
 
-### e94b789 — docs: update HISTORY.md
+### e94b7899 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11690,7 +11984,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 25 ++++++++++++++++++++++---
  1 file changed, 22 insertions(+), 3 deletions(-)
 
-### ed72cbb — fix(outbox): one failed request settles the user's other batches without sending them
+### ed72cbbb — fix(outbox): one failed request settles the user's other batches without sending them
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11699,7 +11993,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-services/src/scrobble/tests.rs  |  6 +++++-
  2 files changed, 27 insertions(+), 3 deletions(-)
 
-### 3b260eb — docs: update HISTORY.md
+### 3b260eb4 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11707,7 +12001,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 ++++++++++++++++++++++++++++---
  1 file changed, 28 insertions(+), 3 deletions(-)
 
-### 2af525c — fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
+### 2af525c8 — fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11722,7 +12016,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-subsonic/tests/http.rs   |  7 ++++++
  8 files changed, 99 insertions(+), 12 deletions(-)
 
-### a828172 — docs: update HISTORY.md
+### a828172d — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11730,7 +12024,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++++---
  1 file changed, 33 insertions(+), 3 deletions(-)
 
-### 72da028 — fix(likes): the relink sweep respects a person's "keep unlinked"
+### 72da0282 — fix(likes): the relink sweep respects a person's "keep unlinked"
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11741,7 +12035,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/like.rs                    | 18 ++++++++++++++
  4 files changed, 77 insertions(+), 2 deletions(-)
 
-### 07dea60 — fix(musicbrainz): space requests from the previous answer, not the previous send
+### 07dea608 — fix(musicbrainz): space requests from the previous answer, not the previous send
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11749,7 +12043,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-providers/src/musicbrainz.rs | 7 +++++--
  1 file changed, 5 insertions(+), 2 deletions(-)
 
-### a5f1f1f — docs: update HISTORY.md
+### a5f1f1f3 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11757,7 +12051,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 23f5c7f — docs: update HISTORY.md
+### 23f5c7f9 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11765,7 +12059,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 6e2469c — docs: update HISTORY.md
+### 6e2469c7 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11773,7 +12067,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 96 +++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 93 insertions(+), 3 deletions(-)
 
-### 7a80769 — docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
+### 7a807697 — docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11787,7 +12081,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md         |  3 ++
  7 files changed, 108 insertions(+), 8 deletions(-)
 
-### aa2cf75 — feat(scrobbles): MusicBrainz resolver step (off by default) and link management
+### aa2cf75d — feat(scrobbles): MusicBrainz resolver step (off by default) and link management
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11850,7 +12144,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 383 ++++++++++++
  56 files changed, 5401 insertions(+), 38 deletions(-)
 
-### eaf8960 — docs: update HISTORY.md
+### eaf8960e — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11858,7 +12152,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 46f7617 — docs: update HISTORY.md
+### 46f76175 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11866,7 +12160,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 35 +++++++++++++++++++++++++++++++----
  1 file changed, 31 insertions(+), 4 deletions(-)
 
-### 95b7223 — docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
+### 95b7223d — docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
 
 - Author: alneb
 - Date: 2026-12-09
@@ -11881,7 +12175,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SUBSONIC.md      |  6 +++-
  8 files changed, 97 insertions(+), 8 deletions(-)
 
-### d81c746 — docs: update HISTORY.md
+### d81c7463 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -11889,7 +12183,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 +++++++++++++++++++++++++---
  1 file changed, 25 insertions(+), 3 deletions(-)
 
-### f114749 — test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
+### f114749e — test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -11900,7 +12194,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-server/tests/e2e.rs | 146 +++++++++++++++++++++++++++++++++++++-
  4 files changed, 242 insertions(+), 1 deletion(-)
 
-### d0d4e59 — docs: update HISTORY.md
+### d0d4e599 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -11908,7 +12202,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++++---
  1 file changed, 35 insertions(+), 3 deletions(-)
 
-### ec455fc — scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
+### ec455fc7 — scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -11929,7 +12223,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 237 +++++++++++++
  14 files changed, 1310 insertions(+), 11 deletions(-)
 
-### 6721a63 — docs: update HISTORY.md
+### 6721a63d — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -11937,7 +12231,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 86 +++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 83 insertions(+), 3 deletions(-)
 
-### 06e0da4 — scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
+### 06e0da4f — scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12006,7 +12300,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  12 +
  62 files changed, 3193 insertions(+), 55 deletions(-)
 
-### 808e5cc — docs: update HISTORY.md
+### 808e5cca — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12014,7 +12308,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 4a51f17 — docs: update HISTORY.md
+### 4a51f178 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12022,7 +12316,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
  1 file changed, 29 insertions(+), 3 deletions(-)
 
-### f4051f2 — docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
+### f4051f2d — docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12035,7 +12329,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SINKS-IMPORTS.md | 17 +++++------
  6 files changed, 85 insertions(+), 15 deletions(-)
 
-### c671bba — docs: update HISTORY.md
+### c671bbac — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12043,7 +12337,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 25 ++++++++++++++++++++++---
  1 file changed, 22 insertions(+), 3 deletions(-)
 
-### e32fd77 — test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
+### e32fd774 — test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12051,7 +12345,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-server/tests/e2e.rs | 297 ++++++++++++++++++++++++++++++++++++++
  1 file changed, 297 insertions(+)
 
-### b5519af — docs: update HISTORY.md
+### b5519af2 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12059,7 +12353,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++++---
  1 file changed, 33 insertions(+), 3 deletions(-)
 
-### 79b6365 — server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
+### 79b63652 — server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12078,7 +12372,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/scrobble.rs                |  11 +
  12 files changed, 1330 insertions(+), 29 deletions(-)
 
-### 9c2802c — docs: update HISTORY.md
+### 9c2802c6 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12086,7 +12380,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 51 ++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 48 insertions(+), 3 deletions(-)
 
-### ce3a7f4 — store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
+### ce3a7f43 — store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12120,7 +12414,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/sink.rs                    | 397 +++++++++++++++++++++
  27 files changed, 1337 insertions(+), 24 deletions(-)
 
-### 3d5450a — docs: update HISTORY.md
+### 3d5450a9 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12128,12 +12422,12 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 113 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
  1 file changed, 109 insertions(+), 4 deletions(-)
 
-### f0c00bc — merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
+### f0c00bc4 — merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
 
 - Author: alneb
 - Date: 2026-12-08
 
-### 99b1d17 — docs: update HISTORY.md
+### 99b1d171 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12141,7 +12435,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 37 +++++++++++++++++++++++++++++++------
  1 file changed, 31 insertions(+), 6 deletions(-)
 
-### a68b82e — docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
+### a68b82e4 — docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12153,7 +12447,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SUBSONIC.md |  3 ++-
  5 files changed, 25 insertions(+), 4 deletions(-)
 
-### 2fe79ed — docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
+### 2fe79edd — docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12161,7 +12455,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SINKS-IMPORTS.md | 3 ++-
  1 file changed, 2 insertions(+), 1 deletion(-)
 
-### d4aa6fa — test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
+### d4aa6faa — test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12170,7 +12464,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/oidc-e2e.sh | 8 +++++---
  2 files changed, 6 insertions(+), 4 deletions(-)
 
-### bdd9a3c — providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
+### bdd9a3cd — providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12201,7 +12495,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SINKS-IMPORTS.md                       | 119 ++++++
  24 files changed, 2965 insertions(+), 4 deletions(-)
 
-### ab02d63 — auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
+### ab02d63a — auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12232,7 +12526,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/session.ts                |  20 ++-
  24 files changed, 695 insertions(+), 62 deletions(-)
 
-### 32b7dd8 — docs: update HISTORY.md
+### 32b7dd86 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12240,7 +12534,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 63 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 58 insertions(+), 5 deletions(-)
 
-### 399d988 — ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
+### 399d988d — ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12272,7 +12566,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts              | 208 +++++++++++++++
  25 files changed, 2312 insertions(+), 27 deletions(-)
 
-### c32092e — docs: update HISTORY.md
+### c32092e1 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12280,7 +12574,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 45 +++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 41 insertions(+), 4 deletions(-)
 
-### e2e4e6f — services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
+### e2e4e6f9 — services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12299,7 +12593,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/scrobble.rs                |  55 +++--
  12 files changed, 838 insertions(+), 35 deletions(-)
 
-### 50ce1b4 — docs: update HISTORY.md
+### 50ce1b44 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12307,7 +12601,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 68 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 64 insertions(+), 4 deletions(-)
 
-### 02e7936 — store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
+### 02e79365 — store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12354,7 +12648,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |    6 +-
  40 files changed, 3043 insertions(+), 3 deletions(-)
 
-### d64b3e3 — docs: update HISTORY.md
+### d64b3e3a — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12362,7 +12656,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 34 +++++++++++++++++++++++++++-------
  1 file changed, 27 insertions(+), 7 deletions(-)
 
-### e67c511 — domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
+### e67c511b — domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12376,7 +12670,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SCROBBLES.md            |  76 +++++
  7 files changed, 944 insertions(+), 23 deletions(-)
 
-### a74781f — docs: update HISTORY.md
+### a74781f8 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12384,7 +12678,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 +++++++++++++++++++++++++---
  1 file changed, 25 insertions(+), 3 deletions(-)
 
-### c0ec92d — docs: update HISTORY.md
+### c0ec92d1 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12392,7 +12686,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### e574ba3 — docs: update HISTORY.md
+### e574ba3a — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12400,7 +12694,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 25 ++++++++++++++++++++++---
  1 file changed, 22 insertions(+), 3 deletions(-)
 
-### 312d80b — docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
+### 312d80bd — docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12408,7 +12702,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md | 2 ++
  1 file changed, 2 insertions(+)
 
-### 7301c69 — docs: update HISTORY.md
+### 7301c69d — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12416,7 +12710,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 51 +++++++++++++++++++++++++++++++++++++++++----------
  1 file changed, 41 insertions(+), 10 deletions(-)
 
-### 1378778 — store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
+### 1378778e — store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12440,7 +12734,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/STORE.md                               |   8 +-
  17 files changed, 154 insertions(+), 228 deletions(-)
 
-### 6b09648 — docs: update HISTORY.md
+### 6b09648d — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12448,7 +12742,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 82 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 77 insertions(+), 5 deletions(-)
 
-### 7378ff6 — docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
+### 7378ff69 — docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12459,7 +12753,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/main.ts                  | 2 +-
  4 files changed, 6 insertions(+), 6 deletions(-)
 
-### b64d30b — auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
+### b64d30b0 — auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12469,7 +12763,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/oidc-device-e2e.sh       | 4 ++--
  3 files changed, 7 insertions(+), 8 deletions(-)
 
-### ed04898 — auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
+### ed048983 — auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12509,7 +12803,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/main.ts                              |   4 +-
  33 files changed, 3790 insertions(+), 32 deletions(-)
 
-### cdc734c — docs: update HISTORY.md
+### cdc734ca — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12517,7 +12811,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
  1 file changed, 29 insertions(+), 3 deletions(-)
 
-### 7697a36 — docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
+### 7697a36e — docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12530,7 +12824,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/AUTH.md             | 107 ++++++++++++++++++++++++++++++++--------
  6 files changed, 123 insertions(+), 29 deletions(-)
 
-### 3928ad8 — docs: update HISTORY.md
+### 3928ad89 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12538,7 +12832,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 70 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 66 insertions(+), 4 deletions(-)
 
-### 019470b — auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
+### 019470b3 — auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12575,7 +12869,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          |  32 ++-
  30 files changed, 963 insertions(+), 258 deletions(-)
 
-### 624bf51 — docs: update HISTORY.md
+### 624bf51b — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12583,7 +12877,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 92 +++++++++++++++++++++++++++++++++++++++------------------
  1 file changed, 64 insertions(+), 28 deletions(-)
 
-### b8a1ced — auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
+### b8a1ced5 — auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12615,7 +12909,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts                          | 188 +++++++++++++++
  25 files changed, 1368 insertions(+), 39 deletions(-)
 
-### a261113 — docs: update HISTORY.md
+### a2611136 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12623,7 +12917,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 29 ++++++++++++++++++++++++++---
  1 file changed, 26 insertions(+), 3 deletions(-)
 
-### c228586 — docs: update HISTORY.md
+### c228586b — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12631,7 +12925,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 35 ++++++++++++++++++++++++++++++++---
  1 file changed, 32 insertions(+), 3 deletions(-)
 
-### a119399 — docs: update HISTORY.md
+### a1193992 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12639,7 +12933,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
  1 file changed, 27 insertions(+), 4 deletions(-)
 
-### d24eee1 — docs: update HISTORY.md
+### d24eee1d — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12647,7 +12941,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 44 insertions(+), 3 deletions(-)
 
-### 2876036 — plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
+### 28760361 — plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12658,7 +12952,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/research/00-existing-systems.md |  3 ++-
  4 files changed, 12 insertions(+), 8 deletions(-)
 
-### fd6080c — docs: update HISTORY.md
+### fd6080ce — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12666,7 +12960,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 43 ++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 40 insertions(+), 3 deletions(-)
 
-### 8629c08 — auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
+### 8629c084 — auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12692,7 +12986,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/session.ts                |  56 ++++++++++++
  19 files changed, 895 insertions(+), 320 deletions(-)
 
-### 8eb1456 — docs: update HISTORY.md
+### 8eb14568 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12700,7 +12994,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 24 +++++++++++++++++++++---
  1 file changed, 21 insertions(+), 3 deletions(-)
 
-### 3dabe3c — docs: update HISTORY.md
+### 3dabe3cd — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12708,7 +13002,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
  1 file changed, 34 insertions(+), 3 deletions(-)
 
-### 3fe0287 — auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
+### 3fe02876 — auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12729,7 +13023,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/lib.rs                     |   2 +-
  14 files changed, 296 insertions(+), 27 deletions(-)
 
-### c1a40eb — docs: update HISTORY.md
+### c1a40ebb — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12737,7 +13031,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 31 ++++++++++++++++++++++++++++---
  1 file changed, 28 insertions(+), 3 deletions(-)
 
-### c71a188 — docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
+### c71a1885 — docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12745,7 +13039,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/AUTH.md | 16 ++++++++++++++++
  1 file changed, 16 insertions(+)
 
-### efbe512 — docs: update HISTORY.md
+### efbe5128 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12753,7 +13047,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 45 ++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 42 insertions(+), 3 deletions(-)
 
-### 2fad2f9 — search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
+### 2fad2f94 — search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12778,7 +13072,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/PERF.md                                |  37 ++++-
  18 files changed, 272 insertions(+), 388 deletions(-)
 
-### 1468be2 — docs: update HISTORY.md
+### 1468be26 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12786,7 +13080,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 72 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 69 insertions(+), 3 deletions(-)
 
-### 7e83fc5 — M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
+### 7e83fc5d — M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12836,7 +13130,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SEARCH.md                              | 144 +++++++++
  43 files changed, 2019 insertions(+), 253 deletions(-)
 
-### 1b031a8 — docs: update HISTORY.md
+### 1b031a87 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12844,7 +13138,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 28 +++++++++++++++++++++++++---
  1 file changed, 25 insertions(+), 3 deletions(-)
 
-### 830ed2e — build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
+### 830ed2ed — build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12853,7 +13147,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/PERF.md | 27 +++++++++++++++++++++++++++
  2 files changed, 35 insertions(+)
 
-### f8ecd81 — docs: update HISTORY.md
+### f8ecd813 — docs: update HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12861,7 +13155,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 52 ++++++++++++++++++++++++++++++++++++++++++++++++----
  1 file changed, 48 insertions(+), 4 deletions(-)
 
-### 19b4f6a — perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
+### 19b4f6a9 — perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12890,7 +13184,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/PERF.md                                | 100 +++++-
  22 files changed, 666 insertions(+), 360 deletions(-)
 
-### bd3a9f8 — docs: HISTORY.md
+### bd3a9f87 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12898,7 +13192,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 +++++++++++++++++++++++++++---
  1 file changed, 27 insertions(+), 3 deletions(-)
 
-### 3f8dcf9 — M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
+### 3f8dcf9c — M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12912,7 +13206,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/perf.sh            |  16 ++
  7 files changed, 974 insertions(+)
 
-### bf9b287 — docs: HISTORY.md
+### bf9b287b — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12920,7 +13214,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 63 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
  1 file changed, 58 insertions(+), 5 deletions(-)
 
-### 72aa3a4 — M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
+### 72aa3a40 — M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12959,7 +13253,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/src/lib/api/schema.ts             | 1312 +++++++++++++++++
  32 files changed, 5139 insertions(+), 161 deletions(-)
 
-### 168a40e — docs: HISTORY.md
+### 168a40e5 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -12967,7 +13261,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 51 ++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 48 insertions(+), 3 deletions(-)
 
-### 3c48329 — M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
+### 3c483299 — M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13000,7 +13294,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/CONNECT.md                             | 127 ++++++
  26 files changed, 1728 insertions(+), 44 deletions(-)
 
-### 71abd4a — docs: HISTORY.md
+### 71abd4ad — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13008,7 +13302,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++++---
  1 file changed, 35 insertions(+), 3 deletions(-)
 
-### 31950a7 — M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
+### 31950a73 — M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13029,7 +13323,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SYNC.md                                | 115 +++++++++
  14 files changed, 910 insertions(+), 9 deletions(-)
 
-### 4e2c348 — docs: HISTORY.md
+### 4e2c348b — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13037,7 +13331,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 40 +++++++++++++++++++++++++++++++++++++---
  1 file changed, 37 insertions(+), 3 deletions(-)
 
-### eac8e1b — M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
+### eac8e1be — M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13060,7 +13354,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/API.md                     |  65 +++++++
  16 files changed, 851 insertions(+), 104 deletions(-)
 
-### 98a3bd9 — docs: HISTORY.md
+### 98a3bd92 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13068,7 +13362,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 30 +++++++++++++++++++++++++++---
  1 file changed, 27 insertions(+), 3 deletions(-)
 
-### 75703cc — M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
+### 75703cca — M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13080,7 +13374,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/AUTH.md              |  19 ++++-
  5 files changed, 313 insertions(+), 64 deletions(-)
 
-### 8bc42b7 — docs: HISTORY.md
+### 8bc42b74 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13088,7 +13382,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 49 ++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 46 insertions(+), 3 deletions(-)
 
-### 644bba7 — M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
+### 644bba7b — M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13120,7 +13414,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/oidc-e2e.sh                           |   96 ++
  25 files changed, 2616 insertions(+), 65 deletions(-)
 
-### f54aa17 — docs: HISTORY.md
+### f54aa172 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13128,7 +13422,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 57 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 54 insertions(+), 3 deletions(-)
 
-### 245f7c9 — M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
+### 245f7c90 — M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13166,7 +13460,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SUBSONIC.md                            |  17 +-
  31 files changed, 1783 insertions(+), 242 deletions(-)
 
-### 7d3db39 — docs: HISTORY.md
+### 7d3db396 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13174,7 +13468,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++++---
  1 file changed, 35 insertions(+), 3 deletions(-)
 
-### 29e7564 — M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
+### 29e75641 — M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13195,7 +13489,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SUBSONIC.md                            |  25 +-
  14 files changed, 540 insertions(+), 28 deletions(-)
 
-### e97fb1b — docs: HISTORY.md
+### e97fb1be — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13203,7 +13497,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++++++---
  1 file changed, 36 insertions(+), 3 deletions(-)
 
-### f529103 — M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
+### f529103d — M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13223,7 +13517,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SUBSONIC.md                            | 11 ++-
  13 files changed, 243 insertions(+), 52 deletions(-)
 
-### aaff512 — docs: HISTORY.md
+### aaff5121 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13231,7 +13525,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++++---
  1 file changed, 35 insertions(+), 3 deletions(-)
 
-### f4c79fe — M1: OpenSubsonic first cut (chorusd serve)
+### f4c79fe9 — M1: OpenSubsonic first cut (chorusd serve)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13251,7 +13545,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/SUBSONIC.md                |  58 ++++++
  13 files changed, 1561 insertions(+), 7 deletions(-)
 
-### f19477c — docs: HISTORY.md
+### f19477cf — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13259,7 +13553,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 34 +++++++++++++++++++++++++++++++---
  1 file changed, 31 insertions(+), 3 deletions(-)
 
-### 44e2a88 — M1: browse read models (artists, albums, tracks, search, best file, cover folder)
+### 44e2a88c — M1: browse read models (artists, albums, tracks, search, best file, cover folder)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13276,7 +13570,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  crates/chorus-store/src/lib.rs                     |   2 +
  10 files changed, 1006 insertions(+)
 
-### 53baff4 — docs: HISTORY.md
+### 53baff41 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13284,7 +13578,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 29 ++++++++++++++++++++++++-----
  1 file changed, 24 insertions(+), 5 deletions(-)
 
-### ebd37ce — docs: HISTORY.md
+### ebd37ced — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13292,7 +13586,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 84 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
  1 file changed, 81 insertions(+), 3 deletions(-)
 
-### 3963432 — M1: store + scanner
+### 39634329 — M1: store + scanner
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13358,7 +13652,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/scripts/sqlx-prepare.sh                       |   23 +
  59 files changed, 4598 insertions(+), 225 deletions(-)
 
-### 5f49854 — docs: HISTORY.md
+### 5f49854e — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13366,7 +13660,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 29 ++++++++++++++++++++++++++---
  1 file changed, 26 insertions(+), 3 deletions(-)
 
-### 352f71c — M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
+### 352f71c2 — M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13374,7 +13668,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/design/DESIGN-UI.md | 14 +++++++++-----
  1 file changed, 9 insertions(+), 5 deletions(-)
 
-### e140d47 — docs: HISTORY.md
+### e140d474 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13382,7 +13676,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++++++----
  1 file changed, 36 insertions(+), 4 deletions(-)
 
-### 5b5bb61 — M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
+### 5b5bb616 — M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13402,7 +13696,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  web/vite.config.ts         |   10 +
  13 files changed, 3117 insertions(+)
 
-### 62a42e5 — docs: HISTORY.md
+### 62a42e54 — docs: HISTORY.md
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13410,7 +13704,7 @@ Last regenerated: 2026-12-13 19:13:29 CET
  docs/HISTORY.md | 111 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 111 insertions(+)
 
-### 1cbbd17 — M0: chorus foundations: workspace, chorus-domain types, gate, merged plan, research, ADRs
+### 1cbbd17b — M0: chorus foundations: workspace, chorus-domain types, gate, merged plan, research, ADRs
 
 - Author: alneb
 - Date: 2026-12-08
@@ -13488,6 +13782,6 @@ Last regenerated: 2026-12-13 19:13:29 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 460]
+## main...origin/main [adelante 3]
  M docs/HISTORY.md
 ```

@@ -29,7 +29,8 @@ The image targets **x86-64-v3** CPUs (AVX2: Intel since 2013, AMD since 2015, In
 like). For an older CPU, build it yourself with `docker build --build-arg TARGET_CPU=x86-64 .`.
 ARM images are not published yet.
 
-The image runs `chorusd serve --scan` as an unprivileged user (uid 10001) with
+The image is Debian 13 (trixie) with ffmpeg 7.1. It runs `chorusd serve --scan` as an unprivileged
+user (uid 10001) with
 `CHORUS_DB=/data/chorus.db`, `CHORUS_LIBRARY=/music` and `CHORUS_LISTEN=0.0.0.0:4533`.
 
 **Back up `/data`.** `server.key` next to the database derives every app password and signed URL:
@@ -136,6 +137,13 @@ they send ids of what is in your library to another service:
 
 They use the same contact. `chorusd metadata gather` runs them once by hand.
 
+## The extractor's sandbox
+
+Outside a container, the extractor (YouTube Music, YouTube) runs under bubblewrap. Inside one,
+bubblewrap can't mount `/proc`, so chorus tries it once at start, logs a warning and runs the
+extractor without it: the container is then the sandbox. `--extract-sandbox none`
+(`CHORUS_EXTRACT_SANDBOX=none`) skips the try and the warning.
+
 ## Transcoding
 
 `ffmpeg` (in the image) transcodes when a client asks for another format or bitrate. Results are
@@ -149,3 +157,5 @@ _Updated in session-012 — 2026-12-10 (read-only library mode, playlist import 
 _Updated in session-012 — 2026-12-10 (the art cache)._
 _Updated after session-017 — 2026-12-12 (cover, portrait and text sources)._
 _Updated after session-017 — 2026-12-13 (the built-in contact; similar artists)._
+_Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._
+_Updated after session-017 — 2026-12-13 (the image on Debian 13)._
