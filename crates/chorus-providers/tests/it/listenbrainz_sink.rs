@@ -102,6 +102,26 @@ async fn failures_are_classified() {
     assert!(m.seen().is_empty());
 }
 
+/// 2026-12-13: api.listenbrainz.org answered a client it blocks with 200 and a browser check.
+/// Counting that as delivered would lose the listen.
+#[tokio::test]
+async fn a_web_page_with_status_200_is_not_an_acknowledgement() {
+    for body in ["<!doctype html><title>Verifying your browser</title>", "", "[]", r#"{"status":"queued?"}"#] {
+        let m = Mock::start(move |_| ok(body)).await;
+        let c = lb(&m);
+        let out = c.submit(&[listen(0, "a"), listen(1, "b")]).await;
+        assert!(out.iter().all(|o| refused_class(o) == RetryClass::Transient), "{body}: {out:?}");
+        assert_eq!(m.seen().len(), 1, "not bisected: the listens are fine");
+        let mut loved = listen(0, "Loved").text;
+        loved.recording_mbid = Some(chorus_domain::id::Mbid::parse("8f3471b5-7e6a-48da-86a9-c1c07a0f47ae").unwrap());
+        assert_eq!(c.set_love(&loved, true).await.unwrap_err().class, RetryClass::Transient, "{body}");
+        assert_eq!(c.delete_listen(UnixMs(0), "msid").await.unwrap_err().class, RetryClass::Transient, "{body}");
+    }
+    let m = Mock::start(|_| ok("<html>")).await;
+    let e = lb(&m).validate_token().await.unwrap_err();
+    assert!(e.class == RetryClass::Transient && e.message.contains("blocking"), "{e}");
+}
+
 #[tokio::test]
 async fn rate_limits_are_respected_without_sending() {
     // A 429 with Reset-In: the listen waits until then, and the next call isn't even sent.
