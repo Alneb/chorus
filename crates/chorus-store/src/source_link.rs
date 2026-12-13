@@ -857,7 +857,7 @@ mod tests {
             .execute(tx.conn())
             .await
             .unwrap();
-        let row = tx.put_record(&mb(RecordKind::ReleaseGroup, GROUP), "{}").await.unwrap();
+        let row = tx.put_payload(&mb(RecordKind::ReleaseGroup, GROUP), "{}").await.unwrap();
         let first = NewClaim {
             field: FieldId::ReleaseGroup(ReleaseGroupField::FirstDate),
             entity: group,
