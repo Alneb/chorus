@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 04:19:15 CET
+Last regenerated: 2026-12-13 04:39:32 CET
 
 ## Summary
 
-- Commits: 769
+- Commits: 771
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-13
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-13 04:19:15 CET
 ## Graph
 
 ```
-* 34f250e 2026-12-13 alneb  (HEAD -> main) feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
+* ddf489e 2026-12-13 alneb  (HEAD -> main) feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
+* a39a554 2026-12-13 alneb  docs: history
+* 34f250e 2026-12-13 alneb  feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
 * c3cb234 2026-12-13 alneb  docs: history
 * 44af8a4 2026-12-13 alneb  test(phone): a Tauri app that plays through the core behind a foreground service [G-341]
 * 21a092d 2026-12-13 alneb  feat(web): make and change playlists, rate songs
@@ -1137,6 +1139,84 @@ Last regenerated: 2026-12-13 04:19:15 CET
 ```
 
 ## Commits with stats
+
+### ddf489e — feat(web): marks, song pages, editions, playlist sharing and folders, settings [G-155, G-202, G-200 part, G-203 part, G-205 part]
+
+- Author: alneb
+- Date: 2026-12-13
+
+ ...6a5b2223ffe3fae0c1981c9a68eea83d55ad0b896e.json |  12 ++
+ Cargo.lock                                         |   1 +
+ crates/chorus-api/Cargo.toml                       |   1 +
+ crates/chorus-api/src/metadata.rs                  |  20 ++--
+ crates/chorus-api/tests/it/openapi.rs              |  35 ++++++
+ crates/chorus-client-core/src/sources.rs           |  13 ++-
+ crates/chorus-domain/src/matching.rs               |  34 +++---
+ crates/chorus-domain/src/openapi.rs                |   2 +-
+ crates/chorus-store/src/auth.rs                    |  16 +++
+ crates/chorus-wire/src/links.rs                    |   4 +-
+ crates/chorus-wire/src/metadata.rs                 |   4 +-
+ docs/GAPS.md                                       |  14 +--
+ docs/api/openapi.json                              |  60 ++++++++--
+ docs/design/CAPABILITIES.md                        |  54 ++++-----
+ docs/design/WEB.md                                 |   7 +-
+ web/src/Shell.svelte                               |   4 +
+ web/src/lib/api/schema.ts                          |  32 +++++-
+ web/src/lib/data.ts                                |  27 ++++-
+ web/src/lib/live.svelte.ts                         |   4 +-
+ web/src/lib/marks.svelte.ts                        | 125 +++++++++++++--------
+ web/src/lib/player/browser.svelte.ts               |  26 ++++-
+ web/src/lib/player/index.ts                        |   2 +-
+ web/src/lib/player/types.ts                        |   8 ++
+ web/src/lib/playlists.ts                           |  63 +++++++++++
+ web/src/lib/router.svelte.ts                       |   6 +-
+ web/src/lib/session.ts                             |   6 +
+ web/src/lib/ui/About.svelte                        |  69 ++++++++++++
+ web/src/lib/ui/AlbumCard.svelte                    |   2 +-
+ web/src/lib/ui/Copies.svelte                       |  94 ++++++++++++++++
+ web/src/lib/ui/Credit.svelte                       |  14 +++
+ web/src/lib/ui/Editions.svelte                     |  81 +++++++++++++
+ web/src/lib/ui/Heart.svelte                        |   9 +-
+ web/src/lib/ui/LibraryHead.svelte                  |   8 +-
+ web/src/lib/ui/Match.svelte                        | 119 ++++++++++++++++++++
+ web/src/lib/ui/NowPanel.svelte                     |  12 +-
+ web/src/lib/ui/PageHead.svelte                     |   2 +-
+ web/src/lib/ui/PlayerBar.svelte                    |   2 +-
+ web/src/lib/ui/Sharing.svelte                      |  81 +++++++++++++
+ web/src/lib/ui/Shelf.svelte                        |   2 -
+ web/src/lib/ui/SideBar.svelte                      |  46 ++++++--
+ web/src/lib/ui/SongTable.svelte                    |   2 +-
+ web/src/lib/ui/Stars.svelte                        |   9 +-
+ web/src/lib/ui/Streams.svelte                      |  12 +-
+ web/src/lib/ui/Transport.svelte                    |   3 +-
+ web/src/lib/ui/UpNext.svelte                       |  30 ++++-
+ web/src/lib/ui/actions.ts                          |  51 +++++++--
+ web/src/lib/ui/settings/Account.svelte             |  57 ++++++++++
+ web/src/lib/ui/settings/Devices.svelte             | 114 +++++++++++++++++++
+ web/src/lib/ui/settings/Listening.svelte           |  64 +++++++++++
+ web/src/lib/ui/settings/Totals.svelte              |  24 ++++
+ web/src/pages/Album.svelte                         |  26 ++++-
+ web/src/pages/Artist.svelte                        | 113 ++++++++++++++++---
+ web/src/pages/History.svelte                       |   4 +-
+ web/src/pages/Home.svelte                          |   2 +-
+ web/src/pages/Marks.svelte                         | 107 ++++++++++++++++++
+ web/src/pages/Now.svelte                           |   2 +-
+ web/src/pages/Playlist.svelte                      |  40 +++++--
+ web/src/pages/Playlists.svelte                     | 121 ++++++++++++++++++--
+ web/src/pages/Search.svelte                        |  12 +-
+ web/src/pages/Settings.svelte                      |  27 ++---
+ web/src/pages/Song.svelte                          | 113 +++++++++++++++++++
+ web/src/pages/Songs.svelte                         |  10 +-
+ web/src/styles/base.css                            |  18 +++
+ 63 files changed, 1829 insertions(+), 253 deletions(-)
+
+### a39a554 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 54 ++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 50 insertions(+), 4 deletions(-)
 
 ### 34f250e — feat: recently and most played albums and songs, shown on the web's Home [G-116 part]
 
@@ -12267,6 +12347,6 @@ Last regenerated: 2026-12-13 04:19:15 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 424]
+## main...origin/main [adelante 426]
  M docs/HISTORY.md
 ```
