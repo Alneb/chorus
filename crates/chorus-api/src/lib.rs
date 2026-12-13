@@ -140,7 +140,7 @@ impl ApiState {
     }
 
     /// The identity provider, in the OIDC modes.
-    pub const fn oidc(&self) -> Option<&Oidc> {
+    pub const fn oidc(&self) -> Option<&Arc<chorus_auth::at_idp::AtIdp<Oidc>>> {
         self.deployment.oidc()
     }
 

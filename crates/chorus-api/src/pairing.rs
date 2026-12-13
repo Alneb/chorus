@@ -25,6 +25,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chorus_auth::AuthError;
+use chorus_auth::at_idp::AtIdp;
 use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::oidc::{OidcError, OidcPolicy};
 use chorus_auth::pairing::{PairingError, Pairings, PendingInfo, Poll, Timing, device_name_ok};
@@ -59,8 +60,24 @@ const IDP_SCOPES: &str = "openid profile groups";
 /// The IdP device flow's server half: the token verifier and the browser login's user policy.
 #[derive(Debug)]
 pub struct IdpDevice {
-    pub tokens: DeviceTokens,
+    /// Named in `GET /api/auth/methods` without asking the IdP.
+    pub issuer: String,
+    pub client_id: String,
+    /// The IdP's signing keys, fetched at first use (chorus starts while the IdP is down).
+    pub tokens: Arc<AtIdp<DeviceTokens>>,
     pub policy: OidcPolicy,
+}
+
+impl IdpDevice {
+    /// With keys already fetched (tests).
+    pub fn ready(tokens: DeviceTokens, policy: OidcPolicy) -> Self {
+        Self {
+            issuer: tokens.issuer().to_owned(),
+            client_id: tokens.client_id().to_owned(),
+            tokens: Arc::new(AtIdp::ready("the device flow's keys", tokens)),
+            policy,
+        }
+    }
 }
 
 /// Device-login state: pending pairings, the start limiter, and the IdP device flow if configured.
@@ -95,8 +112,8 @@ impl DeviceLogin {
         DeviceLoginMethods {
             pairing: true,
             idp_device: self.idp.as_ref().map(|i| IdpDeviceInfo {
-                issuer: i.tokens.issuer().to_owned(),
-                client_id: i.tokens.client_id().to_owned(),
+                issuer: i.issuer.clone(),
+                client_id: i.client_id.clone(),
                 scopes: IDP_SCOPES.to_owned(),
             }),
         }
@@ -366,7 +383,17 @@ pub(crate) async fn oidc_device_exchange(
     let Some(name) = device_name_ok(&body.device_name) else {
         return refuse(StatusCode::BAD_REQUEST, PairingError::BadName.to_string());
     };
-    let identity = match idp.tokens.verify(&body.id_token) {
+    let tokens = match idp.tokens.get().await {
+        Ok(t) => t,
+        Err(e) => {
+            warn!(error = %e, "an IdP device-flow exchange while the identity provider can't be reached");
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "the sign-in service can't be reached right now; try again in a minute",
+            );
+        }
+    };
+    let identity = match tokens.verify(&body.id_token) {
         Ok(i) => i,
         Err(e) => {
             warn!(error = %e, "IdP device-flow token refused");

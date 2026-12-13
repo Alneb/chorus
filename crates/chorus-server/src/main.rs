@@ -18,6 +18,7 @@ use anyhow::Context;
 use chorus_api::ApiState;
 use chorus_api::mode::{AuthMode, Deployment, ProxyTrust};
 use chorus_api::pairing::{DeviceLogin, IdpDevice};
+use chorus_auth::at_idp::AtIdp;
 use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::password::hash_password;
@@ -252,8 +253,10 @@ struct OidcArgs {
 }
 
 impl OidcArgs {
-    /// The browser login and the IdP device flow (an OIDC mode needs both).
-    async fn discover(self) -> anyhow::Result<(Oidc, IdpDevice)> {
+    /// The browser login and the IdP device flow (an OIDC mode needs both). Both are found at
+    /// the IdP at first use and retried in the background, so chorus starts while the IdP is
+    /// down; only a bad setting (no issuer, an unreadable secret file) stops it here.
+    fn at_idp(self) -> anyhow::Result<(Arc<AtIdp<Oidc>>, IdpDevice)> {
         let issuer = self.oidc_issuer.context("an OIDC mode needs --oidc-issuer")?;
         let secret = self.oidc_client_secret_file.as_deref().map(read_secret).transpose()?;
         let redirect = format!("{}/auth/oidc/callback", self.public_url.trim_end_matches('/'));
@@ -262,9 +265,28 @@ impl OidcArgs {
             admin_group: self.oidc_admin_group,
             link_existing: self.oidc_link_existing,
         };
-        let tokens = DeviceTokens::discover(&issuer, &self.oidc_device_client_id).await?;
-        let device = IdpDevice { tokens, policy: policy.clone() };
-        Ok((Oidc::discover(&issuer, &self.oidc_client_id, secret, &redirect, policy).await?, device))
+        let tokens = {
+            let (issuer, client) = (issuer.clone(), self.oidc_device_client_id.clone());
+            Arc::new(AtIdp::new("the device flow's keys", move || {
+                let (issuer, client) = (issuer.clone(), client.clone());
+                async move { DeviceTokens::discover(&issuer, &client).await }
+            }))
+        };
+        tokens.keep_trying();
+        let device = IdpDevice {
+            issuer: issuer.clone(),
+            client_id: self.oidc_device_client_id.clone(),
+            tokens,
+            policy: policy.clone(),
+        };
+        let client_id = self.oidc_client_id;
+        let oidc = Arc::new(AtIdp::new("the OIDC login", move || {
+            let (issuer, client_id, secret, redirect, policy) =
+                (issuer.clone(), client_id.clone(), secret.clone(), redirect.clone(), policy.clone());
+            async move { Oidc::discover(&issuer, &client_id, secret, &redirect, policy).await }
+        }));
+        oidc.keep_trying();
+        Ok((oidc, device))
     }
 }
 
@@ -395,7 +417,7 @@ async fn serve(
     let mb_client = musicbrainz.client()?;
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
     let public_url = oidc.public_url.clone();
-    let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
+    let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group)?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
     let lyrics = chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() };
     let api = Arc::new(ApiState {
@@ -612,7 +634,7 @@ fn parse_import_source(s: &str) -> Result<ImportFormat, String> {
 
 /// The deployment for `mode`. The IdP device flow exists in the OIDC modes only; pairing works
 /// in every mode.
-async fn deployment(
+fn deployment(
     mode: AuthMode,
     oidc: OidcArgs,
     trusted_proxies: Vec<std::net::IpAddr>,
@@ -621,11 +643,11 @@ async fn deployment(
     Ok(match mode {
         AuthMode::Local => (Deployment::local(), None),
         AuthMode::Oidc => {
-            let (o, d) = oidc.discover().await?;
+            let (o, d) = oidc.at_idp()?;
             (Deployment::Oidc(o), Some(d))
         }
         AuthMode::OidcGated => {
-            let (o, d) = oidc.discover().await?;
+            let (o, d) = oidc.at_idp()?;
             (Deployment::OidcGated(o), Some(d))
         }
         AuthMode::ProxyHeader => (Deployment::ProxyHeader(ProxyTrust { trusted_proxies, admin_group }), None),

@@ -18,8 +18,8 @@ const PROXY: &str = "10.0.0.2:51000";
 async fn deployment(mode: AuthMode) -> Deployment {
     match mode {
         AuthMode::Local => Deployment::local(),
-        AuthMode::Oidc => Deployment::Oidc(fake_oidc("http://127.0.0.1:4533").await),
-        AuthMode::OidcGated => Deployment::OidcGated(fake_oidc("http://127.0.0.1:4533").await),
+        AuthMode::Oidc => Deployment::Oidc(fake_oidc("http://127.0.0.1:4533").await.into()),
+        AuthMode::OidcGated => Deployment::OidcGated(fake_oidc("http://127.0.0.1:4533").await.into()),
         AuthMode::ProxyHeader => Deployment::ProxyHeader(ProxyTrust {
             trusted_proxies: vec!["10.0.0.2".parse().unwrap()],
             admin_group: None,
@@ -137,7 +137,7 @@ async fn login_returning_to(return_to: Option<&str>) -> String {
     .await
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let app = router(Arc::new(state(store(dir.path()).await, dir.path(), Deployment::Oidc(oidc), false)));
+    let app = router(Arc::new(state(store(dir.path()).await, dir.path(), Deployment::Oidc(oidc.into()), false)));
     let start = return_to.map_or_else(|| "/auth/oidc/login".to_owned(), |r| format!("/auth/oidc/login?return_to={r}"));
     let resp = tower::ServiceExt::oneshot(app.clone(), Request::get(start).body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
@@ -178,4 +178,63 @@ async fn an_oidc_login_returns_to_a_same_origin_path_only() {
     ] {
         assert_eq!(login_returning_to(Some(evil)).await, "/", "{evil}");
     }
+}
+
+/// The owner, 2026-12-13: "chorus should open even if authelia is down". With the IdP down the
+/// server answers, device keys work and the login says so (503); once the IdP is up, the next
+/// login finds it.
+#[tokio::test]
+async fn chorus_serves_while_the_identity_provider_is_down_and_finds_it_later() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use chorus_auth::at_idp::AtIdp;
+    use chorus_auth::oidc::{Oidc, OidcError, OidcPolicy};
+
+    let issuer = common::fake_idp().await;
+    let up = Arc::new(AtomicBool::new(false));
+    let oidc = {
+        let up = Arc::clone(&up);
+        Arc::new(AtIdp::new("the OIDC login", move || {
+            let (issuer, up) = (issuer.clone(), up.load(Ordering::SeqCst));
+            async move {
+                if !up {
+                    return Err(OidcError::Discovery { issuer, reason: "connection refused".into() });
+                }
+                Oidc::discover(
+                    &issuer,
+                    "chorus",
+                    None,
+                    "http://127.0.0.1:4533/auth/oidc/callback",
+                    OidcPolicy::default(),
+                )
+                .await
+            }
+        }))
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path()).await;
+    let (key, hash) = new_api_key().unwrap();
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let device = tx
+        .create_device(user, "phone", DeviceKind::ChorusApp, DeviceKind::ChorusApp.default_scopes(), false)
+        .await
+        .unwrap();
+    tx.add_api_key(device, &hash).await.unwrap();
+    tx.commit().await.unwrap();
+    let app = router(Arc::new(state(store, dir.path(), Deployment::OidcGated(oidc), false)));
+    let get = |path: &str, key: Option<&str>| {
+        let mut r = Request::get(path);
+        if let Some(k) = key {
+            r = r.header(header::AUTHORIZATION, format!("Bearer {k}"));
+        }
+        tower::ServiceExt::oneshot(app.clone(), r.body(Body::empty()).unwrap())
+    };
+
+    assert_eq!(get("/api/auth/methods", None).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(get("/api/me", Some(key.expose())).await.unwrap().status(), StatusCode::OK, "device keys work");
+    assert_eq!(get("/auth/oidc/login", None).await.unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    up.store(true, Ordering::SeqCst);
+    assert_eq!(get("/auth/oidc/login", None).await.unwrap().status(), StatusCode::SEE_OTHER, "found at the next login");
 }

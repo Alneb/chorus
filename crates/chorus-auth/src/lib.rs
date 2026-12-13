@@ -22,6 +22,7 @@
 //! * [`seal`]: service credentials (ListenBrainz token, Last.fm session key) sealed for the
 //!   database under a key derived from the server key.
 
+pub mod at_idp;
 pub mod device_flow;
 pub mod oidc;
 pub mod pairing;
