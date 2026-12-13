@@ -50,6 +50,7 @@ impl WriteTx {
                 "INSERT INTO download (recording_id, user_id, state, attempts, next_at, asked_at)
                  SELECT id, ?1, 'waiting', 0, ?2, ?2 FROM recording WHERE id = ?3
                    AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = ?3 AND c.kind = 'local' AND c.status = 'present')
+                   AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = ?3 AND c.kind = 'remote' AND c.status = 'present')
                  ON CONFLICT (recording_id) DO UPDATE SET state = 'waiting', attempts = 0, reason = NULL, path = NULL,
                    next_at = excluded.next_at, asked_at = excluded.asked_at WHERE state IN ('failed','done')",
                 user,
@@ -61,6 +62,23 @@ impl WriteTx {
             asked += u32::try_from(done.rows_affected()).unwrap_or(u32::MAX);
         }
         Ok(asked)
+    }
+
+    /// `user` loved this song: own it too, when they chose that (`like_owns`) and may add files.
+    pub async fn own_loved(&mut self, user: UserId, song: Id<Recording>) -> Result<()> {
+        let u = user.raw();
+        let wished = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM user_setting s JOIN user u ON u.id = s.user_id
+                              WHERE s.user_id = ? AND s.key = 'like_owns' AND s.value = 'true'
+                                AND (u.is_admin = 1 OR u.curator = 1)) AS "wished!: bool""#,
+            u
+        )
+        .fetch_one(self.conn())
+        .await?;
+        if wished {
+            self.ask_downloads(user, &[song]).await?;
+        }
+        Ok(())
     }
 
     /// Its file is in its folder, at `path`.
@@ -189,7 +207,8 @@ mod tests {
             .await
             .unwrap()
             .recording;
-        assert_eq!(tx.ask_downloads(user, &[owned, streamed]).await.unwrap(), 1);
+        tx.own_loved(user, streamed).await.unwrap();
+        assert_eq!(tx.ask_downloads(user, &[owned, streamed]).await.unwrap(), 1, "a love alone didn't ask");
         assert_eq!(tx.ask_downloads(user, &[streamed]).await.unwrap(), 0, "it waits already");
         tx.download_failed(streamed, "gone", None).await.unwrap();
         tx.commit().await.unwrap();

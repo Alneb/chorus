@@ -157,9 +157,9 @@ pub const fn algorithm_label(a: Algorithm) -> &'static str {
     }
 }
 
-pub async fn set_show_hidden(client: &Client, on: bool) -> Result<UserSettingsDto, Failure> {
-    let patch = UserSettingsPatch { show_hidden: Some(on), ..UserSettingsPatch::default() };
-    client.api().set_my_settings(&patch).await
+/// Change any of the user's settings.
+pub async fn change(client: &Client, patch: &UserSettingsPatch) -> Result<UserSettingsDto, Failure> {
+    client.api().set_my_settings(patch).await
 }
 
 /// One line per scrobble account: "listenbrainz · alice at https://api.listenbrainz.org · on".

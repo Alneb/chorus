@@ -285,7 +285,7 @@ impl Services {
         let client = self.session.client.clone();
         self.spawn(async move {
             Event::Notice(match client.api().ask_downloads(vec![song]).await {
-                Ok(0) => "on its way already, or here".to_owned(),
+                Ok(0) => "it is a file already, or on its way".to_owned(),
                 Ok(_) => "fetching it into the library".to_owned(),
                 Err(e) => format!("can't fetch it: {e}"),
             })
@@ -790,10 +790,10 @@ impl Services {
         });
     }
 
-    pub fn set_show_hidden(&self, on: bool) {
+    pub fn change_settings(&self, patch: chorus_wire::settings::UserSettingsPatch) {
         let session = self.session.clone();
         self.spawn(async move {
-            let r = account_settings::set_show_hidden(&session.client, on).await;
+            let r = account_settings::change(&session.client, &patch).await;
             session.sync_now();
             Event::Settings(r.map_err(|e| format!("not saved (needs the server): {e}")))
         });

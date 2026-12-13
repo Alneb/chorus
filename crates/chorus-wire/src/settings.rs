@@ -20,6 +20,12 @@ pub struct UserSettingsDto {
     /// The shuffler a client turns on when the user turns shuffle on (spread by default).
     #[serde(default)]
     pub shuffle_algorithm: chorus_domain::shuffle::Algorithm,
+    /// Bring the playlists ListenBrainz makes for the user; weekly ones leave the list after 12 weeks.
+    #[serde(default)]
+    pub lb_weeklies: bool,
+    /// Loving a streamed song also fetches its file into the library. Only for those who may curate.
+    #[serde(default)]
+    pub like_owns: bool,
 }
 
 /// A change to some settings: a field left out stays as it is.
@@ -33,6 +39,10 @@ pub struct UserSettingsPatch {
     pub stream_quality: Option<chorus_domain::quality::StreamQuality>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shuffle_algorithm: Option<chorus_domain::shuffle::Algorithm>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lb_weeklies: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub like_owns: Option<bool>,
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.

@@ -161,6 +161,9 @@ impl Scrobbles {
         let mut tx = self.store.write().await?;
         let wish = decide(tx.feeling_of(user, &key).await?);
         let set = tx.set_like(user, &key, wish).await?;
+        if let (true, Some(Feeling::Love), Some(song)) = (set.changed, wish, key.recording) {
+            tx.own_loved(user, song).await?;
+        }
         tx.commit().await?;
         if set.changed {
             self.outbox_wake.notify_one();
