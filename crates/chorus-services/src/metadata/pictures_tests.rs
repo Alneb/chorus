@@ -142,8 +142,8 @@ impl MetadataSource for Namer {
     fn capabilities(&self) -> Capabilities {
         Capabilities { kinds: &[RecordKind::Artist], by_isrc: false, by_barcode: false, text_search: false }
     }
-    async fn by_id(&self, r: &RecordRef) -> Result<Option<Record>, SourceError> {
-        self.decode(r, "{}").map(Some)
+    fn by_id(&self, r: &RecordRef) -> impl Future<Output = Result<Option<Record>, SourceError>> {
+        std::future::ready(self.decode(r, "{}").map(Some))
     }
     fn decode(&self, r: &RecordRef, payload: &str) -> Result<Record, SourceError> {
         Ok(Record {
@@ -155,12 +155,12 @@ impl MetadataSource for Namer {
             payload: payload.to_owned(),
         })
     }
-    async fn candidates(&self, q: &Query, _: usize) -> Result<Vec<Record>, SourceError> {
+    fn candidates(&self, q: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> {
         let albums: Vec<String> = q.tracks.iter().filter_map(|t| t.release_title.clone()).collect();
         let known = albums.iter().any(|a| a == "Untrue");
         self.asked.lock().unwrap().push((q.facts.artists[0].clone(), albums));
         let q2 = RecordRef::new(Source::Wikidata, RecordKind::Artist, "Q2").unwrap();
-        if known { Ok(vec![self.decode(&q2, "{}")?]) } else { Ok(Vec::new()) }
+        std::future::ready(if known { self.decode(&q2, "{}").map(|r| vec![r]) } else { Ok(Vec::new()) })
     }
 }
 
@@ -186,7 +186,7 @@ async fn an_artist_nothing_is_linked_to_is_found_by_name_once_and_gives_way_to_m
     let link = SourceLink { entity: EntityKind::Artist, id: 1, record, method: LinkMethod::Record, confidence: 1.0 };
     tx.link_unjournaled(&link).await.unwrap();
     tx.commit().await.unwrap();
-    assert!(store.pictures(PictureOf::Artist(artist)).await.unwrap().is_empty());
+    assert_eq!(store.pictures(PictureOf::Artist(artist)).await.unwrap(), []);
     assert_eq!(m.gather_pass(10).await.unwrap().portraits, 1);
     let face = art::portrait(&store, &art, artist, None).await.unwrap().unwrap();
     assert_eq!(std::fs::read(face).unwrap(), png(4));

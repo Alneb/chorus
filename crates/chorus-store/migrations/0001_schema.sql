@@ -1183,6 +1183,13 @@ CREATE VIEW album_front AS
             ORDER BY r.owned DESC, r.id IS g.default_release_id DESC, r.id LIMIT 1) AS release_id
     FROM release_group g;
 
+-- The year an edition is listed under: its own, else its album's first.
+CREATE VIEW release_year AS
+    SELECT r.id AS release_id,
+           ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER)
+                                FROM release_group g WHERE g.id = r.release_group_id)) AS year
+    FROM release r;
+
 -- A concert video (Blu-ray) tied to its live release; each chapter becomes a `copy` with
 -- media = 'video' and a segment (owner: full playback, lowest priority).
 CREATE TABLE release_video (

@@ -13,7 +13,8 @@ use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, Editions, Keyset, Materialised, PlaySource, TrackOrder, TrackRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, Keyset, Materialised, PlaySource, TrackOrder, TrackRow,
+    YearRow, Years,
 };
 use tracing::warn;
 
@@ -38,6 +39,11 @@ impl Library<'_> {
         fn artist(id: Id<Artist>) -> Option<ArtistRow>;
         fn albums_by_artist(id: Id<Artist>, editions: Editions) -> Vec<AlbumRow>;
         fn albums(order: AlbumOrder, editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
+        fn album_years() -> Vec<YearRow>;
+        fn albums_of_years(years: (i32, i32), editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
+        /// Everyone who wrote a song here, by name.
+        fn composers() -> Vec<ComposerRow>;
+        fn composer_tracks(composer: Id<Artist>, limit: u32, offset: u32) -> Vec<TrackRow>;
         fn saved_albums(user: UserId, offset: u32, size: u32) -> Vec<AlbumRow>;
         fn albums_after(after: i64, limit: u32) -> Keyset<AlbumRow>;
         fn album(id: Id<Release>) -> Option<AlbumRow>;

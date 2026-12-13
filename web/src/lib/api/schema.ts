@@ -970,6 +970,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/composers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everyone who wrote a song of the library, by name. */
+        get: operations["composers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The years the library's albums are from, the latest first. */
+        get: operations["album_years"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/genres/{id}/albums": {
         parameters: {
             query?: never;
@@ -996,6 +1030,23 @@ export interface paths {
         };
         /** A genre's songs, album by album in track order. */
         get: operations["genre_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/composers/{id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The songs a composer wrote, album by album in track order. */
+        get: operations["composer_tracks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6637,6 +6688,25 @@ export interface components {
             kind: string;
             url: string;
         };
+        /** @description A genre of the library's list. */
+        ComposerDto: {
+            /**
+             * Format: int32
+             * @description Editions with at least one song of it.
+             */
+            albums: number;
+            id: components["schemas"]["ArtistUid"];
+            /** @description MusicBrainz's spelling when it names the genre, else the first one a file used. */
+            name: string;
+            /** Format: int32 */
+            songs: number;
+        };
+        YearDto: {
+            /** Format: int32 */
+            year: number;
+            /** Format: int32 */
+            albums: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -7028,6 +7098,8 @@ export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVia = components['schemas']['Via'];
 export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
+export type SchemaComposerDto = components['schemas']['ComposerDto'];
+export type SchemaYearDto = components['schemas']['YearDto'];
 export type $defs = Record<string, never>;
 export interface operations {
     admin_devices: {
@@ -9665,6 +9737,44 @@ export interface operations {
             };
         };
     };
+    composers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComposerDto"][];
+                };
+            };
+        };
+    };
+    album_years: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearDto"][];
+                };
+            };
+        };
+    };
     genre_albums: {
         parameters: {
             query?: {
@@ -9708,6 +9818,39 @@ export interface operations {
             header?: never;
             path: {
                 id: components["schemas"]["GenreUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TrackDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    composer_tracks: {
+        parameters: {
+            query?: {
+                offset?: number;
+                /** @description Default 50, capped at 500. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
             };
             cookie?: never;
         };
@@ -9985,6 +10128,8 @@ export interface operations {
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
                 order?: "newest" | "name" | "artist" | "random";
                 saved?: boolean;
+                from?: number | null;
+                to?: number | null;
             };
             header?: never;
             path?: never;

@@ -396,6 +396,9 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `genres` | `GET /api/genres` | online | `genres` |
 | `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |
 | `genre_albums` | `GET /api/genres/{id}/albums` | online | `genre_albums` |
+| `composers` | `GET /api/composers` | online | `composers` |
+| `composer_tracks` | `GET /api/composers/{id}/tracks` | online | `composer_tracks` |
+| `album_years` | `GET /api/library/years` | online | `album_years` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |

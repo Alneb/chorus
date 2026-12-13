@@ -2,6 +2,7 @@
 
 use chorus_domain::id::UserId;
 
+use crate::browse::u32_of;
 use crate::{AlbumRow, Result, Store};
 
 /// The order of an album list (Subsonic `getAlbumList2` types that chorus supports).
@@ -23,7 +24,57 @@ pub enum Editions {
     Front,
 }
 
+/// A year and how many albums here are from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct YearRow {
+    pub year: i32,
+    pub albums: u32,
+}
+
 impl Store {
+    /// The years the albums here are from, the latest first.
+    pub async fn album_years(&self) -> Result<Vec<YearRow>> {
+        let rows = sqlx::query!(
+            r#"SELECT y.year AS "year!: i32", COUNT(*) AS "albums!: i64"
+               FROM album_front f JOIN release r ON r.id = f.release_id AND r.hidden = 0 AND r.owned = 1
+               JOIN release_year y ON y.release_id = r.id
+               WHERE y.year IS NOT NULL GROUP BY y.year ORDER BY y.year DESC"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(|r| YearRow { year: r.year, albums: u32_of(r.albums) }).collect())
+    }
+
+    /// One page of the albums from `from` to `to`, both included. `from` after `to` turns the order
+    /// round, latest first (as Subsonic's `byYear` asks).
+    pub async fn albums_of_years(
+        &self,
+        (from, to): (i32, i32),
+        editions: Editions,
+        offset: u32,
+        size: u32,
+    ) -> Result<Vec<AlbumRow>> {
+        let (offset, size, every) = (i64::from(offset), i64::from(size), editions == Editions::Every);
+        let (low, high, way) = (from.min(to), from.max(to), if from > to { -1 } else { 1 });
+        let ids = sqlx::query_scalar!(
+            r#"SELECT r.id AS "id!: i64" FROM release r
+               JOIN release_year y ON y.release_id = r.id
+               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
+               WHERE r.hidden = 0 AND r.owned = 1 AND y.year BETWEEN ?1 AND ?2
+                 AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id))
+               ORDER BY y.year * ?4, ra.text COLLATE NOCASE, r.id LIMIT ?5 OFFSET ?6"#,
+            low,
+            high,
+            every,
+            way,
+            size,
+            offset
+        )
+        .fetch_all(self.reader())
+        .await?;
+        self.album_rows(&ids).await
+    }
+
     /// One page of albums in the given order.
     ///
     /// Ids first, then [`Self::album_rows`] for just that page. Each order is its own static
@@ -115,6 +166,21 @@ mod tests {
 
     use super::*;
     use crate::testutil::{add_file, file, store};
+
+    #[tokio::test]
+    async fn albums_are_found_by_their_years() {
+        let (store, _dir) = store().await;
+        for (n, (album, year)) in [("Red", 1974), ("Blue", 1971), ("Green", 1988)].into_iter().enumerate() {
+            let mut f = file(&format!("{album}/1.opus"), album, u32::try_from(n).unwrap() + 1, Codec::Opus);
+            f.tags.album = album.to_owned();
+            f.tags.edition.date = chorus_domain::release::PartialDate::year_only(year);
+            add_file(&store, &f).await;
+        }
+        let years: Vec<_> = store.album_years().await.unwrap().iter().map(|y| (y.year, y.albums)).collect();
+        assert_eq!(years, [(1988, 1), (1974, 1), (1971, 1)]);
+        let seventies = store.albums_of_years((1979, 1970), Editions::Front, 0, 10).await.unwrap();
+        assert_eq!(seventies.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Red", "Blue"]);
+    }
 
     /// Two editions of one album are one album in the lists people browse (the owner's King Crimson
     /// box and the three songs of its other edition): the default one.

@@ -7,10 +7,10 @@ use chorus_api::mode::Deployment;
 use chorus_api::ports::Ports;
 use chorus_api::router;
 use chorus_domain::audio::Codec;
-use chorus_domain::stream::{AlbumRef, ProviderId};
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef};
 use chorus_domain::time::UnixMs;
 use chorus_services::Services;
-use chorus_services::discover::{Canned, Discover, RemoteAlbum};
+use chorus_services::discover::{Canned, Discover, RemoteAlbum, RemoteArtist, RemoteHit};
 use chorus_services::metadata::Metadata;
 use chorus_services::metadata::fixed::FixedSource;
 use chorus_store::testutil::{add_file, file};
@@ -39,6 +39,11 @@ impl World {
 
     /// With a metadata source that lists an album of this title.
     async fn listing(source: Option<&str>) -> Self {
+        Self::with(source, &[]).await
+    }
+
+    /// And a provider whose page of Burial has these albums.
+    async fn with(source: Option<&str>, page_of_burial: &[(&str, &str)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = common::store(dir.path()).await;
         let (archangel, _) = add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus)).await;
@@ -50,6 +55,20 @@ impl World {
         let page = AlbumRef::parse(ProviderId::YtMusic, "MPREb_untrue01").unwrap();
         let songs = [("4IJI6soiQhI", "Archangel", "Burial", 200), ("tIOBLlehkpA", "Raver", "Burial", 310)];
         let mut canned = Canned::ytmusic(&songs);
+        let row = |(id, title): &(&str, &str)| RemoteHit {
+            target: RemoteRef::Album(AlbumRef::parse(ProviderId::YtMusic, id).unwrap()),
+            title: (*title).to_owned(),
+            ..canned.rows[0].clone()
+        };
+        canned.artist = (!page_of_burial.is_empty()).then(|| RemoteArtist {
+            target: ArtistRef::parse(ProviderId::YtMusic, "UCburial0000000000000000").unwrap(),
+            name: "Burial".into(),
+            thumbnail: None,
+            songs: Vec::new(),
+            albums: page_of_burial.iter().map(row).collect(),
+            singles: Vec::new(),
+            related: Vec::new(),
+        });
         canned.album = Some(RemoteAlbum {
             target: page,
             title: "Untrue".into(),
@@ -206,4 +225,21 @@ async fn an_artist_of_ours_shows_what_is_held() {
     assert_eq!((&artist["albums"][0]["title"], &artist["albums"][0]["held"]), (&json!("Untrue"), &json!(1)));
     let cover = artist["albums"][0]["cover_url"].as_str().unwrap();
     assert!(cover.starts_with("/cover/") && !cover.starts_with("/cover/found/"), "our own: {cover}");
+}
+
+#[tokio::test]
+async fn a_providers_page_lists_an_artists_other_albums_unless_it_is_a_namesake() {
+    let titles = async |page: &[(&str, &str)]| {
+        let w = World::with(None, page).await;
+        let artists = w.call("GET", "/api/library/artists", None).await;
+        let id = artists["items"][0]["id"].as_str().unwrap();
+        let artist = w.call("GET", &format!("/api/discover/artist?at=chorus:{id}"), None).await;
+        assert_eq!(artist["complete"], json!(false), "a page's first albums are not all of them");
+        let mut titles: Vec<_> =
+            artist["albums"].as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap().to_owned()).collect();
+        titles.sort();
+        titles
+    };
+    assert_eq!(titles(&[("MPREb_untrue01", "Untrue"), ("MPREb_antidawn1", "Antidawn")]).await, ["Antidawn", "Untrue"]);
+    assert_eq!(titles(&[("MPREb_hunger001", "Hunger")]).await, ["Untrue"], "another Burial");
 }

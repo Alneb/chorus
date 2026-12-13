@@ -164,16 +164,25 @@ impl Store {
 
     /// One page of a genre's playable songs, album by album in track order.
     pub async fn genre_tracks(&self, genre: Id<Genre>, limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
-        let (genre, limit, offset) = (genre.raw(), i64::from(limit), i64::from(offset));
+        let genre = genre.raw();
+        let songs = sqlx::query_scalar!(r#"SELECT track_id AS "id!: i64" FROM track_genre WHERE genre_id = ?"#, genre)
+            .fetch_all(self.reader())
+            .await?;
+        self.owned_in_order(&songs, limit, offset).await
+    }
+
+    /// One page of those of `tracks` that are owned, shown and play, album by album in track order.
+    pub(crate) async fn owned_in_order(&self, tracks: &[i64], limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
+        let (tracks, limit, offset) = (crate::browse::id_list(tracks)?, i64::from(limit), i64::from(offset));
         let ids = sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
-               WHERE t.id IN (SELECT track_id FROM track_genre WHERE genre_id = ?1)
+               WHERE t.id IN (SELECT value FROM json_each(?1))
                  AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
                ORDER BY t.release_id, m.position, COALESCE(t.position, 0), t.id LIMIT ?2 OFFSET ?3"#,
-            genre,
+            tracks,
             limit,
             offset
         )

@@ -1,21 +1,30 @@
 <script lang="ts">
-  import { genres } from "../lib/data";
+  // Every genre, or everyone who wrote a song: the same page with other rows.
+  import { composers, genres } from "../lib/data";
   import { count } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
-  import { href } from "../lib/router.svelte";
+  import { href, type Route } from "../lib/router.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
+  const { what }: { what: "genres" | "composers" } = $props();
   let typed = $state("");
+
+  interface Row { to: Route; name: string; songs: number; albums: number }
+  const rows = $derived(
+    what === "genres"
+      ? async (): Promise<Row[]> => (await genres()).map((g) => ({ ...g, to: { page: "genre", id: g.id } }))
+      : async (): Promise<Row[]> => (await composers()).map((c) => ({ ...c, to: { page: "composer", id: c.id } })),
+  );
 </script>
 
-<LibraryHead page="genres"><input class="field" type="search" aria-label="Filter genres" placeholder="Filter" bind:value={typed} /></LibraryHead>
-<Load on={changes.library} load={genres}>
+<LibraryHead page={what}><input class="field" type="search" aria-label="Filter {what}" placeholder="Filter" bind:value={typed} /></LibraryHead>
+<Load on={changes.library} load={rows}>
   {#snippet children(all)}
-    <ul>
-      {#each all.filter((g) => g.name.toLowerCase().includes(typed.trim().toLowerCase())) as g (g.id)}
-        <li><a href={href({ page: "genre", id: g.id })}><b class="cut">{g.name}</b><small>{count(g.songs, "song")} · {count(g.albums, "album")}</small></a></li>
+    <ul class:capital={what === "genres"}>
+      {#each all.filter((g) => g.name.toLowerCase().includes(typed.trim().toLowerCase())) as g (href(g.to))}
+        <li><a href={href(g.to)}><b class="cut">{g.name}</b><small>{count(g.songs, "song")} · {count(g.albums, "album")}</small></a></li>
       {:else}
-        <li class="none">{all.length === 0 ? "None of your files names a genre." : "No genre of that name."}</li>
+        <li class="none">{all.length === 0 ? `None of your files names a ${what === "genres" ? "genre" : "composer"}.` : "Nothing of that name."}</li>
       {/each}
     </ul>
   {/snippet}
@@ -37,7 +46,7 @@
   a:hover {
     background: color-mix(in oklab, var(--accent) 18%, var(--panel));
   }
-  b::first-letter {
+  .capital b::first-letter {
     text-transform: uppercase;
   }
   b {

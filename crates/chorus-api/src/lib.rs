@@ -14,6 +14,7 @@ pub mod accounts;
 mod alerts;
 pub mod catalog;
 pub mod client_addr;
+mod composers;
 mod copy_pins;
 mod copy_rules;
 pub mod curation;
@@ -178,6 +179,9 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(genres::genres))
         .routes(routes!(genres::genre_tracks))
         .routes(routes!(genres::genre_albums))
+        .routes(routes!(composers::composers))
+        .routes(routes!(composers::composer_tracks))
+        .routes(routes!(library::album_years))
         .routes(routes!(info::artist_info))
         .routes(routes!(info::release_group_info))
         .routes(routes!(library::search))

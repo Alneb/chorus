@@ -588,8 +588,8 @@ impl App {
             Event::Pinned(Ok(song)) => self.copy_pinned(song),
             Event::Pinned(Err(e)) => self.say(format!("not saved (needs the server): {e}")),
             Event::Mix(mix) => self.play_mix(mix),
-            Event::Genres(list) => self.genres.arrived(list),
-            Event::GenreSongs(genre, songs) => self.genres.songs_arrived(genre, songs),
+            Event::Genres(kind, list) => self.genres.arrived(kind, list),
+            Event::GenreSongs(of, songs) => self.genres.songs_arrived(of, songs),
             Event::Sources(about, got) => self.sources.arrived(&about, got),
             Event::Journal(book, got, open) => self.journal.arrived(book, got, open),
             Event::Listens(which, got, total) => self.listens.arrived(which, got, total),
@@ -928,7 +928,8 @@ impl App {
             Action::Shuffle => self.toggle_shuffle(),
             Action::ShuffleAll => self.shuffle_all(),
             Action::PlayMix => self.ask_mix(),
-            Action::Genres => self.open_genres(),
+            Action::Genres => self.open_genres(crate::genres::Kind::Genres),
+            Action::Composers => self.open_genres(crate::genres::Kind::Composers),
             Action::Info => self.open_info(),
             Action::Sources => self.open_sources(),
             Action::SourceUnlink => self.unlink_source(),
@@ -1220,7 +1221,11 @@ impl App {
             return self.say(format!("a mix needs the server (offline); {key} shuffles this device's library"));
         }
         let genre = self.genres.at().filter(|_| self.overlay == Some(Overlay::Genres));
-        let (id, of) = genre.map(|(id, name)| (id, format!(" of {name}"))).unzip();
+        let genre = genre.and_then(|(of, name)| match of {
+            crate::genres::Of::Genre(id) => Some((id, format!(" of {name}"))),
+            crate::genres::Of::Composer(_) => None,
+        });
+        let (id, of) = genre.unzip();
         self.say(format!("asking the server for a mix{}…", of.unwrap_or_default()));
         self.services.mix(id);
     }

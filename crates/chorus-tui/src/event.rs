@@ -137,10 +137,10 @@ pub enum Event {
     Listens(crate::listens::Shelf, Result<Vec<crate::listens::Line>, String>, Option<u64>),
     /// The library's candidates for an unlinked text (its key) [G-086].
     Candidates(String, Vec<crate::listens::Line>),
-    /// The library's genres [G-245] (online only).
-    Genres(Result<Vec<chorus_wire::genres::GenreDto>, String>),
-    /// A genre's songs.
-    GenreSongs(chorus_domain::id::GenreUid, Result<Vec<TrackDto>, String>),
+    /// The library's genres [G-245] or composers [G-119] (online only).
+    Genres(crate::genres::Kind, Result<Vec<crate::genres::Group>, String>),
+    /// The songs of one.
+    GenreSongs(crate::genres::Of, Result<Vec<TrackDto>, String>),
     /// A random mix the server picked [G-259] (online only).
     Mix(Result<chorus_wire::library::RandomTracks, String>),
 }

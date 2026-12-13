@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 16 | 56 |
 | B: discovery (M8 stream tier) | 13 | 14 | 20 | 47 |
 | C: TUI (rest of M3) | 33 | 14 | 14 | 61 |
-| D: web (M6) | 12 | 9 | 16 | 37 |
+| D: web (M6) | 14 | 9 | 14 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 99 | 50 | 131 | 280 |
+| **all** | 101 | 50 | 129 | 280 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 35 | 14 | 11 | 60 |
 | M4 | 10 | 7 | 16 | 33 |
 | M5 | 1 | 0 | 17 | 18 |
-| M6 | 7 | 9 | 12 | 28 |
+| M6 | 9 | 9 | 10 | 28 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 13 | 12 | 17 | 42 |
 | M9 | 0 | 2 | 4 | 6 |
@@ -192,8 +192,8 @@ would belong to.
 | G-116 | partial | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4). **Built:** `GET /api/listens/albums` and `/songs` (last or most played first, optionally of the last days), Subsonic `recent` and `frequent`, client-core, the web's Home. Left: a list in the TUI | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-117 | missing | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-118 | partial | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) **Built (session 016):** the TUI Library's sorts (G-226); other lists and clients still to do | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-119 | missing | M6 | D | Vanilla parity: browse by composer (the credit roles exist in the schema) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-120 | missing | M6 | D | Vanilla parity: browse by year and decade | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-119 | done | M6 | D | Vanilla parity: browse by composer (the credit roles exist in the schema) **Built (session 017):** composers read from the files' tags; web, TUI (`g c`). Left to MusicBrainz sources: other roles. | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-120 | done | M6 | D | Vanilla parity: browse by year and decade **Built (session 017):** every client and Subsonic `byYear`. | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-121 | missing | M3 | C | Vanilla parity: playback speed | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-122 | missing | M1 | F | Vanilla parity: Subsonic jukebox mode (`jukeboxControl`, the server plays) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-123 | missing | — | F | Internet radio stations: deferred, not refused (owner, 2026-12-11: never used them, "could add them later if needed") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |

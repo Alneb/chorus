@@ -221,6 +221,7 @@ actions! {
     ShuffleAll = "shuffle-all", "shuffle all the library";
     PlayMix = "play-mix", "play a mix: random songs by your shuffler (needs the server)";
     Genres = "genres", "genres: browse them, play one or a mix of it (needs the server)";
+    Composers = "composers", "composers: who wrote your songs, and play them (needs the server)";
     Info = "info", "about the artist or album: its text, links and their sources (needs the server)";
     SettingNext = "setting-next", "next value";
     SettingPrev = "setting-previous", "previous value";
@@ -257,6 +258,7 @@ const fn group_of(a: Action) -> Group {
         | A::Home
         | A::Search
         | A::Genres
+        | A::Composers
         | A::Info
         | A::Help
         | A::Palette => Group::Views,
@@ -540,6 +542,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::PlayMix, &[&[c('g'), c('m')]]),
     // `g e`: "gEnres" [G-245] (`g g` is the top of a list).
     b(G, A::Genres, &[&[c('g'), c('e')]]),
+    // `g c`: "composers" [G-119].
+    b(G, A::Composers, &[&[c('g'), c('c')]]),
     // `g i`: "info" [G-247].
     b(G, A::Info, &[&[c('g'), c('i')]]),
     b(S, A::SettingNext, &[&[k(KeyCode::Right)], &[c('l')], &[k(KeyCode::Enter)]]),

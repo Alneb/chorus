@@ -752,8 +752,8 @@ fn library_control(app: &mut App) {
     key(app, KeyCode::Char('v'));
     let s = show("library: loved", &screen(app));
     assert!(s.contains("No album matches this filter") && said(app, "none match"), "{s}");
-    for _ in 0..4 {
-        key(app, KeyCode::Char('v')); // rated, starred, lossless, lossy only
+    for _ in 0..5 {
+        key(app, KeyCode::Char('v')); // saved, rated, starred, lossless, lossy only
     }
     let s = show("library: lossy", &screen(app));
     assert!(s.contains("· lossy only") && s.contains("Burial") && s.contains("Four Tet"), "{s}");
