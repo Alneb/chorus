@@ -120,6 +120,8 @@ struct SearchRow {
     album_name: Option<String>,
     item_url_root: Option<String>,
     item_url_path: Option<String>,
+    /// The album's picture. `img` names it by an address that doesn't exist; a band's is right.
+    art_id: Option<u64>,
     img: Option<String>,
 }
 
@@ -177,7 +179,7 @@ fn hit(row: &SearchRow) -> Option<RemoteHit> {
         album,
         duration_ms: None,
         year: None,
-        thumbnail: row.img.clone(),
+        thumbnail: row.art_id.map(picture).or_else(|| row.img.clone()),
         explicit: false,
         version,
         album_type,
@@ -272,7 +274,12 @@ fn secs_ms(d: Option<f64>) -> Option<u64> {
 }
 
 fn art(t: &Tralbum) -> Option<String> {
-    t.art_id.map(|a| format!("https://f4.bcbits.com/img/a{a}_10.jpg"))
+    t.art_id.map(picture)
+}
+
+/// An album's picture, 1200 pixels wide.
+fn picture(art_id: u64) -> String {
+    format!("https://f4.bcbits.com/img/a{art_id}_10.jpg")
 }
 
 fn year(t: &Tralbum) -> Option<i32> {
@@ -423,6 +430,7 @@ mod tests {
         assert!(matches!(&t.target, RemoteRef::Track { kind: TrackKind::Upload, stream: StreamRef::Bandcamp(u) }
             if u.as_str() == "https://kaimoreno.bandcamp.com/track/night-forest"));
         assert_eq!((t.artists.as_slice(), t.album.as_deref()), (&["Kai Moreno".to_owned()][..], Some("Star Quest")));
+        assert_eq!(t.thumbnail.as_deref(), Some("https://f4.bcbits.com/img/a3001_10.jpg"), "by the art's number");
         assert_eq!(t.version, RecordingVersion::Unknown);
         assert!(matches!(&hits[1].target, RemoteRef::Album(AlbumRef::Bandcamp(_))));
         assert!(
