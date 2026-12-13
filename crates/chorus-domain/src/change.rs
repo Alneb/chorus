@@ -27,7 +27,7 @@ pub enum Visibility {
 }
 
 /// What happened to an entity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Op {
@@ -44,7 +44,7 @@ impl Op {
 
 /// One entry of the change log. Deserialisable because the store reads its own log back
 /// (`GET /api/sync`); an unreadable row is reported as corruption, never skipped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "entity", rename_all = "snake_case")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Change {
@@ -137,6 +137,12 @@ pub enum Change {
     CopyRules {
         user: UserId,
     },
+    /// The user's alerts may have changed (a scrobble account started or stopped needing new
+    /// credentials…): clients fetch `GET /api/alerts` again and show them their own way
+    /// (owner, 2026-12-11) [G-033].
+    Alerts {
+        user: UserId,
+    },
 }
 
 impl Change {
@@ -158,7 +164,8 @@ impl Change {
             | Self::Request { user, .. }
             | Self::Settings { user }
             | Self::CopyPin { user, .. }
-            | Self::CopyRules { user } => Visibility::Private { user },
+            | Self::CopyRules { user }
+            | Self::Alerts { user } => Visibility::Private { user },
         }
     }
 
@@ -176,7 +183,9 @@ impl Change {
             // Settings and copy pins shape library reads (show hidden songs, a copy list).
             | Self::Settings { .. }
             | Self::CopyPin { .. }
-            | Self::CopyRules { .. } => Scope::Library,
+            | Self::CopyRules { .. }
+            // Alerts are for every first-party app the user has (a scrobbler-only key has no screen).
+            | Self::Alerts { .. } => Scope::Library,
             Self::Playlist { .. }
             | Self::Like { .. }
             | Self::AlbumStar { .. }
@@ -209,6 +218,7 @@ impl Change {
             Self::Settings { .. } => "settings",
             Self::CopyPin { .. } => "copy_pin",
             Self::CopyRules { .. } => "copy_rules",
+            Self::Alerts { .. } => "alerts",
         }
     }
 }

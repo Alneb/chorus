@@ -32,8 +32,8 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT q.id AS "id!: i64", q.uuid AS "uuid!: String", q.level AS "level!: String",
                       q.release_id, q.release_group_id, q.artist_id, q.network AS "network!: String",
-                      q.prefer AS "prefer!: String", q.codec, q.provenance, lr.path AS "root?: String"
-               FROM copy_rule q LEFT JOIN library_root lr ON lr.id = q.root_id
+                      q.prefer AS "prefer!: String", q.codec, q.provenance
+               FROM copy_rule q
                WHERE q.user_id = ? ORDER BY q.id"#,
             u
         )
@@ -60,7 +60,6 @@ impl Store {
                             .and_then(Provenance::parse)
                             .ok_or_else(|| corrupt("provenance", "?"))?,
                     ),
-                    "root" => Prefer::Root(r.root.ok_or_else(|| corrupt("root_id", "?"))?),
                     "stream" => Prefer::Stream,
                     other => return Err(corrupt("prefer", other)),
                 };
@@ -78,7 +77,7 @@ impl Store {
 
 impl WriteTx {
     /// Set `user`'s rule for `target` on `network`, replacing the one there (its id changes).
-    /// A folder must be a library top folder. Returns the new rule's id.
+    /// Returns the new rule's id.
     pub async fn set_copy_rule(
         &mut self,
         user: UserId,
@@ -93,27 +92,12 @@ impl WriteTx {
             RuleTarget::Artist(a) => (None, None, Some(a.raw())),
             RuleTarget::All => (None, None, None),
         };
-        let (kind, codec, provenance, root) = match prefer {
-            Prefer::Codec(c) => ("codec", Some(c.as_str()), None, None),
-            Prefer::Lossless => ("lossless", None, None, None),
-            Prefer::Smallest => ("smallest", None, None, None),
-            Prefer::Provenance(p) => ("provenance", None, Some(p.as_str()), None),
-            Prefer::Root(path) => {
-                // Top folders are per library directory: a name two directories share is ambiguous.
-                let ids = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM library_root WHERE path = ?"#, path)
-                    .fetch_all(self.conn())
-                    .await?;
-                let [id] = ids.as_slice() else {
-                    return Err(StoreError::Refused(if ids.is_empty() {
-                        format!("`{path}` is not a top folder of the library")
-                    } else {
-                        format!("`{path}` is a top folder of several library directories")
-                    }));
-                };
-                let id = *id;
-                ("root", None, None, Some(id))
-            }
-            Prefer::Stream => ("stream", None, None, None),
+        let (kind, codec, provenance) = match prefer {
+            Prefer::Codec(c) => ("codec", Some(c.as_str()), None),
+            Prefer::Lossless => ("lossless", None, None),
+            Prefer::Smallest => ("smallest", None, None),
+            Prefer::Provenance(p) => ("provenance", None, Some(p.as_str())),
+            Prefer::Stream => ("stream", None, None),
         };
         let (level, net, now) = (target.level().as_str(), network.as_str(), self.now().0);
         sqlx::query!(
@@ -131,8 +115,8 @@ impl WriteTx {
         let uuid = crate::library::public_id();
         let id = sqlx::query_scalar!(
             r#"INSERT INTO copy_rule (uuid, user_id, level, release_id, release_group_id, artist_id, network, prefer,
-                                      codec, provenance, root_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+                                      codec, provenance, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             u,
             level,
@@ -143,7 +127,6 @@ impl WriteTx {
             kind,
             codec,
             provenance,
-            root,
             now
         )
         .fetch_one(self.conn())

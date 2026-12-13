@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO recording_alias (recording_id, text, source, is_primary)\n               SELECT ?, title, 'file_tag', 1 FROM track WHERE id = ?\n               RETURNING text AS \"t!: String\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "t!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "afc89fcdb2302dbc4c3a381384ee299214ff30c434bebc4415fa19ae40257cce"
+}

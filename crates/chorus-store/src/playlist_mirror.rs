@@ -7,7 +7,8 @@ use std::path::PathBuf;
 
 use chorus_domain::change::Op;
 use chorus_domain::id::{Id, LibraryDirId, PlaylistEntryId, PlaylistId, RecordingId, UserId};
-use chorus_domain::playlist::{EntryHints, FileFormat, SortKey};
+use chorus_domain::playlist::{EntryHints, FileFormat, FileLocation, FilePlace, SortKey};
+use chorus_domain::stream::StreamRef;
 
 use crate::playlist::NewEntry;
 use crate::{Result, Store, StoreError, WriteTx};
@@ -21,6 +22,8 @@ pub struct EntryFacts {
     /// A file to play, absolute on the server: a `Sync/` copy when there is one (devices play
     /// that tree), else any present local copy.
     pub file: Option<PathBuf>,
+    /// A provider's stream of it, when it has one.
+    pub stream: Option<StreamRef>,
     /// What the library calls it (from that copy's track), for the file's display lines.
     pub title: Option<String>,
     pub artist: Option<String>,
@@ -39,7 +42,8 @@ impl EntryFacts {
             duration_ms: self.duration_ms,
             recording_mbid: self.mbid.clone(),
             isrc: self.isrc.clone(),
-            location: None,
+            // A stream's URL finds it again; a file's path is the mirror's to write.
+            location: self.file.is_none().then(|| self.stream.as_ref().map(StreamRef::location)).flatten(),
         }
     }
 }
@@ -60,7 +64,7 @@ pub struct PlaylistPlace {
 /// A file the DB knows it wrote (or imported).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistFileRow {
-    pub path: String,
+    pub location: FileLocation,
     pub playlist: PlaylistId,
     pub format: FileFormat,
     pub hash: [u8; 32],
@@ -90,12 +94,27 @@ impl EditReport {
     }
 }
 
-fn file_row(path: String, playlist: i64, format: &str, hash: &[u8], revision: i64) -> Result<PlaylistFileRow> {
+/// A `playlist_file` row as read.
+struct RawFile {
+    place: String,
+    dir_id: Option<i64>,
+    path: String,
+    playlist_id: i64,
+    format: String,
+    hash: Vec<u8>,
+    revision: i64,
+}
+
+fn file_row(r: RawFile) -> Result<PlaylistFileRow> {
     let bad = |column: &'static str, value: String| StoreError::Corrupt { table: "playlist_file", column, value };
+    let RawFile { place, dir_id, path, playlist_id: playlist, format, hash, revision } = r;
+    let place = FilePlace::parse(&place).ok_or_else(|| bad("place", place.clone()))?;
+    let location = FileLocation::from_parts(place, dir_id.map(Id::from_raw), path.clone())
+        .ok_or_else(|| bad("path", format!("{place}: {path}")))?;
     Ok(PlaylistFileRow {
-        format: FileFormat::parse(format).ok_or_else(|| bad("format", format.to_owned()))?,
-        hash: hash.try_into().map_err(|_| bad("hash", format!("{} bytes", hash.len())))?,
-        path,
+        format: FileFormat::parse(&format).ok_or_else(|| bad("format", format.clone()))?,
+        hash: hash.as_slice().try_into().map_err(|_| bad("hash", format!("{} bytes", hash.len())))?,
+        location,
         playlist: Id::from_raw(playlist),
         revision: u64::try_from(revision).unwrap_or(0),
     })
@@ -110,15 +129,17 @@ impl Store {
             let r = rec.raw();
             let row = sqlx::query!(
                 r#"SELECT uuid,
-                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS mbid,
-                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS isrc,
+                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS "mbid?: String",
+                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS "isrc?: String",
                      -- The file a playlist file names: a `Sync/` one first, deliberately unlike the
                      -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist
                      -- file must name a file that exists there.
                      (SELECT d.path || '/' || f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
                        JOIN library_dir d ON d.id = f.dir_id
                        WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS path
+                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS "path?: String",
+                     (SELECT c.provider || ':' || c.provider_ref FROM copy c WHERE c.recording_id = ?1 AND c.kind = 'remote' AND c.playable = 1
+                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "stream?: String"
                    FROM recording WHERE id = ?1"#,
                 r
             )
@@ -133,6 +154,7 @@ impl Store {
                     mbid: row.mbid,
                     isrc: row.isrc,
                     file: row.path.map(PathBuf::from),
+                    stream: row.stream.and_then(|s| s.parse().ok()),
                     title: track.map(|t| t.title.clone()),
                     artist: track.map(|t| t.artist.clone()),
                     album: track.map(|t| t.album.clone()),
@@ -219,10 +241,12 @@ impl Store {
         }))
     }
 
-    /// The playlist whose file is at this path, compared without case (FAT phones fold it).
-    pub async fn playlist_at_path_nocase(&self, path: &str) -> Result<Option<PlaylistId>> {
+    /// The playlist whose own file is at this path in the playlist folder, compared without
+    /// case (FAT phones fold it).
+    pub async fn mirror_at_path_nocase(&self, path: &str) -> Result<Option<PlaylistId>> {
         let id = sqlx::query_scalar!(
-            r#"SELECT playlist_id AS "id!: i64" FROM playlist_file WHERE path = ? COLLATE NOCASE LIMIT 1"#,
+            r#"SELECT playlist_id AS "id!: i64" FROM playlist_file
+               WHERE place = 'playlist_dir' AND path = ? COLLATE NOCASE LIMIT 1"#,
             path
         )
         .fetch_optional(self.reader())
@@ -254,22 +278,31 @@ impl Store {
     /// The files written for one playlist.
     pub async fn playlist_files(&self, playlist: PlaylistId) -> Result<Vec<PlaylistFileRow>> {
         let p = playlist.raw();
-        let rows = sqlx::query!(
-            r#"SELECT path, playlist_id, format, hash, revision FROM playlist_file WHERE playlist_id = ? ORDER BY path"#,
+        let rows = sqlx::query_as!(
+            RawFile,
+            r#"SELECT place, dir_id, path, playlist_id, format, hash, revision FROM playlist_file
+               WHERE playlist_id = ? ORDER BY place, dir_id, path"#,
             p
         )
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter().map(|r| file_row(r.path, r.playlist_id, &r.format, &r.hash, r.revision)).collect()
+        rows.into_iter().map(file_row).collect()
     }
 
-    /// The file recorded at a path, if any.
-    pub async fn playlist_file_at(&self, path: &str) -> Result<Option<PlaylistFileRow>> {
-        let row =
-            sqlx::query!(r#"SELECT path, playlist_id, format, hash, revision FROM playlist_file WHERE path = ?"#, path)
-                .fetch_optional(self.reader())
-                .await?;
-        row.map(|r| file_row(r.path, r.playlist_id, &r.format, &r.hash, r.revision)).transpose()
+    /// The file recorded at a location, if any.
+    pub async fn playlist_file_at(&self, at: &FileLocation) -> Result<Option<PlaylistFileRow>> {
+        let (place, dir, path) = (at.place().as_str(), at.dir().map(Id::raw), at.path());
+        let row = sqlx::query_as!(
+            RawFile,
+            r#"SELECT place, dir_id, path, playlist_id, format, hash, revision FROM playlist_file
+               WHERE place = ? AND dir_id IS ? AND path = ?"#,
+            place,
+            dir,
+            path
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        row.map(file_row).transpose()
     }
 }
 
@@ -277,7 +310,7 @@ impl WriteTx {
     /// Note a file as written (or read) at this revision with these bytes.
     pub async fn record_playlist_file(
         &mut self,
-        path: &str,
+        at: &FileLocation,
         playlist: PlaylistId,
         format: FileFormat,
         hash: &[u8; 32],
@@ -290,25 +323,47 @@ impl WriteTx {
             i64::try_from(revision).unwrap_or(i64::MAX),
             self.now().0,
         );
-        sqlx::query!(
-            "INSERT INTO playlist_file (path, playlist_id, format, hash, revision, synced_at) VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT (path) DO UPDATE SET playlist_id = excluded.playlist_id, format = excluded.format,
-               hash = excluded.hash, revision = excluded.revision, synced_at = excluded.synced_at",
-            path,
+        let (place, dir, path) = (at.place().as_str(), at.dir().map(Id::raw), at.path());
+        // An update, then an insert: the unique key is an expression index (`ifnull(dir_id, 0)`).
+        let updated = sqlx::query!(
+            "UPDATE playlist_file SET playlist_id = ?1, format = ?2, hash = ?3, revision = ?4, synced_at = ?5
+             WHERE place = ?6 AND dir_id IS ?7 AND path = ?8",
             p,
             f,
             h,
             rev,
-            now
+            now,
+            place,
+            dir,
+            path
         )
         .execute(self.conn())
         .await?;
+        if updated.rows_affected() == 0 {
+            sqlx::query!(
+                "INSERT INTO playlist_file (place, dir_id, path, playlist_id, format, hash, revision, synced_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                place,
+                dir,
+                path,
+                p,
+                f,
+                h,
+                rev,
+                now
+            )
+            .execute(self.conn())
+            .await?;
+        }
         Ok(())
     }
 
     /// Forget a file (it was removed, or the playlist moved and it was renamed away).
-    pub async fn forget_playlist_file(&mut self, path: &str) -> Result<()> {
-        sqlx::query!("DELETE FROM playlist_file WHERE path = ?", path).execute(self.conn()).await?;
+    pub async fn forget_playlist_file(&mut self, at: &FileLocation) -> Result<()> {
+        let (place, dir, path) = (at.place().as_str(), at.dir().map(Id::raw), at.path());
+        sqlx::query!("DELETE FROM playlist_file WHERE place = ? AND dir_id IS ? AND path = ?", place, dir, path)
+            .execute(self.conn())
+            .await?;
         Ok(())
     }
 
@@ -425,7 +480,7 @@ mod tests {
             );
         }
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Edited").await.unwrap();
         let new = |r| NewEntry { matched: EntryMatch::Resolved(r), hints: EntryHints::default() };
         let ids =
@@ -471,28 +526,30 @@ mod tests {
     async fn files_are_recorded_and_placed() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let f = tx.create_playlist_folder(owner, None, "Moods").await.unwrap();
         let sub = tx.create_playlist_folder(owner, Some(f), "Night").await.unwrap();
         let p = tx.create_playlist(owner, Some(sub), "Late").await.unwrap();
-        tx.record_playlist_file("Playlists/owner/Moods/Night/Late.m3u8", p, FileFormat::M3u8, &[7; 32], 0)
-            .await
-            .unwrap();
+        let at = FileLocation::PlaylistDir("owner/Moods/Night/Late.m3u8".into());
+        tx.record_playlist_file(&at, p, FileFormat::M3u8, &[7; 32], 0).await.unwrap();
+        // The same path in a library folder is another file; recording again updates in place.
+        let in_dir = FileLocation::LibraryDir(DIR, "owner/Moods/Night/Late.m3u8".into());
+        tx.record_playlist_file(&in_dir, p, FileFormat::M3u8, &[8; 32], 0).await.unwrap();
+        tx.record_playlist_file(&in_dir, p, FileFormat::M3u8, &[9; 32], 1).await.unwrap();
         tx.commit().await.unwrap();
+        assert_eq!(store.playlist_files(p).await.unwrap().len(), 2);
+        assert_eq!(store.playlist_file_at(&in_dir).await.unwrap().map(|r| (r.hash, r.revision)), Some(([9; 32], 1)));
+        assert_eq!(store.mirror_at_path_nocase("OWNER/moods/night/late.m3u8").await.unwrap(), Some(p));
         let place = store.playlist_place(p).await.unwrap().unwrap();
         assert_eq!(
             (place.owner_name.as_str(), place.folders.as_slice(), place.name.as_str()),
             ("owner", &["Moods".to_owned(), "Night".to_owned()][..], "Late")
         );
-        let row = store.playlist_file_at("Playlists/owner/Moods/Night/Late.m3u8").await.unwrap().unwrap();
+        let row = store.playlist_file_at(&at).await.unwrap().unwrap();
         assert_eq!((row.playlist, row.format, row.hash, row.revision), (p, FileFormat::M3u8, [7; 32], 0));
         let mut tx = store.write().await.unwrap();
         tx.delete_playlist(owner, p).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(
-            store.playlist_file_at("Playlists/owner/Moods/Night/Late.m3u8").await.unwrap(),
-            None,
-            "files go with the playlist"
-        );
+        assert_eq!(store.playlist_file_at(&at).await.unwrap(), None, "files go with the playlist");
     }
 }

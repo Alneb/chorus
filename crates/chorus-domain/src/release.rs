@@ -110,6 +110,9 @@ crate::wire_enum! {
         Promotion = "promotion",
         Bootleg = "bootleg",
         Pseudo = "pseudo",
+        Withdrawn = "withdrawn",
+        Expunged = "expunged",
+        Cancelled = "cancelled",
     }
 }
 

@@ -7,6 +7,7 @@
 //! separately meet without a gap; the resampler's filter does not run across the seam, which is
 //! inaudible for music (the decoder side, where gapless matters, is sample-exact).
 
+use chorus_domain::num::float;
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Indexing, Resampler};
 
@@ -154,8 +155,7 @@ fn map_channels(block: &[f32], from: usize, to: usize, out: &mut Vec<f32>) {
         if from == 1 {
             out.extend(std::iter::repeat_n(frame[0], to));
         } else if to == 1 {
-            #[allow(clippy::cast_precision_loss)]
-            out.push(frame.iter().sum::<f32>() / from as f32);
+            out.push(frame.iter().sum::<f32>() / float(from));
         } else {
             out.extend((0..to).map(|c| frame.get(c).copied().unwrap_or(0.0)));
         }
@@ -186,8 +186,7 @@ mod tests {
         let mut c = Conformer::new(from, to).unwrap();
         let input: Vec<f32> = (0..44_100 * 2)
             .map(|n| {
-                #[allow(clippy::cast_precision_loss)]
-                let t = n as f32 / 44_100.0;
+                let t = float(n) / 44_100.0;
                 0.5 * (2.0 * std::f32::consts::PI * 440.0 * t).sin()
             })
             .collect();
@@ -206,8 +205,7 @@ mod tests {
             .skip(2_000)
             .take(90_000)
             .map(|(n, f)| {
-                #[allow(clippy::cast_precision_loss)]
-                let t = n as f32 / 48_000.0;
+                let t = float(n) / 48_000.0;
                 (f[0] - 0.5 * (2.0 * std::f32::consts::PI * 440.0 * t).sin()).abs()
             })
             .fold(0.0, f32::max);

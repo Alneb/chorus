@@ -1,0 +1,7 @@
+{"auto":{"results":[
+{"type":"t","id":101,"art_id":3001,"img_id":null,"name":"Night Forest","band_id":11,"band_name":"Kai Moreno","album_name":"Star Quest","item_url_root":"https://kaimoreno.bandcamp.com","item_url_path":"https://kaimoreno.bandcamp.com/track/night-forest","img":"https://f4.bcbits.com/img/3001_3.jpg","album_id":201,"stat_params":"x"},
+{"type":"a","id":201,"art_id":3001,"img_id":null,"name":"Star Quest","band_id":11,"band_name":"Kai Moreno","item_url_root":"https://kaimoreno.bandcamp.com","item_url_path":"https://kaimoreno.bandcamp.com/album/star-quest","img":"https://f4.bcbits.com/img/3001_3.jpg","tag_names":null,"stat_params":"x"},
+{"type":"b","id":11,"art_id":null,"img_id":4001,"name":"Kai Moreno","item_url_root":"https://kaimoreno.bandcamp.com","item_url_path":"https://kaimoreno.bandcamp.com","img":"https://f4.bcbits.com/img/4001_3.jpg","location":"Nowhere","is_label":false,"tag_names":["ambient"],"genre_name":"electronic","stat_params":"x"},
+{"type":"f","id":9,"name":"a fan","item_url_root":"https://bandcamp.com/afan","img":null,"stat_params":"x"},
+{"type":"t","id":102,"name":"Broken Row","band_name":"Kai Moreno","item_url_path":"javascript:alert(1)","stat_params":"x"}
+]}}

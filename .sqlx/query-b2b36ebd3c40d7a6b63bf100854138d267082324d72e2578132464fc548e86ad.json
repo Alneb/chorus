@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT name AS \"name!: String\", yt_dlp, ytmusicapi, yt_dlp_ejs, state AS \"state!: String\", canary,\n                      installed_at, updated_at\n               FROM extractor_env ORDER BY installed_at DESC, name DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "name!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_env",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "yt_dlp",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_env",
+            "name": "yt_dlp"
+          }
+        }
+      },
+      {
+        "name": "ytmusicapi",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_env",
+            "name": "ytmusicapi"
+          }
+        }
+      },
+      {
+        "name": "yt_dlp_ejs",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_env",
+            "name": "yt_dlp_ejs"
+          }
+        }
+      },
+      {
+        "name": "state!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_env",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "canary",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "extractor_env",
+            "name": "canary"
+          }
+        }
+      },
+      {
+        "name": "installed_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "extractor_env",
+            "name": "installed_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "extractor_env",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "b2b36ebd3c40d7a6b63bf100854138d267082324d72e2578132464fc548e86ad"
+}

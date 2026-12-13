@@ -31,6 +31,9 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
 
+mod offline;
+mod pending;
+
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 /// Merge redirects followed per read (a survivor merged again makes a chain).
@@ -82,23 +85,44 @@ pub enum DocKey {
     CopyRules,
 }
 
+chorus_domain::wire_enum! {
+    /// A document's kind (`doc.kind`): the only way to name one when listing or counting [G-066].
+    #[derive(PartialOrd, Ord)]
+    pub enum DocKind {
+        Group = "group",
+        Edition = "edition",
+        Recording = "recording",
+        Copies = "copies",
+        Artist = "artist",
+        Playlist = "playlist",
+        Playlists = "playlists",
+        Likes = "likes",
+        Stars = "stars",
+        Ratings = "ratings",
+        Exclusions = "exclusions",
+        Queue = "queue",
+        Settings = "settings",
+        CopyRules = "copy_rules",
+    }
+}
+
 impl DocKey {
-    pub fn kind(self) -> &'static str {
+    pub const fn kind(self) -> DocKind {
         match self {
-            Self::Group(_) => "group",
-            Self::Edition(_) => "edition",
-            Self::Recording(_) => "recording",
-            Self::Copies(_) => "copies",
-            Self::Artist(_) => "artist",
-            Self::Playlist(_) => "playlist",
-            Self::Playlists => "playlists",
-            Self::Likes => "likes",
-            Self::Stars => "stars",
-            Self::Ratings => "ratings",
-            Self::Exclusions => "exclusions",
-            Self::Queue => "queue",
-            Self::Settings => "settings",
-            Self::CopyRules => "copy_rules",
+            Self::Group(_) => DocKind::Group,
+            Self::Edition(_) => DocKind::Edition,
+            Self::Recording(_) => DocKind::Recording,
+            Self::Copies(_) => DocKind::Copies,
+            Self::Artist(_) => DocKind::Artist,
+            Self::Playlist(_) => DocKind::Playlist,
+            Self::Playlists => DocKind::Playlists,
+            Self::Likes => DocKind::Likes,
+            Self::Stars => DocKind::Stars,
+            Self::Ratings => DocKind::Ratings,
+            Self::Exclusions => DocKind::Exclusions,
+            Self::Queue => DocKind::Queue,
+            Self::Settings => DocKind::Settings,
+            Self::CopyRules => DocKind::CopyRules,
         }
     }
 
@@ -123,22 +147,27 @@ impl DocKey {
 
     /// Read back a key this crate wrote.
     pub fn parse(kind: &str, id: &str) -> Result<Self> {
+        let kind = DocKind::parse(kind).ok_or_else(|| MirrorError::Corrupt(format!("document kind {kind:?}")))?;
+        Self::of(kind, id)
+    }
+
+    /// The key of `kind` with this stored id.
+    fn of(kind: DocKind, id: &str) -> Result<Self> {
         Ok(match kind {
-            "group" => Self::Group(uid(id)?),
-            "edition" => Self::Edition(uid(id)?),
-            "recording" => Self::Recording(uid(id)?),
-            "copies" => Self::Copies(uid(id)?),
-            "artist" => Self::Artist(uid(id)?),
-            "playlist" => Self::Playlist(uid(id)?),
-            "playlists" => Self::Playlists,
-            "likes" => Self::Likes,
-            "stars" => Self::Stars,
-            "ratings" => Self::Ratings,
-            "exclusions" => Self::Exclusions,
-            "queue" => Self::Queue,
-            "settings" => Self::Settings,
-            "copy_rules" => Self::CopyRules,
-            other => return Err(MirrorError::Corrupt(format!("document kind {other:?}"))),
+            DocKind::Group => Self::Group(uid(id)?),
+            DocKind::Edition => Self::Edition(uid(id)?),
+            DocKind::Recording => Self::Recording(uid(id)?),
+            DocKind::Copies => Self::Copies(uid(id)?),
+            DocKind::Artist => Self::Artist(uid(id)?),
+            DocKind::Playlist => Self::Playlist(uid(id)?),
+            DocKind::Playlists => Self::Playlists,
+            DocKind::Likes => Self::Likes,
+            DocKind::Stars => Self::Stars,
+            DocKind::Ratings => Self::Ratings,
+            DocKind::Exclusions => Self::Exclusions,
+            DocKind::Queue => Self::Queue,
+            DocKind::Settings => Self::Settings,
+            DocKind::CopyRules => Self::CopyRules,
         })
     }
 
@@ -293,7 +322,7 @@ impl Doc {
             Self::Settings(x) => serde_json::to_value(x),
             Self::CopyRules(x) => serde_json::to_value(x),
         }
-        .map_err(|e| MirrorError::Corrupt(format!("{}: {e}", self.key().kind())))?;
+        .map_err(|e| MirrorError::Corrupt(format!("{}: {e}", self.key().kind().as_str())))?;
         Ok(unsigned(v).to_string())
     }
 }
@@ -372,9 +401,11 @@ impl Mirror {
         Ok(SyncState { cursor: row.try_get(0)?, snapshot_from: row.try_get(1)?, synced_at: row.try_get(2)? })
     }
 
-    /// Start a write transaction.
+    /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front: a deferred
+    /// one reads `sync_state` first, and its first write then fails with `SQLITE_BUSY_SNAPSHOT`
+    /// (517, which `busy_timeout` does not retry) whenever the sync and the outbox overlap.
     pub async fn write(&self) -> Result<MirrorTx> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let snap: i64 = sqlx::query_scalar("SELECT snap FROM sync_state WHERE id = 1").fetch_one(&mut *tx).await?;
         Ok(MirrorTx { tx, snap })
     }
@@ -404,16 +435,18 @@ impl Mirror {
     }
 
     /// How many documents of one kind are mirrored.
-    pub async fn count(&self, kind: &str) -> Result<u64> {
-        let n: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM doc WHERE kind = ?").bind(kind).fetch_one(&self.pool).await?;
+    pub async fn count(&self, kind: DocKind) -> Result<u64> {
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM doc WHERE kind = ?")
+            .bind(kind.as_str())
+            .fetch_one(&self.pool)
+            .await?;
         Ok(u64::try_from(n).unwrap_or(0))
     }
 
     /// A stored document, decoded as `T` (the DTO its kind holds). A merged-away id answers
     /// with its survivor's document, as the server's 308 does.
     pub async fn get<T: DeserializeOwned>(&self, key: DocKey) -> Result<Option<T>> {
-        let (kind, mut id) = (key.kind(), key.id());
+        let (kind, mut id) = (key.kind().as_str(), key.id());
         for _ in 0..MAX_HOPS {
             let body: Option<String> = sqlx::query_scalar("SELECT body FROM doc WHERE kind = ? AND id = ?")
                 .bind(kind)
@@ -438,7 +471,7 @@ impl Mirror {
 
     pub async fn has(&self, key: DocKey) -> Result<bool> {
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM doc WHERE kind = ? AND id = ?")
-            .bind(key.kind())
+            .bind(key.kind().as_str())
             .bind(key.id())
             .fetch_one(&self.pool)
             .await?;
@@ -448,7 +481,7 @@ impl Mirror {
     /// The documents that show `entity` (see [`Doc::refs`]).
     pub async fn referrers(&self, entity: DocKey) -> Result<Vec<DocKey>> {
         let rows = sqlx::query("SELECT kind, id FROM doc_ref WHERE ref_kind = ? AND ref_id = ? ORDER BY kind, id")
-            .bind(entity.kind())
+            .bind(entity.kind().as_str())
             .bind(entity.id())
             .fetch_all(&self.pool)
             .await?;
@@ -456,20 +489,26 @@ impl Mirror {
     }
 
     /// Every stored document of `kind`, by its sort column then id, `limit` from `offset`.
-    pub async fn list<T: DeserializeOwned>(&self, kind: &str, offset: u32, limit: u32) -> Result<Vec<T>> {
+    pub async fn list<T: DeserializeOwned>(&self, kind: DocKind, offset: u32, limit: u32) -> Result<Vec<T>> {
         let rows =
             sqlx::query("SELECT id, body FROM doc WHERE kind = ? ORDER BY sort COLLATE NOCASE, id LIMIT ? OFFSET ?")
-                .bind(kind)
+                .bind(kind.as_str())
                 .bind(limit)
                 .bind(offset)
                 .fetch_all(&self.pool)
                 .await?;
-        rows.iter()
-            .map(|r| {
-                let key = DocKey::parse(kind, r.try_get(0)?)?;
-                decode(key, r.try_get(1)?)
-            })
-            .collect()
+        decode_rows(kind, &rows)
+    }
+
+    /// Every stored document of `kind`, by its sort column then id, in one ordered read of
+    /// `doc_by_sort` (paging with OFFSET walked the index again for every page: quadratic at
+    /// 100k documents; research/16 finding 7).
+    pub async fn list_all<T: DeserializeOwned>(&self, kind: DocKind) -> Result<Vec<T>> {
+        let rows = sqlx::query("SELECT id, body FROM doc WHERE kind = ? ORDER BY sort COLLATE NOCASE, id")
+            .bind(kind.as_str())
+            .fetch_all(&self.pool)
+            .await?;
+        decode_rows(kind, &rows)
     }
 
     /// The server's queue as last fetched.
@@ -478,8 +517,13 @@ impl Mirror {
     }
 }
 
+/// Rows of `id, body`, all of `kind`.
+fn decode_rows<T: DeserializeOwned>(kind: DocKind, rows: &[sqlx::sqlite::SqliteRow]) -> Result<Vec<T>> {
+    rows.iter().map(|r| decode(DocKey::of(kind, r.try_get(0)?)?, r.try_get(1)?)).collect()
+}
+
 fn decode<T: DeserializeOwned>(key: DocKey, body: &str) -> Result<T> {
-    serde_json::from_str(body).map_err(|e| MirrorError::Corrupt(format!("{} {}: {e}", key.kind(), key.id())))
+    serde_json::from_str(body).map_err(|e| MirrorError::Corrupt(format!("{} {}: {e}", key.kind().as_str(), key.id())))
 }
 
 /// A uuid this crate wrote, read back typed.
@@ -503,32 +547,54 @@ impl MirrorTx {
 
     /// Store a document and its references (replacing both).
     pub async fn put(&mut self, doc: &Doc) -> Result<()> {
-        let key = doc.key();
-        let (kind, id) = (key.kind(), key.id());
+        self.put_many(std::slice::from_ref(doc)).await
+    }
+
+    /// [`Self::put`] for many documents in three statements, whatever their number (a first sync
+    /// writes thousands; three statements per document were most of its client time, session
+    /// 012). A document given twice is stored as its last occurrence.
+    pub async fn put_many(&mut self, docs: &[Doc]) -> Result<()> {
+        let json = |v: &serde_json::Value| serde_json::to_string(v).map_err(|e| MirrorError::Corrupt(e.to_string()));
+        let mut last = std::collections::HashMap::new();
+        for (i, d) in docs.iter().enumerate() {
+            last.insert(d.key(), i);
+        }
+        let (mut rows, mut keys, mut refs) = (Vec::new(), Vec::new(), Vec::new());
+        for (i, doc) in docs.iter().enumerate() {
+            let key = doc.key();
+            if last.get(&key) != Some(&i) {
+                continue;
+            }
+            let (kind, id) = (key.kind().as_str(), key.id());
+            rows.push(serde_json::json!([kind, id, doc.body()?, doc.sort()]));
+            refs.extend(doc.refs().into_iter().map(|r| serde_json::json!([kind, id, r.kind().as_str(), r.id()])));
+            keys.push(serde_json::json!([kind, id]));
+        }
+        if rows.is_empty() {
+            return Ok(());
+        }
+        // `WHERE true`: SQLite's parser needs it between a SELECT and an upsert's ON CONFLICT.
         sqlx::query(
-            "INSERT INTO doc (kind, id, body, sort, snap) VALUES (?, ?, ?, ?, ?)
+            "INSERT INTO doc (kind, id, body, sort, snap)
+             SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, ? FROM json_each(?) WHERE true
              ON CONFLICT (kind, id) DO UPDATE SET body = excluded.body, sort = excluded.sort, snap = excluded.snap",
         )
-        .bind(kind)
-        .bind(&id)
-        .bind(doc.body()?)
-        .bind(doc.sort())
         .bind(self.snap)
+        .bind(json(&rows.into())?)
         .execute(&mut *self.tx)
         .await?;
-        sqlx::query("DELETE FROM doc_ref WHERE kind = ? AND id = ?")
-            .bind(kind)
-            .bind(&id)
+        sqlx::query("DELETE FROM doc_ref WHERE (kind, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(?))")
+            .bind(json(&keys.into())?)
             .execute(&mut *self.tx)
             .await?;
-        for r in doc.refs() {
-            sqlx::query("INSERT INTO doc_ref (kind, id, ref_kind, ref_id) VALUES (?, ?, ?, ?)")
-                .bind(kind)
-                .bind(&id)
-                .bind(r.kind())
-                .bind(r.id())
-                .execute(&mut *self.tx)
-                .await?;
+        if !refs.is_empty() {
+            sqlx::query(
+                "INSERT INTO doc_ref (kind, id, ref_kind, ref_id)
+                 SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3 FROM json_each(?)",
+            )
+            .bind(json(&refs.into())?)
+            .execute(&mut *self.tx)
+            .await?;
         }
         Ok(())
     }
@@ -536,7 +602,7 @@ impl MirrorTx {
     /// Remove a document (and, by cascade, its references).
     pub async fn delete(&mut self, key: DocKey) -> Result<()> {
         sqlx::query("DELETE FROM doc WHERE kind = ? AND id = ?")
-            .bind(key.kind())
+            .bind(key.kind().as_str())
             .bind(key.id())
             .execute(&mut *self.tx)
             .await?;
@@ -546,11 +612,15 @@ impl MirrorTx {
     /// `from` was merged into `into`: drop its document, and let reads of it follow.
     pub async fn moved(&mut self, from: DocKey, into: DocKey) -> Result<()> {
         if from.kind() != into.kind() {
-            return Err(MirrorError::Corrupt(format!("{} moved into a {}", from.kind(), into.kind())));
+            return Err(MirrorError::Corrupt(format!(
+                "{} moved into a {}",
+                from.kind().as_str(),
+                into.kind().as_str()
+            )));
         }
         self.delete(from).await?;
         sqlx::query("INSERT OR REPLACE INTO doc_moved (kind, id, into_id) VALUES (?, ?, ?)")
-            .bind(from.kind())
+            .bind(from.kind().as_str())
             .bind(from.id())
             .bind(into.id())
             .execute(&mut *self.tx)
@@ -561,7 +631,7 @@ impl MirrorTx {
     /// A stored document, read inside this transaction (optimistic writes edit what they read).
     pub async fn get<T: DeserializeOwned>(&mut self, key: DocKey) -> Result<Option<T>> {
         let body: Option<String> = sqlx::query_scalar("SELECT body FROM doc WHERE kind = ? AND id = ?")
-            .bind(key.kind())
+            .bind(key.kind().as_str())
             .bind(key.id())
             .fetch_optional(&mut *self.tx)
             .await?;
@@ -664,7 +734,7 @@ mod tests {
         assert_eq!(tx.finish_snapshot().await.unwrap(), 10);
         tx.commit().await.unwrap();
         assert_eq!(m.state().await.unwrap(), SyncState { cursor: Some(10), snapshot_from: None, synced_at: None });
-        assert_eq!(m.count("artist").await.unwrap(), 2);
+        assert_eq!(m.count(DocKind::Artist).await.unwrap(), 2);
         assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), vec![DocKey::Artist(n(1))]);
         assert_eq!(m.referrers(DocKey::Recording(n(7))).await.unwrap(), vec![DocKey::Copies(n(7))]);
         assert_eq!(m.get::<CopyList>(DocKey::Copies(n(7))).await.unwrap(), Some(copies));
@@ -677,22 +747,56 @@ mod tests {
         assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), Vec::<DocKey>::new());
         assert_eq!(m.referrers(DocKey::Recording(n(7))).await.unwrap(), Vec::<DocKey>::new());
 
+        // A batch: one statement per table; a document given twice is stored as its last one.
+        let mut tx = m.write().await.unwrap();
+        tx.put_many(&[artist(1, "Burial", &[2]), artist(2, "Four Tet", &[1]), artist(1, "Burial", &[])]).await.unwrap();
+        tx.put_many(&[]).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(m.referrers(DocKey::Artist(n(1))).await.unwrap(), vec![DocKey::Artist(n(2))]);
+        assert_eq!(
+            m.referrers(DocKey::Artist(n(2))).await.unwrap(),
+            Vec::<DocKey>::new(),
+            "the last copy of artist 1 wins"
+        );
+        assert_eq!(m.count(DocKind::Artist).await.unwrap(), 2);
+
         // A second snapshot that sees only artist 1 sweeps artist 2.
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(20).await.unwrap();
         tx.put(&artist(1, "Burial", &[])).await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 20);
         tx.commit().await.unwrap();
-        assert_eq!(m.count("artist").await.unwrap(), 1);
+        assert_eq!(m.count(DocKind::Artist).await.unwrap(), 1);
         assert!(!m.has(DocKey::Artist(n(2))).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn pending_queue_edits_are_kept_and_forgotten() {
+        use chorus_domain::queue::{Queue, QueueOp};
+        let dir = tempfile::tempdir().unwrap();
+        let m = open(dir.path()).await;
+        assert_eq!(m.pending_queue().await.unwrap(), None);
+        let kept =
+            crate::player::PendingQueue { base: Queue::default(), ops: vec![QueueOp::Append { tracks: vec![n(4)] }] };
+        m.set_pending_queue(Some(&kept)).await.unwrap();
+        m.set_pending_queue(Some(&kept)).await.unwrap();
+        assert_eq!(m.pending_queue().await.unwrap(), Some(kept));
+        m.set_pending_queue(None).await.unwrap();
+        assert_eq!(m.pending_queue().await.unwrap(), None);
     }
 
     #[tokio::test]
     async fn the_queue_round_trips_and_foreign_files_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
-        let q =
-            QueueDto { version: QueueVersion(3), entries: vec![], current: None, repeat: Repeat::All, position_ms: 5 };
+        let q = QueueDto {
+            version: QueueVersion(3),
+            entries: vec![],
+            current: None,
+            repeat: Repeat::All,
+            position_ms: 5,
+            state: None,
+        };
         let mut tx = m.write().await.unwrap();
         tx.put(&Doc::Queue(q.clone())).await.unwrap();
         tx.commit().await.unwrap();
@@ -711,7 +815,7 @@ mod tests {
             serde_json::json!({"cover_url": "/cover/x", "a": [{"stream_url": "/stream/t"}], "title": "a?b", "gone_url": null})
         );
         for k in [DocKey::Group(n(1)), DocKey::Copies(n(2)), DocKey::Playlist(n(3)), DocKey::Queue, DocKey::Likes] {
-            assert_eq!(DocKey::parse(k.kind(), &k.id()).unwrap(), k);
+            assert_eq!(DocKey::parse(k.kind().as_str(), &k.id()).unwrap(), k);
         }
     }
 }

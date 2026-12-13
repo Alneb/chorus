@@ -48,7 +48,7 @@ Answers name the target as `TargetRef`: `{"kind": "recording" | "release_group" 
   - `playlists::store_err` and `playlists::write` are now `pub(crate)` and serve both modules, instead of a second copy;
   - the store's `EntryFacts::hints()` replaces chorus-api's private `hints_of`, so that the native routes and Subsonic fill new entries' hints the same way.
 
-## Preferences: not built
+## Preferences: all three built since (session 008) [G-006]
 - **Copy preference pin (format selector).** The `copy_preference` table exists, but no store method reads or writes it, and playback doesn't honour it. It waits on a `Uid` for `Copy`, which the library-model agent is adding along with the copies API. It also needs the format selector to read the pin. Not built here, so that there is no second copy-uid scheme, and no route that stores a pin nothing obeys.
 - **Default edition pin.** `release_group.default_pinned` is library-wide, not per user. Changing it is curation (`curate`) and belongs to the curation routes. There is no store method yet; the only writer is a test.
 - **"Show hidden songs".** There is no storage for user settings. It needs a `user_setting` table (or a column) and a decision on how hidden rows are then served (sync, browse). Not built.
@@ -127,3 +127,4 @@ No schema change.
 3. **Should stars be listed with album details** (name, artist) in `/api/stars`, so a "starred albums" page needs one call, or stay ids only, with the client joining against its synced library (as now)?
 
 _Written in session-007 — 2026-12-09._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

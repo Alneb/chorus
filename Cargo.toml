@@ -26,15 +26,52 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The cover pipeline (JPEG/PNG/WebP decode, resize, sixel quantisation) at opt-level 0 took
+# 1.6 s per 1000 px cover and 8 s per 3000 px one in the debug `chorus` the demo runs; optimised
+# it is ~0.1 s (TUI.md §Cover art, "Timings"). Only these crates, all leaves only the clients
+# use, so the server's dev builds don't change.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.icy_sixel]
+opt-level = 3
+[profile.dev.package.quantette]
+opt-level = 3
+[profile.dev.package.palette]
+opt-level = 3
+[profile.dev.package.ratatui-image]
+opt-level = 3
+
 [profile.release]
 lto = "fat"
 codegen-units = 1
+
+# The perf harness's build (docs/scripts/perf.sh): release speed without the ~2.5 min fat-LTO
+# link. PERF.md measured no latency gain from fat LTO (it was kept for the deploy binary's size),
+# so perf iterations shouldn't pay for it (research/16 B3; session 013).
+[profile.perf-release]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+incremental = true
 
 [workspace.dependencies]
 chorus-domain = { path = "crates/chorus-domain" }
 chorus-wire = { path = "crates/chorus-wire" }
 chorus-store = { path = "crates/chorus-store" }
 chorus-search = { path = "crates/chorus-search" }
+# The metadata brain (rules, pure) and its source adapters, wired by chorus-server alone (METADATA.md §4, owner session 016: two crates).
+chorus-metadata = { path = "crates/chorus-metadata" }
+chorus-metadata-sources = { path = "crates/chorus-metadata-sources" }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "time", "net", "signal", "process", "io-util"] }
 serde_json = "1"

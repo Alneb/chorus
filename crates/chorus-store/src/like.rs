@@ -158,6 +158,20 @@ impl Store {
         Ok(self.track_listen_facts(Id::from_raw(track)).await?.map(|f| f.text))
     }
 
+    /// The user's newest private change (0 if none): one entry of `change_by_user`. Anything that
+    /// changes [`Self::personal`]'s answer for them logs one (a like, a star, a rating), so it keys
+    /// a cache of it, together with the library generation (a new track of a loved recording).
+    pub async fn user_change_seq(&self, user: UserId) -> Result<i64> {
+        let u = user.raw();
+        Ok(sqlx::query_scalar!(
+            r#"SELECT seq AS "seq!: i64" FROM change WHERE user_id = ? ORDER BY seq DESC LIMIT 1"#,
+            u
+        )
+        .fetch_optional(self.reader())
+        .await?
+        .unwrap_or(0))
+    }
+
     /// Everything the user starred and rated, for Subsonic's `starred` and `userRating` fields
     /// and `getStarred2`.
     pub async fn personal(&self, user: UserId) -> Result<Personal> {
@@ -501,7 +515,7 @@ impl WriteTx {
             artist: row.artist,
             title: row.title,
         };
-        self.queue_job_if_enabled(user, Sink::ListenBrainz, &format!("recording:{r}"), &job).await?;
+        self.queue_job_for_protocol(user, Sink::ListenBrainz, &format!("recording:{r}"), &job).await?;
         Ok(())
     }
 
@@ -537,7 +551,7 @@ impl WriteTx {
                     artist: row.artist.clone(),
                     title: row.title.clone(),
                 };
-                self.queue_job_if_enabled(user, Sink::ListenBrainz, &format!("recording:{f}"), &job).await?;
+                self.queue_job_for_protocol(user, Sink::ListenBrainz, &format!("recording:{f}"), &job).await?;
             }
             if let Some(to) = to {
                 self.link_like(user, row.id, to).await?;
@@ -659,13 +673,14 @@ mod tests {
     use chorus_domain::outbox::{Delivery, DeliveryState, Outcome, Sink};
 
     use super::*;
+    use crate::sink::test_support::{account_of, add_account};
     use crate::testutil::{add_file, file, store};
 
     async fn owner(store: &Store) -> UserId {
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", true).await.unwrap();
-        tx.set_sink(u, Sink::ListenBrainz, true).await.unwrap();
-        tx.set_sink(u, Sink::LastFm, true).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        add_account(&mut tx, u, Sink::ListenBrainz).await;
+        add_account(&mut tx, u, Sink::LastFm).await;
         tx.commit().await.unwrap();
         u
     }
@@ -696,7 +711,7 @@ mod tests {
         // Unlove before anything was sent: the queued job now says "none", still one job per sink.
         set(&store, user, &key, None).await;
         for sink in [Sink::ListenBrainz, Sink::LastFm] {
-            let jobs = store.jobs(user, sink).await.unwrap();
+            let jobs = store.jobs(account_of(&store, user, sink).await).await.unwrap();
             assert_eq!(jobs.len(), 1, "{sink}: {jobs:?}");
             assert_eq!(jobs[0].subject, format!("recording:{}", rec.raw()));
             assert!(matches!(jobs[0].job, Job::Feedback { feeling: None, .. }));
@@ -729,7 +744,7 @@ mod tests {
         tx.commit().await.unwrap();
         // Sent is final: a new wish is a new job, and the old row is never touched again.
         set(&store, user, &key, Some(Feeling::Hate)).await;
-        let jobs = store.jobs(user, Sink::ListenBrainz).await.unwrap();
+        let jobs = store.jobs(account_of(&store, user, Sink::ListenBrainz).await).await.unwrap();
         assert_eq!(jobs.iter().map(|j| j.state).collect::<Vec<_>>(), [DeliveryState::Sent, DeliveryState::Pending]);
         let mut tx = store.write().await.unwrap();
         assert!(!tx.settle_job(jobs[0].id, again[0].version, &Delivery::new(now)).await.unwrap());
@@ -796,28 +811,31 @@ mod tests {
             origin: ListenOrigin::External { client: pano },
             recording: None,
         };
-        let id = tx.insert_listen(&l, None, None).await.unwrap().id();
+        let id = tx.insert_listen(&l, None, None).await.unwrap().id().unwrap();
         tx.commit().await.unwrap();
         // Both services acknowledge it.
         let now = UnixMs(crate::now().0 + 1_000);
         let mut tx = store.write().await.unwrap();
         for sink in [Sink::ListenBrainz, Sink::LastFm] {
             let c = tx.claim_due(sink, now, 10, 1_000).await.unwrap();
-            assert!(tx.settle(id, sink, &c[0].delivery.clone().after(Outcome::Accepted, now), None).await.unwrap());
+            assert!(
+                tx.settle(id, c[0].account, &c[0].delivery.clone().after(Outcome::Accepted, now), None).await.unwrap()
+            );
         }
         tx.commit().await.unwrap();
         let mut tx = store.write().await.unwrap();
-        let other = tx.create_user("someone", false).await.unwrap();
+        let other = tx.create_user(&chorus_domain::user::UserName::parse("someone").unwrap(), false).await.unwrap();
         assert_eq!(tx.delete_listen(other, id).await.unwrap(), None, "only the owner's listen");
         let done = tx.delete_listen(user, id).await.unwrap().unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(done.deleting_at, [Sink::ListenBrainz]);
-        assert_eq!(done.kept_at, [Sink::LastFm]);
-        let jobs = store.jobs(user, Sink::ListenBrainz).await.unwrap();
+        let protocols = |v: &[crate::AccountRef]| v.iter().map(|a| a.protocol).collect::<Vec<_>>();
+        assert_eq!(protocols(&done.deleting_at), [Sink::ListenBrainz]);
+        assert_eq!(protocols(&done.kept_at), [Sink::LastFm]);
+        let jobs = store.jobs(account_of(&store, user, Sink::ListenBrainz).await).await.unwrap();
         assert!(
             matches!(&jobs[0].job, Job::DeleteListen { listened_at, title, .. } if listened_at.0 == 1_700_000_000_000 && title == "Archangel")
         );
-        assert_eq!(store.jobs(user, Sink::LastFm).await.unwrap().len(), 0);
+        assert_eq!(store.jobs(account_of(&store, user, Sink::LastFm).await).await.unwrap().len(), 0);
         assert_eq!(store.recent_listens(user, crate::ListenRange::Latest, 10).await.unwrap().len(), 0);
     }
 

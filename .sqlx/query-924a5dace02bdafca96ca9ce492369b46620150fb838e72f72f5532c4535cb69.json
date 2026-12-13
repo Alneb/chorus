@@ -1,0 +1,105 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT me.id AS \"me!: i64\", r.kind AS \"kind!: String\", (r.from_artist = me.id) AS \"outgoing!: bool\",\n                      o.uuid AS \"uid!: String\", oal.text AS \"name!: String\", r.begin_date, r.end_date, r.source AS \"source!: String\"\n               FROM artist me\n               JOIN artist_relation r ON r.from_artist = me.id OR r.to_artist = me.id\n               JOIN artist o ON o.id = CASE WHEN r.from_artist = me.id THEN r.to_artist ELSE r.from_artist END\n               JOIN artist_alias oal ON oal.artist_id = o.id AND oal.is_primary = 1\n               WHERE me.id IN (SELECT value FROM json_each(?1)) AND (?2 OR o.hidden = 0)\n               ORDER BY me.id, r.kind, oal.sort_key, r.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "me!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "kind!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_relation",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "outgoing!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "begin_date",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_relation",
+            "name": "begin_date"
+          }
+        }
+      },
+      {
+        "name": "end_date",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_relation",
+            "name": "end_date"
+          }
+        }
+      },
+      {
+        "name": "source!: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_relation",
+            "name": "source"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "924a5dace02bdafca96ca9ce492369b46620150fb838e72f72f5532c4535cb69"
+}

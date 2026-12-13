@@ -62,3 +62,9 @@ export async function resolveEntry(returnTo?: string): Promise<Entry> {
   }
   return entryFor(methods.data, returnTo);
 }
+
+/** End this browser's session; the sign-in page takes over. */
+export async function signOut(): Promise<void> {
+  await api.POST("/auth/logout");
+  window.location.assign("/");
+}

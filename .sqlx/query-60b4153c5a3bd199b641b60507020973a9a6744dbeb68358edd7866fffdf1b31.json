@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.id AS \"id!: i64\", e.uuid, e.at, e.payload,\n                      (SELECT name FROM user u WHERE 'user:' || u.id = e.actor) AS by_name,\n                      (SELECT uuid FROM event x WHERE x.id = e.undone_by) AS undone_by_uuid,\n                      (SELECT uuid FROM event x WHERE x.id = json_extract(e.payload, '$.undoes')) AS undoes_uuid\n               FROM event e\n               WHERE e.kind = 'playlist' AND json_extract(e.payload, '$.playlist') = ? AND (? IS NULL OR e.id < ?)\n               ORDER BY e.id DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "name": "payload",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "name": "by_name",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "undone_by_uuid",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "undoes_uuid",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "60b4153c5a3bd199b641b60507020973a9a6744dbeb68358edd7866fffdf1b31"
+}

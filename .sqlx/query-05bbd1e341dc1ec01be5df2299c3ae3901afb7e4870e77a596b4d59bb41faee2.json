@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET fingerprint = ? WHERE file_id = ? AND segment_start_ms IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "05bbd1e341dc1ec01be5df2299c3ae3901afb7e4870e77a596b4d59bb41faee2"
+}

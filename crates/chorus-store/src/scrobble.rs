@@ -1,5 +1,5 @@
 //! Scrobbles: plays and their raw events, listens, links from text to recordings, and the
-//! outbox (tables in `migrations/0002_scrobbles.sql`; the model is docs/design/SCROBBLES.md).
+//! outbox (the model is docs/design/SCROBBLES.md).
 //!
 //! The rules live in chorus-domain (`judge`, `same_listen`, `LinkMethod::may_replace`,
 //! `Delivery::after`); this module applies them inside write transactions, where the single
@@ -12,7 +12,11 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{Artist, Recording, Release};
-use chorus_domain::id::{DeviceId, Id, Isrc, ListenId, Mbid, RecordingId, TrackId, UserId};
+use chorus_domain::id::{
+    DeviceId, Id, Isrc, ListenId, ListenUid, Mbid, RecordingId, ScrobbleAccountId, TrackId, Uid, UserId,
+};
+
+use crate::sink::AccountRef;
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
     EndReason, EventSeq, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY, MessyKey, NewListen,
@@ -170,12 +174,16 @@ pub enum ListenInsert {
     Inserted(ListenId),
     /// The same play was already stored (`same_listen`); nothing was written.
     Duplicate(ListenId),
+    /// The user deleted this listen; a resubmission is ignored (`listen_tombstone`, Q15).
+    Tombstoned,
 }
 
 impl ListenInsert {
-    pub const fn id(self) -> ListenId {
+    /// The stored listen this submission is, if any (none for a deleted one).
+    pub const fn id(self) -> Option<ListenId> {
         match self {
-            Self::Inserted(id) | Self::Duplicate(id) => id,
+            Self::Inserted(id) | Self::Duplicate(id) => Some(id),
+            Self::Tombstoned => None,
         }
     }
 }
@@ -184,6 +192,8 @@ impl ListenInsert {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredListen {
     pub id: ListenId,
+    /// The public id the API names it by.
+    pub uid: ListenUid,
     pub at: UnixMs,
     pub inserted_at: UnixMs,
     pub key: MessyKey,
@@ -241,6 +251,8 @@ pub struct OutgoingListen {
 /// A delivery claimed by a worker: the listen and its delivery as it was before this attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Claimed {
+    /// The account it goes to (its protocol is the claiming sink's).
+    pub account: ScrobbleAccountId,
     pub listen: OutgoingListen,
     pub delivery: Delivery,
 }
@@ -345,7 +357,7 @@ impl Store {
         };
         let (u, count) = (user.raw(), i64::from(count));
         let rows = sqlx::query!(
-            r#"SELECT l.id AS "id!: i64", l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,
+            r#"SELECT l.id AS "id!: i64", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,
                       l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,
                       l.origin, l.device_id, l.import_source, k.recording_id
                FROM listen l
@@ -387,6 +399,7 @@ impl Store {
                 .into_text("listen")?;
                 Ok(StoredListen {
                     id: Id::from_raw(r.id),
+                    uid: Uid::parse(&r.uuid).map_err(|_| corrupt("listen", "uuid", &r.uuid))?,
                     at: UnixMs(r.listened_at),
                     inserted_at: UnixMs(r.created_at),
                     key,
@@ -585,24 +598,25 @@ impl Store {
     }
 
     /// A delivery's current state.
-    pub async fn delivery(&self, listen: ListenId, sink: Sink) -> Result<Option<Delivery>> {
-        let (l, s) = (listen.raw(), sink.as_str());
+    pub async fn delivery(&self, listen: ListenId, account: ScrobbleAccountId) -> Result<Option<Delivery>> {
+        let (l, a) = (listen.raw(), account.raw());
         let r = sqlx::query_as!(
             RawDelivery,
-            r#"SELECT state, attempts, next_at, last_error, reason, updated_at FROM outbox WHERE listen_id = ? AND sink = ?"#,
+            r#"SELECT state, attempts, next_at, last_error, reason, updated_at FROM outbox WHERE listen_id = ? AND account_id = ?"#,
             l,
-            s
+            a
         )
         .fetch_optional(self.reader())
         .await?;
         r.map(RawDelivery::into_delivery).transpose()
     }
 
-    /// Deliveries per state for a sink (the settings page, tests).
+    /// Deliveries per state to every account speaking `sink` (tests, a quick overview).
     pub async fn outbox_counts(&self, sink: Sink) -> Result<Vec<(DeliveryState, u64)>> {
         let s = sink.as_str();
         let rows = sqlx::query!(
-            r#"SELECT state, COUNT(*) AS "n!: i64" FROM outbox WHERE sink = ? GROUP BY state ORDER BY state"#,
+            r#"SELECT o.state, COUNT(*) AS "n!: i64" FROM outbox o JOIN scrobble_account a ON a.id = o.account_id
+               WHERE a.protocol = ? GROUP BY o.state ORDER BY o.state"#,
             s
         )
         .fetch_all(self.reader())
@@ -757,6 +771,9 @@ impl WriteTx {
             (None, Some(link)) => Some(link.found.target),
             (None, None) => self.linked(l.user, &key).await?,
         };
+        if self.tombstoned(l, &key).await? {
+            return Ok(ListenInsert::Tombstoned);
+        }
         if let Some(dup) = self.find_duplicate(l, &key, recording).await? {
             return Ok(ListenInsert::Duplicate(dup));
         }
@@ -774,12 +791,13 @@ impl WriteTx {
         let device = l.origin.device().map(Id::raw);
         let source = l.origin.import_source().map(ImportSource::as_str);
         let play = play.map(|p| p.uuid().hyphenated().to_string());
-        let now = self.now().0;
+        let (now, uuid) = (self.now().0, crate::library::public_id());
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO listen (user_id, listened_at, messy_key, artist, title, release, release_artist, track_number,
+            r#"INSERT INTO listen (uuid, user_id, listened_at, messy_key, artist, title, release, release_artist, track_number,
                                    duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client, origin, device_id,
                                    import_source, play_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
             user,
             at,
             k,
@@ -833,6 +851,40 @@ impl WriteTx {
     /// An already stored listen that is the same play as `l`: every listen of the user within
     /// [`DEDUP_HORIZON_MS`], compared by `same_listen` (keys, title keys and links are compared in
     /// Rust, so a listen without an album still meets its twin with one).
+    /// Whether `l` is a listen this user deleted (`chorus_domain::listen::buried`).
+    async fn tombstoned(&mut self, l: &NewListen, key: &MessyKey) -> Result<bool> {
+        let window = chorus_domain::listen::SAME_LISTEN_WINDOW_MS;
+        let (user, from, to) = (l.user.raw(), l.at.0.saturating_sub(window), l.at.0.saturating_add(window));
+        let rows = sqlx::query!(
+            "SELECT listened_at, messy_key, title_key FROM listen_tombstone
+             WHERE user_id = ? AND listened_at BETWEEN ? AND ?",
+            user,
+            from,
+            to
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let title_key = l.text.title_key();
+        let new = ListenFacts {
+            at: l.at,
+            key,
+            title_key: &title_key,
+            recording: None,
+            origin: l.origin,
+            duration: l.text.duration,
+        };
+        for r in rows {
+            let bad = |k: &str| corrupt("listen_tombstone", "key", k);
+            let k = MessyKey::from_stored(&r.messy_key).ok_or_else(|| bad(&r.messy_key))?;
+            let t = MessyKey::from_stored(&r.title_key).ok_or_else(|| bad(&r.title_key))?;
+            let tomb = chorus_domain::listen::Tombstone { at: UnixMs(r.listened_at), key: &k, title_key: &t };
+            if chorus_domain::listen::buried(&tomb, &new) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     async fn find_duplicate(
         &mut self,
         l: &NewListen,
@@ -944,12 +996,12 @@ impl WriteTx {
         Ok(true)
     }
 
-    /// Queue a new listen for every sink the user has enabled.
+    /// Queue a new listen for every account the user has enabled.
     async fn enqueue(&mut self, listen: ListenId, user: UserId) -> Result<()> {
         let (l, u, now) = (listen.raw(), user.raw(), self.now().0);
         sqlx::query!(
-            r#"INSERT OR IGNORE INTO outbox (listen_id, sink, state, attempts, next_at, updated_at)
-               SELECT ?1, sink, 'pending', 0, ?3, ?3 FROM scrobble_sink WHERE user_id = ?2 AND enabled = 1"#,
+            r#"INSERT OR IGNORE INTO outbox (listen_id, account_id, state, attempts, next_at, updated_at)
+               SELECT ?1, id, 'pending', 0, ?3, ?3 FROM scrobble_account WHERE user_id = ?2 AND enabled = 1"#,
             l,
             u,
             now
@@ -959,37 +1011,19 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Turn forwarding to `sink` on or off for `user`. Off stops queueing new listens and leaves
-    /// queued deliveries pending; `claim_due` skips them until the switch is on again.
-    pub async fn set_sink(&mut self, user: UserId, sink: Sink, enabled: bool) -> Result<()> {
-        let (u, s, e, now) = (user.raw(), sink.as_str(), i64::from(enabled), self.now().0);
-        sqlx::query!(
-            r#"INSERT INTO scrobble_sink (user_id, sink, enabled, created_at) VALUES (?, ?, ?, ?)
-               ON CONFLICT (user_id, sink) DO UPDATE SET enabled = excluded.enabled"#,
-            u,
-            s,
-            e,
-            now
-        )
-        .execute(self.conn())
-        .await?;
-        Ok(())
-    }
-
-    /// Claim up to `limit` deliveries to `sink` that are due at `now`, oldest listen first, and
-    /// push their `next_at` out by `lease_ms`, so a worker that dies mid-send leaves them to be
-    /// retried after the lease. A listen the sink has acknowledged is never claimed, nor one whose
-    /// user has the sink switched off (it waits, pending, until the switch is on again).
+    /// Claim up to `limit` deliveries to accounts speaking `sink` that are due at `now`, oldest
+    /// listen first, and push their `next_at` out by `lease_ms`, so a worker that dies mid-send
+    /// leaves them to be retried after the lease. A listen the account has acknowledged is never
+    /// claimed, nor one for a switched-off account (it waits, pending, until it is on again).
     pub async fn claim_due(&mut self, sink: Sink, now: UnixMs, limit: u32, lease_ms: i64) -> Result<Vec<Claimed>> {
         let (s, t, lim) = (sink.as_str(), now.0, i64::from(limit));
         let rows = sqlx::query!(
-            r#"SELECT o.listen_id AS "id!: i64", o.state, o.attempts, o.next_at, o.last_error, o.reason, o.updated_at,
-                      l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
-                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
-               FROM outbox o JOIN listen l ON l.id = o.listen_id
-               WHERE o.sink = ?1 AND o.state = 'pending' AND o.next_at <= ?2
-                 AND EXISTS (SELECT 1 FROM scrobble_sink s WHERE s.user_id = l.user_id AND s.sink = o.sink AND s.enabled = 1)
-                 AND NOT EXISTS (SELECT 1 FROM sink_ack a WHERE a.listen_id = o.listen_id AND a.sink = o.sink)
+            r#"SELECT o.listen_id AS "id!: i64", o.account_id, o.state, o.attempts, o.next_at, o.last_error, o.reason,
+                      o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number,
+                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+               FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id
+               WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2
+                 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id)
                ORDER BY l.listened_at, l.id LIMIT ?3"#,
             s,
             t,
@@ -1000,9 +1034,14 @@ impl WriteTx {
         let lease = t.saturating_add(lease_ms);
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
-            sqlx::query!("UPDATE outbox SET next_at = ? WHERE listen_id = ? AND sink = ?", lease, r.id, s)
-                .execute(self.conn())
-                .await?;
+            sqlx::query!(
+                "UPDATE outbox SET next_at = ? WHERE listen_id = ? AND account_id = ?",
+                lease,
+                r.id,
+                r.account_id
+            )
+            .execute(self.conn())
+            .await?;
             let delivery = RawDelivery {
                 state: r.state,
                 attempts: r.attempts,
@@ -1032,19 +1071,25 @@ impl WriteTx {
                 at: UnixMs(r.listened_at),
                 text,
             };
-            out.push(Claimed { listen, delivery });
+            out.push(Claimed { account: Id::from_raw(r.account_id), listen, delivery });
         }
         Ok(out)
     }
 
     /// Store a delivery's new state. A delivery already sent is never changed (returns false), and
     /// becoming sent stores the acknowledgement in the same transaction.
-    pub async fn settle(&mut self, listen: ListenId, sink: Sink, d: &Delivery, note: Option<&str>) -> Result<bool> {
-        let (l, s, now) = (listen.raw(), sink.as_str(), self.now().0);
+    pub async fn settle(
+        &mut self,
+        listen: ListenId,
+        account: ScrobbleAccountId,
+        d: &Delivery,
+        note: Option<&str>,
+    ) -> Result<bool> {
+        let (l, a, now) = (listen.raw(), account.raw(), self.now().0);
         let c = delivery_columns(d);
         let done = sqlx::query!(
             r#"UPDATE outbox SET state = ?, attempts = ?, next_at = ?, last_error = ?, reason = ?, updated_at = ?
-               WHERE listen_id = ? AND sink = ? AND state <> 'sent'"#,
+               WHERE listen_id = ? AND account_id = ? AND state <> 'sent'"#,
             c.state,
             c.attempts,
             c.next_at,
@@ -1052,7 +1097,7 @@ impl WriteTx {
             c.reason,
             now,
             l,
-            s
+            a
         )
         .execute(self.conn())
         .await?;
@@ -1061,9 +1106,9 @@ impl WriteTx {
         }
         if let Delivery::Sent { at } = d {
             sqlx::query!(
-                "INSERT OR IGNORE INTO sink_ack (listen_id, sink, acked_at, note) VALUES (?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO sink_ack (listen_id, account_id, acked_at, note) VALUES (?, ?, ?, ?)",
                 l,
-                s,
+                a,
                 at.0,
                 note
             )
@@ -1073,47 +1118,64 @@ impl WriteTx {
         Ok(true)
     }
 
-    /// The user fixed the credentials for `sink`: every held delivery is due again now.
-    pub async fn release_held(&mut self, user: UserId, sink: Sink) -> Result<u64> {
-        let (u, s, now) = (user.raw(), sink.as_str(), self.now().0);
+    /// The account's credentials were fixed: every held delivery is due again now.
+    pub async fn release_held(&mut self, account: ScrobbleAccountId) -> Result<u64> {
+        let (a, now) = (account.raw(), self.now().0);
         let done = sqlx::query!(
             r#"UPDATE outbox SET state = 'pending', next_at = ?1, updated_at = ?1
-               WHERE sink = ?2 AND state = 'held' AND listen_id IN (SELECT id FROM listen WHERE user_id = ?3)"#,
+               WHERE account_id = ?2 AND state = 'held'"#,
             now,
-            s,
-            u
+            a
         )
         .execute(self.conn())
         .await?;
-        Ok(done.rows_affected() + self.release_held_jobs(user, sink).await?)
+        Ok(done.rows_affected() + self.release_held_jobs(account).await?)
     }
 
-    /// Delete one of `user`'s listens. Each service that acknowledged it and can delete
-    /// (ListenBrainz) gets a delete job, frozen with what it needs, queued in the same
-    /// transaction; the others (Last.fm) are reported as keeping it. Deliveries not yet sent are
+    /// Delete one of `user`'s listens. Each account that acknowledged it and can delete
+    /// (ListenBrainz protocol) gets a delete job, frozen with what it needs, queued in the same
+    /// transaction; the others (Last.fm protocol) are reported as keeping it. Deliveries not yet sent are
     /// dropped with the listen (the cascade). `None` if the user has no such listen.
     pub async fn delete_listen(&mut self, user: UserId, listen: ListenId) -> Result<Option<DeletedListen>> {
         let (u, l) = (user.raw(), listen.raw());
-        let row = sqlx::query!("SELECT listened_at, artist, title FROM listen WHERE id = ? AND user_id = ?", l, u)
-            .fetch_optional(self.conn())
-            .await?;
+        let row =
+            sqlx::query!("SELECT listened_at, messy_key, artist, title FROM listen WHERE id = ? AND user_id = ?", l, u)
+                .fetch_optional(self.conn())
+                .await?;
         let Some(row) = row else { return Ok(None) };
-        let acks = sqlx::query!("SELECT sink, acked_at FROM sink_ack WHERE listen_id = ? ORDER BY sink", l)
-            .fetch_all(self.conn())
-            .await?;
+        // The tombstone (Q15): a client resubmitting this listen later is ignored.
+        let title_key = MessyKey::of(&row.artist, &row.title, None);
+        let (tk, now) = (title_key.as_str(), self.now().0);
+        sqlx::query!(
+            "INSERT OR IGNORE INTO listen_tombstone (user_id, listened_at, messy_key, title_key, deleted_at)
+             VALUES (?, ?, ?, ?, ?)",
+            u,
+            row.listened_at,
+            row.messy_key,
+            tk,
+            now
+        )
+        .execute(self.conn())
+        .await?;
+        let acks = sqlx::query!(
+            r#"SELECT k.account_id, k.acked_at FROM sink_ack k WHERE k.listen_id = ? ORDER BY k.account_id"#,
+            l
+        )
+        .fetch_all(self.conn())
+        .await?;
         let mut out = DeletedListen { deleting_at: Vec::new(), kept_at: Vec::new() };
         for a in acks {
-            let sink = Sink::parse(&a.sink).ok_or_else(|| corrupt("sink_ack", "sink", &a.sink))?;
+            let account = self.account_ref(Id::from_raw(a.account_id)).await?;
             let job = Job::DeleteListen {
                 listened_at: UnixMs(row.listened_at),
                 artist: row.artist.clone(),
                 title: row.title.clone(),
                 acked_at: UnixMs(a.acked_at),
             };
-            if self.queue_job(user, sink, &format!("listen:{l}"), &job).await? {
-                out.deleting_at.push(sink);
+            if self.queue_job(&account, &format!("listen:{l}"), &job).await? {
+                out.deleting_at.push(account);
             } else {
-                out.kept_at.push(sink);
+                out.kept_at.push(account);
             }
         }
         sqlx::query!("DELETE FROM listen WHERE id = ?", l).execute(self.conn()).await?;
@@ -1126,9 +1188,9 @@ impl WriteTx {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeletedListen {
     /// A delete is queued there.
-    pub deleting_at: Vec<Sink>,
-    /// The service can't delete (Last.fm): the listen stays there.
-    pub kept_at: Vec<Sink>,
+    pub deleting_at: Vec<AccountRef>,
+    /// The service can't delete (Last.fm protocol): the listen stays there.
+    pub kept_at: Vec<AccountRef>,
 }
 
 #[cfg(test)]
@@ -1139,6 +1201,7 @@ mod tests {
     use chorus_domain::retry::RetryClass;
 
     use super::*;
+    use crate::sink::test_support::add_account;
     use crate::testutil::{file, store};
 
     struct World {
@@ -1156,7 +1219,7 @@ mod tests {
         let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let recording = tx.upsert_local_file(&file("Sync/a.opus", "Archangel", 1, Codec::Opus), scan).await.unwrap();
-        let user = tx.create_user("owner", true).await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let k = DeviceKind::ChorusApp;
         let phone = tx.create_device(user, "phone", k, k.default_scopes(), false).await.unwrap();
         let k = DeviceKind::Scrobbler;
@@ -1203,19 +1266,23 @@ mod tests {
             sqlx::query!("DELETE FROM listen_link").execute(tx.conn()).await.unwrap();
             assert!(tx.link_key(w.user, &key, &link).await.unwrap());
         }
-        let (u, now) = (w.user.raw(), 1_i64);
+        let (user, now) = (w.user.raw(), 1_i64);
+        let mut accounts = Vec::new();
         for s in Sink::ALL {
-            tx.set_sink(w.user, *s, true).await.unwrap();
+            accounts.push(add_account(&mut tx, w.user, *s).await.raw());
         }
-        let l = sqlx::query_scalar!(r#"SELECT MIN(id) AS "id!: i64" FROM listen"#).fetch_one(tx.conn()).await.unwrap();
+        let account = accounts[1];
+        let first =
+            sqlx::query_scalar!(r#"SELECT MIN(id) AS "id!: i64" FROM listen"#).fetch_one(tx.conn()).await.unwrap();
         for (st, err) in DeliveryState::ALL.iter().zip(FailureClass::ALL.iter().cycle()) {
             let (st, err) = (st.as_str(), err.as_str());
             let next = (st == "pending").then_some(now);
             let reason = (st == "failed").then_some("why");
             sqlx::query!("DELETE FROM outbox").execute(tx.conn()).await.unwrap();
             sqlx::query!(
-                "INSERT INTO outbox (listen_id, sink, state, next_at, last_error, reason, updated_at) VALUES (?, 'lastfm', ?, ?, ?, ?, 0)",
-                l,
+                "INSERT INTO outbox (listen_id, account_id, state, next_at, last_error, reason, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                first,
+                account,
                 st,
                 next,
                 err,
@@ -1230,11 +1297,11 @@ mod tests {
             sqlx::query!("UPDATE outbox SET last_error = ?", e).execute(tx.conn()).await.unwrap();
         }
         for r in EndReason::ALL {
-            let (id, rs) = (format!("{u:036}"), r.as_str());
+            let (id, rs) = (format!("{user:036}"), r.as_str());
             sqlx::query!(
                 "INSERT OR REPLACE INTO play (id, user_id, device_id, started_at, ended, updated_at) VALUES (?, ?, ?, 0, ?, 0)",
                 id,
-                u,
+                user,
                 1,
                 rs
             )
@@ -1293,9 +1360,15 @@ mod tests {
         let a = insert(&w, &listen(&w, 1_000_000, pano, "Archangel")).await;
         assert!(matches!(a, ListenInsert::Inserted(_)));
         // The same source 20 s later: the same listen.
-        assert_eq!(insert(&w, &listen(&w, 1_020_000, pano, "Archangel!")).await, ListenInsert::Duplicate(a.id()));
+        assert_eq!(
+            insert(&w, &listen(&w, 1_020_000, pano, "Archangel!")).await,
+            ListenInsert::Duplicate(a.id().unwrap())
+        );
         // Another source stamping the end of the play (200 s later): the same listen.
-        assert_eq!(insert(&w, &listen(&w, 1_200_000, phone, "ARCHANGEL")).await, ListenInsert::Duplicate(a.id()));
+        assert_eq!(
+            insert(&w, &listen(&w, 1_200_000, phone, "ARCHANGEL")).await,
+            ListenInsert::Duplicate(a.id().unwrap())
+        );
         // The same source 200 s later played it again.
         let again = insert(&w, &listen(&w, 1_200_000, pano, "Archangel")).await;
         assert!(matches!(again, ListenInsert::Inserted(_)));
@@ -1336,45 +1409,45 @@ mod tests {
         tx.commit().await.unwrap();
         let all = w.store.recent_listens(w.user, ListenRange::Latest, 10).await.unwrap();
         assert_eq!(all.len(), 2);
-        assert!(all.iter().all(|l| l.recording.is_none()) && all.iter().any(|l| l.id == a.id()));
+        assert!(all.iter().all(|l| l.recording.is_none()) && all.iter().any(|l| l.id == a.id().unwrap()));
     }
 
     #[tokio::test]
     async fn the_outbox_delivers_once_and_never_after_an_acknowledgement() {
         let w = world().await;
         let mut tx = w.store.write().await.unwrap();
-        tx.set_sink(w.user, Sink::ListenBrainz, true).await.unwrap();
+        let lb = add_account(&mut tx, w.user, Sink::ListenBrainz).await;
         tx.commit().await.unwrap();
         let live = insert(&w, &listen(&w, 1_000_000, ListenOrigin::External { client: w.pano }, "Archangel")).await;
         let imported = listen(&w, 9_000_000, ListenOrigin::Imported { source: ImportSource::ListenBrainz }, "Etched");
         insert(&w, &imported).await;
-        assert_eq!(w.store.delivery(live.id(), Sink::LastFm).await.unwrap(), None, "lastfm is not enabled");
+        assert_eq!(w.store.outbox_counts(Sink::LastFm).await.unwrap(), [], "no Last.fm account");
 
         // Queued at the transaction's wall-clock time, so "now" is a little after it.
         let now = UnixMs(crate::now().0 + 1_000);
         let mut tx = w.store.write().await.unwrap();
         let claimed = tx.claim_due(Sink::ListenBrainz, now, 10, 300_000).await.unwrap();
         assert_eq!(claimed.len(), 1, "imports are never forwarded");
-        assert_eq!(claimed[0].listen.id, live.id());
+        assert_eq!(claimed[0].listen.id, live.id().unwrap());
         // Claimed: not due again until the lease runs out.
         assert_eq!(tx.claim_due(Sink::ListenBrainz, now, 10, 300_000).await.unwrap().len(), 0);
         let failed = claimed[0]
             .delivery
             .clone()
             .after(Outcome::Refused { class: RetryClass::Transient, reason: "503".into() }, now);
-        assert!(tx.settle(live.id(), Sink::ListenBrainz, &failed, None).await.unwrap());
+        assert!(tx.settle(live.id().unwrap(), lb, &failed, None).await.unwrap());
         tx.commit().await.unwrap();
-        assert_eq!(w.store.delivery(live.id(), Sink::ListenBrainz).await.unwrap(), Some(failed.clone()));
+        assert_eq!(w.store.delivery(live.id().unwrap(), lb).await.unwrap(), Some(failed.clone()));
 
         let later = UnixMs(now.0 + backoff(1));
         let mut tx = w.store.write().await.unwrap();
         let claimed = tx.claim_due(Sink::ListenBrainz, later, 10, 300_000).await.unwrap();
         assert_eq!(claimed[0].delivery, failed);
         let sent = claimed[0].delivery.clone().after(Outcome::Accepted, later);
-        assert!(tx.settle(live.id(), Sink::ListenBrainz, &sent, Some("ok")).await.unwrap());
+        assert!(tx.settle(live.id().unwrap(), lb, &sent, Some("ok")).await.unwrap());
         // A late "failed" for the same listen can't un-send it.
         let pending = Delivery::new(later);
-        assert!(!tx.settle(live.id(), Sink::ListenBrainz, &pending, None).await.unwrap());
+        assert!(!tx.settle(live.id().unwrap(), lb, &pending, None).await.unwrap());
         tx.commit().await.unwrap();
         let mut tx = w.store.write().await.unwrap();
         assert_eq!(tx.claim_due(Sink::ListenBrainz, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0);
@@ -1387,18 +1460,18 @@ mod tests {
     async fn held_deliveries_wait_for_new_credentials() {
         let w = world().await;
         let mut tx = w.store.write().await.unwrap();
-        tx.set_sink(w.user, Sink::LastFm, true).await.unwrap();
+        let fm = add_account(&mut tx, w.user, Sink::LastFm).await;
         tx.commit().await.unwrap();
         let l = insert(&w, &listen(&w, 1_000_000, ListenOrigin::Played { device: w.phone }, "Archangel")).await;
         let mut tx = w.store.write().await.unwrap();
         let c = tx.claim_due(Sink::LastFm, UnixMs(crate::now().0 + 1_000), 10, 1_000).await.unwrap();
         let held =
             c[0].delivery.clone().after(Outcome::Refused { class: RetryClass::Auth, reason: "9".into() }, UnixMs(2));
-        tx.settle(l.id(), Sink::LastFm, &held, None).await.unwrap();
+        tx.settle(l.id().unwrap(), fm, &held, None).await.unwrap();
         assert_eq!(tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0);
-        assert_eq!(tx.release_held(w.user, Sink::LastFm).await.unwrap(), 1);
+        assert_eq!(tx.release_held(fm).await.unwrap(), 1);
         tx.commit().await.unwrap();
-        let d = w.store.delivery(l.id(), Sink::LastFm).await.unwrap().unwrap();
+        let d = w.store.delivery(l.id().unwrap(), fm).await.unwrap().unwrap();
         assert!(matches!(d, Delivery::Pending { attempts: 1, last_error: Some(FailureClass::Auth), .. }));
     }
 
@@ -1406,17 +1479,17 @@ mod tests {
     async fn a_switched_off_sink_keeps_its_deliveries_waiting() {
         let w = world().await;
         let mut tx = w.store.write().await.unwrap();
-        tx.set_sink(w.user, Sink::LastFm, true).await.unwrap();
+        let fm = add_account(&mut tx, w.user, Sink::LastFm).await;
         tx.commit().await.unwrap();
         let l = insert(&w, &listen(&w, 1_000_000, ListenOrigin::Played { device: w.phone }, "Archangel")).await;
         let mut tx = w.store.write().await.unwrap();
-        tx.set_sink(w.user, Sink::LastFm, false).await.unwrap();
+        tx.disable_sink_account(fm).await.unwrap();
         assert_eq!(tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0, "off: not claimed");
-        tx.set_sink(w.user, Sink::LastFm, true).await.unwrap();
+        tx.enable_sink_account(fm).await.unwrap();
         let c = tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(c.len(), 1, "on again: the waiting delivery goes");
-        assert_eq!(c[0].listen.id, l.id());
+        assert_eq!(c[0].listen.id, l.id().unwrap());
         assert_eq!(w.store.users_with_listens().await.unwrap(), vec![w.user]);
         assert_eq!(w.store.recording_duration(w.recording).await.unwrap(), Some(DurationMs(200_000)));
     }

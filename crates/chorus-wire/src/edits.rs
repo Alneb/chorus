@@ -5,7 +5,7 @@
 
 use chorus_domain::asset::Provenance;
 use chorus_domain::catalog::ArtistKind;
-use chorus_domain::id::{EventUid, ReleaseUid};
+use chorus_domain::id::{EventUid, ReleaseUid, TrackUid};
 use chorus_domain::release::{PrimaryType, ReleaseStatus};
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
@@ -73,6 +73,23 @@ pub struct CopyEdit {
     /// Where this copy came from ("this was a CD rip").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Provenance>,
+}
+
+/// `POST /api/library/{recordings,releases}/{id}/split`: these tracks (with their copies) become
+/// their own recording, or their own edition of the same album. At least one track stays.
+/// Undoable while nothing new uses the split-off part.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SplitTracks {
+    pub tracks: Vec<TrackUid>,
+}
+
+/// `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least
+/// one edition stays. Undoable while nothing new uses the new album.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SplitEditions {
+    pub editions: Vec<ReleaseUid>,
 }
 
 /// `POST /api/library/tracks/{id}/move`: put a track (and its copies) on a disc of an edition.

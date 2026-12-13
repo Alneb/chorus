@@ -4,6 +4,8 @@
 //! edition (a release), where it beats the every-edition pin. Wider choices are copy rules
 //! (`copy_rule.rs`, design/COPY-RULES.md).
 
+use std::collections::HashMap;
+
 use chorus_domain::change::Change;
 use chorus_domain::entity::{Copy, Recording, Release};
 use chorus_domain::id::{Id, Uid, UserId};
@@ -35,28 +37,30 @@ impl Store {
             .collect())
     }
 
-    /// `user`'s pins of `recording`, as (edition, copy); the every-edition pin has no edition.
+    /// `user`'s pins of each of `recordings`, as (edition, copy), oldest first; the
+    /// every-edition pin has no edition. A recording without pins is absent.
     pub(crate) async fn copy_pins_of(
         &self,
         user: UserId,
-        recording: Id<Recording>,
-    ) -> Result<Vec<(Option<Uid<Release>>, Id<Copy>)>> {
-        let (u, r) = (user.raw(), recording.raw());
+        recordings: &[Id<Recording>],
+    ) -> Result<HashMap<Id<Recording>, Vec<(Option<Uid<Release>>, Id<Copy>)>>> {
+        let u = user.raw();
+        let list = crate::browse::id_list(&recordings.iter().map(|r| r.raw()).collect::<Vec<_>>())?;
         let rows = sqlx::query!(
-            r#"SELECT rl.uuid AS "e?: String", p.copy_id AS "c!: i64"
+            r#"SELECT p.recording_id AS "r!: i64", rl.uuid AS "e?: String", p.copy_id AS "c!: i64"
                FROM copy_preference p LEFT JOIN release rl ON rl.id = p.release_id
-               WHERE p.user_id = ? AND p.recording_id = ? ORDER BY p.rowid"#,
+               WHERE p.user_id = ?1 AND p.recording_id IN (SELECT value FROM json_each(?2)) ORDER BY p.rowid"#,
             u,
-            r
+            list
         )
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter()
-            .map(|row| {
-                let edition = row.e.map(|e| crate::browse::uid_of("release", e)).transpose()?;
-                Ok((edition, Id::from_raw(row.c)))
-            })
-            .collect()
+        let mut out: HashMap<Id<Recording>, Vec<_>> = HashMap::new();
+        for row in rows {
+            let edition = row.e.map(|e| crate::browse::uid_of("release", e)).transpose()?;
+            out.entry(Id::from_raw(row.r)).or_default().push((edition, Id::from_raw(row.c)));
+        }
+        Ok(out)
     }
 }
 

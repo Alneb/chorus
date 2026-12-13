@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO playlist_file (place, dir_id, path, playlist_id, format, hash, revision, synced_at)\n                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "4e3e8bbc1b51ef9d7758a60e28e2f1e99c4e388ecb007141863719f926ee255c"
+}

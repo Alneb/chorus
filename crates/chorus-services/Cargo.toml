@@ -10,8 +10,14 @@ license.workspace = true
 chorus-domain.workspace = true
 # Chorus Connect's messages (`connect`) are wire types.
 chorus-wire.workspace = true
+# The metadata brain's rules and ports; its sources are wired by chorus-server.
+chorus-metadata.workspace = true
 chorus-store.workspace = true
+# The credential checks that read the store (`accounts`), so adapters reach them through here.
+chorus-auth.workspace = true
 chorus-search.workspace = true
+# Stream providers and the extractor supervisor (`discover`, DISCOVERY.md §2).
+chorus-providers = { path = "../chorus-providers" }
 lofty.workspace = true
 walkdir.workspace = true
 tokio.workspace = true
@@ -19,6 +25,8 @@ tracing.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 blake3.workspace = true
+# Cover art: sniffing picture types and thumbnails (`art`). The features the TUI also uses.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 serde_json.workspace = true
 xspf.workspace = true
 axum = { workspace = true, optional = true }
@@ -30,6 +38,8 @@ tokio-stream = { workspace = true, optional = true }
 # The shared HTTP conversion for adapters (`playback::http::respond`). Off by default: the
 # services themselves stay HTTP-free.
 http = ["dep:axum", "dep:tower", "dep:tower-http", "dep:tokio-stream"]
+# Test doubles for the adapters' tests (`metadata::fixed`).
+test-util = []
 
 [dev-dependencies]
 chorus-store = { workspace = true, features = ["test-util"] }

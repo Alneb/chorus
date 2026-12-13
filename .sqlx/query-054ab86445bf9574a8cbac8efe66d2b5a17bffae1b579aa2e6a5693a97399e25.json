@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE outbox SET next_at = ? WHERE listen_id = ? AND account_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "054ab86445bf9574a8cbac8efe66d2b5a17bffae1b579aa2e6a5693a97399e25"
+}

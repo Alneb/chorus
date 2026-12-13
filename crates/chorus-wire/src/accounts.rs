@@ -30,6 +30,15 @@ pub struct DeviceDto {
     pub revoked: bool,
 }
 
+/// A device's own stream quality (`/api/devices/{id}/stream-quality`): `null` follows the
+/// person's setting (`/api/me/settings`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DeviceStreamQuality {
+    #[serde(default)]
+    pub quality: Option<chorus_domain::quality::StreamQuality>,
+}
+
 /// Register a device for oneself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

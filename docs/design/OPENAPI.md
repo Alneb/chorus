@@ -21,7 +21,7 @@ server has (`Id<Track>` ≠ `Id<Release>`) carries over to the browser.
 ## Workflow after an API change
 
 ```sh
-CHORUS_BLESS=1 cargo test -p chorus-api --test openapi   # rewrite docs/api/openapi.json
+CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::   # rewrite docs/api/openapi.json
 git diff docs/api/openapi.json                            # review it like code: it is the contract
 (cd web && npm run gen:api)                               # regenerate schema.ts
 bash docs/scripts/gate.sh                                 # both freshness checks + svelte-check
@@ -116,3 +116,4 @@ question to the owner. `client-core`'s Rust-side API types are the server's own,
 
 _Updated in session-002 — 2026-12-08._
 _Updated in session-005 — 2026-12-09 (chorus-wire)._
+_Updated in session-013 — 2026-12-11 (integration tests are one binary per crate: `--test it <module>::`)._

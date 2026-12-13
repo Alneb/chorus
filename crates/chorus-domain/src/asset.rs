@@ -58,6 +58,11 @@ crate::wire_enum! {
         Playlist = "playlist",
         Lyrics = "lyrics",
         Image = "image",
+        /// A CUE sheet: cuts a file into segments.
+        Cue = "cue",
+        /// A rip log (EAC, XLD): evidence for `rip_verified`.
+        Log = "log",
+        Other = "other",
     }
 }
 
@@ -84,6 +89,22 @@ crate::wire_enum! {
 }
 
 crate::wire_enum! {
+    /// Where a remote (or CD) copy plays from: `copy.provider`, next to its id there
+    /// (`copy.provider_ref`). Stored names; the same as `external_id` namespaces where they overlap.
+    pub enum StreamProvider {
+        YouTubeMusic = "ytmusic",
+        YouTube = "youtube",
+        Bandcamp = "bandcamp",
+        SoundCloud = "soundcloud",
+        Mixcloud = "mixcloud",
+        /// Another chorus server (a friend's song).
+        Chorus = "chorus",
+        /// A disc in a drive; the ref is `<disc id>:<track>`.
+        Cd = "cd",
+    }
+}
+
+crate::wire_enum! {
     /// Whether a copy is still usable (`copy.status`).
     pub enum CopyStatus {
         Present = "present",
@@ -105,6 +126,10 @@ crate::wire_enum! {
         Download = "download",
         Purchase = "purchase",
         StreamCache = "stream_cache",
+        /// Played from a provider; nothing is stored.
+        Stream = "stream",
+        /// Sent from a client or the web UI.
+        Upload = "upload",
         /// Recorded from a playing stream.
         Capture = "capture",
         Unknown = "unknown",

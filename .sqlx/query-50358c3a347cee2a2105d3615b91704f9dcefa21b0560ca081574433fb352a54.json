@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO outbox (listen_id, account_id, state, next_at, last_error, reason, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "50358c3a347cee2a2105d3615b91704f9dcefa21b0560ca081574433fb352a54"
+}

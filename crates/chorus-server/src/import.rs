@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use chorus_domain::id::UserId;
-use chorus_domain::listen::{ImportSource, ImportedPlay, ListenOrigin, NewListen, judge_imported};
+use chorus_domain::listen::{ImportFormat, ImportSource, ImportedPlay, ListenOrigin, NewListen, judge_imported};
 use chorus_providers::import::{self, ExternalListen, ImportReport};
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::scrobble::resolve::FindCache;
@@ -42,6 +42,8 @@ pub struct FileReport {
     pub inserted: u64,
     /// Listens already stored (an earlier import, or the same play from a live scrobble).
     pub duplicates: u64,
+    /// Listens the user deleted before: they stay deleted (SCROBBLES.md Q15).
+    pub deleted_before: u64,
     /// Rows whose text chorus refuses (a field over 1,000 characters…).
     pub refused: u64,
     /// Played less than 4 minutes of a track whose length isn't known (Spotify).
@@ -52,12 +54,12 @@ pub struct FileReport {
 
 /// The files to read for `path`: the path itself, or for a Spotify download folder every
 /// `Streaming_History_Audio_*.json` in it (sorted, so reports read in order).
-pub fn files_for(source: ImportSource, path: &Path) -> anyhow::Result<Vec<PathBuf>> {
+pub fn files_for(source: ImportFormat, path: &Path) -> anyhow::Result<Vec<PathBuf>> {
     if !path.is_dir() {
         return Ok(vec![path.to_path_buf()]);
     }
     anyhow::ensure!(
-        source == ImportSource::Spotify,
+        source == ImportFormat::Spotify,
         "{} is a folder; give the export file itself (folders are read for Spotify only)",
         path.display()
     );
@@ -72,17 +74,17 @@ pub fn files_for(source: ImportSource, path: &Path) -> anyhow::Result<Vec<PathBu
 }
 
 /// Parse `path` on a blocking thread, sending each row to `tx`.
-fn parse(source: ImportSource, path: &Path, tx: &mpsc::Sender<ExternalListen>) -> anyhow::Result<ImportReport> {
+fn parse(source: ImportFormat, path: &Path, tx: &mpsc::Sender<ExternalListen>) -> anyhow::Result<ImportReport> {
     let mut emit = |l: ExternalListen| {
         // The receiver only goes away when the import failed; the parser then just finishes.
         let _ = tx.blocking_send(l);
     };
     let open = || File::open(path).with_context(|| format!("opening {}", path.display()));
     let report = match source {
-        ImportSource::ListenBrainz => import::listenbrainz::parse_path(path, &mut emit)?,
-        ImportSource::LastFm => import::lastfm::parse_reader(BufReader::new(open()?), &mut emit)?,
-        ImportSource::Maloja => import::maloja::parse_reader(BufReader::new(open()?), &mut emit)?,
-        ImportSource::Spotify => {
+        ImportFormat::ListenBrainz => import::listenbrainz::parse_path(path, &mut emit)?,
+        ImportFormat::LastFm => import::lastfm::parse_reader(BufReader::new(open()?), &mut emit)?,
+        ImportFormat::Maloja => import::maloja::parse_reader(BufReader::new(open()?), &mut emit)?,
+        ImportFormat::Spotify => {
             import::spotify::parse_reader(BufReader::new(open()?), import::spotify::Options::default(), &mut emit)?
         }
     };
@@ -93,7 +95,7 @@ fn parse(source: ImportSource, path: &Path, tx: &mpsc::Sender<ExternalListen>) -
 pub async fn import_file(
     scrobbles: &Scrobbles,
     user: UserId,
-    source: ImportSource,
+    source: ImportFormat,
     path: &Path,
 ) -> anyhow::Result<FileReport> {
     let (tx, mut rx) = mpsc::channel(CHANNEL);
@@ -174,6 +176,7 @@ async fn store(
         match r {
             ListenInsert::Inserted(_) => report.inserted += 1,
             ListenInsert::Duplicate(_) => report.duplicates += 1,
+            ListenInsert::Tombstoned => report.deleted_before += 1,
         }
     }
     batch.clear();
@@ -185,8 +188,8 @@ pub fn print_report(r: &FileReport) {
     let p = &r.parsed;
     println!("{}", r.path.display());
     println!(
-        "  rows {}  listens found {}  stored {}  already there {}  refused {}",
-        p.rows, p.listens, r.inserted, r.duplicates, r.refused
+        "  rows {}  listens found {}  stored {}  already there {}  deleted before {}  refused {}",
+        p.rows, p.listens, r.inserted, r.duplicates, r.deleted_before, r.refused
     );
     if r.undecided + r.not_listens > 0 {
         println!(

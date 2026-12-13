@@ -432,9 +432,44 @@ crate::wire_enum! {
     pub enum ImportSource {
         ListenBrainz = "listenbrainz",
         LastFm = "lastfm",
+        LibreFm = "librefm",
         Maloja = "maloja",
+        Koito = "koito",
+        Navidrome = "navidrome",
+        Jellyfin = "jellyfin",
+        /// Google Takeout's YouTube Music history.
+        YouTubeMusic = "youtube_music",
         /// Spotify's Extended Streaming History (account-data download).
         Spotify = "spotify",
+        /// Another chorus server's export.
+        Chorus = "chorus",
+        /// A generic CSV file.
+        Csv = "csv",
+    }
+}
+
+crate::wire_enum! {
+    /// An export file chorus can read (`chorusd import`, `POST /api/imports`): the formats with a
+    /// parser today. Each names the `ImportSource` its listens are stored with; the stored list is
+    /// longer, so sources whose importer comes later need no schema change.
+    pub enum ImportFormat {
+        ListenBrainz = "listenbrainz",
+        LastFm = "lastfm",
+        Maloja = "maloja",
+        /// Spotify's Extended Streaming History (a folder of `Streaming_History_Audio_*.json`).
+        Spotify = "spotify",
+    }
+}
+
+impl ImportFormat {
+    /// The source its listens are stored with.
+    pub const fn source(self) -> ImportSource {
+        match self {
+            Self::ListenBrainz => ImportSource::ListenBrainz,
+            Self::LastFm => ImportSource::LastFm,
+            Self::Maloja => ImportSource::Maloja,
+            Self::Spotify => ImportSource::Spotify,
+        }
     }
 }
 
@@ -559,6 +594,23 @@ pub fn same_listen(a: &ListenFacts<'_>, b: &ListenFacts<'_>) -> bool {
         return false; // one source reporting twice that far apart played it twice
     }
     a.duration.or(b.duration).is_some_and(|len| gap < len.0)
+}
+
+/// A deleted listen's mark (SCROBBLES.md Q15): what a resubmission is compared with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tombstone<'a> {
+    pub at: UnixMs,
+    pub key: &'a MessyKey,
+    pub title_key: &'a MessyKey,
+}
+
+/// Whether `new` is a deleted listen submitted again: of the same text (the full key, or artist
+/// and title when one side lacks the album) within [`SAME_LISTEN_WINDOW_MS`]. Narrower than
+/// [`same_listen`] on purpose: a tombstone has no recording or source, and a wrongly buried
+/// listen is lost silently, so only the unmistakable resubmission is ignored.
+pub fn buried(tomb: &Tombstone<'_>, new: &ListenFacts<'_>) -> bool {
+    (tomb.key == new.key || tomb.title_key == new.title_key)
+        && tomb.at.0.abs_diff(new.at.0) <= SAME_LISTEN_WINDOW_MS.unsigned_abs()
 }
 
 #[cfg(test)]
@@ -748,6 +800,26 @@ mod tests {
         // The phone sent the album, Pano didn't: still one play.
         let phone = ListenFacts { key: &with_album, recording: None, origin: symfonium, ..first };
         assert!(same_listen(&ListenFacts { recording: None, ..first }, &phone));
+    }
+
+    #[test]
+    fn a_tombstone_buries_only_the_same_text_within_the_window() {
+        let key = MessyKey::of("Burial", "Archangel", Some("Untrue"));
+        let bare = MessyKey::of("Burial", "Archangel", None);
+        let other = MessyKey::of("Burial", "Near Dark", Some("Untrue"));
+        let tomb = Tombstone { at: UnixMs(1_000_000), key: &key, title_key: &bare };
+        let new = |at, key, title_key| ListenFacts {
+            at: UnixMs(at),
+            key,
+            title_key,
+            recording: None,
+            origin: ListenOrigin::External { client: Id::from_raw(1) },
+            duration: Some(DurationMs(240_000)),
+        };
+        assert!(buried(&tomb, &new(1_000_000, &key, &bare)), "the same listen again");
+        assert!(buried(&tomb, &new(1_029_000, &bare, &bare)), "without the album, 29 s later");
+        assert!(!buried(&tomb, &new(1_031_000, &key, &bare)), "a later play of the same song stays");
+        assert!(!buried(&tomb, &new(1_000_000, &other, &other)), "another song at the same time stays");
     }
 
     fn kind() -> impl Strategy<Value = PlayEventKind> {

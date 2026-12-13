@@ -1,0 +1,9 @@
+{
+  "name": "chorus-duplicates",
+  "private": true,
+  "description": "jscpd, pinned, for docs/scripts/duplicates.py (the duplicate-code measure, owner decision 2026-12-11)",
+  "license": "AGPL-3.0-or-later",
+  "devDependencies": {
+    "jscpd": "5.4.3"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.uuid, l.kind, l.language, l.source, l.offset_ms, l.body, l.fetched_at\n               FROM lyrics l LEFT JOIN file f ON f.id = l.file_id\n               WHERE l.recording_id = ? AND (l.file_id IS NULL OR f.missing_since IS NULL)\n               ORDER BY l.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "language",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "name": "source",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "offset_ms",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lyrics",
+            "name": "offset_ms"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "fetched_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lyrics",
+            "name": "fetched_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8023f1e93af2a64627ea8dd8354af270f7384c930d827145b71bae224eaa0335"
+}

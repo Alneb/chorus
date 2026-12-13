@@ -22,8 +22,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
-use chorus_domain::entity::{Device, User};
-use chorus_domain::id::Id;
+use chorus_domain::entity::User;
+use chorus_domain::id::{DeviceUid, Id};
 use chorus_domain::time::UnixMs;
 /// The messages themselves are wire types (chorus-wire), shared with the clients.
 pub use chorus_wire::connect::{ClientMsg, Command, ConnectOut, EndpointId, EndpointView, Handoff, PlayerView, Remote};
@@ -54,7 +54,7 @@ pub struct SavePosition(pub u64);
 #[derive(Debug)]
 struct Conn {
     tx: mpsc::Sender<ConnectOut>,
-    device: Option<Id<Device>>,
+    device: Option<DeviceUid>,
     /// Set by `announce`.
     endpoint: Option<(String, bool)>,
 }
@@ -131,7 +131,7 @@ impl Hub {
     }
 
     /// A new connection for `user`. It receives `welcome`, then the current devices and player.
-    pub fn join(&self, user: Id<User>, device: Option<Id<Device>>) -> (EndpointId, mpsc::Receiver<ConnectOut>) {
+    pub fn join(&self, user: Id<User>, device: Option<DeviceUid>) -> (EndpointId, mpsc::Receiver<ConnectOut>) {
         let id = EndpointId(self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         let (tx, rx) = mpsc::channel(OUTBOX);
         let mut rooms = self.rooms();
@@ -270,8 +270,8 @@ mod tests {
 
     /// A phone and a TUI, both announced as players.
     fn two_players(hub: &Hub) -> ((EndpointId, mpsc::Receiver<ConnectOut>), (EndpointId, mpsc::Receiver<ConnectOut>)) {
-        let (phone, mut prx) = hub.join(U, Some(Id::from_raw(10)));
-        let (tui, mut trx) = hub.join(U, Some(Id::from_raw(11)));
+        let (phone, mut prx) = hub.join(U, Some(chorus_domain::id::Uid::from_u128(10)));
+        let (tui, mut trx) = hub.join(U, Some(chorus_domain::id::Uid::from_u128(11)));
         let t0 = UnixMs(0);
         hub.handle(U, phone, ClientMsg::Announce { name: "phone".into(), can_play: true }, t0).unwrap();
         hub.handle(U, tui, ClientMsg::Announce { name: "tui".into(), can_play: true }, t0).unwrap();

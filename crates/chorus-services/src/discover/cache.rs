@@ -1,0 +1,95 @@
+//! The provider answer cache (DISCOVERY.md §3: "provider search answers: an in-memory LRU of
+//! 10 minutes"). Not stored anywhere: remote hits are stateless.
+//!
+//! It serves two purposes: a repeated search (typing, paging back) doesn't ask the providers
+//! again, and a provider that answered after the deadline (`late`) still has its answer shown
+//! the next time the same search runs.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use chorus_domain::stream::ProviderId;
+use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery};
+
+/// How long an answer is reused.
+pub const TTL: Duration = Duration::from_secs(10 * 60);
+/// Answers kept; the oldest goes first beyond this.
+pub const CAPACITY: usize = 512;
+
+/// What a cached answer is for: the provider, the query folded to lower case, the kinds and the
+/// limit.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Key {
+    provider: ProviderId,
+    text: String,
+    kinds: (bool, bool, bool),
+    limit: u8,
+}
+
+impl Key {
+    pub fn new(provider: ProviderId, q: &SearchQuery, kinds: Kinds) -> Self {
+        Self {
+            provider,
+            text: q.text().to_lowercase(),
+            kinds: (kinds.tracks, kinds.albums, kinds.artists),
+            limit: q.limit(),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct AnswerCache {
+    map: Mutex<HashMap<Key, (Instant, Vec<RemoteHit>)>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl AnswerCache {
+    pub fn get(&self, key: &Key) -> Option<Vec<RemoteHit>> {
+        let mut map = lock(&self.map);
+        match map.get(key) {
+            Some((at, hits)) if at.elapsed() < TTL => Some(hits.clone()),
+            Some(_) => {
+                map.remove(key);
+                None
+            }
+            None => None,
+        }
+    }
+
+    pub fn put(&self, key: Key, hits: Vec<RemoteHit>) {
+        let mut map = lock(&self.map);
+        if map.len() >= CAPACITY {
+            map.retain(|_, (at, _)| at.elapsed() < TTL);
+            if map.len() >= CAPACITY
+                && let Some(oldest) = map.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone())
+            {
+                map.remove(&oldest);
+            }
+        }
+        map.insert(key, (Instant::now(), hits));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_fold_case_and_the_oldest_goes_at_capacity() {
+        let q = |s: &str| SearchQuery::new(s, 10).unwrap();
+        let c = AnswerCache::default();
+        c.put(Key::new(ProviderId::YtMusic, &q("Karma Police"), Kinds::ALL), Vec::new());
+        assert!(c.get(&Key::new(ProviderId::YtMusic, &q("karma police"), Kinds::ALL)).is_some());
+        assert!(c.get(&Key::new(ProviderId::YouTube, &q("karma police"), Kinds::ALL)).is_none());
+        assert!(c.get(&Key::new(ProviderId::YtMusic, &q("karma police"), Kinds::TRACKS)).is_none());
+        for i in 0..CAPACITY {
+            c.put(Key::new(ProviderId::YtMusic, &q(&format!("q{i}")), Kinds::ALL), Vec::new());
+        }
+        assert_eq!(lock(&c.map).len(), CAPACITY);
+        assert!(c.get(&Key::new(ProviderId::YtMusic, &q("karma police"), Kinds::ALL)).is_none(), "the oldest went");
+    }
+}

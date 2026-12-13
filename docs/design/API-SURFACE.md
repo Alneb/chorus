@@ -59,7 +59,7 @@ Every public store method was checked against the routes and the `chorusd` comma
 | ListenBrainz/Last.fm accounts and the outbox | **no** | yes | no |
 | Users, devices, passwords, logout everywhere | login, pairing, `/api/me` only | yes | no |
 | Scans and library counts | **no** | yes | no |
-| Playlists: CRUD, folders, entries, members, imports, deleted imports, fixing unmatched entries | **no** | import/sync/deleted/restore only | **no** (`getPlaylists` etc. not yet) |
+| Playlists: CRUD, folders, entries, members, imports, deleted imports, fixing unmatched entries | **no** | import/sync/deleted/restore only | **no** (`getPlaylists` etc.: built since, API-PER-USER.md) |
 | Review inbox (`decide_review`) | **no** | **no** | no |
 | Merges and undo (`merge`, `undo_event`), the journal | **no** | **no** | no |
 | Background jobs (MusicBrainz lookups) | **no** | no | no |
@@ -136,6 +136,7 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 | `POST /api/playlists/{id}/entries/remove` `{entries: [uuid]}` | editor+ | `remove_playlist_entries` |
 | `POST /api/playlists/{id}/entries/match` `{entry, recording}` | editor+ | `set_entry_match` (the "fix an unmatched entry" action; the access check is the route's) |
 | `PUT /api/playlists/{id}/members` `{user, role: editor\|viewer\|null}` | owner | `set_playlist_member` |
+| `PUT /api/playlists/{id}/owner` `{user}` | owner, or an admin (browser session) | `transfer_playlist` (session 012; §Handing a playlist over) |
 | `GET /api/playlist-folders`, `POST`, `PATCH /{id}` `{name?, parent?}`, `DELETE /{id}` | the folder's owner | `create_playlist_folder`, `rename_playlist_folder`/`move_playlist_folder`/`delete_playlist_folder` (new) |
 | `GET /api/playlists/deleted-imports`, `POST /api/playlists/deleted-imports/restore` `{source}` | the owner | `deleted_imports`, `restore_deleted_import` |
 
@@ -156,9 +157,27 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 - **Members are named by user name.** Only the owner learns whether a name exists: the access check runs before the user lookup, so a stranger gets the playlist's 404.
 - **A role refusal is `ApiError::NotAllowed` (403 with the reason).** `ApiError::Forbidden` stays for a missing scope.
 
+**Handing a playlist over (owner decision, session 012).** Playlists found by a scan are the oldest enabled admin's (SETTINGS.md question 1; `chorus-services` `scans::oldest_admin`, tested by `scanned_playlists_go_to_the_oldest_enabled_admin`), and the owner of any playlist can hand it to another user: `PUT /api/playlists/{id}/owner` `{user}`. **An admin may hand over any user's playlist too** (owner, 2026-12-11; built in session 013: store `TransferBy::{Owner, Admin}`, admin power only with a browser session like every admin route; the previous owner, not the admin, stays on as an editor; tests `an_admin_hands_any_playlist_over` in the API and store).
+- **Who:** the owner only. A stranger gets the playlist's 404 and a member a 403 *before* the user name is looked up, so only the owner learns whether a name exists (the same check as `…/members`, now one helper, `require_owner`).
+- **To whom:** an existing, enabled user other than the owner (unknown: 404; disabled or oneself: 400).
+- **The old owner stays on as an editor** (the default taken; question for the owner below). The new owner stops being a member if they were one; the other members keep their roles.
+- **Folders are per owner,** so the playlist goes to the top level of the new owner's list (as the hand-over on user delete does).
+- **Sync and files:** `touched(Upsert)` bumps the revision and records a playlist change for the new owner, the old owner and every member, so mirrors and clients pick it up on their next sync; the file mirror rewrites it under `Playlists/<new owner>/`. A scan-imported playlist keeps refreshing from its file after a transfer (a known file is found by its path, not its owner).
+- **Refused for a generated playlist** (Release Radar and the like are made for their owner; "save a copy" and hand that over).
+- **Not journaled**, like member changes ([G-023]); no undo (hand it back instead).
+- **Subsonic** is unchanged: `updatePlaylist` has no owner parameter (OpenSubsonic neither), and `getPlaylists` already shows the owner's name.
+- **Offline:** `transfer_playlist` is online-only in client-core (CLIENT-CORE.md §The offline plan).
+- **Web:** the "Transfer ownership…" control waits for the web playlist page ([G-131]).
+- **Tests:** chorus-store `an_owner_transfers_a_playlist_and_stays_an_editor` (refusals, the change log reaches all three users, folder cleared, roles after, handing back, generated refused); chorus-api `the_owner_hands_a_playlist_over_and_stays_an_editor` (404/403/404/400, the answer as the caller now sees it, the old owner edits entries but can't delete); client-core `playlists.rs` and the route sweep in `layers.rs`.
+- **Prior art (no code copied):** Google Drive's ownership transfer leaves the previous owner as an editor, which is the shape taken here. Navidrome (GPL-3.0) lets an admin change a playlist's owner in its edit form; chorus lets the owner do it instead, as the owner decided. Nextcloud's `occ files:transfer-ownership` moves files into a "transferred from …" folder of the receiver; we take the simpler "top level" since playlists are not files. Jellyfin playlists have an owner plus shares, no transfer.
+- **Answered (owner, 2026-12-11):** the old owner stays on as an *editor* ("you choose": kept as built), and admins may hand over any user's playlist (Navidrome's rule): built in session 013.
+
 **Not routes:** importing a directory of files (`chorusd playlist import`) reads the server's disk. It becomes an admin route with the scan routes (a root plus a relative directory), not here.
 
 **Subsonic:** `getPlaylists`, `getPlaylist`, `createPlaylist` (also replaces entries when given `playlistId`), `updatePlaylist` (name, `songIdToAdd`, `songIndexToRemove`), `deletePlaylist`. Entries that aren't matched are left out of Subsonic answers, since Subsonic songs need a file.
+
+- **Chorus-made playlists** (`kind = generated`: Release Radar, Captured, daily mixes; owner, session 009, audit answer 7): their entries are read-only for everyone, owner included: add, move, remove and match answer 403. The owner can still rename, file, share and delete one. `POST /api/playlists/{id}/copy` (`CopyPlaylist { name?, folder? }`) is "save a copy": any playlist the caller can see becomes a new static one of theirs, with the same entries in order, unmatched ones included (201 `PlaylistDto`; 404 if they can't see it). client-core: `Api::copy_playlist`. The store has `create_generated_playlist` and `refresh_generated_playlist` for the generators.
+- **Deleting a user** (audit answer 3): the schema trigger `user_hands_over_playlists` hands each shared playlist to the member who joined first (`playlist_member.added_at`), editors before viewers. It takes the playlist out of the old owner's folders and bumps its revision. Private playlists go with the user.
 
 ## How A6 checks the rule
 Built in session 007. Both sweeps read the OpenAPI document, so a route is covered the moment it is described, and `every route declares security` is itself asserted.
@@ -180,3 +199,7 @@ _Updated in session-006 — 2026-12-09 (coverage audit)._
 _Updated in session-007 — 2026-12-09 (playlist routes)._
 _Updated in session-007 — 2026-12-09 (folder delete: keep or delete contents)._
 _Updated in session-007 — 2026-12-09 (cross-cutting checks built; admin browser-only; playlist folder import is admin)._
+_Updated in session-009 — 2026-12-10 (generated playlists read-only, save a copy, the hand-over on user delete)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in session-012 — 2026-12-10 (handing a playlist over: `PUT /api/playlists/{id}/owner`)._
+_Updated in session-013 — 2026-12-11 (admins may hand over any playlist)._

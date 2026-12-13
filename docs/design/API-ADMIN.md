@@ -20,13 +20,13 @@ The routes that make every `chorusd` account, device, sink and import command re
 | GET | `/api/admin/devices` | `admin` | `device list` (everyone's) |
 | DELETE | `/api/admin/devices/{id}` | `admin` | `device revoke` (anyone's) |
 | GET | `/api/sinks` | `scrobble` | `sink list` (own) |
-| PUT | `/api/sinks/listenbrainz/token` | `scrobble` | `sink lb set` |
-| POST | `/api/sinks/lastfm/start` | `scrobble` | `sink lastfm link` (first half) |
+| PUT | `/api/sinks/listenbrainz/token` `{token, url?, backfill_since?}` | `scrobble` | `sink lb set` |
+| POST | `/api/sinks/lastfm/start` `{url?, backfill_since?}` | `scrobble` | `sink lastfm link` (first half) |
 | POST | `/api/sinks/lastfm/finish` | `scrobble` | `sink lastfm link` (second half) |
-| POST | `/api/sinks/{sink}/enable` | `scrobble` | `sink enable` |
-| POST | `/api/sinks/{sink}/disable` | `scrobble` | `sink disable` |
-| DELETE | `/api/sinks/{sink}` | `scrobble` | `sink remove` |
-| POST | `/api/sinks/{sink}/retry` | `scrobble` | `sink retry` |
+| POST | `/api/sinks/{account}/enable` | `scrobble` | `sink enable` |
+| POST | `/api/sinks/{account}/disable` | `scrobble` | `sink disable` |
+| DELETE | `/api/sinks/{account}` | `scrobble` | `sink remove` |
+| POST | `/api/sinks/{account}/retry` | `scrobble` | `sink retry` |
 | GET | `/api/admin/sinks` | `admin` | `sink list` (everyone's, with outbox counts) |
 | POST | `/api/imports?format=…` | `scrobble` | `import <format> <files>` |
 | GET | `/api/imports` | `scrobble` | — (one's imports since the start) |
@@ -42,10 +42,10 @@ The routes that make every `chorusd` account, device, sink and import command re
 Creating a device, reading an app password, changing one's password and "log out everywhere" refuse a device key (403) and refuse a request the browser marks `Sec-Fetch-Site: cross-site` (403). A stolen API key must not be able to mint more keys, read the Subsonic app passwords, or lock its owner out by changing the password. This is the `Person` extractor in `accounts.rs`; `GET /api/devices` uses it too, since a device listing is only useful next to those actions.
 
 ### Own rows only; another user's row is a 404
-`/api/devices/{id}` and `/api/sinks/{sink}` look the row up among the caller's own. Someone else's device id answers exactly like a missing one (404), so ids can't be probed.
+`/api/devices/{id}` and `/api/sinks/{account}` (the account's uuid) look the row up among the caller's own. Someone else's device id answers exactly like a missing one (404), so ids can't be probed.
 
-### Admin routes name users by name
-Users have no public uuid (`user` has only an integer id), and names are unique and never renamed, so the admin routes take `{name}`. Devices are named by their numeric id, which `NewDeviceKey` (the pairing answer) already exposes; devices have no uuid either. If users or devices get uuids later, the routes switch to them (a breaking change to fix before release; see the questions).
+### Admin routes name users and devices by uuid
+Since session 008 ([REFACTOR-public-ids.md](../REFACTOR-public-ids.md), question 2 below), admin routes take a user's `UserUid` and device routes a `DeviceUid`, never a name or an integer id, so a rename can't break a reference. When this was first written they took names and numeric ids.
 
 ### Passwords
 - `PUT /api/me/password` needs the current password when the user has one (checked through the same login path as signing in, so it is rate-limited the same way: a wrong one is 401, too many tries 429). A user without a password (OIDC, proxy) may set a first one without it. Only in auth modes with password logins; otherwise 404.
@@ -94,16 +94,47 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 
 ## Questions for the owner
 1. ~~**Granting `curate`.**~~ **Answered by the curation step (session 007): a per-user `curator` flag an admin sets (`PUT /api/admin/users/{name}/curate`); `curate` needs the scope and the flag (or admin).** Original question: Scopes are per device, not per user: every first-party device already gets `curate` (`presets::FIRST_PARTY`), so there is no per-user grant to expose. Options: (a, default) leave as is; (b) add a per-user `can_curate` flag the admin toggles, which first-party devices then respect; (c) let `POST /api/devices` take a scope list so a person can mint a device without `curate`.
-2. ~~**Users and devices by name/integer id.**~~ **Answered (session 007): uuids for both, to build.** Original question: Keep names and integer ids (default; they are what the CLI shows), or give users and devices public uuids before release?
+2. ~~**Users and devices by name/integer id.**~~ **Answered (session 007): uuids for both; built in session 008.** Original question: Keep names and integer ids (default; they are what the CLI shows), or give users and devices public uuids before release?
 3. ~~**Playlist folder import scope.**~~ **Answered (session 007): admin only**, moved to `/api/admin/playlists/imports` with an optional `owner`.
-4. **Import status durability.** In memory (default) or an `import_job` table so progress survives a restart?
+4. ~~**Import status durability.**~~ **Answered (owner, 2026-12-11): imports are resumable: progress in the DB, continued after a restart** (§Resumable imports, session 013). Original question: In memory (default) or an `import_job` table so progress survives a restart? [G-002]
 5. ~~**Admin disabling a user.**~~ **Answered (session 007): a `disabled` flag now (login refused, sessions and devices revoked, data kept); deleting later.** Original question: The store has no "disabled" flag; today an admin can log a user out and revoke their devices. Add a disable flag?
 
 6. ~~**Admin from the TUI/desktop.**~~ **Answered (session 007): browser only.** No device key carries `admin` (enforced in `Principal::allows`), and chorus-client-core's admin methods were removed. Original question: Should an admin be able to mint a device with the `admin` scope (e.g. `POST /api/devices` with `admin: true`, session-only)? Default: no, admin work happens in a browser session; client-core's admin methods wait for that decision.
 
+## Built since this was written
+- Disabling a user (question 5): the `disabled` flag, session 008 (`PUT /api/admin/users/{user}/disabled`).
+- A per-user curate grant (question 1): the `curator` flag (`PUT /api/admin/users/{user}/curate`).
+
+## Resumable imports (built, session 013) [G-002]
+Owner (2026-12-11): an import continues after a restart. The unit of resumption is the **file**:
+importing a file is already idempotent (a listen already stored is counted `already_there`, a
+deleted one stays deleted), so re-running an interrupted file can't store anything twice, and
+row-level checkpoints aren't needed.
+
+- **Tables** (in `0001_schema.sql` while the schema is still mutable): `import_job` (id, `uuid`
+  public id, user, format, `state` ∈ running/done/failed, file count, started/finished, error) and
+  `import_file` (job, ordinal, uploaded name, `report` JSON once read). A file with a report is
+  done.
+- **Spool:** the uploads go to `<spool>/import-<job uuid>/<ordinal>` (no longer a `TempDir` dropped
+  with the task), so they outlive a restart. The directory goes when the job ends (done or failed).
+- **Start-up:** the server resumes every `running` job: the files without a report are imported in
+  order, the reports already stored stay. If the spool is gone (a wiped disk), the job fails
+  with "the uploaded files are gone: upload them again (nothing is stored twice)".
+- **API:** the id becomes the job's public uuid (`ImportJobUid`; the old number was valid only until
+  a restart). `GET /api/imports` lists the caller's jobs from the database (newest first, the last
+  50), not only those since start-up. One running import per user, checked in the database.
+- **Layers:** the store owns the rows (reached through chorus-services' `Imports` area); the run
+  loop stays in chorus-api's `imports` module next to the `ListenImports` port it calls, and
+  `imports::resume` (called by chorusd's `serve` at start-up) and `POST /api/imports` share it.
+- **Test:** a job whose first file is done and whose second isn't, "restarted" (a new state over the
+  same database and spool), ends `done` with both reports and the first file not imported twice.
+
 ## Not built
-- Disabling a user (decided, question 5; to build). Deleting a user (needs a decision on what happens to their listens, playlists and sink accounts).
-- A per-user curate grant (question 1).
+- Deleting a user [G-001]. Partly decided (schema audit question 3, session 009): their shared playlists go to the oldest other editor and their private ones are deleted; what happens to their listens and scrobble accounts is still to design.
+- ~~Import progress that survives a restart (question 4) [G-002].~~ Built in session 013 (§Resumable imports; test `accounts::an_interrupted_import_continues_after_a_restart`).
 
 _Written in session-007 — 2026-12-09._
 _Updated in session-007 — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._
+_Updated in session-009 — 2026-12-10 (sink routes by account uuid; url and backfill_since)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in session-013 — 2026-12-11 (question 4 answered: resumable imports designed)._

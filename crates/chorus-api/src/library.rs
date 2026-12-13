@@ -18,17 +18,20 @@ use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
 use chorus_domain::entity::{Artist, Release, Track};
-use chorus_domain::id::{ArtistUid, CopyUid, ReleaseUid, TrackUid, Uid};
-use chorus_domain::scope::{LibraryScope, Scope};
+use chorus_domain::id::{ArtistUid, CopyUid, GenreUid, ReleaseUid, TrackUid, Uid};
+use chorus_domain::scope::{LibraryScope, Scope, StreamScope};
 use chorus_domain::time::UnixMs;
+use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, PlaySource, RowSource, TrackOrder, TrackRow, Years};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, TrackRow};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, TrackDto};
+use chorus_wire::library::{
+    AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, SkipDto, TrackDto, WaveformDto,
+};
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::found::{Found, live};
+use crate::service_call::internal;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
 
 /// Signed URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
@@ -121,7 +124,7 @@ fn artist_dto(a: &ArtistRow) -> ArtistDto {
     ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count }
 }
 
-fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
+pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
     AlbumDto {
         id: a.uid,
         name: a.name.clone(),
@@ -149,13 +152,19 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
         duration_ms: t.duration_ms,
         codec: t.codec,
         bitrate_kbps: t.bitrate_kbps,
+        streamed: match t.source {
+            RowSource::File { .. } => None,
+            RowSource::Stream(provider) => Some(provider),
+        },
+        loudness: t.loudness,
+        cover_url: urls.signed(state, "cover", t.album_uid),
         stream_url: urls.signed(state, "stream", t.uid),
     }
 }
 
-pub(crate) fn store_err(e: &chorus_store::StoreError) -> ApiError {
-    warn!(error = %e, "store error in the library API");
-    ApiError::Internal
+/// Any failure of a library read, logged, as a 500.
+pub(crate) fn store_err(e: &dyn std::fmt::Display) -> ApiError {
+    internal("store error in the library API")(e)
 }
 
 /// List artists, by name.
@@ -169,10 +178,10 @@ pub async fn artists(
 ) -> Result<Json<Page<ArtistDto>>, ApiError> {
     let (rows, next) = match p.keyset()? {
         Some(after) => {
-            let k = state.store.artists_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+            let k = state.svc().library().artists_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
             (k.items, k.next)
         }
-        None => (state.store.artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
+        None => (state.svc().library().artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
     };
     Ok(Json(p.page(rows.iter().map(artist_dto).collect(), next)))
 }
@@ -186,8 +195,8 @@ pub async fn artist(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Artist>,
 ) -> Result<Json<ArtistPage>, ApiError> {
-    let a = state.store.artist(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("artist"))?;
-    let albums = state.store.albums_by_artist(id).await.map_err(|e| store_err(&e))?;
+    let a = state.svc().library().artist(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("artist"))?;
+    let albums = state.svc().library().albums_by_artist(id).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(ArtistPage {
         artist: artist_dto(&a),
@@ -205,11 +214,11 @@ pub async fn albums(
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<AlbumDto>>, ApiError> {
     let (rows, next) = if let Some(after) = p.keyset()? {
-        let k = state.store.albums_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+        let k = state.svc().library().albums_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
         (k.items, k.next)
     } else {
         let order = p.order.map_or(AlbumOrder::Newest, AlbumOrder::from);
-        (state.store.albums(order, p.offset, p.limit()).await.map_err(|e| store_err(&e))?, None)
+        (state.svc().library().albums(order, p.offset, p.limit()).await.map_err(|e| store_err(&e))?, None)
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|r| album_dto(&state, &urls, r)).collect(), next)))
@@ -224,8 +233,8 @@ pub async fn album(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Release>,
 ) -> Result<Json<AlbumPage>, ApiError> {
-    let a = state.store.album(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("album"))?;
-    let tracks = state.store.album_tracks(id).await.map_err(|e| store_err(&e))?;
+    let a = state.svc().library().album(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("album"))?;
+    let tracks = state.svc().library().album_tracks(id).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(AlbumPage {
         album: album_dto(&state, &urls, &a),
@@ -233,7 +242,17 @@ pub async fn album(
     }))
 }
 
-/// List tracks, in storage order (`order` doesn't apply). With `after`, keyset paging for full copies.
+const fn track_order(sort: AlbumSort) -> Result<TrackOrder, ApiError> {
+    match sort {
+        AlbumSort::Newest => Ok(TrackOrder::Newest),
+        AlbumSort::Name => Ok(TrackOrder::ByTitle),
+        AlbumSort::Artist => Ok(TrackOrder::ByArtist),
+        AlbumSort::Random => Err(ApiError::BadRequest("a random order has no pages; use `/api/library/random-tracks`")),
+    }
+}
+
+/// List tracks, in storage order unless `order` says otherwise (`random` is refused). With `after`,
+/// keyset paging for full copies.
 #[utoipa::path(get, path = "/api/library/tracks", tag = "library", params(Paging),
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Page<TrackDto>), (status = 400, body = ErrorBody)))]
@@ -242,18 +261,63 @@ pub async fn tracks(
     State(state): State<Arc<ApiState>>,
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<TrackDto>>, ApiError> {
-    if p.order.is_some() {
-        return Err(ApiError::BadRequest("tracks are listed in storage order; `order` doesn't apply"));
-    }
-    let (rows, next) = match p.keyset()? {
-        Some(after) => {
-            let k = state.store.tracks_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
-            (k.items, k.next)
-        }
-        None => (state.store.tracks_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
+    let library = state.svc().library();
+    let (rows, next) = if let Some(after) = p.keyset()? {
+        let k = library.tracks_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+        (k.items, k.next)
+    } else {
+        let rows = match p.order.map(track_order).transpose()? {
+            Some(order) => library.tracks_ordered(order, p.limit(), p.offset).await,
+            None => library.tracks_page(p.limit(), p.offset).await,
+        };
+        (rows.map_err(|e| store_err(&e))?, None)
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|t| track_dto(&state, &urls, t)).collect(), next)))
+}
+
+/// What a random mix draws from.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct MixQuery {
+    /// How many tracks; default 50, capped at 500.
+    pub size: Option<u32>,
+    /// Only releases from this year on (undated ones are left out when a year is given).
+    pub from_year: Option<i32>,
+    /// Only releases up to this year.
+    pub to_year: Option<i32>,
+    /// Only songs of this genre (an id of `GET /api/genres`).
+    pub genre: Option<GenreUid>,
+    /// Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.
+    pub seed: Option<u64>,
+}
+
+/// A random mix for the caller [G-246]: their shuffler (Settings) over the library, never a song
+/// they hid from shuffle (and, weighted, never a hated one). Subsonic's `getRandomSongs` is the
+/// same call.
+#[utoipa::path(get, path = "/api/library/random-tracks", tag = "library", operation_id = "random_tracks", params(MixQuery),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = RandomTracks), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn random_tracks(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<MixQuery>,
+) -> Result<Json<RandomTracks>, ApiError> {
+    let years = Years { from: q.from_year, to: q.to_year };
+    let genre = match q.genre {
+        Some(g) => Some(live(&state, g).await?),
+        None => None,
+    };
+    let size = q.size.unwrap_or(50).min(500) as usize;
+    let user = auth.principal.user().id;
+    let seed = q.seed.map(chorus_domain::shuffle::Seed);
+    let mix = state.svc().library().mix(user, (years, genre), size, seed).await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(RandomTracks {
+        algorithm: mix.algorithm,
+        seed: mix.seed,
+        items: mix.tracks.iter().map(|t| track_dto(&state, &urls, t)).collect(),
+    }))
 }
 
 /// One track.
@@ -265,8 +329,43 @@ pub async fn track(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Track>,
 ) -> Result<Json<TrackDto>, ApiError> {
-    let t = state.store.track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
+    let t = state.svc().library().track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
+}
+
+/// How loud a song is along its length, for a position bar: 200 levels of 0–100, relative to its
+/// loudest part [G-344]. Empty for a stream or silence. The first request for a file decodes it,
+/// which takes a few seconds.
+#[utoipa::path(get, path = "/api/library/tracks/{id}/waveform", tag = "library", operation_id = "track_waveform",
+    params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = WaveformDto), (status = 404, body = ErrorBody)))]
+pub async fn track_waveform(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Track>,
+) -> Result<Json<WaveformDto>, ApiError> {
+    let user = auth.principal.user().id;
+    let levels = state.svc().library().waveform(&state.transcoder, id, user).await.map_err(|e| store_err(&e))?;
+    Ok(Json(WaveformDto { levels }))
+}
+
+/// What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
+/// [G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving
+/// the stream; ask while it plays.
+#[utoipa::path(get, path = "/api/library/tracks/{id}/skips", tag = "library", operation_id = "track_skips",
+    params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = Vec<SkipDto>), (status = 404, body = ErrorBody),
+        (status = 502, body = ErrorBody, description = "the provider didn't answer")))]
+pub async fn track_skips(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Track>,
+) -> Result<Json<Vec<SkipDto>>, ApiError> {
+    let source =
+        state.svc().library().source_of(id, Some(auth.principal.user().id)).await.map_err(|e| store_err(&e))?;
+    let Some(PlaySource::Stream(s)) = source else { return Ok(Json(Vec::new())) };
+    let skips = state.discover.skips(&s.stream).await.map_err(|e| ApiError::Upstream(e.to_string()))?;
+    Ok(Json(skips.into_iter().map(Into::into).collect()))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -300,7 +399,8 @@ pub async fn search(
     }))
 }
 
-/// The signature part of a signed URL, plus optional transcode wishes. Clients don't build
+/// The signature part of a signed URL, plus optional transcode wishes. Without `format` and
+/// `max_kbps`, the listener's stream quality decides (SETTINGS.md §Playback quality). Clients don't build
 /// these: they use `stream_url` / `cover_url` as given and may append the wishes.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -318,19 +418,24 @@ pub struct Signed {
     /// The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.
     /// Left out: `any`, only the rules for every network.
     network: Option<chorus_domain::copy_rule::Network>,
+    /// Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+    /// 64, 128, 256, 512 or 1024; larger, or left out: the original).
+    pub(crate) size: Option<u32>,
 }
 
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one
 /// that lost the `stream` scope, or a user logged out everywhere is refused even before expiry.
-/// Check a signed URL; answers the user it was signed for (a device's owner).
+/// Check a signed URL; answers whom it was signed for: the user (a device's owner) and the
+/// device, if a device signed it.
 pub(crate) async fn check_signed(
     state: &ApiState,
     resource: &str,
     q: &Signed,
-) -> Result<chorus_domain::id::UserId, ApiError> {
+) -> Result<(chorus_domain::id::UserId, Option<chorus_domain::id::DeviceId>), ApiError> {
     let (signer, device, user) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
-            let d = state.store.device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
+            let d =
+                state.svc().accounts().device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
             if !d.allows(Scope::Stream) || d.user.disabled {
                 return Err(ApiError::Unauthenticated);
             }
@@ -339,7 +444,13 @@ pub(crate) async fn check_signed(
         }
         SignerTag::User(id) => {
             // The user's current generation: "log out everywhere" (or deleting the user) kills it.
-            let u = state.store.user_by_id(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
+            let u = state
+                .svc()
+                .accounts()
+                .user_by_id(id)
+                .await
+                .map_err(|e| store_err(&e))?
+                .ok_or(ApiError::Unauthenticated)?;
             if u.disabled {
                 return Err(ApiError::Unauthenticated);
             }
@@ -350,10 +461,11 @@ pub(crate) async fn check_signed(
         return Err(ApiError::Unauthenticated);
     }
     // A Cast receiver or car playing a device's URL is that device in use.
+    let device_id = device.as_ref().map(|d| d.id);
     if let Some(d) = device {
-        state.store.note_device_seen(&d).await;
+        state.svc().accounts().note_device_seen(&d).await;
     }
-    Ok(user)
+    Ok((user, device_id))
 }
 
 /// `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]`: no headers needed.
@@ -366,8 +478,8 @@ pub async fn stream(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    let user = match check_signed(&state, &format!("stream/{uid}"), &q).await {
-        Ok(u) => u,
+    let (user, device) = match check_signed(&state, &format!("stream/{uid}"), &q).await {
+        Ok(who) => who,
         Err(e) => return e.into_response(),
     };
     // Signed for this uuid: a merge since then plays the survivor.
@@ -375,7 +487,7 @@ pub async fn stream(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan(&state.store, &state.transcoder, track, Some(user), q.wish()).await;
+    let planned = state.svc().library().plan_stream(state.media(), track, Some(user), q.wish(device)).await;
     respond(planned, "track", req).await
 }
 
@@ -385,21 +497,23 @@ pub async fn stream(
     params(("id" = CopyUid, Path), Signed), security(()),
     responses((status = 200, description = "the copy's audio (original or transcoded); `Range` supported", content_type = "audio/*"),
         (status = 206, description = "a byte range"), (status = 401, body = ErrorBody, description = "bad, expired or revoked signature"),
-        (status = 404, body = ErrorBody, description = "no such copy, or one that can't be streamed (missing, a segment, remote)")))]
+        (status = 404, body = ErrorBody, description = "no such copy, or one that can't be streamed (missing, a segment)"),
+        (status = 502, body = ErrorBody, description = "the provider didn't give the stream")))]
 pub async fn stream_copy(
     State(state): State<Arc<ApiState>>,
     Path(uid): Path<CopyUid>,
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("{COPY_STREAM}/{uid}"), &q).await.map(drop) {
-        return e.into_response();
-    }
+    let (user, device) = match check_signed(&state, &format!("{COPY_STREAM}/{uid}"), &q).await {
+        Ok(who) => who,
+        Err(e) => return e.into_response(),
+    };
     let copy = match live(&state, uid).await {
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan_copy(&state.store, &state.transcoder, copy, q.wish()).await;
+    let planned = state.svc().library().plan_copy(state.media(), copy, Some(user), q.wish(device)).await;
     respond(planned, "copy", req).await
 }
 
@@ -407,13 +521,16 @@ pub async fn stream_copy(
 pub(crate) const COPY_STREAM: &str = "stream/copies";
 
 impl Signed {
-    fn wish(&self) -> StreamWish<'_> {
+    fn wish(&self, device: Option<chorus_domain::id::DeviceId>) -> StreamWish<'_> {
         StreamWish {
             format: self.format.as_deref(),
             max_kbps: self.max_kbps,
             offset_secs: self.offset,
             original_only: false,
             network: self.network.unwrap_or_default(),
+            // The web player doesn't say either, and keeps Wi-Fi's preset.
+            preset_network: self.network.unwrap_or_default(),
+            device,
         }
     }
 }
@@ -422,6 +539,10 @@ async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'stat
     match planned {
         Ok(planned) => playback::http::respond(planned, req).await,
         Err(PlaybackError::NotFound) => ApiError::NotFound(what).into_response(),
+        Err(PlaybackError::Stream(e)) => {
+            warn!("no stream from the provider: {e}");
+            ApiError::Upstream(e.to_string()).into_response()
+        }
         Err(e) => {
             warn!(error = %e, "stream failed");
             ApiError::Internal.into_response()
@@ -446,7 +567,7 @@ pub async fn cover(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    match playback::cover_path(&state.store, id).await {
+    match state.svc().library().cover(&state.art, id, q.size).await {
         Ok(Some(path)) => playback::http::cover(path, req).await,
         Ok(None) => ApiError::NotFound("cover").into_response(),
         Err(e) => store_err(&e).into_response(),

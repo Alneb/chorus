@@ -1,0 +1,172 @@
+//! Library browsing (artists, albums, tracks: the shape Subsonic apps and the old `/api/library`
+//! routes use) and delivering what they name (streams, covers). Shared by chorus-api and
+//! chorus-subsonic.
+
+use std::path::PathBuf;
+
+use chorus_auth::ServerKey;
+use chorus_domain::copy_rule::Network;
+use chorus_domain::entity::{Artist, Copy, Genre, Release, Track};
+use chorus_domain::id::{Id, Uid, UserId};
+use chorus_domain::shuffle::{self, Algorithm, Seed};
+use chorus_domain::stream::StreamRef;
+use chorus_domain::time::UnixMs;
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, Materialised, PlaySource, TrackOrder, TrackRow, Years};
+use tracing::warn;
+
+use crate::art::{self, ArtCache};
+use crate::discover::Discover;
+use crate::error::Result;
+use crate::playback::{self, Media, Planned, PlaybackError, StreamWish};
+use crate::services::{Services, area, pass};
+use crate::transcode::{SourceKey, Transcoder};
+
+area!(
+    /// Browse reads and media delivery.
+    Library,
+    library
+);
+
+impl Library<'_> {
+    pass! {
+        fn artists_page(limit: u32, offset: u32) -> Vec<ArtistRow>;
+        /// Keyset paging in id order (full copies).
+        fn artists_after(after: i64, limit: u32) -> Keyset<ArtistRow>;
+        fn artist(id: Id<Artist>) -> Option<ArtistRow>;
+        fn albums_by_artist(id: Id<Artist>) -> Vec<AlbumRow>;
+        fn albums(order: AlbumOrder, offset: u32, size: u32) -> Vec<AlbumRow>;
+        fn albums_after(after: i64, limit: u32) -> Keyset<AlbumRow>;
+        fn album(id: Id<Release>) -> Option<AlbumRow>;
+        fn album_tracks(id: Id<Release>) -> Vec<TrackRow>;
+        fn track(id: Id<Track>) -> Option<TrackRow>;
+        fn tracks_page(limit: u32, offset: u32) -> Vec<TrackRow>;
+        fn tracks_ordered(order: TrackOrder, limit: u32, offset: u32) -> Vec<TrackRow>;
+        fn tracks_after(after: i64, limit: u32) -> Keyset<TrackRow>;
+        /// Every artist (Subsonic's index).
+        fn artists() -> Vec<ArtistRow>;
+        /// These rows (by raw id), in id order; missing ones are skipped.
+        fn artist_rows(ids: &[i64]) -> Vec<ArtistRow>;
+        fn album_rows(ids: &[i64]) -> Vec<AlbumRow>;
+        fn track_rows(ids: &[i64]) -> Vec<TrackRow>;
+    }
+
+    /// Give a search hit a place in the library (DISCOVERY.md §6) and start resolving its stream:
+    /// it is about to be played, or at least wanted. Idempotent: the same hit is the same copy.
+    pub async fn materialise(
+        &self,
+        discover: &Discover,
+        key: &ServerKey,
+        hit: &str,
+        now: UnixMs,
+    ) -> Result<Materialised> {
+        discover.materialise(self.store, key, hit, now).await
+    }
+
+    /// What `track` plays from for `user`, on any network.
+    pub async fn source_of(&self, track: Id<Track>, user: Option<UserId>) -> Result<Option<PlaySource>> {
+        Ok(self.store.best_source(track, user, Network::Any).await?)
+    }
+
+    /// The streams among what these tracks play from (files need no preparing).
+    pub async fn streams_of(&self, tracks: &[Uid<Track>], user: UserId) -> Result<Vec<StreamRef>> {
+        let mut out = Vec::new();
+        for uid in tracks {
+            let Some(id) = Services::new(self.store).ids().live(*uid).await? else { continue };
+            if let Some(PlaySource::Stream(s)) = self.source_of(id, Some(user)).await? {
+                out.push(s.stream);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Plan the delivery of `track`: its best file for `user`, original or transcoded.
+    pub async fn plan_stream(
+        &self,
+        media: Media<'_>,
+        track: Id<Track>,
+        user: Option<UserId>,
+        wish: StreamWish<'_>,
+    ) -> Result<Planned, PlaybackError> {
+        playback::plan(self.store, media, track, user, wish).await
+    }
+
+    /// Plan the delivery of one chosen copy (the format selector).
+    pub async fn plan_copy(
+        &self,
+        media: Media<'_>,
+        copy: Id<Copy>,
+        user: Option<UserId>,
+        wish: StreamWish<'_>,
+    ) -> Result<Planned, PlaybackError> {
+        playback::plan_copy(self.store, media, copy, user, wish).await
+    }
+
+    /// A random mix of up to `size` tracks for `user` [G-246]: the shuffler the user picked
+    /// (Settings) over the library within `years` and `genre`, first `size` of its order. Songs hidden from
+    /// shuffle never appear; weighted never picks a hated one. `seed` repeats a mix; without one,
+    /// a fresh one is drawn (and answered, so the client can repeat it).
+    pub async fn mix(
+        &self,
+        user: UserId,
+        (years, genre): (Years, Option<Id<Genre>>),
+        size: usize,
+        seed: Option<Seed>,
+    ) -> Result<Mix> {
+        let algorithm = self.store.user_settings(user).await?.shuffle_algorithm;
+        let seed = seed.unwrap_or_else(fresh_seed);
+        let entries: Vec<shuffle::Entry<i64, i64>> = self
+            .store
+            .mix_candidates(user, years, genre)
+            .await?
+            .into_iter()
+            .map(|c| shuffle::Entry {
+                id: c.track,
+                // Ids of different tables can't collide here: a track with no credit is keyed by
+                // its own negated id, which no artist has.
+                artist: c.artist.unwrap_or(-c.track),
+                album: c.album,
+                weight: c.taste.weight(),
+            })
+            .collect();
+        let ids = shuffle::mix(&entries, size, algorithm, seed);
+        Ok(Mix { algorithm, seed, tracks: self.store.track_rows(&ids).await? })
+    }
+
+    /// `track`'s waveform (`transcode::waveform`); empty for a stream, and for a file ffmpeg can't read.
+    pub async fn waveform(&self, transcoder: &Transcoder, track: Id<Track>, user: UserId) -> Result<Vec<u8>> {
+        let Some(PlaySource::File(file)) = self.source_of(track, Some(user)).await? else { return Ok(Vec::new()) };
+        let abs = file.abs();
+        let key = SourceKey { path: &abs.to_string_lossy(), size: file.size, mtime_ms: file.mtime_ms };
+        Ok(transcoder.waveform(&abs, key).await.unwrap_or_else(|e| {
+            warn!(track = track.raw(), error = %e, "no waveform");
+            Vec::new()
+        }))
+    }
+
+    /// `album`'s cover as a file in the art cache, if it has one: the embedded front cover, another
+    /// embedded picture, the folder image, then a fetched one (`art`). `size`: a thumbnail's longest edge.
+    pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
+        Ok(art::cover(self.store, art, album, size).await?)
+    }
+
+    /// `artist`'s portrait as a file in the art cache, if one was fetched (METADATA.md MD2).
+    pub async fn portrait(&self, art: &ArtCache, artist: Id<Artist>, size: Option<u32>) -> Result<Option<PathBuf>> {
+        Ok(art::portrait(self.store, art, artist, size).await?)
+    }
+}
+
+/// What [`Library::mix`] picked, and how.
+#[derive(Debug, Clone)]
+pub struct Mix {
+    pub algorithm: Algorithm,
+    pub seed: Seed,
+    pub tracks: Vec<TrackRow>,
+}
+
+/// 64 random bits: std's per-process random hash keys (no RNG dependency for one seed).
+fn fresh_seed() -> Seed {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    Seed(h.finish())
+}

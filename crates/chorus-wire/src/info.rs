@@ -1,0 +1,52 @@
+//! Information about artists and albums (`…/info`, docs/design/ARTIST-INFO.md).
+
+use chorus_domain::source::Source;
+use serde::{Deserialize, Serialize};
+
+/// What the metadata sources say about an artist or album beyond its facts. Every part may be
+/// missing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct InfoDto {
+    /// Its MusicBrainz id (an album's: the release group's).
+    pub mbid: Option<String>,
+    pub text: Option<InfoTextDto>,
+    /// The home page first, then Wikipedia, then the rest by kind.
+    pub links: Vec<WebLinkDto>,
+    /// An artist's portrait (an album has its cover).
+    pub picture: Option<PictureDto>,
+}
+
+/// A text to show with its source, page and licence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct InfoTextDto {
+    /// Plain text; paragraphs are separated by newlines.
+    pub text: String,
+    pub source: Source,
+    pub page: Option<String>,
+    /// "en", "es"…
+    pub language: Option<String>,
+    pub licence: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct WebLinkDto {
+    /// The relation as its source names it ("official homepage", "discogs", "wikipedia").
+    pub kind: String,
+    pub url: String,
+}
+
+/// A fetched picture, to show with its author and licence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PictureDto {
+    /// Signed like a cover's; `None` without scope `stream`.
+    pub url: Option<String>,
+    pub source: Source,
+    /// Where it was found.
+    pub page: Option<String>,
+    pub credit: Option<String>,
+    pub licence: Option<String>,
+}

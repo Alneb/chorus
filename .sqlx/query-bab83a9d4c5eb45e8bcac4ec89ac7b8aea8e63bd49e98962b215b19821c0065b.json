@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT mbid FROM dismissed_artist WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "mbid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dismissed_artist",
+            "name": "mbid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bab83a9d4c5eb45e8bcac4ec89ac7b8aea8e63bd49e98962b215b19821c0065b"
+}

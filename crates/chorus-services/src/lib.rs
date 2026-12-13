@@ -5,12 +5,47 @@
 //! touch the store directly; they call these services, so a feature built once reaches every
 //! client. Built from milestone M1 onwards.
 
+pub mod accounts;
+pub mod art;
+pub mod catalog;
 pub mod connect;
+pub mod copies;
+pub mod curation;
+pub mod discover;
+mod disk_cache;
+pub mod edits;
+pub mod error;
+pub mod genres;
+pub mod hearing;
+pub mod ids;
+pub mod imports;
+pub mod info;
+pub mod library;
+pub mod library_writes;
+pub mod loudness;
+pub mod lyrics;
+pub mod lyrics_fetch;
+pub mod metadata;
+pub mod model;
+pub mod per_user;
 pub mod playback;
 pub mod playlist_files;
+pub mod playlists;
+pub mod queue;
 pub mod rawtags;
+pub mod recommend;
 pub mod scanner;
 pub mod scans;
 pub mod scrobble;
 pub mod search;
+mod services;
+pub mod settings;
+pub mod sinks;
+pub mod sync;
 pub mod transcode;
+
+/// The store handle's type, so adapters can hold one (to build [`Services`]) without depending
+/// on chorus-store. They never call it: `tests/layers.rs` in each adapter checks.
+pub use chorus_store::Store;
+pub use error::ServiceError;
+pub use services::Services;

@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 chorus-domain.workspace = true
+# The metadata brain's rules (no adapters: the layer test in chorus-metadata).
+chorus-metadata.workspace = true
 chorus-search.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
@@ -16,6 +18,8 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+# Kept source records (packed.rs); already in the tree through zip and lofty.
+flate2 = "1"
 tempfile = { version = "3", optional = true }
 
 [features]

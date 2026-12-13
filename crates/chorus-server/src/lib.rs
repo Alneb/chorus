@@ -1,22 +1,32 @@
 //! The wiring behind `chorusd` that is worth testing on its own: forwarding listens to each
 //! user's accounts ([`sinks`]), the `chorusd sink` commands ([`sink_cmd`]), history imports
 //! ([`import`]), link management (`chorusd listens`, [`listens_cmd`]) the resolver's
-//! MusicBrainz sweep ([`musicbrainz`], off by default) and playlist files ([`playlists`]). The binary (`main.rs`) parses the command line and starts things.
+//! MusicBrainz sweep ([`musicbrainz`], off by default), playlist files ([`playlists`]) and discovery's
+//! stream providers and extractor ([`discover`]). The binary (`main.rs`) parses the command line and starts things.
 
 pub mod admin_cmd;
 pub mod api_ports;
+pub mod discover;
+pub mod hearing;
 pub mod housekeeping;
 pub mod import;
 pub mod listens_cmd;
+pub mod loudness;
+pub mod lyrics;
+pub mod metadata;
 pub mod musicbrainz;
 pub mod playlists;
+pub mod shuffle_cmd;
 pub mod sink_cmd;
 pub mod sinks;
+pub mod sweeping;
+pub mod web_ui;
 
 use std::path::Path;
 
 use anyhow::Context;
 use chorus_domain::path::LibRoot;
+use chorus_services::hearing::Ears;
 use chorus_services::scanner::Scanner;
 use chorus_store::Store;
 
@@ -28,17 +38,41 @@ pub fn read_secret(path: &Path) -> anyhow::Result<String> {
     Ok(line)
 }
 
-/// Scan the library, then give every unlinked listen another chance to find its recording
-/// (a scan may have added it). The same routine the curation API's scans run
-/// (chorus-services `scans`).
+/// `chorusd scan --root`: seed `root` as the first library directory (as `serve --root` does),
+/// scan it, import its playlist files (as every serve-time scan does), then give every unlinked
+/// listen another chance to find its recording (a scan may have added it). Without the seed and
+/// the import, a library scanned this way and then served without `--scan` had no playlists.
 pub async fn scan_and_relink(store: &Store, root: LibRoot) -> anyhow::Result<()> {
-    chorus_services::scans::scan_and_relink(Scanner::new(store.clone(), root), store).await?;
+    seed_root(store, &root).await?;
+    chorus_services::scans::scan_and_relink(Scanner::new(store.clone(), root.clone()), store).await?;
+    chorus_services::scans::import_playlists(store, std::slice::from_ref(&root)).await;
     Ok(())
 }
 
 /// `chorusd serve --scan`: every enabled library directory, then the relink.
-pub async fn scan_dirs_and_relink(store: &Store) -> anyhow::Result<()> {
-    chorus_services::scans::scan_dirs_and_relink(store, None).await?;
+pub async fn scan_dirs_and_relink(store: &Store, ears: &Ears) -> anyhow::Result<()> {
+    chorus_services::scans::scan_dirs_and_relink(store, None, ears).await?;
+    Ok(())
+}
+
+/// Read-only library mode: refuse to start when a file chorus writes (the database, the server
+/// key, the transcode and art caches, the import spool) lies under a library directory, since
+/// writing it would write into the library (design/SETTINGS.md §Read-only library).
+///
+/// # Errors
+/// One of `ours` is inside a library directory, or the directories can't be read.
+pub async fn outside_library(store: &Store, ours: &[std::path::PathBuf]) -> anyhow::Result<()> {
+    let dirs = store.library_dirs().await?;
+    for path in ours {
+        let abs = std::path::absolute(path)?;
+        if let Some(d) = dirs.iter().find(|d| abs.starts_with(&d.path)) {
+            anyhow::bail!(
+                "the library is read-only, but {} is inside the library directory {}: move it out (--db, --server-key, --transcode-cache, --art-cache)",
+                abs.display(),
+                d.path
+            );
+        }
+    }
     Ok(())
 }
 

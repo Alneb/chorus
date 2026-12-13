@@ -1,0 +1,35 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH heard AS MATERIALIZED (\n                   SELECT k.recording_id AS rec, count(*) AS plays, max(l.listened_at) AS last\n                   FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n                   JOIN recording c ON c.id = k.recording_id AND c.hidden = 0\n                   WHERE l.user_id = ?1 AND l.listened_at >= ?2 GROUP BY k.recording_id),\n               placed AS MATERIALIZED (\n                   SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id\n                           WHERE t.recording_id = h.rec AND r.hidden = 0\n                           ORDER BY g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last\n                   FROM heard h)\n               SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS \"id!: i64\", sum(p.plays) AS \"plays!: i64\", max(p.last) AS \"last!: i64\"\n               FROM placed p JOIN track t ON t.id = p.track\n               GROUP BY 1 ORDER BY CASE WHEN ?4 THEN sum(p.plays) END DESC, max(p.last) DESC, 1 LIMIT ?5 OFFSET ?6",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "plays!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "last!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "de9dba73970e9ef0549d5a26b2c6abbf5b4dc051cea02afc6dcbd777e1e2bf1a"
+}

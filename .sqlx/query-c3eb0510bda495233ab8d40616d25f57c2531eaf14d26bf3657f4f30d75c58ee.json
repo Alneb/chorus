@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT tg.genre_id AS \"id!: i64\" FROM tag t JOIN tag_genre tg ON tg.tag_id = t.id\n               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0\n               WHERE t.key = ? ORDER BY tg.genre_id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "tag_genre",
+            "name": "genre_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c3eb0510bda495233ab8d40616d25f57c2531eaf14d26bf3657f4f30d75c58ee"
+}
