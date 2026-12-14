@@ -179,3 +179,48 @@ fn the_name_rules_hash_is_todays() {
     });
     assert_eq!(hash, NAME_KEY_FIXTURE, "name rules changed: update the constant, and catalogue files need a rebuild");
 }
+
+/// The image extras (CATALOGUE.md §4) give each album its pictures' addresses, the widest first,
+/// rebuilt from the dictionary, the raw hashes and the verbatim rows alike.
+#[tokio::test]
+async fn an_albums_pictures_are_rebuilt_from_the_image_tables() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("c.db");
+    write(&path, "2").await;
+    let plain = Catalogue::open(&path).await.unwrap();
+    assert!(!plain.has_images());
+    let one = "0000000000000000000001";
+    assert_eq!(plain.picture_urls(RecordKind::Album, one).await.unwrap(), Vec::<String>::new());
+    drop(plain);
+    let db = SqlitePool::connect_with(SqliteConnectOptions::new().filename(&path)).await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE image_head (code INTEGER PRIMARY KEY, head TEXT NOT NULL, width INTEGER, height INTEGER);
+         CREATE TABLE image (kind INTEGER NOT NULL, owner INTEGER NOT NULL, id BLOB NOT NULL, heads INTEGER NOT NULL,
+           PRIMARY KEY (kind, owner, id)) WITHOUT ROWID;
+         CREATE TABLE image_raw (kind INTEGER NOT NULL, owner INTEGER NOT NULL, hash BLOB NOT NULL, width INTEGER,
+           height INTEGER, PRIMARY KEY (kind, owner, hash)) WITHOUT ROWID;
+         CREATE TABLE image_url (kind INTEGER NOT NULL, owner INTEGER NOT NULL, url TEXT NOT NULL, width INTEGER,
+           height INTEGER, PRIMARY KEY (kind, owner, url)) WITHOUT ROWID;
+         INSERT INTO image_head VALUES (0, 'ab67616d0000b273', 640, 640), (1, 'ab67616d00001e02', 300, 300);
+         INSERT INTO image VALUES (0, 1, x'0102030405060708090a0b0c', 3), (1, 1, x'ffffffffffffffffffffffff', 1);
+         INSERT INTO image_raw VALUES (0, 1, x'00112233445566778899aabbccddeeff00112233', 64, 64);
+         INSERT INTO image_url VALUES (0, 2, 'https://i.scdn.co/image/other', 100, 100);",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    db.close().await;
+    let file = Catalogue::open(&path).await.unwrap();
+    assert!(file.has_images());
+    assert_eq!(
+        file.picture_urls(RecordKind::Album, one).await.unwrap(),
+        [
+            "https://i.scdn.co/image/ab67616d0000b2730102030405060708090a0b0c",
+            "https://i.scdn.co/image/ab67616d00001e020102030405060708090a0b0c",
+            "https://i.scdn.co/image/00112233445566778899aabbccddeeff00112233",
+        ],
+        "an artist's row (kind 1) with the same owner is not the album's"
+    );
+    assert_eq!(file.picture_urls(RecordKind::Album, "0000000000000000000002").await.unwrap(), ["https://i.scdn.co/image/other"]);
+    assert_eq!(file.picture_urls(RecordKind::Track, one).await.unwrap(), Vec::<String>::new());
+}

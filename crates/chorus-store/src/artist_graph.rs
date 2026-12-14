@@ -129,13 +129,16 @@ impl WriteTx {
 }
 
 impl Store {
-    /// The neighbours of these artists, each source's nearest first.
+    /// The neighbours of these artists, each source's nearest first. `CROSS JOIN` keeps the asked
+    /// ids outermost: left to itself SQLite walked every artist record of the three sources and
+    /// scanned the list for each (a slow statement on the Discover home; 3.1 ms → 0.2 ms on 200k
+    /// records, docs/REFACTOR-backend-feedback.md §Queries).
     pub async fn artist_edges(&self, from: &[Mbid<Artist>]) -> Result<Vec<ArtistEdge>> {
         let from = list(from);
         sqlx::query!(
             r#"SELECT r.external_id AS "from!: String", r.source AS "source!: String", e.relation AS "relation!: String",
                       e.to_mbid AS "to!: String", e.name AS "name!: String", e.share AS "share!: f64"
-               FROM json_each(?) j JOIN source_record r ON r.external_id = j.value AND r.kind = 'artist'
+               FROM json_each(?) j CROSS JOIN source_record r ON r.external_id = j.value AND r.kind = 'artist'
                  AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue')
                JOIN artist_edge e ON e.record_id = r.id
                ORDER BY r.id, e.share DESC, e.to_mbid"#,
@@ -213,18 +216,23 @@ impl Store {
     }
 
     /// How often the user played each artist, by period (module docs). A listen counts for the
-    /// first artist it credits.
+    /// first artist it credits. The listens are counted per song and period first, so the four
+    /// joins run once per song heard rather than once per listen (a slow statement on the
+    /// Discover home with a long imported history).
     pub async fn artists_heard(&self, user: UserId, now: UnixMs) -> Result<Vec<ArtistHeard>> {
         let user = user.raw();
         let rows = sqlx::query!(
-            r#"SELECT coalesce(a.mbid, l.artist_mbids ->> 0) AS "mbid: String",
-                      max(0, ?2 - l.listened_at) / ?3 AS "ago!: i64", count(*) AS "listens!: i64"
-               FROM listen l
-               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
+            r#"WITH heard AS (
+                   SELECT messy_key, artist_mbids ->> 0 AS listed, max(0, ?2 - listened_at) / ?3 AS ago,
+                          count(*) AS n
+                   FROM listen WHERE user_id = ?1 GROUP BY 1, 2, 3)
+               SELECT coalesce(a.mbid, h.listed) AS "mbid: String", h.ago AS "ago!: i64",
+                      sum(h.n) AS "listens!: i64"
+               FROM heard h
+               LEFT JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = h.messy_key
                LEFT JOIN recording c ON c.id = k.recording_id
                LEFT JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
                LEFT JOIN artist a ON a.id = p.artist_id
-               WHERE l.user_id = ?1
                GROUP BY 1, 2"#,
             user,
             now.0,

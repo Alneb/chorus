@@ -17,7 +17,7 @@ use std::sync::Arc;
 use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::{Query, SourceError};
-use chorus_metadata::model::{EntityKind, Facts, LinkMethod, RecordKind, RecordRef, Source};
+use chorus_metadata::model::{ArtistField, EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, Source};
 use chorus_metadata::normal::NameKey;
 use chorus_metadata::picture::{Picture, PictureSource};
 use chorus_metadata::weblink::WebLink;
@@ -254,9 +254,16 @@ impl Metadata {
             let own = r.release_mbid.and_then(|id| RecordRef::new(Source::MusicBrainz, RecordKind::Release, id).ok());
             let album =
                 r.group_mbid.and_then(|id| RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, id).ok());
-            let asks =
-                [own.map(|o| (PictureOf::Release(r.release), o)), album.map(|a| (PictureOf::ReleaseGroup(r.group), a))];
-            for (of, reference) in asks.into_iter().flatten() {
+            let mut asks: Vec<(PictureOf, RecordRef)> =
+                [own.map(|o| (PictureOf::Release(r.release), o)), album.map(|a| (PictureOf::ReleaseGroup(r.group), a))]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+            // Last, the catalogue's album of one of its songs (owner, 2026-12-14): after the archive.
+            if let Some(song) = r.catalogue_track.and_then(|id| RecordRef::new(Source::Catalogue, RecordKind::Track, id).ok()) {
+                asks.extend(self.stand_ins(&song).await.into_iter().map(|a| (PictureOf::Release(r.release), a)));
+            }
+            for (of, reference) in asks {
                 if self.ask_picture(g, of, &reference, report).await? {
                     report.covers += 1;
                     if matches!(of, PictureOf::ReleaseGroup(_)) {
@@ -279,14 +286,34 @@ impl Metadata {
                 .into_iter()
                 .filter_map(|(source, id)| RecordRef::new(source, RecordKind::Artist, id?).ok())
                 .collect::<Vec<_>>();
-            for reference in &known {
-                if self.ask_picture(g, PictureOf::Artist(a.artist), reference, report).await? {
-                    report.portraits += 1;
-                    break;
-                }
+            if self.ask_pictures(g, PictureOf::Artist(a.artist), &known, report).await? {
+                report.portraits += 1;
+                continue;
+            }
+            // What MusicBrainz names besides: the Spotify page, for the catalogue's portrait.
+            let Some(mb) = known.iter().find(|r| r.source == Source::MusicBrainz) else { continue };
+            let more: Vec<RecordRef> = self.stand_ins(mb).await.into_iter().filter(|r| !known.contains(r)).collect();
+            if self.ask_pictures(g, PictureOf::Artist(a.artist), &more, report).await? {
+                report.portraits += 1;
             }
         }
         Ok(())
+    }
+
+    /// [`Metadata::ask_picture`] for each record in turn, until one has a picture; whether one did.
+    async fn ask_pictures(
+        &self,
+        g: &Gallery,
+        of: PictureOf,
+        references: &[RecordRef],
+        report: &mut GatherReport,
+    ) -> Result<bool, MetadataError> {
+        for reference in references {
+            if self.ask_picture(g, of, reference, report).await? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Ask every source that has pictures of such a record, until one answers; whether one did.
@@ -297,7 +324,7 @@ impl Metadata {
         reference: &RecordRef,
         report: &mut GatherReport,
     ) -> Result<bool, MetadataError> {
-        let key = format!("front:{}:{}", reference.kind.as_str(), reference.external_id());
+        let key = picture_key(reference);
         for source in g.sources.iter().filter(|s| s.has(reference)) {
             let name = source.name();
             if report.is_down(name) || !self.store.lookup_due(name, &key).await? {
@@ -340,4 +367,88 @@ impl Metadata {
         }
         Ok(false)
     }
+
+    /// The picture of a record that isn't the library's (an album on an artist's page, an artist
+    /// suggested on Discover; owner, 2026-12-14: they showed a letter where a cover belongs), from
+    /// the first source that has one, else from what the record names: an artist's Wikidata item
+    /// and Spotify page (the catalogue file). Fetched once and kept in the art cache; "none" is
+    /// remembered like the background pass's (`lookup_cache`, the same keys), so a page shown
+    /// again asks nobody. `None` when nobody has one, or pictures are off.
+    pub async fn outside_picture(&self, reference: &RecordRef) -> Result<Option<std::path::PathBuf>, MetadataError> {
+        let Some(g) = &self.gallery else { return Ok(None) };
+        let key = picture_key(reference);
+        if let Some(kept) = g.art.remembered(&key) {
+            return Ok(Some(kept));
+        }
+        let mut asks = vec![reference.clone()];
+        let mut i = 0;
+        while let Some(r) = asks.get(i).cloned() {
+            i += 1;
+            if let Some(bytes) = self.fetch_outside(g, &r).await? {
+                return Ok(g.art.remember(&key, &bytes).await);
+            }
+            if i == 1 {
+                asks.extend(self.stand_ins(&r).await);
+            }
+        }
+        Ok(None)
+    }
+
+    /// The bytes of `reference`'s picture from the first source that has it and isn't known to
+    /// have none. A source that fails now is passed over (asked again next time).
+    async fn fetch_outside(&self, g: &Gallery, reference: &RecordRef) -> Result<Option<Vec<u8>>, MetadataError> {
+        let key = picture_key(reference);
+        for source in g.sources.iter().filter(|s| s.has(reference)) {
+            let name = source.name();
+            if !self.store.lookup_due(name, &key).await? {
+                continue;
+            }
+            match source.fetch(reference).await {
+                Ok(Some(p)) => return Ok(Some(p.bytes)),
+                Ok(None) => {}
+                Err(e) if e.class == RetryClass::Permanent => debug!(error = %e, "a picture can't be had"),
+                Err(e) => {
+                    debug!(source = %name, error = %e, "no picture now; asked again next time");
+                    continue;
+                }
+            }
+            let mut tx = self.store.write().await?;
+            tx.put_lookup(name, &key, LookupAnswer::NotFound).await?;
+            tx.commit().await?;
+        }
+        Ok(None)
+    }
+
+    /// Records that may picture this one when it has no picture of its own: a MusicBrainz
+    /// artist's Wikidata item and Spotify page, a catalogue song's album. Best effort: a source
+    /// that can't answer names none.
+    async fn stand_ins(&self, reference: &RecordRef) -> Vec<RecordRef> {
+        let wanted = matches!(
+            (reference.source, reference.kind),
+            (Source::MusicBrainz, RecordKind::Artist) | (Source::Catalogue, RecordKind::Track)
+        );
+        if !wanted {
+            return Vec::new();
+        }
+        let record = match self.record(reference).await {
+            Ok(Some(r)) => r,
+            Ok(None) => return Vec::new(),
+            Err(e) => {
+                debug!(error = %e, "no record to find a picture through");
+                return Vec::new();
+            }
+        };
+        if reference.kind == RecordKind::Track {
+            return record.group().map(|g| g.reference.clone()).into_iter().collect();
+        }
+        let links = record.values(FieldId::Artist(ArtistField::Link)).filter_map(WebLink::parse).collect::<Vec<_>>();
+        let wikidata = links.iter().filter_map(|l| l.wikidata_id()).map(|q| (Source::Wikidata, q));
+        let spotify = links.iter().filter_map(|l| l.spotify_artist()).map(|id| (Source::Catalogue, id));
+        wikidata.chain(spotify).filter_map(|(s, id)| RecordRef::new(s, RecordKind::Artist, id).ok()).collect()
+    }
+}
+
+/// How a record's picture question is named in `lookup_cache` (the background pass's too).
+fn picture_key(reference: &RecordRef) -> String {
+    format!("front:{}:{}", reference.kind.as_str(), reference.external_id())
 }

@@ -45,6 +45,27 @@ const MAX_ROWS: i64 = 200;
 #[derive(Debug, Clone)]
 pub struct Catalogue {
     db: SqlitePool,
+    /// Whether the file carries the image extras (CATALOGUE.md §4).
+    images: bool,
+}
+
+/// Where the image tables' URLs start (CATALOGUE.md §4).
+const IMAGE_PREFIX: &str = "https://i.scdn.co/image/";
+
+/// What an image row belongs to (`image.kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ImageOf {
+    Album = 0,
+    Artist = 1,
+}
+
+impl ImageOf {
+    const fn table(self) -> &'static str {
+        match self {
+            Self::Album => "album",
+            Self::Artist => "artist",
+        }
+    }
 }
 
 impl Catalogue {
@@ -52,7 +73,14 @@ impl Catalogue {
     pub async fn open(path: &Path) -> Result<Self, SourceError> {
         let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
         let db = SqlitePoolOptions::new().max_connections(4).connect_with(options).await.map_err(|e| failed(&e))?;
-        let c = Self { db };
+        let mut c = Self { db, images: false };
+        c.images = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('image', 'image_head', 'image_raw', 'image_url')",
+        )
+        .fetch_one(&c.db)
+        .await
+        .map_err(|e| failed(&e))?
+            == 4;
         let version = c.meta("schema_version").await?.unwrap_or_default();
         if version != SCHEMA_VERSION {
             return Err(refused(format!(
@@ -65,7 +93,7 @@ impl Catalogue {
             );
         }
         let tracks = c.meta("count_track").await?.unwrap_or_default();
-        info!(path = %path.display(), tracks, "Spotify catalogue opened");
+        info!(path = %path.display(), tracks, images = c.images, "Spotify catalogue opened");
         Ok(c)
     }
 
@@ -225,6 +253,80 @@ impl Catalogue {
         );
         let rows = bind(sqlx::query_as(sqlx::AssertSqlSafe(sql))).fetch_all(&self.db).await.map_err(|e| failed(&e))?;
         Ok(rows.into_iter().map(Document::read).collect())
+    }
+}
+
+impl Catalogue {
+    /// Whether the file has pictures to give.
+    pub const fn has_images(&self) -> bool {
+        self.images
+    }
+
+    /// The URLs of an album's or artist's pictures (by Spotify id), the widest first. Only
+    /// addresses: nothing is fetched here. Empty for any other kind of record.
+    pub async fn picture_urls(&self, kind: RecordKind, sp_id: &str) -> Result<Vec<String>, SourceError> {
+        let of = match kind {
+            RecordKind::Album => ImageOf::Album,
+            RecordKind::Artist => ImageOf::Artist,
+            _ => return Ok(Vec::new()),
+        };
+        let Some(id) = spotify_bytes(sp_id).filter(|_| self.images) else { return Ok(Vec::new()) };
+        let sql = format!(
+            "WITH owner(o) AS (SELECT rowid FROM {table} WHERE sp_id = ?1)
+             SELECT '{IMAGE_PREFIX}' || h.head || lower(hex(i.id)) AS url, h.width AS w
+               FROM image i JOIN image_head h ON (i.heads >> h.code) & 1
+               WHERE i.kind = ?2 AND i.owner = (SELECT o FROM owner)
+             UNION ALL
+             SELECT '{IMAGE_PREFIX}' || lower(hex(r.hash)), r.width FROM image_raw r
+               WHERE r.kind = ?2 AND r.owner = (SELECT o FROM owner)
+             UNION ALL
+             SELECT u.url, u.width FROM image_url u WHERE u.kind = ?2 AND u.owner = (SELECT o FROM owner)
+             ORDER BY w DESC",
+            table = of.table(),
+        );
+        sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql))
+            .bind(id.to_vec())
+            .bind(of as i64)
+            .fetch_all(&self.db)
+            .await
+            .map_err(|e| failed(&e))
+    }
+}
+
+/// The catalogue's album and artist pictures (owner, 2026-12-14): the file names them, Spotify's
+/// image server has them. Only the picture's address goes out, nothing about the person.
+#[derive(Debug)]
+pub struct CataloguePictures {
+    file: Catalogue,
+    web: crate::web::Web,
+}
+
+impl CataloguePictures {
+    pub fn new(file: Catalogue, agent: &str, interval: Duration) -> Result<Self, chorus_providers::http::ProviderError> {
+        let web = crate::web::Web::new(Source::Catalogue, "Spotify's image server", agent, interval)?;
+        Ok(Self { file, web })
+    }
+}
+
+impl chorus_metadata::picture::PictureSource for CataloguePictures {
+    fn source(&self) -> Source {
+        Source::Catalogue
+    }
+
+    fn pictures(&self, r: &RecordRef) -> bool {
+        self.file.images
+            && matches!(r.source, Source::Catalogue | Source::Spotify)
+            && matches!(r.kind, RecordKind::Album | RecordKind::Artist)
+    }
+
+    async fn front(&self, r: &RecordRef) -> Result<Option<chorus_metadata::picture::Picture>, SourceError> {
+        for url in self.file.picture_urls(r.kind, r.external_id()).await? {
+            if let Some(bytes) = self.web.image(&url).await? {
+                let page = r.web_url();
+                return Ok(Some(chorus_metadata::picture::Picture { bytes, page, credit: None, licence: None }));
+            }
+        }
+        Ok(None)
     }
 }
 

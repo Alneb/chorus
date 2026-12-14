@@ -21,7 +21,8 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 sqlx = { workspace = true, optional = true }
 
 [features]
-catalogue = ["dep:sqlx"]
+# Its pictures are fetched from Spotify's image server, hence the web.
+catalogue = ["dep:sqlx", "web"]
 musicbrainz = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
 # The small web sources: covers (Cover Art Archive), portraits (fanart.tv), articles and portraits
 # (Wikidata, Wikipedia, Wikimedia Commons).

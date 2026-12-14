@@ -224,6 +224,20 @@ impl ArtCache {
         }
     }
 
+    /// A picture fetched for something not in the library (an album or artist page from
+    /// MusicBrainz or the catalogue), kept under `key` with the cache's other entries: trimmed
+    /// least recently used first, since its source can be asked again.
+    pub fn remembered(&self, key: &str) -> Option<PathBuf> {
+        self.find(&remembered_stem(key))
+    }
+
+    /// Keep `bytes` as the picture for `key` ([`ArtCache::remembered`]). `None`: no image a
+    /// browser shows, or it can't be written (logged).
+    pub async fn remember(&self, key: &str, bytes: &[u8]) -> Option<PathBuf> {
+        let ext = sniff(bytes)?;
+        self.put(&remembered_stem(key), ext, bytes).await
+    }
+
     /// The entry named `stem` (any image extension), marked as used.
     fn find(&self, stem: &str) -> Option<PathBuf> {
         let hit = ENTRY_EXTS.iter().map(|ext| self.dir.join(format!("{stem}.{ext}"))).find(|p| p.is_file())?;
@@ -316,6 +330,10 @@ impl ArtCache {
         }
         Some(entry)
     }
+}
+
+fn remembered_stem(key: &str) -> String {
+    format!("o-{}", &blake3::hash(key.as_bytes()).to_hex()[..32])
 }
 
 fn embedded_stem(hash: &str) -> String {

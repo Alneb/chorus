@@ -73,6 +73,8 @@ pub struct ReleaseToPicture {
     pub group: Id<ReleaseGroup>,
     pub release_mbid: Option<String>,
     pub group_mbid: Option<String>,
+    /// The catalogue's Spotify id of one of its songs: its album's picture is the last resort.
+    pub catalogue_track: Option<String>,
 }
 
 /// An artist with no picture, and the ids to ask by.
@@ -265,8 +267,8 @@ impl Store {
         Ok(waiting == 0)
     }
 
-    /// Editions matched with MusicBrainz (themselves or their album) that no fetched picture
-    /// stands for. Whether one has a cover of its own (in its files, in its folder) is the caller's check.
+    /// Editions matched with MusicBrainz (themselves or their album) or with a catalogue song that
+    /// no fetched picture stands for. Whether one has a cover of its own (in its files, in its folder) is the caller's check.
     pub async fn releases_to_picture(&self) -> Result<Vec<ReleaseToPicture>> {
         let rows = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.release_group_id AS "group!: i64",
@@ -274,7 +276,10 @@ impl Store {
                           AND l.kind = 'release' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS "release_mbid?: String",
                       (SELECT l.external_id FROM source_link l WHERE l.release_group_id = r.release_group_id
                           AND l.source = 'musicbrainz' AND l.kind = 'release_group' AND l.state = 'linked'
-                          ORDER BY l.id LIMIT 1) AS "group_mbid?: String"
+                          ORDER BY l.id LIMIT 1) AS "group_mbid?: String",
+                      (SELECT l.external_id FROM track t JOIN source_link l ON l.recording_id = t.recording_id
+                          AND l.source = 'catalogue' AND l.kind = 'track' AND l.state = 'linked'
+                          WHERE t.release_id = r.id ORDER BY t.id LIMIT 1) AS "catalogue_track?: String"
                FROM release r
                WHERE r.hidden = 0
                  AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)
@@ -285,12 +290,13 @@ impl Store {
         .await?;
         Ok(rows
             .into_iter()
-            .filter(|r| r.release_mbid.is_some() || r.group_mbid.is_some())
+            .filter(|r| r.release_mbid.is_some() || r.group_mbid.is_some() || r.catalogue_track.is_some())
             .map(|r| ReleaseToPicture {
                 release: Id::from_raw(r.id),
                 group: Id::from_raw(r.group),
                 release_mbid: r.release_mbid,
                 group_mbid: r.group_mbid,
+                catalogue_track: r.catalogue_track,
             })
             .collect())
     }
