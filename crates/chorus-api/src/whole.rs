@@ -22,7 +22,7 @@ use utoipa::IntoParams;
 
 use crate::discover::hit_dto;
 use crate::extract::{Json, Query};
-use crate::library::{Urls, track_dto};
+use crate::library::{SignedKind, Urls, track_dto};
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -64,7 +64,7 @@ fn cover(
     from: Option<ProviderId>,
 ) -> Option<String> {
     match ours {
-        Some(uid) => urls.signed(state, "cover", uid),
+        Some(uid) => urls.signed(state, SignedKind::Cover, uid),
         None => found_path(&state.key, picture?, from?),
     }
 }

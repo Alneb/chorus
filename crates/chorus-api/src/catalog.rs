@@ -30,7 +30,7 @@ use chorus_wire::discover::VersionList;
 use chorus_wire::library::Page;
 
 use crate::found::Found;
-use crate::library::{COPY_STREAM, Paging, Urls, store_err};
+use crate::library::{Paging, SignedKind, Urls, store_err};
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// Who is reading, as the catalogue answers them: their signed URLs and which rows they see.
@@ -72,7 +72,7 @@ fn group_dto(state: &ApiState, urls: &Urls, g: &GroupRow) -> ReleaseGroupDto {
         first_year: g.first_year,
         editions: g.editions,
         default_edition: g.default_release_uid,
-        cover_url: g.default_release_uid.and_then(|r| urls.signed(state, "cover", r)),
+        cover_url: g.default_release_uid.and_then(|r| urls.signed(state, SignedKind::Cover, r)),
         hidden: g.hidden,
         owned: g.owned,
         added_at: Some(g.added),
@@ -96,7 +96,7 @@ fn edition_dto(state: &ApiState, urls: &Urls, e: &EditionRow) -> EditionDto {
         media: e.media,
         formats: e.formats.clone(),
         rank: EditionRankDto { owned_lossless, present_copies, tracks },
-        cover_url: urls.signed(state, "cover", e.uid),
+        cover_url: urls.signed(state, SignedKind::Cover, e.uid),
         hidden,
         owned,
     }
@@ -119,7 +119,7 @@ fn medium_dto(state: &ApiState, urls: &Urls, m: MediumRow) -> MediumDto {
                 credit: credit_dto(&t.credit),
                 duration_ms: t.duration_ms,
                 playable: t.playable,
-                stream_url: t.playable.then(|| urls.signed(state, "stream", t.uid)).flatten(),
+                stream_url: t.playable.then(|| urls.signed(state, SignedKind::Stream, t.uid)).flatten(),
             })
             .collect(),
     }
@@ -149,7 +149,7 @@ fn copy_dto(state: &ApiState, urls: &Urls, c: CopyRow) -> CopyDto {
         plays_by_default: c.choice.plays,
         pinned: c.choice.pinned,
         pinned_on: c.choice.pinned_on,
-        stream_url: c.streamable.then(|| urls.signed(state, COPY_STREAM, c.uid)).flatten(),
+        stream_url: c.streamable.then(|| urls.signed(state, SignedKind::CopyStream, c.uid)).flatten(),
     }
 }
 

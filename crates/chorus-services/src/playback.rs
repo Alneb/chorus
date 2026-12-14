@@ -219,11 +219,34 @@ pub mod http {
     use super::Planned;
     use crate::discover::{ByteRange, FetchError, StreamAudio};
 
-    /// Serve a cover image (an art cache entry, `art`), cacheable for a day: art only changes
-    /// with a rescan.
-    pub async fn cover(path: std::path::PathBuf, req: Request) -> Response {
+    /// How long a client may keep a picture.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Keep {
+        /// A day: art only changes with a rescan (Subsonic's URLs, which say nothing of time).
+        Day,
+        /// Until its signed URL expires, unasked (`immutable`): within a window the URL repeats
+        /// for the same picture (chorus-api `SignedKind::expiry`), so this is what lets every
+        /// view after the first show it without the server.
+        Until(std::time::Duration),
+    }
+
+    impl Keep {
+        fn header(self) -> HeaderValue {
+            match self {
+                Self::Day => HeaderValue::from_static("public, max-age=86400"),
+                // Private: the URL is one person's (or device's) signature.
+                Self::Until(left) => HeaderValue::try_from(format!("private, max-age={}, immutable", left.as_secs()))
+                    .unwrap_or_else(|_| HeaderValue::from_static("private, no-cache")),
+            }
+        }
+    }
+
+    /// Serve a cover image (an art cache entry, `art`), to be kept as `keep` says.
+    pub async fn cover(path: std::path::PathBuf, req: Request, keep: Keep) -> Response {
         let mut resp = respond(Planned::File { path, content_type: None }, req).await;
-        resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400"));
+        if resp.status().is_success() || resp.status() == StatusCode::NOT_MODIFIED {
+            resp.headers_mut().insert(header::CACHE_CONTROL, keep.header());
+        }
         resp
     }
 

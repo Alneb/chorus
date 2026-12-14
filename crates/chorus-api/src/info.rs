@@ -14,7 +14,7 @@ use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, WebLinkDto};
 
 use crate::extract::{Json, Path, Query};
 use crate::found::{Found, live};
-use crate::library::{Signed, Urls, check_signed, store_err};
+use crate::library::{Signed, SignedKind, Urls, check_signed, store_err};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
@@ -49,7 +49,7 @@ pub async fn artist_info(
     Found { id, uid }: Found<Artist>,
 ) -> Result<Json<InfoDto>, ApiError> {
     let about = state.svc().info().artist(id).await.map_err(|e| store_err(&e))?;
-    let portrait = Urls::for_principal(&auth.principal).signed(&state, "artist-image", uid);
+    let portrait = Urls::for_principal(&auth.principal).signed(&state, SignedKind::ArtistImage, uid);
     Ok(Json(info_dto(about, portrait)))
 }
 
@@ -76,7 +76,7 @@ pub async fn artist_image(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("artist-image/{uid}"), &q).await.map(drop) {
+    if let Err(e) = check_signed(&state, SignedKind::ArtistImage, uid, &q).await.map(drop) {
         return e.into_response();
     }
     let id = match live::<Artist>(&state, uid).await {
@@ -84,7 +84,7 @@ pub async fn artist_image(
         Err(e) => return e.into_response(),
     };
     match state.svc().library().portrait(&state.art, id, q.size).await {
-        Ok(Some(path)) => playback::http::cover(path, req).await,
+        Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
         Ok(None) => ApiError::NotFound("artist picture").into_response(),
         Err(e) => store_err(&e).into_response(),
     }

@@ -35,10 +35,8 @@ use tracing::{debug, warn};
 
 use crate::disk_cache;
 
-/// Thumbnail edges (the longest side, pixels). A request is rounded up to the next one, so a
-/// client asking for every size in between costs at most five entries per cover; above the
-/// largest, the original is served. Never upscaled.
-pub const THUMB_EDGES: [u32; 5] = [64, 128, 256, 512, 1024];
+/// The edges live in the domain: clients round their wishes the same way.
+pub use chorus_domain::picture::{THUMB_EDGES, thumb_edge};
 
 /// The image types a cache entry can be (its extension; `ServeFile` derives the content type).
 const ENTRY_EXTS: [&str; 6] = ["jpg", "png", "webp", "gif", "bmp", "avif"];
@@ -95,12 +93,6 @@ impl Recorded {
     fn valid(&self) -> bool {
         self.hash.len() >= 32 && self.hash.bytes().all(|b| b.is_ascii_hexdigit())
     }
-}
-
-/// The edge to serve for a requested size: `None` means the original.
-pub fn thumb_edge(size: Option<u32>) -> Option<u32> {
-    let want = size.filter(|s| *s > 0)?;
-    THUMB_EDGES.into_iter().find(|e| *e >= want)
 }
 
 /// The embedded candidates of a release's files (in track order), front covers first. Each file
