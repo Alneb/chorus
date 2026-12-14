@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 15:40:54 CET
+Last regenerated: 2026-12-14 16:22:34 CET
 
 ## Summary
 
-- Commits: 865
+- Commits: 867
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-14 15:40:54 CET
 ## Graph
 
 ```
-*   9fe3011f 2026-12-14 alneb  (HEAD -> main) Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
+* 8261564c 2026-12-14 alneb  (HEAD -> main) fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
+| * 7e1c66b1 2026-12-14 alneb  (worktree-agent-a97dbb8d9a240973d) feat(web): the pairing page is a real page: the sign-in card, the code typed big in the device's shape, what asks in plain words (its name and kind, when and from where, how long the code still works, a warning when it asks to manage the server), Approve and Deny, a done state, refusals in words; it works signed out and on a phone. One sign-in frame for the web, the apps and /pair; safe-area tokens that are nothing in the app
+|/  
+* bec8cbdc 2026-12-14 alneb  docs: history
+*   9fe3011f 2026-12-14 alneb  Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
 |\  
 | * 65584bb7 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
 | *   6e826195 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a5bf955cc0012508f
@@ -43,11 +47,15 @@ Last regenerated: 2026-12-14 15:40:54 CET
 * | 346ba67a 2026-12-14 alneb  docs: history
 * |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
 |\ \  
-| * | 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD, worktree-agent-a97dbb8d9a240973d, worktree-agent-a8c4102b77fcf5ed1, worktree-agent-a70610c84a2e0cab1) docs: history
-| * | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
+* | | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+* | | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
 | |/  
-* | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
-* | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
+|/|   
+| | * 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
+| | * 80e4146f 2026-12-14 alneb  feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
+| |/  
+| * 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD, worktree-agent-a8c4102b77fcf5ed1) docs: history
+| * cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
 |/  
 * e623994c 2026-12-14 alneb  docs: history
 * cf7d680c 2026-12-14 alneb  feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
@@ -1616,6 +1624,24 @@ Last regenerated: 2026-12-14 15:40:54 CET
 ```
 
 ## Commits with stats
+
+### 8261564c — fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
+
+- Author: alneb
+- Date: 2026-12-14
+
+ apps/chorus/android/MainActivity.kt  | 25 ++++++++++++++++++++++++-
+ apps/chorus/android/chorus-rules.pro |  7 +++++++
+ apps/chorus/build.sh                 |  1 +
+ 3 files changed, 32 insertions(+), 1 deletion(-)
+
+### bec8cbdc — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 115 +++++++++++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 88 insertions(+), 27 deletions(-)
 
 ### 9fe3011f — Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
 
@@ -14873,9 +14899,6 @@ Last regenerated: 2026-12-14 15:40:54 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 21]
- M apps/chorus/android/MainActivity.kt
- M apps/chorus/build.sh
+## main...origin/main [adelante 23]
  M docs/HISTORY.md
-?? apps/chorus/android/chorus-rules.pro
 ```
