@@ -59,8 +59,8 @@ would belong to.
 | C: TUI (rest of M3) | 33 | 14 | 16 | 63 |
 | D: web (M6) | 15 | 8 | 14 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
-| F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 104 | 51 | 127 | 282 |
+| F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
+| **all** | 104 | 52 | 132 | 288 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -75,7 +75,7 @@ would belong to.
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
-| M12 | 0 | 0 | 4 | 4 |
+| M12 | 0 | 1 | 9 | 10 |
 | M14 | 1 | 0 | 4 | 5 |
 | none (cross-cutting) | 8 | 2 | 5 | 15 |
 
@@ -366,6 +366,12 @@ would belong to.
 | G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |
 | G-336 | missing | M5 | E | The scanner recognises a file moved outside chorus from one library directory to another (today a missing file plus a new one) | [FINGERPRINTS](design/FINGERPRINTS.md) |
+| G-400 | partial | M12 | F | The desktop Flatpak's CI job (`release.yml` `flatpak`) has not run on GitHub yet; after its first green run its bundle becomes a required release file | [APP](design/APP.md) |
+| G-401 | missing | M12 | F | The desktop app turns on client-core's `media-keys` (MPRIS, media keys); the Flatpak already grants `org.mpris.MediaPlayer2.chorus` | [APP](design/APP.md) |
+| G-402 | missing | M12 | F | A signed Flatpak repository (GitHub Pages, as Atlas's `flatpak-repo.yml`) so `flatpak update` brings each release; today a bundle is installed by hand | [APP](design/APP.md) |
+| G-403 | missing | M12 | F | Flathub: an app id under a domain the publisher controls (`io.github.alneb.Chorus`, which also renames the GTK id and Android package) and a from-source build with vendored cargo and npm sources | [APP](design/APP.md) |
+| G-404 | missing | M12 | F | An aarch64 desktop app (.deb, .rpm, AppImage, Flatpak): the desktop job builds x86_64 only | [APP](design/APP.md) |
+| G-405 | missing | M12 | F | Moving from the .deb/.rpm to the Flatpak keeps nothing: the Flatpak's data folder is its own, so the login and offline music start again | [APP](design/APP.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -404,3 +410,4 @@ _Updated after session-017 — 2026-12-12 (G-314–G-320: the owner's notes on t
 _Updated after session-017 — 2026-12-12 (G-337–G-344: web, desktop, phone and the parity report)._
 _Updated after session-017 — 2026-12-12 (G-245 done, G-057 partial, G-330–G-332 registered)._
 _Updated after session-017 — 2026-12-13 (G-181, G-183, G-314 partial: REFACTOR-discovery-unified)._
+_Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (G-400–G-405: the desktop Flatpak)._
