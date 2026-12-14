@@ -207,7 +207,8 @@ pub mod test_idp {
             iat + TimeDelta::minutes(10),
             iat,
             standard,
-            GroupsClaim { groups: groups.iter().map(|g| (*g).to_owned()).collect() },
+            // No groups: the claim is left out, as Authelia 4.39+ does.
+            GroupsClaim { groups: (!groups.is_empty()).then(|| groups.iter().map(|g| (*g).to_owned()).collect()) },
         )
         .set_nonce(nonce.map(|n| openidconnect::Nonce::new(n.to_owned())));
         let token: DeviceIdToken =
@@ -233,7 +234,7 @@ mod tests {
         let jwt = mint("chorus-tui", "s1", "owner", &["music"], now - TimeDelta::seconds(20));
         let id = t.verify_at(&jwt, now, Instant::now()).unwrap();
         assert_eq!((id.subject.as_str(), id.preferred_username.as_deref()), ("s1", Some("owner")));
-        assert_eq!((id.issuer.as_str(), id.groups.as_slice()), (ISSUER, ["music".to_owned()].as_slice()));
+        assert_eq!((id.issuer.as_str(), id.groups.as_deref()), (ISSUER, Some(["music".to_owned()].as_slice())));
         let again = t.verify_at(&jwt, now, Instant::now()).unwrap_err();
         assert!(again.to_string().contains("already exchanged"), "{again}");
     }
