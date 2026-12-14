@@ -8,7 +8,8 @@ use chorus_domain::entity::Artist;
 use chorus_domain::id::ArtistUid;
 use chorus_domain::scope::LibraryScope;
 use chorus_domain::time::UnixMs;
-use chorus_services::discover::cover::found_path;
+use chorus_metadata::model::{RecordKind, RecordRef, Source};
+use chorus_services::discover::cover::{found_path, record_path};
 use chorus_services::recommend::{NamedArtist, Related, RelatedArtist, SuggestedArtist};
 use chorus_services::suggestions::{AlbumToTry, SongToTry};
 use chorus_services::whole::{AlbumAt, Whole};
@@ -23,7 +24,7 @@ use utoipa::IntoParams;
 
 use crate::extract::{Json, Query};
 use crate::found::Found;
-use crate::library::{Urls, track_dto};
+use crate::library::{SignedKind, Urls, track_dto};
 use crate::service_call::service_err;
 use crate::whole::whole;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
@@ -38,11 +39,27 @@ pub struct RelatedParams {
     pub limit: Option<u8>,
 }
 
-fn artist_dto(a: NamedArtist) -> DiscoverArtist {
-    DiscoverArtist { mbid: a.mbid, name: a.name, id: a.known.map(|k| k.uid) }
+/// The caller's view of artists: their pictures' addresses are signed for them.
+struct Shown<'a> {
+    state: &'a ApiState,
+    urls: Urls,
 }
 
-fn related_dto(r: RelatedArtist) -> RelatedArtistDto {
+impl Shown<'_> {
+    /// An artist with their picture: the library's, else their MusicBrainz record's.
+    fn artist(&self, a: NamedArtist) -> DiscoverArtist {
+        let id = a.known.map(|k| k.uid);
+        let picture_url = match id {
+            Some(uid) => self.urls.signed(self.state, SignedKind::ArtistImage, uid),
+            None => RecordRef::new(Source::MusicBrainz, RecordKind::Artist, a.mbid.to_string())
+                .ok()
+                .and_then(|r| record_path(&self.state.key, &r)),
+        };
+        DiscoverArtist { mbid: a.mbid, name: a.name, id, picture_url }
+    }
+}
+
+fn related_dto(shown: &Shown<'_>, r: RelatedArtist) -> RelatedArtistDto {
     let relation = |r| match r {
         Related::Member => Some(ArtistRelation::Member),
         Related::MemberOf => Some(ArtistRelation::MemberOf),
@@ -55,25 +72,27 @@ fn related_dto(r: RelatedArtist) -> RelatedArtistDto {
         .said
         .iter()
         .filter_map(|(r, source)| Some(RelatedBy { relation: relation(*r)?, source: source.as_str().to_owned() }));
-    RelatedArtistDto { said: said.collect(), near: r.near, artist: artist_dto(r.artist) }
+    RelatedArtistDto { said: said.collect(), near: r.near, artist: shown.artist(r.artist) }
 }
 
-fn suggested_dto(s: SuggestedArtist) -> SuggestedArtistDto {
+fn suggested_dto(shown: &Shown<'_>, s: SuggestedArtist) -> SuggestedArtistDto {
     SuggestedArtistDto {
-        artist: artist_dto(s.artist),
-        because: s.because.into_iter().map(artist_dto).collect(),
+        artist: shown.artist(s.artist),
+        because: s.because.into_iter().map(|a| shown.artist(a)).collect(),
         sources: s.sources.iter().map(|s| s.as_str().to_owned()).collect(),
     }
 }
 
 /// Nothing is asked of a provider here: the day's albums were found in the background.
 fn album_to_try_dto(state: &ApiState, a: AlbumToTry) -> SuggestedAlbumDto {
-    let from = match a.at.parse() {
-        Ok(AlbumAt::Provider(p)) => Some(p.provider()),
-        Ok(AlbumAt::Ours(_) | AlbumAt::Record(_)) | Err(_) => None,
+    let cover_url = match a.at.parse() {
+        Ok(AlbumAt::Provider(p)) => a.thumbnail.and_then(|picture| found_path(&state.key, &picture, p.provider())),
+        // The albums found on MusicBrainz: the Cover Art Archive's picture (owner, 2026-12-14).
+        Ok(AlbumAt::Record(r)) => record_path(&state.key, &r),
+        Ok(AlbumAt::Ours(_)) | Err(_) => None,
     };
     SuggestedAlbumDto {
-        cover_url: a.thumbnail.zip(from).and_then(|(picture, from)| found_path(&state.key, &picture, from)),
+        cover_url,
         at: a.at,
         title: a.title,
         artist: a.artist,
@@ -95,14 +114,15 @@ fn song_to_try_dto(whole: &Whole<'_>, s: SongToTry) -> FullTrackDto {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = [RelatedArtistDto]), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
 pub async fn related_artists(
-    _auth: Authed<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Artist>,
     Query(p): Query<RelatedParams>,
 ) -> Result<Json<Vec<RelatedArtistDto>>, ApiError> {
     let most = usize::from(p.limit.unwrap_or(30).clamp(1, 100));
     let found = state.svc().recommend().related_artists(id, most).await.map_err(service_err)?;
-    Ok(Json(found.into_iter().map(related_dto).collect()))
+    let shown = Shown { state: &state, urls: Urls::for_principal(&auth.principal) };
+    Ok(Json(found.into_iter().map(|r| related_dto(&shown, r)).collect()))
 }
 
 /// What to listen to next: shelves made from the user's own listens and marks, each thing with why
@@ -119,7 +139,8 @@ pub async fn home(
     let mut shelves = Vec::new();
     let artists = svc.artists_for(user, now, SHELF).await.map_err(service_err)?;
     if !artists.is_empty() {
-        shelves.push(Shelf::ArtistsForYou { artists: artists.into_iter().map(suggested_dto).collect() });
+        let shown = Shown { state: &state, urls: Urls::for_principal(&auth.principal) };
+        shelves.push(Shelf::ArtistsForYou { artists: artists.into_iter().map(|a| suggested_dto(&shown, a)).collect() });
     }
     let albums = svc.albums_to_try(user, SHELF).await.map_err(service_err)?;
     if !albums.is_empty() {

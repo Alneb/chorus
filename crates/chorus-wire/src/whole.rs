@@ -103,6 +103,10 @@ pub struct AlbumCardDto {
 pub struct FullArtistDto {
     pub at: String,
     pub name: String,
+    /// Their picture, served by chorusd: the library's, else their record's (Wikidata, fanart.tv,
+    /// the catalogue file).
+    #[serde(default)]
+    pub picture_url: Option<String>,
     pub albums: Vec<AlbumCardDto>,
     pub list_from: String,
     pub complete: bool,

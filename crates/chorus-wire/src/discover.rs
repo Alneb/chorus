@@ -242,6 +242,10 @@ pub struct DiscoverArtist {
     pub name: String,
     /// The artist's page, when the library has them.
     pub id: Option<ArtistUid>,
+    /// Their picture, served by chorusd: the library's, else their MusicBrainz record's (Wikidata,
+    /// fanart.tv, the catalogue file through their Spotify page).
+    #[serde(default)]
+    pub picture_url: Option<String>,
 }
 
 /// What a related artist is to the one asked about.
