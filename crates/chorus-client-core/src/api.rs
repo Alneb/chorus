@@ -471,7 +471,7 @@ impl Api {
 
     /// Own these songs: the server fetches their files in the background. How many wait now.
     pub async fn ask_downloads(&self, recordings: Vec<RecordingUid>) -> Result<u32, Failure> {
-        let body = chorus_wire::downloads::AskDownloads { recordings };
+        let body = chorus_wire::downloads::AskDownloads { recordings, format: None };
         let asked: chorus_wire::downloads::DownloadsAsked =
             self.send(Method::POST, "api/downloads", Some(&body)).await?;
         Ok(asked.waiting)
@@ -480,6 +480,14 @@ impl Api {
     /// Take a song off that list; a file it already became stays.
     pub async fn forget_download(&self, recording: RecordingUid) -> Result<(), Failure> {
         self.send_empty::<()>(Method::DELETE, &format!("api/downloads/{recording}"), None).await
+    }
+
+    /// Take the finished downloads of one kind off that list (`done` or `failed`). How many went.
+    pub async fn clear_downloads(&self, state: chorus_wire::downloads::DownloadStateDto) -> Result<u32, Failure> {
+        let body = chorus_wire::downloads::ClearDownloads { state };
+        let gone: chorus_wire::downloads::DownloadsAsked =
+            self.send(Method::POST, "api/downloads/clear", Some(&body)).await?;
+        Ok(gone.waiting)
     }
 
     /// The user's copy rules (which copy plays, by format, source or stream; COPY-RULES.md).

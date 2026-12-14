@@ -231,30 +231,48 @@ impl Transcoder {
     pub async fn remux(&self, source: Source<'_>, key: SourceKey<'_>) -> Result<PathBuf, TranscodeError> {
         let entry = self.entry(key, &["remux"], "m4a");
         let part = disk_cache::part_path(&entry);
-        self.copied(source, &["-movflags", "+faststart", "-f", "mp4"], &part).await?;
+        self.to_file(source, &["-c", "copy"], &["-movflags", "+faststart", "-f", "mp4"], &part).await?;
         tokio::fs::rename(&part, &entry).await.map_err(TranscodeError::Cache)?;
         self.budget.added(tokio::fs::metadata(&entry).await.map_or(0, |m| m.len())).await;
         Ok(entry)
     }
 
-    /// The audio of `source`, untouched, as a plain file at `out` (`ending`: `opus`, `mp3`, else
-    /// `m4a`), without any tag.
-    pub async fn refile(&self, source: Source<'_>, out: &Path, ending: &str) -> Result<(), TranscodeError> {
-        let container: &[&str] = match ending {
-            "opus" => &["-f", "ogg"],
-            "mp3" => &["-f", "mp3"],
-            _ => &["-movflags", "+faststart", "-f", "mp4"],
+    /// The audio of `source` as a plain file of `kind` at `out`, without any tag: copied untouched
+    /// (`kbps: None`, the stream must be of that kind already) or re-encoded at `kbps`.
+    pub async fn refile(
+        &self,
+        source: Source<'_>,
+        out: &Path,
+        kind: chorus_domain::download::Kind,
+        kbps: Option<u32>,
+    ) -> Result<(), TranscodeError> {
+        use chorus_domain::download::Kind;
+        let (encoder, container): (&str, &[&str]) = match kind {
+            Kind::Opus => ("libopus", &["-f", "ogg"]),
+            Kind::Mp3 => ("libmp3lame", &["-f", "mp3"]),
+            Kind::Aac => ("aac", &["-movflags", "+faststart", "-f", "mp4"]),
         };
-        self.copied(source, container, out).await
+        let bitrate = kbps.map(|k| format!("{k}k"));
+        let codec = match &bitrate {
+            None => vec!["-c", "copy"],
+            Some(b) => vec!["-c:a", encoder, "-b:a", b],
+        };
+        self.to_file(source, &codec, container, out).await
     }
 
-    /// Run ffmpeg to copy `source`'s audio stream into another container. Nothing is left at `out` when
-    /// it fails.
-    async fn copied(&self, source: Source<'_>, container: &[&str], out: &Path) -> Result<(), TranscodeError> {
+    /// Run ffmpeg to write `source`'s audio stream with `codec` into a `container` file. Nothing is
+    /// left at `out` when it fails.
+    async fn to_file(
+        &self,
+        source: Source<'_>,
+        codec: &[&str],
+        container: &[&str],
+        out: &Path,
+    ) -> Result<(), TranscodeError> {
         let mut cmd = Command::new(&self.ffmpeg);
         cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y"]);
         source.input(&mut cmd);
-        cmd.args(["-map", "0:a:0", "-vn", "-map_metadata", "-1", "-c", "copy"]).args(container);
+        cmd.args(["-map", "0:a:0", "-vn", "-map_metadata", "-1"]).args(codec).args(container);
         cmd.arg(out).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
         let done = cmd
             .output()

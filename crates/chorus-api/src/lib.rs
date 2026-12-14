@@ -354,6 +354,8 @@ fn curation_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(curation::reviews))
         .routes(routes!(downloads::downloads, downloads::ask_downloads))
         .routes(routes!(downloads::forget_download))
+        .routes(routes!(downloads::clear_downloads))
+        .routes(routes!(downloads::preview))
         .routes(routes!(curation::review, curation::decide))
         .routes(routes!(curation::decide_batch))
         .routes(routes!(curation::history))
