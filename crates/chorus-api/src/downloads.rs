@@ -1,5 +1,6 @@
-//! Owning streamed songs [G-168]: ask for their files, see how far they are. Files land in the shared
-//! library, so this takes the right to curate it.
+//! Owning streamed songs [G-168]: ask for their files, see how far they are, stop them, clear the
+//! history. Files land in the shared library, so this takes the right to curate it; the preview
+//! of a download pattern belongs to the server's settings, so it takes an admin.
 
 use std::sync::Arc;
 
@@ -7,9 +8,14 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::RecordingUid;
-use chorus_domain::scope::CurateScope;
+use chorus_domain::naming::{EXAMPLE, NamePattern};
+use chorus_domain::scope::{AdminScope, CurateScope};
+use chorus_services::downloads::{Progress, Step};
 use chorus_services::model::DownloadState;
-use chorus_wire::downloads::{AskDownloads, DownloadDto, DownloadStateDto, DownloadsAsked, DownloadsDto};
+use chorus_wire::downloads::{
+    AskDownloads, ClearDownloads, DownloadDto, DownloadNowDto, DownloadStateDto, DownloadStepDto, DownloadsAsked,
+    DownloadsDto, PatternPreview, PreviewPattern,
+};
 
 use crate::extract::Json;
 use crate::found::{self, Found};
@@ -26,7 +32,24 @@ const fn state_dto(s: DownloadState) -> DownloadStateDto {
     }
 }
 
-/// The songs asked for, whoever asked, the last first.
+const fn step_dto(s: Step) -> DownloadStepDto {
+    match s {
+        Step::Resolving => DownloadStepDto::Resolving,
+        Step::Fetching => DownloadStepDto::Fetching,
+        Step::Converting => DownloadStepDto::Converting,
+        Step::Filing => DownloadStepDto::Filing,
+    }
+}
+
+/// `path` relative to the library directory it is in (absolute when it is in none).
+fn shown_path(dirs: &[chorus_services::model::LibraryDirRow], path: String) -> String {
+    if let Some(inside) = dirs.iter().find_map(|d| path.strip_prefix(d.path.as_str())?.strip_prefix('/')) {
+        return inside.to_owned();
+    }
+    path
+}
+
+/// The queue with the song being fetched now, then the history and the failures.
 #[utoipa::path(get, path = "/api/downloads", tag = "curation", operation_id = "downloads",
     security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = DownloadsDto), (status = 403, body = ErrorBody)))]
@@ -36,9 +59,12 @@ pub async fn downloads(
 ) -> Result<Json<DownloadsDto>, ApiError> {
     let svc = state.svc();
     let rows = svc.downloads().list().await.map_err(service_err)?;
-    let songs: Vec<_> = rows.iter().map(|r| r.recording).collect();
+    let progress: Option<Progress> = state.discover.downloads_board().progress(state.discover.stream_cache());
+    let mut songs: Vec<_> = rows.iter().map(|r| r.recording).collect();
+    songs.extend(progress.map(|p| p.song));
     let uids = found::uid_map(&state, &songs).await?;
     let mut tracks = svc.playlists().playable_tracks(&songs).await.map_err(service_err)?;
+    let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
     let urls = Urls::for_principal(&auth.principal);
     let items = rows.into_iter().filter_map(|r| {
         Some(DownloadDto {
@@ -47,13 +73,34 @@ pub async fn downloads(
             state: state_dto(r.state),
             reason: r.reason,
             asked_at: r.asked,
+            finished_at: r.finished,
+            path: r.path.map(|p| shown_path(&dirs, p)),
+            format: r.format,
+            attempts: r.attempts,
+            next_at: r.next,
+        })
+    });
+    let items = items.collect();
+    let now = progress.and_then(|p| {
+        Some(DownloadNowDto {
+            recording: *uids.get(&p.song)?,
+            step: step_dto(p.step),
+            bytes: p.bytes,
+            total: p.total,
+            started_at: p.started,
         })
     });
     let settings = svc.settings().server_settings().await.map_err(service_err)?;
-    Ok(Json(DownloadsDto { read_only: settings.library_writes.is_read_only(), items: items.collect() }))
+    Ok(Json(DownloadsDto {
+        read_only: settings.library_writes.is_read_only(),
+        items,
+        now,
+        format: settings.download_format,
+    }))
 }
 
-/// Fetch these songs into the library as files, in the background.
+/// Fetch these songs into the library as files, in the background. Asking again for a failed
+/// or finished one tries it again.
 #[utoipa::path(post, path = "/api/downloads", tag = "curation", operation_id = "ask_downloads",
     request_body = AskDownloads,
     security(("device_key" = ["curate"]), ("session" = [])),
@@ -69,12 +116,12 @@ pub async fn ask_downloads(
         songs.push(found::live(&state, uid).await?);
     }
     let user = auth.principal.user().id;
-    let waiting = state.svc().downloads().ask_downloads(user, &songs).await.map_err(service_err)?;
+    let waiting = state.svc().downloads().ask_downloads(user, &songs, body.format).await.map_err(service_err)?;
     state.discover.downloads_wake().notify_one();
     Ok(Json(DownloadsAsked { waiting }))
 }
 
-/// Take a song off the list. A file it already became stays.
+/// Take a song off the list; one being fetched now stops. A file it already became stays.
 #[utoipa::path(delete, path = "/api/downloads/{id}", tag = "curation", operation_id = "forget_download",
     params(("id" = RecordingUid, Path)),
     security(("device_key" = ["curate"]), ("session" = [])),
@@ -85,5 +132,63 @@ pub async fn forget_download(
     Found { id, .. }: Found<Recording>,
 ) -> Result<StatusCode, ApiError> {
     state.svc().downloads().forget_download(id).await.map_err(service_err)?;
+    state.discover.downloads_board().stop(id);
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Take the finished downloads of one kind off the list: `done` (the history) or `failed`.
+#[utoipa::path(post, path = "/api/downloads/clear", tag = "curation", operation_id = "clear_downloads",
+    request_body = ClearDownloads,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = DownloadsAsked, description = "`waiting`: how many went"), (status = 400, body = ErrorBody),
+        (status = 403, body = ErrorBody)))]
+pub async fn clear_downloads(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<ClearDownloads>,
+) -> Result<Json<DownloadsAsked>, ApiError> {
+    let which = match body.state {
+        DownloadStateDto::Done => DownloadState::Done,
+        DownloadStateDto::Failed => DownloadState::Failed,
+        DownloadStateDto::Waiting | DownloadStateDto::Filed => {
+            return Err(ApiError::Invalid("only `done` and `failed` downloads are cleared".into()));
+        }
+    };
+    let gone = state.svc().downloads().clear_downloads(which).await.map_err(service_err)?;
+    Ok(Json(DownloadsAsked { waiting: gone }))
+}
+
+/// Where a download pattern would put a song (an example), or why it can't be used.
+#[utoipa::path(post, path = "/api/downloads/preview", tag = "admin", operation_id = "preview_download_pattern",
+    request_body = PreviewPattern,
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = PatternPreview), (status = 403, body = ErrorBody)))]
+pub async fn preview(
+    _auth: Authed<AdminScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<PreviewPattern>,
+) -> Result<Json<PatternPreview>, ApiError> {
+    let svc = state.svc();
+    let settings = svc.settings().server_settings().await.map_err(service_err)?;
+    let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
+    let folder = chorus_services::downloads::folder(&dirs, settings.download_dir.as_deref());
+    let format = body.format.unwrap_or(settings.download_format);
+    // The example streams Opus, as YouTube Music does.
+    let ending = format.making(chorus_domain::download::Kind::Opus).kind().ending();
+    let pattern = match body.pattern.filter(|p| !p.trim().is_empty()) {
+        Some(text) => NamePattern::parse(&text),
+        None => Ok(settings.download_pattern()),
+    };
+    Ok(Json(match pattern {
+        Ok(p) => PatternPreview {
+            example: Some(p.place(&EXAMPLE).display(ending)),
+            problem: folder.as_ref().err().map(ToString::to_string),
+            folder: folder.ok().map(|f| f.to_string_lossy().into_owned()),
+        },
+        Err(e) => PatternPreview {
+            example: None,
+            problem: Some(e.to_string()),
+            folder: folder.ok().map(|f| f.to_string_lossy().into_owned()),
+        },
+    }))
 }

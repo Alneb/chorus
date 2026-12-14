@@ -11,6 +11,7 @@
 //! | [`provider`] | an untyped "external id" string of unknown origin |
 //! | [`credit`] | a stored display string drifting from the credited artists; two primary aliases |
 //! | [`name`], [`path`] | a FAT-unsafe filename, or a path escaping the library root |
+//! | [`naming`] | a name pattern that climbs out with `..`, makes an empty folder, or names two songs alike |
 //! | [`audio`] | re-encoding a lossy file (Opus is only ever made from a [`audio::LosslessFile`]) |
 //! | [`asset`] | a stored tier disagreeing with the actual sources of a recording |
 //! | [`pipeline`] | placing a track that was never reviewed |
@@ -44,6 +45,7 @@ pub mod copy_rule;
 pub mod credit;
 pub mod curation;
 pub mod device;
+pub mod download;
 pub mod entity;
 pub mod genre;
 pub mod id;
@@ -57,6 +59,7 @@ pub mod loudness;
 pub mod lyrics;
 pub mod matching;
 pub mod name;
+pub mod naming;
 pub mod num;
 #[cfg(feature = "openapi")]
 pub mod openapi;
