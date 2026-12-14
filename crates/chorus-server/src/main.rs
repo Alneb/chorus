@@ -149,7 +149,6 @@ enum Cmd {
 }
 
 #[derive(Debug, clap::Args)]
-#[allow(clippy::struct_excessive_bools, reason = "independent flags a server is started with, as the CLI names them")]
 struct ServeArgs {
     /// The library root (absolute).
     #[arg(long, env = "CHORUS_LIBRARY")]
@@ -160,11 +159,8 @@ struct ServeArgs {
     /// Scan the library before serving.
     #[arg(long)]
     scan: bool,
-    /// Watch the library directories and scan when their files change: a burst becomes one scan
-    /// after a quiet moment, and scans never overlap. `--watch false` (or `CHORUS_WATCH=false`)
-    /// leaves only the start-up scan and the ones a person asks for.
-    #[arg(long, env = "CHORUS_WATCH", default_value_t = true, action = clap::ArgAction::Set)]
-    watch: bool,
+    #[command(flatten)]
+    watching: WatchArgs,
     /// Where stream transcodes are cached (default: `transcode-cache/` next to the database).
     #[arg(long, env = "CHORUS_TRANSCODE_CACHE")]
     transcode_cache: Option<PathBuf>,
@@ -228,6 +224,16 @@ struct ServeArgs {
     discover: chorus_server::discover::DiscoverArgs,
 }
 
+/// The library watcher (`--watch`), its own group like the metadata flags.
+#[derive(Debug, clap::Args)]
+struct WatchArgs {
+    /// Watch the library directories and scan when their files change: a burst becomes one scan
+    /// after a quiet moment, and scans never overlap. `--watch false` (or `CHORUS_WATCH=false`)
+    /// leaves only the start-up scan and the ones a person asks for.
+    #[arg(long, env = "CHORUS_WATCH", default_value_t = true, action = clap::ArgAction::Set)]
+    watch: bool,
+}
+
 /// A path next to the database file (caches and spools live with the data, not in `/tmp`).
 fn beside_db(db: &std::path::Path, name: &str) -> std::path::PathBuf {
     db.parent().unwrap_or_else(|| std::path::Path::new(".")).join(name)
@@ -276,7 +282,6 @@ async fn check_read_only(
 }
 
 /// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
-#[allow(clippy::too_many_lines, reason = "the server's one wiring point: every adapter and task, in order")]
 async fn serve(
     store: &Store,
     db: &std::path::Path,
@@ -290,7 +295,7 @@ async fn serve(
         root,
         listen,
         scan,
-        watch,
+        watching,
         transcode_cache,
         transcode_cache_mib,
         art_cache,
@@ -327,8 +332,7 @@ async fn serve(
     if scan {
         scan_dirs_and_relink(store, &ears).await?;
     }
-    let warm_ms = store.warm().await?;
-    tracing::info!(warm_ms, "store warmed up");
+    tracing::info!(warm_ms = store.warm().await?, "store warmed up");
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
     let measuring = loudness.measuring(store, &ffmpeg);
     let (transcoder, art) = open_caches(ffmpeg, (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
@@ -388,7 +392,7 @@ async fn serve(
     let discovering = chorus_server::discover::background(&api, db, metadata.clone(), &key_file)?;
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
-    let background = Background::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watch);
+    let background = Background::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
