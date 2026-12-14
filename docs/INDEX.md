@@ -9,7 +9,7 @@
 - [PLAN.md](PLAN.md) — the merged plan (v1–v4): experiences E1–E9, scrobbles, server architecture, client-core, radio, auth, clients, design, integrations, milestones M0–M14, verification, open questions, plus §13 restoring everything from the earlier versions
 - [design/plan-history/](design/plan-history/) — the original plan files, unchanged: [plan-v1](design/plan-history/plan-v1-2026-12-08.md) (the first plan) and [plan-v4](design/plan-history/plan-v4-2026-12-08.md) (approved in session 001)
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how it fits together as built: the diagram, the crate map (what each crate owns and depends on), six data flows (scan, stream, play → listen → forward, write → sync, curation, Connect), the hexagonal rule as planned and as built, the type-architecture table (which mistake each type makes impossible), perf budgets, auth
-- [DEPLOY.md](DEPLOY.md) — running chorus: the container image, first steps, a read-only library, authentication modes, scrobbling, transcoding
+- [DEPLOY.md](DEPLOY.md) — running chorus: the container image, first steps, the desktop app and its Flatpak, a read-only library, authentication modes, scrobbling, transcoding
 - [CONTRIBUTING.md](CONTRIBUTING.md) — the gate, generated files, conventions · [SECURITY.md](SECURITY.md) — reporting vulnerabilities
 - [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
 - [design/WEB.md](design/WEB.md) — one UI for browser, desktop and phone: two transports, the player interface, build order, the parity report, the mockups
@@ -28,7 +28,7 @@
 - [design/MANUAL-EDITS.md](design/MANUAL-EDITS.md) — manual library edits: per-field locks (`user_override`), renames as `user` aliases, one undoable journal event per field; slice 1 built (renames, release/album/recording/artist fields, hide lock, copy provenance)
 - [design/SETTINGS.md](design/SETTINGS.md) — settings in the DB: per-user settings (`/api/me/settings`, mirrored; `show_hidden` honoured by catalogue reads) built; server settings and several library directories designed
 - [design/SERVER-PAGE.md](design/SERVER-PAGE.md) — the admin's Server page: an overview with problems, then tabs (Library · People & apps · Sources · Settings · Activity); storage and caches, outside services' health, the server's recent warnings and errors
-- [design/APP.md](design/APP.md) — the desktop and Android app: Tauri around the web UI, the core plays and keeps music offline, the connect screen, one signing key
+- [design/APP.md](design/APP.md) — the desktop and Android app: Tauri around the web UI, the core plays and keeps music offline, the connect screen, one signing key, the Linux Flatpak
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
@@ -161,3 +161,4 @@ _Updated after session-017 — 2026-12-12 (GENRES added)._
 _Updated after session-017 — 2026-12-12 (ARTIST-INFO added)._
 _Updated after session-017 — 2026-12-12 (FINGERPRINTS added)._
 _Updated after session-017 — 2026-12-13 (SERVER-PAGE.md)._
+_Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop Flatpak in DEPLOY and APP)._
