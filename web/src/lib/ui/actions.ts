@@ -1,17 +1,25 @@
-// What can be done with songs, the same in every menu.
+// Doing what lib/actions/model.ts offers: the one place menu actions touch the player, the server and
+// the router. `openMenu` is what the "…" button, a right click, a long press and the menu key call.
+import { ACTIONS, actionsFor, specOf, startsSection, type Action, type Can, type Subject } from "../actions/model";
+import { inApp } from "../app";
 import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
 import { changes } from "../changes.svelte";
 import { curation } from "../curation.svelte";
-import { playlists, type Track } from "../data";
+import { album, edition, learn, must, playlist, playlists, profile, type Track } from "../data";
 import { download, ownable } from "../downloads";
 import { count } from "../format";
+import { api } from "../api/client";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices } from "../notices.svelte";
-import { player, type QueueEntry, type Shuffler } from "../player";
-import { add, create, editable } from "../playlists";
-import { router } from "../router.svelte";
+import { player, type Shuffler, type Source } from "../player";
+import { add, create, editable, move, remove } from "../playlists";
+import { href, router, type Route } from "../router.svelte";
 import { ask } from "./ask.svelte";
-import { menu, type Item } from "./menu.svelte";
+import { menu, type Item, type Place } from "./menu.svelte";
+import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
+import { sharing } from "./sharing.svelte";
+
+export type { Subject } from "../actions/model";
 
 /** Ask for a name and make a playlist, with these songs in it. */
 export async function newPlaylist(tracks: readonly Track[] = []): Promise<void> {
@@ -25,7 +33,7 @@ async function choosePlaylist(e: MouseEvent, tracks: readonly Track[]): Promise<
   const lists = (await playlists()).playlists.filter(editable);
   menu.open(e, [
     { label: "New playlist…", icon: "plus", act: () => { notices.attempt(newPlaylist(tracks)); } },
-    ...lists.map((p): Item => ({ label: p.name, icon: "list", act: () => { notices.attempt(add(p, tracks)); } })),
+    ...lists.map((p): Item => ({ label: p.name, icon: "list", split: lists[0] === p, act: () => { notices.attempt(add(p, tracks)); } })),
   ]);
 }
 
@@ -33,7 +41,7 @@ function chooseStars(e: MouseEvent, t: Target): void {
   const given = marks.stars(t);
   menu.open(e, [
     ...STARS.toReversed().map((n): Item => ({ label: count(n, "star"), checked: n === given, act: () => { marks.rate(t, n); } })),
-    ...(given === undefined ? [] : [{ label: "No rating", act: () => { marks.rate(t, undefined); } }]),
+    ...(given === undefined ? [] : [{ label: "No rating", split: true, act: () => { marks.rate(t, undefined); } }]),
   ]);
 }
 
@@ -53,22 +61,6 @@ async function chooseCopies(e: MouseEvent, target: RuleTarget): Promise<void> {
   ]);
 }
 
-/** What anybody can think of a song, album or artist. */
-export function markItems(e: MouseEvent, t: Target): Item[] {
-  const hidden = marks.hidden(t);
-  return [
-    { label: "Rate…", icon: "discover", act: () => { chooseStars(e, t); } },
-    ...(t.kind === "recording"
-      ? [{ label: "Hate this song", checked: marks.hated(t), act: () => { marks.hate(t, !marks.hated(t)); } } satisfies Item]
-      : []),
-    { label: "Keep out of shuffle", checked: hidden, act: () => { marks.hide(t, !hidden); } },
-    ...(t.kind === "recording"
-      ? []
-      : [{ label: "Which files play…", act: () => { notices.attempt(chooseCopies(e, t.kind === "artist" ? { level: "artist", artist: t.id } : { level: "album", album: t.id })); } } satisfies Item]),
-    ...(curation.allowed ? [{ label: "Correct it…", icon: "settings", act: () => { router.go({ page: "edit", of: t }); } } satisfies Item] : []),
-  ];
-}
-
 export const SHUFFLERS: readonly (readonly [Shuffler, string])[] = [
   ["spread", "Keep an artist's songs apart"],
   ["weighted", "Favourites more often"],
@@ -80,38 +72,265 @@ export function shuffleMenu(e: MouseEvent): void {
   menu.open(e, SHUFFLERS.map(([how, label]) => ({ label, checked: how === player.shuffler, act: () => { player.setShuffler(how); } })));
 }
 
-/** What can be done with an entry that waits in the queue. */
-export function queueItems(e: QueueEntry): Item[] {
-  const at = player.queued.findIndex((q) => q.id === e.id);
-  const before = player.queued[at - 1];
-  const after = player.queued[at + 1];
-  return [
-    ...(at < 0 ? [{ label: "Move into your queue", icon: "queue", act: () => { player.move(e.id); } } satisfies Item] : []),
-    ...(at > 0 && before !== undefined ? [{ label: "Move up", icon: "up", act: () => { player.move(e.id, before.id); } } satisfies Item] : []),
-    ...(at >= 0 && after !== undefined ? [{ label: "Move down", icon: "down", act: () => { player.move(e.id, player.queued[at + 2]?.id); } } satisfies Item] : []),
-    { label: "Remove from the queue", icon: "close", act: () => { player.remove(e.id); } },
-  ];
+/** What the model needs to know beyond the subject. */
+function can(s: Subject): Can {
+  return { curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp };
 }
 
-/** The menu of some songs; one song also leads to its album and artist. */
-export function songMenu(e: MouseEvent, tracks: readonly Track[], more: Item[] = []): void {
-  const ids = tracks.map((t) => t.id);
-  const only = tracks.length === 1 ? tracks[0] : undefined;
-  const artist = only?.artist_id;
-  const own = ownable(tracks);
-  menu.open(e, [
-    { label: "Play next", icon: "queue", act: () => { player.playNext(ids); } },
-    { label: "Add to queue", icon: "list", act: () => { player.enqueue(ids); } },
-    { label: "Add to a playlist…", icon: "plus", act: () => { notices.attempt(choosePlaylist(e, tracks)); } },
-    ...(own.length === 0 ? [] : [{ label: "Download into the library", icon: "down", act: () => { notices.attempt(download(own)); } } satisfies Item]),
-    ...(only === undefined
-      ? []
-      : [...markItems(e, { kind: "recording", id: only.recording }),
-        { label: "About this song", icon: "songs", act: () => { router.go({ page: "song", id: only.recording }); } } satisfies Item,
-        { label: "Go to album", icon: "albums", act: () => { router.go({ page: "album", id: only.album_id }); } } satisfies Item]),
-    ...(artist === null || artist === undefined
-      ? []
-      : [{ label: "Go to artist", icon: "artists", act: () => { router.go({ page: "artist", id: artist }); } } satisfies Item]),
-    ...more,
-  ]);
+/** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
+async function target(s: Subject): Promise<Target | undefined> {
+  if (s.kind === "songs") return s.tracks.length === 1 && s.tracks[0] !== undefined ? { kind: "recording", id: s.tracks[0].recording } : undefined;
+  if (s.kind === "album") return { kind: "release_group", id: (await edition(s.album.id)).edition.group };
+  if (s.kind === "artist") return { kind: "artist", id: s.artist.id };
+  return undefined;
 }
+
+/** Every song of an artist that is here, album by album. */
+async function artistTracks(id: Extract<Subject, { kind: "artist" }>["artist"]["id"]): Promise<Track[]> {
+  const editions = (await profile(id)).groups.flatMap((g) => (g.owned === true && g.default_edition !== null && g.default_edition !== undefined ? [g.default_edition] : []));
+  return (await Promise.all(editions.map((e) => album(e)))).flatMap((p) => p.tracks);
+}
+
+/** The songs it stands for, in their order. */
+async function tracksOf(s: Subject): Promise<readonly Track[]> {
+  const got = s.kind === "songs" ? s.tracks
+    : s.kind === "album" ? (await album(s.album.id)).tracks
+    : s.kind === "artist" ? await artistTracks(s.artist.id)
+    : (await playlist(s.playlist.id)).entries.flatMap((e) => (e.track ? [e.track] : []));
+  learn(got);
+  return got;
+}
+
+function sourceOf(s: Subject): Source {
+  if (s.kind === "album") return { kind: "album", id: s.album.id };
+  if (s.kind === "artist") return { kind: "artist", id: s.artist.id };
+  if (s.kind === "playlist") return { kind: "playlist", id: s.playlist.id };
+  return { kind: "tracks" };
+}
+
+function routeOf(s: Subject): Route | undefined {
+  if (s.kind === "album") return { page: "album", id: s.album.id };
+  if (s.kind === "artist") return { page: "artist", id: s.artist.id };
+  if (s.kind === "playlist") return { page: "playlist", id: s.playlist.id };
+  const one = s.tracks.length === 1 ? s.tracks[0] : undefined;
+  return one === undefined ? undefined : { page: "song", id: one.recording };
+}
+
+async function copyLink(s: Subject): Promise<void> {
+  const to = routeOf(s);
+  if (to === undefined) return;
+  await navigator.clipboard.writeText(new URL(href(to), location.origin).href);
+  notices.say("Link copied");
+}
+
+async function deleteListen(s: Extract<Subject, { kind: "songs" }>): Promise<void> {
+  if (s.place.in !== "listen") return;
+  const l = s.place.listen;
+  const text = `“${l.title}” goes from your history, and from the scrobbling services that allow it.`;
+  if (!(await ask.sure({ title: "Delete this listen?", text, action: "Delete" }))) return;
+  const done = must(await api.DELETE("/api/listens/{id}", { params: { path: { id: l.id } } }));
+  s.place.gone?.();
+  changes.saw("history");
+  if (done.kept_at.length > 0) notices.say("Last.fm can't delete it: take it out there by hand.");
+}
+
+/** Love them all, or (when all are loved already) none of them. */
+function loveAll(tracks: readonly Track[]): void {
+  const songs = tracks.map((t): Target => ({ kind: "recording", id: t.recording }));
+  const on = !songs.every((t) => marks.loved(t));
+  for (const t of songs) marks.love(t, on);
+  if (songs.length > 1) notices.say(on ? `Loved ${count(songs.length, "song")}` : `No longer loved: ${count(songs.length, "song")}`, { label: "Undo", act: () => { for (const t of songs) marks.love(t, !on); return Promise.resolve(); } });
+}
+
+/** Take songs out of a queue or playlist, with an undo. */
+function takeOut(s: Extract<Subject, { kind: "songs" }>): void {
+  const p = s.place;
+  if (p.in === "playlist") notices.attempt(remove(p.playlist.id, [...p.entries]));
+  if (p.in === "queue") {
+    const tracks = s.tracks.map((t) => t.id);
+    player.remove(p.entry);
+    notices.say("Removed from the queue", { label: "Undo", act: () => { player.playNext(tracks); return Promise.resolve(); } });
+  }
+}
+
+function moveTo(s: Extract<Subject, { kind: "songs" }>, before: "up" | "down"): void {
+  const p = s.place;
+  if (p.in === "playlist") {
+    const to = p[before];
+    const entry = p.entries[0];
+    if (to !== undefined && entry !== undefined) notices.attempt(move(p.playlist.id, entry, to));
+  }
+  if (p.in === "queue") {
+    const to = p[before];
+    if (to !== undefined) player.move(p.entry, to ?? undefined);
+  }
+}
+
+/** Play them: where they are when the list knows how, else as they are. */
+async function playAll(s: Subject, how: "play" | "shuffle" | "playNext" | "enqueue"): Promise<void> {
+  if (how === "play" && s.kind === "songs" && s.start !== undefined) {
+    s.start();
+    return;
+  }
+  const ids = (await tracksOf(s)).map((t) => t.id);
+  if (ids.length === 0) {
+    notices.say("Nothing here can be played yet.");
+    return;
+  }
+  if (how === "play") player.play(sourceOf(s), ids, 0);
+  else if (how === "shuffle") player.shuffle(sourceOf(s), ids);
+  else if (how === "playNext") player.playNext(ids);
+  else player.enqueue(ids);
+}
+
+/** Do it. `e` is the click that chose it: a menu that leads to another opens where the first was. */
+export function run(action: Action, s: Subject, e: MouseEvent, of: Target | undefined): void {
+  const songs = s.kind === "songs" ? s : undefined;
+  const one = songs?.tracks.length === 1 ? songs.tracks[0] : undefined;
+  const list = s.kind === "playlist" ? s.playlist : undefined;
+  const go = (to: Route | undefined): void => { if (to !== undefined) router.go(to); };
+  const attempt = notices.attempt;
+  switch (action) {
+    case "play":
+    case "shuffle":
+    case "playNext":
+    case "enqueue":
+      attempt(playAll(s, action));
+      return;
+    case "addToPlaylist":
+      attempt(tracksOf(s).then((t) => choosePlaylist(e, t)));
+      return;
+    case "love":
+      if (songs !== undefined && of === undefined) loveAll(songs.tracks);
+      else if (of !== undefined) marks.love(of, !marks.loved(of));
+      return;
+    case "hate":
+      if (of?.kind === "recording") marks.hate(of, !marks.hated(of));
+      return;
+    case "rate":
+      if (of !== undefined) chooseStars(e, of);
+      return;
+    case "hide":
+      if (of !== undefined) marks.hide(of, !marks.hidden(of));
+      return;
+    case "download":
+      if (songs !== undefined) attempt(download(ownable(songs.tracks)));
+      return;
+    case "removeFromPlaylist":
+    case "removeFromQueue":
+      if (songs !== undefined) takeOut(songs);
+      return;
+    case "moveUp":
+    case "moveDown":
+      if (songs !== undefined) moveTo(songs, action === "moveUp" ? "up" : "down");
+      return;
+    case "moveIntoQueue":
+      if (songs?.place.in === "queue") player.move(songs.place.entry);
+      return;
+    case "deleteListen":
+      if (songs !== undefined) attempt(deleteListen(songs));
+      return;
+    case "goSong":
+      go(one === undefined ? undefined : { page: "song", id: one.recording });
+      return;
+    case "goAlbum":
+      go(one === undefined ? undefined : { page: "album", id: one.album_id });
+      return;
+    case "goArtist": {
+      const by = one?.artist_id ?? (s.kind === "album" ? s.album.artist_id : undefined);
+      go(by === null || by === undefined ? undefined : { page: "artist", id: by });
+      return;
+    }
+    case "copyLink":
+      attempt(copyLink(s));
+      return;
+    case "whichFiles":
+      if (of?.kind === "release_group") attempt(chooseCopies(e, { level: "album", album: of.id }));
+      if (s.kind === "artist") attempt(chooseCopies(e, { level: "artist", artist: s.artist.id }));
+      return;
+    case "correct":
+      if (of !== undefined) router.go({ page: "edit", of });
+      return;
+    case "rename":
+      if (list !== undefined) attempt(askName(list));
+      return;
+    case "sharePlaylist":
+      if (list !== undefined) {
+        sharing.open = list.id;
+        router.go({ page: "playlist", id: list.id });
+      }
+      return;
+    case "putInFolder":
+      if (list !== undefined) attempt(chooseFolder(e, list));
+      return;
+    case "saveCopy":
+      if (list !== undefined) attempt(askCopy(list));
+      return;
+    case "likeAll":
+      if (list !== undefined) attempt(askLikeAll(list));
+      return;
+    case "undoChange":
+      if (list !== undefined) attempt(chooseUndo(e, list.id));
+      return;
+    case "deletePlaylist":
+      if (list !== undefined) attempt(askErase(list));
+      return;
+  }
+}
+
+/** A tick beside what is on already. */
+function checked(a: Action, s: Subject, of: Target | undefined): boolean | undefined {
+  if (a === "love") return s.kind === "songs" && of === undefined ? s.tracks.every((t) => marks.loved({ kind: "recording", id: t.recording })) : of !== undefined && marks.loved(of);
+  if (a === "hate") return of?.kind === "recording" && marks.hated(of);
+  if (a === "hide") return of !== undefined && marks.hidden(of);
+  return undefined;
+}
+
+/** "Love" a song, "Love 3 songs": a menu of many says how many. */
+function label(a: Action, s: Subject, of: Target | undefined): string {
+  const base: string = ACTIONS[a].label;
+  if (a === "rate" && of !== undefined) {
+    const given = marks.stars(of);
+    return given === undefined ? base : `Rate… (${count(given, "star")})`;
+  }
+  if (s.kind !== "songs" || s.tracks.length < 2) return base;
+  const n = count(s.tracks.length, "song");
+  if (a === "play") return `Play ${n}`;
+  if (a === "love") return `Love ${n}`;
+  if (a === "removeFromPlaylist") return `Remove ${n} from this playlist`;
+  return base;
+}
+
+/** The menu of this thing, from the model. */
+export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Item[] {
+  const list = actionsFor(s, can(s));
+  return list.map((a, i): Item => {
+    const spec = specOf(a);
+    const on = checked(a, s, of);
+    return {
+      label: label(a, s, of),
+      ...(spec.icon === undefined ? {} : { icon: spec.icon }),
+      ...(on === undefined ? {} : { checked: on }),
+      ...(startsSection(list, i) ? { split: true } : {}),
+      act: () => { run(a, s, e, of); },
+    };
+  });
+}
+
+/** Open its menu: the "…" button, a right click, a long press, the menu key. */
+export function openMenu(e: MouseEvent, s: Subject): void {
+  menuAt(menu.place(e), s);
+}
+
+/** The same, where the event's place was read before an `await`. */
+export function menuAt(at: Place, s: Subject): void {
+  // An album's marks are on its release group, which may have to be asked for first.
+  notices.attempt(target(s).then((of) => { menu.show(at, itemsFor(s, new MouseEvent("click"), of)); }));
+}
+
+/** The key that does an action on focused rows, when the model gives that key one. */
+export function runKey(action: Action, s: Subject, e: KeyboardEvent): void {
+  e.preventDefault();
+  notices.attempt(target(s).then((of) => { run(action, s, new MouseEvent("click"), of); }));
+}
+

@@ -6,7 +6,8 @@
   import { marks } from "../marks.svelte";
   import { notices } from "../notices.svelte";
   import { player } from "../player";
-  import { songMenu } from "./actions";
+  import { menuAt } from "./actions";
+  import { menu } from "./menu.svelte";
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
@@ -51,8 +52,8 @@
     notices.attempt(use(start));
   };
   const more = (e: MouseEvent): void => {
-    e.preventDefault();
-    notices.attempt(use((x) => { songMenu(e, [x]); }));
+    const at = menu.place(e);
+    notices.attempt(use((x) => { menuAt(at, { kind: "songs", tracks: [x], place: { in: "list" }, start: () => { start(x); } }); }));
   };
 </script>
 
