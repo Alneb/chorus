@@ -115,3 +115,8 @@ void test("every action that asks something says so with an ellipsis", () => {
     assert.equal(spec.label.endsWith("…"), "asks" in spec, name);
   }
 });
+
+void test("a listen nobody linked yet: play it (looked up), say which song, delete", () => {
+  const got = actionsFor({ kind: "listen", listen: { id: id("x1"), title: "Song", key: "k" } }, anybody);
+  assert.deepEqual(got, ["play", "identify", "deleteListen"]);
+});

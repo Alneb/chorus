@@ -8,7 +8,9 @@ import { curation } from "../curation.svelte";
 import { album, edition, learn, must, playlist, playlists, profile, type Track } from "../data";
 import { download, ownable } from "../downloads";
 import { count } from "../format";
-import { api } from "../api/client";
+import { api, type Schemas } from "../api/client";
+import { placed } from "../found";
+import { identify } from "../listening";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices } from "../notices.svelte";
 import { player, type Shuffler, type Source } from "../player";
@@ -91,9 +93,27 @@ async function artistTracks(id: Extract<Subject, { kind: "artist" }>["artist"]["
   return (await Promise.all(editions.map((e) => album(e)))).flatMap((p) => p.tracks);
 }
 
+/**
+ * The song a listen known by its words is: a sure find is kept for every listen with these words;
+ * otherwise the best guess, with a notice to confirm it.
+ */
+async function listenTrack(l: Extract<Subject, { kind: "listen" }>["listen"]): Promise<Track[]> {
+  const { track, offers } = await identify(l.key);
+  if (track !== null && track !== undefined) return [track];
+  const best = offers[0]?.hit;
+  if (best === null || best === undefined) {
+    notices.say(`“${l.title}” wasn’t found on the streaming services.`);
+    return [];
+  }
+  const guess = await placed(best);
+  notices.say(`The best guess: “${guess.title}” by ${guess.artist}.`, { label: "It’s right", act: async () => { must(await api.PUT("/api/listens/links/{key}", { params: { path: { key: l.key } }, body: { recording: guess.recording } })); changes.saw("history"); } });
+  return [guess];
+}
+
 /** The songs it stands for, in their order. */
 async function tracksOf(s: Subject): Promise<readonly Track[]> {
   const got = s.kind === "songs" ? s.tracks
+    : s.kind === "listen" ? await listenTrack(s.listen)
     : s.kind === "album" ? (await album(s.album.id)).tracks
     : s.kind === "artist" ? await artistTracks(s.artist.id)
     : (await playlist(s.playlist.id)).entries.flatMap((e) => (e.track ? [e.track] : []));
@@ -112,6 +132,7 @@ function routeOf(s: Subject): Route | undefined {
   if (s.kind === "album") return { page: "album", id: s.album.id };
   if (s.kind === "artist") return { page: "artist", id: s.artist.id };
   if (s.kind === "playlist") return { page: "playlist", id: s.playlist.id };
+  if (s.kind === "listen") return undefined;
   const one = s.tracks.length === 1 ? s.tracks[0] : undefined;
   return one === undefined ? undefined : { page: "song", id: one.recording };
 }
@@ -123,13 +144,11 @@ async function copyLink(s: Subject): Promise<void> {
   notices.say("Link copied");
 }
 
-async function deleteListen(s: Extract<Subject, { kind: "songs" }>): Promise<void> {
-  if (s.place.in !== "listen") return;
-  const l = s.place.listen;
+async function deleteListen(l: Pick<Schemas["ListenDto"], "id" | "title">, gone: (() => void) | undefined): Promise<void> {
   const text = `“${l.title}” goes from your history, and from the scrobbling services that allow it.`;
   if (!(await ask.sure({ title: "Delete this listen?", text, action: "Delete" }))) return;
   const done = must(await api.DELETE("/api/listens/{id}", { params: { path: { id: l.id } } }));
-  s.place.gone?.();
+  gone?.();
   changes.saw("history");
   if (done.kept_at.length > 0) notices.say("Last.fm can't delete it: take it out there by hand.");
 }
@@ -228,7 +247,11 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       if (songs?.place.in === "queue") player.move(songs.place.entry);
       return;
     case "deleteListen":
-      if (songs !== undefined) attempt(deleteListen(songs));
+      if (songs?.place.in === "listen") attempt(deleteListen(songs.place.listen, songs.place.gone));
+      if (s.kind === "listen") attempt(deleteListen(s.listen, s.gone));
+      return;
+    case "identify":
+      router.go({ page: "links" });
       return;
     case "goSong":
       go(one === undefined ? undefined : { page: "song", id: one.recording });
