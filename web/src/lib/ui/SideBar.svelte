@@ -2,7 +2,7 @@
   import { playlists, type Playlist } from "../data";
   import { changes } from "../changes.svelte";
   import { foldersIn, listsWithin, type Folder } from "../playlists";
-  import { href, router, type Route } from "../router.svelte";
+  import { href, router, type Route, type SettingsTab } from "../router.svelte";
   import type { Me } from "../session";
   import { curation } from "../curation.svelte";
   import { notices } from "../notices.svelte";
@@ -10,7 +10,10 @@
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import Load from "./Load.svelte";
+  import { menu } from "./menu.svelte";
+  import { signOut } from "../session";
   import PlaylistPicture from "./PlaylistPicture.svelte";
+  import { prefs } from "../prefs.svelte";
 
   const { me }: { me: Me } = $props();
 
@@ -36,6 +39,25 @@
     void changes.playlists;
     return () => playlists();
   });
+
+  /** The playlist filter: open while typing, its words matched in any order. */
+  let seeking = $state(false);
+  let words = $state("");
+  const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const matches = (p: Playlist): boolean => fold(words).split(/\s+/).every((w) => fold(p.name).includes(w));
+  /** A folder's name as people write it: `ListenBrainz_recommendations` reads "ListenBrainz recommendations". */
+  const shown = (name: string): string => name.replaceAll("_", " ");
+
+  /** Your name opens what is yours: settings, app passwords, signing out. */
+  function you(e: MouseEvent): void {
+    const go = (tab: SettingsTab) => () => { router.go({ page: "settings", tab }); };
+    menu.open(e, [
+      { label: "Settings", act: go("look") },
+      { label: "Apps & passwords", act: go("apps") },
+      { label: "Account", act: go("account") },
+      { label: "Sign out", act: () => { notices.attempt(signOut()); } },
+    ]);
+  }
 </script>
 
 {#snippet places(all: Place[])}
@@ -48,7 +70,7 @@
 
 {#snippet branch(folders: readonly Folder[], all: readonly Playlist[], f: Folder)}
   <details>
-    <summary><Icon name="folder" size={18} /><span class="cut">{f.name}</span><small class="figures">{listsWithin(folders, all, f.id).length}</small></summary>
+    <summary><Icon name="folder" size={18} /><span class="cut">{shown(f.name)}</span><small class="figures">{listsWithin(folders, all, f.id).length}</small></summary>
     <div class="inside">
       {#each foldersIn(folders, f.id).filter((x) => listsWithin(folders, all, x.id).length > 0) as x (x.id)}{@render branch(folders, all, x)}{/each}
       {#each all.filter((p) => p.folder === f.id) as p (p.id)}{@render list(p)}{/each}
@@ -71,21 +93,33 @@
   {@render places(library)}
   <div class="over">
     <h2><a href="/playlists">Playlists</a></h2>
-    <button type="button" class="round" aria-label="New playlist" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" size={18} /></button>
+    <span class="tools">
+      <button type="button" class="round" aria-label="Find a playlist" aria-pressed={seeking} onclick={() => { seeking = !seeking; words = ""; }}><Icon name="search" size={17} /></button>
+      <button type="button" class="round" aria-label={prefs.playlistFolders ? "Show as one list" : "Show in folders"} title={prefs.playlistFolders ? "Show as one list" : "Show in folders"} onclick={() => { prefs.playlistFolders = !prefs.playlistFolders; }}><Icon name={prefs.playlistFolders ? "list" : "folder"} size={17} /></button>
+      <button type="button" class="round" aria-label="New playlist" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" size={18} /></button>
+    </span>
   </div>
+  {#if seeking}
+    <!-- svelte-ignore a11y_autofocus -->
+    <input class="field seek" type="search" placeholder="Find a playlist" aria-label="Find a playlist" autofocus bind:value={words} onkeydown={(e) => { if (e.key === "Escape") { seeking = false; words = ""; } }} />
+  {/if}
   <div class="lists">
     <Load load={lists}>
       {#snippet children(all)}
+        {#if words.trim() !== "" || !prefs.playlistFolders}
+          {#each all.playlists.filter(matches).toSorted((a, b) => a.name.localeCompare(b.name)) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}
+        {:else}
         {#each foldersIn(all.folders, null).filter((f) => listsWithin(all.folders, all.playlists, f.id).length > 0) as f (f.id)}{@render branch(all.folders, all.playlists, f)}{/each}
         {#each all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) as p (p.id)}{@render list(p)}{/each}
+        {/if}
         {#if all.playlists.length === 0}<p><small>None yet. Make one with the plus above.</small></p>{/if}
       {/snippet}
     </Load>
   </div>
   {@render places(keeping)}
-  <a class="place you" href="/settings" aria-current={router.path === "/settings" ? "page" : undefined}>
+  <button type="button" class="place you" aria-haspopup="menu" aria-current={router.path.startsWith("/settings") ? "page" : undefined} onclick={you}>
     <Icon name="settings" /><span class="cut">{me.user}</span>
-  </a>
+  </button>
 </nav>
 
 <style>
@@ -125,6 +159,15 @@
     border-radius: var(--radius-control);
     font-weight: 550;
   }
+  button.place {
+    width: 100%;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
   .place:hover,
   .list:hover {
     background: var(--hover);
@@ -136,6 +179,13 @@
   .list[aria-current] {
     background: color-mix(in oklab, var(--accent) 16%, transparent);
     color: var(--accent);
+  }
+  .tools {
+    display: flex;
+    gap: 2px;
+  }
+  .seek {
+    margin: 4px 6px 6px;
   }
   .lists {
     flex: 1;

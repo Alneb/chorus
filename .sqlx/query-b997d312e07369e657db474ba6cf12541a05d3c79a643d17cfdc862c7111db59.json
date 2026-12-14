@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.id AS \"entry!: i64\", e.playlist_id AS \"playlist!: i64\", p.owner_id AS \"owner!: i64\"\n               FROM playlist_entry e\n               JOIN playlist p ON p.id = e.playlist_id\n               LEFT JOIN playlist_entry_lookup l ON l.entry_id = e.id\n               WHERE e.resolution <> 'resolved' AND (l.tried_at IS NULL OR l.tried_at < ?)\n               ORDER BY l.tried_at IS NOT NULL, l.tried_at, e.id\n               LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "entry!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "playlist!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "playlist_id"
+          }
+        }
+      },
+      {
+        "name": "owner!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist",
+            "name": "owner_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b997d312e07369e657db474ba6cf12541a05d3c79a643d17cfdc862c7111db59"
+}

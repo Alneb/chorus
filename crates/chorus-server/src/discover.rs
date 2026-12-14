@@ -106,7 +106,7 @@ pub struct DiscoverArgs {
     #[arg(long, env = "CHORUS_EXTRACT_SANDBOX", default_value = "auto")]
     pub extract_sandbox: String,
     /// The extractor's memory cap, in MiB.
-    #[arg(long, env = "CHORUS_EXTRACT_MEMORY_MIB", default_value_t = 512)]
+    #[arg(long, env = "CHORUS_EXTRACT_MEMORY_MIB", default_value_t = 1536)]
     pub extract_memory_mib: u64,
     /// Keep the extractor's Python packages current by itself: check PyPI daily, verify, canary,
     /// swap, watch, roll back (DISCOVERY.md §5). Needs `uv`.
@@ -540,11 +540,47 @@ pub fn background(
 ) -> anyhow::Result<Vec<Sweeping>> {
     let key = Arc::new(ServerKey::load_or_create(key_file)?);
     let (store, discover, art) = (api.store.clone(), api.discover.clone(), api.art.clone());
-    let mut sweeps = vec![looking_for_saved(store, discover, metadata, art, key)];
+    let mut sweeps = vec![
+        looking_for_saved(store.clone(), discover.clone(), metadata, art, key.clone()),
+        looking_up_playlist_songs(store, discover, key),
+    ];
     sweeps.extend(keeping(api, db).context("preparing the stream cache")?);
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(key_file)?);
     sweeps.extend(crate::suggesting::for_people(api, sealer));
     Ok(sweeps)
+}
+
+/// How many playlist songs one pass looks up, the pause between two, how often a pass runs, and
+/// how long before a song nothing was found for is tried again.
+const ENTRY_BUDGET: u32 = 40;
+const ENTRY_PAUSE: Duration = Duration::from_secs(3);
+const ENTRIES_EVERY: Duration = Duration::from_secs(3600);
+const ENTRY_RETRY_MS: i64 = 14 * 24 * 3600 * 1000;
+
+/// Find streams for the playlist songs not in the library, so they play like any other song
+/// (DISCOVERY.md §"Playlist songs not in the library"): a sure match is kept; unsure ones wait
+/// for "Find a stream". Each song is tried once, then again after two weeks.
+pub fn looking_up_playlist_songs(store: Store, discover: Discover, key: Arc<ServerKey>) -> Sweeping {
+    Sweeping::start("playlist songs", ENTRIES_EVERY, Arc::new(tokio::sync::Notify::new()), move || {
+        let (store, discover, key) = (store.clone(), discover.clone(), key.clone());
+        async move {
+            let now = chorus_services::scrobble::now();
+            let with = chorus_services::playlists::Finder { discover: &discover, key: &key, now };
+            let retry = chorus_domain::time::UnixMs(now.0 - ENTRY_RETRY_MS);
+            match Services::new(&store).playlists().look_up_entries(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
+                Ok(done) => {
+                    if done.tried > 0 {
+                        info!(tried = done.tried, found = done.found, more = done.more, "playlist songs looked up");
+                    }
+                    done.more
+                }
+                Err(e) => {
+                    warn!(error = %e, "looking up playlist songs failed; trying again later");
+                    false
+                }
+            }
+        }
+    })
 }
 
 /// Look for the songs of saved albums in the background (DISCOVERY.md §Saving an album).

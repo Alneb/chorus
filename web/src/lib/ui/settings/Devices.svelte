@@ -73,7 +73,30 @@
 </script>
 
 <fieldset>
-  <legend>Apps and devices</legend>
+  <legend>A password for another app</legend>
+  <p><small>Music apps that speak Subsonic (Symfonium, Feishin, Tempo…) sign in with your user name and a password of their own, made here. Each app gets its own, so removing one leaves the others working. A scrobbler gets a key instead.</small></p>
+  <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+    <input class="field" aria-label="Name of the app" placeholder="Symfonium on my phone" maxlength="80" bind:value={name} />
+    <select class="field" aria-label="Kind" bind:value={kind}><option value="subsonic_app">Music app (Subsonic)</option><option value="scrobbler">Scrobbler</option></select>
+    <button type="submit" disabled={name.trim() === ""}>Make a password</button>
+  </form>
+  {#if secret !== undefined}
+    <div class="secret" role="status">
+      <p>For <b>{secret.name}</b>:</p>
+      {#if "key" in secret}{@render copy("Key", secret.key)}<p><small>Copy it now; it is not shown again.</small></p>
+      {:else}{@render copy("Server", window.location.origin)}{@render copy("User", secret.user)}{@render copy("Password", secret.password)}{/if}
+      <button type="button" class="quiet small" onclick={() => { secret = undefined; }}>Done</button>
+    </div>
+  {/if}
+</fieldset>
+
+{#snippet copy(label: string, value: string)}
+  <p>{label} <code>{value}</code> <button type="button" class="quiet small" onclick={() => { notices.attempt(navigator.clipboard.writeText(value).then(() => { notices.say(`${label} copied.`); })); }}>Copy</button></p>
+{/snippet}
+
+<fieldset>
+  <legend>Your apps and devices</legend>
+  <p><small>Everything signed in as you, apart from browsers. Remove one you no longer use, or a lost phone: it is signed out at once.</small></p>
   <Load {load}>
     <ul>
       {#each devices as d (d.id)}
@@ -88,19 +111,6 @@
         <li><small>None yet.</small></li>
       {/each}
     </ul>
-    {#if secret !== undefined}
-      <div class="secret" role="status">
-        <p>For <b>{secret.name}</b>:</p>
-        {#if "key" in secret}<p>Key <code>{secret.key}</code></p><p><small>Copy it now; it is not shown again.</small></p>
-        {:else}<p>Server <code>{window.location.origin}</code></p><p>User <code>{secret.user}</code></p><p>Password <code>{secret.password}</code></p>{/if}
-        <button type="button" class="quiet small" onclick={() => { secret = undefined; }}>Done</button>
-      </div>
-    {/if}
-    <form onsubmit={(e) => { notices.attempt(add(e)); }}>
-      <input class="field" aria-label="Name of the app or device" placeholder="Symfonium on my phone" maxlength="80" bind:value={name} />
-      <select class="field" aria-label="Kind" bind:value={kind}><option value="subsonic_app">Music app (Subsonic)</option><option value="scrobbler">Scrobbler</option></select>
-      <button type="submit" class="quiet" disabled={name.trim() === ""}>Add</button>
-    </form>
   </Load>
 </fieldset>
 

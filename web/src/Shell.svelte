@@ -116,7 +116,7 @@
     {:else if route.page === "playlists"}<Playlists />
     {:else if route.page === "folder"}{#key route.id}<Playlists at={route.id} />{/key}
     {:else if route.page === "history"}<History />
-    {:else if route.page === "settings"}<Settings user={me.user} admin={me.admin} />
+    {:else if route.page === "settings"}<Settings user={me.user} admin={me.admin} tab={"tab" in route ? route.tab : "look"} />
     {:else if route.page === "now"}<Now {phone} />
     {:else if route.page === "album"}{#key route.id}<Album id={route.id} />{/key}
     {:else if route.page === "artist"}{#key route.id}<Artist id={route.id} />{/key}
@@ -178,7 +178,8 @@
     grid-area: view;
     position: relative;
     overflow: auto;
-    overscroll-behavior: contain;
+    /* Vertical only: on the x axis it would turn off Firefox's swipe back and forward. */
+    overscroll-behavior-y: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--line) transparent;
   }

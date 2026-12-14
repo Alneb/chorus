@@ -220,6 +220,22 @@ pub async fn logout_me(State(state): State<Arc<ApiState>>, Person(me): Person) -
     Ok(Json(logout_everywhere(&state, me.id).await?))
 }
 
+/// An app signs out: the key it calls with is revoked, so a lost or reset phone can't come back
+/// with it. Only a device key may: a browser signs out with `/auth/logout`.
+#[utoipa::path(post, operation_id = "device_sign_out", path = "/api/device/sign-out", tag = "accounts", security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 204), (status = 403, body = ErrorBody, description = "not a device key, or one without `stream`")))]
+pub async fn device_sign_out(
+    auth: Authed<chorus_domain::scope::StreamScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<StatusCode, ApiError> {
+    let Principal::Device(d) = auth.principal else {
+        return Err(ApiError::NotAllowed("only an app signs out this way; a browser uses /auth/logout"));
+    };
+    revoke(&state, d.id).await?;
+    info!(user = %d.user.name, device = %d.uid, "an app signed out");
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// One's own devices, revoked ones included.
 #[utoipa::path(get, operation_id = "my_devices", path = "/api/devices", tag = "accounts", security(("session" = [])),
     responses((status = 200, body = Vec<DeviceDto>),

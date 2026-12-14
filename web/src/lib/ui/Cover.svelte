@@ -12,7 +12,7 @@
   const src = $derived(url === null || url === undefined || url === broken ? undefined : mediaUrl(sized(url, size)));
 </script>
 
-<span class="cover" class:round>
+<span class="cover" class:circle={round}>
   {#if src === undefined}
     <span class="letter" aria-hidden="true" style:--size="{size}px">{name.trim().charAt(0).toUpperCase()}</span>
   {:else}
@@ -22,6 +22,7 @@
 
 <style>
   .cover {
+    position: relative;
     display: block;
     width: 100%;
     aspect-ratio: 1;
@@ -29,10 +30,15 @@
     border-radius: var(--cover-radius, var(--radius-cover));
     background: color-mix(in oklab, var(--ink) 10%, var(--panel));
   }
-  .round {
+  /* Not `.round`: that global class is the 40 px round button (base.css). */
+  .circle {
     border-radius: 50%;
   }
+  /* Out of the flow, so a picture that isn't square (YouTube's wide artist banners) never sets
+     the box's height: the box stays square and the picture is cropped to it. */
   img {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100%;

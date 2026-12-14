@@ -2910,6 +2910,38 @@
         ]
       }
     },
+    "/api/device/sign-out": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "An app signs out: the key it calls with is revoked, so a lost or reset phone can't come back\nwith it. Only a device key may: a browser signs out with `/auth/logout`.",
+        "operationId": "device_sign_out",
+        "responses": {
+          "204": {},
+          "403": {
+            "description": "not a device key, or one without `stream`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/devices": {
       "get": {
         "tags": [

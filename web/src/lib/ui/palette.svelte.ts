@@ -31,6 +31,8 @@ const PLACES: readonly Command[] = [
   place("History", "history", { page: "history" }),
   place("Now playing", "play", { page: "now" }),
   place("Settings", "settings", { page: "settings" }),
+  place("Apps & passwords", "settings", { page: "settings", tab: "apps" }),
+  place("Account", "settings", { page: "settings", tab: "account" }),
 ];
 
 /** The commands as they read now ("Pause" while something plays). */

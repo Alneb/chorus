@@ -59,6 +59,14 @@ pub struct PlaylistRow {
     pub updated_at: UnixMs,
 }
 
+/// An unmatched entry waiting for a stream lookup, and whose playlist it is.
+#[derive(Debug, Clone, Copy)]
+pub struct EntryToLookUp {
+    pub entry: PlaylistEntryId,
+    pub playlist: PlaylistId,
+    pub owner: UserId,
+}
+
 /// One entry, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryRow {
@@ -268,6 +276,50 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    /// Unmatched entries to look a stream up for, oldest first: never tried, or last tried
+    /// before `retry_before`. With the playlist's owner, who the lookup acts as.
+    pub async fn entries_to_look_up(&self, retry_before: UnixMs, limit: u32) -> Result<Vec<EntryToLookUp>> {
+        let (before, limit) = (retry_before.0, i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT e.id AS "entry!: i64", e.playlist_id AS "playlist!: i64", p.owner_id AS "owner!: i64"
+               FROM playlist_entry e
+               JOIN playlist p ON p.id = e.playlist_id
+               LEFT JOIN playlist_entry_lookup l ON l.entry_id = e.id
+               WHERE e.resolution <> 'resolved' AND (l.tried_at IS NULL OR l.tried_at < ?)
+               ORDER BY l.tried_at IS NOT NULL, l.tried_at, e.id
+               LIMIT ?"#,
+            before,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| EntryToLookUp {
+                entry: Id::from_raw(r.entry),
+                playlist: Id::from_raw(r.playlist),
+                owner: Id::from_raw(r.owner),
+            })
+            .collect())
+    }
+
+    /// Remember a stream lookup for an entry (see [`Self::entries_to_look_up`]).
+    pub async fn note_entry_lookup(&self, entry: PlaylistEntryId, at: UnixMs, outcome: &str) -> Result<()> {
+        let (e, t) = (entry.raw(), at.0);
+        let mut tx = self.write().await?;
+        sqlx::query!(
+            "INSERT INTO playlist_entry_lookup (entry_id, tried_at, outcome) VALUES (?, ?, ?)
+             ON CONFLICT (entry_id) DO UPDATE SET tried_at = excluded.tried_at, outcome = excluded.outcome",
+            e,
+            t,
+            outcome
+        )
+        .execute(tx.conn())
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// `owner`'s deleted imports, newest first.

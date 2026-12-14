@@ -219,6 +219,7 @@ async fn last_fm_scrobbles_are_signed_with_the_users_session() {
         lastfm_url: format!("{}/2.0/", m.base),
         lastfm_auth_url: "https://auth.example.invalid/api/auth/".into(),
         lastfm_api_key: Some("test-api-key".into()),
+        lastfm_api_key_file: None,
         lastfm_secret_file: Some(secret),
     };
     let acc = w.set_account(Sink::LastFm, &format!("{}/2.0", m.base), "test-session-key").await;
@@ -266,6 +267,7 @@ async fn half_a_last_fm_configuration_is_refused() {
         lastfm_url: String::new(),
         lastfm_auth_url: String::new(),
         lastfm_api_key: Some("k".into()),
+        lastfm_api_key_file: None,
         lastfm_secret_file: None,
     };
     assert!(args.resolve().is_err());

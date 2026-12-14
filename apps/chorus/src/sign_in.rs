@@ -155,3 +155,22 @@ pub fn log_in_cancel(shared: State<'_, Arc<Shared>>) {
         task.abort();
     }
 }
+
+/// Sign out: the server revokes this app's key (best effort: offline, it is removed from the
+/// list by hand), the core stops, and the stored login is forgotten. Music kept offline stays
+/// on the phone until the next sign-in replaces it.
+#[tauri::command]
+pub async fn sign_out(shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    if let Some(core) = shared.stop().await {
+        match core.session.client.api().sign_out().await {
+            Ok(()) => tracing::info!("signed out; the server revoked this app's key"),
+            Err(e) => tracing::warn!(error = %e, "signed out here, but the server could not be told"),
+        }
+        core.session.shutdown().await;
+    }
+    match std::fs::remove_file(shared.credentials()) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("the stored login could not be removed: {e}")),
+    }
+}

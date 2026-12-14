@@ -112,7 +112,7 @@ pub struct Launch {
     pub workers: u8,
 }
 
-pub const DEFAULT_MEMORY_CAP: u64 = 512 * 1024 * 1024;
+pub const DEFAULT_MEMORY_CAP: u64 = 1536 * 1024 * 1024;
 pub const DEFAULT_JS: &str = "deno,quickjs";
 
 impl Launch {

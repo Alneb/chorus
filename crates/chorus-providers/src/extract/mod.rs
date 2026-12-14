@@ -130,6 +130,9 @@ struct Live {
     pending: Pending,
     child: Arc<tokio::sync::Mutex<Child>>,
     dead: Arc<AtomicBool>,
+    /// Killed on purpose to free its memory (the cap): its in-flight requests are asked again
+    /// on a fresh process, and nothing counts it as the extractor failing.
+    recycled: Arc<AtomicBool>,
 }
 
 impl Live {
@@ -234,6 +237,13 @@ impl Extractor {
     pub async fn ask<A: Ask>(&self, req: &A) -> Result<Answered<A::Answer>, ExtractError> {
         let live = self.ensure_live().await?;
         let outcome = self.ask_on(&live, req).await;
+        if matches!(outcome, Err(ExtractError::Crashed)) && live.recycled.load(Ordering::SeqCst) {
+            // Restarted for its memory, not broken: ask once more on the new process.
+            let live = self.ensure_live().await?;
+            let again = self.ask_on(&live, req).await;
+            self.record(&live, &again).await;
+            return again;
+        }
         self.record(&live, &outcome).await;
         outcome
     }
@@ -350,6 +360,7 @@ impl Extractor {
             pending: Pending::default(),
             child: Arc::new(tokio::sync::Mutex::new(child)),
             dead: Arc::new(AtomicBool::new(false)),
+            recycled: Arc::new(AtomicBool::new(false)),
         };
         tokio::spawn(read_answers(live.clone(), BufReader::new(stdout)));
         tokio::spawn(log_stderr(BufReader::new(stderr)));
@@ -536,7 +547,11 @@ async fn watch_memory(live: Live, pid: u32, cap: u64) {
         tokio::time::sleep(MEMORY_POLL).await;
         match proc::rss_of_tree(pid) {
             Some(rss) if rss > cap => {
-                warn!(stage = "memory", rss, cap, "the extractor passed its memory cap; restarting it");
+                warn!(
+                    stage = "memory",
+                    rss, cap, "the extractor passed its memory cap; restarting it (requests in flight are asked again)"
+                );
+                live.recycled.store(true, Ordering::SeqCst);
                 live.kill().await;
                 break;
             }

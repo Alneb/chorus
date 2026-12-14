@@ -52,8 +52,11 @@ pub struct SinkArgs {
     #[arg(long, global = true, env = "CHORUS_LASTFM_AUTH_URL", default_value = lastfm::DEFAULT_AUTH_URL)]
     pub lastfm_auth_url: String,
     /// The installation's Last.fm API key (from last.fm/api/account/create; docs/DEPLOY.md).
-    #[arg(long, global = true, env = "CHORUS_LASTFM_API_KEY")]
+    #[arg(long, global = true, env = "CHORUS_LASTFM_API_KEY", conflicts_with = "lastfm_api_key_file")]
     pub lastfm_api_key: Option<String>,
+    /// Or a file holding it (one line), so it stays out of the service's definition.
+    #[arg(long, global = true, env = "CHORUS_LASTFM_API_KEY_FILE")]
+    pub lastfm_api_key_file: Option<PathBuf>,
     /// File holding that API account's shared secret (one line).
     #[arg(long, global = true, env = "CHORUS_LASTFM_SECRET_FILE")]
     pub lastfm_secret_file: Option<PathBuf>,
@@ -105,15 +108,22 @@ pub struct SinkConfig {
 
 impl SinkArgs {
     pub fn resolve(&self) -> anyhow::Result<SinkConfig> {
-        let lastfm = match (&self.lastfm_api_key, &self.lastfm_secret_file) {
+        let key = match (&self.lastfm_api_key, &self.lastfm_api_key_file) {
+            (Some(key), _) => Some(key.trim().to_owned()),
+            (None, Some(file)) => Some(crate::read_secret(file)?),
+            (None, None) => None,
+        };
+        let lastfm = match (key, &self.lastfm_secret_file) {
             (Some(key), Some(file)) => Some(LastFmApp {
                 url: self.lastfm_url.clone(),
                 auth_url: self.lastfm_auth_url.clone(),
-                api_key: Secret::new(key.trim().to_owned()),
+                api_key: Secret::new(key),
                 shared_secret: Secret::new(crate::read_secret(file)?),
             }),
             (None, None) => None,
-            _ => anyhow::bail!("Last.fm needs both --lastfm-api-key and --lastfm-secret-file"),
+            _ => anyhow::bail!(
+                "Last.fm needs both an API key (--lastfm-api-key or --lastfm-api-key-file) and --lastfm-secret-file"
+            ),
         };
         Ok(SinkConfig { lb_url: self.lb_url.clone(), lastfm })
     }

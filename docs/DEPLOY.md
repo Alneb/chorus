@@ -121,8 +121,9 @@ Basic login.
 
 People link their own ListenBrainz and Last.fm accounts (`chorusd sink …` or the API). Last.fm
 also needs an API account for the installation: create one at
-<https://www.last.fm/api/account/create>, then pass `--lastfm-api-key` and
-`--lastfm-secret-file` (a file holding the shared secret). Without it, Last.fm deliveries wait;
+<https://www.last.fm/api/account/create>, then pass `--lastfm-api-key` (or
+`--lastfm-api-key-file`, so the key stays out of the service's definition) and
+`--lastfm-secret-file` (a file holding the shared secret). Settings explains it to people while it is missing. Without it, Last.fm deliveries wait;
 ListenBrainz is unaffected. Details: [design/SCROBBLES.md](design/SCROBBLES.md).
 
 MusicBrainz lookups for listens the library can't match are **on by default** (the owner's
@@ -177,3 +178,4 @@ _Updated after session-017 — 2026-12-13 (the built-in contact; similar artists
 _Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._
 _Updated after session-017 — 2026-12-13 (the image on Debian 13)._
 _Updated after session-017 — 2026-12-13 (apps behind a login gate)._
+_Updated after session-017 — 2026-12-14 (the Last.fm API key from a file)._

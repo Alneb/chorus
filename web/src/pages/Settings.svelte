@@ -9,11 +9,19 @@
   import Scrobbling from "../lib/ui/settings/Scrobbling.svelte";
   import ThisDevice from "../lib/ui/settings/ThisDevice.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
-  const { user, admin }: { user: string; admin: boolean } = $props();
+  import { href, type SettingsTab } from "../lib/router.svelte";
+  const { user, admin, tab }: { user: string; admin: boolean; tab: SettingsTab } = $props();
+  const TABS: [SettingsTab, string][] = [["look", "Look"], ["playing", "Playing"], ["history", "Listening history"], ["apps", "Apps & passwords"], ["account", "Account"]];
 </script>
 
 <PageHead title="Settings" />
 <div class="settings">
+  <nav class="tabs" aria-label="Settings">
+    {#each TABS as [t, name] (t)}
+      <a href={href({ page: "settings", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
+    {/each}
+  </nav>
+  {#if tab === "look"}
   <fieldset>
     <legend>Colours</legend>
     <div class="themes">
@@ -33,17 +41,22 @@
     <legend>Layout</legend>
     {#each LAYOUTS as l (l)}<label class="choice"><input type="radio" name="layout" value={l} bind:group={prefs.layout} />{LAYOUT_NAMES[l]}</label>{/each}
   </fieldset>
+  {:else if tab === "playing"}
   <fieldset>
     <legend>Sound</legend>
     <label class="choice"><input type="checkbox" checked={player.levelling} onchange={(e) => { player.setLevelling(e.currentTarget.checked); }} />Play every song about as loud</label>
   </fieldset>
-  <ThisDevice />
   <Listening />
+  <ThisDevice />
   <CopyRules />
+  {:else if tab === "history"}
   <Scrobbling />
-  <Devices {admin} />
-  <Account {user} {admin} />
   <Totals />
+  {:else if tab === "apps"}
+  <Devices {admin} />
+  {:else}
+  <Account {user} {admin} />
+  {/if}
 </div>
 
 <style>

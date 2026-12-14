@@ -36,7 +36,8 @@ def mentions() -> tuple[list[tuple[Fn, Path]], dict[str, list[tuple[str, int, bo
     """Every bare-`pub`, non-test fn, and for each identifier where it appears: (file, line, in test)."""
     seen: dict[str, list[tuple[str, int, bool]]] = defaultdict(list)
     pubs: list[tuple[Fn, Path]] = []
-    for scan in scan_tree(ROOT / "crates"):
+    # The apps (Tauri) call client-core too: their uses count, and their own pub fns are checked.
+    for scan in [*scan_tree(ROOT / "crates"), *scan_tree(ROOT / "apps")]:
         rel = str(scan.path.relative_to(ROOT))
         raw = scan.path.read_text().splitlines()
         whole_test = "/tests/" in f"/{rel}" or "/benches/" in f"/{rel}"
