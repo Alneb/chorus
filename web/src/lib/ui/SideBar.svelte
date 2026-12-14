@@ -1,12 +1,13 @@
 <script lang="ts">
   import { playlists, type Playlist } from "../data";
   import { changes } from "../changes.svelte";
-  import { foldersIn, listsWithin, type Folder } from "../playlists";
+  import { add, editable, foldersIn, listsWithin, type Folder } from "../playlists";
   import { href, router, type Route, type SettingsTab } from "../router.svelte";
   import type { Me } from "../session";
   import { curation } from "../curation.svelte";
   import { notices } from "../notices.svelte";
-  import { newPlaylist } from "./actions";
+  import { newPlaylist, openMenu } from "./actions";
+  import { songDrop } from "./drag.svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import Load from "./Load.svelte";
@@ -80,7 +81,10 @@
 
 {#snippet list(p: Playlist)}
   {@const to = href({ page: "playlist", id: p.id })}
-  <a class="list" href={to} aria-current={router.path === to ? "page" : undefined}>
+  <!-- Songs dropped on a list of one's own join it; a right click gives the playlist's menu. -->
+  <a class="list" href={to} aria-current={router.path === to ? "page" : undefined}
+    oncontextmenu={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}
+    {@attach songDrop((tracks) => { notices.attempt(add(p, tracks)); }, editable(p))}>
     <span class="pic"><PlaylistPicture id={p.id} name={p.name} size={32} /></span>
     <span class="cut">{p.name}</span>
   </a>

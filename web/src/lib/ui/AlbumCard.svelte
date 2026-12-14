@@ -3,13 +3,14 @@
   import { notices } from "../notices.svelte";
   import { player } from "../player";
   import { href } from "../router.svelte";
-  import { songMenu } from "./actions";
+  import { openMenu } from "./actions";
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
   import Icon from "./Icon.svelte";
 
   /** `owned`: says so, where albums that aren't here stand beside it. */
-  const { album, note, owned = false }: { owned?: boolean; album: Pick<Album, "id" | "name" | "artist" | "cover_url">; note?: string | undefined } = $props();
+  const { album, note, owned = false }: { owned?: boolean; album: Pick<Album, "id" | "name" | "artist" | "cover_url"> & { artist_id?: Album["artist_id"] }; note?: string | undefined } = $props();
+  const more = (e: MouseEvent): void => { openMenu(e, { kind: "album", album: { id: album.id, name: album.name, artist: album.artist, artist_id: album.artist_id ?? null } }); };
 
   async function play(): Promise<void> {
     const { tracks } = await open(album.id);
@@ -21,10 +22,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="card"
-  oncontextmenu={(e) => {
-    e.preventDefault();
-    notices.attempt(open(album.id).then((p) => { songMenu(e, p.tracks); }));
-  }}
+  oncontextmenu={more}
 >
   <div class="pic">
     <a href={href({ page: "album", id: album.id })} tabindex="-1" aria-hidden="true">
@@ -35,7 +33,10 @@
       <Icon name="play" fill />
     </button>
   </div>
-  <a href={href({ page: "album", id: album.id })}><b class="cut">{album.name}<Latin text={album.name} /></b></a>
+  <span class="name">
+    <a href={href({ page: "album", id: album.id })}><b class="cut">{album.name}<Latin text={album.name} /></b></a>
+    <button type="button" class="round dots" aria-label="More about {album.name}" onclick={more}><Icon name="more" size={18} /></button>
+  </span>
   <small class="cut">{note ?? album.artist}</small>
 </div>
 
@@ -71,6 +72,31 @@
   .card:hover .play,
   .play:focus-visible {
     opacity: 1;
+  }
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .name a {
+    flex: 1;
+    min-width: 0;
+  }
+  .dots {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    opacity: 0;
+  }
+  .card:hover .dots,
+  .dots:focus-visible {
+    opacity: 1;
+  }
+  /* A touch screen opens the menu with a long press (the right click of touch). */
+  @media (hover: none) {
+    .dots {
+      display: none;
+    }
   }
   @media (hover: none) {
     .play {

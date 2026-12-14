@@ -1,0 +1,202 @@
+# A tag `vX.Y.Z` is a release (the tag is the maintainer's go-ahead; adapted from Atlas's release.yml):
+# every package is built here, then one job publishes them as the GitHub release. The server image
+# (`:X.Y.Z`, `:latest`) comes from image.yml on the same tag. By hand (workflow_dispatch) everything is
+# built and kept as the run's artifacts, and nothing is published: a dry run before tagging.
+#   - chorusd (server) and chorus (terminal client): Linux x86_64 (required) and aarch64 (optional),
+#     one .tar.gz each with README and LICENSE, plus SHA256SUMS
+#   - the desktop app (apps/chorus): Linux .deb, .rpm and .AppImage (required)
+#   - the phone app: android.yml's signed APK (optional: no key secret, no APK)
+# The release's text is the annotated tag's message less its first line; with none, GitHub's list of
+# the commits since the last release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# What is shipped: Cargo.toml's release profile (fat LTO, one codegen unit), as image.yml does on a tag.
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      # The tag must say what Cargo.toml says: a release named 0.2.0 whose binaries print 0.1.9 is a lie
+      # nobody notices until a bug report. By hand: Cargo.toml's version.
+      - id: v
+        run: |
+          cargo_version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml)
+          [[ -n "$cargo_version" ]] || { echo "::error::no [workspace.package] version in Cargo.toml"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag=${GITHUB_REF_NAME#v}
+            [[ "$tag" == "$cargo_version" ]] || { echo "::error::tag v$tag but Cargo.toml says $cargo_version: bump [workspace.package] version first"; exit 1; }
+          fi
+          echo "version=$cargo_version" >> "$GITHUB_OUTPUT"
+          echo "[release] version $cargo_version"
+
+  binaries:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04, required: true }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, required: false }
+    runs-on: ${{ matrix.runner }}
+    # aarch64 may wait for a runner or fail on its own: the release goes out without it (publish job)
+    continue-on-error: ${{ !matrix.required }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/system-libs
+        timeout-minutes: 15
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-cache
+        with:
+          image: ${{ matrix.runner }}
+      - name: Build chorusd and chorus
+        run: cargo build --release --locked -p chorus-server -p chorus-tui
+      - name: Pack
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          for bin in chorusd chorus; do
+            dir="$bin-$VERSION-${{ matrix.arch }}-linux"
+            mkdir -p "$RUNNER_TEMP/$dir"
+            strip -o "$RUNNER_TEMP/$dir/$bin" "target/release/$bin"
+            cp README.md LICENSE "$RUNNER_TEMP/$dir/"
+            "$RUNNER_TEMP/$dir/$bin" --version
+            tar -C "$RUNNER_TEMP" -czf "$out/$dir.tar.gz" "$dir"
+          done
+          ls -l "$out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out/*.tar.gz
+          if-no-files-found: error
+
+  desktop:
+    needs: version
+    # 22.04: an AppImage runs on systems at least as new as the one it was built on
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/system-libs
+        timeout-minutes: 15
+      # Tauri 2's Linux prerequisites (https://v2.tauri.app/start/prerequisites/) and rpm for the .rpm
+      - name: Desktop libraries
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev file rpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-cache
+        with:
+          image: ubuntu-22.04
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web --no-audit --no-fund
+      - name: Tauri's command line
+        run: cargo install tauri-cli --version "2.11.2" --locked
+      # The tag's version goes into the app (tauri.conf.json's own is a placeholder), so the packages,
+      # the About box and the update check all say the released one.
+      - name: Build the desktop packages
+        working-directory: apps/chorus
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\"}"
+      - name: Collect
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          find apps/chorus/target/release/bundle \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} "$out/" \;
+          ls -l "$out"
+          for ext in deb rpm AppImage; do ls "$out"/*."$ext" > /dev/null || { echo "::error::no .$ext was built"; exit 1; }; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+
+  android:
+    needs: version
+    uses: ./.github/workflows/android.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  publish:
+    needs: [version, binaries, desktop, android]
+    # also when an optional build (aarch64, the APK) failed: what is required is checked below
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.desktop.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      # The text: the annotated tag's message less its title line, read through the API (a checkout can
+      # turn an annotated tag into a lightweight one). None: GitHub lists the commits.
+      - name: Release notes from the tag
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")
+          if [ "$(jq -r .object.type <<<"$ref")" = tag ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/$(jq -r .object.sha <<<"$ref")" --jq .message | sed '1,2d' > notes.md
+          fi
+          touch notes.md
+          [ -s notes.md ] || { echo "generate=true" >> "$GITHUB_OUTPUT"; echo "::warning::$TAG has no message: the release lists the commits"; }
+      # Required files must be there; an optional platform that failed is left out and named in the text.
+      - name: Files to publish
+        id: files
+        run: |
+          shopt -s globstar nullglob
+          required=('artifacts/binaries-x86_64/chorusd-*.tar.gz' 'artifacts/binaries-x86_64/chorus-*.tar.gz'
+            'artifacts/desktop-linux/*.deb' 'artifacts/desktop-linux/*.rpm' 'artifacts/desktop-linux/*.AppImage')
+          optional=('artifacts/binaries-aarch64/*.tar.gz' 'artifacts/chorus-apk/*.apk')
+          list=() missing=()
+          for pat in "${required[@]}"; do
+            # shellcheck disable=SC2086 # meant to glob
+            set -- $pat
+            [ $# -gt 0 ] || { echo "::error::no file for $pat"; exit 1; }
+            list+=("$@")
+          done
+          for pat in "${optional[@]}"; do
+            # shellcheck disable=SC2086 # meant to glob
+            set -- $pat
+            if [ $# -gt 0 ]; then list+=("$@"); else missing+=("$pat"); echo "::warning::no file for $pat: published without it"; fi
+          done
+          # the names as downloaded (no artifact folder)
+          sha256sum "${list[@]}" | sed 's|  artifacts/[^/]*/|  |' > artifacts/SHA256SUMS
+          list+=(artifacts/SHA256SUMS)
+          cat artifacts/SHA256SUMS
+          { echo "list<<EOF"; printf '%s\n' "${list[@]}"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          if [ ${#missing[@]} -gt 0 ]; then
+            printf '\n**Not in this release yet** (their build did not finish):\n' >> notes.md
+            for pat in "${missing[@]}"; do echo "- \`$pat\`" >> notes.md; done
+          fi
+      - name: Release
+        uses: softprops/action-gh-release@v3
+        with:
+          fail_on_unmatched_files: true
+          make_latest: true
+          body_path: notes.md
+          generate_release_notes: ${{ steps.notes.outputs.generate == 'true' }}
+          files: ${{ steps.files.outputs.list }}
