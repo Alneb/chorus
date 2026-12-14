@@ -6,7 +6,7 @@
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
-  import { add, editable, move } from "../lib/playlists";
+  import { add, editable, find, match, move } from "../lib/playlists";
   import { openMenu } from "../lib/ui/actions";
   import { songDrop } from "../lib/ui/drag.svelte";
   import Icon from "../lib/ui/Icon.svelte";
@@ -20,6 +20,7 @@
   import SortBy from "../lib/ui/SortBy.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
   import { arranged, OWN, trackKeys, type Choice } from "../lib/view";
+  import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
 
   let choice: Choice = $state.raw(OWN);
@@ -28,15 +29,49 @@
   // Asked again after each change, with the old list on screen until the new one is there.
   const load = $derived.by(() => {
     void changes.playlists;
-    return () => playlist(id);
+    return async () => {
+      const got = await playlist(id);
+      notices.attempt(lookUp(got.entries));
+      return got;
+    };
   });
 
   interface Row { entry: Entry; track: Track }
 
-  /** The songs the library has, in the order chosen; they play in the order shown. */
+  /** What plays an entry: its song, sure or the best guess (`track` from a server before `song`). */
+  const playing = (e: Entry): Track | undefined => trackOf(e.song) ?? e.track ?? undefined;
+
+  /** The songs that play, in the order chosen; they play in the order shown. A best guess is a song
+   *  like the others, with its “?”. */
   function here(entries: readonly Entry[], by: Choice): Row[] {
-    const held = entries.flatMap((entry) => (entry.track ? [{ entry, track: entry.track }] : []));
+    const held = entries.flatMap((entry) => {
+      const track = playing(entry);
+      return track === undefined ? [] : [{ entry, track }];
+    });
     return arranged(held, ({ track, entry }) => ({ ...trackKeys(track), added: entry.added_at }), by);
+  }
+
+  /** The “?” of a row that is the best guess; the answer is kept when the list is one's own. */
+  function doubt(rows: readonly Row[], i: number, mine: boolean): ((e: MouseEvent) => void) | undefined {
+    const s = rows[i]?.entry.song;
+    const entry = rows[i]?.entry;
+    if (!guessed(s) || entry === undefined || !mine) return undefined;
+    return (e) => { chooseGuess(e, s, (t) => match(id, entry.id, t.recording)); };
+  }
+
+  /** Songs on screen nobody looked up yet are looked up now, a few at a time (the background
+   *  sweep does the rest). Asked once per entry and visit. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  const asked = new Set<Entry["id"]>();
+  async function lookUp(entries: readonly Entry[]): Promise<void> {
+    const due = entries.filter((e) => playing(e) === undefined && unasked(e.song) && !asked.has(e.id)).slice(0, 10);
+    let changed = false;
+    for (const e of due) {
+      asked.add(e.id);
+      const found = await find(id, e.id).catch(() => undefined);
+      changed ||= found !== undefined && (found.outcome === "found" || found.outcome === "unsure");
+    }
+    if (changed) changes.saw("playlists");
   }
 
   const moveTo = (rows: readonly Row[], from: number, to: number): void => {
@@ -62,7 +97,7 @@
     {@const mine = editable(p)}
     {@const ordered = mine && choice.by === "own" && !choice.reversed}
     {@const ids = tracks.map((t) => t.id)}
-    {@const missing = entries.filter((e) => !e.track)}
+    {@const missing = entries.filter((e) => playing(e) === undefined)}
     <PageHead title={p.name}>
       {#snippet picture()}<Quad {tracks} name={p.name} size={216} />{/snippet}
       <p class="soft">
@@ -91,6 +126,7 @@
         play={(i) => { player.play({ kind: "playlist", id }, ids, i); }}
         place={(picked) => placeOf(p, rows, picked, ordered)}
         {...ordered ? { move: (from: number, to: number) => { moveTo(rows, from, to); } } : {}}
+        doubt={(i) => doubt(rows, i, mine)}
       />
     {/if}
     </div>
