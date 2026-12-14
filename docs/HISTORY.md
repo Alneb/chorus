@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 19:48:46 CET
+Last regenerated: 2026-12-14 20:29:36 CET
 
 ## Summary
 
-- Commits: 881
+- Commits: 890
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,78 +13,91 @@ Last regenerated: 2026-12-14 19:48:46 CET
 ## Graph
 
 ```
-* f13822cd 2026-12-14 alneb  (HEAD -> main) fix(discover): covers for albums listed by MusicBrainz or the catalogue
-* d5a11fcb 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
-* 06779167 2026-12-14 alneb  chore(debt): accept one clippy allow — CopyDto's four independent facts
-* de168a1e 2026-12-14 alneb  refactor(server): the watcher flag in its own args group; no new clippy allow
-* 9f8264c6 2026-12-14 alneb  docs: history
-* b16c6d41 2026-12-14 alneb  feat: a stream's codec is a guess until it plays; formats name the provider and files get a disc
-* 6b2b072a 2026-12-14 alneb  feat(server): the library is watched; a change starts one scan after a quiet moment
-* 8e7be401 2026-12-14 alneb  fix(web): a found album's address is a page, not a missing file (the 404 on /found/album/…)
-| * 77cb2fbe 2026-12-14 alneb  (origin/work/backend-feedback, worktree-agent-a8c4102b77fcf5ed1) fix(suggestions): the day's albums to try wait for MusicBrainz and never search the streaming providers (a burst of 40 artists' provider searches stalled the shared extractor on the live server)
-| * 77d7704e 2026-12-14 alneb  fix(extract): a slow search no longer kills the shared extractor and pauses every provider: requests queue for the sidecar's workers (their deadline starts when sent), two timeouts only ping it (killed when the ping goes unanswered), and a restart or a full queue is Busy, which no provider's breaker counts
-| * 27459e62 2026-12-14 alneb  fix(web): a change on the server drops only the kept answers that show it (background lyrics, loudness and pictures no longer make every page, provider searches included, ask again every 30 s); a song's streaming versions are kept like the rest
-| *   8f7d0e47 2026-12-14 alneb  Merge main into the backend-feedback worktree
-| |\  
-| |/  
-|/|   
-| * dd47b9d1 2026-12-14 alneb  wip(covers): picture URLs repeat within a week window and are kept immutable; clients round sizes to the server's edges (recovered from the killed agent)
-| | * 6c92a234 2026-12-14 alneb  (origin/work/web-feedback, worktree-agent-a97dbb8d9a240973d) feat(web): album cards link their artist; docs: WEB §6, REFACTOR-phone-ui (prior art, choices), credits, gaps G-390–G-399
-| | * 85f1cdd7 2026-12-14 alneb  feat(web): names always go to their page (one link helper, To and SongNames), a source mark on every song row (file or which service), one sort control remembered per view (album, playlist, artist, search, loved, history), page headers in one order (Play, Shuffle, love, keep, ··· then the view controls apart), a richer history (playing now on top, covers, links, source, length), Connect from the phone's mini player and Now page, a bottom-sheet menu on phones, 44 px touch targets; the global song-row rules renamed .song-row (they lit up the player bar on hover)
-| | *   375ca2b3 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a97dbb8d9a240973d
-| | |\  
-| |_|/  
-|/| |   
-* | | 40d34cc2 2026-12-14 alneb  docs: history
-* | | 6ae604d7 2026-12-14 alneb  docs: history
-* | |   cd3de61b 2026-12-14 alneb  Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
-|\ \ \  
-| * | | 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
-| * | | 80e4146f 2026-12-14 alneb  feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
-| |/ /  
-* | | 814bd3cf 2026-12-14 alneb  docs: history
-* | | 8261564c 2026-12-14 alneb  fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
-| | * 7e1c66b1 2026-12-14 alneb  feat(web): the pairing page is a real page: the sign-in card, the code typed big in the device's shape, what asks in plain words (its name and kind, when and from where, how long the code still works, a warning when it asks to manage the server), Approve and Deny, a done state, refusals in words; it works signed out and on a phone. One sign-in frame for the web, the apps and /pair; safe-area tokens that are nothing in the app
-| |/  
-|/|   
-* | bec8cbdc 2026-12-14 alneb  docs: history
-* |   9fe3011f 2026-12-14 alneb  Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
+* bb482abe 2026-12-14 alneb  (HEAD -> main) chore(debt): accept split_candidates 10 → 11: crates/chorus-services/src/whole.rs became one with f13822cd (found-album pictures); the backend-feedback work moves the picture code into its own module and pays it back
+*   7e1714bc 2026-12-14 alneb  (origin/work/web-feedback, worktree-agent-a97dbb8d9a240973d) Merge remote-tracking branch 'origin/main' into worktree-agent-a97dbb8d9a240973d
+|\  
+* | 6de2f8f2 2026-12-14 alneb  refactor(web): one Beat component for the playing bars (song lists and History) and one stored.ts for this browser's kept choices (prefs and sorts): the two copies the debt gate counted; a kept sort is checked before it is used
+* | 114d555e 2026-12-14 alneb  fix(web): the icons sit in web/public and chorusd serves them at the root (/favicon.ico, /favicon.svg, /apple-touch-icon.png, icon-192/512, manifest.webmanifest: ROOT_FILES in web_ui.rs, with a test); a web manifest for a phone's home screen; icons.sh writes there; ICON.md says why
+* | 6c92a234 2026-12-14 alneb  feat(web): album cards link their artist; docs: WEB §6, REFACTOR-phone-ui (prior art, choices), credits, gaps G-390–G-399
+* | 85f1cdd7 2026-12-14 alneb  feat(web): names always go to their page (one link helper, To and SongNames), a source mark on every song row (file or which service), one sort control remembered per view (album, playlist, artist, search, loved, history), page headers in one order (Play, Shuffle, love, keep, ··· then the view controls apart), a richer history (playing now on top, covers, links, source, length), Connect from the phone's mini player and Now page, a bottom-sheet menu on phones, 44 px touch targets; the global song-row rules renamed .song-row (they lit up the player bar on hover)
+* |   375ca2b3 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a97dbb8d9a240973d
 |\ \  
-| * | 65584bb7 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
-| * |   6e826195 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a5bf955cc0012508f
-| |\ \  
-| * | | 7b136491 2026-12-14 alneb  fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
-| * | | 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
-* | | | a97b81e6 2026-12-14 alneb  docs: history
-* | | |   807c821c 2026-12-14 alneb  Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
-|\ \ \ \  
-| * | | | ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
-| * | | | 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
-| * | | | d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
-| * | | |   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
-| |\ \ \ \  
-| | | |/ /  
-| | |/| |   
-| * | | | eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
-| * | | | 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
-| | |/ /  
-| |/| |   
-* | | | 2b3ed4ac 2026-12-14 alneb  docs: history
-* | | | 035ccbdb 2026-12-14 alneb  fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+* | | 7e1c66b1 2026-12-14 alneb  feat(web): the pairing page is a real page: the sign-in card, the code typed big in the device's shape, what asks in plain words (its name and kind, when and from where, how long the code still works, a warning when it asks to manage the server), Approve and Deny, a done state, refusals in words; it works signed out and on a phone. One sign-in frame for the web, the apps and /pair; safe-area tokens that are nothing in the app
+| | | * bd2749f1 2026-12-14 alneb  (origin/work/backend-feedback, worktree-agent-a8c4102b77fcf5ed1) fix(covers): pictures of listed records through the picture sources (the catalogue's image tables, the Cover Art Archive adapter), 404 and remembered when none; provider only as fallback; fix(match): a live album's song row is live, versions ordered by version fit, covers last, then length
+| | | * 27e53ed0 2026-12-14 alneb  feat(api): /cover/record serves the pictures of records the library lacks; artists on Discover and on artist pages carry picture_url; OpenAPI and the web client regenerated; docs: REFACTOR-backend-feedback, G-380–G-388, review-classes.sql
+| | | *   d1c50021 2026-12-14 alneb  Merge origin/main (session 026's found-cover Picture) into the backend-feedback work: found pictures are cached by chorusd, records main's token doesn't cover (artists, catalogue albums) get /cover/record
+| | | |\  
+| | | |/  
+| | |/|   
+| | * | aaaeb166 2026-12-14 alneb  (origin/main, origin/HEAD, worktree-agent-adbafdccd4ae1b92a, worktree-agent-a59cc6904e7585582) docs: history
+| | * | f13822cd 2026-12-14 alneb  fix(discover): covers for albums listed by MusicBrainz or the catalogue
+| | * | d5a11fcb 2026-12-14 alneb  docs: history
+| | * | 06779167 2026-12-14 alneb  chore(debt): accept one clippy allow — CopyDto's four independent facts
+| | * | de168a1e 2026-12-14 alneb  refactor(server): the watcher flag in its own args group; no new clippy allow
+| | * | 9f8264c6 2026-12-14 alneb  docs: history
+| | * | b16c6d41 2026-12-14 alneb  feat: a stream's codec is a guess until it plays; formats name the provider and files get a disc
+| | * | 6b2b072a 2026-12-14 alneb  feat(server): the library is watched; a change starts one scan after a quiet moment
+| | * | 8e7be401 2026-12-14 alneb  fix(web): a found album's address is a page, not a missing file (the 404 on /found/album/…)
 | |/ /  
-|/| |   
-* | | b8bf0cdf 2026-12-14 alneb  docs: history
-* | | f6ee0324 2026-12-14 alneb  feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
-* | | 346ba67a 2026-12-14 alneb  docs: history
-* | |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
-|\ \ \  
+| | * 2d10db96 2026-12-14 alneb  wip(pictures): record picture route and picture URLs on artists (before merging main)
+| | * a5bb11cd 2026-12-14 alneb  feat(pictures): pictures of what the library lacks (an album on an artist's page, a suggested artist) from the Cover Art Archive, Wikidata, fanart.tv and the catalogue file's images, fetched once and kept in the art cache; owned albums and artists fall back to the catalogue's pictures; two slow Discover queries rewritten (EXPLAIN before/after)
+| | * 77cb2fbe 2026-12-14 alneb  fix(suggestions): the day's albums to try wait for MusicBrainz and never search the streaming providers (a burst of 40 artists' provider searches stalled the shared extractor on the live server)
+| | * 77d7704e 2026-12-14 alneb  fix(extract): a slow search no longer kills the shared extractor and pauses every provider: requests queue for the sidecar's workers (their deadline starts when sent), two timeouts only ping it (killed when the ping goes unanswered), and a restart or a full queue is Busy, which no provider's breaker counts
+| | * 27459e62 2026-12-14 alneb  fix(web): a change on the server drops only the kept answers that show it (background lyrics, loudness and pictures no longer make every page, provider searches included, ask again every 30 s); a song's streaming versions are kept like the rest
+| | *   8f7d0e47 2026-12-14 alneb  Merge main into the backend-feedback worktree
+| | |\  
 | | |/  
 | |/|   
-| * | 89f49bca 2026-12-14 alneb  docs: history
-| * | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
+| * | 40d34cc2 2026-12-14 alneb  docs: history
+| * | 6ae604d7 2026-12-14 alneb  docs: history
+| * |   cd3de61b 2026-12-14 alneb  Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
+| |\ \  
+| | * | 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
+| | * | 80e4146f 2026-12-14 alneb  feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
+| * | | 814bd3cf 2026-12-14 alneb  docs: history
+| * | | 8261564c 2026-12-14 alneb  fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
+|/ / /  
+* | | bec8cbdc 2026-12-14 alneb  docs: history
+* | |   9fe3011f 2026-12-14 alneb  Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
+|\ \ \  
+| * | | 65584bb7 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
+| * | |   6e826195 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a5bf955cc0012508f
+| |\ \ \  
+| * | | | 7b136491 2026-12-14 alneb  fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
+| * | | | 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+* | | | | a97b81e6 2026-12-14 alneb  docs: history
+* | | | |   807c821c 2026-12-14 alneb  Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
+|\ \ \ \ \  
+| * | | | | ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
+| * | | | | 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
+| * | | | | d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
+| * | | | |   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
+| |\ \ \ \ \  
+| | | |/ / /  
+| | |/| | |   
+| * | | | | eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
+| * | | | | 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+| | |/ / /  
+| |/| | |   
+* | | | | 2b3ed4ac 2026-12-14 alneb  docs: history
+* | | | | 035ccbdb 2026-12-14 alneb  fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+| |/ / /  
+|/| | |   
+* | | | b8bf0cdf 2026-12-14 alneb  docs: history
+* | | | f6ee0324 2026-12-14 alneb  feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
+* | | | 346ba67a 2026-12-14 alneb  docs: history
+* | | |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
+|\ \ \ \  
+| | |/ /  
+| |/| |   
+* | | | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+* | | | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
+| |/ /  
+|/| |   
+| | * dd47b9d1 2026-12-14 alneb  wip(covers): picture URLs repeat within a week window and are kept immutable; clients round sizes to the server's edges (recovered from the killed agent)
 | |/  
-* | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
-* | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
+| * 89f49bca 2026-12-14 alneb  docs: history
+| * cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
 |/  
 * e623994c 2026-12-14 alneb  docs: history
 * cf7d680c 2026-12-14 alneb  feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
@@ -1654,6 +1667,59 @@ Last regenerated: 2026-12-14 19:48:46 CET
 
 ## Commits with stats
 
+### bb482abe — chore(debt): accept split_candidates 10 → 11: crates/chorus-services/src/whole.rs became one with f13822cd (found-album pictures); the backend-feedback work moves the picture code into its own module and pays it back
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/DEBT.md            | 5 +++--
+ docs/debt-baseline.json | 2 +-
+ 2 files changed, 4 insertions(+), 3 deletions(-)
+
+### 7e1714bc — Merge remote-tracking branch 'origin/main' into worktree-agent-a97dbb8d9a240973d
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 6de2f8f2 — refactor(web): one Beat component for the playing bars (song lists and History) and one stored.ts for this browser's kept choices (prefs and sorts): the two copies the debt gate counted; a kept sort is checked before it is used
+
+- Author: alneb
+- Date: 2026-12-14
+
+ web/src/lib/prefs.svelte.ts      | 10 ++--------
+ web/src/lib/stored.ts            | 21 +++++++++++++++++++++
+ web/src/lib/ui/Beat.svelte       | 38 ++++++++++++++++++++++++++++++++++++++
+ web/src/lib/ui/SongTable.svelte  | 31 ++-----------------------------
+ web/src/lib/ui/sorting.svelte.ts | 28 +++++++++++-----------------
+ web/src/pages/History.svelte     | 32 ++------------------------------
+ 6 files changed, 76 insertions(+), 84 deletions(-)
+
+### 114d555e — fix(web): the icons sit in web/public and chorusd serves them at the root (/favicon.ico, /favicon.svg, /apple-touch-icon.png, icon-192/512, manifest.webmanifest: ROOT_FILES in web_ui.rs, with a test); a web manifest for a phone's home screen; icons.sh writes there; ICON.md says why
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-server/src/web_ui.rs             |  26 ++++++++++++++++++++++++-
+ docs/design/ICON.md                            |  11 ++++++++---
+ docs/scripts/icons.sh                          |  14 ++++++++-----
+ web/index.html                                 |   8 +++++---
+ web/{src/icons => public}/apple-touch-icon.png | Bin
+ web/{src/icons => public}/favicon.ico          | Bin
+ web/{src/icons => public}/favicon.svg          |   0
+ web/public/icon-192.png                        | Bin 0 -> 9444 bytes
+ web/public/icon-512.png                        | Bin 0 -> 32731 bytes
+ web/public/manifest.webmanifest                |  15 ++++++++++++++
+ web/src/pages/History.svelte                   |   2 +-
+ 11 files changed, 63 insertions(+), 13 deletions(-)
+
+### aaaeb166 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++-----
+ 1 file changed, 31 insertions(+), 5 deletions(-)
+
 ### f13822cd — fix(discover): covers for albums listed by MusicBrainz or the catalogue
 
 - Author: alneb
@@ -1757,6 +1823,70 @@ Last regenerated: 2026-12-14 19:48:46 CET
  crates/chorus-server/src/web_ui.rs | 25 ++++++++++++++++++++++---
  1 file changed, 22 insertions(+), 3 deletions(-)
 
+### 6c92a234 — feat(web): album cards link their artist; docs: WEB §6, REFACTOR-phone-ui (prior art, choices), credits, gaps G-390–G-399
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/CREDITS.md                 |  9 +++++++++
+ docs/GAPS.md                    | 17 +++++++++++++---
+ docs/INDEX.md                   |  3 +++
+ docs/REFACTOR-phone-ui.md       | 44 +++++++++++++++++++++++++++++++++++++++++
+ docs/design/WEB.md              | 33 +++++++++++++++++++++++++++++++
+ web/src/lib/ui/AlbumCard.svelte |  9 ++++++++-
+ 6 files changed, 111 insertions(+), 4 deletions(-)
+
+### 85f1cdd7 — feat(web): names always go to their page (one link helper, To and SongNames), a source mark on every song row (file or which service), one sort control remembered per view (album, playlist, artist, search, loved, history), page headers in one order (Play, Shuffle, love, keep, ··· then the view controls apart), a richer history (playing now on top, covers, links, source, length), Connect from the phone's mini player and Now page, a bottom-sheet menu on phones, 44 px touch targets; the global song-row rules renamed .song-row (they lit up the player bar on hover)
+
+- Author: alneb
+- Date: 2026-12-14
+
+ web/src/Shell.svelte              |  10 +-
+ web/src/lib/actions/model.test.ts |   9 +-
+ web/src/lib/actions/model.ts      |  16 +++
+ web/src/lib/format.ts             |   6 --
+ web/src/lib/ui/AlbumCard.svelte   |  15 +++
+ web/src/lib/ui/HistoryHead.svelte |  32 +++++-
+ web/src/lib/ui/LibraryHead.svelte |   2 +-
+ web/src/lib/ui/MenuHost.svelte    |  48 ++++++++-
+ web/src/lib/ui/NowPanel.svelte    |   9 +-
+ web/src/lib/ui/PageHead.svelte    |  26 ++++-
+ web/src/lib/ui/PlayerBar.svelte   |  53 +++++-----
+ web/src/lib/ui/SideBar.svelte     |  14 +--
+ web/src/lib/ui/SongNames.svelte   |  29 ++++++
+ web/src/lib/ui/SongTable.svelte   |  45 ++++++---
+ web/src/lib/ui/SortBy.svelte      |  49 +++++----
+ web/src/lib/ui/Source.svelte      |  36 +++++++
+ web/src/lib/ui/Stars.svelte       |   5 +
+ web/src/lib/ui/StreamRow.svelte   |  11 +-
+ web/src/lib/ui/To.svelte          |  34 +++++++
+ web/src/lib/ui/UpNext.svelte      |  17 ++--
+ web/src/lib/ui/actions.ts         |  20 +++-
+ web/src/lib/ui/devices.test.ts    |  24 +++++
+ web/src/lib/ui/devices.ts         |  13 +++
+ web/src/lib/ui/icons.ts           |   2 +
+ web/src/lib/ui/links.test.ts      |  23 +++++
+ web/src/lib/ui/links.ts           |  14 +++
+ web/src/lib/ui/menu.svelte.ts     |   9 +-
+ web/src/lib/ui/sorting.svelte.ts  |  75 ++++++++++++++
+ web/src/lib/ui/you.ts             |  29 ++++++
+ web/src/pages/Album.svelte        |   9 +-
+ web/src/pages/Artist.svelte       |   9 +-
+ web/src/pages/History.svelte      | 206 ++++++++++++++++++++++++++++++--------
+ web/src/pages/Home.svelte         |  25 +++--
+ web/src/pages/Loved.svelte        |   6 +-
+ web/src/pages/Now.svelte          | 202 +++++++++++++++++++++++++++++--------
+ web/src/pages/Playlist.svelte     |  14 +--
+ web/src/pages/Playlists.svelte    |   8 +-
+ web/src/pages/Search.svelte       |  10 +-
+ web/src/styles/base.css           |  39 +++++++-
+ 39 files changed, 975 insertions(+), 228 deletions(-)
+
+### 375ca2b3 — Merge branch 'main' into worktree-agent-a97dbb8d9a240973d
+
+- Author: alneb
+- Date: 2026-12-14
+
 ### 40d34cc2 — docs: history
 
 - Author: alneb
@@ -1795,6 +1925,21 @@ Last regenerated: 2026-12-14 19:48:46 CET
  apps/chorus/android/chorus-rules.pro |  7 +++++++
  apps/chorus/build.sh                 |  1 +
  3 files changed, 32 insertions(+), 1 deletion(-)
+
+### 7e1c66b1 — feat(web): the pairing page is a real page: the sign-in card, the code typed big in the device's shape, what asks in plain words (its name and kind, when and from where, how long the code still works, a warning when it asks to manage the server), Approve and Deny, a done state, refusals in words; it works signed out and on a phone. One sign-in frame for the web, the apps and /pair; safe-area tokens that are nothing in the app
+
+- Author: alneb
+- Date: 2026-12-14
+
+ web/index.html                 |   2 +-
+ web/src/App.svelte             |  60 +++------
+ web/src/Pair.svelte            | 277 +++++++++++++++++++++++++++++++++--------
+ web/src/lib/SignInFrame.svelte |  62 +++++++++
+ web/src/lib/pairing.test.ts    |  58 +++++++++
+ web/src/lib/pairing.ts         |  84 +++++++++++++
+ web/src/main.ts                |   3 +
+ web/src/styles/tokens.css      |  14 +++
+ 8 files changed, 463 insertions(+), 97 deletions(-)
 
 ### 66f37897 — docs: history
 
@@ -15085,6 +15230,6 @@ Last regenerated: 2026-12-14 19:48:46 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [ahead 1]
+## main...origin/main [adelante 8]
  M docs/HISTORY.md
 ```

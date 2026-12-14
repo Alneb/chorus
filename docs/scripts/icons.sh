@@ -43,10 +43,14 @@ for d in mdpi:24 hdpi:36 xhdpi:48 xxhdpi:72 xxxhdpi:96; do
   magick "$tmp/stat.png" -fill white -colorize 100 "$icons/android/drawable-$dpi/ic_stat_chorus.png"
 done
 
-log "web: favicon.svg, favicon.ico, apple-touch-icon.png into web/src/icons"
-cp "$master/chorus.svg" "$root/web/src/icons/favicon.svg"
+# web/public is copied as is to the build's root, where chorusd serves these by their own names
+# (crates/chorus-server/src/web_ui.rs ROOT_FILES): a browser asks for /favicon.ico whatever the page links.
+log "web: favicon.svg, favicon.ico, apple-touch-icon.png, icon-192/512.png into web/public"
+web=$root/web/public
+cp "$master/chorus.svg" "$web/favicon.svg"
 for s in 16 32 48; do rsvg-convert -w $s -h $s "$master/chorus.svg" -o "$tmp/ico-$s.png"; done
-magick "$tmp"/ico-16.png "$tmp"/ico-32.png "$tmp"/ico-48.png "$root/web/src/icons/favicon.ico"
-rsvg-convert -w 180 -h 180 "$master/chorus.svg" -o "$root/web/src/icons/apple-touch-icon.png"
+magick "$tmp"/ico-16.png "$tmp"/ico-32.png "$tmp"/ico-48.png "$web/favicon.ico"
+rsvg-convert -w 180 -h 180 "$master/chorus.svg" -o "$web/apple-touch-icon.png"
+for s in 192 512; do rsvg-convert -w $s -h $s "$master/chorus.svg" -o "$web/icon-$s.png"; done
 
-log "done: $(find "$icons" "$root/web/src/icons" -newer "$tmp/chorus-1024.png" -type f | wc -l) files written"
+log "done: $(find "$icons" "$web" -newer "$tmp/chorus-1024.png" -type f | wc -l) files written"
