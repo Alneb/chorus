@@ -166,7 +166,7 @@
           <span class="sign" class:still={!player.playing}><i></i><i></i><i></i></span>
           <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? playing.release ?? playing.title} size={56} /></a>
           {#if t !== undefined}<SongNames {t} />{:else}<span class="names"><b class="cut">{playing.title}</b><small class="cut soft">{[playing.artist, playing.release ?? ""].filter((x) => x !== "").join(" · ")}</small></span>{/if}
-          <small class="soft">{#if t !== undefined}<Source streamed={t.streamed} named /> · {/if}since {new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
+          <small class="soft">{#if t !== undefined}<Source streamed={t.streamed} named />&nbsp;·&nbsp;{/if}since {new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
         </div>
       </section>
     {/if}

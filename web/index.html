@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <title>chorus</title>
-    <link rel="icon" href="/src/icons/favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="/src/icons/favicon.ico" sizes="48x48" />
-    <link rel="apple-touch-icon" href="/src/icons/apple-touch-icon.png" />
+    <!-- web/public, served at the root by chorusd (web_ui.rs ROOT_FILES) and by Vite's dev server. -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
     <div id="app"></div>
