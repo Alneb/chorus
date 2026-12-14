@@ -9,13 +9,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
-use axum::http::header;
-use axum::response::IntoResponse;
 use chorus_auth::ServerKey;
 use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
 use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::time::UnixMs;
-use chorus_services::discover::cover::{fetch_found, found_path, open_found};
+use axum::extract::Request;
+use axum::response::Response;
+use chorus_services::art::thumb_edge;
+use chorus_services::discover::cover::{fetch_found, found_path, open_found, open_record};
+use chorus_services::playback::{self, http::Keep};
 use chorus_services::discover::hits::{hit_cover, sign_hit};
 use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
@@ -177,10 +179,37 @@ pub async fn found_cover(
     State(state): State<Arc<ApiState>>,
     Path(token): Path<String>,
     Query(q): Query<FoundSize>,
-) -> Result<impl IntoResponse, ApiError> {
+    req: Request,
+) -> Result<Response, ApiError> {
     let cover = open_found(&state.key, &token).map_err(service_err)?;
-    let (bytes, mime) = fetch_found(&cover, q.size).await.map_err(ApiError::Upstream)?;
-    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=604800")], bytes))
+    let path = fetch_found(&state.art, &cover, q.size).await.map_err(ApiError::Upstream)?;
+    Ok(playback::http::cover(path, req, Keep::Shared(PICTURE_KEPT)).await)
+}
+
+/// How long a browser keeps a picture whose address names it: a week.
+const PICTURE_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// The picture of an album or artist the library doesn't have (`record_path`): the Cover Art
+/// Archive's, Wikidata's, fanart.tv's or the catalogue file's, fetched once and kept by chorusd.
+#[utoipa::path(get, path = "/cover/record/{token}", tag = "media", operation_id = "record_cover",
+    params(("token" = String, Path), FoundSize), security(()),
+    responses((status = 200, description = "the picture", content_type = "image/*"),
+        (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn record_cover(
+    State(state): State<Arc<ApiState>>,
+    Path(token): Path<String>,
+    Query(q): Query<FoundSize>,
+    req: Request,
+) -> Result<Response, ApiError> {
+    let record = open_record(&state.key, &token).map_err(service_err)?;
+    let metadata = state.ports.metadata.as_ref().ok_or(ApiError::NotFound("picture"))?;
+    let original = metadata
+        .outside_picture(&record)
+        .await
+        .map_err(|e| ApiError::Upstream(e.to_string()))?
+        .ok_or(ApiError::NotFound("picture"))?;
+    let path = state.art.sized(original, thumb_edge(q.size)).await;
+    Ok(playback::http::cover(path, req, Keep::Shared(PICTURE_KEPT)).await)
 }
 
 /// Each stream provider's state (ok, degraded, paused after failures, broken) and the extractor

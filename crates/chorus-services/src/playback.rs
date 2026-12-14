@@ -228,6 +228,9 @@ pub mod http {
         /// for the same picture (chorus-api `SignedKind::expiry`), so this is what lets every
         /// view after the first show it without the server.
         Until(std::time::Duration),
+        /// This long, by anyone (`public, immutable`): the address names the picture itself (a
+        /// provider's picture, a record's), whoever asked for it.
+        Shared(std::time::Duration),
     }
 
     impl Keep {
@@ -237,6 +240,8 @@ pub mod http {
                 // Private: the URL is one person's (or device's) signature.
                 Self::Until(left) => HeaderValue::try_from(format!("private, max-age={}, immutable", left.as_secs()))
                     .unwrap_or_else(|_| HeaderValue::from_static("private, no-cache")),
+                Self::Shared(left) => HeaderValue::try_from(format!("public, max-age={}, immutable", left.as_secs()))
+                    .unwrap_or_else(|_| HeaderValue::from_static("public, no-cache")),
             }
         }
     }

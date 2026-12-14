@@ -7,10 +7,13 @@ use chorus_domain::id::ReleaseUid;
 use chorus_domain::scope::{LibraryScope, PlaylistsScope};
 use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
-use chorus_services::discover::cover::found_path;
+use chorus_metadata::model::RecordRef;
+use chorus_services::discover::cover::{found_path, record_path};
 use chorus_services::discover::hits::sign_listed;
 use chorus_services::discover::identify::{Identified, NotFound};
-use chorus_services::whole::{AlbumAt, AlbumCard, FullAlbum, FullArtist, ListFrom, PlayWith, SaveState, Whole};
+use chorus_services::whole::{
+    AlbumAt, AlbumCard, ArtistAt, FullAlbum, FullArtist, ListFrom, PlayWith, SaveState, Whole,
+};
 use chorus_wire::discover::RemoteHitDto;
 use chorus_wire::playlists::EntryLookup;
 use chorus_wire::whole::{
@@ -55,17 +58,36 @@ fn list_from(l: ListFrom) -> String {
     .to_owned()
 }
 
-/// Our own cover of an album that is here, else the provider's picture through chorusd.
+/// Our own cover of an album that is here, else the provider's picture through chorusd, else the
+/// picture of its record (the Cover Art Archive's for a MusicBrainz album, the catalogue's).
 fn cover(
     state: &ApiState,
     urls: &Urls,
     ours: Option<ReleaseUid>,
-    picture: Option<&str>,
-    from: Option<ProviderId>,
+    found: Option<(&str, ProviderId)>,
+    record: Option<&RecordRef>,
 ) -> Option<String> {
-    match ours {
-        Some(uid) => urls.signed(state, SignedKind::Cover, uid),
-        None => found_path(&state.key, picture?, from?),
+    match (ours, found, record) {
+        (Some(uid), _, _) => urls.signed(state, SignedKind::Cover, uid),
+        (None, Some((picture, from)), _) => found_path(&state.key, picture, from),
+        (None, None, Some(r)) => record_path(&state.key, r),
+        (None, None, None) => None,
+    }
+}
+
+/// An artist's picture: ours when the library has them, else their record's.
+fn portrait(state: &ApiState, urls: &Urls, at: &ArtistAt) -> Option<String> {
+    match at {
+        ArtistAt::Ours(uid) => urls.signed(state, SignedKind::ArtistImage, *uid),
+        ArtistAt::Record(r) => record_path(&state.key, r),
+        ArtistAt::Provider(_) => None,
+    }
+}
+
+fn record_of(at: &AlbumAt) -> Option<&RecordRef> {
+    match at {
+        AlbumAt::Record(r) => Some(r),
+        AlbumAt::Ours(_) | AlbumAt::Provider(_) => None,
     }
 }
 
@@ -89,7 +111,7 @@ fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum, saving: Option<SaveSta
         (_, ListFrom::Ours | ListFrom::Source(_)) => (None, None),
     };
     FullAlbumDto {
-        cover_url: cover(state, urls, ours, a.thumbnail.as_deref(), from),
+        cover_url: cover(state, urls, ours, a.thumbnail.as_deref().zip(from), record_of(&a.at)),
         at: a.at.to_string(),
         title: a.title,
         artists: a
@@ -117,7 +139,7 @@ fn card_dto(state: &ApiState, urls: &Urls, c: AlbumCard) -> AlbumCardDto {
         AlbumAt::Ours(_) | AlbumAt::Record(_) => None,
     };
     AlbumCardDto {
-        cover_url: cover(state, urls, c.ours, c.thumbnail.as_deref(), from),
+        cover_url: cover(state, urls, c.ours, c.thumbnail.as_deref().zip(from), record_of(&c.at)),
         at: c.at.to_string(),
         title: c.title,
         date: c.date.map(|d| d.to_string()),
@@ -130,6 +152,7 @@ fn card_dto(state: &ApiState, urls: &Urls, c: AlbumCard) -> AlbumCardDto {
 
 fn artist_dto(state: &ApiState, urls: &Urls, a: FullArtist) -> FullArtistDto {
     FullArtistDto {
+        picture_url: portrait(state, urls, &a.at),
         at: a.at.to_string(),
         name: a.name,
         albums: a.albums.into_iter().map(|c| card_dto(state, urls, c)).collect(),
