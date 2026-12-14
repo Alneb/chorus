@@ -2,7 +2,8 @@
 //! (docs/REFACTOR-discovery-unified.md §5a). Songs come from ListenBrainz, which tells them only to
 //! somebody with an account: each person's own is used, and who has none gets no songs.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chorus_api::ApiState;
@@ -10,6 +11,7 @@ use chorus_auth::seal::Sealer;
 use chorus_domain::id::{Mbid, UserId};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
+use chorus_providers::http::ProviderError;
 use chorus_providers::listenbrainz::{ListenBrainz, TopRecording};
 use chorus_services::suggestions::{SongToTry, SongVoice};
 use chorus_store::SuggestionKind;
@@ -24,6 +26,9 @@ const EVERY: Duration = Duration::from_secs(2 * 3600);
 /// Suggested artists whose best-known songs are asked for, and how many songs of each.
 const ARTISTS_ASKED: usize = 12;
 const SONGS_EACH: usize = 5;
+/// How long ListenBrainz may be out of reach before it is a warning: a few passes. Until then each
+/// failed pass is noted quietly and made up for by the next (LB has short outages).
+const GRACE_MS: i64 = 12 * 3600 * 1000;
 
 /// What is brought to each person from their accounts and their taste.
 pub fn for_people(api: &Arc<ApiState>, sealer: Sealer) -> [Sweeping; 2] {
@@ -32,10 +37,11 @@ pub fn for_people(api: &Arc<ApiState>, sealer: Sealer) -> [Sweeping; 2] {
 }
 
 fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Sweeping {
+    let failing = Arc::new(Mutex::new(Failing::default()));
     Sweeping::start("suggestions", EVERY, Arc::new(Notify::new()), move || {
-        let (api, sealer) = (api.clone(), sealer.clone());
+        let (api, sealer, failing) = (api.clone(), sealer.clone(), failing.clone());
         async move {
-            if let Err(e) = pass(&api, &sealer).await {
+            if let Err(e) = pass(&api, &sealer, &failing).await {
                 warn!(error = %e, "the day's suggestions could not be prepared; trying again later");
             }
             false
@@ -43,7 +49,7 @@ fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Sweeping {
     })
 }
 
-async fn pass(api: &ApiState, sealer: &Sealer) -> anyhow::Result<()> {
+async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyhow::Result<()> {
     let now = chorus_services::scrobble::now();
     let recommend = api.svc().recommend();
     for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled) {
@@ -52,14 +58,62 @@ async fn pass(api: &ApiState, sealer: &Sealer) -> anyhow::Result<()> {
             let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
             recommend.prepare_albums(&whole, user, now).await?;
         }
-        if !recommend.is_prepared(user, SuggestionKind::Song, now).await?
-            && let Err(e) = songs(api, sealer, user, now).await
-        {
-            // One person's refused token is no reason to skip the others.
-            warn!(user = user.raw(), error = %e, "no songs to try from ListenBrainz");
+        if recommend.is_prepared(user, SuggestionKind::Song, now).await? {
+            continue;
+        }
+        // One person's refused token is no reason to skip the others.
+        let result = songs(api, sealer, user, now).await;
+        let mut failing = failing.lock().unwrap_or_else(PoisonError::into_inner);
+        match result {
+            Ok(()) => failing.cleared(user),
+            Err(e) => match failing.failed(user, class_of(&e), now) {
+                Say::Quietly => {
+                    info!(user = user.raw(), error = %e, "no songs to try from ListenBrainz yet; trying again later")
+                }
+                Say::Warn => warn!(user = user.raw(), error = %e, "no songs to try from ListenBrainz"),
+            },
         }
     }
     Ok(())
+}
+
+/// What a failure is, when ListenBrainz said so; `None` for anything of ours (the database).
+fn class_of(e: &anyhow::Error) -> Option<RetryClass> {
+    e.downcast_ref::<ProviderError>().map(|p| p.class)
+}
+
+/// How a failed pass for a person is logged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Say {
+    Quietly,
+    Warn,
+}
+
+/// Since when each person's songs have failed for a reason that passes by itself (an outage, a
+/// rate limit): those are noted quietly for [`GRACE_MS`], then warned about once. Anything else
+/// (a refused token, our own failure) is a warning every time: it needs somebody.
+#[derive(Debug, Default)]
+struct Failing {
+    since: HashMap<UserId, (UnixMs, bool)>,
+}
+
+impl Failing {
+    fn failed(&mut self, user: UserId, class: Option<RetryClass>, now: UnixMs) -> Say {
+        if !class.is_some_and(RetryClass::retryable) {
+            self.since.remove(&user);
+            return Say::Warn;
+        }
+        let (since, warned) = self.since.entry(user).or_insert((now, false));
+        if *warned || now.0 - since.0 < GRACE_MS {
+            return Say::Quietly;
+        }
+        *warned = true;
+        Say::Warn
+    }
+
+    fn cleared(&mut self, user: UserId) {
+        self.since.remove(&user);
+    }
 }
 
 async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> anyhow::Result<()> {
@@ -68,11 +122,19 @@ async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> an
         return Ok(());
     };
     let lb = weeklies::client(sealer, &account)?;
-    let recommended = lb.recommended(&account.account_name).await?;
+    let recommended = match lb.recommended(&account.account_name).await {
+        Ok(songs) => songs,
+        // LB knows no such user (the account's name is not theirs there): the artists' songs still come.
+        Err(e) if e.class == RetryClass::Permanent => {
+            info!(user = user.raw(), error = %e, "no songs recommended by ListenBrainz");
+            Vec::new()
+        }
+        Err(e) => return Err(e.into()),
+    };
     let recommend = api.svc().recommend();
     let mut best = Vec::new();
     for a in recommend.artists_for(user, now, ARTISTS_ASKED).await? {
-        best.push(best_known(&lb, &a.artist.mbid.to_string()).await?);
+        best.push(best_known(&lb, &a.artist.mbid.to_string()).await);
     }
     // Each artist's best known song first, then each one's second.
     let of_artists = (0..SONGS_EACH).flat_map(|i| best.iter().filter_map(move |songs| songs.get(i).cloned())).collect();
@@ -83,15 +145,15 @@ async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> an
     Ok(())
 }
 
-/// The songs of one artist; none when only this one is refused.
-async fn best_known(lb: &ListenBrainz, artist: &str) -> anyhow::Result<Vec<SongToTry>> {
-    match lb.top_recordings(artist).await {
-        Ok(songs) => Ok(songs.into_iter().take(SONGS_EACH).map(to_try).collect()),
-        Err(e) if e.class == RetryClass::Permanent => {
+/// The songs of one artist; none when they can't be had now, which leaves the others' songs and
+/// the recommended ones for the day (an empty day is not kept, so a pass with nothing tries again).
+async fn best_known(lb: &ListenBrainz, artist: &str) -> Vec<SongToTry> {
+    match lb.top_recordings(artist, SONGS_EACH).await {
+        Ok(songs) => songs.into_iter().take(SONGS_EACH).map(to_try).collect(),
+        Err(e) => {
             info!(%artist, error = %e, "no best-known songs of an artist");
-            Ok(Vec::new())
+            Vec::new()
         }
-        Err(e) => Err(e.into()),
     }
 }
 
@@ -103,5 +165,35 @@ fn to_try(r: TopRecording) -> SongToTry {
         artist_mbid: r.artist_mbids.first().and_then(|a| Mbid::parse(a).ok()),
         album: r.album,
         duration_ms: r.duration_ms,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOUR: i64 = 3600 * 1000;
+
+    #[test]
+    fn an_outage_is_quiet_until_it_lasts_then_warned_once() {
+        let (mut f, me, other) = (Failing::default(), UserId::from_raw(1), UserId::from_raw(2));
+        let t = |h: i64| UnixMs(1_800_000_000_000 + h * HOUR);
+        assert_eq!(f.failed(me, Some(RetryClass::Transient), t(0)), Say::Quietly);
+        assert_eq!(f.failed(me, Some(RetryClass::RateLimited { until: t(1) }), t(2)), Say::Quietly);
+        assert_eq!(f.failed(me, Some(RetryClass::Transient), t(10)), Say::Quietly);
+        assert_eq!(f.failed(me, Some(RetryClass::Transient), t(12)), Say::Warn, "half a day: say it");
+        assert_eq!(f.failed(me, Some(RetryClass::Transient), t(14)), Say::Quietly, "said once");
+        assert_eq!(f.failed(other, Some(RetryClass::Transient), t(14)), Say::Quietly, "each person on their own");
+        f.cleared(me);
+        assert_eq!(f.failed(me, Some(RetryClass::Transient), t(26)), Say::Quietly, "a success starts it over");
+    }
+
+    #[test]
+    fn what_needs_somebody_is_warned_every_time() {
+        let (mut f, me) = (Failing::default(), UserId::from_raw(1));
+        for class in [Some(RetryClass::Auth), Some(RetryClass::Permanent), None] {
+            assert_eq!(f.failed(me, class, UnixMs(0)), Say::Warn, "{class:?}");
+            assert_eq!(f.failed(me, class, UnixMs(1)), Say::Warn, "{class:?}");
+        }
     }
 }
