@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 01:39:43 CET
+Last regenerated: 2026-12-14 02:42:44 CET
 
 ## Summary
 
-- Commits: 837
+- Commits: 839
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-14 01:39:43 CET
 ## Graph
 
 ```
-* b1035422 2026-12-14 alneb  (HEAD -> main) fix(web): lyrics already shown open instantly (kept per recording for the tab)
+* 4e1b0d27 2026-12-14 alneb  (HEAD -> main) feat: one catalogue — listened songs the library lacks are found at the providers (in the background, and when clicked); the song page lists every version the services have; one album page with the songs that are missing, played and downloaded with the rest; artists by name open one page; names and lyrics in other scripts show their Latin reading, and search finds them by it
+* 9252e3f6 2026-12-14 alneb  docs: history
+* b1035422 2026-12-14 alneb  fix(web): lyrics already shown open instantly (kept per recording for the tab)
 * a325c6f8 2026-12-14 alneb  docs: history
 * 114b67ce 2026-12-14 alneb  fix(extract): the memory cap measures PSS, not summed RSS (each deno's shared libraries were counted again: 332 MiB RSS was 62 MiB PSS)
 * 6505c1f7 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
@@ -24,6 +26,8 @@ Last regenerated: 2026-12-14 01:39:43 CET
 * 3d62e9e9 2026-12-13 alneb  fix(image): ship requirements-deps.txt beside the extractor so its self-updates work; the no-sandbox warning says why (forced, or nothing usable)
 * 4750562e 2026-12-13 alneb  docs: history
 * 26924c49 2026-12-13 alneb  feat: like every song of a playlist at once, and download a whole album in one step
+| * 1e1c9489 2026-12-13 dependabot[bot]  (origin/dependabot/cargo/cargo-693f8e1b90) build(deps): bump the cargo group across 1 directory with 3 updates
+|/  
 * 4cfa9f03 2026-12-13 alneb  docs: history
 * 60245ef0 2026-12-13 alneb  feat: the Server page reworked (an overview with problems, then tabs) and Tidy up inbox-first; the apps keep recent music offline by default
 * f55c1d47 2026-12-13 alneb  docs: history
@@ -45,8 +49,6 @@ Last regenerated: 2026-12-14 01:39:43 CET
 * 5022aa1f 2026-12-13 alneb  docs: history
 * 66066dff 2026-12-13 alneb  fix: the extractor's sandbox tries bwrap once; inside a container it can't mount /proc, so the container is the sandbox
 | * cd82fd5f 2026-12-13 alneb  (origin/work/image) snapshot: image on Debian 13, loudness on ffmpeg 5.1, sandbox in containers
-|/  
-| * 19d74271 2026-12-13 dependabot[bot]  (origin/dependabot/cargo/cargo-693f8e1b90) chore(deps): bump the cargo group across 1 directory with 3 updates
 |/  
 * 01cff9fd 2026-12-13 alneb  docs: history
 * afe2e029 2026-12-13 alneb  docs: shared songs measured on the real catalogue
@@ -1570,6 +1572,114 @@ Last regenerated: 2026-12-14 01:39:43 CET
 ```
 
 ## Commits with stats
+
+### 4e1b0d27 — feat: one catalogue — listened songs the library lacks are found at the providers (in the background, and when clicked); the song page lists every version the services have; one album page with the songs that are missing, played and downloaded with the rest; artists by name open one page; names and lyrics in other scripts show their Latin reading, and search finds them by it
+
+- Author: alneb
+- Date: 2026-12-14
+
+ ...537dc81de37d3076d24ec690ccd8c02bbb0a20b38.json} |   4 +-
+ ...7dd9fecfb2a004988e2cd827af77d942178f75707f.json |  26 +++
+ ...d8c8738f27d54bba46fe071ac271e92ef1035de70f.json |  26 +++
+ ...d075f2e9247841dd2d0946b652a6cde891b5ed881c.json | 170 ++++++++++++++
+ ...425eb1b2e7dac6179a5fc41b51d4ed99cfac7750b.json} |  16 +-
+ ...a424cda63c790a59cf01fa21dc600a20a94ccf2a43.json |  26 +++
+ ...693f5725bbeed11b1b159db1a2cbac60b1c05e87fd.json |  21 ++
+ ...5f0b6b4163a36348c6e459149f8a2451d1f0dbdb19.json |  12 +
+ Cargo.lock                                         |  28 ++-
+ Cargo.toml                                         |   3 +
+ crates/chorus-api/src/catalog.rs                   |  18 ++
+ crates/chorus-api/src/lib.rs                       |   4 +
+ crates/chorus-api/src/links.rs                     |  26 +++
+ crates/chorus-api/src/playlists.rs                 |  18 +-
+ crates/chorus-api/src/romanise.rs                  |  34 +++
+ crates/chorus-api/src/whole.rs                     |   8 +-
+ crates/chorus-api/tests/it/links.rs                |  63 +++++
+ crates/chorus-api/tests/it/whole.rs                |  28 +++
+ crates/chorus-client-core/src/catalog.rs           |   4 +
+ crates/chorus-client-core/src/listens.rs           |  12 +
+ crates/chorus-client-core/tests/it/layers.rs       |   5 +
+ crates/chorus-client-core/tests/it/parity.rs       |   1 +
+ crates/chorus-domain/src/audio.rs                  |   8 +
+ crates/chorus-domain/src/link.rs                   |  14 ++
+ crates/chorus-domain/src/matching.rs               |   8 +-
+ crates/chorus-domain/src/openapi.rs                |   1 +
+ crates/chorus-search/Cargo.toml                    |   2 +
+ crates/chorus-search/src/index.rs                  |   5 +-
+ crates/chorus-search/src/lib.rs                    |   2 +
+ crates/chorus-search/src/romanise.rs               |  63 +++++
+ crates/chorus-server/src/discover.rs               |  32 ++-
+ crates/chorus-services/src/discover/identify.rs    |  55 +++++
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/playback.rs             |   7 +-
+ crates/chorus-services/src/romanise.rs             |  29 +++
+ crates/chorus-services/src/scrobble/links.rs       |   5 +-
+ crates/chorus-services/src/scrobble/links_tests.rs |  11 +-
+ crates/chorus-services/src/scrobble/mod.rs         |   1 +
+ crates/chorus-services/src/scrobble/streams.rs     | 118 ++++++++++
+ crates/chorus-services/src/whole.rs                |  96 ++++++--
+ .../chorus-store/migrations/0003_listen_lookup.sql |  11 +
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/links.rs                   |  64 ++---
+ crates/chorus-store/src/listen_lookup.rs           |  75 ++++++
+ crates/chorus-store/src/release_facts.rs           |  32 ++-
+ crates/chorus-store/src/remote.rs                  |  37 +++
+ crates/chorus-store/src/scrobble.rs                |  83 ++-----
+ crates/chorus-store/src/source_link.rs             |  12 +-
+ crates/chorus-wire/src/discover.rs                 |  10 +
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ crates/chorus-wire/src/links.rs                    |   6 +-
+ crates/chorus-wire/src/romanise.rs                 |  17 ++
+ docs/AUDIT-owner-requests.md                       |   2 +-
+ docs/CREDITS.md                                    |   5 +
+ docs/DEBT.md                                       | 185 +++++++--------
+ docs/GAPS.md                                       |   8 +-
+ docs/api/openapi.json                              | 258 ++++++++++++++++++++-
+ docs/debt-baseline.json                            |   6 +-
+ docs/design/API-LIBRARY-MODEL.md                   |   1 +
+ docs/design/CAPABILITIES.md                        |   7 +-
+ docs/design/CLIENT-CORE.md                         |   4 +
+ docs/design/METADATA.md                            |  23 +-
+ docs/design/SCROBBLES.md                           |  18 ++
+ web/src/lib/api/schema.ts                          | 208 ++++++++++++++++-
+ web/src/lib/format.ts                              |  14 +-
+ web/src/lib/found.ts                               |   6 +-
+ web/src/lib/listening.ts                           |  13 +-
+ web/src/lib/romanised.svelte.ts                    |  41 ++++
+ web/src/lib/router.svelte.ts                       |   6 +
+ web/src/lib/ui/AlbumCard.svelte                    |   3 +-
+ web/src/lib/ui/FoundCards.svelte                   |   3 +-
+ web/src/lib/ui/HistoryHead.svelte                  |   2 +-
+ web/src/lib/ui/Latin.svelte                        |  21 ++
+ web/src/lib/ui/ListedSongs.svelte                  |  10 +-
+ web/src/lib/ui/Load.svelte                         |   6 +-
+ web/src/lib/ui/Lyrics.svelte                       |   5 +-
+ web/src/lib/ui/NowPanel.svelte                     |   4 +-
+ web/src/lib/ui/PageHead.svelte                     |   3 +-
+ web/src/lib/ui/PlayerBar.svelte                    |   7 +-
+ web/src/lib/ui/SongTable.svelte                    |  18 +-
+ web/src/lib/ui/StreamRow.svelte                    |  29 ++-
+ web/src/lib/ui/Streams.svelte                      |  21 +-
+ web/src/lib/ui/Versions.svelte                     |  43 ++++
+ web/src/lib/ui/icons.ts                            |   1 +
+ web/src/pages/Album.svelte                         |  53 +++--
+ web/src/pages/Found.svelte                         |  15 +-
+ web/src/pages/FoundArtist.svelte                   |  12 +-
+ web/src/pages/History.svelte                       |  44 +++-
+ web/src/pages/Links.svelte                         |  42 ++--
+ web/src/pages/Now.svelte                           |   7 +-
+ web/src/pages/Search.svelte                        |   2 +-
+ web/src/pages/Song.svelte                          |   2 +
+ web/src/pages/Stats.svelte                         |  25 +-
+ 93 files changed, 2185 insertions(+), 359 deletions(-)
+
+### 9252e3f6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 26 ++++++++++++++++++++++----
+ 1 file changed, 22 insertions(+), 4 deletions(-)
 
 ### b1035422 — fix(web): lyrics already shown open instantly (kept per recording for the tab)
 
@@ -14276,6 +14386,6 @@ Last regenerated: 2026-12-14 01:39:43 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 3]
+## main...origin/main [adelante 5]
  M docs/HISTORY.md
 ```
