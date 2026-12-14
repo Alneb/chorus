@@ -41,6 +41,21 @@
 </div>
 
 <style>
+  /* The whole card opens the album (a tap on a phone, owner's choice); a long press or right
+     click gives its menu; Play and "…" sit above the link. */
+  .card {
+    position: relative;
+  }
+  .name a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .play,
+  .dots,
+  .owned {
+    z-index: 1;
+  }
   .pic {
     position: relative;
     margin-bottom: 9px;

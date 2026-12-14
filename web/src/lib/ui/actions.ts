@@ -1,6 +1,6 @@
 // Doing what lib/actions/model.ts offers: the one place menu actions touch the player, the server and
 // the router. `openMenu` is what the "…" button, a right click, a long press and the menu key call.
-import { ACTIONS, actionsFor, specOf, startsSection, type Action, type Can, type Subject } from "../actions/model";
+import { ACTIONS, actionsFor, specOf, startsSection, subjectName, type Action, type Can, type Subject } from "../actions/model";
 import { inApp } from "../app";
 import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
 import { changes } from "../changes.svelte";
@@ -22,6 +22,7 @@ import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from
 import { sharing } from "./sharing.svelte";
 
 export type { Subject } from "../actions/model";
+import { deviceOrder } from "./devices";
 
 /** Ask for a name and make a playlist, with these songs in it. */
 export async function newPlaylist(tracks: readonly Track[] = []): Promise<void> {
@@ -72,6 +73,21 @@ export const SHUFFLERS: readonly (readonly [Shuffler, string])[] = [
 /** How to shuffle, on a right click of the shuffle button. */
 export function shuffleMenu(e: MouseEvent): void {
   menu.open(e, SHUFFLERS.map(([how, label]) => ({ label, checked: how === player.shuffler, act: () => { player.setShuffler(how); } })));
+}
+
+/** Where the music plays: this device first, the chosen one ticked. */
+export function pickDevice(e: MouseEvent): void {
+  const all = deviceOrder(player.devices);
+  const items: Item[] = all.map((d) => ({
+    label: d.here ? `${d.name} (this one)` : d.name,
+    icon: "device",
+    checked: d.chosen,
+    act: () => { player.transfer(d.id); },
+  }));
+  if (all.every((d) => d.here)) {
+    items.push({ label: "Open chorus on another phone or computer to play there", split: true, act: () => undefined });
+  }
+  menu.open(e, items, "Play on");
 }
 
 /** What the model needs to know beyond the subject. */
@@ -348,7 +364,7 @@ export function openMenu(e: MouseEvent, s: Subject): void {
 /** The same, where the event's place was read before an `await`. */
 export function menuAt(at: Place, s: Subject): void {
   // An album's marks are on its release group, which may have to be asked for first.
-  notices.attempt(target(s).then((of) => { menu.show(at, itemsFor(s, new MouseEvent("click"), of)); }));
+  notices.attempt(target(s).then((of) => { menu.show(at, itemsFor(s, new MouseEvent("click"), of), subjectName(s)); }));
 }
 
 /** The key that does an action on focused rows, when the model gives that key one. */

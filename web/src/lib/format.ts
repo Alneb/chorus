@@ -51,12 +51,6 @@ export function streams(t: Track): string | undefined {
   return t.streamed === null || t.streamed === undefined ? undefined : PROVIDERS[t.streamed];
 }
 
-/** The format with its source: "AAC 256 · YouTube Music". */
-export function formatFrom(t: Track): string {
-  const from = streams(t);
-  return from === undefined ? format(t) : `${format(t)} · ${from}`;
-}
-
 /** Where a song list comes from, named as people know it. */
 export function source(from: string): string {
   const names: Record<string, string> = {

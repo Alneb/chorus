@@ -20,11 +20,10 @@
   import Stars from "../lib/ui/Stars.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import FoundOne from "../lib/ui/FoundOne.svelte";
-  import { arranged, type Choice } from "../lib/view";
+  import { sorts } from "../lib/ui/sorting.svelte";
   const { id }: { id: Schemas["ArtistUid"] } = $props();
 
   const of = $derived({ kind: "artist", id } as const);
-  let choice: Choice = $state.raw({ by: "year", reversed: false });
 
   interface Row { title: string; note: string; year: number | null; added: number | null; shelf: number }
   type Card = Pick<Album, "id" | "name" | "artist" | "cover_url"> & Row;
@@ -91,7 +90,7 @@
 <Load load={() => profile(id)}>
   {#snippet children(a)}
     {@const mine = cards(a.groups)}
-    {@const all = arranged<Card | Elsewhere>(prefs.ownedOnly ? mine : [...mine, ...elsewhere], (x) => ({ title: x.title, year: x.year, added: x.added }), choice)}
+    {@const all = sorts.arrange<Card | Elsewhere>("artist", prefs.ownedOnly ? mine : [...mine, ...elsewhere], (x) => ({ title: x.title, year: x.year, added: x.added }))}
     <Load load={() => artistInfo(id).catch(() => undefined)}>
       {#snippet children(info)}
         {@const url = info?.picture?.url}
@@ -105,8 +104,10 @@
             <Heart {of} title={a.name} />
             <KeepHere kind="artist" {id} title={a.name} />
             <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "artist", artist: { id, name: a.name } }); }}><Icon name="more" /></button>
+          {/snippet}
+          {#snippet views()}
             <OwnedOnly />
-            <SortBy list="artist" {choice} change={(c) => { choice = c; }} without={["songs"]} />
+            <SortBy view="artist" />
           {/snippet}
         </PageHead>
       {/snippet}

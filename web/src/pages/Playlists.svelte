@@ -13,11 +13,11 @@
   import { menu } from "../lib/ui/menu.svelte";
   import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
-  import { arranged, type Choice, type Keys } from "../lib/view";
+  import { sorts } from "../lib/ui/sorting.svelte";
+  import type { Keys } from "../lib/view";
 
   /** The folder that is open; without it, the outermost level. */
   const { at }: { at?: Folder["id"] } = $props();
-  let choice: Choice = $state.raw({ by: "title", reversed: false });
   const keys = (p: Playlist): Keys => ({ title: p.name, owner: p.owner, songs: p.entries, added: p.last_added_at, made: p.created_at });
 
   let folders: readonly Folder[] = $state.raw([]);
@@ -64,7 +64,7 @@
 
 {#snippet cards(lists: readonly Playlist[])}
   <div class="grid">
-    {#each arranged(lists, keys, choice) as p (p.id)}
+    {#each sorts.arrange("playlists", lists, keys) as p (p.id)}
       <a href={href({ page: "playlist", id: p.id })}>
         <PlaylistPicture id={p.id} name={p.name} size={180} />
         <b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}{p.access === "owner" ? "" : ` · by ${p.owner}`}</small>
@@ -74,7 +74,7 @@
 {/snippet}
 
 <LibraryHead page="playlists" title={folders.find((f) => f.id === at)?.name}>
-  <SortBy list="playlists" {choice} change={(c) => { choice = c; }} />
+  <SortBy view="playlists" />
   <button type="button" class="quiet" onclick={() => { notices.attempt(askFolder(at ?? null)); }}>New folder</button>
   <button type="button" class="quiet" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" />New playlist</button>
 </LibraryHead>

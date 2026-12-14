@@ -2,7 +2,7 @@
   import { playlists, type Playlist } from "../data";
   import { changes } from "../changes.svelte";
   import { add, editable, foldersIn, listsWithin, type Folder } from "../playlists";
-  import { href, router, type Route, type SettingsTab } from "../router.svelte";
+  import { href, router, type Route } from "../router.svelte";
   import type { Me } from "../session";
   import { curation } from "../curation.svelte";
   import { notices } from "../notices.svelte";
@@ -12,7 +12,7 @@
   import type { IconName } from "./icons";
   import Load from "./Load.svelte";
   import { menu } from "./menu.svelte";
-  import { signOut } from "../session";
+  import { yourItems } from "./you";
   import PlaylistPicture from "./PlaylistPicture.svelte";
   import { prefs } from "../prefs.svelte";
 
@@ -50,15 +50,9 @@
   /** A folder's name as people write it: `ListenBrainz_recommendations` reads "ListenBrainz recommendations". */
   const shown = (name: string): string => name.replaceAll("_", " ");
 
-  /** Your name opens what is yours: settings, app passwords, signing out. */
+  /** Your name opens what is yours: this device, settings, app passwords, signing out. */
   function you(e: MouseEvent): void {
-    const go = (tab: SettingsTab) => () => { router.go({ page: "settings", tab }); };
-    menu.open(e, [
-      { label: "Settings", act: go("look") },
-      { label: "Apps & passwords", act: go("apps") },
-      { label: "Account", act: go("account") },
-      { label: "Sign out", act: () => { notices.attempt(signOut()); } },
-    ]);
+    menu.open(e, yourItems(me, false));
   }
 </script>
 

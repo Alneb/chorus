@@ -2,7 +2,7 @@
   import { api, type Schemas } from "../lib/api/client";
   import { learn, must, playingNow, recentListens, recording, track, type Track } from "../lib/data";
   import { menuAt } from "../lib/ui/actions";
-  import { count } from "../lib/format";
+  import { clock, count, day } from "../lib/format";
   import { placed } from "../lib/found";
   import { days, identify } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
@@ -14,8 +14,23 @@
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { menu } from "../lib/ui/menu.svelte";
-  import { href, router } from "../lib/router.svelte";
+  import { router } from "../lib/router.svelte";
+  import { albumTo, artistTo, songTo } from "../lib/ui/links";
+  import SongNames from "../lib/ui/SongNames.svelte";
+  import SortBy from "../lib/ui/SortBy.svelte";
+  import { sorts } from "../lib/ui/sorting.svelte";
+  import Source from "../lib/ui/Source.svelte";
+  import To from "../lib/ui/To.svelte";
+  import type { Keys } from "../lib/view";
   type Listen = Schemas["ListenDto"];
+
+  const ORIGINS = { played: "Played in chorus", external: "Played elsewhere, sent by a scrobbler", imported: "Imported from an export" } as const;
+
+  /** What a listen can be sorted by: its song's, else its own words. */
+  const keys = (l: Listen): Keys => {
+    const t = trackOf(l.song);
+    return { title: l.title, artist: l.artist, album: l.release ?? t?.album ?? null, year: t?.year ?? null, length: t?.duration_ms ?? null };
+  };
 
   const services = { listenbrainz: "ListenBrainz", lastfm: "Last.fm" } as const;
 
@@ -104,49 +119,77 @@
   }
 </script>
 
-<HistoryHead page="history" />
+<HistoryHead page="history"><SortBy view="history" /></HistoryHead>
+
+{#snippet when(l: Listen)}
+  {@const at = new Date(l.at)}
+  <time class="figures soft" datetime={at.toISOString()} title={at.toLocaleString("en-GB")}>{sorts.usual("history") ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
+{/snippet}
+
+<!-- One listen: when, its cover (plays it), its names (each goes to its page), where it played from,
+     how long it is, whether a scrobble service still waits for it, its menu. -->
+{#snippet row(l: Listen)}
+  {@const id = l.recording}
+  {@const t = trackOf(l.song)}
+  {@const guess = l.song}
+  <li oncontextmenu={(e) => { notices.attempt(choose(e, l)); }}>
+    {@render when(l)}
+    <button type="button" class="pic" tabindex="-1" aria-label="Play {l.title}" onclick={() => { if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); else notices.attempt(find(l, "play")); }}>
+      <Cover url={t?.cover_url} name={t?.album ?? l.release ?? l.title} size={40} />
+    </button>
+    <span class="names">
+      {#if t === undefined && (id === null || id === undefined)}
+        <button type="button" class="title cut" disabled={looking !== undefined} title="Find this song" onclick={() => { notices.attempt(find(l, "open")); }}>{looking === l.id ? "Looking for it…" : l.title}</button>
+      {:else}
+        <b class="cut"><To to={songTo(t?.recording ?? id)}>{l.title}</To></b>
+      {/if}
+      <small class="cut"><To to={artistTo(t?.artist_id)}>{l.artist}</To>{#if guessed(guess)} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span></small>
+    </span>
+    <span class="soft cut album"><To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>
+    <span class="from">{#if t !== undefined}<Source streamed={t.streamed} />{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
+    <small class="figures soft length">{clock(t?.duration_ms)}</small>
+    {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
+    <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e, l)); }}><Icon name="more" /></button>
+  </li>
+{/snippet}
+
+<!-- What plays right now, on any device, over the list (owner, 2026-12-14, item 1). The song is the
+     player's own when it is the same one (its cover, its links); else the server's words for it. -->
 <Load on={changes.history} load={playingNow}>
   {#snippet meanwhile()}{/snippet}
   {#snippet children({ playing })}
     {#if playing}
-      <p class="now"><Icon name="play" /> <span class="cut"><b>{playing.title}</b> <span class="soft">{playing.artist}{playing.device ? ` · on ${playing.device}` : ""}</span></span></p>
+      {@const t = player.track !== undefined && player.track.title === playing.title ? player.track : undefined}
+      <section class="playing" aria-label="Playing now">
+        <h2>Playing now {#if playing.device}<small>on {playing.device}</small>{/if}</h2>
+        <div class="now">
+          <span class="sign" class:still={!player.playing}><i></i><i></i><i></i></span>
+          <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? playing.release ?? playing.title} size={56} /></a>
+          {#if t !== undefined}<SongNames {t} />{:else}<span class="names"><b class="cut">{playing.title}</b><small class="cut soft">{[playing.artist, playing.release ?? ""].filter((x) => x !== "").join(" · ")}</small></span>{/if}
+          <small class="soft">{#if t !== undefined}<Source streamed={t.streamed} named /> · {/if}since {new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
+        </div>
+      </section>
     {/if}
   {/snippet}
 </Load>
 <Load on={changes.history} load={recent}>
   {#snippet children(newest)}
     {@const all = [...newest, ...older]}
-    {#each days(all) as [name, listens] (name)}
-      <section>
-        <h2>{name} <small>{count(listens.length, "song")}</small></h2>
-        <ol>
-          {#each listens as l (l.id)}
-            {@const id = l.recording}
-            {@const t = trackOf(l.song)}
-            {@const guess = l.song}
-            <li oncontextmenu={(e) => { notices.attempt(choose(e, l)); }}>
-              <small class="figures">{new Date(l.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
-              <button type="button" class="pic" tabindex="-1" aria-label="Play {l.title}" onclick={() => { if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); else notices.attempt(find(l, "play")); }}>
-                <Cover url={t?.cover_url} name={t?.album ?? l.release ?? l.title} size={36} />
-              </button>
-              {#if t !== undefined}
-                <a class="cut" href={href({ page: "song", id: t.recording })}>{l.title}</a>
-              {:else if id === null || id === undefined}
-                <button type="button" class="cut" disabled={looking !== undefined} onclick={() => { notices.attempt(find(l, "open")); }}>{looking === l.id ? "Looking for it…" : l.title}</button>
-              {:else}
-                <a class="cut" href={href({ page: "song", id })}>{l.title}</a>
-              {/if}
-              <span class="soft cut">{#if t?.artist_id !== null && t?.artist_id !== undefined}<a href={href({ page: "artist", id: t.artist_id })}>{l.artist}</a>{:else}{l.artist}{/if}{#if guessed(guess)} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}</span>
-              <span class="soft cut album">{#if t !== undefined}<a href={href({ page: "album", id: t.album_id })}>{l.release ?? t.album}</a>{:else}{l.release ?? ""}{/if}</span>
-              {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
-              <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e, l)); }}><Icon name="more" /></button>
-            </li>
-          {/each}
-        </ol>
-      </section>
-    {:else}
+    {#if all.length === 0}
       <p>Songs you play show up here.</p>
-    {/each}
+    {:else if sorts.usual("history")}
+      {#each days(all) as [name, listens] (name)}
+        <section>
+          <h2>{name} <small>{count(listens.length, "song")}</small></h2>
+          <ol>{#each listens as l (l.id)}{@render row(l)}{/each}</ol>
+        </section>
+      {/each}
+    {:else}
+      <section>
+        <h2>{count(all.length, "listen")} <small>the newest {all.length} only; “Show older” brings more</small></h2>
+        <ol>{#each sorts.arrange("history", all, keys) as l (l.id)}{@render row(l)}{/each}</ol>
+      </section>
+    {/if}
     {@const last = all.at(-1)}
     {#if last !== undefined && !end}
       <p><button type="button" class="quiet" onclick={() => { notices.attempt(more(last.at)); }}>Show older</button></p>
@@ -159,12 +202,16 @@
   p {
     padding: 8px 28px 18px;
   }
+  h2 small {
+    color: var(--ink-soft);
+    font-weight: 500;
+  }
   li {
     display: grid;
-    grid-template-columns: 52px 36px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 18px 40px;
+    grid-template-columns: 52px 40px minmax(0, 2fr) minmax(0, 1.4fr) 28px 44px 18px 40px;
     gap: 14px;
     align-items: center;
-    min-height: 38px;
+    min-height: 52px;
     margin: 0 -10px;
     padding: 0 10px;
     border-radius: var(--radius-control);
@@ -172,17 +219,78 @@
   li:hover {
     background: var(--hover);
   }
-  li > .cut:is(a, button) {
+  .pic {
+    --cover-radius: 6px;
+  }
+  .names {
+    display: grid;
+    min-width: 0;
+  }
+  .names small {
+    color: var(--ink-soft);
+  }
+  .title {
     max-width: 100%;
     font-weight: 700;
+    text-align: start;
   }
-  li > .cut:is(a, button):hover {
+  .title:hover {
     text-decoration: underline;
   }
+  .from {
+    display: grid;
+    place-items: center;
+  }
+  .length {
+    text-align: end;
+  }
+  .phone-only {
+    display: none;
+  }
+  .playing {
+    padding-bottom: 6px;
+  }
   .now {
-    display: flex;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: 20px 56px minmax(0, 1fr) auto;
+    gap: 14px;
     align-items: center;
+    padding: 10px 12px;
+    margin: 0 -12px;
+    border-radius: var(--radius-control);
+    background: color-mix(in oklab, var(--accent) 10%, transparent);
+  }
+  .now .pic {
+    --cover-radius: 8px;
+  }
+  /* The same three moving bars as the playing row of a song list. */
+  .sign {
+    display: flex;
+    gap: 2px;
+    align-items: end;
+    height: 14px;
+    color: var(--accent);
+  }
+  .sign i {
+    width: 3px;
+    height: 100%;
+    background: currentColor;
+    transform-origin: bottom;
+    animation: beat 0.9s ease-in-out infinite alternate;
+  }
+  .sign i:nth-child(1) {
+    animation-delay: -0.5s;
+  }
+  .sign i:nth-child(3) {
+    animation-delay: -0.25s;
+  }
+  .still i {
+    animation-play-state: paused;
+  }
+  @keyframes beat {
+    from {
+      transform: scaleY(0.3);
+    }
   }
   .late {
     font-weight: 700;
@@ -191,9 +299,6 @@
   }
   .soft {
     color: var(--ink-soft);
-  }
-  .soft a:hover {
-    text-decoration: underline;
   }
   .doubt {
     width: 18px;
@@ -204,16 +309,29 @@
     font-weight: 700;
     color: var(--ink);
   }
+  /* A phone: the album joins the artist's line; time, cover, names, source, menu. */
   @media (max-width: 720px) {
     section,
     p {
       padding-inline: 18px;
     }
     li {
-      grid-template-columns: 46px 36px 1fr 1fr 18px 40px;
+      grid-template-columns: 40px 40px minmax(0, 1fr) 20px 14px 40px;
+      gap: 10px;
+      min-height: 56px;
     }
-    .album {
+    .album,
+    .length {
       display: none;
+    }
+    .phone-only {
+      display: inline;
+    }
+    .now {
+      grid-template-columns: 14px 48px minmax(0, 1fr);
+    }
+    .now > small {
+      grid-column: 3;
     }
   }
 </style>

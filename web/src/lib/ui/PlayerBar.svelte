@@ -1,21 +1,24 @@
 <script lang="ts">
   // Three groups (STYLE.md §6): the song; the controls over the position; where and how loud.
-  import { formatFrom } from "../format";
+  import { format } from "../format";
   import { player } from "../player";
   import { prefs, type Panel } from "../prefs.svelte";
-  import { href, router } from "../router.svelte";
+  import { router } from "../router.svelte";
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
-  import { menu } from "./menu.svelte";
-  import { openMenu } from "./actions";
+  import { openMenu, pickDevice } from "./actions";
+  import { playingOn } from "./devices";
+  import { albumTo, artistTo, songTo } from "./links";
+  import Source from "./Source.svelte";
+  import To from "./To.svelte";
   import Position from "./Position.svelte";
   import Transport from "./Transport.svelte";
 
   const { phone }: { phone: boolean } = $props();
   const t = $derived(player.track);
-  const where = $derived(player.devices.find((d) => d.chosen)?.name ?? (player.elsewhere ? "Another device" : "This browser"));
+  const where = $derived(playingOn(player.devices, player.elsewhere));
 
   function panel(to: Panel): void {
     const same = prefs.panel === to;
@@ -23,27 +26,18 @@
     if (prefs.layout === "wide" && (router.route.page !== "now" || same)) router.go({ page: "now" });
   }
 
-  function devices(e: MouseEvent): void {
-    menu.open(
-      e,
-      player.devices.map((d) => ({
-        label: d.name,
-        icon: "device",
-        checked: d.chosen,
-        act: () => {
-          player.transfer(d.id);
-        },
-      })),
-    );
-  }
 </script>
 
 {#if phone}
   <div class="mini">
-    <a class="song" href="/now">
+    <a class="playing" href="/now">
       <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={44} /></span>
-      <span><b class="cut">{t?.title ?? "Nothing playing"}</b><small class="cut">{player.elsewhere ? where : (t?.artist ?? "")}</small></span>
+      <span><b class="cut">{t?.title ?? "Nothing playing"}</b><small class="cut" class:away={player.elsewhere}>{player.elsewhere ? `Playing on ${where}` : (t?.artist ?? "")}</small></span>
     </a>
+    <!-- Connect from anywhere on a phone: where it plays, and moving it (owner, 2026-12-14, item 11). -->
+    <button type="button" class="round" class:away={player.elsewhere} aria-haspopup="menu" aria-label="Playing on: {where}. Choose where to play" onclick={pickDevice}>
+      <Icon name="device" />
+    </button>
     <button type="button" class="round" aria-label={player.playing ? "Pause" : "Play"} disabled={t === undefined} onclick={player.toggle}>
       <Icon name={player.playing ? "pause" : "play"} fill size={22} />
     </button>
@@ -55,15 +49,13 @@
 {:else}
   <div class="bar" role="region" aria-label="Player">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="song" oncontextmenu={(e) => { if (t !== undefined) openMenu(e, { kind: "songs", tracks: [t], place: { in: "playing" } }); }}>
+    <div class="playing" oncontextmenu={(e) => { if (t !== undefined) openMenu(e, { kind: "songs", tracks: [t], place: { in: "playing" } }); }}>
       <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? ""} size={76} /></a>
       {#if t !== undefined}
         <span class="about">
-          <a class="title cut" href={href({ page: "album", id: t.album_id })}>{t.title}<Latin text={t.title} /></a>
-          <small class="cut">
-            {#if t.artist_id === null || t.artist_id === undefined}{t.artist}{:else}<a href={href({ page: "artist", id: t.artist_id })}>{t.artist}</a>{/if}
-          </small>
-          <small class="cut faint">{formatFrom(t)}</small>
+          <span class="title cut"><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></span>
+          <small class="cut"><To to={artistTo(t.artist_id)}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></small>
+          <small class="cut faint"><Source streamed={t.streamed} named /> · {format(t)}</small>
         </span>
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
       {:else}
@@ -82,7 +74,7 @@
         <button type="button" class="tool" aria-pressed={prefs.panel === "next"} aria-label="Next songs" title="Next songs" onclick={() => { panel("next"); }}>
           <Icon name="queue" />
         </button>
-        <button type="button" class="tool" class:away={player.elsewhere} aria-label="Playing on: {where}" onclick={devices}>
+        <button type="button" class="tool" class:away={player.elsewhere} aria-label="Playing on: {where}" aria-haspopup="menu" onclick={pickDevice}>
           <Icon name="device" /><span class="cut">{where}</span>
         </button>
       </div>
@@ -110,7 +102,7 @@
     align-items: center;
     padding: 12px 18px 10px 12px;
   }
-  .song {
+  .playing {
     display: flex;
     align-items: center;
     gap: 14px;
@@ -186,7 +178,7 @@
     border-radius: 18px;
     background: color-mix(in oklab, var(--ink) 11%, var(--panel));
   }
-  .mini .song {
+  .mini .playing {
     flex: 1;
   }
   .mini .pic {
@@ -195,6 +187,9 @@
   }
   .mini .round {
     color: var(--ink);
+  }
+  .mini .away {
+    color: var(--accent);
   }
   .done {
     position: absolute;
