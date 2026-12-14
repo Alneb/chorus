@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 18:22:00 CET
+Last regenerated: 2026-12-14 19:48:46 CET
 
 ## Summary
 
-- Commits: 879
+- Commits: 881
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-14 18:22:00 CET
 ## Graph
 
 ```
-* 06779167 2026-12-14 alneb  (HEAD -> main) chore(debt): accept one clippy allow — CopyDto's four independent facts
+* f13822cd 2026-12-14 alneb  (HEAD -> main) fix(discover): covers for albums listed by MusicBrainz or the catalogue
+* d5a11fcb 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+* 06779167 2026-12-14 alneb  chore(debt): accept one clippy allow — CopyDto's four independent facts
 * de168a1e 2026-12-14 alneb  refactor(server): the watcher flag in its own args group; no new clippy allow
 * 9f8264c6 2026-12-14 alneb  docs: history
 * b16c6d41 2026-12-14 alneb  feat: a stream's codec is a guess until it plays; formats name the provider and files get a disc
@@ -34,7 +36,7 @@ Last regenerated: 2026-12-14 18:22:00 CET
 | |_|/  
 |/| |   
 * | | 40d34cc2 2026-12-14 alneb  docs: history
-* | | 6ae604d7 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+* | | 6ae604d7 2026-12-14 alneb  docs: history
 * | |   cd3de61b 2026-12-14 alneb  Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
 |\ \ \  
 | * | | 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
@@ -1651,6 +1653,30 @@ Last regenerated: 2026-12-14 18:22:00 CET
 ```
 
 ## Commits with stats
+
+### f13822cd — fix(discover): covers for albums listed by MusicBrainz or the catalogue
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-api/src/discover.rs            |   4 +-
+ crates/chorus-api/src/recommend.rs           |  11 +--
+ crates/chorus-api/src/whole.rs               |  28 ++----
+ crates/chorus-services/src/discover/cover.rs | 129 ++++++++++++++++++++++-----
+ crates/chorus-services/src/suggestions.rs    |  17 +++-
+ crates/chorus-services/src/whole.rs          |  40 +++++++--
+ crates/chorus-services/src/whole/save.rs     |  11 ++-
+ docs/design/COVER-ART.md                     |   8 ++
+ docs/design/DISCOVERY.md                     |   4 +
+ 9 files changed, 188 insertions(+), 64 deletions(-)
+
+### d5a11fcb — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 36 ++++++++++++++++++++++++++++++++----
+ 1 file changed, 32 insertions(+), 4 deletions(-)
 
 ### 06779167 — chore(debt): accept one clippy allow — CopyDto's four independent facts
 
@@ -15059,6 +15085,6 @@ Last regenerated: 2026-12-14 18:22:00 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [ahead 7]
+## main...origin/main [ahead 1]
  M docs/HISTORY.md
 ```
