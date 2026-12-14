@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 15:27:52 CET
+Last regenerated: 2026-12-14 15:33:51 CET
 
 ## Summary
 
-- Commits: 851
+- Commits: 859
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,16 +13,19 @@ Last regenerated: 2026-12-14 15:27:52 CET
 ## Graph
 
 ```
-* 035ccbdb 2026-12-14 alneb  (HEAD -> main) fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+*   807c821c 2026-12-14 alneb  (HEAD -> main) Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
+|\  
 | * ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
 | * 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
 | * d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
 | *   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
 | |\  
+| * | eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
+| * | 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+* | | 2b3ed4ac 2026-12-14 alneb  docs: history
+* | | 035ccbdb 2026-12-14 alneb  fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
 | |/  
 |/|   
-| * eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
-| * 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
 | | *   6e826195 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) Merge branch 'main' into worktree-agent-a5bf955cc0012508f
 | | |\  
 | |_|/  
@@ -1609,6 +1612,19 @@ Last regenerated: 2026-12-14 15:27:52 CET
 
 ## Commits with stats
 
+### 807c821c — Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 2b3ed4ac — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 73 +++++++++++++++++++++++++++++++++++++++++++++------------
+ 1 file changed, 58 insertions(+), 15 deletions(-)
+
 ### 035ccbdb — fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
 
 - Author: alneb
@@ -1629,6 +1645,89 @@ Last regenerated: 2026-12-14 15:27:52 CET
  apps/chorus/icons/icon.icns                        | Bin 211662 -> 211662 bytes
  docs/scripts/icons.sh                              |   9 +++++++++
  14 files changed, 12 insertions(+), 1 deletion(-)
+
+### ff102b02 — docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/GAPS.md                   | 21 +++++++++----
+ docs/REFACTOR-one-catalogue.md | 67 ++++++++++++++++++++++++++++++++++++++++--
+ 2 files changed, 81 insertions(+), 7 deletions(-)
+
+### 6179cc2f — feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
+
+- Author: alneb
+- Date: 2026-12-14
+
+ web/src/Shell.svelte              |  4 ++-
+ web/src/lib/router.svelte.ts      |  4 +--
+ web/src/lib/ui/LibraryHead.svelte |  4 +--
+ web/src/lib/ui/SideBar.svelte     |  1 +
+ web/src/pages/Loved.svelte        | 76 +++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 84 insertions(+), 5 deletions(-)
+
+### d90284a9 — feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
+
+- Author: alneb
+- Date: 2026-12-14
+
+ web/src/lib/song.ts             | 37 +++++++++++++++++++++
+ web/src/lib/ui/SongTable.svelte | 19 +++++++++--
+ web/src/pages/History.svelte    | 73 +++++++++++++++++++++++++++++++++++------
+ web/src/pages/Playlist.svelte   | 46 +++++++++++++++++++++++---
+ 4 files changed, 158 insertions(+), 17 deletions(-)
+
+### 51776362 — Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
+
+- Author: alneb
+- Date: 2026-12-14
+
+### eceebcac — feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
+
+- Author: alneb
+- Date: 2026-12-14
+
+ ...c2591be62ffeca00d293ab751a8aadc07630ae5dce.json |  50 ++++++++
+ ...39e3094067f0db4d4d56cb681bf11218dc199eec7d.json |  12 ++
+ ...df6f5283de09ed22d5de4475290dd8654545ecd73f.json |  50 ++++++++
+ ...96355e1c6f9b750875f152c837536c47eea2570cf4.json |  38 ++++++
+ ...6909fc57be22c0f909991e18460412faea9f365b24.json |  38 ++++++
+ ...59d210ae899ee3722ee5ac9eb85d7062c7b13e2ea0.json |  12 ++
+ crates/chorus-api/src/lib.rs                       |   1 +
+ crates/chorus-api/src/likes.rs                     |   4 +
+ crates/chorus-api/src/links.rs                     |   2 +-
+ crates/chorus-api/src/playlists.rs                 |   8 +-
+ crates/chorus-api/src/plays.rs                     |  11 ++
+ crates/chorus-api/src/song.rs                      |  72 +++++++++++
+ crates/chorus-api/tests/it/links.rs                |  18 ++-
+ crates/chorus-api/tests/it/playlists.rs            |  73 +++++++++++
+ crates/chorus-client-core/src/listens.rs           |   1 +
+ crates/chorus-client-core/src/writes.rs            |   5 +
+ crates/chorus-domain/src/link.rs                   |   5 +-
+ crates/chorus-server/src/discover.rs               |  22 ++--
+ crates/chorus-services/src/discover/hits.rs        |  67 ++++++++++-
+ crates/chorus-services/src/guess.rs                |  36 ++++++
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/model.rs                |   2 +-
+ crates/chorus-services/src/per_user.rs             |  11 +-
+ crates/chorus-services/src/playlists.rs            |  75 +++++++++---
+ crates/chorus-services/src/scrobble/streams.rs     |  16 ++-
+ crates/chorus-store/migrations/0005_song_guess.sql |  23 ++++
+ crates/chorus-store/src/guess.rs                   | 133 +++++++++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/merge.rs                   |   2 +
+ crates/chorus-store/src/playlist.rs                |   5 +-
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ crates/chorus-wire/src/likes.rs                    |   5 +
+ crates/chorus-wire/src/playlists.rs                |   5 +
+ crates/chorus-wire/src/plays.rs                    |   5 +
+ crates/chorus-wire/src/song.rs                     |  48 ++++++++
+ docs/api/openapi.json                              | 107 +++++++++++++++++
+ docs/design/SCROBBLES.md                           |  14 ++-
+ web/src/lib/api/schema.ts                          |  34 +++++-
+ web/src/pages/Links.svelte                         |   2 +-
+ 39 files changed, 966 insertions(+), 50 deletions(-)
 
 ### b8bf0cdf — docs: history
 
@@ -1788,6 +1887,15 @@ Last regenerated: 2026-12-14 15:27:52 CET
  docs/DEPLOY.md                |   6 ++
  docs/design/APP.md            |   4 +-
  7 files changed, 322 insertions(+), 57 deletions(-)
+
+### 8c3fea2f — docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/INDEX.md                  |   2 +
+ docs/REFACTOR-one-catalogue.md | 228 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 230 insertions(+)
 
 ### e623994c — docs: history
 
@@ -14707,6 +14815,6 @@ Last regenerated: 2026-12-14 15:27:52 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 7]
+## main...origin/main [adelante 15]
  M docs/HISTORY.md
 ```
