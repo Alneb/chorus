@@ -94,11 +94,12 @@ pub async fn fake_idp() -> String {
 
 /// A fake IdP whose token endpoint answers with `id_token` once a test has put one there (minted
 /// with `chorus_auth::device_flow::test_idp::mint_for`, whose key its JWKS publishes); until then
-/// a code exchange fails with 400.
+/// a code exchange fails with 400. Its userinfo endpoint answers `userinfo` (`None`: 500).
 #[derive(Debug, Clone)]
 pub struct FakeIdp {
     pub issuer: String,
     pub id_token: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    pub userinfo: std::sync::Arc<std::sync::Mutex<Option<serde_json::Value>>>,
 }
 
 pub async fn fake_idp_with_tokens() -> FakeIdp {
@@ -119,6 +120,11 @@ pub async fn fake_idp_with_tokens() -> FakeIdp {
     let jwks = serde_json::to_string(&chorus_auth::device_flow::test_idp::jwks()).unwrap();
     let id_token = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
     let tok = id_token.clone();
+    // What Authelia's userinfo says about `sub-1` (the profile its ID tokens may leave out).
+    let userinfo = std::sync::Arc::new(std::sync::Mutex::new(Some(
+        serde_json::json!({"sub": "sub-1", "preferred_username": "owner", "name": "Owner", "groups": ["admin"]}),
+    )));
+    let info = userinfo.clone();
     let app = axum::Router::new()
         .route(
             "/.well-known/openid-configuration",
@@ -134,12 +140,16 @@ pub async fn fake_idp_with_tokens() -> FakeIdp {
                 async move { ([(CONTENT_TYPE, "application/json")], k) }
             }),
         )
-        // What Authelia's userinfo says about `sub-1` (the profile its ID tokens may leave out).
         .route(
             "/userinfo",
-            axum::routing::get(|| async {
-                let body = serde_json::json!({"sub": "sub-1", "preferred_username": "owner", "name": "Owner", "groups": ["admin"]});
-                ([(CONTENT_TYPE, "application/json")], body.to_string())
+            axum::routing::get(move || {
+                let body = info.lock().unwrap().clone();
+                async move {
+                    match body {
+                        Some(b) => (StatusCode::OK, [(CONTENT_TYPE, "application/json")], b.to_string()),
+                        None => (StatusCode::INTERNAL_SERVER_ERROR, [(CONTENT_TYPE, "text/plain")], "down".to_owned()),
+                    }
+                }
             }),
         )
         .route(
@@ -162,7 +172,7 @@ pub async fn fake_idp_with_tokens() -> FakeIdp {
             }),
         );
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    FakeIdp { issuer: base, id_token }
+    FakeIdp { issuer: base, id_token, userinfo }
 }
 
 /// An OIDC client for the fake IdP; the callback is on `public_url`.
