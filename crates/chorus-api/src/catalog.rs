@@ -131,6 +131,7 @@ fn copy_dto(state: &ApiState, urls: &Urls, c: CopyRow) -> CopyDto {
         kind: c.kind,
         media: c.media,
         codec: c.codec,
+        codec_known: c.codec_known,
         lossless: c.lossless,
         bitrate_kbps: c.bitrate_kbps,
         sample_rate: c.sample_rate,

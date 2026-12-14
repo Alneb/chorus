@@ -228,12 +228,13 @@ impl WriteTx {
         let provider = s.stream.provider();
         let (uuid, rec, kind) = (public_id(), recording.raw(), CopyKind::Remote.as_str());
         let (name, key, codec) = (provider.as_str(), s.stream.key(), provider.usual_codec().as_str());
+        // The codec is the provider's usual one, a guess until the stream first plays (codec_known).
         let provenance = Provenance::Stream.as_str();
         let duration = s.duration.and_then(|d| i64::try_from(d.0).ok());
         let now = self.now().0;
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO copy (uuid, recording_id, track_id, kind, provider, provider_ref, provenance, codec, duration_ms, added_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            r#"INSERT INTO copy (uuid, recording_id, track_id, kind, provider, provider_ref, provenance, codec, codec_known, duration_ms, added_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             rec,
             track,
@@ -291,13 +292,14 @@ async fn stream_copy(conn: &mut sqlx::SqliteConnection, stream: &StreamRef) -> R
 
 impl Store {
     /// What a provider really sends for a stream, learnt when it plays: until then its copies show
-    /// the provider's usual codec. Writes (and tells the clients) only when it differs.
+    /// the provider's usual codec and `codec_known` is 0. Writes (and tells the clients) only when
+    /// the codec, the bitrate or that fact changes.
     pub async fn note_stream_quality(&self, stream: &StreamRef, codec: Codec, kbps: Option<u32>) -> Result<()> {
         let (provider, key, codec, kbps) =
             (stream.provider().as_str(), stream.key(), codec.as_str(), kbps.map(i64::from));
         let known = sqlx::query_scalar!(
             r#"SELECT EXISTS (SELECT 1 FROM copy WHERE provider = ?1 AND provider_ref = ?2 AND kind = 'remote'
-                 AND (codec <> ?3 OR (?4 IS NOT NULL AND bitrate_kbps IS NOT ?4))) AS "stale!: bool""#,
+                 AND (codec_known = 0 OR codec <> ?3 OR (?4 IS NOT NULL AND bitrate_kbps IS NOT ?4))) AS "stale!: bool""#,
             provider,
             key,
             codec,
@@ -310,7 +312,7 @@ impl Store {
         }
         let mut tx = self.write().await?;
         let recordings = sqlx::query_scalar!(
-            r#"UPDATE copy SET codec = ?3, bitrate_kbps = ifnull(?4, bitrate_kbps)
+            r#"UPDATE copy SET codec = ?3, codec_known = 1, bitrate_kbps = ifnull(?4, bitrate_kbps)
                WHERE provider = ?1 AND provider_ref = ?2 AND kind = 'remote' RETURNING recording_id AS "id!: i64""#,
             provider,
             key,

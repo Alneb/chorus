@@ -182,6 +182,7 @@ mod tests {
             year: None,
             duration_ms: None,
             codec: Codec::Opus,
+            codec_known: true,
             bitrate_kbps: None,
             streamed: None,
             loudness: None,

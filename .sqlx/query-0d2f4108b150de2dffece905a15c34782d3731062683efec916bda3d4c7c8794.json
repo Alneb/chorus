@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT c.recording_id AS \"rec!: i64\", c.id AS \"id!: i64\", c.uuid AS \"uid!: String\", c.kind AS \"kind!: String\",\n                      c.media AS \"media!: String\", c.codec AS \"codec!: String\", c.lossless AS \"lossless!: bool\", c.bitrate_kbps,\n                      c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS \"provenance!: String\",\n                      c.status AS \"status!: String\", c.segment_start_ms, c.segment_end_ms, f.path AS \"path?: String\", c.provider, c.playable AS \"playable!: bool\",\n                      t.uuid AS \"track_uid?: String\", rel.uuid AS \"release_uid?: String\", c.added_at AS \"added!: i64\"\n               FROM copy c\n               LEFT JOIN file f ON f.id = c.file_id\n               LEFT JOIN track t ON t.id = c.track_id\n               LEFT JOIN release rel ON rel.id = t.release_id\n               WHERE c.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR c.status = 'present')\n               ORDER BY c.recording_id, c.status = 'present' DESC, c.pick_rank DESC, c.id",
+  "query": "SELECT c.recording_id AS \"rec!: i64\", c.id AS \"id!: i64\", c.uuid AS \"uid!: String\", c.kind AS \"kind!: String\",\n                      c.media AS \"media!: String\", c.codec AS \"codec!: String\", c.codec_known AS \"codec_known!: bool\", c.lossless AS \"lossless!: bool\", c.bitrate_kbps,\n                      c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS \"provenance!: String\",\n                      c.status AS \"status!: String\", c.segment_start_ms, c.segment_end_ms, f.path AS \"path?: String\", c.provider, c.playable AS \"playable!: bool\",\n                      t.uuid AS \"track_uid?: String\", rel.uuid AS \"release_uid?: String\", c.added_at AS \"added!: i64\"\n               FROM copy c\n               LEFT JOIN file f ON f.id = c.file_id\n               LEFT JOIN track t ON t.id = c.track_id\n               LEFT JOIN release rel ON rel.id = t.release_id\n               WHERE c.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR c.status = 'present')\n               ORDER BY c.recording_id, c.status = 'present' DESC, c.pick_rank DESC, c.id",
   "describe": {
     "columns": [
       {
@@ -70,8 +70,19 @@
         }
       },
       {
-        "name": "lossless!: bool",
+        "name": "codec_known!: bool",
         "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "codec_known"
+          }
+        }
+      },
+      {
+        "name": "lossless!: bool",
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "bitrate_kbps",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +104,7 @@
       },
       {
         "name": "sample_rate",
-        "ordinal": 8,
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -104,7 +115,7 @@
       },
       {
         "name": "bit_depth",
-        "ordinal": 9,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -115,7 +126,7 @@
       },
       {
         "name": "channels",
-        "ordinal": 10,
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -126,7 +137,7 @@
       },
       {
         "name": "duration_ms",
-        "ordinal": 11,
+        "ordinal": 12,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -137,7 +148,7 @@
       },
       {
         "name": "provenance!: String",
-        "ordinal": 12,
+        "ordinal": 13,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -148,7 +159,7 @@
       },
       {
         "name": "status!: String",
-        "ordinal": 13,
+        "ordinal": 14,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -159,7 +170,7 @@
       },
       {
         "name": "segment_start_ms",
-        "ordinal": 14,
+        "ordinal": 15,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -170,7 +181,7 @@
       },
       {
         "name": "segment_end_ms",
-        "ordinal": 15,
+        "ordinal": 16,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -181,7 +192,7 @@
       },
       {
         "name": "path?: String",
-        "ordinal": 16,
+        "ordinal": 17,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -192,7 +203,7 @@
       },
       {
         "name": "provider",
-        "ordinal": 17,
+        "ordinal": 18,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -203,7 +214,7 @@
       },
       {
         "name": "playable!: bool",
-        "ordinal": 18,
+        "ordinal": 19,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -214,7 +225,7 @@
       },
       {
         "name": "track_uid?: String",
-        "ordinal": 19,
+        "ordinal": 20,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -225,7 +236,7 @@
       },
       {
         "name": "release_uid?: String",
-        "ordinal": 20,
+        "ordinal": 21,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -236,7 +247,7 @@
       },
       {
         "name": "added!: i64",
-        "ordinal": 21,
+        "ordinal": 22,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -250,6 +261,7 @@
       "Right": 2
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -274,5 +286,5 @@
       false
     ]
   },
-  "hash": "f295217af2ec6179205ae4bd8231cd47912e9bcba31eceec4e65b712375a32af"
+  "hash": "0d2f4108b150de2dffece905a15c34782d3731062683efec916bda3d4c7c8794"
 }

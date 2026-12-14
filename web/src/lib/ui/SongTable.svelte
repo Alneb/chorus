@@ -6,7 +6,7 @@
   // Songs in rows. Only the rows in sight exist, so a list of 10,000 scrolls like one of ten.
   import type { Snippet } from "svelte";
   import { learn, type Track } from "../data";
-  import { clock, format } from "../format";
+  import { clock, formatFrom } from "../format";
   import { player } from "../player";
   import { curation } from "../curation.svelte";
   import { ownable } from "../downloads";
@@ -56,7 +56,7 @@
       "minmax(0, 2.4fr)",
       has("album") ? "minmax(0, 1.6fr)" : "",
       has("year") ? "52px" : "",
-      has("format") ? "92px" : "",
+      has("format") ? "128px" : "",
       "40px",
       narrow ? "" : "52px",
       "40px",
@@ -276,7 +276,7 @@
         {/if}
         {#if has("year")}<span class="soft end figures">{t.year ?? ""}</span>{/if}
         {#if has("format")}
-          <span class="soft format"><Source streamed={t.streamed} /><span class="cut">{format(t)}</span></span>
+          <span class="soft format"><Source streamed={t.streamed} /><span class="cut">{formatFrom(t)}</span></span>
         {/if}
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}

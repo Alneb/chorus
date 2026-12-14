@@ -20,7 +20,8 @@
   }
 
   function quality(c: Copy): string {
-    const parts = [c.codec.replaceAll("_", " ").toUpperCase()];
+    // A stream's codec is the provider's usual one until it first plays: don't state it as fact.
+    const parts = c.codec_known === false ? [] : [c.codec.replaceAll("_", " ").toUpperCase()];
     if (c.bit_depth !== null && c.bit_depth !== undefined && c.lossless) parts.push(`${String(c.bit_depth)} bit`);
     if (c.sample_rate !== null && c.sample_rate !== undefined) parts.push(`${String(c.sample_rate / 1000)} kHz`);
     if (c.bitrate_kbps !== null && c.bitrate_kbps !== undefined && !c.lossless) parts.push(`${String(c.bitrate_kbps)} kbps`);

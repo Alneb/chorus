@@ -4,7 +4,7 @@
   // thumb (docs/REFACTOR-phone-ui.md §2): a bar to close it and the song's menu, the cover, the
   // song, the position, the controls, then where it plays (Connect), the words and the queue; what
   // comes next, the words and the facts follow below it.
-  import { format } from "../lib/format";
+  import { formatFrom } from "../lib/format";
   import { player } from "../lib/player";
   import { prefs, type Panel } from "../lib/prefs.svelte";
   import { router } from "../lib/router.svelte";
@@ -44,7 +44,7 @@
     {#if t !== undefined}
       <p class:cut={phone}><To to={artistTo(t.artist_id)}>{t.artist}</To>{#if !phone}
         · <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</p>
-      {#if !phone}<small><Source streamed={t.streamed} named /> · {format(t)}</small>{:else}<small><Source streamed={t.streamed} named /></small>{/if}
+      {#if !phone}<small><Source streamed={t.streamed} /> {formatFrom(t)}</small>{:else}<small><Source streamed={t.streamed} named /></small>{/if}
     {/if}
   </span>
 {/snippet}
