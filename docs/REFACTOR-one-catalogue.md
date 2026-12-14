@@ -156,7 +156,25 @@ not land in somebody's ListenBrainz or their top songs.
 
 ## 5. The gaps, ranked
 
-By what the owner sees daily (playlists, history, likes, search, album/artist pages, the player):
+**The owner's order (2026-12-14):** everything matters, but **starting music** and **everywhere** come
+first. *Starting music* = one tap to something good (home/Discover, radio, suggestions, weekly
+playlists, shuffle), and a streamed song starts as fast and as reliably as an owned one. *Everywhere*
+= the same catalogue data works in the desktop and Android apps (Tauri: they reuse `web/` and
+client-core), offline included. Then *owning it* (a like downloads, playlists as files), then
+*finding things* (search, artist and album pages).
+
+What that means for this work:
+- **Starting music.** A name-only row that is looked up only when tapped waits seconds (a provider
+  search, then a resolve). Keeping guesses and sure answers *ahead of the tap* (background sweeps, the
+  rows on screen) turns every row into a track that plays at once, like an owned one. Still open: the
+  Discover shelves "Songs to try" (`FullTrackDto` with `find`) are looked up only on tap (gap 12), and
+  stream start speed itself is REFACTOR-discovery-speed's.
+- **Everywhere.** `SongIs` is a wire type in chorus-wire, so client-core and the Tauri apps read the
+  same answer; the apps run the same web pages. The mirror keeps `EntryDto`/`LikeDto` documents with the
+  field (offline: what the last sync brought; an offline-made entry or like is `silent` until the next
+  sync). Still open: client-core's own views and the TUI don't read `song` yet (gap 13).
+
+The gaps, by that order and then by what the owner sees daily:
 
 | # | Gap | Where | Weight |
 |---|---|---|---|
@@ -171,6 +189,8 @@ By what the owner sees daily (playlists, history, likes, search, album/artist pa
 | 9 | Top songs/albums/artists leave out listens not linked (counted in the totals) | stats SQL | weekly |
 | 10 | Streamed songs have no genres | metadata | rare |
 | 11 | Likes by text only have no guess (they have no text key on the wire) | `LikeDto` | rare |
+| 12 | Discover's "Songs to try" are looked up only when tapped (a wait before the first note) | `FullTrackDto` `find` | daily, *starting music* |
+| 13 | client-core's views and the TUI ignore `song` (History and playlists there show text for streamed songs) | client-core, TUI | *everywhere* |
 
 ## 6. The plan, and what was built
 
@@ -195,7 +215,49 @@ Status of each step: see §6a, kept current as commits land.
 
 ### 6a. Built
 
-(Filled in per commit.)
+The first agent of session 022 wrote steps 2–5 in one go and was stopped (Claude Code restarted)
+before committing; the code was saved as a WIP commit, then compiled, tested, merged with `main`
+(the UI interactions work: one action model, selection, drag) and split into these commits by a
+rescue agent the same day:
+
+| Step | State | What the person gets | Commit |
+|---|---|---|---|
+| 1. This document | done | – | `8c3fea2f` |
+| 2. Rows carry the song | **done** | `SongIs` on `ListenDto`, `LikeDto`, `EntryDto` (chorus-api `song.rs`, one helper `Songs` for all three); History rows have a cover, album and artist links, and play without a second request | server: `eceebcac`; web: `d90284a9` |
+| 3. Guesses are kept | **done** | migration `0005_song_guess.sql` (`entry_guess`, `text_guess`, both followed by merges); the sweeps and on-demand lookups materialise the best guess (cover kept) with its alternatives, kept unsigned and signed on every read; a playlist guess plays in its own place with a "?"; History shows a guess as a song with a "?"; a person's answer links/matches it | `eceebcac`, `d90284a9` |
+| 4. Loved songs | **done, partly** | Library → Loved songs: every loved song that plays (owned or streamed), Play, Shuffle, "Owned only". Likes by name only are a plain list under the table (gap 11: no guess for them) | `6179cc2f` |
+| 5. Identified on view | **done** | History and a playlist look up the rows on screen never looked up (ten per visit), then show the answer | `d90284a9` |
+
+Tests: `tests/it/links.rs` (a listen is `sure` with a streamed track, `guess` with signed
+alternatives, `unknown` with `no_result`), `tests/it/playlists.rs` (an unsure line keeps its guess,
+the sweep doesn't ask again, a person's match makes it sure), `discover/hits.rs` (kept rows come back
+and sign again).
+
+**What the UI agent asked of the data model** (REFACTOR-ui-interactions), and where this branch is:
+
+| Ask | Covered? |
+|---|---|
+| `ListenDto` carries the song as a full track row (cover, album id, artist id) when linked | **yes**: `song: {kind: "sure", track}` (a `TrackDto`) |
+| `PlayingNow` carries the song as a full track row | **no**: `PlayingNow` is still text (left, 2 below) |
+| One row type for songs not yet placed in the library, so they use the main song list | **in part**: a guess is a `TrackDto` in `SongTable`; a name nobody has looked up or found (`unknown`, `silent`) is still a separate row (`Match`, Loved's list) (left, 1 below) |
+| Found-album cards carry a release id | **no** (left, 4 below) |
+
+**Left, ranked** (by the owner's order: starting music, everywhere, then the rest):
+
+1. **Unknown rows in their place** (gap 3's rest, G-372): a playlist line or a like nobody could
+   identify is listed after the song table. Needs a row in `SongTable` that is not a `TrackDto` (a
+   "name only" row: title, artist, a play that identifies) — the UI agent's "one row type" ask.
+2. **`PlayingNow` with the track** (UI ask): `NowOut.playing` gains `song: SongIs` from the same
+   `Songs` helper; History's "now playing" line then gets a cover and links.
+3. **Discover's "Songs to try" placed ahead of the tap** (gap 12, *starting music*): sweep or
+   look up on view like playlists, so the first note doesn't wait for a provider search.
+4. **client-core and the TUI read `song`** (gap 13, *everywhere*): History and playlists there still
+   show text for streamed songs; the mirror stores the field already (an offline-made like or entry
+   is `silent` until the next sync).
+5. **Found-album cards carry a release id** (UI ask), then one album page for albums with no song
+   here (gap 6, G-373) and one artist page (gap 7).
+6. Likes by text only get a guess (gap 11: the like needs a text key on the wire).
+7. One song list in search (gap 8, G-374); stats over confirmed links (gap 9); streamed genres (10).
 
 ## 7. Decisions and why
 
@@ -226,3 +288,4 @@ Status of each step: see §6a, kept current as commits land.
    or at ListenBrainz is worse than a missing one. Built that way.
 
 _Written in session-022 — 2026-12-14._
+_Updated in session-022 — 2026-12-14 (built: steps 2–5; left, ranked)._
