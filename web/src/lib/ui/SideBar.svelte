@@ -28,6 +28,7 @@
     [{ page: "albums" }, "Albums", "albums"],
     [{ page: "artists" }, "Artists", "artists"],
     [{ page: "songs" }, "Songs", "songs"],
+    [{ page: "loved" }, "Loved songs", "heart"],
     [{ page: "genres" }, "Genres", "genres"],
     [{ page: "composers" }, "Composers", "composers"],
     [{ page: "history" }, "History", "history"],
