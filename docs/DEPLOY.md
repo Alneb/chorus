@@ -29,6 +29,10 @@ The image targets **x86-64-v3** CPUs (AVX2: Intel since 2013, AMD since 2015, In
 like). For an older CPU, build it yourself with `docker build --build-arg TARGET_CPU=x86-64 .`.
 ARM images are not published yet.
 
+Without a container: every release (`.github/workflows/release.yml`, on a tag `vX.Y.Z`) also carries
+`chorusd-X.Y.Z-x86_64-linux.tar.gz` (generic x86-64, no AVX2 needed), an aarch64 build when that
+runner succeeded, and `SHA256SUMS`. `ffmpeg` must be installed on the host.
+
 The image is Debian 13 (trixie) with ffmpeg 7.1. It runs `chorusd serve --scan` as an unprivileged
 user (uid 10001) with
 `CHORUS_DB=/data/chorus.db`, `CHORUS_LIBRARY=/music` and `CHORUS_LISTEN=0.0.0.0:4533`.
@@ -180,3 +184,5 @@ _Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a cont
 _Updated after session-017 — 2026-12-13 (the image on Debian 13)._
 _Updated after session-017 — 2026-12-13 (apps behind a login gate)._
 _Updated after session-017 — 2026-12-14 (the Last.fm API key from a file)._
+
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (release binaries)._
