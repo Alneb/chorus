@@ -292,21 +292,32 @@ async fn push_loop(
                 send(&mut socket, &Push::Connect(out)).await?;
             }
             msg = socket.recv() => {
-                if matches!(msg, Some(Ok(_))) {
-                    heard = Instant::now();
-                }
-                match msg {
-                    Some(Ok(Message::Close(_)) | Err(_)) | None => return Err("client left"),
-                    Some(Ok(Message::Text(text))) => {
-                        if let Err(message) = client_message(state, &who, endpoint, &text).await {
-                            send(&mut socket, &Push::Sync(SyncPush::Error { message })).await?;
-                        }
-                    }
-                    // Pongs, pings (answered by axum) and binary frames.
-                    Some(Ok(_)) => {}
-                }
+                // Anything, a pong included, says the client is still there.
+                heard = Instant::now();
+                received(&mut socket, state, &who, endpoint, msg).await?;
             }
         }
+    }
+}
+
+/// One frame from the client: a message to act on, or the end of the socket.
+async fn received(
+    socket: &mut WebSocket,
+    state: &ApiState,
+    who: &Principal,
+    endpoint: EndpointId,
+    msg: Option<Result<Message, axum::Error>>,
+) -> Result<(), Closed> {
+    match msg {
+        Some(Ok(Message::Close(_)) | Err(_)) | None => Err("client left"),
+        Some(Ok(Message::Text(text))) => {
+            if let Err(message) = client_message(state, who, endpoint, &text).await {
+                send(socket, &Push::Sync(SyncPush::Error { message })).await?;
+            }
+            Ok(())
+        }
+        // Pongs, pings (answered by axum) and binary frames.
+        Some(Ok(_)) => Ok(()),
     }
 }
 
