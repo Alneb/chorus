@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 14:59:40 CET
+Last regenerated: 2026-12-14 15:04:05 CET
 
 ## Summary
 
-- Commits: 847
+- Commits: 849
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,19 +13,19 @@ Last regenerated: 2026-12-14 14:59:40 CET
 ## Graph
 
 ```
-* 7e75474c 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) wip: unfinished work saved after the agent stopped (Claude Code restarted, 2026-12-14); not compiled or checked
-* 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
-| * 80f58a6a 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) wip: unfinished work saved after the agent stopped (Claude Code restarted, 2026-12-14); not compiled or checked
-| * 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+* f6ee0324 2026-12-14 alneb  (HEAD -> main) feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
+* 346ba67a 2026-12-14 alneb  docs: history
+*   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
+|\  
+| * 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+| * cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
+* | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+* | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
 |/  
-| *   296225ea 2026-12-14 alneb  (HEAD -> main, worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
-| |\  
-| | * 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
-| | * cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
-| |/  
-|/|   
-| * 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
-| * 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
+| * 7e75474c 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) wip: unfinished work saved after the agent stopped (Claude Code restarted, 2026-12-14); not compiled or checked
+| * 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+|/  
+| * 8c3fea2f 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
 |/  
 * e623994c 2026-12-14 alneb  docs: history
 * cf7d680c 2026-12-14 alneb  feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
@@ -1594,6 +1594,85 @@ Last regenerated: 2026-12-14 14:59:40 CET
 ```
 
 ## Commits with stats
+
+### f6ee0324 — feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
+
+- Author: alneb
+- Date: 2026-12-14
+
+ .github/workflows/release.yml                      |   1 -
+ apps/chorus/.gitignore                             |   2 -
+ apps/chorus/build.sh                               |   2 +-
+ apps/chorus/icons/128x128.png                      | Bin 0 -> 9387 bytes
+ apps/chorus/icons/128x128@2x.png                   | Bin 0 -> 19822 bytes
+ apps/chorus/icons/32x32.png                        | Bin 0 -> 1700 bytes
+ apps/chorus/icons/64x64.png                        | Bin 0 -> 4073 bytes
+ apps/chorus/icons/Square107x107Logo.png            | Bin 0 -> 7678 bytes
+ apps/chorus/icons/Square142x142Logo.png            | Bin 0 -> 10421 bytes
+ apps/chorus/icons/Square150x150Logo.png            | Bin 0 -> 11163 bytes
+ apps/chorus/icons/Square284x284Logo.png            | Bin 0 -> 22123 bytes
+ apps/chorus/icons/Square30x30Logo.png              | Bin 0 -> 1592 bytes
+ apps/chorus/icons/Square310x310Logo.png            | Bin 0 -> 24361 bytes
+ apps/chorus/icons/Square44x44Logo.png              | Bin 0 -> 2629 bytes
+ apps/chorus/icons/Square71x71Logo.png              | Bin 0 -> 4666 bytes
+ apps/chorus/icons/Square89x89Logo.png              | Bin 0 -> 6116 bytes
+ apps/chorus/icons/StoreLogo.png                    | Bin 0 -> 3005 bytes
+ .../android/mipmap-anydpi-v26/ic_launcher.xml      |   5 +++
+ .../icons/android/mipmap-hdpi/ic_launcher.png      | Bin 0 -> 172 bytes
+ .../android/mipmap-hdpi/ic_launcher_foreground.png | Bin 0 -> 2686 bytes
+ .../android/mipmap-hdpi/ic_launcher_round.png      | Bin 0 -> 248 bytes
+ .../icons/android/mipmap-mdpi/ic_launcher.png      | Bin 0 -> 172 bytes
+ .../android/mipmap-mdpi/ic_launcher_foreground.png | Bin 0 -> 1856 bytes
+ .../android/mipmap-mdpi/ic_launcher_round.png      | Bin 0 -> 241 bytes
+ .../icons/android/mipmap-xhdpi/ic_launcher.png     | Bin 0 -> 274 bytes
+ .../mipmap-xhdpi/ic_launcher_foreground.png        | Bin 0 -> 3631 bytes
+ .../android/mipmap-xhdpi/ic_launcher_round.png     | Bin 0 -> 419 bytes
+ .../icons/android/mipmap-xxhdpi/ic_launcher.png    | Bin 0 -> 428 bytes
+ .../mipmap-xxhdpi/ic_launcher_foreground.png       | Bin 0 -> 5459 bytes
+ .../android/mipmap-xxhdpi/ic_launcher_round.png    | Bin 0 -> 678 bytes
+ .../icons/android/mipmap-xxxhdpi/ic_launcher.png   | Bin 0 -> 570 bytes
+ .../mipmap-xxxhdpi/ic_launcher_foreground.png      | Bin 0 -> 7546 bytes
+ .../android/mipmap-xxxhdpi/ic_launcher_round.png   | Bin 0 -> 908 bytes
+ .../android/values/ic_launcher_background.xml      |   4 ++
+ apps/chorus/icons/icon.icns                        | Bin 0 -> 211662 bytes
+ apps/chorus/icons/icon.ico                         | Bin 0 -> 34762 bytes
+ apps/chorus/icons/icon.png                         | Bin 1816 -> 43581 bytes
+ apps/chorus/icons/ios/AppIcon-20x20@1x.png         | Bin 0 -> 961 bytes
+ apps/chorus/icons/ios/AppIcon-20x20@2x-1.png       | Bin 0 -> 2302 bytes
+ apps/chorus/icons/ios/AppIcon-20x20@2x.png         | Bin 0 -> 2302 bytes
+ apps/chorus/icons/ios/AppIcon-20x20@3x.png         | Bin 0 -> 3779 bytes
+ apps/chorus/icons/ios/AppIcon-29x29@1x.png         | Bin 0 -> 1493 bytes
+ apps/chorus/icons/ios/AppIcon-29x29@2x-1.png       | Bin 0 -> 3572 bytes
+ apps/chorus/icons/ios/AppIcon-29x29@2x.png         | Bin 0 -> 3572 bytes
+ apps/chorus/icons/ios/AppIcon-29x29@3x.png         | Bin 0 -> 5925 bytes
+ apps/chorus/icons/ios/AppIcon-40x40@1x.png         | Bin 0 -> 2302 bytes
+ apps/chorus/icons/ios/AppIcon-40x40@2x-1.png       | Bin 0 -> 5402 bytes
+ apps/chorus/icons/ios/AppIcon-40x40@2x.png         | Bin 0 -> 5402 bytes
+ apps/chorus/icons/ios/AppIcon-40x40@3x.png         | Bin 0 -> 8702 bytes
+ apps/chorus/icons/ios/AppIcon-512@2x.png           | Bin 0 -> 64658 bytes
+ apps/chorus/icons/ios/AppIcon-60x60@2x.png         | Bin 0 -> 8702 bytes
+ apps/chorus/icons/ios/AppIcon-60x60@3x.png         | Bin 0 -> 13478 bytes
+ apps/chorus/icons/ios/AppIcon-76x76@1x.png         | Bin 0 -> 5047 bytes
+ apps/chorus/icons/ios/AppIcon-76x76@2x.png         | Bin 0 -> 11267 bytes
+ apps/chorus/icons/ios/AppIcon-83.5x83.5@2x.png     | Bin 0 -> 12450 bytes
+ apps/chorus/icons/master/chorus-glyph.svg          |  10 +++++
+ apps/chorus/icons/master/chorus.svg                |  11 +++++
+ docs/INDEX.md                                      |   1 +
+ docs/design/ICON.md                                |  47 +++++++++++++++++++++
+ docs/scripts/icons.sh                              |  43 +++++++++++++++++++
+ web/index.html                                     |   3 ++
+ web/src/icons/apple-touch-icon.png                 | Bin 0 -> 8539 bytes
+ web/src/icons/favicon.ico                          | Bin 0 -> 15086 bytes
+ web/src/icons/favicon.svg                          |  11 +++++
+ 64 files changed, 136 insertions(+), 4 deletions(-)
+
+### 346ba67a — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 81 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 75 insertions(+), 6 deletions(-)
 
 ### 296225ea — Merge main into worktree-agent-aa972345e88068a74
 
@@ -14585,6 +14664,6 @@ Last regenerated: 2026-12-14 14:59:40 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 3]
+## main...origin/main [adelante 5]
  M docs/HISTORY.md
 ```
