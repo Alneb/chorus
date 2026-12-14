@@ -4,7 +4,9 @@
   import { track as fetchTrack, type Track } from "../data";
   import { clock, count } from "../format";
   import { player, type EntryId } from "../player";
-  import { queueItems, songMenu } from "./actions";
+  import type { Place } from "../actions/model";
+  import { openMenu } from "./actions";
+  import { drag, songDrop } from "./drag.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
 
@@ -17,6 +19,19 @@
   const rows = $derived([...mine, ...rest]);
   const left = $derived(player.queued.length + player.following.length);
   let known: Map<string, Track> = $state.raw(new Map());
+
+  /** Where an entry is: among what the user queued (it can move there) or the list's own rest. */
+  function placeOf(e: Schemas["Entry"]): Place {
+    const at = player.queued.findIndex((q) => q.id === e.id);
+    if (at < 0) return { in: "queue", entry: e.id, queued: false };
+    const up = at > 0 ? player.queued[at - 1]?.id : undefined;
+    const down = at < player.queued.length - 1 ? (player.queued[at + 2]?.id ?? null) : undefined;
+    return { in: "queue", entry: e.id, queued: true, ...(up === undefined ? {} : { up }), ...(down === undefined ? {} : { down }) };
+  }
+
+  function more(ev: MouseEvent, e: Schemas["Entry"], t: Track): void {
+    openMenu(ev, { kind: "songs", tracks: [t], place: placeOf(e), start: () => { player.jump(e.id); } });
+  }
 
   $effect(() => {
     const wanted = rows;
@@ -36,11 +51,12 @@
   <li
     draggable="true"
     class:over={over === e.id}
-    ondragstart={(ev) => { dragged = e.id; ev.dataTransfer?.setData("text/plain", t?.title ?? ""); }}
-    ondragend={() => { dragged = over = undefined; }}
+    ondragstart={(ev) => { dragged = e.id; if (t !== undefined) drag.start(ev, [t]); }}
+    ondragend={() => { dragged = over = undefined; drag.end(); }}
     ondragover={(ev) => { if (own && dragged !== undefined && dragged !== e.id) { ev.preventDefault(); over = e.id; } }}
     ondragleave={() => { over = undefined; }}
-    ondrop={(ev) => { ev.preventDefault(); if (dragged !== undefined) player.move(dragged, e.id); }}
+    ondrop={(ev) => { if (dragged === undefined) return; ev.preventDefault(); ev.stopPropagation(); player.move(dragged, e.id); dragged = over = undefined; drag.end(); }}
+    oncontextmenu={(ev) => { if (t !== undefined) more(ev, e, t); }}
   >
     <button type="button" class="song" onclick={() => { player.jump(e.id); }} disabled={t === undefined}>
       <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></span>
@@ -52,7 +68,7 @@
         type="button"
         class="round"
         aria-label="More about {t.title}"
-        onclick={(ev) => { songMenu(ev, [t], queueItems(e)); }}
+        onclick={(ev) => { more(ev, e, t); }}
       >
         <Icon name="more" />
       </button>
@@ -60,8 +76,10 @@
   </li>
 {/snippet}
 
+<!-- Songs dragged from any list join the queue here. -->
+<div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if left === 0}
-  <p><small>Nothing after this song.</small></p>
+  <p><small>Nothing after this song. Drag songs here to queue them.</small></p>
 {:else}
   <p><small>{count(left, "song")} to come</small></p>
   {#if mine.length > 0}
@@ -74,8 +92,13 @@
     <button type="button" class="quiet" onclick={() => (room += 50)}>Show more</button>
   {/if}
 {/if}
+</div>
 
 <style>
+  .drop {
+    min-height: 100%;
+    border-radius: var(--radius-control);
+  }
   h3 {
     margin: 12px 0 4px;
     font-size: var(--size-small);

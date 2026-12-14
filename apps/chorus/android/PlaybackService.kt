@@ -116,7 +116,7 @@ class PlaybackService : Service() {
     val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
     val stop = PendingIntent.getService(this, 1, Intent(this, PlaybackService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
     return Notification.Builder(this, CHANNEL)
-      .setSmallIcon(android.R.drawable.ic_media_play)
+      .setSmallIcon(R.drawable.ic_stat_chorus)
       .setContentTitle(s.title)
       .setContentText(s.artist)
       .setContentIntent(open)

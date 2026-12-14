@@ -23,7 +23,11 @@
 //! victim's browser).
 //!
 //! Then `admin_group` membership sets the admin flag on every login (the IdP is the source of
-//! truth for roles). E-mail is never used to match (ADR 0006).
+//! truth for roles): a member becomes admin, a non-member stops being one. **Only when the IdP
+//! said which groups the person is in**: groups missing from the ID token are asked of the
+//! userinfo endpoint (Authelia 4.39+ keeps them out of ID tokens), and if neither says anything
+//! (userinfo failed, or a device-flow token without them) the flag is left as it is, so an IdP
+//! hiccup never demotes an admin. E-mail is never used to match (ADR 0006).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -50,10 +54,11 @@ use crate::AuthError;
 use crate::return_to::ReturnTo;
 
 /// The `groups` claim (Authelia, Dex, Keycloak with a mapper all send it with the `groups` scope).
+/// `None`: the claim is absent, which says nothing about membership (not "in no group").
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GroupsClaim {
-    #[serde(default)]
-    pub groups: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<String>>,
 }
 impl AdditionalClaims for GroupsClaim {}
 
@@ -135,13 +140,20 @@ pub struct Identity {
     pub preferred_username: Option<String>,
     /// The `name` claim: a fallback for naming a *new* account (Dex sends only this).
     pub name: Option<String>,
-    pub groups: Vec<String>,
+    /// The groups the IdP named; `None` when it named none (see the module docs).
+    pub groups: Option<Vec<String>>,
 }
 
 impl Identity {
-    /// Whether the identity is in `group` (`None` = no group configured = false).
+    /// Whether the identity is in `group` (`None` = no group configured = false; groups the IdP
+    /// didn't name = false).
     pub fn in_group(&self, group: Option<&str>) -> bool {
-        group.is_some_and(|g| self.groups.iter().any(|x| x == g))
+        group.is_some_and(|g| self.groups.iter().flatten().any(|x| x == g))
+    }
+
+    /// No group named at all (absent or empty): worth asking userinfo, which may know more.
+    fn groups_missing(&self) -> bool {
+        self.groups.as_ref().is_none_or(Vec::is_empty)
     }
 
     /// Whether the ID token left out what `policy` needs: a name for the account, or the groups
@@ -149,7 +161,7 @@ impl Identity {
     /// claims policy puts them in the ID token (seen on the first real login, 2026-12-13).
     pub fn lacks_profile(&self, policy: &OidcPolicy) -> bool {
         let reads_groups = policy.allowed_group.is_some() || policy.admin_group.is_some();
-        (self.preferred_username.is_none() && self.name.is_none()) || (reads_groups && self.groups.is_empty())
+        (self.preferred_username.is_none() && self.name.is_none()) || (reads_groups && self.groups_missing())
     }
 
     /// Fill what the ID token left out from the userinfo answer (never overriding the token).
@@ -160,7 +172,7 @@ impl Identity {
         if self.name.is_none() {
             self.name = info.name().and_then(|n| n.get(None)).map(|n| n.to_string());
         }
-        if self.groups.is_empty() {
+        if self.groups_missing() && info.additional_claims().groups.is_some() {
             self.groups.clone_from(&info.additional_claims().groups);
         }
     }
@@ -333,14 +345,20 @@ pub async fn resolve_user(store: &Store, policy: &OidcPolicy, id: &Identity) -> 
     if user.disabled {
         return Err(OidcError::Disabled(user.name));
     }
-    if policy.admin_group.is_some() {
-        let admin = id.in_group(policy.admin_group.as_deref());
-        if admin != user.is_admin {
-            let mut tx = store.write().await.map_err(AuthError::from)?;
-            tx.set_admin(user.id, admin).await.map_err(AuthError::from)?;
-            tx.commit().await.map_err(AuthError::from)?;
-            info!(user = %user.name, admin, "admin role updated from the IdP's groups");
-            return Ok(UserRow { is_admin: admin, ..user });
+    match (&policy.admin_group, &id.groups) {
+        (None, _) => {}
+        (Some(_), None) => {
+            info!(user = %user.name, "the IdP named no groups for this login; the admin role stays as it is");
+        }
+        (Some(g), Some(groups)) => {
+            let admin = groups.contains(g);
+            if admin != user.is_admin {
+                let mut tx = store.write().await.map_err(AuthError::from)?;
+                tx.set_admin(user.id, admin).await.map_err(AuthError::from)?;
+                tx.commit().await.map_err(AuthError::from)?;
+                info!(user = %user.name, admin, "admin role updated from the IdP's groups");
+                return Ok(UserRow { is_admin: admin, ..user });
+            }
         }
     }
     Ok(user)
@@ -389,7 +407,7 @@ mod tests {
             subject: sub.into(),
             preferred_username: Some(name.into()),
             name: None,
-            groups: groups.iter().map(|g| (*g).to_owned()).collect(),
+            groups: Some(groups.iter().map(|g| (*g).to_owned()).collect()),
         }
     }
 
@@ -423,6 +441,26 @@ mod tests {
         let mut nameless = ident("s4", "x", &["music"]);
         nameless.preferred_username = None;
         assert!(matches!(resolve_user(&store, &policy, &nameless).await, Err(OidcError::NoUsername(_))));
+    }
+
+    /// A login whose groups nobody named (a device-flow token from Authelia 4.39, a failed
+    /// userinfo) leaves the admin role alone; a named empty list is a non-member.
+    #[tokio::test]
+    async fn the_admin_role_changes_only_on_groups_the_idp_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        let policy =
+            OidcPolicy { admin_group: Some("chorus-admin".into()), link_existing: true, ..OidcPolicy::default() };
+        let mut silent = ident("s1", "owner", &[]);
+        silent.groups = None;
+        assert!(resolve_user(&store, &policy, &silent).await.unwrap().is_admin, "nothing named: unchanged");
+        assert!(!silent.lacks_profile(&OidcPolicy::default()), "no group rule: nothing to ask userinfo for");
+        assert!(silent.lacks_profile(&policy), "a group rule: userinfo is asked");
+        assert!(!resolve_user(&store, &policy, &ident("s1", "owner", &[])).await.unwrap().is_admin, "named, not in it");
+        assert!(resolve_user(&store, &policy, &ident("s1", "owner", &["chorus-admin"])).await.unwrap().is_admin);
     }
 
     #[tokio::test]

@@ -184,6 +184,13 @@ weights are to be set again from what is shown and played (point 7).
   of the twelve artists suggested first. Both name MusicBrainz recordings, so equal ids join them. Both need
   a token since ListenBrainz closed them to strangers: each person's own ListenBrainz account is used, and
   somebody without one has no such shelf. ListenBrainz learns which artists are suggested to them.
+  **When ListenBrainz fails** (session 021): one artist's songs that can't be had (a refusal, a timeout)
+  only leave that artist out; recommendations LB has none of for the account's name (404 "Cannot find
+  user") leave the artists' songs; an outage or a rate limit fails the person's pass, which the next one
+  (2 h later) makes up for: logged as `info` for half a day, then one `warn`. A refused token, or a failure
+  of our own, is a `warn` each time (it needs somebody). An empty day is never kept, so it is tried again.
+  Only the first five of an artist's top recordings are read (LB answers all of them, 4.9 MB for a big
+  artist: SINKS-IMPORTS.md §Bounded answers).
 - A song to try plays like a listed song without a known stream: it is looked for when somebody wants to
   hear it, and never guessed.
 
@@ -360,3 +367,4 @@ say that the search is still going on. An edition is chosen by rule (the first o
 
 _Updated after session-017 — 2026-12-13 (written: the unified plan and its measurements; shared songs built)._
 _Updated after session-017 — 2026-12-13 (readings measured)._
+_Updated in session-021 — 2026-12-14 (songs to try when ListenBrainz fails)._

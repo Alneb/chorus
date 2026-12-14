@@ -135,12 +135,26 @@ async fn login_as(
     policy: chorus_auth::oidc::OidcPolicy,
 ) -> (String, chorus_store::Store, tempfile::TempDir) {
     let idp = common::fake_idp_with_tokens().await;
-    let public = "http://127.0.0.1:4533";
-    let redirect = format!("{public}/auth/oidc/callback");
-    let oidc = chorus_auth::oidc::Oidc::discover(&idp.issuer, "chorus", None, &redirect, policy).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
     let db = store(dir.path()).await;
-    let app = router(Arc::new(state(db.clone(), dir.path(), Deployment::Oidc(oidc.into()), false)));
+    let app = oidc_app(&idp, &db, dir.path(), policy).await;
+    (log_in(&app, &idp, return_to, name).await, db, dir)
+}
+
+/// chorus in OIDC mode against `idp`.
+async fn oidc_app(
+    idp: &common::FakeIdp,
+    db: &chorus_store::Store,
+    dir: &std::path::Path,
+    policy: chorus_auth::oidc::OidcPolicy,
+) -> axum::Router {
+    let redirect = "http://127.0.0.1:4533/auth/oidc/callback";
+    let oidc = chorus_auth::oidc::Oidc::discover(&idp.issuer, "chorus", None, redirect, policy).await.unwrap();
+    router(Arc::new(state(db.clone(), dir, Deployment::Oidc(oidc.into()), false)))
+}
+
+/// One browser login on `app` whose ID token names `name` and no groups; the callback's `Location`.
+async fn log_in(app: &axum::Router, idp: &common::FakeIdp, return_to: Option<&str>, name: &str) -> String {
     let start = return_to.map_or_else(|| "/auth/oidc/login".to_owned(), |r| format!("/auth/oidc/login?return_to={r}"));
     let resp = tower::ServiceExt::oneshot(app.clone(), Request::get(start).body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
@@ -160,9 +174,51 @@ async fn login_as(
     );
     *idp.id_token.lock().unwrap() = Some(jwt);
     let cb = Request::get(format!("/auth/oidc/callback?code=c&state={st}")).header(header::COOKIE, cookie);
-    let resp = tower::ServiceExt::oneshot(app, cb.body(Body::empty()).unwrap()).await.unwrap();
+    let resp = tower::ServiceExt::oneshot(app.clone(), cb.body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER, "the login itself succeeds");
-    (resp.headers()[header::LOCATION].to_str().unwrap().to_owned(), db, dir)
+    resp.headers()[header::LOCATION].to_str().unwrap().to_owned()
+}
+
+/// emserv's setup (2026-12-14): `CHORUS_OIDC_ADMIN_GROUP=chorus-admin`, Authelia 4.39 (groups only
+/// from userinfo), and an owner made admin by the CLI before. Each login sets the role from the
+/// groups userinfo names; a login whose groups nobody names leaves it alone.
+#[tokio::test]
+async fn the_admin_group_from_userinfo_sets_the_role_at_every_login() {
+    let policy = chorus_auth::oidc::OidcPolicy {
+        allowed_group: None,
+        admin_group: Some("chorus-admin".into()),
+        link_existing: true,
+    };
+    let idp = common::fake_idp_with_tokens().await;
+    let dir = tempfile::tempdir().unwrap();
+    let db = store(dir.path()).await;
+    let mut tx = db.write().await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let app = oidc_app(&idp, &db, dir.path(), policy).await;
+    let is_admin =
+        || async { db.users().await.unwrap().into_iter().find(|u| u.user.id == owner).unwrap().user.is_admin };
+    let says =
+        |groups: &[&str]| Some(serde_json::json!({"sub": "sub-1", "preferred_username": "owner", "groups": groups}));
+
+    // A member: the CLI's admin stays admin (the ID token names the user but no groups).
+    *idp.userinfo.lock().unwrap() = says(&["users", "chorus-admin"]);
+    log_in(&app, &idp, None, "owner").await;
+    assert!(is_admin().await, "a member of the admin group is admin");
+    // Out of the group at the IdP: no longer admin at the next login (the IdP owns roles).
+    *idp.userinfo.lock().unwrap() = says(&["users"]);
+    log_in(&app, &idp, None, "owner").await;
+    assert!(!is_admin().await, "a non-member is not");
+    // Back in: admin again.
+    *idp.userinfo.lock().unwrap() = says(&["chorus-admin"]);
+    log_in(&app, &idp, None, "owner").await;
+    assert!(is_admin().await);
+    // Userinfo down, or silent about groups: nothing says who is in which group, so nothing changes.
+    for silent in [None, Some(serde_json::json!({"sub": "sub-1", "preferred_username": "owner"}))] {
+        *idp.userinfo.lock().unwrap() = silent;
+        log_in(&app, &idp, None, "owner").await;
+        assert!(is_admin().await, "an IdP hiccup never demotes an admin");
+    }
 }
 
 /// The first real login (2026-12-13) was refused: Authelia 4.39 keeps the username and groups

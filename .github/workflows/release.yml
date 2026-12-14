@@ -4,7 +4,8 @@
 # built and kept as the run's artifacts, and nothing is published: a dry run before tagging.
 #   - chorusd (server) and chorus (terminal client): Linux x86_64 (required) and aarch64 (optional),
 #     one .tar.gz each with README and LICENSE, plus SHA256SUMS
-#   - the desktop app (apps/chorus): Linux .deb, .rpm and .AppImage (required)
+#   - the desktop app (apps/chorus): Linux .deb, .rpm and .AppImage (required), and a Flatpak bundle repackaged
+#     from that .deb (optional while it is new: apps/chorus/flatpak, docs/design/APP.md §8)
 #   - the phone app: android.yml's signed APK (optional: no key secret, no APK)
 # The release's text is the annotated tag's message less its first line; with none, GitHub's list of
 # the commits since the last release.
@@ -118,7 +119,6 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          [[ -f icons/128x128.png ]] || cargo tauri icon icons/icon.png -o icons > /dev/null
           cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\"}"
       - name: Collect
         run: |
@@ -132,6 +132,42 @@ jobs:
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
 
+  # The .deb above as a single-file Flatpak bundle (apps/chorus/flatpak/bundle.sh): the same binary, in GNOME 51
+  # from Flathub. Flathub's own image (flatpak-builder and the validators; privileged, as flatpak-builder needs);
+  # the script is called directly rather than through flatpak/flatpak-github-actions, as Atlas does: that action's
+  # Node.js 20 is being retired, and the script is what a desktop runs too.
+  flatpak:
+    needs: [version, desktop]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    defaults:
+      run:
+        shell: bash   # a container's default is sh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-linux
+          path: dist
+      - name: The Flatpak
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          shopt -s nullglob
+          debs=(dist/*.deb)
+          [ ${#debs[@]} -eq 1 ] || { echo "::error::expected one .deb from the desktop job, found ${#debs[@]}"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/out"
+          bash apps/chorus/flatpak/bundle.sh "${debs[0]}" "$VERSION" "$RUNNER_TEMP/out/chorus-$VERSION-x86_64.flatpak" \
+            --install-deps-from=flathub --disable-rofiles-fuse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-flatpak
+          path: ${{ runner.temp }}/out/*.flatpak
+          if-no-files-found: error
+
   android:
     needs: version
     uses: ./.github/workflows/android.yml
@@ -140,8 +176,8 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [version, binaries, desktop, android]
-    # also when an optional build (aarch64, the APK) failed: what is required is checked below
+    needs: [version, binaries, desktop, flatpak, android]
+    # also when an optional build (aarch64, the APK, the Flatpak) failed: what is required is checked below
     if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.desktop.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -171,7 +207,7 @@ jobs:
           shopt -s globstar nullglob
           required=('artifacts/binaries-x86_64/chorusd-*.tar.gz' 'artifacts/binaries-x86_64/chorus-*.tar.gz'
             'artifacts/desktop-linux/*.deb' 'artifacts/desktop-linux/*.rpm' 'artifacts/desktop-linux/*.AppImage')
-          optional=('artifacts/binaries-aarch64/*.tar.gz' 'artifacts/chorus-apk/*.apk')
+          optional=('artifacts/binaries-aarch64/*.tar.gz' 'artifacts/chorus-apk/*.apk' 'artifacts/desktop-flatpak/*.flatpak')
           list=() missing=()
           for pat in "${required[@]}"; do
             # shellcheck disable=SC2086 # meant to glob

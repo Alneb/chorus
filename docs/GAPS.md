@@ -54,28 +54,28 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 33 | 7 | 16 | 56 |
-| B: discovery (M8 stream tier) | 15 | 16 | 16 | 47 |
-| C: TUI (rest of M3) | 33 | 14 | 16 | 63 |
+| A: base schema + close-out | 33 | 7 | 17 | 57 |
+| B: discovery (M8 stream tier) | 17 | 16 | 20 | 53 |
+| C: TUI (rest of M3) | 34 | 14 | 19 | 67 |
 | D: web (M6) | 15 | 8 | 14 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
-| F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 104 | 51 | 127 | 282 |
+| F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
+| **all** | 107 | 52 | 140 | 299 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 14 | 3 | 23 | 40 |
+| M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 14 | 11 | 60 |
 | M4 | 10 | 7 | 16 | 33 |
 | M5 | 1 | 0 | 17 | 18 |
-| M6 | 10 | 8 | 12 | 30 |
+| M6 | 11 | 8 | 13 | 32 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 15 | 14 | 13 | 42 |
+| M8 | 17 | 14 | 19 | 50 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
-| M12 | 0 | 0 | 4 | 4 |
+| M12 | 0 | 1 | 9 | 10 |
 | M14 | 1 | 0 | 4 | 5 |
 | none (cross-cutting) | 8 | 2 | 5 | 15 |
 
@@ -339,6 +339,17 @@ would belong to.
 | G-366 | done | M8 | B | Albums and artists open in full (owner, 2026-12-13): every track and how it plays, an artist's missing albums, one save **Built (2026-12-13):** the service, the API, client-core, the TUI and the web pages; saving looks for the missing songs in the background | [REFACTOR-discovery-unified](REFACTOR-discovery-unified.md) |
 | G-367 | missing | M6 | C | TUI: the Latin reading beside names and lyrics in other scripts (client-core `romanise`; the web shows it) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-368 | missing | M6 | C | Sorting by a generated Latin reading where no source gives a sort name | [METADATA](design/METADATA.md) |
+| G-369 | done | M8 | B | One catalogue (owner, 2026-12-14): every row that names a song (a listen, a playlist line, a like) says which song it is, owned or streamed, so every list shows the same rows **Built (session 022):** `SongIs` on `ListenDto`, `EntryDto`, `LikeDto`; History with covers and album/artist links | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-370 | done | M8 | B | An unsure lookup forgets its answer: the best guess and its "?" vanish on reload **Built (session 022):** the best guess materialised and kept with its alternatives (`entry_guess`, `text_guess`, migration 0005); playlist guesses join the song table in their place | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-371 | done | M6 | C | No web page lists loved songs (the owner's 2026-12-13 decision names it as the place for loved songs not owned) **Built (session 022):** Loved songs, with the "Owned only" filter | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-372 | missing | M6 | C | Playlist and loved songs nobody could identify are listed after the song table, not in their place: the song table takes only tracks | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-373 | missing | M8 | B | An album with no song here opens a second page (`/found/album/…`) with fewer actions; an artist the library doesn't know, a thinner one (`/found/artist/…`) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-374 | missing | M8 | C | Search lists the providers' songs in a second table under the library's | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-375 | missing | M8 | C | A like by text only gets no guess (the like has no text key on the wire); streamed songs have no genres (G-330) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-376 | missing | M8 | B | What plays now (`PlayingNow`) is text: no cover, album or artist link; it should carry `song: SongIs` like a listen (asked by the UI work) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-377 | missing | M8 | B | client-core's views and the TUI don't read `song`: History and playlists there show text for streamed songs (*everywhere*) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-378 | missing | M8 | B | Discover's "Songs to try" are looked up only when tapped, a wait before the first note (*starting music*) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-379 | missing | M1 | A | The TUI's device-flow login brings only the ID token, so behind Authelia 4.39 (groups only from userinfo) it never sets the admin role and is refused under `--oidc-allowed-group`; pass the access token too and ask userinfo as the browser login does (session 021) | [AUTH](design/AUTH.md) |
 | G-314 | partial | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 **Built (2026-12-13):** `GET /api/discover/home` with artists for you, albums you don't have, songs to try and rediscover, in the TUI and the web. Left: the radar | [TUI](design/TUI.md) |
 | G-315 | partial | M8 | B | The demo (`docs/scripts/tui-demo.sh`) runs with every stream source on: YouTube Music, YouTube, SoundCloud, Bandcamp (owner, 2026-12-12); today it starts `chorusd` without setting up the extractor **Written, not yet run (2026-12-12):** the script builds the extractor's environment with uv from the lock and turns every source on; `--no-streams` leaves them off | [TUI](design/TUI.md) |
 | G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |
@@ -366,6 +377,12 @@ would belong to.
 | G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |
 | G-336 | missing | M5 | E | The scanner recognises a file moved outside chorus from one library directory to another (today a missing file plus a new one) | [FINGERPRINTS](design/FINGERPRINTS.md) |
+| G-400 | partial | M12 | F | The desktop Flatpak's CI job (`release.yml` `flatpak`) has not run on GitHub yet; after its first green run its bundle becomes a required release file | [APP](design/APP.md) |
+| G-401 | missing | M12 | F | The desktop app turns on client-core's `media-keys` (MPRIS, media keys); the Flatpak already grants `org.mpris.MediaPlayer2.chorus` | [APP](design/APP.md) |
+| G-402 | missing | M12 | F | A signed Flatpak repository (GitHub Pages, as Atlas's `flatpak-repo.yml`) so `flatpak update` brings each release; today a bundle is installed by hand | [APP](design/APP.md) |
+| G-403 | missing | M12 | F | Flathub: an app id under a domain the publisher controls (`io.github.alneb.Chorus`, which also renames the GTK id and Android package) and a from-source build with vendored cargo and npm sources | [APP](design/APP.md) |
+| G-404 | missing | M12 | F | An aarch64 desktop app (.deb, .rpm, AppImage, Flatpak): the desktop job builds x86_64 only | [APP](design/APP.md) |
+| G-405 | missing | M12 | F | Moving from the .deb/.rpm to the Flatpak keeps nothing: the Flatpak's data folder is its own, so the login and offline music start again | [APP](design/APP.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -404,3 +421,5 @@ _Updated after session-017 — 2026-12-12 (G-314–G-320: the owner's notes on t
 _Updated after session-017 — 2026-12-12 (G-337–G-344: web, desktop, phone and the parity report)._
 _Updated after session-017 — 2026-12-12 (G-245 done, G-057 partial, G-330–G-332 registered)._
 _Updated after session-017 — 2026-12-13 (G-181, G-183, G-314 partial: REFACTOR-discovery-unified)._
+_Updated in session-022 — 2026-12-14 (G-369–G-378: one catalogue)._
+_Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (G-400–G-405: the desktop Flatpak)._

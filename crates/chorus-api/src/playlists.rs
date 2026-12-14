@@ -35,6 +35,7 @@ use crate::discover::hit_dto;
 use crate::found::{Found, live, uid_map};
 use crate::library::{Urls, track_dto};
 use crate::service_call::service_err;
+use crate::song::Songs;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn me(auth: &Authed<PlaylistsScope>) -> UserId {
@@ -99,6 +100,10 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
     let recordings: Vec<_> = rows.iter().filter_map(|e| e.matched.recording()).collect();
     let rec_uids = uid_map(state, &recordings).await?;
     let tracks = state.svc().playlists().playable_tracks(&recordings).await.map_err(service_err)?;
+    let open: Vec<_> = rows.iter().filter(|e| e.matched.recording().is_none()).map(|e| e.id).collect();
+    let lookups = state.svc().playlists().entry_lookups(&open).await.map_err(service_err)?;
+    let guesses = state.svc().playlists().entry_guesses(&open).await.map_err(service_err)?;
+    let songs = Songs::of(state, urls, recordings.iter().copied().chain(guesses.values().map(|g| g.recording))).await?;
     let mut names: HashMap<UserId, String> = HashMap::new();
     for u in rows.iter().filter_map(|e| e.added_by).collect::<HashSet<_>>() {
         if let Some(user) = state.svc().accounts().user_by_id(u).await.map_err(service_err)? {
@@ -114,6 +119,7 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
                 resolution: e.matched.resolution(),
                 recording: rec.and_then(|r| rec_uids.get(&r).copied()),
                 track: rec.and_then(|r| tracks.get(&r)).map(|t| track_dto(state, urls, t)),
+                song: songs.is(rec, guesses.get(&e.id), lookups.get(&e.id).copied()),
                 hints: e.hints,
                 added_at: e.added_at,
                 added_by: e.added_by.and_then(|u| names.get(&u).cloned()),
@@ -348,7 +354,7 @@ pub async fn find_entry(
 ) -> Result<Json<EntryFound>, ApiError> {
     let entry = row(&state, body.entry).await?;
     let now = chorus_domain::time::UnixMs(crate::now_ms());
-    let with = Finder { discover: &state.discover, key: &state.key, now };
+    let with = Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
     let found = state.svc().playlists().find_entry(me(&auth), id, entry, with).await.map_err(service_err)?;
     Ok(Json(entry_found(&state, &auth.principal, found, now).await?))
 }

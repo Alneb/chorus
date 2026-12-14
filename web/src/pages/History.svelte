@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type Schemas } from "../lib/api/client";
-  import { must, playingNow, recentListens, recording } from "../lib/data";
+  import { learn, must, playingNow, recentListens, recording, track, type Track } from "../lib/data";
+  import { menuAt } from "../lib/ui/actions";
   import { count } from "../lib/format";
   import { placed } from "../lib/found";
   import { days, identify } from "../lib/listening";
@@ -8,9 +9,10 @@
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import Load from "../lib/ui/Load.svelte";
+  import Cover from "../lib/ui/Cover.svelte";
+  import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Icon from "../lib/ui/Icon.svelte";
-  import { ask } from "../lib/ui/ask.svelte";
   import { menu } from "../lib/ui/menu.svelte";
   import { href, router } from "../lib/router.svelte";
   type Listen = Schemas["ListenDto"];
@@ -33,29 +35,47 @@
     end = next.length === 0;
   }
 
-  async function remove(l: Listen): Promise<void> {
-    const text = `“${l.title}” goes from your history, and from the scrobbling services that allow it.`;
-    if (!(await ask.sure({ title: "Delete this listen?", text, action: "Delete" }))) return;
-    const done = must(await api.DELETE("/api/listens/{id}", { params: { path: { id: l.id } } }));
-    older = older.filter((x) => x.id !== l.id);
+  const gone = (l: Listen) => (): void => { older = older.filter((x) => x.id !== l.id); };
+
+  /** A person says which song a listen is: every listen with its text follows. */
+  async function link(l: Listen, t: Track): Promise<void> {
+    must(await api.PUT("/api/listens/links/{key}", { params: { path: { key: l.key } }, body: { recording: t.recording } }));
     changes.saw("history");
-    if (done.kept_at.length > 0) notices.say("Last.fm can't delete it: take it out there by hand.");
   }
 
-  function choose(e: MouseEvent, l: Listen): void {
+  /** Listens on screen whose song nobody looked for yet are looked up now, a few at a time (the
+   *  background lookup does the rest, the most played first). Asked once per text and visit. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  const asked = new Set<string>();
+  async function lookUp(listens: readonly Listen[]): Promise<void> {
+    const due = listens.filter((l) => (l.recording ?? null) === null && unasked(l.song) && !asked.has(l.key));
+    let changed = false;
+    for (const l of due.slice(0, 10)) {
+      asked.add(l.key);
+      const found = await identify(l.key).catch(() => undefined);
+      changed ||= found?.outcome === "unsure";
+    }
+    // A sure one was said already (`identify`); a guess is shown once History is read again.
+    if (changed) changes.saw("history");
+  }
+
+  async function recent(): Promise<Listen[]> {
+    const newest = await recentListens();
+    learn(newest.flatMap((l) => trackOf(l.song) ?? []));
+    notices.attempt(lookUp(newest));
+    return newest;
+  }
+
+  /** The listen's menu: a linked one is its song's (plus delete); one known by words only (or by a
+   *  best guess, which its “?” settles), its own. The song comes with the listen; only a server
+   *  before `song` needs the second request. */
+  async function choose(e: MouseEvent, l: Listen): Promise<void> {
+    const at = menu.place(e);
     const song = l.recording;
-    menu.open(e, [
-      ...(song === null || song === undefined
-        ? [{ label: "Play", act: () => { notices.attempt(find(l, "play")); } }, { label: "Say which song it is…", act: () => { router.go({ page: "links" }); } }]
-        : [{ label: "Play", act: () => { notices.attempt(play(song)); } }, { label: "About this song", act: () => { router.go({ page: "song", id: song }); } }]),
-      { label: "Delete this listen…", act: () => { notices.attempt(remove(l)); } },
-    ]);
-  }
-
-  async function play(id: Schemas["RecordingUid"]): Promise<void> {
-    const track = (await recording(id)).appearances[0]?.track;
-    if (track === undefined) notices.say("That song can’t be played any more.");
-    else player.play({ kind: "tracks" }, [track]);
+    const sure = l.song?.kind === "sure" ? l.song.track : undefined;
+    const id = sure?.id ?? (song === null || song === undefined ? undefined : (await recording(song)).appearances[0]?.track);
+    if (id === undefined) menuAt(at, { kind: "listen", listen: l, gone: gone(l) });
+    else menuAt(at, { kind: "songs", tracks: [sure ?? (await track(id))], place: { in: "listen", listen: l, gone: gone(l) } });
   }
 
   let looking: string | undefined = $state();
@@ -93,7 +113,7 @@
     {/if}
   {/snippet}
 </Load>
-<Load on={changes.history} load={recentListens}>
+<Load on={changes.history} load={recent}>
   {#snippet children(newest)}
     {@const all = [...newest, ...older]}
     {#each days(all) as [name, listens] (name)}
@@ -102,17 +122,24 @@
         <ol>
           {#each listens as l (l.id)}
             {@const id = l.recording}
-            <li>
+            {@const t = trackOf(l.song)}
+            {@const guess = l.song}
+            <li oncontextmenu={(e) => { notices.attempt(choose(e, l)); }}>
               <small class="figures">{new Date(l.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
-              {#if id === null || id === undefined}
+              <button type="button" class="pic" tabindex="-1" aria-label="Play {l.title}" onclick={() => { if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); else notices.attempt(find(l, "play")); }}>
+                <Cover url={t?.cover_url} name={t?.album ?? l.release ?? l.title} size={36} />
+              </button>
+              {#if t !== undefined}
+                <a class="cut" href={href({ page: "song", id: t.recording })}>{l.title}</a>
+              {:else if id === null || id === undefined}
                 <button type="button" class="cut" disabled={looking !== undefined} onclick={() => { notices.attempt(find(l, "open")); }}>{looking === l.id ? "Looking for it…" : l.title}</button>
               {:else}
                 <a class="cut" href={href({ page: "song", id })}>{l.title}</a>
               {/if}
-              <span class="soft cut">{l.artist}</span>
-              <span class="soft cut album">{l.release ?? ""}</span>
+              <span class="soft cut">{#if t?.artist_id !== null && t?.artist_id !== undefined}<a href={href({ page: "artist", id: t.artist_id })}>{l.artist}</a>{:else}{l.artist}{/if}{#if guessed(guess)} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}</span>
+              <span class="soft cut album">{#if t !== undefined}<a href={href({ page: "album", id: t.album_id })}>{l.release ?? t.album}</a>{:else}{l.release ?? ""}{/if}</span>
               {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
-              <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { choose(e, l); }}><Icon name="more" /></button>
+              <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e, l)); }}><Icon name="more" /></button>
             </li>
           {/each}
         </ol>
@@ -134,7 +161,7 @@
   }
   li {
     display: grid;
-    grid-template-columns: 52px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 18px 40px;
+    grid-template-columns: 52px 36px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 18px 40px;
     gap: 14px;
     align-items: center;
     min-height: 38px;
@@ -165,13 +192,25 @@
   .soft {
     color: var(--ink-soft);
   }
+  .soft a:hover {
+    text-decoration: underline;
+  }
+  .doubt {
+    width: 18px;
+    height: 18px;
+    margin-inline-start: 4px;
+    border-radius: 50%;
+    background: var(--hover);
+    font-weight: 700;
+    color: var(--ink);
+  }
   @media (max-width: 720px) {
     section,
     p {
       padding-inline: 18px;
     }
     li {
-      grid-template-columns: 46px 1fr 1fr 18px 40px;
+      grid-template-columns: 46px 36px 1fr 1fr 18px 40px;
     }
     .album {
       display: none;

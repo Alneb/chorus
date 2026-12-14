@@ -24,6 +24,7 @@
           <div {...wrapperProps}>
             <div {...props} class="menu">
               {#each menu.items as item, i (i)}
+                {#if item.split === true}<DropdownMenu.Separator class="split" />{/if}
                 <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
                   {#snippet child({ props: row })}
                     <div {...row} class="item" class:checked={item.checked} aria-current={item.checked}>
@@ -68,6 +69,11 @@
   .item:global([data-highlighted]) {
     background: var(--hover);
     outline: none;
+  }
+  .menu :global(.split) {
+    height: 1px;
+    margin: 5px 8px;
+    background: var(--line);
   }
   .checked {
     color: var(--accent);

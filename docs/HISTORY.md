@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 14:45:01 CET
+Last regenerated: 2026-12-14 16:36:16 CET
 
 ## Summary
 
-- Commits: 843
+- Commits: 872
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,10 +13,56 @@ Last regenerated: 2026-12-14 14:45:01 CET
 ## Graph
 
 ```
-* cfd18abb 2026-12-14 alneb  (HEAD -> main) feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
-| * 8c3fea2f 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+* 6ae604d7 2026-12-14 alneb  (HEAD -> main, origin/main, origin/HEAD) docs: history
+*   cd3de61b 2026-12-14 alneb  Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
+|\  
+| * 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
+| * 80e4146f 2026-12-14 alneb  feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
+* | 814bd3cf 2026-12-14 alneb  docs: history
+* | 8261564c 2026-12-14 alneb  fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
+| | * 7e1c66b1 2026-12-14 alneb  (worktree-agent-a97dbb8d9a240973d) feat(web): the pairing page is a real page: the sign-in card, the code typed big in the device's shape, what asks in plain words (its name and kind, when and from where, how long the code still works, a warning when it asks to manage the server), Approve and Deny, a done state, refusals in words; it works signed out and on a phone. One sign-in frame for the web, the apps and /pair; safe-area tokens that are nothing in the app
+| |/  
+|/|   
+* | bec8cbdc 2026-12-14 alneb  docs: history
+* |   9fe3011f 2026-12-14 alneb  Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
+|\ \  
+| * | 65584bb7 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
+| * |   6e826195 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a5bf955cc0012508f
+| |\ \  
+| * | | 7b136491 2026-12-14 alneb  fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
+| * | | 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+* | | | a97b81e6 2026-12-14 alneb  docs: history
+* | | |   807c821c 2026-12-14 alneb  Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
+|\ \ \ \  
+| * | | | ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
+| * | | | 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
+| * | | | d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
+| * | | |   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
+| |\ \ \ \  
+| | | |/ /  
+| | |/| |   
+| * | | | eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
+| * | | | 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+| | |/ /  
+| |/| |   
+* | | | 2b3ed4ac 2026-12-14 alneb  docs: history
+* | | | 035ccbdb 2026-12-14 alneb  fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+| |/ /  
+|/| |   
+* | | b8bf0cdf 2026-12-14 alneb  docs: history
+* | | f6ee0324 2026-12-14 alneb  feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
+* | | 346ba67a 2026-12-14 alneb  docs: history
+* | |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
+|\ \ \  
+| | |/  
+| |/|   
+| * | 89f49bca 2026-12-14 alneb  (worktree-agent-a8c4102b77fcf5ed1) docs: history
+| * | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
+| |/  
+* | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+* | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
 |/  
-* e623994c 2026-12-14 alneb  (origin/main, origin/HEAD, worktree-agent-aa972345e88068a74, worktree-agent-a5bf955cc0012508f) docs: history
+* e623994c 2026-12-14 alneb  docs: history
 * cf7d680c 2026-12-14 alneb  feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
 * 9bdbc073 2026-12-14 alneb  docs: history
 * 4e1b0d27 2026-12-14 alneb  feat: one catalogue — listened songs the library lacks are found at the providers (in the background, and when clicked); the song page lists every version the services have; one album page with the songs that are missing, played and downloaded with the rest; artists by name open one page; names and lyrics in other scripts show their Latin reading, and search finds them by it
@@ -1584,6 +1630,385 @@ Last regenerated: 2026-12-14 14:45:01 CET
 
 ## Commits with stats
 
+### 6ae604d7 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 124 +++++++++++++++++++++++++++++++++++++-------------------
+ 1 file changed, 83 insertions(+), 41 deletions(-)
+
+### cd3de61b — Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 814bd3cf — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 45 ++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 34 insertions(+), 11 deletions(-)
+
+### 8261564c — fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
+
+- Author: alneb
+- Date: 2026-12-14
+
+ apps/chorus/android/MainActivity.kt  | 25 ++++++++++++++++++++++++-
+ apps/chorus/android/chorus-rules.pro |  7 +++++++
+ apps/chorus/build.sh                 |  1 +
+ 3 files changed, 32 insertions(+), 1 deletion(-)
+
+### 66f37897 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 70 insertions(+), 7 deletions(-)
+
+### 80e4146f — feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
+
+- Author: alneb
+- Date: 2026-12-14
+
+ .github/workflows/release.yml                      | 45 +++++++++++++++++--
+ apps/chorus/flatpak/bundle.sh                      | 50 +++++++++++++++++++++
+ apps/chorus/flatpak/org.chorus.app.desktop         | 12 +++++
+ apps/chorus/flatpak/org.chorus.app.metainfo.xml.in | 38 ++++++++++++++++
+ apps/chorus/flatpak/org.chorus.app.yml             | 52 ++++++++++++++++++++++
+ docs/CREDITS.md                                    | 12 +++++
+ docs/DEPLOY.md                                     | 25 +++++++++++
+ docs/GAPS.md                                       | 13 ++++--
+ docs/INDEX.md                                      |  5 ++-
+ docs/design/APP.md                                 | 47 +++++++++++++++++++
+ 10 files changed, 290 insertions(+), 9 deletions(-)
+
+### bec8cbdc — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 115 +++++++++++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 88 insertions(+), 27 deletions(-)
+
+### 9fe3011f — Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 65584bb7 — style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-server/src/suggesting.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### a97b81e6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 120 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 114 insertions(+), 6 deletions(-)
+
+### 807c821c — Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 2b3ed4ac — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 73 +++++++++++++++++++++++++++++++++++++++++++++------------
+ 1 file changed, 58 insertions(+), 15 deletions(-)
+
+### 035ccbdb — fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+
+- Author: alneb
+- Date: 2026-12-14
+
+ apps/chorus/android/PlaybackService.kt             |   2 +-
+ apps/chorus/build.sh                               |   2 ++
+ .../icons/android/drawable-hdpi/ic_stat_chorus.png | Bin 0 -> 657 bytes
+ .../icons/android/drawable-mdpi/ic_stat_chorus.png | Bin 0 -> 534 bytes
+ .../android/drawable-xhdpi/ic_stat_chorus.png      | Bin 0 -> 806 bytes
+ .../android/drawable-xxhdpi/ic_stat_chorus.png     | Bin 0 -> 1116 bytes
+ .../android/drawable-xxxhdpi/ic_stat_chorus.png    | Bin 0 -> 1447 bytes
+ .../android/mipmap-hdpi/ic_launcher_foreground.png | Bin 2686 -> 2686 bytes
+ .../android/mipmap-mdpi/ic_launcher_foreground.png | Bin 1856 -> 1856 bytes
+ .../mipmap-xhdpi/ic_launcher_foreground.png        | Bin 3631 -> 3631 bytes
+ .../mipmap-xxhdpi/ic_launcher_foreground.png       | Bin 5459 -> 5459 bytes
+ .../mipmap-xxxhdpi/ic_launcher_foreground.png      | Bin 7546 -> 7546 bytes
+ apps/chorus/icons/icon.icns                        | Bin 211662 -> 211662 bytes
+ docs/scripts/icons.sh                              |   9 +++++++++
+ 14 files changed, 12 insertions(+), 1 deletion(-)
+
+### ff102b02 — docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/GAPS.md                   | 21 +++++++++----
+ docs/REFACTOR-one-catalogue.md | 67 ++++++++++++++++++++++++++++++++++++++++--
+ 2 files changed, 81 insertions(+), 7 deletions(-)
+
+### 6179cc2f — feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
+
+- Author: alneb
+- Date: 2026-12-14
+
+ web/src/Shell.svelte              |  4 ++-
+ web/src/lib/router.svelte.ts      |  4 +--
+ web/src/lib/ui/LibraryHead.svelte |  4 +--
+ web/src/lib/ui/SideBar.svelte     |  1 +
+ web/src/pages/Loved.svelte        | 76 +++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 84 insertions(+), 5 deletions(-)
+
+### d90284a9 — feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
+
+- Author: alneb
+- Date: 2026-12-14
+
+ web/src/lib/song.ts             | 37 +++++++++++++++++++++
+ web/src/lib/ui/SongTable.svelte | 19 +++++++++--
+ web/src/pages/History.svelte    | 73 +++++++++++++++++++++++++++++++++++------
+ web/src/pages/Playlist.svelte   | 46 +++++++++++++++++++++++---
+ 4 files changed, 158 insertions(+), 17 deletions(-)
+
+### 51776362 — Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
+
+- Author: alneb
+- Date: 2026-12-14
+
+### eceebcac — feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
+
+- Author: alneb
+- Date: 2026-12-14
+
+ ...c2591be62ffeca00d293ab751a8aadc07630ae5dce.json |  50 ++++++++
+ ...39e3094067f0db4d4d56cb681bf11218dc199eec7d.json |  12 ++
+ ...df6f5283de09ed22d5de4475290dd8654545ecd73f.json |  50 ++++++++
+ ...96355e1c6f9b750875f152c837536c47eea2570cf4.json |  38 ++++++
+ ...6909fc57be22c0f909991e18460412faea9f365b24.json |  38 ++++++
+ ...59d210ae899ee3722ee5ac9eb85d7062c7b13e2ea0.json |  12 ++
+ crates/chorus-api/src/lib.rs                       |   1 +
+ crates/chorus-api/src/likes.rs                     |   4 +
+ crates/chorus-api/src/links.rs                     |   2 +-
+ crates/chorus-api/src/playlists.rs                 |   8 +-
+ crates/chorus-api/src/plays.rs                     |  11 ++
+ crates/chorus-api/src/song.rs                      |  72 +++++++++++
+ crates/chorus-api/tests/it/links.rs                |  18 ++-
+ crates/chorus-api/tests/it/playlists.rs            |  73 +++++++++++
+ crates/chorus-client-core/src/listens.rs           |   1 +
+ crates/chorus-client-core/src/writes.rs            |   5 +
+ crates/chorus-domain/src/link.rs                   |   5 +-
+ crates/chorus-server/src/discover.rs               |  22 ++--
+ crates/chorus-services/src/discover/hits.rs        |  67 ++++++++++-
+ crates/chorus-services/src/guess.rs                |  36 ++++++
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/model.rs                |   2 +-
+ crates/chorus-services/src/per_user.rs             |  11 +-
+ crates/chorus-services/src/playlists.rs            |  75 +++++++++---
+ crates/chorus-services/src/scrobble/streams.rs     |  16 ++-
+ crates/chorus-store/migrations/0005_song_guess.sql |  23 ++++
+ crates/chorus-store/src/guess.rs                   | 133 +++++++++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/merge.rs                   |   2 +
+ crates/chorus-store/src/playlist.rs                |   5 +-
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ crates/chorus-wire/src/likes.rs                    |   5 +
+ crates/chorus-wire/src/playlists.rs                |   5 +
+ crates/chorus-wire/src/plays.rs                    |   5 +
+ crates/chorus-wire/src/song.rs                     |  48 ++++++++
+ docs/api/openapi.json                              | 107 +++++++++++++++++
+ docs/design/SCROBBLES.md                           |  14 ++-
+ web/src/lib/api/schema.ts                          |  34 +++++-
+ web/src/pages/Links.svelte                         |   2 +-
+ 39 files changed, 966 insertions(+), 50 deletions(-)
+
+### 6e826195 — Merge branch 'main' into worktree-agent-a5bf955cc0012508f
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 7b136491 — fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-api/tests/it/common/mod.rs | 22 +++++++---
+ crates/chorus-api/tests/it/modes.rs      | 68 +++++++++++++++++++++++++++---
+ crates/chorus-auth/src/device_flow.rs    |  5 ++-
+ crates/chorus-auth/src/oidc.rs           | 72 ++++++++++++++++++++++++--------
+ docs/GAPS.md                             |  7 ++--
+ docs/design/AUTH.md                      |  3 ++
+ 6 files changed, 143 insertions(+), 34 deletions(-)
+
+### b8bf0cdf — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 109 ++++++++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 94 insertions(+), 15 deletions(-)
+
+### f6ee0324 — feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
+
+- Author: alneb
+- Date: 2026-12-14
+
+ .github/workflows/release.yml                      |   1 -
+ apps/chorus/.gitignore                             |   2 -
+ apps/chorus/build.sh                               |   2 +-
+ apps/chorus/icons/128x128.png                      | Bin 0 -> 9387 bytes
+ apps/chorus/icons/128x128@2x.png                   | Bin 0 -> 19822 bytes
+ apps/chorus/icons/32x32.png                        | Bin 0 -> 1700 bytes
+ apps/chorus/icons/64x64.png                        | Bin 0 -> 4073 bytes
+ apps/chorus/icons/Square107x107Logo.png            | Bin 0 -> 7678 bytes
+ apps/chorus/icons/Square142x142Logo.png            | Bin 0 -> 10421 bytes
+ apps/chorus/icons/Square150x150Logo.png            | Bin 0 -> 11163 bytes
+ apps/chorus/icons/Square284x284Logo.png            | Bin 0 -> 22123 bytes
+ apps/chorus/icons/Square30x30Logo.png              | Bin 0 -> 1592 bytes
+ apps/chorus/icons/Square310x310Logo.png            | Bin 0 -> 24361 bytes
+ apps/chorus/icons/Square44x44Logo.png              | Bin 0 -> 2629 bytes
+ apps/chorus/icons/Square71x71Logo.png              | Bin 0 -> 4666 bytes
+ apps/chorus/icons/Square89x89Logo.png              | Bin 0 -> 6116 bytes
+ apps/chorus/icons/StoreLogo.png                    | Bin 0 -> 3005 bytes
+ .../android/mipmap-anydpi-v26/ic_launcher.xml      |   5 +++
+ .../icons/android/mipmap-hdpi/ic_launcher.png      | Bin 0 -> 172 bytes
+ .../android/mipmap-hdpi/ic_launcher_foreground.png | Bin 0 -> 2686 bytes
+ .../android/mipmap-hdpi/ic_launcher_round.png      | Bin 0 -> 248 bytes
+ .../icons/android/mipmap-mdpi/ic_launcher.png      | Bin 0 -> 172 bytes
+ .../android/mipmap-mdpi/ic_launcher_foreground.png | Bin 0 -> 1856 bytes
+ .../android/mipmap-mdpi/ic_launcher_round.png      | Bin 0 -> 241 bytes
+ .../icons/android/mipmap-xhdpi/ic_launcher.png     | Bin 0 -> 274 bytes
+ .../mipmap-xhdpi/ic_launcher_foreground.png        | Bin 0 -> 3631 bytes
+ .../android/mipmap-xhdpi/ic_launcher_round.png     | Bin 0 -> 419 bytes
+ .../icons/android/mipmap-xxhdpi/ic_launcher.png    | Bin 0 -> 428 bytes
+ .../mipmap-xxhdpi/ic_launcher_foreground.png       | Bin 0 -> 5459 bytes
+ .../android/mipmap-xxhdpi/ic_launcher_round.png    | Bin 0 -> 678 bytes
+ .../icons/android/mipmap-xxxhdpi/ic_launcher.png   | Bin 0 -> 570 bytes
+ .../mipmap-xxxhdpi/ic_launcher_foreground.png      | Bin 0 -> 7546 bytes
+ .../android/mipmap-xxxhdpi/ic_launcher_round.png   | Bin 0 -> 908 bytes
+ .../android/values/ic_launcher_background.xml      |   4 ++
+ apps/chorus/icons/icon.icns                        | Bin 0 -> 211662 bytes
+ apps/chorus/icons/icon.ico                         | Bin 0 -> 34762 bytes
+ apps/chorus/icons/icon.png                         | Bin 1816 -> 43581 bytes
+ apps/chorus/icons/ios/AppIcon-20x20@1x.png         | Bin 0 -> 961 bytes
+ apps/chorus/icons/ios/AppIcon-20x20@2x-1.png       | Bin 0 -> 2302 bytes
+ apps/chorus/icons/ios/AppIcon-20x20@2x.png         | Bin 0 -> 2302 bytes
+ apps/chorus/icons/ios/AppIcon-20x20@3x.png         | Bin 0 -> 3779 bytes
+ apps/chorus/icons/ios/AppIcon-29x29@1x.png         | Bin 0 -> 1493 bytes
+ apps/chorus/icons/ios/AppIcon-29x29@2x-1.png       | Bin 0 -> 3572 bytes
+ apps/chorus/icons/ios/AppIcon-29x29@2x.png         | Bin 0 -> 3572 bytes
+ apps/chorus/icons/ios/AppIcon-29x29@3x.png         | Bin 0 -> 5925 bytes
+ apps/chorus/icons/ios/AppIcon-40x40@1x.png         | Bin 0 -> 2302 bytes
+ apps/chorus/icons/ios/AppIcon-40x40@2x-1.png       | Bin 0 -> 5402 bytes
+ apps/chorus/icons/ios/AppIcon-40x40@2x.png         | Bin 0 -> 5402 bytes
+ apps/chorus/icons/ios/AppIcon-40x40@3x.png         | Bin 0 -> 8702 bytes
+ apps/chorus/icons/ios/AppIcon-512@2x.png           | Bin 0 -> 64658 bytes
+ apps/chorus/icons/ios/AppIcon-60x60@2x.png         | Bin 0 -> 8702 bytes
+ apps/chorus/icons/ios/AppIcon-60x60@3x.png         | Bin 0 -> 13478 bytes
+ apps/chorus/icons/ios/AppIcon-76x76@1x.png         | Bin 0 -> 5047 bytes
+ apps/chorus/icons/ios/AppIcon-76x76@2x.png         | Bin 0 -> 11267 bytes
+ apps/chorus/icons/ios/AppIcon-83.5x83.5@2x.png     | Bin 0 -> 12450 bytes
+ apps/chorus/icons/master/chorus-glyph.svg          |  10 +++++
+ apps/chorus/icons/master/chorus.svg                |  11 +++++
+ docs/INDEX.md                                      |   1 +
+ docs/design/ICON.md                                |  47 +++++++++++++++++++++
+ docs/scripts/icons.sh                              |  43 +++++++++++++++++++
+ web/index.html                                     |   3 ++
+ web/src/icons/apple-touch-icon.png                 | Bin 0 -> 8539 bytes
+ web/src/icons/favicon.ico                          | Bin 0 -> 15086 bytes
+ web/src/icons/favicon.svg                          |  11 +++++
+ 64 files changed, 136 insertions(+), 4 deletions(-)
+
+### 346ba67a — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 81 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 75 insertions(+), 6 deletions(-)
+
+### 296225ea — Merge main into worktree-agent-aa972345e88068a74
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 8517a8b5 — feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/REFACTOR-ui-interactions.md  | 62 +++++++++++++++++++++++++++++++++++----
+ web/src/lib/actions/model.test.ts |  5 ++++
+ web/src/lib/actions/model.ts      |  6 ++++
+ web/src/lib/ui/actions.ts         | 35 ++++++++++++++++++----
+ web/src/pages/History.svelte      | 36 +++++++----------------
+ 5 files changed, 108 insertions(+), 36 deletions(-)
+
+### 5f883569 — fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-providers/src/http.rs                | 180 ++++++++++++++++++++-
+ crates/chorus-providers/src/listenbrainz.rs        |  85 ++++++++--
+ .../chorus-providers/tests/it/bounded_answers.rs   |  31 ++++
+ .../chorus-providers/tests/it/listenbrainz_sink.rs |   5 +-
+ crates/chorus-server/src/suggesting.rs             | 128 ++++++++++++---
+ docs/REFACTOR-discovery-unified.md                 |   8 +
+ docs/design/SINKS-IMPORTS.md                       |   4 +
+ 7 files changed, 406 insertions(+), 35 deletions(-)
+
+### 185760a8 — feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/CREDITS.md                       |   3 +-
+ docs/INDEX.md                         |   2 +
+ docs/REFACTOR-ui-interactions.md      | 126 +++++++++++++
+ web/src/lib/actions/model.test.ts     | 117 ++++++++++++
+ web/src/lib/actions/model.ts          | 187 +++++++++++++++++++
+ web/src/lib/actions/selection.test.ts |  49 +++++
+ web/src/lib/actions/selection.ts      |  51 ++++++
+ web/src/lib/ui/AlbumCard.svelte       |  40 +++-
+ web/src/lib/ui/MenuHost.svelte        |   6 +
+ web/src/lib/ui/PlayerBar.svelte       |   4 +-
+ web/src/lib/ui/SideBar.svelte         |  10 +-
+ web/src/lib/ui/SongTable.svelte       | 146 ++++++++++++---
+ web/src/lib/ui/StreamRow.svelte       |   7 +-
+ web/src/lib/ui/UpNext.svelte          |  35 +++-
+ web/src/lib/ui/actions.ts             | 335 ++++++++++++++++++++++++++++------
+ web/src/lib/ui/drag.svelte.ts         |  79 ++++++++
+ web/src/lib/ui/icons.ts               |   1 +
+ web/src/lib/ui/menu.svelte.ts         |  32 +++-
+ web/src/lib/ui/playlistActs.ts        |  60 ++++++
+ web/src/lib/ui/sharing.svelte.ts      |   8 +
+ web/src/pages/Album.svelte            |   8 +-
+ web/src/pages/Artist.svelte           |   5 +-
+ web/src/pages/Grid.svelte             |   3 +-
+ web/src/pages/Playlist.svelte         | 102 +++--------
+ web/src/pages/Song.svelte             |  10 +-
+ web/src/styles/base.css               |  16 ++
+ 26 files changed, 1241 insertions(+), 201 deletions(-)
+
+### 89f49bca — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 869 +++++++++++++++++++++++++++++---------------------------
+ 1 file changed, 450 insertions(+), 419 deletions(-)
+
 ### cfd18abb — feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
 
 - Author: alneb
@@ -1597,6 +2022,15 @@ Last regenerated: 2026-12-14 14:45:01 CET
  docs/DEPLOY.md                |   6 ++
  docs/design/APP.md            |   4 +-
  7 files changed, 322 insertions(+), 57 deletions(-)
+
+### 8c3fea2f — docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/INDEX.md                  |   2 +
+ docs/REFACTOR-one-catalogue.md | 228 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 230 insertions(+)
 
 ### e623994c — docs: history
 
@@ -14516,6 +14950,6 @@ Last regenerated: 2026-12-14 14:45:01 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 1]
+## main...origin/main
  M docs/HISTORY.md
 ```

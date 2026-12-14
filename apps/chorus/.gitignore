@@ -4,5 +4,3 @@
 *.jks
 *.keystore
 keystore.properties
-/icons/*
-!/icons/icon.png

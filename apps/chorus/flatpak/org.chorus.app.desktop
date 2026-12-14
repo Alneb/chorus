@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Chorus
+GenericName=Music player
+Comment=Your own music service: the music you own and the music you stream, in one catalogue
+Exec=chorus-app
+Icon=org.chorus.app
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;player;stream;library;playlist;
+StartupNotify=true
+StartupWMClass=org.chorus.app

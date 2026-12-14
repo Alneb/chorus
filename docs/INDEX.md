@@ -9,7 +9,7 @@
 - [PLAN.md](PLAN.md) — the merged plan (v1–v4): experiences E1–E9, scrobbles, server architecture, client-core, radio, auth, clients, design, integrations, milestones M0–M14, verification, open questions, plus §13 restoring everything from the earlier versions
 - [design/plan-history/](design/plan-history/) — the original plan files, unchanged: [plan-v1](design/plan-history/plan-v1-2026-12-08.md) (the first plan) and [plan-v4](design/plan-history/plan-v4-2026-12-08.md) (approved in session 001)
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how it fits together as built: the diagram, the crate map (what each crate owns and depends on), six data flows (scan, stream, play → listen → forward, write → sync, curation, Connect), the hexagonal rule as planned and as built, the type-architecture table (which mistake each type makes impossible), perf budgets, auth
-- [DEPLOY.md](DEPLOY.md) — running chorus: the container image, first steps, a read-only library, authentication modes, scrobbling, transcoding
+- [DEPLOY.md](DEPLOY.md) — running chorus: the container image, first steps, the desktop app and its Flatpak, a read-only library, authentication modes, scrobbling, transcoding
 - [CONTRIBUTING.md](CONTRIBUTING.md) — the gate, generated files, conventions · [SECURITY.md](SECURITY.md) — reporting vulnerabilities
 - [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
 - [design/WEB.md](design/WEB.md) — one UI for browser, desktop and phone: two transports, the player interface, build order, the parity report, the mockups
@@ -28,7 +28,8 @@
 - [design/MANUAL-EDITS.md](design/MANUAL-EDITS.md) — manual library edits: per-field locks (`user_override`), renames as `user` aliases, one undoable journal event per field; slice 1 built (renames, release/album/recording/artist fields, hide lock, copy provenance)
 - [design/SETTINGS.md](design/SETTINGS.md) — settings in the DB: per-user settings (`/api/me/settings`, mirrored; `show_hidden` honoured by catalogue reads) built; server settings and several library directories designed
 - [design/SERVER-PAGE.md](design/SERVER-PAGE.md) — the admin's Server page: an overview with problems, then tabs (Library · People & apps · Sources · Settings · Activity); storage and caches, outside services' health, the server's recent warnings and errors
-- [design/APP.md](design/APP.md) — the desktop and Android app: Tauri around the web UI, the core plays and keeps music offline, the connect screen, one signing key
+- [design/APP.md](design/APP.md) — the desktop and Android app: Tauri around the web UI, the core plays and keeps music offline, the connect screen, one signing key, the Linux Flatpak
+- [design/ICON.md](design/ICON.md) — the icon (three voices rising into one note): the master SVGs, `docs/scripts/icons.sh` making every size (Tauri, Android adaptive, web favicon), how it was chosen
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
@@ -50,6 +51,7 @@
 - [REFACTOR-discovery-b1.md](REFACTOR-discovery-b1.md) — discovery B1 as built: the `chorus-extract` sidecar and its sandboxed supervisor, YouTube Music + YouTube behind breakers, provider search through the server (API, client-core, TUI key 5), the self-updating extractor (verify, canary, swap, watch, rollback, hold), the `available_at` finding, open questions
 - [REFACTOR-discovery-b2.md](REFACTOR-discovery-b2.md) — discovery B2 as built: SoundCloud (search via its API through yt-dlp, unplayable tracks dropped, HLS resolve) and Bandcamp (native search, album pages and resolve, yt-dlp fallback), measurements, failure modes
 - [REFACTOR-discovery-unified.md](REFACTOR-discovery-unified.md) — discovery, metadata and statistics as one thing: what was measured (and how ListenBrainz answers chorus), the artist graph and taste keyed by MusicBrainz ids, suggestions with reasons, the Discover home, the build order, risks, open questions, progress
+- [REFACTOR-one-catalogue.md](REFACTOR-one-catalogue.md) — one catalogue (owner, 2026-12-14): the audit of every surface where owned and streamed music still differ, the prior art (Spotify, Apple Music, Plexamp, Symfonium, MusicBrainz, beets), the target model (`SongIs` on every row that names a song; guesses kept), the gaps ranked, the plan and what was built
 - [REFACTOR-discovery-speed.md](REFACTOR-discovery-speed.md) — discovery speed and search quality as built (session 014): native InnerTube search with the sidecar as fallback, the URL cache, pre-resolve, warm-up, the DNS cache, the stream matcher (`stream_match`), the benchmark and the private eval tools and how to run them
 - [design/CAPABILITIES.md](design/CAPABILITIES.md) — the feature-propagation matrix [G-112]: one row per feature, one column per layer (API, Subsonic, client-core, TUI, web), parsed by a test so a missing layer is a failing check or a registered gap
 - [design/SHUFFLE.md](design/SHUFFLE.md) — shuffle and the Spotify two-layer queue: three pickable algorithms (pure random, spread, weighted by taste) with their formulas, constants and measurements on the real library, the queue data model, QueueOps, Connect/Subsonic mapping, the owner's answers
@@ -84,6 +86,7 @@
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): the design, §13's corrections to IDENTITY.md, §14's steps with A2–A5 "as built" notes
 - [REFACTOR-public-ids.md](REFACTOR-public-ids.md) — A6 step 1: uuids on the wire (API and Subsonic), 308 for merged ids, `retired_uid` so deletes still name their uuid
 - [REFACTOR-scrobble-accounts.md](REFACTOR-scrobble-accounts.md) — several scrobble accounts per person, each a protocol at an address (listenbrainz.org, Koito, Libre.fm…), optional backfill: design, decisions while building, tests
+- [REFACTOR-ui-interactions.md](REFACTOR-ui-interactions.md) — the web UI's interactions (session 023): the audit of every page's menus, gestures and keys, prior art (Spotify, Feishin, Supersonic, Navidrome, Jellyfin, Tauon, foobar2000; Svelte libraries), the one typed action model behind every "…", right click, long press, key and selection, what was built and what remains
 - [REFACTOR-services.md](REFACTOR-services.md) — adapters go through services (session 012): one `Services` handle with an area per module, `ServiceError` and one mapping per adapter, the baseline and final store-use counts, duplicated logic merged, and the enforcing test (`tests/layers.rs` + chorus-store out of the adapters' dependencies)
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
@@ -161,3 +164,6 @@ _Updated after session-017 — 2026-12-12 (GENRES added)._
 _Updated after session-017 — 2026-12-12 (ARTIST-INFO added)._
 _Updated after session-017 — 2026-12-12 (FINGERPRINTS added)._
 _Updated after session-017 — 2026-12-13 (SERVER-PAGE.md)._
+_Updated in session-022 — 2026-12-14 (REFACTOR-one-catalogue.md)._
+_Updated in session-023 — 2026-12-14 (REFACTOR-ui-interactions.md)._
+_Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop Flatpak in DEPLOY and APP)._
