@@ -9,9 +9,16 @@
 //! **The supervisor:**
 //! * starts the process on first use and checks it with a `version` handshake (the protocol
 //!   version must match);
-//! * restarts it after a crash (the answer pipe closes) or a hang (two requests in a row past
-//!   their deadline), with exponential backoff (1 s → 60 s) so a broken environment doesn't
-//!   spin; requests meanwhile fail as `Unavailable`, never as a server error;
+//! * restarts it after a crash (the answer pipe closes) or a hang, with exponential backoff
+//!   (1 s → 60 s) so a broken environment doesn't spin; requests meanwhile fail as `Busy`, never
+//!   as a server error. A hang is a process that stops answering, not one slow search: after
+//!   [`HANG_LIMIT`] requests in a row past their deadline it is pinged (a `version` request,
+//!   answered without the network) and killed only when the ping goes unanswered too. On a
+//!   loaded server, killing on slow searches alone failed every provider's requests in flight
+//!   at once and opened all their breakers (live server, 2026-12-14);
+//! * sends at most as many requests as the sidecar has workers ([`Launch::workers`]); the
+//!   others queue here, and a request's deadline starts when it is sent, so a queue inside the
+//!   sidecar is never mistaken for a slow provider or a hang;
 //! * enforces the memory cap by watching the process tree's RSS every few seconds;
 //! * keeps the health ([`ExtractorHealth`]): every answer's warning lines are classified, an
 //!   `extractor`-class error or a failed start counts toward `Broken`;
@@ -43,8 +50,11 @@ use protocol::{Ask, Envelope, ErrClass, Line, PROTOCOL_VERSION, Version, Version
 
 /// How long a replaced process may finish its in-flight requests.
 pub const DRAIN: Duration = Duration::from_secs(10);
-/// Requests past their deadline in a row before the process counts as hung.
+/// Requests past their deadline in a row before the process is pinged.
 const HANG_LIMIT: u32 = 2;
+/// How long the ping may take: it needs no network, so a live process answers at once.
+const PING_WAIT: Duration = Duration::from_secs(5);
+
 /// `extractor`-class failures in a row before health is `Broken`.
 const BROKEN_AFTER: u32 = 3;
 /// How long a degrading warning keeps the health `Degraded`.
@@ -64,9 +74,13 @@ pub enum ExtractError {
     /// The provider says the thing doesn't exist.
     #[error("not found: {0}")]
     NotFound(String),
-    /// The provider couldn't be reached, or the sidecar is restarting.
+    /// The provider couldn't be reached.
     #[error("unavailable: {0}")]
     Unavailable(String),
+    /// The sidecar is restarting, or so busy the request waited out its deadline in the queue:
+    /// nothing said about the provider, so no provider's breaker counts it.
+    #[error("the extractor is busy: {0}")]
+    Busy(String),
     /// The extractor failed in a way that smells like breakage (a changed page).
     #[error("the extractor failed: {0}")]
     Extractor(String),
@@ -87,7 +101,7 @@ impl ExtractError {
     pub const fn counts_against_health(&self) -> bool {
         match self {
             Self::Extractor(_) | Self::Protocol(_) | Self::Crashed => true,
-            Self::BadRequest(_) | Self::NotFound(_) | Self::Unavailable(_) | Self::Timeout(_) => false,
+            Self::BadRequest(_) | Self::NotFound(_) | Self::Unavailable(_) | Self::Busy(_) | Self::Timeout(_) => false,
         }
     }
 }
@@ -192,6 +206,12 @@ struct Inner {
     live: tokio::sync::Mutex<Option<Live>>,
     next_id: AtomicU64,
     state: Mutex<HealthState>,
+    /// Requests sent and not yet answered: one per sidecar worker. The Discover page alone
+    /// starts a dozen searches; sent at once, the last ones waited in the sidecar's pool and
+    /// ran out of time there.
+    slots: tokio::sync::Semaphore,
+    /// A ping is out: other timeouts meanwhile wait for its verdict.
+    pinging: AtomicBool,
 }
 
 /// The supervised sidecar. Cheap to clone (one shared process).
@@ -219,12 +239,15 @@ impl Extractor {
                 why, "the extractor runs WITHOUT its own sandbox: it can read everything chorusd can"
             );
         }
+        let workers = usize::from(launch.workers.max(1));
         Self {
             inner: Arc::new(Inner {
                 launch: Mutex::new(launch),
                 live: tokio::sync::Mutex::new(None),
                 next_id: AtomicU64::new(1),
                 state: Mutex::new(HealthState { backoff: BACKOFF_FIRST, ..HealthState::default() }),
+                slots: tokio::sync::Semaphore::new(workers),
+                pinging: AtomicBool::new(false),
             }),
         }
     }
@@ -235,6 +258,10 @@ impl Extractor {
 
     /// Send one request and wait for its answer.
     pub async fn ask<A: Ask>(&self, req: &A) -> Result<Answered<A::Answer>, ExtractError> {
+        let wait = A::DEADLINE.duration();
+        let Ok(Ok(_slot)) = tokio::time::timeout(wait, self.inner.slots.acquire()).await else {
+            return Err(ExtractError::Busy(format!("every worker taken for {}s", wait.as_secs())));
+        };
         let live = self.ensure_live().await?;
         let outcome = self.ask_on(&live, req).await;
         if matches!(outcome, Err(ExtractError::Crashed)) && live.recycled.load(Ordering::SeqCst) {
@@ -303,8 +330,8 @@ impl Extractor {
             return Ok(l.clone());
         }
         if let Some(at) = lock(&self.inner.state).retry_at.filter(|at| *at > Instant::now()) {
-            return Err(ExtractError::Unavailable(format!(
-                "the extractor is restarting (next try in {}s)",
+            return Err(ExtractError::Busy(format!(
+                "restarting (next try in {}s)",
                 at.saturating_duration_since(Instant::now()).as_secs() + 1
             )));
         }
@@ -440,7 +467,7 @@ impl Extractor {
                 }
                 Err(e) => {
                     st.last_error = Some(e.to_string());
-                    if matches!(e, ExtractError::NotFound(_) | ExtractError::BadRequest(_)) {
+                    if matches!(e, ExtractError::NotFound(_) | ExtractError::BadRequest(_) | ExtractError::Busy(_)) {
                         st.counters.answers += 1;
                     } else {
                         st.counters.failures += 1;
@@ -452,24 +479,42 @@ impl Extractor {
                         st.consecutive_timeouts += 1;
                         hung = st.consecutive_timeouts >= HANG_LIMIT;
                     }
-                    if matches!(e, ExtractError::Crashed) || hung {
-                        // A process that keeps dying waits longer each time before it is
-                        // started again, so a broken environment doesn't spin.
-                        st.counters.restarts += 1;
-                        st.consecutive_timeouts = 0;
-                        st.retry_at = Some(Instant::now() + st.backoff);
-                        st.backoff = (st.backoff * 2).min(BACKOFF_MAX);
+                    if matches!(e, ExtractError::Crashed) {
+                        Self::back_off(&mut st);
                     }
                 }
             }
         }
-        if hung {
-            warn!(
-                stage = "restart",
-                "the extractor looks hung ({HANG_LIMIT} requests past their deadline); restarting it"
-            );
-            live.kill().await;
+        if hung && !self.inner.pinging.swap(true, Ordering::SeqCst) {
+            self.ping_or_kill(live).await;
+            self.inner.pinging.store(false, Ordering::SeqCst);
         }
+    }
+
+    /// A process that keeps dying waits longer each time before it is started again, so a
+    /// broken environment doesn't spin.
+    fn back_off(st: &mut HealthState) {
+        st.counters.restarts += 1;
+        st.consecutive_timeouts = 0;
+        st.retry_at = Some(Instant::now() + st.backoff);
+        st.backoff = (st.backoff * 2).min(BACKOFF_MAX);
+    }
+
+    /// Requests keep running out of time: kill the process only if it doesn't answer a ping
+    /// either (slow providers or a loaded machine are not a hang).
+    async fn ping_or_kill(&self, live: &Live) {
+        let answered = tokio::time::timeout(PING_WAIT, self.ask_on(live, &Version)).await;
+        if let Ok(Ok(_)) = answered {
+            debug!(stage = "health", "requests are slow but the extractor answers; kept");
+            lock(&self.inner.state).consecutive_timeouts = 0;
+            return;
+        }
+        warn!(
+            stage = "restart",
+            "the extractor looks hung ({HANG_LIMIT} requests past their deadline, and no answer to a ping); restarting it"
+        );
+        Self::back_off(&mut lock(&self.inner.state));
+        live.kill().await;
     }
 }
 

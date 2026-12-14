@@ -4,7 +4,8 @@ It speaks the real protocol and answers from the recorded answers next to it
 (`../../*.json`). What it does is driven by the search query, so one fake covers every case
 the supervisor must handle:
 
-* "hang": never answers (the per-request deadline);
+* "hang": never answers (the per-request deadline), though the process still answers others;
+* "freeze": the process stops answering anything, pings included (a real hang);
 * "crash": exits at once (the restart);
 * "warn": answers with a degrading yt-dlp warning (Degraded health);
 * "broken": answers an `extractor`-class error (Broken health after three);
@@ -28,6 +29,7 @@ import threading
 
 HERE = pathlib.Path(__file__).resolve().parent.parent.parent
 LOCK = threading.Lock()
+FROZEN = threading.Event()
 
 
 def recorded(name):
@@ -50,6 +52,8 @@ def mode():
 
 def answer(req):
     rid, kind = req.get("id"), req.get("kind")
+    if FROZEN.is_set():
+        return
     m = mode()
     if kind == "version":
         v = recorded("version.json")
@@ -66,6 +70,9 @@ def answer(req):
     if kind == "search":
         q = req.get("query", "")
         if q == "hang":
+            return
+        if q == "freeze":
+            FROZEN.set()
             return
         if q == "crash":
             os._exit(3)

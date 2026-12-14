@@ -180,6 +180,11 @@ pub enum StreamError {
     /// A wrong request on our side.
     #[error("bad request: {0}")]
     BadRequest(String),
+    /// The shared extractor is restarting or busy: every provider it serves fails alike, and
+    /// it backs off by itself, so no provider's breaker counts this (one restart had opened
+    /// all of them at once).
+    #[error("{0} is waiting for the extractor: {1}")]
+    Busy(ProviderId, String),
 }
 
 impl StreamError {
@@ -187,7 +192,9 @@ impl StreamError {
     pub const fn trips_breaker(&self) -> bool {
         match self {
             Self::Unavailable(..) | Self::Timeout(_) | Self::Broken(..) => true,
-            Self::NotFound | Self::CircuitOpen(..) | Self::Unsupported(..) | Self::BadRequest(_) => false,
+            Self::NotFound | Self::CircuitOpen(..) | Self::Unsupported(..) | Self::BadRequest(_) | Self::Busy(..) => {
+                false
+            }
         }
     }
 
@@ -196,7 +203,8 @@ impl StreamError {
             ExtractError::NotFound(_) => Self::NotFound,
             ExtractError::Unavailable(m) => Self::Unavailable(provider, m),
             ExtractError::Timeout(_) => Self::Timeout(provider),
-            ExtractError::Crashed => Self::Unavailable(provider, "the extractor restarted".into()),
+            ExtractError::Crashed => Self::Busy(provider, "the extractor restarted".into()),
+            ExtractError::Busy(m) => Self::Busy(provider, m),
             ExtractError::Extractor(m) | ExtractError::Protocol(m) => Self::Broken(provider, m),
             ExtractError::BadRequest(m) => Self::BadRequest(m),
         }
