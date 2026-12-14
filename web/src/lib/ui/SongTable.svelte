@@ -9,12 +9,17 @@
   import { clock, format, streams } from "../format";
   import { player } from "../player";
   import { href } from "../router.svelte";
-  import { songMenu } from "./actions";
+  import { curation } from "../curation.svelte";
+  import { ownable } from "../downloads";
+  import { inApp } from "../app";
+  import { keyAction, type Place, type Subject } from "../actions/model";
+  import { all, NONE, pick, target, within, type Selection } from "../actions/selection";
+  import { openMenu, runKey } from "./actions";
+  import { drag } from "./drag.svelte";
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
-  import type { Item } from "./menu.svelte";
 
   interface Props {
     tracks: readonly Track[];
@@ -25,14 +30,13 @@
     /** Near the end of the rows: load more. */
     more?: () => void;
     foot?: Snippet;
-    /** What this list adds to a song's menu. */
-    extra?: (index: number) => Item[];
+    /** Where these rows sit (a playlist, the queue…): what their menu adds. */
+    place?: (rows: readonly number[]) => Place;
     /** The user's own order: rows can be dragged. `to` is the row it goes before (the length: the end). */
     move?: (from: number, to: number) => void;
   }
-  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, extra, move }: Props = $props();
+  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, place = () => ({ in: "list" }), move }: Props = $props();
 
-  let table: HTMLElement | undefined = $state();
   let width = $state(0);
   let first = $state(0);
   let last = $state(40);
@@ -54,7 +58,84 @@
     ].join(" "),
   );
 
-  const items = (i: number): Item[] => extra?.(i) ?? [];
+  /** Rows picked with Ctrl and Shift; the menu then acts on all of them (lib/actions/selection.ts). */
+  let chosen: Selection = $state.raw(NONE);
+  /** The row the arrow keys are on. */
+  let active = $state(0);
+  $effect(() => {
+    chosen = within(chosen, tracks.length);
+  });
+
+  /** The songs of these rows as one subject; one row plays from there in its list. */
+  function subject(rows: readonly number[]): Subject {
+    const picked = rows.flatMap((i) => (tracks[i] === undefined ? [] : [tracks[i]]));
+    const one = rows.length === 1 ? rows[0] : undefined;
+    return { kind: "songs", tracks: picked, place: place(rows), ...(one === undefined ? {} : { start: () => { play(one); } }) };
+  }
+
+  /** The menu of a row, or of all picked rows when it is one of them. */
+  function menuAt(e: MouseEvent, i: number): void {
+    const t = target(chosen, i);
+    chosen = t.selection;
+    active = i;
+    openMenu(e, subject(t.rows));
+  }
+
+  const mods = (e: MouseEvent | KeyboardEvent): { shift: boolean; toggle: boolean } => ({ shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey });
+
+  /** A click on the row's own buttons plays, unless Ctrl or Shift is held: then it picks. */
+  function playOrPick(e: MouseEvent, i: number): void {
+    if (e.shiftKey || e.ctrlKey || e.metaKey) return;
+    e.stopPropagation();
+    play(i);
+  }
+
+  function rowClick(e: MouseEvent, i: number): void {
+    chosen = pick(chosen, i, mods(e));
+    active = i;
+  }
+
+  let table: HTMLElement | undefined = $state();
+  const can = $derived({ curate: curation.allowed, ownable: false, link: !inApp });
+
+  /** Arrows move, Shift+arrows pick, Enter plays, Delete takes out, Ctrl+A picks all, Escape lets go. */
+  function keys(e: KeyboardEvent): void {
+    // A key on one of the row's own buttons is that button's.
+    if (!(e.target instanceof HTMLElement) || !e.target.matches("[role=option]")) return;
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -Infinity, End: Infinity }[e.key];
+    if (step !== undefined) {
+      e.preventDefault();
+      const to = Math.max(0, Math.min(tracks.length - 1, active + step));
+      chosen = pick(chosen, to, { shift: e.shiftKey, toggle: false });
+      focusRow(to);
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      chosen = all(tracks.length);
+      return;
+    }
+    if (e.key === "Escape" && chosen.picked.size > 0) {
+      e.preventDefault();
+      chosen = NONE;
+      return;
+    }
+    const rows = chosen.picked.size > 0 ? [...chosen.picked].toSorted((a, b) => a - b) : [active];
+    const s = subject(rows);
+    const action = keyAction(e.key, s, { ...can, ownable: s.kind === "songs" && ownable(s.tracks).length > 0 });
+    if (action !== undefined) runKey(action, s, e);
+  }
+
+  /** Bring the row into sight (it may not be drawn yet), then give it the focus. */
+  function focusRow(i: number): void {
+    active = i;
+    const view = table?.closest("[data-view]");
+    if (table === undefined || view === null || view === undefined) return;
+    const top = table.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop + i * height;
+    if (top < view.scrollTop + 40) view.scrollTop = top - 40;
+    else if (top + height > view.scrollTop + view.clientHeight) view.scrollTop = top + height - view.clientHeight;
+    requestAnimationFrame(() => { table?.querySelector<HTMLElement>(`[data-row="${String(i)}"]`)?.focus({ preventScroll: true }); });
+  }
 
   let dragged: number | undefined = $state();
   let over: number | undefined = $state();
@@ -67,9 +148,20 @@
   }
 
   function drop(e: DragEvent): void {
+    if (dragged === undefined) return;
     e.preventDefault();
-    if (dragged !== undefined && over !== undefined && over !== dragged && over !== dragged + 1) move?.(dragged, over);
+    if (over !== undefined && over !== dragged && over !== dragged + 1) move?.(dragged, over);
     dragged = over = undefined;
+    drag.end();
+  }
+
+  /** Dragging a picked row takes all picked rows along (to a playlist or the queue); one row can also move here. */
+  function dragStart(e: DragEvent, i: number): void {
+    const t = target(chosen, i);
+    chosen = t.selection;
+    const s = subject(t.rows);
+    if (s.kind === "songs") drag.start(e, s.tracks);
+    dragged = move !== undefined && t.rows.length === 1 ? i : undefined;
   }
 
   $effect(() => {
@@ -112,7 +204,7 @@
       <span></span>
     </div>
   {/if}
-  <div bind:this={table} class="rows" role="list" style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop}>
+  <div bind:this={table} class="rows" role="listbox" aria-label="Songs" aria-multiselectable="true" tabindex="-1" style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop}>
     {#if over !== undefined}<i class="here" style:top="{over * height}px"></i>{/if}
     {#each tracks.slice(first, last) as t, k (first + k)}
       {@const i = first + k}
@@ -120,20 +212,24 @@
       <div
         class="row song"
         class:now
+        class:picked={chosen.picked.has(i)}
         class:dragged={dragged === i}
-        role="listitem"
-        draggable={move !== undefined}
-        ondragstart={(e) => {
-          dragged = i;
-          e.dataTransfer?.setData("text/plain", t.title);
-        }}
-        ondragend={() => { dragged = over = undefined; }}
+        role="option"
+        aria-selected={chosen.picked.has(i)}
+        tabindex={i === active ? 0 : -1}
+        data-row={i}
+        draggable="true"
+        ondragstart={(e) => { dragStart(e, i); }}
+        ondragend={() => { dragged = over = undefined; drag.end(); }}
         style:top="{i * height}px"
-        oncontextmenu={(e) => { songMenu(e, [t], items(i)); }}
+        onclick={(e) => { rowClick(e, i); }}
+        oncontextmenu={(e) => { menuAt(e, i); }}
         ondblclick={() => { play(i); }}
+        onfocus={() => { active = i; }}
+        onkeydown={keys}
       >
         {#if !narrow || !has("cover")}
-          <button type="button" class="no" aria-label="Play {t.title}" onclick={() => { play(i); }}>
+          <button type="button" class="no" tabindex="-1" aria-label="Play {t.title}" onclick={(e) => { playOrPick(e, i); }}>
             {#if now}
               <span class="sign" class:still={!player.playing}><i></i><i></i><i></i></span>
             {:else}
@@ -143,12 +239,12 @@
           </button>
         {/if}
         {#if has("cover")}
-          <button type="button" tabindex="-1" aria-label="Play {t.title}" onclick={() => { play(i); }}>
+          <button type="button" tabindex="-1" aria-label="Play {t.title}" onclick={(e) => { playOrPick(e, i); }}>
             <Cover url={t.cover_url} name={t.album} size={40} />
           </button>
         {/if}
         <span>
-          <button type="button" class="title cut" onclick={() => { play(i); }}>{t.title}<Latin text={t.title} /></button>
+          <button type="button" class="title cut" tabindex="-1" onclick={(e) => { playOrPick(e, i); }}>{t.title}<Latin text={t.title} /></button>
           {#if has("artist") || has("cover")}
             <small class="cut">
               {#if t.artist_id === null || t.artist_id === undefined}{t.artist}{:else}<a
@@ -167,7 +263,7 @@
         {/if}
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}
-        <button type="button" class="round dots" aria-label="More about {t.title}" onclick={(e) => { songMenu(e, [t], items(i)); }}>
+        <button type="button" class="round dots" aria-label="More about {t.title}" tabindex="-1" onclick={(e) => { menuAt(e, i); }}>
           <Icon name="more" />
         </button>
       </div>
@@ -209,6 +305,14 @@
   }
   .dragged {
     opacity: 0.4;
+  }
+  .row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .picked,
+  .picked:hover {
+    background: color-mix(in oklab, var(--accent) 16%, transparent);
   }
   .here {
     position: absolute;
