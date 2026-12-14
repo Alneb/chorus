@@ -7,7 +7,7 @@
   import { player } from "../lib/player";
   import { prefs } from "../lib/prefs.svelte";
   import { href } from "../lib/router.svelte";
-  import { markItems } from "../lib/ui/actions";
+  import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
@@ -15,7 +15,6 @@
   import Heart from "../lib/ui/Heart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
-  import { menu } from "../lib/ui/menu.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import Stars from "../lib/ui/Stars.svelte";
@@ -105,7 +104,7 @@
             <button type="button" class="quiet" onclick={() => { notices.attempt(play(all.filter((x) => "id" in x), true)); }}><Icon name="shuffle" />Shuffle</button>
             <Heart {of} title={a.name} />
             <KeepHere kind="artist" {id} title={a.name} />
-            <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { menu.open(e, markItems(e, of)); }}><Icon name="more" /></button>
+            <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "artist", artist: { id, name: a.name } }); }}><Icon name="more" /></button>
             <OwnedOnly />
             <SortBy list="artist" {choice} change={(c) => { choice = c; }} without={["songs"]} />
           {/snippet}

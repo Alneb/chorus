@@ -12,7 +12,7 @@ mode=(--debug); [[ ${1:-} == --release ]] && { mode=(); shift; }
 export ANDROID_HOME=${ANDROID_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/chorus/android-sdk}
 export NDK_HOME=${NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | tail -1)}
 export ANDROID_NDK_ROOT=$NDK_HOME CARGO_INCREMENTAL=0
-[[ -f icons/128x128.png ]] || cargo tauri icon icons/icon.png -o icons > /dev/null
+# icons/ is committed, made from icons/master by docs/scripts/icons.sh (docs/design/ICON.md)
 [[ -d gen/android ]] || CI=true cargo tauri android init --skip-targets-install
 main=gen/android/app/src/main
 cp android/*.kt "$main/java/org/chorus/app/"
@@ -30,5 +30,8 @@ fi
 # The web build here, by absolute path: tauri runs `beforeBuildCommand` from another folder for
 # Android, where tauri.conf.json's relative `../../web` points outside the repo.
 npm --prefix "$here/../../web" run build
-cargo tauri android build "${mode[@]}" --apk --config '{"build":{"beforeBuildCommand":""}}' --target "$@"
+# CHORUS_APP_VERSION (release.yml: the tag's) overrides tauri.conf.json's placeholder; Android derives the
+# version code from it and installs an update only over a lower code.
+config='{"build":{"beforeBuildCommand":""}'"${CHORUS_APP_VERSION:+,\"version\":\"$CHORUS_APP_VERSION\"}"'}'
+cargo tauri android build "${mode[@]}" --apk --config "$config" --target "$@"
 find gen/android/app/build/outputs/apk -name '*.apk' -exec ls -lh {} +
