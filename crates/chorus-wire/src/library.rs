@@ -50,8 +50,12 @@ pub struct TrackDto {
     pub number: Option<u32>,
     pub year: Option<i32>,
     pub duration_ms: Option<u64>,
-    /// Codec of the file that plays by default.
+    /// Codec of what plays by default.
     pub codec: Codec,
+    /// Whether `codec` was read from what plays. `false`: a stream that never played, whose codec
+    /// is its provider's usual one (a guess), so a client should not state it as fact.
+    #[serde(default = "codec_known")]
+    pub codec_known: bool,
     pub bitrate_kbps: Option<u32>,
     /// The provider it streams from; absent when a file here plays. Only such a track may have
     /// parts to skip (`GET /api/library/tracks/{id}/skips`).
@@ -65,6 +69,11 @@ pub struct TrackDto {
     pub cover_url: Option<String>,
     /// Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`.
     pub stream_url: Option<String>,
+}
+
+/// An older server's track has a codec it read (every file, and a stream once played).
+const fn codec_known() -> bool {
+    true
 }
 
 /// How loud a song is along its length [G-344].

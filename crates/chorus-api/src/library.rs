@@ -208,6 +208,7 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
         year: t.year,
         duration_ms: t.duration_ms,
         codec: t.codec,
+        codec_known: t.codec_known,
         bitrate_kbps: t.bitrate_kbps,
         streamed: match t.source {
             RowSource::File { .. } => None,

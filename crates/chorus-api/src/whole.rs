@@ -5,10 +5,8 @@ use std::sync::Arc;
 use axum::extract::State;
 use chorus_domain::id::ReleaseUid;
 use chorus_domain::scope::{LibraryScope, PlaylistsScope};
-use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
-use chorus_metadata::model::RecordRef;
-use chorus_services::discover::cover::{found_path, record_path};
+use chorus_services::discover::cover::{Picture, RecordRef, found_path, record_path};
 use chorus_services::discover::hits::sign_listed;
 use chorus_services::discover::identify::{Identified, NotFound};
 use chorus_services::whole::{
@@ -58,18 +56,18 @@ fn list_from(l: ListFrom) -> String {
     .to_owned()
 }
 
-/// Our own cover of an album that is here, else the provider's picture through chorusd, else the
-/// picture of its record (the Cover Art Archive's for a MusicBrainz album, the catalogue's).
+/// Our own cover of an album that is here, else the picture its list found through chorusd (a
+/// provider's, the Cover Art Archive's), else the picture of its record (the catalogue's).
 fn cover(
     state: &ApiState,
     urls: &Urls,
     ours: Option<ReleaseUid>,
-    found: Option<(&str, ProviderId)>,
+    picture: Option<&Picture>,
     record: Option<&RecordRef>,
 ) -> Option<String> {
-    match (ours, found, record) {
+    match (ours, picture, record) {
         (Some(uid), _, _) => urls.signed(state, SignedKind::Cover, uid),
-        (None, Some((picture, from)), _) => found_path(&state.key, picture, from),
+        (None, Some(p), _) => found_path(&state.key, p),
         (None, None, Some(r)) => record_path(&state.key, r),
         (None, None, None) => None,
     }
@@ -105,13 +103,12 @@ fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum, saving: Option<SaveSta
         duration_ms: t.duration_ms,
         play: play(t.play),
     });
-    let (ours, from) = match (&a.at, a.list) {
-        (AlbumAt::Ours(uid), _) => (Some(*uid), None),
-        (_, ListFrom::Provider(p)) => (None, Some(p)),
-        (_, ListFrom::Ours | ListFrom::Source(_)) => (None, None),
+    let ours = match &a.at {
+        AlbumAt::Ours(uid) => Some(*uid),
+        AlbumAt::Provider(_) | AlbumAt::Record(_) => None,
     };
     FullAlbumDto {
-        cover_url: cover(state, urls, ours, a.thumbnail.as_deref().zip(from), record_of(&a.at)),
+        cover_url: cover(state, urls, ours, a.thumbnail.as_ref(), record_of(&a.at)),
         at: a.at.to_string(),
         title: a.title,
         artists: a
@@ -134,12 +131,8 @@ fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum, saving: Option<SaveSta
 }
 
 fn card_dto(state: &ApiState, urls: &Urls, c: AlbumCard) -> AlbumCardDto {
-    let from = match &c.at {
-        AlbumAt::Provider(p) => Some(p.provider()),
-        AlbumAt::Ours(_) | AlbumAt::Record(_) => None,
-    };
     AlbumCardDto {
-        cover_url: cover(state, urls, c.ours, c.thumbnail.as_deref().zip(from), record_of(&c.at)),
+        cover_url: cover(state, urls, c.ours, c.thumbnail.as_ref(), record_of(&c.at)),
         at: c.at.to_string(),
         title: c.title,
         date: c.date.map(|d| d.to_string()),

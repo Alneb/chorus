@@ -212,6 +212,7 @@ pub struct RecordingPage {
 }
 
 /// One copy of a recording: a row of the format selector.
+#[allow(clippy::struct_excessive_bools, reason = "four independent facts of a copy, as the API names them")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CopyDto {
@@ -219,6 +220,10 @@ pub struct CopyDto {
     pub kind: CopyKind,
     pub media: CopyMedia,
     pub codec: Codec,
+    /// Whether `codec` was read from what plays: `false` for a stream that never played (the
+    /// provider's usual codec, a guess).
+    #[serde(default = "yes")]
+    pub codec_known: bool,
     pub lossless: bool,
     pub bitrate_kbps: Option<u32>,
     pub sample_rate: Option<u32>,

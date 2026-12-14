@@ -105,6 +105,13 @@ and a new `Scans` handle wraps it for the server:
 `ApiState` gained `scans: Scans`. Only one library root exists, so `POST` takes no body; "one
 root or all" arrives with multiple roots.
 
+The server also watches the enabled library directories (`chorus-server::watcher`; owner,
+2026-12-14): a change to a song, cover, lyric or playlist file starts a scan after 3 s of quiet (or
+after 30 s if files keep arriving). Scans never overlap; a change seen during one gets one more
+after it, since the walk may have passed the file. The watched set is re-read every minute and after
+each scan, so an added, removed, paused or newly mounted directory follows. `--watch false`
+(`CHORUS_WATCH=false`) leaves only the start-up scan and the ones a person asks for.
+
 ### Jobs
 There is no general job table. `GET /api/admin/jobs` shows what exists: the MusicBrainz lookup
 cache (`mb_lookup`: matched, waiting, due now), deliveries per account (`outbox` listens and
