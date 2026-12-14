@@ -7,8 +7,9 @@
 //! through [`Found`]: a merged-away uuid answers 308 with the survivor.
 //!
 //! Every track carries `stream_url` and every album `cover_url`: relative URLs signed for the
-//! caller (its device, or its user for browser sessions), valid [`URL_TTL_MS`]. A player, Cast
-//! receiver or Android Auto can fetch them with no headers. Revoking the device kills its URLs.
+//! caller (its device, or its user for browser sessions). A player, Cast receiver or Android Auto
+//! can fetch them with no headers. Revoking the device kills its URLs. How long each kind lives,
+//! and why pictures' URLs repeat, is [`Signed`]'s business (REFACTOR-covers-and-connect.md).
 
 use std::sync::Arc;
 
@@ -37,9 +38,51 @@ use crate::found::{Found, live};
 use crate::service_call::internal;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
 
-/// Signed URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
+/// Stream URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
 /// (a shared link, a log) stops working soon.
 pub const URL_TTL_MS: i64 = 6 * 3600 * 1000;
+
+/// Picture URLs expire at the end of the window after the current one: every answer within one
+/// window carries the *same* URL for a picture, so browsers, web views and the apps' caches keep
+/// it (a fresh expiry per answer made every view fetch every cover again). Valid one to two
+/// windows; the response may be kept until it expires (`immutable`).
+pub const PICTURE_WINDOW_MS: i64 = 7 * 24 * 3600 * 1000;
+
+/// What a signed URL gives: its path prefix and its lifetime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SignedKind {
+    Stream,
+    CopyStream,
+    Cover,
+    ArtistImage,
+}
+
+impl SignedKind {
+    pub(crate) const fn prefix(self) -> &'static str {
+        match self {
+            Self::Stream => "stream",
+            Self::CopyStream => "stream/copies",
+            Self::Cover => "cover",
+            Self::ArtistImage => "artist-image",
+        }
+    }
+
+    /// The signed resource: the URL's path without its leading `/`.
+    pub(crate) fn resource(self, id: impl std::fmt::Display) -> String {
+        format!("{}/{id}", self.prefix())
+    }
+
+    /// When a URL signed `now` expires. Streams: exactly [`URL_TTL_MS`] on. Pictures: the end of
+    /// the next [`PICTURE_WINDOW_MS`] window, the same for every `now` in this one.
+    pub(crate) const fn expiry(self, now: UnixMs) -> UnixMs {
+        match self {
+            Self::Stream | Self::CopyStream => UnixMs(now.0 + URL_TTL_MS),
+            Self::Cover | Self::ArtistImage => {
+                UnixMs((now.0.div_euclid(PICTURE_WINDOW_MS) + 2) * PICTURE_WINDOW_MS)
+            }
+        }
+    }
+}
 
 /// Paging parameters: by `offset` (browsing), or by `after` (keyset, for full copies: in id order,
 /// starting after that id; pass the previous page's `next`). Not both.
@@ -113,7 +156,7 @@ impl Paging {
 /// Signs URLs for one caller.
 pub(crate) struct Urls {
     signer: Option<Signer>,
-    exp: UnixMs,
+    now: UnixMs,
 }
 
 impl Urls {
@@ -122,14 +165,15 @@ impl Urls {
             Principal::Device(d) => Signer::device(d),
             Principal::Session(u) | Principal::Proxy(u) => Signer::user(u),
         });
-        Self { signer, exp: UnixMs(now_ms() + URL_TTL_MS) }
+        Self { signer, now: UnixMs(now_ms()) }
     }
 
-    pub(crate) fn signed<T>(&self, state: &ApiState, kind: &str, id: Uid<T>) -> Option<String> {
+    pub(crate) fn signed<T>(&self, state: &ApiState, kind: SignedKind, id: Uid<T>) -> Option<String> {
         let signer = self.signer.as_ref()?;
-        let resource = format!("{kind}/{id}");
-        let sig = sign(&state.key, &resource, signer, self.exp);
-        Some(format!("/{resource}?s={}&exp={}&sig={sig}", signer.tag(), self.exp.0))
+        let resource = kind.resource(id);
+        let exp = kind.expiry(self.now);
+        let sig = sign(&state.key, &resource, signer, exp);
+        Some(format!("/{resource}?s={}&exp={}&sig={sig}", signer.tag(), exp.0))
     }
 }
 
@@ -146,7 +190,7 @@ pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto
         year: a.year,
         track_count: a.song_count,
         duration_ms: a.duration_ms,
-        cover_url: urls.signed(state, "cover", a.uid),
+        cover_url: urls.signed(state, SignedKind::Cover, a.uid),
     }
 }
 
@@ -170,8 +214,8 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
             RowSource::Stream(provider) => Some(provider),
         },
         loudness: t.loudness,
-        cover_url: urls.signed(state, "cover", t.album_uid),
-        stream_url: urls.signed(state, "stream", t.uid),
+        cover_url: urls.signed(state, SignedKind::Cover, t.album_uid),
+        stream_url: urls.signed(state, SignedKind::Stream, t.uid),
     }
 }
 
@@ -471,9 +515,11 @@ pub struct Signed {
 /// device, if a device signed it.
 pub(crate) async fn check_signed(
     state: &ApiState,
-    resource: &str,
+    kind: SignedKind,
+    id: impl std::fmt::Display,
     q: &Signed,
 ) -> Result<(chorus_domain::id::UserId, Option<chorus_domain::id::DeviceId>), ApiError> {
+    let resource = &kind.resource(id);
     let (signer, device, user) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d =
@@ -520,7 +566,7 @@ pub async fn stream(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    let (user, device) = match check_signed(&state, &format!("stream/{uid}"), &q).await {
+    let (user, device) = match check_signed(&state, SignedKind::Stream, uid, &q).await {
         Ok(who) => who,
         Err(e) => return e.into_response(),
     };
@@ -547,7 +593,7 @@ pub async fn stream_copy(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    let (user, device) = match check_signed(&state, &format!("{COPY_STREAM}/{uid}"), &q).await {
+    let (user, device) = match check_signed(&state, SignedKind::CopyStream, uid, &q).await {
         Ok(who) => who,
         Err(e) => return e.into_response(),
     };
@@ -559,10 +605,13 @@ pub async fn stream_copy(
     respond(planned, "copy", req).await
 }
 
-/// The signed-resource prefix of a copy's stream (`stream/copies/{uid}`).
-pub(crate) const COPY_STREAM: &str = "stream/copies";
-
 impl Signed {
+    /// A picture behind this URL may be kept until the URL expires.
+    pub(crate) fn keep(&self) -> playback::http::Keep {
+        let left = u64::try_from(self.exp.saturating_sub(now_ms())).unwrap_or(0);
+        playback::http::Keep::Until(std::time::Duration::from_millis(left))
+    }
+
     fn wish(&self, device: Option<chorus_domain::id::DeviceId>) -> StreamWish<'_> {
         StreamWish {
             format: self.format.as_deref(),
@@ -602,7 +651,7 @@ pub async fn cover(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("cover/{uid}"), &q).await.map(drop) {
+    if let Err(e) = check_signed(&state, SignedKind::Cover, uid, &q).await.map(drop) {
         return e.into_response();
     }
     let id = match live::<Release>(&state, uid).await {
@@ -610,8 +659,34 @@ pub async fn cover(
         Err(e) => return e.into_response(),
     };
     match state.svc().library().cover(&state.art, id, q.size).await {
-        Ok(Some(path)) => playback::http::cover(path, req).await,
+        Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
         Ok(None) => ApiError::NotFound("cover").into_response(),
         Err(e) => store_err(&e).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every answer within one window gives a picture the same expiry (so the same URL, so the
+    /// clients' caches hit), valid at least one window; streams keep their exact six hours.
+    #[test]
+    fn picture_urls_repeat_within_a_window_and_streams_do_not() {
+        let w = PICTURE_WINDOW_MS;
+        let start = UnixMs(100 * w);
+        for kind in [SignedKind::Cover, SignedKind::ArtistImage] {
+            let first = kind.expiry(start);
+            assert_eq!(first, UnixMs(102 * w));
+            assert_eq!(kind.expiry(UnixMs(start.0 + w - 1)), first, "the same URL all window");
+            assert_eq!(kind.expiry(UnixMs(start.0 + w)), UnixMs(103 * w), "the next window, the next URL");
+            assert!(kind.expiry(UnixMs(start.0 + w - 1)).0 - (start.0 + w - 1) >= w, "valid a window at least");
+        }
+        for kind in [SignedKind::Stream, SignedKind::CopyStream] {
+            assert_eq!(kind.expiry(start), UnixMs(start.0 + URL_TTL_MS));
+            assert_ne!(kind.expiry(start), kind.expiry(UnixMs(start.0 + 1)));
+        }
+        assert_eq!(SignedKind::CopyStream.resource("x"), "stream/copies/x");
+        assert_eq!(SignedKind::ArtistImage.resource("y"), "artist-image/y");
     }
 }

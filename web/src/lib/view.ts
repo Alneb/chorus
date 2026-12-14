@@ -144,3 +144,12 @@ export function clock(ms: number | null | undefined): string {
   const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
   return h > 0 ? `${String(h)}:${two(m)}:${two(s % 60)}` : `${String(m)}:${two(s % 60)}`;
 }
+
+/** The cover sizes the server makes (COVER-ART.md §Thumbnails; chorus-domain's `picture`). A wish
+    is rounded up to one, so every view showing a cover at about the same size asks for the same
+    URL and the browser's cache answers; above the largest, the original (no size at all). */
+const COVER_EDGES = [64, 128, 256, 512, 1024] as const;
+
+export function coverEdge(px: number): number | undefined {
+  return px > 0 ? COVER_EDGES.find((e) => e >= px) : undefined;
+}

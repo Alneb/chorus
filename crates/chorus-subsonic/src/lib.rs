@@ -891,7 +891,7 @@ async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response
 
 async fn image(path: Option<std::path::PathBuf>, req: Request) -> Result<Response, SubsonicError> {
     match path {
-        Some(path) => Ok(playback::http::cover(path, req).await),
+        Some(path) => Ok(playback::http::cover(path, req, playback::http::Keep::Day).await),
         None => Err(SubsonicError::not_found("cover art")),
     }
 }

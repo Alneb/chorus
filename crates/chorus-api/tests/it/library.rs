@@ -131,6 +131,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let (st, bytes) = get(&app, &cover_url, None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert!(bytes.starts_with(b"\xff\xd8"));
+    cover_urls_repeat_and_are_kept(&app, &key, &cover_url).await;
 
     // Tampering with any part of the URL breaks it (another well-formed uuid included).
     let first = stream_url.as_bytes()["/stream/".len()];
@@ -336,6 +337,23 @@ async fn a_random_mix_names_its_shuffler_and_seed(app: &axum::Router, key: &str)
     let again = mix(&format!("?seed={seed}")).await;
     assert_eq!((again["seed"].as_u64(), ids(&again)), (Some(seed), ids(&first)), "the same seed, the same mix");
     assert_eq!(mix("?from_year=3000").await["items"], serde_json::json!([]));
+}
+
+/// Asked again, the album gives the same cover URL (a new one per answer made every view fetch
+/// every cover again), and the picture may be kept until that URL expires, unasked.
+async fn cover_urls_repeat_and_are_kept(app: &axum::Router, key: &str, cover_url: &str) {
+    let (_, body) = get(app, "/api/library/albums?order=name", Some(key), None).await;
+    let again: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(again["items"][0]["cover_url"].as_str(), Some(cover_url), "the same URL in the next answer");
+    let resp = app.clone().oneshot(Request::get(cover_url).body(Body::empty()).unwrap()).await.unwrap();
+    let cache = resp.headers()[header::CACHE_CONTROL].to_str().unwrap().to_owned();
+    let max_age: u64 = cache
+        .split(", ")
+        .find_map(|p| p.strip_prefix("max-age="))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("{cache}"));
+    assert!(cache.starts_with("private") && cache.ends_with("immutable"), "{cache}");
+    assert!(max_age >= 7 * 24 * 3600 - 5, "kept a week at least: {cache}");
 }
 
 /// A URL signed for a device that never sent a header (a Cast receiver) marks it seen.

@@ -1,5 +1,6 @@
 // What the screens read from the server, each kept until the sync stream says it changed.
 import { api, type Schemas } from "./api/client";
+import { coverEdge } from "./view";
 
 export type Track = Schemas["TrackDto"];
 export type Album = Schemas["AlbumDto"];
@@ -196,8 +197,8 @@ export async function track(id: Schemas["TrackUid"], fresh = false): Promise<Tra
   return t;
 }
 
-/** A cover at about `size` CSS pixels, for the screen's density. */
+/** A cover at about `size` CSS pixels, for the screen's density, at one of the server's edges. */
 export function sized(url: string, size: number): string {
-  const px = Math.ceil(size * Math.min(window.devicePixelRatio, 2));
-  return `${url}${url.includes("?") ? "&" : "?"}size=${String(px)}`;
+  const edge = coverEdge(Math.ceil(size * Math.min(window.devicePixelRatio, 2)));
+  return edge === undefined ? url : `${url}${url.includes("?") ? "&" : "?"}size=${String(edge)}`;
 }
