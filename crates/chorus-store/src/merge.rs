@@ -61,6 +61,7 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
     r("credit_role", "recording_id"),
     r("download", "recording_id"),
     r("entity_tag", "recording_id"),
+    r("entry_guess", "recording_id"),
     r("exclusion", "recording_id"),
     r("external_id", "recording_id"),
     r("liked", "recording_id"),
@@ -75,6 +76,7 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
     r("recording_relation", "from_recording"),
     r("recording_relation", "to_recording"),
     r("recording_work", "recording_id"),
+    r("text_guess", "recording_id"),
 ];
 
 /// Everything that points at a release group.

@@ -5,6 +5,8 @@ use chorus_domain::like::Feeling;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
+use crate::song::SongIs;
+
 /// One like as clients see it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -18,6 +20,9 @@ pub struct LikeDto {
     pub release: Option<String>,
     pub recording_mbid: Option<String>,
     pub updated_at: UnixMs,
+    /// The song, as every list shows it (a like by text only is `unknown`).
+    #[serde(default)]
+    pub song: SongIs,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

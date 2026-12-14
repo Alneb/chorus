@@ -446,9 +446,19 @@ Owner, 2026-12-14: "no song found" means not found in the metadata engine and at
   library and the text is linked (method `provider`), so every listen with it follows.
 - **Remembered** in `listen_lookup` (migration 0003): each text once, again after two weeks, or as soon as
   MusicBrainz has told what it is. When no provider answers, nothing is remembered.
-- **On demand:** `POST /api/listens/links/{key}/find` (History does it on a click). An unsure text plays
-  the best guess and can be confirmed; nothing unsure is linked by itself.
+- **On demand:** `POST /api/listens/links/{key}/find` (History does it on a click, and for the rows on
+  screen nobody looked up yet). Nothing unsure is linked by itself.
+- **The best guess is kept** (session 022, owner 2026-12-14: "the best guess with a '?', the answer
+  remembered"): without a sure row, the likeliest one gets its place (materialised, its cover kept) and
+  is kept in `text_guess` (migration 0005) with every row it was chosen from. `GET /api/listens` then
+  answers `song: {kind: "guess", track, others}`: History shows it as a song with a "?", plays it, and a
+  person's answer links the text. A guess is never a link: statistics and scrobble deliveries ignore it
+  ([REFACTOR-one-catalogue](../REFACTOR-one-catalogue.md) §7).
+- **Every listen says its song:** `ListenDto.song` (`SongIs`: `sure` with the track, `guess`, `silent`,
+  `unknown` with how the last lookup ended), so History shows covers, album and artist links for every
+  row, owned or streamed, without a second request.
 - **Clear matches** (`matching::Score::clear`): the title equal, the artist equal up to its guests, lengths
   within 10 s when both are known. "Possibly wrong" never lists them.
 
 _Updated in session-018 — 2026-12-14 (listens found at the providers)._
+_Updated in session-022 — 2026-12-14 (kept best guesses; every listen says its song)._

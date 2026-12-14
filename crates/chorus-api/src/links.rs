@@ -232,7 +232,7 @@ pub async fn find(
     Path(k): Path<String>,
 ) -> Result<Json<EntryFound>, ApiError> {
     let k = key(&k)?;
-    let with = Finder { discover: &state.discover, key: &state.key, now: UnixMs(crate::now_ms()) };
+    let with = Finder { discover: &state.discover, key: &state.key, art: &state.art, now: UnixMs(crate::now_ms()) };
     let found = state.scrobbles.find_stream(auth.principal.user().id, &k, with).await.map_err(service_err)?;
     let found = found.ok_or(ApiError::NotFound("listen text"))?;
     Ok(Json(entry_found(&state, &auth.principal, found, with.now).await?))

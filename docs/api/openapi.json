@@ -16571,6 +16571,10 @@
           "resolution": {
             "$ref": "#/components/schemas/Resolution"
           },
+          "song": {
+            "$ref": "#/components/schemas/SongIs",
+            "description": "The song, as every list shows it: sure (as `track`), a kept best guess, or not known yet.\nOne field for a client to read instead of `resolution`, `recording` and `track`."
+          },
           "track": {
             "oneOf": [
               {
@@ -18628,6 +18632,10 @@
               "null"
             ]
           },
+          "song": {
+            "$ref": "#/components/schemas/SongIs",
+            "description": "The song, as every list shows it (a like by text only is `unknown`)."
+          },
           "title": {
             "type": [
               "string",
@@ -18901,6 +18909,10 @@
               "string",
               "null"
             ]
+          },
+          "song": {
+            "$ref": "#/components/schemas/SongIs",
+            "description": "The song it is, as every list shows it: sure (`recording` is set), a kept guess, or not\nknown yet."
           },
           "title": {
             "type": "string"
@@ -24855,6 +24867,100 @@
           }
         }
       },
+      "SongIs": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "chorus knows the song, and `track` plays it (a file here, or a stream: `track.streamed`).",
+            "required": [
+              "track",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "sure"
+                ]
+              },
+              "track": {
+                "$ref": "#/components/schemas/TrackDto"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nobody is sure: `track` is the best guess, and plays; show a \"?\" that opens `others`, the\nrows it was chosen from, the guess first (one is taken with `/api/discover/materialise`, then\nlinked or matched). A guess never counts in statistics or at the scrobble services.",
+            "required": [
+              "track",
+              "others",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "guess"
+                ]
+              },
+              "others": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RemoteHitDto"
+                }
+              },
+              "track": {
+                "$ref": "#/components/schemas/TrackDto"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "chorus knows the song, and nothing plays it now (its file went, no stream is kept).",
+            "required": [
+              "recording",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "silent"
+                ]
+              },
+              "recording": {
+                "$ref": "#/components/schemas/RecordingUid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Not known yet; looked up when somebody plays it, and in the background. `lookup` is how the\nlast try ended; absent while never tried.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unknown"
+                ]
+              },
+              "lookup": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/StreamLookup"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Which song a named row is."
+      },
       "Source": {
         "type": "string",
         "enum": [
@@ -25264,6 +25370,7 @@
           "found",
           "unsure",
           "no_result",
+          "no_name",
           "failed"
         ]
       },

@@ -17,7 +17,6 @@ use chorus_store::{
     StoreError, TrackRow, TransferBy,
 };
 
-use crate::discover::hits::sign_hit;
 use crate::discover::identify::{Identified, NotFound};
 use crate::discover::{Discover, RemoteHit};
 use crate::error::Result;
@@ -26,6 +25,11 @@ use crate::playlist_files::places::Places;
 use crate::playlist_files::sync::{SyncError, SyncReport, sync_configured};
 use crate::services::{area, pass, pass_write, write};
 use chorus_auth::ServerKey;
+use chorus_domain::link::StreamLookup;
+use chorus_store::KeptGuess;
+
+use crate::art::ArtCache;
+use crate::guess::{best_guess, place};
 
 area!(
     /// Playlists, folders, members, history and the file mirror.
@@ -38,6 +42,8 @@ area!(
 pub struct Finder<'a> {
     pub discover: &'a Discover,
     pub key: &'a ServerKey,
+    /// Where a found song's cover is kept.
+    pub art: &'a ArtCache,
     pub now: UnixMs,
 }
 
@@ -63,6 +69,19 @@ pub enum FoundEntry {
     NotFound(NotFound),
 }
 
+impl FoundEntry {
+    /// How the lookup is remembered; `None`: no provider answered, which is no answer.
+    pub const fn lookup(&self) -> Option<StreamLookup> {
+        match self {
+            Self::Plays { kept: true, .. } => Some(StreamLookup::Found),
+            Self::Plays { kept: false, .. } | Self::Unsure(_) => Some(StreamLookup::Unsure),
+            Self::NotFound(NotFound::NoName) => Some(StreamLookup::NoName),
+            Self::NotFound(NotFound::NoResult) => Some(StreamLookup::NoResult),
+            Self::NotFound(NotFound::NoProvider) => None,
+        }
+    }
+}
+
 impl Playlists<'_> {
     pass! {
         fn playlist(user: UserId, playlist: PlaylistId) -> PlaylistRow;
@@ -73,6 +92,10 @@ impl Playlists<'_> {
         fn playlist_entries(user: UserId, playlist: PlaylistId) -> Vec<EntryRow>;
         /// The track that plays for each recording that has one.
         fn playable_tracks(recordings: &[Id<Recording>]) -> HashMap<Id<Recording>, TrackRow>;
+        /// How the last stream lookup of each of these entries ended (never tried: absent).
+        fn entry_lookups(entries: &[PlaylistEntryId]) -> HashMap<PlaylistEntryId, StreamLookup>;
+        /// The best guesses kept for these entries.
+        fn entry_guesses(entries: &[PlaylistEntryId]) -> HashMap<PlaylistEntryId, KeptGuess>;
         /// What the caller may do with a playlist; `None` if they can't see it.
         fn playlist_access(user: UserId, playlist: PlaylistId) -> Option<Access>;
         /// Entry edits by people, newest first, before the event `before`.
@@ -159,8 +182,26 @@ impl Playlists<'_> {
 
     /// Find the stream an unmatched entry names [G-318]. A sure one gets its place in the library
     /// and, when the person may edit the playlist, is kept as the entry's match (in its history,
-    /// so it can be taken back); otherwise it only plays for them.
+    /// so it can be taken back); otherwise it only plays for them. Without a sure one, the best
+    /// guess gets its place and is kept for the entry with the rows it was chosen from (a cache,
+    /// not an edit: it shows and plays with a "?" until a person matches the entry).
     pub async fn find_entry(
+        &self,
+        user: UserId,
+        playlist: PlaylistId,
+        entry: PlaylistEntryId,
+        with: Finder<'_>,
+    ) -> Result<FoundEntry> {
+        let found = self.look_up_entry(user, playlist, entry, with).await?;
+        // Remembered whoever asked (a person's click, the page on screen, the sweep), so the sweep
+        // and the next view don't ask again. No provider answering is no answer.
+        if let Some(outcome) = found.lookup() {
+            self.store.note_entry_lookup(entry, with.now, outcome).await?;
+        }
+        Ok(found)
+    }
+
+    async fn look_up_entry(
         &self,
         user: UserId,
         playlist: PlaylistId,
@@ -174,13 +215,17 @@ impl Playlists<'_> {
         }
         let hit = match with.discover.identify(&row.hints).await? {
             Identified::Sure(hit) => hit,
-            Identified::Unsure(hits) => return Ok(FoundEntry::Unsure(hits)),
+            Identified::Unsure(hits) => {
+                if let Some(guess) = best_guess(self.store, with, &hits).await? {
+                    write(self.store, async |tx| tx.keep_entry_guess(entry, &guess).await).await?;
+                }
+                return Ok(FoundEntry::Unsure(hits));
+            }
             Identified::NotFound(why) => return Ok(FoundEntry::NotFound(why)),
         };
-        let Some(signed) = sign_hit(with.key, &hit, with.now) else {
+        let Some(recording) = place(self.store, with, &hit).await? else {
             return Ok(FoundEntry::NotFound(NotFound::NoResult));
         };
-        let recording = with.discover.materialise(self.store, with.key, &signed, with.now).await?.recording;
         let kept = self.store.playlist_access(user, playlist).await?.is_some_and(Access::edits_entries);
         if kept {
             self.match_playlist_entry(user, playlist, entry, recording).await?;
@@ -190,8 +235,8 @@ impl Playlists<'_> {
 
     /// One pass of the background stream lookup for playlist songs not in the library: up to
     /// `budget` unmatched entries, never tried or last tried before `retry_before`, each looked up
-    /// as its playlist's owner. A sure match is kept (the entry then plays the stream); unsure
-    /// ones wait for a person ("Find a stream"). Every try is remembered, so the next pass moves
+    /// as its playlist's owner. A sure match is kept (the entry then plays the stream); for an
+    /// unsure one the best guess is kept ([`Self::find_entry`]). Every try is remembered, so the next pass moves
     /// on. `pause` between lookups keeps the stream sources' rate limits.
     pub async fn look_up_entries(
         &self,
@@ -207,26 +252,20 @@ impl Playlists<'_> {
             if i > 0 {
                 tokio::time::sleep(pause).await;
             }
-            let outcome = match self.find_entry(e.owner, e.playlist, e.entry, with).await {
-                Ok(FoundEntry::Plays { kept: true, .. }) => {
-                    done.found += 1;
-                    "found"
-                }
-                Ok(FoundEntry::Plays { kept: false, .. } | FoundEntry::Unsure(_)) => "unsure",
-                Ok(FoundEntry::NotFound(NotFound::NoName)) => "no_name",
-                Ok(FoundEntry::NotFound(NotFound::NoResult)) => "no_result",
+            match self.find_entry(e.owner, e.playlist, e.entry, with).await {
+                Ok(FoundEntry::Plays { kept: true, .. }) => done.found += 1,
                 Ok(FoundEntry::NotFound(NotFound::NoProvider)) => {
                     // No source answered: stop here and try again next pass.
                     done.more = false;
                     break;
                 }
+                Ok(_) => {}
                 Err(err) => {
                     tracing::warn!(entry = %e.entry.raw(), error = %err, "looking up a playlist song failed");
-                    "failed"
+                    self.store.note_entry_lookup(e.entry, with.now, StreamLookup::Failed).await?;
                 }
-            };
+            }
             done.tried += 1;
-            self.store.note_entry_lookup(e.entry, with.now, outcome).await?;
         }
         Ok(done)
     }
