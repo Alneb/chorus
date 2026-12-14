@@ -15,6 +15,8 @@ export ANDROID_NDK_ROOT=$NDK_HOME CARGO_INCREMENTAL=0
 # icons/ is committed, made from icons/master by docs/scripts/icons.sh (docs/design/ICON.md)
 [[ -d gen/android ]] || CI=true cargo tauri android init --skip-targets-install
 main=gen/android/app/src/main
+# The icons, every build: `tauri android init` copies them only once (docs/design/ICON.md).
+cp -r icons/android/. "$main/res/"
 cp android/*.kt "$main/java/org/chorus/app/"
 python3 android/manifest.py "$main/AndroidManifest.xml"
 python3 android/signing.py gen/android/app/build.gradle.kts
