@@ -2,7 +2,7 @@
 # from a CI snapshot branch `work/<name>` (to try an image before it reaches main); `:X.Y.Z`,
 # `:X.Y` and `:latest` from a tag `vX.Y.Z`. A push to main builds with thin LTO (minutes saved on
 # every push); a release tag with Cargo.toml's fat LTO and one codegen unit.
-# Client releases (TUI, desktop, Android) will get their own workflow once they exist.
+# The clients (TUI, desktop, Android) and chorusd binaries are released by release.yml on the same tag.
 name: Image
 
 on:
