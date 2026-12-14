@@ -41,6 +41,10 @@ impl Api {
     }
 
     /// A recording's copies, best first (the format selector), each with its own stream URL.
+    pub async fn recording_versions(&self, id: RecordingUid) -> Result<chorus_wire::discover::VersionList, Failure> {
+        self.get(&format!("api/library/recordings/{id}/versions")).await
+    }
+
     pub async fn recording_copies(&self, id: RecordingUid) -> Result<CopyList, Failure> {
         self.get(&format!("api/library/recordings/{id}/copies")).await
     }

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT rec.id AS \"id!: i64\", rec.duration_ms, rec.mbid,\n                      (SELECT group_concat(a.text, char(31)) FROM recording_alias a WHERE a.recording_id = rec.id) AS \"titles: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS \"artist: String\",\n                      (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1\n                        WHERE t.recording_id = rec.id) AS \"releases: String\"\n               FROM recording rec WHERE rec.id = ?",
+  "query": "SELECT rec.id AS \"id!: i64\", rec.duration_ms, rec.mbid,\n                      (SELECT group_concat(a.text, char(31) ORDER BY a.is_primary DESC, a.text) FROM recording_alias a WHERE a.recording_id = rec.id) AS \"titles: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS \"artist: String\",\n                      (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1\n                        WHERE t.recording_id = rec.id) AS \"releases: String\"\n               FROM recording rec WHERE rec.id = ?",
   "describe": {
     "columns": [
       {
@@ -67,5 +67,5 @@
       true
     ]
   },
-  "hash": "bde292f944a8332080592900300de0da171d5d478f4abd3ba447f10c8c5bc857"
+  "hash": "294ce4701e42a2ecd45675f537dc81de37d3076d24ec690ccd8c02bbb0a20b38"
 }

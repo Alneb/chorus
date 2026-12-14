@@ -434,3 +434,21 @@ _Updated in session-013 — 2026-12-11 (G-143 built: the rating wins over love/h
 _Updated in session-013 — 2026-12-11 (Q8 answered and built: alerts)._
 _Updated after session-017 — 2026-12-13 (a song handed between devices)._
 _Updated after session-017 — 2026-12-13 (the built-in contact)._
+
+## Texts not in the library
+
+Owner, 2026-12-14: "no song found" means not found in the metadata engine and at the providers, never
+"not in my files", and isn't a question for a person; clear-cut "same song?" cases are chorus's to decide.
+
+- **The sweep** (`scrobble/streams.rs`, chorusd's "listened songs"): unlinked texts of everybody, the most
+  listened first, 40 a pass, 3 s apart. A text is judged like a playlist entry (`discover/identify.rs`);
+  where the scrobbler sent no length, MusicBrainz's answer gives it. A sure row gets its place in the
+  library and the text is linked (method `provider`), so every listen with it follows.
+- **Remembered** in `listen_lookup` (migration 0003): each text once, again after two weeks, or as soon as
+  MusicBrainz has told what it is. When no provider answers, nothing is remembered.
+- **On demand:** `POST /api/listens/links/{key}/find` (History does it on a click). An unsure text plays
+  the best guess and can be confirmed; nothing unsure is linked by itself.
+- **Clear matches** (`matching::Score::clear`): the title equal, the artist equal up to its guests, lengths
+  within 10 s when both are known. "Possibly wrong" never lists them.
+
+_Updated in session-018 — 2026-12-14 (listens found at the providers)._

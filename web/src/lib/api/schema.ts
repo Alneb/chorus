@@ -1548,6 +1548,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/recordings/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The other versions of a song the stream providers have: concerts, remixes and uploads included,
+         *     also when a file of it is here. Those already among its copies are left out.
+         */
+        get: operations["list_recording_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/release-groups": {
         parameters: {
             query?: never;
@@ -1907,6 +1927,26 @@ export interface paths {
         post?: never;
         /** Remove a text's link. */
         delete: operations["unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/links/{key}/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find an unlinked text's song at the stream providers now. A sure one is kept: every listen with
+         *     the text is linked to it. The server does this by itself too, the most listened first.
+         */
+        post: operations["find_listen"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2736,6 +2776,26 @@ export interface paths {
         put?: never;
         /** Accept (merge, as the caller) or reject (keep apart for good) one review item. */
         post: operations["decide_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/romanise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Texts in Latin letters, in the order asked; `null` for one written in them already. An artist's
+         *     own romanised name (from MusicBrainz or tags) wins over a reading.
+         */
+        post: operations["romanise"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6075,6 +6135,14 @@ export interface components {
             role: components["schemas"]["CreditRole"];
             source: components["schemas"]["FactSource"];
         };
+        RomaniseIn: {
+            /** @description Names, titles or lines of lyrics: at most 1,000, and 100 kB in all. */
+            texts: string[];
+        };
+        RomaniseOut: {
+            /** @description One per text, in order; `null`: it is in Latin letters already. */
+            romanised: (string | null)[];
+        };
         /** @description What a copy rule reaches (design/COPY-RULES.md); narrower wins: edition, album, artist, all. */
         RuleTargetDto: {
             edition: components["schemas"]["ReleaseUid"];
@@ -6698,6 +6766,8 @@ export interface components {
              */
             database_bytes: number;
         };
+        /** @enum {string} */
+        StreamLookup: "found" | "unsure" | "no_result" | "failed";
         /** @description A preset for each network. */
         StreamQuality: {
             mobile: components["schemas"]["Quality"];
@@ -7010,6 +7080,7 @@ export interface components {
             /** Format: int64 */
             listens: number;
             musicbrainz?: components["schemas"]["MusicBrainzDto"] | null;
+            streams?: components["schemas"]["StreamLookup"] | null;
             text: components["schemas"]["TextDto"];
         };
         /** @description A page of unlinked texts. */
@@ -7093,6 +7164,13 @@ export interface components {
         UserUid: Brand<string, "UserUid">;
         /** @enum {string} */
         Verdict: "accept" | "reject";
+        /** @description `GET /api/library/recordings/{id}/versions`. */
+        VersionList: {
+            /** @description Providers that didn't answer: the list may lack theirs. */
+            silent: components["schemas"]["ProviderId"][];
+            /** @description The likeliest first. Play one through `POST /api/discover/materialise`. */
+            versions: components["schemas"]["RemoteHitDto"][];
+        };
         /**
          * @description How the caller authenticated.
          * @enum {string}
@@ -7433,6 +7511,8 @@ export type SchemaReviewState = components['schemas']['ReviewState'];
 export type SchemaReviewUid = components['schemas']['ReviewUid'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleDto = components['schemas']['RoleDto'];
+export type SchemaRomaniseIn = components['schemas']['RomaniseIn'];
+export type SchemaRomaniseOut = components['schemas']['RomaniseOut'];
 export type SchemaRuleTargetDto = components['schemas']['RuleTargetDto'];
 export type SchemaSaveAlbum = components['schemas']['SaveAlbum'];
 export type SchemaScanProgress = components['schemas']['ScanProgress'];
@@ -7496,6 +7576,7 @@ export type SchemaStatedDto = components['schemas']['StatedDto'];
 export type SchemaStatsPoint = components['schemas']['StatsPoint'];
 export type SchemaStatsStep = components['schemas']['StatsStep'];
 export type SchemaStorage = components['schemas']['Storage'];
+export type SchemaStreamLookup = components['schemas']['StreamLookup'];
 export type SchemaStreamQuality = components['schemas']['StreamQuality'];
 export type SchemaSuggestedAlbumDto = components['schemas']['SuggestedAlbumDto'];
 export type SchemaSuggestedArtistDto = components['schemas']['SuggestedArtistDto'];
@@ -7525,6 +7606,7 @@ export type SchemaUserSettingsDto = components['schemas']['UserSettingsDto'];
 export type SchemaUserSettingsPatch = components['schemas']['UserSettingsPatch'];
 export type SchemaUserUid = components['schemas']['UserUid'];
 export type SchemaVerdict = components['schemas']['Verdict'];
+export type SchemaVersionList = components['schemas']['VersionList'];
 export type SchemaVia = components['schemas']['Via'];
 export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
@@ -9916,7 +9998,10 @@ export interface operations {
     discover_album: {
         parameters: {
             query: {
-                /** @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`. */
+                /**
+                 * @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.
+                 *     An artist also by `name:<artist name>`: the one page of that name, whoever has their music.
+                 */
                 at: string;
             };
             header?: never;
@@ -9963,7 +10048,10 @@ export interface operations {
     discover_artist: {
         parameters: {
             query: {
-                /** @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`. */
+                /**
+                 * @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.
+                 *     An artist also by `name:<artist name>`: the one page of that name, whoever has their music.
+                 */
                 at: string;
             };
             header?: never;
@@ -11613,6 +11701,44 @@ export interface operations {
             };
         };
     };
+    list_recording_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionList"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_release_groups: {
         parameters: {
             query?: {
@@ -12577,6 +12703,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    find_listen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The text key (32 hex digits) */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryFound"];
                 };
             };
             400: {
@@ -14758,6 +14930,38 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    romanise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RomaniseIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RomaniseOut"];
+                };
+            };
+            /** @description too much at once */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

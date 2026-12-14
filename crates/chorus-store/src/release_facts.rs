@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use chorus_domain::entity::{Release, Track};
-use chorus_domain::id::Id;
+use chorus_domain::id::{ArtistUid, Id};
 use chorus_domain::key::NameKey;
 use chorus_domain::release::PartialDate;
 use chorus_domain::time::UnixMs;
@@ -129,6 +129,36 @@ impl Store {
             .into_iter()
             .map(|r| NamedRelease { id: Id::from_raw(r.id), title: r.title, hidden: r.hidden })
             .collect())
+    }
+
+    /// The romanised name a source or a person gave the artist of this name.
+    pub async fn romanised_artist(&self, name: &NameKey) -> Result<Option<String>> {
+        let name = name.as_str();
+        Ok(sqlx::query_scalar!(
+            "SELECT text FROM artist_alias WHERE kind = 'romanised'
+               AND artist_id IN (SELECT artist_id FROM artist_alias WHERE key = ?) ORDER BY is_primary DESC, text LIMIT 1",
+            name
+        )
+        .fetch_optional(self.reader())
+        .await?)
+    }
+
+    /// The artist of this name, the one with most here when several share it.
+    pub async fn artist_of_name(&self, name: &NameKey) -> Result<Option<ArtistUid>> {
+        let name = name.as_str();
+        let uuid = sqlx::query_scalar!(
+            r#"SELECT ar.uuid AS "uuid!: String" FROM artist ar
+               WHERE ar.id IN (SELECT artist_id FROM artist_alias WHERE key = ?)
+               ORDER BY (SELECT COUNT(*) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id
+                         WHERE p.artist_id = ar.id AND r.owned = 1) DESC, ar.id LIMIT 1"#,
+            name
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        uuid.map(|u| {
+            ArtistUid::parse(&u).map_err(|_| StoreError::Corrupt { table: "artist", column: "uuid", value: u })
+        })
+        .transpose()
     }
 
     /// How many songs of each of these releases are here as files; one with none is absent.

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT ar.uuid AS \"uuid!: String\" FROM artist ar\n               WHERE ar.id IN (SELECT artist_id FROM artist_alias WHERE key = ?)\n               ORDER BY (SELECT COUNT(*) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id\n                         WHERE p.artist_id = ar.id AND r.owned = 1) DESC, ar.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8d5cc7f6014e467024af89a424cda63c790a59cf01fa21dc600a20a94ccf2a43"
+}

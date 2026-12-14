@@ -22,6 +22,7 @@ pub mod links;
 pub mod musicbrainz;
 pub mod outbox;
 pub mod resolve;
+pub mod streams;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};

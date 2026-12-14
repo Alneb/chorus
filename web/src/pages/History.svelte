@@ -2,7 +2,8 @@
   import { api, type Schemas } from "../lib/api/client";
   import { must, recentListens, recording } from "../lib/data";
   import { count } from "../lib/format";
-  import { days } from "../lib/listening";
+  import { placed } from "../lib/found";
+  import { days, identify } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
@@ -11,7 +12,7 @@
   import Icon from "../lib/ui/Icon.svelte";
   import { ask } from "../lib/ui/ask.svelte";
   import { menu } from "../lib/ui/menu.svelte";
-  import { router } from "../lib/router.svelte";
+  import { href, router } from "../lib/router.svelte";
   type Listen = Schemas["ListenDto"];
 
   let older: Listen[] = $state.raw([]);
@@ -36,16 +37,41 @@
     const song = l.recording;
     menu.open(e, [
       ...(song === null || song === undefined
-        ? [{ label: "Say which song it is…", act: () => { router.go({ page: "links" }); } }]
-        : [{ label: "About this song", act: () => { router.go({ page: "song", id: song }); } }]),
+        ? [{ label: "Play", act: () => { notices.attempt(find(l, "play")); } }, { label: "Say which song it is…", act: () => { router.go({ page: "links" }); } }]
+        : [{ label: "Play", act: () => { notices.attempt(play(song)); } }, { label: "About this song", act: () => { router.go({ page: "song", id: song }); } }]),
       { label: "Delete this listen…", act: () => { notices.attempt(remove(l)); } },
     ]);
   }
 
   async function play(id: Schemas["RecordingUid"]): Promise<void> {
     const track = (await recording(id)).appearances[0]?.track;
-    if (track === undefined) notices.say("That song is no longer in your library.");
+    if (track === undefined) notices.say("That song can’t be played any more.");
     else player.play({ kind: "tracks" }, [track]);
+  }
+
+  let looking: string | undefined = $state();
+
+  /** A listen known by name only: find its song, then do what a known one does. */
+  async function find(l: Listen, then: "open" | "play"): Promise<void> {
+    looking = l.id;
+    try {
+      const { track, offers } = await identify(l.key);
+      if (track !== null && track !== undefined) {
+        if (then === "open") router.go({ page: "song", id: track.recording });
+        else player.play({ kind: "tracks" }, [track.id]);
+        return;
+      }
+      const best = offers[0]?.hit;
+      if (best === null || best === undefined) {
+        notices.say(`“${l.title}” wasn’t found on the streaming services.`);
+        return;
+      }
+      const guess = await placed(best);
+      player.play({ kind: "tracks" }, [guess.id]);
+      notices.say(`Playing the best guess: “${guess.title}” by ${guess.artist}.`, { label: "It’s right", act: async () => { must(await api.PUT("/api/listens/links/{key}", { params: { path: { key: l.key } }, body: { recording: guess.recording } })); changes.saw("history"); } });
+    } finally {
+      looking = undefined;
+    }
   }
 </script>
 
@@ -62,9 +88,9 @@
             <li>
               <small class="figures">{new Date(l.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
               {#if id === null || id === undefined}
-                <span class="cut">{l.title}</span>
+                <button type="button" class="cut" disabled={looking !== undefined} onclick={() => { notices.attempt(find(l, "open")); }}>{looking === l.id ? "Looking for it…" : l.title}</button>
               {:else}
-                <button type="button" class="cut" onclick={() => { notices.attempt(play(id)); }}>{l.title}</button>
+                <a class="cut" href={href({ page: "song", id })}>{l.title}</a>
               {/if}
               <span class="soft cut">{l.artist}</span>
               <span class="soft cut album">{l.release ?? ""}</span>
@@ -101,11 +127,11 @@
   li:hover {
     background: var(--hover);
   }
-  button.cut {
+  li > .cut:is(a, button) {
     max-width: 100%;
     font-weight: 700;
   }
-  button.cut:hover {
+  li > .cut:is(a, button):hover {
     text-decoration: underline;
   }
   .soft {

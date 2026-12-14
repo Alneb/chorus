@@ -37,6 +37,7 @@ pub mod playlists;
 pub mod queue;
 pub mod rawtags;
 pub mod recommend;
+pub mod romanise;
 pub mod scanner;
 pub mod scans;
 pub mod scrobble;

@@ -53,6 +53,7 @@ const EXEMPT: &[(&str, &str)] = &[
     ("device_pending", "the browser shows a pending pairing"),
     ("password_login", "browser sign-in (sets a cookie)"),
     ("logout", "browser sign-out"),
+    ("device_sign_out", "revokes the key the sweep calls with; the app's own sign-out uses `Api::sign_out`"),
     ("oidc_login", "browser sign-in at the IdP"),
     ("oidc_callback", "the IdP's redirect back to the browser"),
     // Fetched by URL, not called: players get these signed in DTOs.
@@ -170,6 +171,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let release = page.default.rule_pick;
     seen.note(&api.release(release).await);
     seen.note(&api.recording(rec).await);
+    seen.note(&api.recording_versions(rec).await);
     let copies = api.recording_copies(rec).await.unwrap();
     let copy = copies.copies[0].id;
     seen.note(&api.recording_lyrics(rec).await);
@@ -382,6 +384,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let key = "0".repeat(32);
     seen.note(&api.link_text(&key, rec).await);
     seen.note(&api.unlink_text(&key, Some(true)).await);
+    seen.note(&api.romanise(vec!["覚醒".into()]).await);
+    seen.note(&api.find_listen(&key).await);
     seen.note(&api.resolve_listens().await);
 
     // Scrobble services and imports.
@@ -508,6 +512,7 @@ const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     ("decide_review", "the fixture's inbox is empty"),
     ("delete_listen", "the sweep's play makes no listen (too short)"),
     ("link", "needs an unlinked listen text"),
+    ("find_listen", "needs an unlinked listen text"),
     ("unlink", "needs a linked listen text"),
     ("merge_entities", "needs two recordings that may merge"),
     ("split_recording", "needs a recording with two tracks"),

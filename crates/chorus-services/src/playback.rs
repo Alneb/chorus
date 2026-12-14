@@ -132,7 +132,7 @@ async fn deliver(
             let opened = media.transcoder.open(Source::File(&abs), key, profile, wish.offset_secs)?;
             Ok(transcoded(opened, profile))
         }
-        (PlaySource::Stream(s), delivery) => deliver_stream(media, &s.stream, delivery, wish.offset_secs).await,
+        (PlaySource::Stream(s), delivery) => deliver_stream(store, media, &s.stream, delivery, wish.offset_secs).await,
     }
 }
 
@@ -147,6 +147,7 @@ fn transcoded(opened: TranscodeStream, profile: Profile) -> Planned {
 /// A provider's stream: passed on, made one file (HLS), or transcoded by ffmpeg reading the URL.
 /// What the cache already has needs no provider.
 async fn deliver_stream(
+    store: &Store,
     media: Media<'_>,
     stream: &StreamRef,
     delivery: Delivery,
@@ -172,6 +173,10 @@ async fn deliver_stream(
         });
     }
     let audio = media.discover.audio(stream).await?;
+    let sent = audio.resolved();
+    if let Some(codec) = sent.codec.as_deref().and_then(Codec::of_stream) {
+        store.note_stream_quality(stream, codec, sent.bitrate_kbps).await?;
+    }
     if delivery == Delivery::Original && audio.resolved().transport == Transport::File {
         return Ok(Planned::Remote(Box::new(audio)));
     }

@@ -12,6 +12,7 @@
   import { player } from "../player";
   import { lineAt, lineStart } from "../view";
   import Load from "./Load.svelte";
+  import Latin from "./Latin.svelte";
 
   const { track, big = false }: { track: Track; big?: boolean } = $props();
   type Version = Schemas["LyricsDto"];
@@ -62,7 +63,7 @@
         {:else if v.content.type === "instrumental"}
           <p class="none">Instrumental.</p>
         {:else if v.content.type === "plain"}
-          <div class="plain">{#each v.content.lines as line, i (i)}<p>{line}</p>{/each}</div>
+          <div class="plain">{#each v.content.lines as line, i (i)}<p>{line}<Latin text={line} line /></p>{/each}</div>
         {:else}
           {@const lines = v.content.lines}
           {@const starts = lines.map((l) => l.at_ms)}
@@ -70,7 +71,7 @@
           <div bind:this={box} class="timed" {@attach () => { follow(on); }}>
             {#each lines as line, i (i)}
               <button type="button" class:on={i === on} class:past={i < on} aria-current={i === on} onclick={() => { player.seek(lineStart(line.at_ms, v.offset_ms)); }}>
-                {line.text === "" ? "♪" : line.text}
+                {line.text === "" ? "♪" : line.text}<Latin text={line.text} line />
               </button>
             {/each}
           </div>

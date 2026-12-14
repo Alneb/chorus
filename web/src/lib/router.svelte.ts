@@ -116,6 +116,12 @@ class Router {
     return this.#tops.get(this.#entry) ?? 0;
   }
 
+  /** Another address for the page shown now: going back skips the old one. */
+  instead(to: Route): void {
+    this.path = href(to);
+    history.replaceState({ entry: this.#entry }, "", this.path);
+  }
+
   go(to: Route | string): void {
     const path = typeof to === "string" ? to : href(to);
     if (path === this.path) return;

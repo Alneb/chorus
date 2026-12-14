@@ -1,9 +1,10 @@
 <script lang="ts">
   // The player as a whole page: on a phone for the thumb, on a desktop cover beside words.
-  import { format } from "../lib/format";
+  import { formatFrom } from "../lib/format";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
+  import Latin from "../lib/ui/Latin.svelte";
   import Heart from "../lib/ui/Heart.svelte";
   import NowPanel from "../lib/ui/NowPanel.svelte";
   import Position from "../lib/ui/Position.svelte";
@@ -17,11 +18,11 @@
     <div class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={560} /></div>
     <div class="song">
       <span>
-        <h1>{t?.title ?? "Nothing playing"}</h1>
+        <h1>{t?.title ?? "Nothing playing"}{#if t !== undefined}<Latin text={t.title} line />{/if}</h1>
         {#if t !== undefined}
           <p>{#if t.artist_id === null || t.artist_id === undefined}{t.artist}{:else}<a href={href({ page: "artist", id: t.artist_id })}>{t.artist}</a>{/if}
             · <a href={href({ page: "album", id: t.album_id })}>{t.album}</a></p>
-          {#if !phone}<small>{format(t)}</small>{/if}
+          {#if !phone}<small>{formatFrom(t)}</small>{/if}
         {/if}
       </span>
       {#if t !== undefined && phone}<Heart of={{ kind: "recording", id: t.recording }} title={t.title} />{/if}

@@ -16,6 +16,7 @@
 use std::collections::HashMap;
 
 use crate::model::{Field, Signals, Weights};
+use crate::romanise::romanise;
 use crate::text::tokens;
 
 /// A document to index: its id in the store, its text fields, its importance signals.
@@ -143,7 +144,9 @@ impl Index {
         let mut occ = Vec::new();
         occ_off.push(0);
         for doc in docs {
-            for (part, (field, text)) in doc.fields.iter().enumerate() {
+            // A name in another script is found by its Latin reading too, as one more alias.
+            let latin: Vec<_> = doc.fields.iter().filter_map(|(f, t)| Some((*f, romanise(t)?))).collect();
+            for (part, (field, text)) in doc.fields.iter().chain(&latin).enumerate() {
                 let toks = tokens(text);
                 let part_len = sat_u8(toks.len());
                 for (pos, t) in toks.into_iter().enumerate() {

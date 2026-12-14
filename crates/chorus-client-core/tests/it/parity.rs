@@ -53,6 +53,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("alerts", "alerts are what needs the user NOW; a sync change says when to ask again"),
     ("discover_search", "the server makes every provider call; remote hits are stateless (DISCOVERY.md §6)"),
     ("discover_home", "another list every day, from the server's whole listen history and artist graph"),
+    ("list_recording_versions", "asked of the providers each time; those played become copies, which are mirrored"),
     ("discover_album", "the provider's or a source's list; the mirror holds only what is here"),
     ("discover_artist", "the provider's or a source's list; the mirror holds only what is here"),
     ("discover_related_artists", "mostly artists the library, and so the mirror, doesn't have"),

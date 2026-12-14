@@ -10,6 +10,9 @@ import { player } from "./player";
 export type Listed = Schemas["FullTrackDto"];
 export type Offer = Schemas["RemoteHitDto"];
 
+/** It is here as a file; one that only streams can still be downloaded. */
+export const onFile = (t: Listed): boolean => t.play.kind === "ours" && (t.play.track.streamed === null || t.play.track.streamed === undefined);
+
 /** Give a search row its place in the library. */
 export async function placed(hit: string): Promise<Track> {
   const { track } = must(await api.POST("/api/discover/materialise", { body: { hit } }));
@@ -29,8 +32,9 @@ export async function sure(t: Listed): Promise<{ track: Track } | Schemas["SongF
 let turn = 0;
 
 /** Play a listed album: the first song at once, the others behind it as they get their place. */
-export async function playListed(tracks: readonly Listed[]): Promise<void> {
+export async function playListed(listed: readonly Listed[], shuffled = false): Promise<void> {
   const mine = ++turn;
+  const tracks = shuffled ? listed.map((t) => ({ t, at: Math.random() })).sort((a, b) => a.at - b.at).map((x) => x.t) : listed;
   let begun = false;
   let left = 0;
   for (const t of tracks) {

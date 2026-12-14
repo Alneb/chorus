@@ -1,7 +1,7 @@
 <script lang="ts">
   // The four pages about what was played: the listens, what they add up to, marks, and texts without a song.
   const { page }: { page: "history" | "stats" | "marks" | "links" } = $props();
-  const parts = { history: "Played", stats: "Statistics", marks: "Loved and rated", links: "Unknown songs" };
+  const parts = { history: "Played", stats: "Statistics", marks: "Loved and rated", links: "Being identified" };
 </script>
 
 <header>

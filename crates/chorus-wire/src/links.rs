@@ -1,7 +1,7 @@
 //! How listen texts link to library recordings (`/api/listens/links/*`).
 
 use chorus_domain::id::RecordingUid;
-use chorus_domain::link::LinkMethod;
+use chorus_domain::link::{LinkMethod, StreamLookup};
 use chorus_domain::matching::MatchQuality;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -41,6 +41,10 @@ pub struct UnlinkedDto {
     /// A person unlinked it on purpose: the resolver leaves it alone.
     pub kept_unlinked: bool,
     pub musicbrainz: Option<MusicBrainzDto>,
+    /// What the stream providers had for it; absent while nobody asked them yet (the server
+    /// does, the most listened first).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streams: Option<StreamLookup>,
 }
 
 /// A page of unlinked texts.

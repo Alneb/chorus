@@ -13,6 +13,7 @@
   import type { Snippet } from "svelte";
   import { href } from "../router.svelte";
   import Cover from "./Cover.svelte";
+  import Latin from "./Latin.svelte";
   interface Props {
     title: string;
     note?: string;
@@ -32,7 +33,7 @@
     <div class={row ? "shelf" : "grid"}>
       {#each cards as c, i (href(c.to))}
         <div class="card">
-          <a href={href(c.to)}><Cover url={c.cover} name={c.title} size={180} {round} /><b class="cut">{c.title}</b></a>
+          <a href={href(c.to)}><Cover url={c.cover} name={c.title} size={180} {round} /><b class="cut">{c.title}<Latin text={c.title} /></b></a>
           <small class="cut" title={c.note}>{c.note}</small>
           {@render corner?.(i)}
         </div>

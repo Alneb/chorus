@@ -37,7 +37,7 @@
           <h2 class="songs">Songs <SortBy list="search" {choice} change={(c) => { choice = c; }} /></h2>
           <SongTable {tracks} play={(i) => { player.play({ kind: "search", query: q }, tracks.map((t) => t.id), i); }} />
         {/if}
-        <Streams {q} mine={r.tracks} {choice} />
+        <Streams {q} mine={r.tracks} artists={r.artists.map((a) => a.name)} {choice} />
       {/snippet}
     </Load>
   {/key}

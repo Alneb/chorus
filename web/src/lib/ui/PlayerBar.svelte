@@ -1,10 +1,11 @@
 <script lang="ts">
   // Three groups (STYLE.md §6): the song; the controls over the position; where and how loud.
-  import { format } from "../format";
+  import { formatFrom } from "../format";
   import { player } from "../player";
   import { prefs, type Panel } from "../prefs.svelte";
   import { href, router } from "../router.svelte";
   import Cover from "./Cover.svelte";
+  import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
@@ -56,11 +57,11 @@
       <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? ""} size={76} /></a>
       {#if t !== undefined}
         <span class="about">
-          <a class="title cut" href={href({ page: "album", id: t.album_id })}>{t.title}</a>
+          <a class="title cut" href={href({ page: "album", id: t.album_id })}>{t.title}<Latin text={t.title} /></a>
           <small class="cut">
             {#if t.artist_id === null || t.artist_id === undefined}{t.artist}{:else}<a href={href({ page: "artist", id: t.artist_id })}>{t.artist}</a>{/if}
           </small>
-          <small class="cut faint">{format(t)}</small>
+          <small class="cut faint">{formatFrom(t)}</small>
         </span>
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
       {:else}

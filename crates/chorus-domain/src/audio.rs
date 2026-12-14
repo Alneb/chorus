@@ -59,6 +59,14 @@ pub enum AudioClass {
 }
 
 impl Codec {
+    /// A provider's codec string ("opus", "mp4a.40.2", "mp3").
+    pub fn of_stream(s: &str) -> Option<Self> {
+        match s.split('.').next()? {
+            "mp4a" | "aac" => Some(Self::Aac),
+            known => Self::parse(known),
+        }
+    }
+
     /// Exhaustive on purpose: a new codec must be classified before chorus compiles.
     pub const fn class(self) -> AudioClass {
         match self {

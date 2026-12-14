@@ -1,6 +1,7 @@
 // What the listens say: the last albums, the week, the days.
-import type { Schemas } from "./api/client";
-import { heardAlbums, recentListens, type HeardAlbum } from "./data";
+import { api, type Schemas } from "./api/client";
+import { changes } from "./changes.svelte";
+import { heardAlbums, must, recentListens, type HeardAlbum } from "./data";
 import { day } from "./format";
 
 type Listen = Schemas["ListenDto"];
@@ -44,4 +45,12 @@ export function days(listens: readonly Listen[]): [string, Listen[]][] {
     else of.push(l);
   }
   return [...out];
+}
+
+/** Look a listen's text up at the stream sources. A sure song is kept for every listen with it; else
+ *  the likeliest rows, the best first. */
+export async function identify(key: string): Promise<Schemas["EntryFound"]> {
+  const found = must(await api.POST("/api/listens/links/{key}/find", { params: { path: { key } } }));
+  if (found.outcome === "found") changes.saw("history");
+  return found;
 }

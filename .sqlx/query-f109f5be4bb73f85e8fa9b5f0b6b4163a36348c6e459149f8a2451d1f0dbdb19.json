@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO listen_lookup (user_id, messy_key, tried_at, outcome) VALUES (?, ?, ?, ?)\n             ON CONFLICT (user_id, messy_key) DO UPDATE SET tried_at = excluded.tried_at, outcome = excluded.outcome",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "f109f5be4bb73f85e8fa9b5f0b6b4163a36348c6e459149f8a2451d1f0dbdb19"
+}

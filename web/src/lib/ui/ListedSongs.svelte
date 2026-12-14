@@ -2,8 +2,8 @@
   // The songs of a full album list: here already, on a service, or still to be found. A song nobody
   // is sure about shows what the services have for it, and a person chooses.
   import type { Track } from "../data";
-  import { clock, provider } from "../format";
-  import { placed, sure, type Listed, type Offer } from "../found";
+  import { clock, format, provider } from "../format";
+  import { placed, playListed, sure, type Listed, type Offer } from "../found";
   import { changes } from "../changes.svelte";
   import { notices } from "../notices.svelte";
   import StreamRow from "./StreamRow.svelte";
@@ -32,15 +32,15 @@
     choices = {};
     changes.saw("library");
   }
-  const from = (t: Listed): string => (t.play.kind === "ours" ? "Ready to play" : t.play.kind === "hit" ? "Streams" : "Not found yet");
+  const from = (t: Listed): string => (t.play.kind === "ours" ? format(t.play.track) : t.play.kind === "hit" ? "Streams" : "Looked up when played");
 </script>
 
 <ul>
   {#each tracks as t, i (key(t, i))}
     {@const at = key(t, i)}
     {@const choice = choices[at]}
-    <StreamRow title={t.title} artists={t.artists} album={t.number === null || t.number === undefined ? "" : `Track ${String(t.number)}`} from={from(t)} {cover}
-      length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} />
+    <StreamRow title={t.title} artists={t.artists} number={t.number ?? null} from={from(t)} {cover}
+      length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} start={() => { notices.attempt(playListed(tracks.slice(i))); }} />
     {#if choice !== undefined}
       <li>
         <p role="status">{choice.said}</p>

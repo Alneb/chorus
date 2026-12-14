@@ -6,7 +6,9 @@ use chorus_domain::id::{ListenUid, RecordingUid};
 use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
+use chorus_wire::playlists::EntryFound;
 use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenStats};
+use chorus_wire::romanise::{RomaniseIn, RomaniseOut};
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -81,6 +83,16 @@ impl Api {
     pub async fn unlink_text(&self, key: &str, keep: Option<bool>) -> Result<LinkOut, Failure> {
         let query: Vec<_> = keep.map(|k| ("keep", k.to_string())).into_iter().collect();
         self.with_query::<(), _>(Method::DELETE, &format!("api/listens/links/{key}"), &query, None).await
+    }
+
+    /// Texts in Latin letters, in order; `None` for one written in them already.
+    pub async fn romanise(&self, texts: Vec<String>) -> Result<RomaniseOut, Failure> {
+        self.send(Method::POST, "api/romanise", Some(&RomaniseIn { texts })).await
+    }
+
+    /// Find an unlinked text's song at the stream providers now; a sure one is kept.
+    pub async fn find_listen(&self, key: &str) -> Result<EntryFound, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/listens/links/{key}/find"), None).await
     }
 
     /// Run the library resolver over one's unlinked texts now (and MusicBrainz, when on).

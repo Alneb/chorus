@@ -12,7 +12,8 @@
 
   type Hit = Schemas["RemoteHitDto"];
   /** `mine`: the library's answers to the same words, which stand above and aren't repeated here. */
-  const { q, mine = [], choice = OWN }: { q: string; mine?: readonly Track[]; choice?: Choice } = $props();
+  const { q, mine = [], artists = [], choice = OWN }: { q: string; mine?: readonly Track[]; artists?: readonly string[]; choice?: Choice } = $props();
+  const plain = (s: string): string => s.trim().toLocaleLowerCase();
 
   const load = async (): Promise<Schemas["DiscoverSearch"]> =>
     must(await api.GET("/api/discover/search", { params: { query: { q, limit: 12 } } }));
@@ -20,12 +21,22 @@
   const keys = (h: Hit): Keys => ({ title: h.title, artist: h.artists[0] ?? null, album: h.album ?? null, year: h.year ?? null, length: h.duration_ms ?? null });
   const fresh = (h: Hit): boolean => h.hit !== null && h.hit !== undefined && !mine.some((t) => sameSong(trackKeys(t), keys(h)));
 
+  /** Each artist once, whoever has them: the page is chorus's own, by name. */
+  const people = (hits: readonly Hit[]): Hit[] => {
+    const seen = artists.map(plain);
+    return hits.filter((h) => {
+      if (h.kind !== "artist" || seen.includes(plain(h.title))) return false;
+      seen.push(plain(h.title));
+      return true;
+    });
+  };
+
   /** Albums (or artists) among the answers, as cards that open in full. */
   const cards = (hits: readonly Hit[], what: "album" | "artist") =>
     hits.filter((h) => h.kind === what).map((h) => ({
-      to: { page: "found", what, at: `${h.provider}:${h.provider_ref}` } as const,
+      to: { page: "found", what, at: what === "artist" ? `name:${h.title}` : `${h.provider}:${h.provider_ref}` } as const,
       title: h.title,
-      note: [what === "album" ? h.artists.join(", ") : "", h.year === null || h.year === undefined ? "" : String(h.year), provider(h.provider)].filter((x) => x !== "").join(" · "),
+      note: [...(what === "album" ? [h.artists.join(", "), h.year === null || h.year === undefined ? "" : String(h.year), provider(h.provider)] : [])].filter((x) => x !== "").join(" · "),
       cover: h.cover_url,
     }));
 </script>
@@ -33,8 +44,8 @@
 <Load {load} waiting="Looking on the streaming services…">
   {#snippet children(r)}
     {@const songs = arranged(r.hits.filter(fresh), keys, choice)}
-    <FoundCards title="Albums to stream" cards={cards(r.hits, "album")} row />
-    <FoundCards title="Artists to stream" cards={cards(r.hits, "artist")} row round />
+    <FoundCards title="More albums" cards={cards(r.hits, "album")} row />
+    <FoundCards title="More artists" cards={cards(people(r.hits), "artist")} row round />
     {#if songs.length > 0 || mine.length === 0}
       <h3>{mine.length === 0 ? "Songs" : "More songs"}</h3>
     {/if}

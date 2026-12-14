@@ -1,6 +1,7 @@
 <script lang="ts">
   // The top of a page about one thing: its picture, name, facts and buttons.
   import type { Snippet } from "svelte";
+  import Latin from "./Latin.svelte";
   interface Props {
     title: string;
     picture?: Snippet | undefined;
@@ -13,7 +14,7 @@
 <header class:bare={picture === undefined}>
   {#if picture !== undefined}<div class="picture">{@render picture()}</div>{/if}
   <div class="text">
-    <h1 class:long={title.length > 26}>{title}</h1>
+    <h1 class:long={title.length > 26}>{title}<Latin text={title} line /></h1>
     {@render children?.()}
     {#if acts !== undefined}<div class="acts">{@render acts()}</div>{/if}
   </div>

@@ -26,6 +26,7 @@ use chorus_wire::catalog::{
     EditionPage, EditionRankDto, EditionTrackDto, MediumDto, RecordingPage, RelationDto, ReleaseGroupDto,
     ReleaseGroupPage, RoleDto,
 };
+use chorus_wire::discover::VersionList;
 use chorus_wire::library::Page;
 
 use crate::found::Found;
@@ -409,6 +410,23 @@ pub async fn recording_copies(
 ) -> Result<Json<CopyList>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
     Ok(Json(copy_list(&state, &view, id).await?))
+}
+
+/// The other versions of a song the stream providers have: concerts, remixes and uploads included,
+/// also when a file of it is here. Those already among its copies are left out.
+#[utoipa::path(get, path = "/api/library/recordings/{id}/versions", tag = "library", operation_id = "list_recording_versions",
+    params(("id" = RecordingUid, Path)),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = VersionList), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
+pub async fn recording_versions(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Recording>,
+) -> Result<Json<VersionList>, ApiError> {
+    let found = crate::whole::whole(&state).versions(id).await.map_err(crate::service_call::service_err)?;
+    let now = chorus_domain::time::UnixMs(crate::now_ms());
+    let versions = found.hits.iter().map(|hit| crate::discover::hit_dto(hit, &state.key, now)).collect();
+    Ok(Json(VersionList { versions, silent: found.silent }))
 }
 
 /// The answers of `GET /api/library/recordings/{id}/copies` for many ids (see
