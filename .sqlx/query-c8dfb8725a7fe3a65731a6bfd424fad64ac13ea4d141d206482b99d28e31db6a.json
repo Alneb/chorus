@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO copy (uuid, recording_id, track_id, kind, provider, provider_ref, provenance, codec, duration_ms, added_at)\n               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!: i64\"",
+  "query": "INSERT INTO copy (uuid, recording_id, track_id, kind, provider, provider_ref, provenance, codec, codec_known, duration_ms, added_at)\n               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) RETURNING id AS \"id!: i64\"",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       null
     ]
   },
-  "hash": "aff77686a7d4e16567f1c999959fc389b2b52854a84d8e2e4732f14117fabb06"
+  "hash": "c8dfb8725a7fe3a65731a6bfd424fad64ac13ea4d141d206482b99d28e31db6a"
 }
