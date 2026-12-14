@@ -1,6 +1,9 @@
 // What the screens read from the server, each kept until the sync stream says it changed.
 import { api, type Schemas } from "./api/client";
+import { EVERYTHING, stale, idsIn, type Changed } from "./staleness";
 import { coverEdge } from "./view";
+
+export { EVERYTHING, type Changed } from "./staleness";
 
 export type Track = Schemas["TrackDto"];
 export type Album = Schemas["AlbumDto"];
@@ -53,29 +56,45 @@ export function messageOf(e: unknown): string {
 }
 
 type Kind = "library" | "playlists" | "history";
-const forgetters: { kind: Kind; forget: () => void }[] = [];
 
-/** One request per key until `forget(kind)`; a failed one is asked again next time. */
-function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>): (key: K) => Promise<T> {
-  const held = new Map<K, Promise<T>>();
+/** A kept answer and the ids it shows, learnt once it arrives. */
+interface Held<T> {
+  answer: Promise<T>;
+  shows?: ReadonlySet<string>;
+}
+
+const forgetters: { kind: Kind; forget: (changed: Changed) => void }[] = [];
+
+/** One request per key until `forget(kind)` drops it; a failed one is asked again next time.
+    `listing`: the answer lists what exists, so new rows make it stale (see `stale`). */
+function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, listing = false): (key: K) => Promise<T> {
+  const held = new Map<K, Held<T>>();
   forgetters.push({
     kind,
-    forget: () => {
-      held.clear();
+    forget: (changed) => {
+      for (const [key, h] of held) if (stale(key, h.shows, listing, changed)) held.delete(key);
     },
   });
   return (key) => {
     const before = held.get(key);
-    if (before !== undefined) return before;
+    if (before !== undefined) return before.answer;
     const asked = load(key);
-    held.set(key, asked);
-    asked.catch(() => held.delete(key));
+    const h: Held<T> = { answer: asked };
+    held.set(key, h);
+    asked.then(
+      (value) => {
+        h.shows = idsIn(value);
+      },
+      () => {
+        if (held.get(key) === h) held.delete(key);
+      },
+    );
     return asked;
   };
 }
 
-export function forget(kind: Kind): void {
-  for (const f of forgetters) if (f.kind === kind) f.forget();
+export function forget(kind: Kind, changed: Changed = EVERYTHING): void {
+  for (const f of forgetters) if (f.kind === kind) f.forget(changed);
 }
 
 export const album = kept("library", async (id: Schemas["ReleaseUid"]) =>
@@ -123,15 +142,21 @@ export const waveform = kept("library", async (id: Schemas["TrackUid"]) =>
 export const albumShelf = kept(
   "library",
   async (order: Order) => must(await api.GET("/api/library/albums", { params: { query: { order, limit: 24 } } })).items,
+  true,
 );
 
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })));
 export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })));
 
-const genreLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres")));
+/** A song on the streaming services: asked of every provider, so kept until the song changes. */
+export const versions = kept("library", async (id: Schemas["RecordingUid"]) =>
+  must(await api.GET("/api/library/recordings/{id}/versions", { params: { path: { id } } })),
+);
+
+const genreLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres")), true);
 export const genres = (): Promise<Schemas["GenreDto"][]> => genreLists("all");
-const composerLists = kept<"all", Schemas["ComposerDto"][]>("library", async () => must(await api.GET("/api/composers")));
+const composerLists = kept<"all", Schemas["ComposerDto"][]>("library", async () => must(await api.GET("/api/composers")), true);
 export const composers = (): Promise<Schemas["ComposerDto"][]> => composerLists("all");
 
 export const randomTracks = async (size: number): Promise<Track[]> =>

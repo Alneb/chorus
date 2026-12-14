@@ -1,8 +1,8 @@
 <script lang="ts">
   // The other versions of a song on the streaming services, uploads and concerts included.
-  import { api, type Schemas } from "../api/client";
+  import type { Schemas } from "../api/client";
   import { changes } from "../changes.svelte";
-  import { must } from "../data";
+  import { versions } from "../data";
   import { provider } from "../format";
   import { placed } from "../found";
   import Load from "./Load.svelte";
@@ -10,8 +10,7 @@
   const { recording }: { recording: Schemas["RecordingUid"] } = $props();
   type Hit = Schemas["RemoteHitDto"];
 
-  const load = async (): Promise<Schemas["VersionList"]> =>
-    must(await api.GET("/api/library/recordings/{id}/versions", { params: { path: { id: recording } } }));
+  const load = (): Promise<Schemas["VersionList"]> => versions(recording);
   const from = (h: Hit): string => (h.version === "original" || h.version === "unknown" ? provider(h.provider) : `${provider(h.provider)}, ${h.version.replaceAll("_", " ")}`);
 </script>
 
