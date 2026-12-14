@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 18:16:18 CET
+Last regenerated: 2026-12-14 18:22:00 CET
 
 ## Summary
 
-- Commits: 876
+- Commits: 879
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-14 18:16:18 CET
 ## Graph
 
 ```
-* b16c6d41 2026-12-14 alneb  (HEAD -> main) feat: a stream's codec is a guess until it plays; formats name the provider and files get a disc
+* 06779167 2026-12-14 alneb  (HEAD -> main) chore(debt): accept one clippy allow — CopyDto's four independent facts
+* de168a1e 2026-12-14 alneb  refactor(server): the watcher flag in its own args group; no new clippy allow
+* 9f8264c6 2026-12-14 alneb  docs: history
+* b16c6d41 2026-12-14 alneb  feat: a stream's codec is a guess until it plays; formats name the provider and files get a disc
 * 6b2b072a 2026-12-14 alneb  feat(server): the library is watched; a change starts one scan after a quiet moment
 * 8e7be401 2026-12-14 alneb  fix(web): a found album's address is a page, not a missing file (the 404 on /found/album/…)
 | * 77cb2fbe 2026-12-14 alneb  (origin/work/backend-feedback, worktree-agent-a8c4102b77fcf5ed1) fix(suggestions): the day's albums to try wait for MusicBrainz and never search the streaming providers (a burst of 40 artists' provider searches stalled the shared extractor on the live server)
@@ -1648,6 +1651,31 @@ Last regenerated: 2026-12-14 18:16:18 CET
 ```
 
 ## Commits with stats
+
+### 06779167 — chore(debt): accept one clippy allow — CopyDto's four independent facts
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/DEBT.md            | 85 +++++++++++++++++++++++++------------------------
+ docs/debt-baseline.json |  2 +-
+ 2 files changed, 45 insertions(+), 42 deletions(-)
+
+### de168a1e — refactor(server): the watcher flag in its own args group; no new clippy allow
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-server/src/main.rs | 26 +++++++++++++++-----------
+ 1 file changed, 15 insertions(+), 11 deletions(-)
+
+### 9f8264c6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 105 +++++++++++++++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 93 insertions(+), 12 deletions(-)
 
 ### b16c6d41 — feat: a stream's codec is a guess until it plays; formats name the provider and files get a disc
 
@@ -15031,6 +15059,6 @@ Last regenerated: 2026-12-14 18:16:18 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [ahead 4]
+## main...origin/main [ahead 7]
  M docs/HISTORY.md
 ```
