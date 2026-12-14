@@ -29,6 +29,7 @@
 - [design/SETTINGS.md](design/SETTINGS.md) — settings in the DB: per-user settings (`/api/me/settings`, mirrored; `show_hidden` honoured by catalogue reads) built; server settings and several library directories designed
 - [design/SERVER-PAGE.md](design/SERVER-PAGE.md) — the admin's Server page: an overview with problems, then tabs (Library · People & apps · Sources · Settings · Activity); storage and caches, outside services' health, the server's recent warnings and errors
 - [design/APP.md](design/APP.md) — the desktop and Android app: Tauri around the web UI, the core plays and keeps music offline, the connect screen, one signing key
+- [design/ICON.md](design/ICON.md) — the icon (three voices rising into one note): the master SVGs, `docs/scripts/icons.sh` making every size (Tauri, Android adaptive, web favicon), how it was chosen
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
