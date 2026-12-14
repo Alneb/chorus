@@ -119,8 +119,60 @@ right click, long press, the menu key, a selection of many, keyboard shortcuts o
 - **The queue**: the right click is the "…"; "Remove from the queue" has Undo (it comes back as the next song).
 - **The player bar**: a right click on the playing song gives its menu.
 
-## 5. What remains
+### 4.2 History
+- A listen's "…" and its right click are the same menu: a linked listen gets its song's full menu plus
+  "Delete this listen…"; a listen known by its words only is its own subject (`kind: "listen"`: Play, which
+  looks it up and plays the best guess with "It's right"; Say which song it is…; Delete this listen…).
 
-(Filled in at the end.)
+### 4.3 Checked in a real browser
+Headless Chromium (playwright-core with the system browser) against a local chorusd on a scratch database of
+the real library (read-only, `--read-only-library`): the album card's right click and its "…" give the same
+12-item album menu (Play, Shuffle, Play next, Add to queue | Add to a playlist…, Love, Rate…, Keep out of
+shuffle | Go to artist | Copy link | Which files play…, Correct it…). The selection, keys and drag were checked
+by the unit tests only: the release chorusd at hand was older than the web's API (its `/api/library/tracks`
+answered 400), and a fresh build waited behind the other agents' builds; **check them by hand next**.
 
-_Updated in session-023 — 2026-12-14 (new: audit, prior art, the action model)._
+## 5. What remains, ranked
+
+The owner's order (2026-12-14): **starting music** and **everywhere** first, then owning it, then finding things.
+
+**Starting music** (one tap to something good)
+1. **Radio / mix from a song, album or artist** ("Start a mix"): needs a server endpoint (seed → songs: same
+   artist, related artists, similar by listens). Nothing exists yet (`/api/discover/artists/{id}/related` gives
+   artists only); the action belongs in the model's `play` section once it does.
+2. Play/shuffle on every card without opening it: album cards have Play on hover and in the menu; on touch
+   only the long press reaches it (the round Play is hidden without hover). Decide: a small always-visible play
+   on phone cards, or tap = open as now (Spotify's way).
+3. Home and Discover rows: "Play all" on each shelf (Most played has it; Newly added, Picked at random,
+   Albums you don't have do not); StreamRow (songs not placed yet) still has no selection or keys.
+4. Queue: "Play now" for a queued entry is a click, but no Enter/arrows; Undo of a removal puts the song next,
+   not back in its exact place (needs a queue "insert before" op on both players).
+
+**Everywhere** (the same UI in the desktop and Android apps)
+5. Verify long press in the Android WebView on a device (Chromium fires `contextmenu`; `user-select: none` is on
+   the shell); add `-webkit-touch-callout: none` if a link preview appears instead.
+6. Hover-only actions to remove: AlbumCard's Play and "…" are hidden on touch (the long press is the way);
+   SongTable's "…" is always visible (good). Touch targets: row "…" is 40 px, card "…" 28 px (desktop only).
+7. Drag and drop does not work by touch (HTML5 drag needs a mouse); on the phone the menus' "Add to a
+   playlist…"/"Add to queue" are the way. Reordering by touch needs a handle and pointer events.
+8. Copy link is hidden in the apps (their pages have no web address): needs the server's public URL from the core.
+
+**Owning it**
+9. Multi-select download ("Download into the library" works for many already) and multi-select on album and
+   artist grids (select albums, add all to a playlist).
+10. Undo for "Hate" and "Keep out of shuffle" (they act at once, a second click undoes; no notice yet).
+
+**Finding things**
+11. Keyboard shortcut sheet (`?`) and the missing shortcuts (seek, volume, love the playing song, repeat,
+    shuffle); listed in one table the palette also reads.
+12. History: covers, album and artist links on each row (needs the listen's track in `ListenDto`, see below),
+    a filter box, the playing-now row with the player's controls; "Play from here" (this and the later listens).
+    The owner asked for this (2026-12-14: "improve the history to be more interactive, and show more info
+    and regarding the playing now"); only the shared menu is done.
+
+**Needs from the one-catalogue data model** (the other agent): `ListenDto` with its song as a `TrackDto`
+(cover, album and artist ids) when linked; `PlayingNow` with the same; one row kind for "not placed yet" songs
+so `StreamRow` can become a `SongTable` row (then selection, keys and drag work there too); `AlbumCardDto`
+with a release id so found albums get the same album menu.
+
+_Updated in session-023 — 2026-12-14 (new: audit, prior art, the action model, what was built, what remains)._

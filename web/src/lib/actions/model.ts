@@ -41,6 +41,8 @@ export type Subject =
       /** Plays them where they are (an album from this song on); without it, they play alone. */
       start?: () => void;
     }
+  /** A listen known by its words only: no song is linked to it yet. */
+  | { kind: "listen"; listen: Pick<Listen, "id" | "title" | "key">; gone?: () => void }
   | { kind: "album"; album: AlbumRef }
   | { kind: "artist"; artist: ArtistRef }
   | { kind: "playlist"; playlist: Playlist };
@@ -93,6 +95,7 @@ export const ACTIONS = {
   undoChange: { label: "Undo a change…", icon: "back", section: "manage", asks: true },
   whichFiles: { label: "Which files play…", section: "manage", asks: true },
   correct: { label: "Correct it…", icon: "settings", section: "manage", asks: true },
+  identify: { label: "Say which song it is…", icon: "songs", section: "manage", asks: true },
   deleteListen: { label: "Delete this listen…", icon: "trash", section: "delete", asks: true },
   deletePlaylist: { label: "Delete…", icon: "trash", section: "delete", asks: true },
 } as const satisfies Record<string, Spec>;
@@ -136,6 +139,8 @@ function songs(tracks: readonly Track[], place: Place, can: Can): Action[] {
   return out;
 }
 
+const listen = (): Action[] => ["play", "identify", "deleteListen"];
+
 function album(a: AlbumRef, can: Can): Action[] {
   const out: Action[] = ["play", "shuffle", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
   if (a.artist_id !== null && a.artist_id !== undefined) out.push("goArtist");
@@ -162,6 +167,7 @@ function playlist(p: Playlist, can: Can): Action[] {
 /** What can be done with it, in the menu's order. */
 export function actionsFor(s: Subject, can: Can): Action[] {
   const all = s.kind === "songs" ? (s.tracks.length === 0 ? [] : songs(s.tracks, s.place, can))
+    : s.kind === "listen" ? listen()
     : s.kind === "album" ? album(s.album, can)
     : s.kind === "artist" ? artist(can)
     : playlist(s.playlist, can);
