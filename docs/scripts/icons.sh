@@ -34,6 +34,15 @@ cat > "$icons/android/values/ic_launcher_background.xml" <<'EOF'
 </resources>
 EOF
 
+# The status bar and the notification draw a small icon from its alpha alone: the glyph in white.
+log "Android notification icon (white glyph, 24 dp)"
+for d in mdpi:24 hdpi:36 xhdpi:48 xxhdpi:72 xxxhdpi:96; do
+  dpi=${d%%:*}; px=${d##*:}
+  mkdir -p "$icons/android/drawable-$dpi"
+  rsvg-convert -w "$px" -h "$px" "$master/chorus-glyph.svg" -o "$tmp/stat.png"
+  magick "$tmp/stat.png" -fill white -colorize 100 "$icons/android/drawable-$dpi/ic_stat_chorus.png"
+done
+
 log "web: favicon.svg, favicon.ico, apple-touch-icon.png into web/src/icons"
 cp "$master/chorus.svg" "$root/web/src/icons/favicon.svg"
 for s in 16 32 48; do rsvg-convert -w $s -h $s "$master/chorus.svg" -o "$tmp/ico-$s.png"; done
