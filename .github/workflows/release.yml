@@ -118,7 +118,6 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          [[ -f icons/128x128.png ]] || cargo tauri icon icons/icon.png -o icons > /dev/null
           cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\"}"
       - name: Collect
         run: |
