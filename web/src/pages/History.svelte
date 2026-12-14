@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type Schemas } from "../lib/api/client";
-  import { must, playingNow, recentListens, recording } from "../lib/data";
+  import { must, playingNow, recentListens, recording, track } from "../lib/data";
+  import { menuAt } from "../lib/ui/actions";
   import { count } from "../lib/format";
   import { placed } from "../lib/found";
   import { days, identify } from "../lib/listening";
@@ -10,7 +11,6 @@
   import Load from "../lib/ui/Load.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Icon from "../lib/ui/Icon.svelte";
-  import { ask } from "../lib/ui/ask.svelte";
   import { menu } from "../lib/ui/menu.svelte";
   import { href, router } from "../lib/router.svelte";
   type Listen = Schemas["ListenDto"];
@@ -33,29 +33,15 @@
     end = next.length === 0;
   }
 
-  async function remove(l: Listen): Promise<void> {
-    const text = `“${l.title}” goes from your history, and from the scrobbling services that allow it.`;
-    if (!(await ask.sure({ title: "Delete this listen?", text, action: "Delete" }))) return;
-    const done = must(await api.DELETE("/api/listens/{id}", { params: { path: { id: l.id } } }));
-    older = older.filter((x) => x.id !== l.id);
-    changes.saw("history");
-    if (done.kept_at.length > 0) notices.say("Last.fm can't delete it: take it out there by hand.");
-  }
+  const gone = (l: Listen) => (): void => { older = older.filter((x) => x.id !== l.id); };
 
-  function choose(e: MouseEvent, l: Listen): void {
+  /** The listen's menu: a linked one is its song's (plus delete); one known by words only, its own. */
+  async function choose(e: MouseEvent, l: Listen): Promise<void> {
+    const at = menu.place(e);
     const song = l.recording;
-    menu.open(e, [
-      ...(song === null || song === undefined
-        ? [{ label: "Play", act: () => { notices.attempt(find(l, "play")); } }, { label: "Say which song it is…", act: () => { router.go({ page: "links" }); } }]
-        : [{ label: "Play", act: () => { notices.attempt(play(song)); } }, { label: "About this song", act: () => { router.go({ page: "song", id: song }); } }]),
-      { label: "Delete this listen…", act: () => { notices.attempt(remove(l)); } },
-    ]);
-  }
-
-  async function play(id: Schemas["RecordingUid"]): Promise<void> {
-    const track = (await recording(id)).appearances[0]?.track;
-    if (track === undefined) notices.say("That song can’t be played any more.");
-    else player.play({ kind: "tracks" }, [track]);
+    const id = song === null || song === undefined ? undefined : (await recording(song)).appearances[0]?.track;
+    if (id === undefined) menuAt(at, { kind: "listen", listen: l, gone: gone(l) });
+    else menuAt(at, { kind: "songs", tracks: [await track(id)], place: { in: "listen", listen: l, gone: gone(l) } });
   }
 
   let looking: string | undefined = $state();
@@ -102,7 +88,7 @@
         <ol>
           {#each listens as l (l.id)}
             {@const id = l.recording}
-            <li>
+            <li oncontextmenu={(e) => { notices.attempt(choose(e, l)); }}>
               <small class="figures">{new Date(l.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
               {#if id === null || id === undefined}
                 <button type="button" class="cut" disabled={looking !== undefined} onclick={() => { notices.attempt(find(l, "open")); }}>{looking === l.id ? "Looking for it…" : l.title}</button>
@@ -112,7 +98,7 @@
               <span class="soft cut">{l.artist}</span>
               <span class="soft cut album">{l.release ?? ""}</span>
               {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
-              <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { choose(e, l); }}><Icon name="more" /></button>
+              <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e, l)); }}><Icon name="more" /></button>
             </li>
           {/each}
         </ol>
