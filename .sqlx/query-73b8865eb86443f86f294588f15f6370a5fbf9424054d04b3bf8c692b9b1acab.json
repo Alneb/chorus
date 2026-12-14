@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO playlist_entry_lookup (entry_id, tried_at, outcome) VALUES (?, ?, ?)\n             ON CONFLICT (entry_id) DO UPDATE SET tried_at = excluded.tried_at, outcome = excluded.outcome",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "73b8865eb86443f86f294588f15f6370a5fbf9424054d04b3bf8c692b9b1acab"
+}

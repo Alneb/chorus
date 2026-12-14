@@ -500,6 +500,11 @@ impl Api {
         self.send_empty::<()>(Method::DELETE, &format!("api/copy-rules/{id}"), None).await
     }
 
+    /// Sign this app out: the server revokes the key it calls with.
+    pub async fn sign_out(&self) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::POST, "api/device/sign-out", None).await
+    }
+
     /// The user's own settings (shared by all their devices).
     pub async fn my_settings(&self) -> Result<UserSettingsDto, Failure> {
         self.get("api/me/settings").await

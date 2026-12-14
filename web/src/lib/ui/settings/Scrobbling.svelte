@@ -143,6 +143,8 @@
         <p>Allow it on the page that opened, then:</p>
         <button type="button" class="quiet" onclick={() => { notices.attempt(finish(of)); }}>I allowed it</button>
       {/if}
+    {:else if all !== undefined}
+      <p><small>Last.fm isn't offered yet: Last.fm wants every server that scrobbles to register its own API account, and this one has none. An administrator makes one at last.fm/api/account/create and gives chorus its key and secret (docs/DEPLOY.md, "Last.fm").</small></p>
     {/if}
     <h3>Bring in your history</h3>
     <form onsubmit={(e) => { notices.attempt(bring(e)); }}>

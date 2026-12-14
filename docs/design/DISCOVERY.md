@@ -200,7 +200,7 @@ owned song, and the playlist file has both.
   - no access to the library, the database, `server.key` or the user's home;
   - a writable cache directory only;
   - network on;
-  - a memory cap (512 MB), a per-request timeout (10 s resolve, 5 s search), and a restart by the
+  - a memory cap (1.5 GB; a process past it is restarted and its requests asked again, not counted as a failure: 2026-12-14, a whole album played at once passed 1 GB), a per-request timeout (10 s resolve, 5 s search), and a restart by the
     Rust supervisor on a crash or a hang.
 - **It never downloads files itself.** It returns stream URLs and metadata. chorusd fetches the
   bytes (§6), so every byte of the library and cache is written by Rust, under the store's rules.

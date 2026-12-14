@@ -208,7 +208,14 @@ impl Discover {
         if let Some(known) = self.inner.albums.get(at) {
             return Ok(known);
         }
-        let album = self.provider(at.provider())?.album(at).await?;
+        let mut album = self.provider(at.provider())?.album(at).await?;
+        // A provider's album page pictures the album, not each song: a song taken from it into
+        // the library keeps the album's picture as its cover (else it has none).
+        for t in &mut album.tracks {
+            if t.thumbnail.is_none() {
+                t.thumbnail.clone_from(&album.thumbnail);
+            }
+        }
         self.inner.albums.put(at.clone(), album.clone());
         Ok(album)
     }

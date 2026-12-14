@@ -112,7 +112,9 @@ pub use merge::{
     PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
 };
 pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture};
-pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
+pub use playlist::{
+    DeletedImport, EntryRow, EntryToLookUp, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy,
+};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};

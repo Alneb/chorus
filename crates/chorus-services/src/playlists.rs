@@ -41,6 +41,16 @@ pub struct Finder<'a> {
     pub now: UnixMs,
 }
 
+/// What one pass of [`Playlists::look_up_entries`] did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EntryLookups {
+    /// Entries looked up, and of those the ones now playing a stream.
+    pub tried: u32,
+    pub found: u32,
+    /// The pass used its whole budget: more are waiting.
+    pub more: bool,
+}
+
 /// What [`Playlists::find_entry`] found.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FoundEntry {
@@ -176,6 +186,49 @@ impl Playlists<'_> {
             self.match_playlist_entry(user, playlist, entry, recording).await?;
         }
         Ok(FoundEntry::Plays { recording, kept })
+    }
+
+    /// One pass of the background stream lookup for playlist songs not in the library: up to
+    /// `budget` unmatched entries, never tried or last tried before `retry_before`, each looked up
+    /// as its playlist's owner. A sure match is kept (the entry then plays the stream); unsure
+    /// ones wait for a person ("Find a stream"). Every try is remembered, so the next pass moves
+    /// on. `pause` between lookups keeps the stream sources' rate limits.
+    pub async fn look_up_entries(
+        &self,
+        with: Finder<'_>,
+        retry_before: UnixMs,
+        budget: u32,
+        pause: std::time::Duration,
+    ) -> Result<EntryLookups> {
+        let mut done = EntryLookups::default();
+        let due = self.store.entries_to_look_up(retry_before, budget).await?;
+        done.more = u32::try_from(due.len()).unwrap_or(u32::MAX) >= budget;
+        for (i, e) in due.iter().enumerate() {
+            if i > 0 {
+                tokio::time::sleep(pause).await;
+            }
+            let outcome = match self.find_entry(e.owner, e.playlist, e.entry, with).await {
+                Ok(FoundEntry::Plays { kept: true, .. }) => {
+                    done.found += 1;
+                    "found"
+                }
+                Ok(FoundEntry::Plays { kept: false, .. } | FoundEntry::Unsure(_)) => "unsure",
+                Ok(FoundEntry::NotFound(NotFound::NoName)) => "no_name",
+                Ok(FoundEntry::NotFound(NotFound::NoResult)) => "no_result",
+                Ok(FoundEntry::NotFound(NotFound::NoProvider)) => {
+                    // No source answered: stop here and try again next pass.
+                    done.more = false;
+                    break;
+                }
+                Err(err) => {
+                    tracing::warn!(entry = %e.entry.raw(), error = %err, "looking up a playlist song failed");
+                    "failed"
+                }
+            };
+            done.tried += 1;
+            self.store.note_entry_lookup(e.entry, with.now, outcome).await?;
+        }
+        Ok(done)
     }
 
     /// The entries a player sees, in order: those whose recording has a playable track.

@@ -6,7 +6,7 @@
   import { messageOf } from "./lib/data";
   import PasswordLogin from "./lib/PasswordLogin.svelte";
   import { prefs } from "./lib/prefs.svelte";
-  import { resolveEntry, type Entry } from "./lib/session";
+  import { resolveEntry, SIGNED_OUT, type Entry } from "./lib/session";
   import Shell from "./Shell.svelte";
 
   let entry: Entry | undefined = $state();
@@ -31,10 +31,12 @@
   });
 
   async function enter(): Promise<void> {
-    await resolveEntry(window.location.pathname).then(
+    const here = window.location.pathname;
+    await resolveEntry(here === SIGNED_OUT ? undefined : here).then(
       (e) => {
-        // OIDC modes: no chorus login page, straight to the identity provider.
-        if (e.kind === "redirect") window.location.assign(e.to);
+        // OIDC modes: no chorus login page, straight to the identity provider; but not right
+        // after signing out, or the provider's still-open session signs the person back in.
+        if (e.kind === "redirect" && window.location.pathname !== SIGNED_OUT) window.location.assign(e.to);
         entry = e;
       },
       (e: unknown) => {
@@ -57,7 +59,11 @@
   <main>
     <div>
       <h1>chorus</h1>
-      {#if entry.kind === "redirect"}
+      {#if entry.kind === "redirect" && window.location.pathname === SIGNED_OUT}
+        {@const to = entry.to}
+        <p>You're signed out of chorus.</p>
+        <button type="button" onclick={() => { window.location.assign(to); }}>Sign in again</button>
+      {:else if entry.kind === "redirect"}
         <p>Taking you to the sign-in page…</p>
       {:else if entry.kind === "password-form"}
         <PasswordLogin />

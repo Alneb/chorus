@@ -303,6 +303,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
     OpenApiRouter::new()
         .routes(routes!(accounts::change_password))
         .routes(routes!(accounts::logout_me))
+        .routes(routes!(accounts::device_sign_out))
         .routes(routes!(accounts::devices, accounts::create_device))
         .routes(routes!(accounts::device_password))
         .routes(routes!(accounts::device_stream_quality, accounts::set_device_stream_quality))

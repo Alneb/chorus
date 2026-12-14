@@ -43,7 +43,6 @@ pub struct Shared {
     files: PathBuf,
     core: RwLock<Option<Core>>,
     /// What follows the running core outside the page (the phone's playback service).
-    #[cfg_attr(not(target_os = "android"), expect(dead_code, reason = "only the phone has a follower"))]
     follower: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     /// The sign-in waiting for approval, so the screen can cancel it.
     signing: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
@@ -76,6 +75,14 @@ impl Shared {
             old.session.shutdown().await;
         }
         Ok(())
+    }
+
+    /// Take the running core out, so nothing uses it any more; the caller shuts it down.
+    async fn stop(&self) -> Option<Core> {
+        if let Some(task) = self.follower.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+            task.abort();
+        }
+        self.core.write().await.take()
     }
 
     #[cfg(target_os = "android")]
@@ -170,6 +177,7 @@ pub fn run() {
             sign_in::account,
             sign_in::log_in,
             sign_in::log_in_cancel,
+            sign_in::sign_out,
             sign_in::server_offers,
         ])
         .setup(|app| {

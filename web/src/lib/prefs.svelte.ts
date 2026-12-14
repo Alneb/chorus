@@ -31,6 +31,8 @@ class Prefs {
   panel: Panel = $state("next");
   volume = $state(80);
   levelling = $state(true);
+  /** The sidebar's playlists: in their folders, or one list. */
+  playlistFolders = $state(true);
 
   constructor() {
     const s = stored();
@@ -40,6 +42,7 @@ class Prefs {
     this.panel = one(["next", "lyrics", "about"], s["panel"], "next");
     this.volume = typeof s["volume"] === "number" ? Math.min(100, Math.max(0, s["volume"])) : 80;
     this.levelling = s["levelling"] !== false;
+    this.playlistFolders = s["playlistFolders"] !== false;
   }
 
   /** Call once inside a component: keeps <html> and the storage in step. */
@@ -49,8 +52,8 @@ class Prefs {
       root["themeName"] = this.theme;
       if (this.mode === "system") delete root["theme"];
       else root["theme"] = this.mode;
-      const { theme, mode, layout, panel, volume, levelling } = this;
-      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, panel, volume, levelling }));
+      const { theme, mode, layout, panel, volume, levelling, playlistFolders } = this;
+      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, panel, volume, levelling, playlistFolders }));
     });
   }
 }

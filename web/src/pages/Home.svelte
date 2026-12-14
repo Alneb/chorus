@@ -30,6 +30,8 @@
 </script>
 
 <header>
+  <!-- Phones have no sidebar: settings, app passwords and signing out are reached from here. -->
+  <a class="you" href={href({ page: "settings", tab: "look" })} aria-label="Settings and account"><Icon name="settings" size={24} /></a>
   <p>{greeting}</p>
   {#if t === undefined}
     <h1>What shall we play?</h1>
@@ -110,7 +112,19 @@
 </Load>
 
 <style>
+  .you {
+    display: none;
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    padding: 8px;
+    color: var(--ink-soft);
+  }
+  :global(.shell.phone) .you {
+    display: block;
+  }
   header {
+    position: relative;
     display: grid;
     align-content: end;
     gap: 6px;

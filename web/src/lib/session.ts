@@ -63,8 +63,22 @@ export async function resolveEntry(returnTo?: string): Promise<Entry> {
   return entryFor(methods.data, returnTo);
 }
 
-/** End this browser's session; the sign-in page takes over. */
+/** Where a sign-out lands: a page that says so, instead of signing straight back in. */
+export const SIGNED_OUT = "/signed-out";
+
+/**
+ * Sign out. In the app: the server revokes this app's key and the stored login is forgotten.
+ * In a browser: only chorus's own session ends; the identity provider's (Authelia, and the
+ * accounts parked in its switcher) is left alone, so other apps stay signed in.
+ */
 export async function signOut(): Promise<void> {
+  const { inApp } = await import("./app");
+  if (inApp) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("sign_out");
+    window.location.assign("/");
+    return;
+  }
   await api.POST("/auth/logout");
-  window.location.assign("/");
+  window.location.assign(SIGNED_OUT);
 }

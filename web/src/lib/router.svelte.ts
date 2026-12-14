@@ -3,6 +3,8 @@ import type { Schemas } from "./api/client";
 
 export type Route =
   | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" }
+  /** Settings on one of its tabs (`/settings` is the look). */
+  | { page: "settings"; tab: SettingsTab }
   /** Tidy up on one of its tabs (`/tidy` is what needs you). */
   | { page: "tidy"; tab: TidyTab }
   /** The Server page on one of its tabs (`/server` is the Library tab). */
@@ -19,6 +21,8 @@ export type Route =
   | { page: "found"; what: "album" | "artist"; at: string }
   | { page: "lost" };
 
+export const SETTINGS_TABS = ["look", "playing", "history", "apps", "account"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export const TIDY_TABS = ["todo", "changes", "names", "sources"] as const;
 export type TidyTab = (typeof TIDY_TABS)[number];
 const SERVER_TABS: readonly Schemas["ServerTab"][] = ["library", "people", "sources", "settings", "activity"];
@@ -50,6 +54,8 @@ export function parse(path: string): Route {
   }
   const tab = SERVER_TABS.find((t) => t === second);
   if (first === "server" && tab !== undefined) return { page: "server", tab };
+  const mine = SETTINGS_TABS.find((t) => t === second);
+  if (first === "settings" && mine !== undefined) return { page: "settings", tab: mine };
   const tidy = TIDY_TABS.find((t) => t === second);
   if (first === "tidy" && tidy !== undefined) return { page: "tidy", tab: tidy };
   if (first === "album" && isUid<Schemas["ReleaseUid"]>(second)) return { page: "album", id: second };
@@ -72,6 +78,7 @@ export function parse(path: string): Route {
 export function href(r: Route): string {
   if (r.page === "home") return "/";
   if (r.page === "edit") return `/edit/${r.of.kind}/${r.of.id}`;
+  if (r.page === "settings" && "tab" in r) return r.tab === "look" ? "/settings" : `/settings/${r.tab}`;
   if (r.page === "tidy" && "tab" in r) return r.tab === "todo" ? "/tidy" : `/tidy/${r.tab}`;
   if (r.page === "server" && "tab" in r) return r.tab === "library" ? "/server" : `/server/${r.tab}`;
   if (r.page === "found") return `/found/${r.what}/${encodeURIComponent(r.at)}`;
