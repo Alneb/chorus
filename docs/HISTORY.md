@@ -1,20 +1,22 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-13 23:54:03 CET
+Last regenerated: 2026-12-14 01:36:44 CET
 
 ## Summary
 
-- Commits: 831
+- Commits: 833
 - Branch: main
 - First commit: 2026-12-08
-- Latest commit: 2026-12-13
+- Latest commit: 2026-12-14
 
 ## Graph
 
 ```
-* f0d81604 2026-12-13 alneb  (HEAD -> main) fix(oidc): an ID token without the username or groups is completed from the IdP's userinfo endpoint (Authelia 4.39+ leaves them out; the first real login was refused for it)
-* 93d61767 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 7d8d08a3 2026-12-14 alneb  (HEAD -> main) fix: the server's first night — Settings in tabs with an account menu and a signed-out page; apps sign out (their key revoked); playlist search and a folder/flat switch; playlist songs not in the library get their streams looked up in the background; the extractor's memory restart retries its requests (cap 1.5 GiB) instead of pausing YouTube Music; album songs keep the album's cover; round artist pictures; Firefox swipe back/forward; Last.fm API key from a file
+* 0341df18 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* f0d81604 2026-12-13 alneb  fix(oidc): an ID token without the username or groups is completed from the IdP's userinfo endpoint (Authelia 4.39+ leaves them out; the first real login was refused for it)
+* 93d61767 2026-12-13 alneb  docs: history
 * 3d62e9e9 2026-12-13 alneb  fix(image): ship requirements-deps.txt beside the extractor so its self-updates work; the no-sandbox warning says why (forced, or nothing usable)
 * 4750562e 2026-12-13 alneb  docs: history
 * 26924c49 2026-12-13 alneb  feat: like every song of a playlist at once, and download a whole album in one step
@@ -1564,6 +1566,56 @@ Last regenerated: 2026-12-13 23:54:03 CET
 ```
 
 ## Commits with stats
+
+### 7d8d08a3 — fix: the server's first night — Settings in tabs with an account menu and a signed-out page; apps sign out (their key revoked); playlist search and a folder/flat switch; playlist songs not in the library get their streams looked up in the background; the extractor's memory restart retries its requests (cap 1.5 GiB) instead of pausing YouTube Music; album songs keep the album's cover; round artist pictures; Firefox swipe back/forward; Last.fm API key from a file
+
+- Author: alneb
+- Date: 2026-12-14
+
+ ...88f15f6370a5fbf9424054d04b3bf8c692b9b1acab.json | 12 +++++
+ ...4ba6cf12541a05d3c79a643d17cfdc862c7111db59.json | 50 ++++++++++++++++++
+ apps/chorus/src/lib.rs                             | 10 +++-
+ apps/chorus/src/sign_in.rs                         | 19 +++++++
+ crates/chorus-api/src/accounts.rs                  | 16 ++++++
+ crates/chorus-api/src/lib.rs                       |  1 +
+ crates/chorus-client-core/src/api.rs               |  5 ++
+ crates/chorus-providers/src/extract/launch.rs      |  2 +-
+ crates/chorus-providers/src/extract/mod.rs         | 17 +++++-
+ crates/chorus-server/src/discover.rs               | 40 ++++++++++++++-
+ crates/chorus-server/src/sinks.rs                  | 18 +++++--
+ crates/chorus-server/tests/it/sinks.rs             |  2 +
+ crates/chorus-services/src/discover/mod.rs         |  9 +++-
+ crates/chorus-services/src/playlists.rs            | 53 +++++++++++++++++++
+ .../migrations/0002_playlist_entry_lookup.sql      |  9 ++++
+ crates/chorus-store/src/lib.rs                     |  4 +-
+ crates/chorus-store/src/playlist.rs                | 52 +++++++++++++++++++
+ docs/DEPLOY.md                                     |  6 ++-
+ docs/api/openapi.json                              | 32 ++++++++++++
+ docs/design/CAPABILITIES.md                        |  1 +
+ docs/design/DISCOVERY.md                           |  2 +-
+ docs/scripts/unused.py                             |  3 +-
+ web/src/App.svelte                                 | 16 ++++--
+ web/src/Shell.svelte                               |  5 +-
+ web/src/lib/api/schema.ts                          | 46 +++++++++++++++++
+ web/src/lib/prefs.svelte.ts                        |  7 ++-
+ web/src/lib/router.svelte.ts                       |  7 +++
+ web/src/lib/session.ts                             | 18 ++++++-
+ web/src/lib/ui/Cover.svelte                        | 10 +++-
+ web/src/lib/ui/SideBar.svelte                      | 60 ++++++++++++++++++++--
+ web/src/lib/ui/palette.svelte.ts                   |  2 +
+ web/src/lib/ui/settings/Devices.svelte             | 38 +++++++++-----
+ web/src/lib/ui/settings/Scrobbling.svelte          |  2 +
+ web/src/pages/Home.svelte                          | 14 +++++
+ web/src/pages/Settings.svelte                      | 19 +++++--
+ 35 files changed, 557 insertions(+), 50 deletions(-)
+
+### 0341df18 — docs: history
+
+- Author: alneb
+- Date: 2026-12-13
+
+ docs/HISTORY.md | 29 +++++++++++++++++++++++++----
+ 1 file changed, 25 insertions(+), 4 deletions(-)
 
 ### f0d81604 — fix(oidc): an ID token without the username or groups is completed from the IdP's userinfo endpoint (Authelia 4.39+ leaves them out; the first real login was refused for it)
 
