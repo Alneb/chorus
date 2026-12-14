@@ -1,0 +1,72 @@
+//! Rows that name a song, answered as one [`SongIs`] (docs/REFACTOR-one-catalogue.md §4): the one
+//! place that turns "linked to this recording", "this guess was kept" and "this is how the last
+//! lookup ended" into what every list shows. Listens, likes and playlist entries all go through it.
+
+use std::collections::HashMap;
+
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Id, RecordingUid};
+use chorus_domain::link::StreamLookup;
+use chorus_domain::time::UnixMs;
+use chorus_services::discover::hits::kept_hits;
+use chorus_services::model::KeptGuess;
+use chorus_wire::library::TrackDto;
+use chorus_wire::song::SongIs;
+
+use crate::discover::hit_dto;
+use crate::found::uid_map;
+use crate::library::{Urls, track_dto};
+use crate::service_call::service_err;
+use crate::{ApiError, ApiState};
+
+/// What a page of rows needs to answer each: the tracks that play the recordings it names (linked
+/// or guessed), and the public ids of those that nothing plays.
+pub(crate) struct Songs<'a> {
+    state: &'a ApiState,
+    tracks: HashMap<Id<Recording>, TrackDto>,
+    uids: HashMap<Id<Recording>, RecordingUid>,
+    now: UnixMs,
+}
+
+impl<'a> Songs<'a> {
+    /// Read the tracks of every recording these rows name, in two requests.
+    pub(crate) async fn of(
+        state: &'a ApiState,
+        urls: &Urls,
+        recordings: impl IntoIterator<Item = Id<Recording>>,
+    ) -> Result<Self, ApiError> {
+        let mut named: Vec<Id<Recording>> = recordings.into_iter().collect();
+        named.sort_unstable();
+        named.dedup();
+        let rows = state.svc().playlists().playable_tracks(&named).await.map_err(service_err)?;
+        let silent: Vec<_> = named.iter().copied().filter(|r| !rows.contains_key(r)).collect();
+        let uids = uid_map(state, &silent).await?;
+        let tracks = rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect();
+        Ok(Self { state, tracks, uids, now: UnixMs(crate::now_ms()) })
+    }
+
+    /// One row's answer. A link wins over a guess; a guess whose song can't play any more is no
+    /// answer, and the row is as unknown as it was before the guess.
+    pub(crate) fn is(
+        &self,
+        linked: Option<Id<Recording>>,
+        guess: Option<&KeptGuess>,
+        lookup: Option<StreamLookup>,
+    ) -> SongIs {
+        if let Some(r) = linked {
+            return match (self.tracks.get(&r), self.uids.get(&r)) {
+                (Some(t), _) => SongIs::Sure { track: Box::new(t.clone()) },
+                (None, Some(uid)) => SongIs::Silent { recording: *uid },
+                // Gone meanwhile (a merge redirects, a delete doesn't): nothing to show of it.
+                (None, None) => SongIs::Unknown { lookup },
+            };
+        }
+        if let Some(g) = guess
+            && let Some(t) = self.tracks.get(&g.recording)
+        {
+            let others = kept_hits(&g.others).iter().map(|h| hit_dto(h, &self.state.key, self.now)).collect();
+            return SongIs::Guess { track: Box::new(t.clone()), others };
+        }
+        SongIs::Unknown { lookup }
+    }
+}

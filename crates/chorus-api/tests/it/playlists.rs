@@ -226,6 +226,9 @@ async fn entries_are_removed_and_matched_by_hand() {
     let (_, detail) = w.call("GET", &url, &w.keys.owner, None).await;
     let unmatched = &detail["entries"][2];
     assert_eq!((&unmatched["resolution"], &unmatched["track"]), (&json!("unresolved"), &Value::Null));
+    assert_eq!(unmatched["song"], json!({"kind": "unknown"}), "never looked up");
+    assert_eq!(detail["entries"][0]["song"]["kind"], json!("sure"));
+    assert_eq!(detail["entries"][0]["song"]["track"], detail["entries"][0]["track"]);
     assert_eq!(detail["playlist"]["unresolved"], json!(1));
     let body = Some(json!({"entry": unmatched["id"], "recording": w.recs[2]}));
     let (status, after) = w.call("POST", &format!("{url}/entries/match"), &w.keys.friend, body).await;
@@ -485,4 +488,74 @@ async fn like_all_loves_every_song_once_and_keeps_earlier_feelings() {
     assert_eq!(again, json!({"liked": 0, "kept": 3, "skipped": 0}));
     // A stranger can't see the playlist, so can't like through it.
     assert_eq!(w.call("POST", &like_all, &w.keys.stranger, Some(json!({}))).await.0, StatusCode::NOT_FOUND);
+}
+
+/// A playlist line no stream is sure of plays its best guess, kept for every later view with the
+/// rows it was chosen from (owner, 2026-12-14: the best guess with a "?"); a sure one plays the stream;
+/// one nobody has says so. A person's match makes the guess sure.
+#[tokio::test]
+async fn an_unsure_playlist_song_keeps_its_best_guess_until_a_person_matches_it() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let playlist = tx.create_playlist(owner, None, "Night").await.unwrap();
+    let line = |title: &str, secs: Option<u64>| NewEntry {
+        matched: EntryMatch::Unresolved,
+        hints: EntryHints {
+            title: Some(title.into()),
+            artist: Some("Burial".into()),
+            duration_ms: secs.map(|s| s * 1000),
+            ..EntryHints::default()
+        },
+    };
+    let lines = [line("Archangel", None), line("Raver", Some(310)), line("Nobody Has This", Some(100))];
+    tx.add_playlist_entries(owner, playlist, Place::End, &lines).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = register_device(&store, owner, "phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let songs = [("4IJI6soiQhI", "Archangel", "Burial", 200), ("tIOBLlehkpA", "Raver", "Burial", 310)];
+    state.discover = chorus_services::discover::Discover::new(
+        vec![Arc::new(chorus_services::discover::Canned::ytmusic(&songs))],
+        None,
+    );
+    let state = Arc::new(state);
+    let app = router(state.clone());
+
+    let now = chorus_domain::time::UnixMs(1_800_000_000_000);
+    let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
+    let done = chorus_services::Services::new(&store)
+        .playlists()
+        .look_up_entries(with, chorus_domain::time::UnixMs(0), 10, std::time::Duration::ZERO)
+        .await
+        .unwrap();
+    assert_eq!((done.tried, done.found), (3, 1), "{done:?}");
+
+    let (_, list) = common::call(&app, req("GET", "/api/playlists", &key, None)).await;
+    let url = format!(
+        "/api/playlists/{}",
+        serde_json::from_str::<Value>(&list).unwrap()["playlists"][0]["id"].as_str().unwrap()
+    );
+    let read =
+        async || serde_json::from_str::<Value>(&common::call(&app, req("GET", &url, &key, None)).await.1).unwrap();
+    let detail = read().await;
+    let song = |i: usize| detail["entries"][i]["song"].clone();
+    let guess = song(0);
+    assert_eq!((&guess["kind"], &guess["track"]["title"]), (&json!("guess"), &json!("Archangel")), "{guess}");
+    assert_eq!(guess["track"]["streamed"], json!("ytmusic"));
+    assert!(guess["others"][0]["hit"].is_string(), "the rows to choose from, signed: {guess}");
+    assert_eq!(detail["entries"][0]["track"], Value::Null, "older clients still see it unmatched");
+    assert_eq!((&song(1)["kind"], &song(1)["track"]["title"]), (&json!("sure"), &json!("Raver")));
+    assert_eq!(song(2), json!({"kind": "unknown", "lookup": "no_result"}));
+    let again = chorus_services::Services::new(&store)
+        .playlists()
+        .look_up_entries(with, chorus_domain::time::UnixMs(0), 10, std::time::Duration::ZERO)
+        .await
+        .unwrap();
+    assert_eq!(again.tried, 0, "every answer was remembered, the guess too");
+
+    let body = json!({"entry": detail["entries"][0]["id"], "recording": guess["track"]["recording"]});
+    let (status, _) = common::call(&app, req("POST", &format!("{url}/entries/match"), &key, Some(&body))).await;
+    assert_eq!(status, StatusCode::OK);
+    let detail = read().await;
+    assert_eq!(detail["entries"][0]["song"]["kind"], json!("sure"), "a person's answer wins");
 }

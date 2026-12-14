@@ -6,7 +6,7 @@
   import { clock } from "../lib/format";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
-  import { markItems, songMenu } from "../lib/ui/actions";
+  import { menuAt } from "../lib/ui/actions";
   import { notices } from "../lib/notices.svelte";
   import Copies from "../lib/ui/Copies.svelte";
   import Cover from "../lib/ui/Cover.svelte";
@@ -22,9 +22,9 @@
 
   const of = $derived({ kind: "recording", id } as const);
 
-  async function more(e: MouseEvent, at: Schemas["TrackUid"] | undefined): Promise<void> {
-    if (at === undefined) menu.open(e, markItems(e, of));
-    else songMenu(e, [await track(at)]);
+  async function more(e: MouseEvent, at: Schemas["TrackUid"]): Promise<void> {
+    const where = menu.place(e);
+    menuAt(where, { kind: "songs", tracks: [await track(at)], place: { in: "list" } });
   }
 </script>
 
@@ -44,7 +44,7 @@
           <Icon name="play" fill />Play
         </button>
         <Heart {of} title={r.title} />
-        <button type="button" class="round" aria-label="More about {r.title}" onclick={(e) => { notices.attempt(more(e, first?.track)); }}><Icon name="more" /></button>
+        <button type="button" class="round" aria-label="More about {r.title}" disabled={first === undefined} onclick={(e) => { if (first !== undefined) notices.attempt(more(e, first.track)); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
     <div class="parts">

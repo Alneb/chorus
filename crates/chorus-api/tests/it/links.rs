@@ -135,7 +135,7 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
     let key = pano.api_key.expose();
 
     let now = UnixMs(1_800_000_000_000);
-    let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, now };
+    let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
     let pass = async |budget| {
         state.scrobbles.look_up_streams(with, UnixMs(0), budget, std::time::Duration::ZERO).await.unwrap()
     };
@@ -147,7 +147,21 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
 
     let (_, b) = common::call(&app, req("GET", "/api/listens", key, None)).await;
     let linked = json_of(&b).as_array().unwrap().iter().filter(|l| !l["recording"].is_null()).count();
-    assert_eq!(linked, 2, "both listens of Raver follow: {b}");
+    assert_eq!(linked, 2, "both listens of Raver follow, and a guess is never a link: {b}");
+    // Every listen says its song, one kind of row for History (docs/REFACTOR-one-catalogue.md §4).
+    let listens = json_of(&b);
+    let song = |title: &str| {
+        let all = listens.as_array().unwrap();
+        all.iter().find(|l| l["title"] == json!(title)).map(|l| l["song"].clone()).unwrap()
+    };
+    let raver = song("Raver");
+    assert_eq!((&raver["kind"], &raver["track"]["title"]), (&json!("sure"), &json!("Raver")), "{raver}");
+    assert_eq!(raver["track"]["streamed"], json!("ytmusic"), "a streamed song, marked as such: {raver}");
+    let guess = song("Archangel");
+    assert_eq!((&guess["kind"], &guess["track"]["title"]), (&json!("guess"), &json!("Archangel")), "{guess}");
+    assert_eq!(guess["others"][0]["title"], json!("Archangel"), "the rows it was chosen from, the guess first");
+    assert!(guess["others"][0]["hit"].is_string(), "kept rows are signed again on every read: {guess}");
+    assert_eq!(song("Nobody Has This"), json!({ "kind": "unknown", "lookup": "no_result" }));
     let (_, b) = common::call(&app, req("GET", "/api/listens/unlinked", key, None)).await;
     let page = json_of(&b);
     let said = |title: &str| {

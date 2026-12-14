@@ -5,6 +5,7 @@
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
+  import { openMenu } from "../lib/ui/actions";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
@@ -91,7 +92,7 @@
     {#each albums as a (a.id)}<AlbumCard album={a} />{/each}
   {:else}
     {#each artists as a (a.id)}
-      <a class="artist" href={href({ page: "artist", id: a.id })}>
+      <a class="artist" href={href({ page: "artist", id: a.id })} oncontextmenu={(e) => { openMenu(e, { kind: "artist", artist: a }); }}>
         <span aria-hidden="true">{a.name.charAt(0).toUpperCase()}</span>
         <b class="cut">{a.name}</b><small>{count(a.album_count, "album")}</small>
       </a>

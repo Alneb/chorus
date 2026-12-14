@@ -158,7 +158,7 @@ _Updated in session-017 — 2026-12-11 (G-256: SponsorBlock, the server half)._
 _Updated after session-017 — 2026-12-12 (genres)._
 _Updated after session-017 — 2026-12-12 (artist information and picture sources)._
 _Updated after session-017 — 2026-12-12 (Chromaprint, AcoustID)._
-- **Web UI (design/WEB.md, design/STYLE.md):** the fonts [Figtree](https://github.com/erikdkennedy/figtree) and [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) (SIL OFL 1.1), packaged by [Fontsource](https://fontsource.org) and served by chorusd itself; [openapi-fetch](https://github.com/openapi-ts/openapi-typescript) (MIT) as the typed client; [Bits UI](https://bits-ui.com) (MIT) for the keys, focus and placement of menus, dialogs and the command palette.
+- **Web UI (design/WEB.md, design/STYLE.md):** the fonts [Figtree](https://github.com/erikdkennedy/figtree) and [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) (SIL OFL 1.1), packaged by [Fontsource](https://fontsource.org) and served by chorusd itself; [openapi-fetch](https://github.com/openapi-ts/openapi-typescript) (MIT) as the typed client; [Bits UI](https://bits-ui.com) (MIT) for the keys, focus and placement of menus, dialogs and the command palette. The interaction design (one menu per kind of thing, the same for right click and "…", selection with Ctrl and Shift, songs dragged onto a playlist) follows Spotify, Feishin, Supersonic (GPL-3.0) and foobar2000, studied, not copied (docs/REFACTOR-ui-interactions.md §2).
 _Updated after session-017 — 2026-12-12 (the web UI's fonts and client)._
 _Updated after session-017 — 2026-12-13 (rustix)._
 
@@ -166,3 +166,16 @@ _Updated after session-017 — 2026-12-13 (rustix)._
 
 `kakasi` (GPL-3.0, Theta-Dev; its dictionary from pykakasi) and `any_ascii` (ISC, Hunter WB) are used as
 libraries by `crates/chorus-search/src/romanise.rs`.
+_Updated in session-023 — 2026-12-14 (web interactions: prior art)._
+
+## The desktop Flatpak (session 025)
+
+`apps/chorus/flatpak/` follows [Tauri's Flatpak guide](https://v2.tauri.app/distribute/flatpak/) (repackaging the
+`.deb` into `org.gnome.Platform`) and the owner's Atlas (`packaging/flatpak/`, its `packages.yml` job: flatpak-builder
+in [Flathub's image](https://github.com/flathub-infra/actions-images) with `--install-deps-from=flathub
+--disable-rofiles-fuse`, then `flatpak build-bundle`). The runtime is the GNOME Platform from Flathub; the tools are
+[flatpak-builder](https://github.com/flatpak/flatpak-builder) (LGPL-2.1-or-later) and
+[flatpak/flatpak-github-actions](https://github.com/flatpak/flatpak-github-actions) (MIT, studied, not used). No code
+copied beyond the manifest shape. Design: [design/APP.md §8](design/APP.md#8-the-desktop-app-as-a-flatpak).
+
+_Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop Flatpak)._

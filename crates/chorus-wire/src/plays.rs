@@ -7,6 +7,7 @@ use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
 use crate::library::{AlbumDto, ArtistDto, TrackDto};
+use crate::song::SongIs;
 
 /// One raw event of one play.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +70,10 @@ pub struct ListenDto {
     /// How it stands with each of the user's scrobble accounts it was meant for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deliveries: Vec<ListenDelivery>,
+    /// The song it is, as every list shows it: sure (`recording` is set), a kept guess, or not
+    /// known yet.
+    #[serde(default)]
+    pub song: SongIs,
 }
 
 /// One listen at one scrobble account.

@@ -37,6 +37,7 @@ pub mod queue;
 pub mod romanise;
 pub mod settings;
 pub mod sinks;
+pub mod song;
 pub mod status;
 pub mod sync;
 pub mod whole;

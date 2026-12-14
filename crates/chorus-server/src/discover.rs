@@ -543,9 +543,9 @@ pub fn background(
     let key = Arc::new(ServerKey::load_or_create(key_file)?);
     let (store, discover, art) = (api.store.clone(), api.discover.clone(), api.art.clone());
     let mut sweeps = vec![
-        looking_for_saved(store.clone(), discover.clone(), metadata, art, key.clone()),
-        looking_up_playlist_songs(store, discover.clone(), key.clone()),
-        looking_up_listens(api.scrobbles.clone(), discover, key),
+        looking_for_saved(store.clone(), discover.clone(), metadata, art.clone(), key.clone()),
+        looking_up_playlist_songs(store, discover.clone(), art.clone(), key.clone()),
+        looking_up_listens(api.scrobbles.clone(), discover, art, key),
     ];
     sweeps.extend(keeping(api, db).context("preparing the stream cache")?);
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(key_file)?);
@@ -561,14 +561,14 @@ const ENTRIES_EVERY: Duration = Duration::from_secs(3600);
 const ENTRY_RETRY_MS: i64 = 14 * 24 * 3600 * 1000;
 
 /// Find streams for the playlist songs not in the library, so they play like any other song
-/// (DISCOVERY.md §"Playlist songs not in the library"): a sure match is kept; unsure ones wait
-/// for "Find a stream". Each song is tried once, then again after two weeks.
-pub fn looking_up_playlist_songs(store: Store, discover: Discover, key: Arc<ServerKey>) -> Sweeping {
+/// (DISCOVERY.md §"Playlist songs not in the library"): a sure match is kept; for an unsure one the
+/// best guess is kept, shown with a "?". Each song is tried once, then again after two weeks.
+pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Sweeping {
     Sweeping::start("playlist songs", ENTRIES_EVERY, Arc::new(tokio::sync::Notify::new()), move || {
-        let (store, discover, key) = (store.clone(), discover.clone(), key.clone());
+        let (store, discover, art, key) = (store.clone(), discover.clone(), art.clone(), key.clone());
         async move {
             let now = chorus_services::scrobble::now();
-            let with = Finder { discover: &discover, key: &key, now };
+            let with = Finder { discover: &discover, key: &key, art: &art, now };
             let retry = chorus_domain::time::UnixMs(now.0 - ENTRY_RETRY_MS);
             match Services::new(&store).playlists().look_up_entries(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
                 Ok(done) => {
@@ -588,12 +588,12 @@ pub fn looking_up_playlist_songs(store: Store, discover: Discover, key: Arc<Serv
 
 /// Find the songs of listens the library doesn't have, the most listened first (SCROBBLES.md
 /// §"Texts not in the library"), at the pace of [`looking_up_playlist_songs`].
-pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, key: Arc<ServerKey>) -> Sweeping {
+pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Sweeping {
     Sweeping::start("listened songs", ENTRIES_EVERY, Arc::new(Notify::new()), move || {
-        let (scrobbles, discover, key) = (scrobbles.clone(), discover.clone(), key.clone());
+        let (scrobbles, discover, art, key) = (scrobbles.clone(), discover.clone(), art.clone(), key.clone());
         async move {
             let now = chorus_services::scrobble::now();
-            let with = Finder { discover: &discover, key: &key, now };
+            let with = Finder { discover: &discover, key: &key, art: &art, now };
             let retry = chorus_domain::time::UnixMs(now.0 - ENTRY_RETRY_MS);
             match scrobbles.look_up_streams(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
                 Ok(done) => {

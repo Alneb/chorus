@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.entry_id AS \"entry!: i64\", g.recording_id AS \"recording!: i64\", g.others FROM entry_guess g\n               WHERE g.entry_id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "entry!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "entry_guess",
+            "name": "entry_id"
+          }
+        }
+      },
+      {
+        "name": "recording!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "entry_guess",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "others",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry_guess",
+            "name": "others"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5002785d759d212ca6dc1ec2591be62ffeca00d293ab751a8aadc07630ae5dce"
+}

@@ -161,6 +161,7 @@ mod tests {
             recording: None,
             key: "k".into(),
             deliveries: Vec::new(),
+            song: chorus_wire::song::SongIs::default(),
         };
         assert_eq!(listen_line(&l), "2025-12-06 · Burial \u{2014} Archangel · imported · not linked");
     }

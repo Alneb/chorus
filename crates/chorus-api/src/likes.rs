@@ -25,7 +25,9 @@ use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, uid_map};
+use crate::library::Urls;
 use crate::service_call::service_err;
+use crate::song::Songs;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
@@ -56,9 +58,11 @@ pub async fn list(
     })?;
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
+    let songs = Songs::of(&state, &Urls::for_principal(&auth.principal), recordings.iter().copied()).await?;
     Ok(Json(
         rows.into_iter()
             .map(|l| LikeDto {
+                song: songs.is(l.recording, None, None),
                 feeling: l.feeling,
                 recording: l.recording.and_then(|r| uids.get(&r).copied()),
                 artist: l.artist,

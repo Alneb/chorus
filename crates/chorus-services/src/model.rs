@@ -27,7 +27,7 @@ pub use chorus_store::{
 // songs fetched into the library
 pub use chorus_store::{DownloadRow, DownloadState};
 // playlists
-pub use chorus_store::{EntryEdit, EntryRow, NewEntry, Place, PlaylistEditRow, PlaylistRow, TransferBy};
+pub use chorus_store::{EntryEdit, EntryRow, KeptGuess, NewEntry, Place, PlaylistEditRow, PlaylistRow, TransferBy};
 pub use chorus_store::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 // per-user marks, copy rules
 pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};

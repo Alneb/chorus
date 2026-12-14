@@ -40,6 +40,29 @@ user (uid 10001) with
 **Back up `/data`.** `server.key` next to the database derives every app password and signed URL:
 without it, every device must be paired again.
 
+## The desktop app
+
+Each release also carries the desktop app (`apps/chorus`, [design/APP.md](design/APP.md)) for Linux x86_64.
+It comes as a `.deb`, an `.rpm`, an `.AppImage` and a Flatpak bundle, `chorus-X.Y.Z-x86_64.flatpak`. On a
+distribution with Flatpak (Fedora, for one), the Flatpak is the simplest choice:
+
+```sh
+flatpak install --user ./chorus-X.Y.Z-x86_64.flatpak   # also fetches GNOME 51 from Flathub if it is missing
+flatpak run org.chorus.app                             # or "Chorus" in the app grid
+```
+
+- **Updating.** Install the next release's bundle the same way. A bundle is not a repository, so
+  `flatpak update` doesn't find new releases yet [G-402].
+- **Removing.** `flatpak uninstall --user org.chorus.app`. Add `--delete-data` to also remove the
+  login and the music kept offline.
+- **Where it keeps its data.** `~/.var/app/org.chorus.app/data/org.chorus.app/` (the login, the
+  library copy, covers, offline music, `app.log`).
+- **Switching from the .deb or .rpm.** The Flatpak doesn't see their data folder
+  (`~/.local/share/org.chorus.app`), so you sign in once more and downloads start again [G-405].
+
+The Flatpak needs only the network, the display, the GPU and sound. It has no access to your files
+([APP §8.4](design/APP.md#84-permissions)).
+
 ## First steps
 
 ```sh
@@ -186,3 +209,5 @@ _Updated after session-017 — 2026-12-13 (apps behind a login gate)._
 _Updated after session-017 — 2026-12-14 (the Last.fm API key from a file)._
 
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (release binaries)._
+
+_Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop app as a Flatpak)._

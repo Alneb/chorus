@@ -5,7 +5,15 @@ export interface Item {
   label: string;
   icon?: IconName;
   checked?: boolean;
+  /** A line above it: a new group starts. */
+  split?: boolean;
   act: () => void;
+}
+
+/** Where a menu opens and the element the keyboard returns to. */
+export interface Place {
+  at: DOMRect;
+  from: HTMLElement | undefined;
 }
 
 class Menu {
@@ -14,14 +22,28 @@ class Menu {
   at = $state.raw(new DOMRect());
   #from: HTMLElement | undefined;
 
-  open(e: MouseEvent, items: Item[]): void {
+  /**
+   * Where the event says to open, read at once (after an `await` the event has no element any more).
+   * The menu key and Shift+F10 give a right click at 0,0: those open at the element instead.
+   */
+  place(e: MouseEvent): Place {
     e.preventDefault();
     e.stopPropagation();
-    this.items = items;
+    const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined;
     // A menu that leads to another one: the event is over, and the second opens where the first was.
-    if (!(e.currentTarget instanceof HTMLElement)) return;
-    this.#from = e.currentTarget;
-    this.at = e.type === "contextmenu" ? new DOMRect(e.clientX, e.clientY) : e.currentTarget.getBoundingClientRect();
+    if (el === undefined) return { at: this.at, from: this.#from };
+    const pointer = e.type === "contextmenu" && (e.clientX !== 0 || e.clientY !== 0);
+    return { at: pointer ? new DOMRect(e.clientX, e.clientY) : el.getBoundingClientRect(), from: el };
+  }
+
+  show(where: Place, items: Item[]): void {
+    this.at = where.at;
+    this.#from = where.from;
+    this.items = items;
+  }
+
+  open(e: MouseEvent, items: Item[]): void {
+    this.show(this.place(e), items);
   }
 
   close(): void {

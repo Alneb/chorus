@@ -19,6 +19,7 @@ use chorus_wire::catalog::RecordingPage;
 use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, RatingDto, StarDto, TargetRef};
 use chorus_wire::playlists::{EntryDto, PlaylistDetail, PlaylistList};
+use chorus_wire::song::SongIs;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use tracing::{info, warn};
@@ -144,6 +145,8 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
                         release: page.as_ref().and_then(|p| p.appearances.first()).map(|a| a.edition_title.clone()),
                         recording_mbid: page.as_ref().and_then(|p| p.mbid.clone()),
                         updated_at: at,
+                        // The mirror holds no track for it until the next sync brings the server's.
+                        song: SongIs::Silent { recording: *recording },
                     },
                 );
             }
@@ -201,6 +204,8 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
                     hints,
                     added_at: at,
                     added_by: None,
+                    // As for a like: the track comes with the next sync.
+                    song: SongIs::Silent { recording: *rec },
                 });
                 added += 1;
             }

@@ -2,7 +2,7 @@
 import type { Schemas } from "./api/client";
 
 export type Route =
-  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" }
+  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" }
   /** Settings on one of its tabs (`/settings` is the look). */
   | { page: "settings"; tab: SettingsTab }
   /** Tidy up on one of its tabs (`/tidy` is what needs you). */
@@ -34,7 +34,7 @@ function isUid<U extends string>(s: string): s is U {
   return UUID.test(s);
 }
 
-const PLAIN = ["search", "discover", "albums", "artists", "songs", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "composers", "server", "tidy"] as const;
+const PLAIN = ["search", "discover", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "composers", "server", "tidy"] as const;
 
 /** A hand-typed address may hold a stray `%`. */
 function decoded(s: string): string {

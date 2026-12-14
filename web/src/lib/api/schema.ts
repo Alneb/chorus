@@ -4191,6 +4191,11 @@ export interface components {
             id: components["schemas"]["PlaylistEntryUid"];
             recording?: components["schemas"]["RecordingUid"] | null;
             resolution: components["schemas"]["Resolution"];
+            /**
+             * @description The song, as every list shows it: sure (as `track`), a kept best guess, or not known yet.
+             *     One field for a client to read instead of `resolution`, `recording` and `track`.
+             */
+            song?: components["schemas"]["SongIs"];
             track?: components["schemas"]["TrackDto"] | null;
         };
         EntryFound: {
@@ -4812,6 +4817,8 @@ export interface components {
             recording?: components["schemas"]["RecordingUid"] | null;
             recording_mbid?: string | null;
             release?: string | null;
+            /** @description The song, as every list shows it (a like by text only is `unknown`). */
+            song?: components["schemas"]["SongIs"];
             title?: string | null;
             updated_at: components["schemas"]["UnixMs"];
         };
@@ -4893,6 +4900,11 @@ export interface components {
             origin: components["schemas"]["OriginKind"];
             recording?: components["schemas"]["RecordingUid"] | null;
             release?: string | null;
+            /**
+             * @description The song it is, as every list shows it: sure (`recording` is set), a kept guess, or not
+             *     known yet.
+             */
+            song?: components["schemas"]["SongIs"];
             title: string;
         };
         /** @description What the user's listens add up to over a time. Every listen counts, linked to a song or not. */
@@ -6695,6 +6707,25 @@ export interface components {
             /** @description `found`: the one offer is the song. `unsure`: a person has to choose. */
             outcome: components["schemas"]["EntryLookup"];
         };
+        /** @description Which song a named row is. */
+        SongIs: {
+            /** @enum {string} */
+            kind: "sure";
+            track: components["schemas"]["TrackDto"];
+        } | {
+            /** @enum {string} */
+            kind: "guess";
+            others: components["schemas"]["RemoteHitDto"][];
+            track: components["schemas"]["TrackDto"];
+        } | {
+            /** @enum {string} */
+            kind: "silent";
+            recording: components["schemas"]["RecordingUid"];
+        } | {
+            /** @enum {string} */
+            kind: "unknown";
+            lookup?: components["schemas"]["StreamLookup"] | null;
+        };
         /** @enum {string} */
         Source: "user" | "file_tag" | "file_path" | "sidecar" | "audio" | "cd" | "musicbrainz" | "discogs" | "wikidata" | "catalogue" | "spotify" | "deezer" | "itunes" | "bandcamp" | "acoustid" | "songrec" | "listenbrainz" | "lastfm" | "scrobble" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp_stream" | "mixcloud" | "soulseek" | "chorus_peer" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "coverart_archive" | "fanart" | "provider" | "inferred" | "auto";
         /** @description `GET /api/admin/sources`: each outside service chorus talked to since it started. */
@@ -6831,7 +6862,7 @@ export interface components {
             database_bytes: number;
         };
         /** @enum {string} */
-        StreamLookup: "found" | "unsure" | "no_result" | "failed";
+        StreamLookup: "found" | "unsure" | "no_result" | "no_name" | "failed";
         /** @description A preset for each network. */
         StreamQuality: {
             mobile: components["schemas"]["Quality"];
@@ -7626,6 +7657,7 @@ export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_
 export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPage_RecordingPage'];
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
 export type SchemaSongFound = components['schemas']['SongFound'];
+export type SchemaSongIs = components['schemas']['SongIs'];
 export type SchemaSource = components['schemas']['Source'];
 export type SchemaSourceHealth = components['schemas']['SourceHealth'];
 export type SchemaSourceLinkDto = components['schemas']['SourceLinkDto'];

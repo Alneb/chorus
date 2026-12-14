@@ -188,7 +188,133 @@ pub async fn read_body(resp: reqwest::Response, answer: Answer, service: &str) -
 }
 
 /// [`read_body`] as bytes (pictures).
-pub async fn read_bytes(mut resp: reqwest::Response, answer: Answer, service: &str) -> Result<Vec<u8>, ProviderError> {
+pub async fn read_bytes(resp: reqwest::Response, answer: Answer, service: &str) -> Result<Vec<u8>, ProviderError> {
+    read_until(resp, answer, service, None).await
+}
+
+/// The first `items` elements of a 2xx JSON-array answer, as a JSON array; the rest is never read.
+/// For lists the service sorts and cannot shorten (LB's top recordings of an artist: 4.9 MB, 7,108
+/// rows for a big one, no count parameter). Bounded like [`read_body`]; a body that is not an
+/// array, and any other status's, is read as [`read_body`] reads it.
+pub async fn read_first_items(
+    resp: reqwest::Response,
+    items: usize,
+    answer: Answer,
+    service: &str,
+) -> Result<String, ProviderError> {
+    let mut scan = ArrayScan::new(items);
+    let mut body = read_until(resp, answer, service, Some(&mut |chunk: &[u8]| scan.feed(chunk))).await?;
+    if scan.cut_at_comma() {
+        body.push(b']');
+    }
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+/// Finds where the first `items` elements of a JSON array end, chunk by chunk, without parsing
+/// them: brackets and braces outside strings are counted, and a comma at depth 1 ends an element.
+#[derive(Debug)]
+struct ArrayScan {
+    left: usize,
+    seen: usize,
+    depth: u32,
+    lexing: Lexing,
+    ended: Option<Ended>,
+}
+
+/// Where the scanner is within the JSON text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lexing {
+    Code,
+    InString,
+    /// Just after a `\` in a string.
+    Escaped,
+}
+
+/// Why the scan stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// The first byte was not `[`: the whole body is read (and reported as it is).
+    NotArray,
+    /// Enough elements: cut at the comma after the last, so the array needs its `]`.
+    AtComma,
+    /// The array closed first: all of it is kept.
+    Closed,
+}
+
+impl ArrayScan {
+    const fn new(items: usize) -> Self {
+        Self { left: items, seen: 0, depth: 0, lexing: Lexing::Code, ended: None }
+    }
+
+    fn cut_at_comma(&self) -> bool {
+        self.ended == Some(Ended::AtComma)
+    }
+
+    /// The length of the body to keep once enough was seen.
+    fn feed(&mut self, chunk: &[u8]) -> Option<usize> {
+        if self.ended.is_some() {
+            return None;
+        }
+        for (i, &b) in chunk.iter().enumerate() {
+            match self.step(b) {
+                Some(Ended::NotArray) => return None,
+                Some(Ended::AtComma) => return Some(self.seen + i),
+                Some(Ended::Closed) => return Some(self.seen + i + 1),
+                None => {}
+            }
+        }
+        self.seen += chunk.len();
+        None
+    }
+
+    fn step(&mut self, b: u8) -> Option<Ended> {
+        self.lexing = match (self.lexing, b) {
+            (Lexing::Code, _) => return self.code(b),
+            (Lexing::InString, b'"') => Lexing::Code,
+            (Lexing::InString, b'\\') => Lexing::Escaped,
+            // An escaped character (a quote too) stays in the string.
+            (Lexing::InString | Lexing::Escaped, _) => Lexing::InString,
+        };
+        None
+    }
+
+    /// A byte outside strings.
+    fn code(&mut self, b: u8) -> Option<Ended> {
+        match b {
+            b' ' | b'\t' | b'\n' | b'\r' => {}
+            b'[' if self.depth == 0 => self.depth = 1,
+            _ if self.depth == 0 => self.ended = Some(Ended::NotArray),
+            b'[' | b'{' => self.depth += 1,
+            b'"' => self.lexing = Lexing::InString,
+            b']' | b'}' => {
+                self.depth -= 1;
+                if self.depth == 0 {
+                    self.ended = Some(Ended::Closed);
+                }
+            }
+            b',' if self.depth == 1 => {
+                self.left = self.left.saturating_sub(1);
+                if self.left == 0 {
+                    self.ended = Some(Ended::AtComma);
+                }
+            }
+            _ => {}
+        }
+        self.ended
+    }
+}
+
+/// A reader's early stop: it sees each chunk of a 2xx body and may answer the length to keep.
+type Enough<'a> = &'a mut (dyn FnMut(&[u8]) -> Option<usize> + Send);
+
+/// The body, bounded (see [`read_body`]). With `enough`, a `Content-Length` over the limit is no
+/// reason to refuse: the part wanted may come well before it.
+async fn read_until(
+    mut resp: reqwest::Response,
+    answer: Answer,
+    service: &str,
+    mut enough: Option<Enough<'_>>,
+) -> Result<Vec<u8>, ProviderError> {
     let success = resp.status().is_success();
     note_status(&resp, service);
     let limit = if success { answer.limit() } else { ERROR_BODY_LIMIT };
@@ -198,11 +324,22 @@ pub async fn read_bytes(mut resp: reqwest::Response, answer: Answer, service: &s
             format!("{service}: answer larger than {} KiB; not read", answer.limit() / 1024),
         )
     };
-    if success && resp.content_length().is_some_and(|n| n > u64::try_from(limit).unwrap_or(u64::MAX)) {
+    if success
+        && enough.is_none()
+        && resp.content_length().is_some_and(|n| n > u64::try_from(limit).unwrap_or(u64::MAX))
+    {
         return Err(oversize());
     }
     let mut buf: Vec<u8> = Vec::new();
     while let Some(chunk) = resp.chunk().await.map_err(|e| ProviderError::from_transport(&e, service))? {
+        if success && let Some(keep) = enough.as_mut().and_then(|e| e(&chunk)) {
+            let keep = keep.min(buf.len() + chunk.len());
+            if keep > limit {
+                return Err(oversize());
+            }
+            buf.extend_from_slice(&chunk[..keep - buf.len()]);
+            break;
+        }
         let room = limit - buf.len();
         if chunk.len() > room {
             if success {
@@ -290,6 +427,45 @@ mod tests {
     fn messages_are_short_single_lines() {
         assert_eq!(clip("a\nb"), "a b");
         assert_eq!(clip(&"x".repeat(500)).chars().count(), MAX_MESSAGE + 1);
+    }
+
+    /// The kept prefix of `body` fed in `size`-byte chunks, as `read_first_items` builds it.
+    fn first(body: &str, items: usize, size: usize) -> Option<String> {
+        let mut scan = ArrayScan::new(items);
+        let mut seen = 0;
+        for chunk in body.as_bytes().chunks(size) {
+            if let Some(keep) = scan.feed(chunk) {
+                let mut kept = body[..keep].to_owned();
+                if scan.cut_at_comma() {
+                    kept.push(']');
+                }
+                return Some(kept);
+            }
+            seen += chunk.len();
+        }
+        assert_eq!(seen, body.len());
+        None
+    }
+
+    #[test]
+    fn the_first_items_of_an_array_are_cut_whole() {
+        let body = r#" [ {"a":"x,]}\"{"}, {"b":[1,2,{"c":3}]}, 7, "s,t" ] "#;
+        for size in [1, 2, 3, 7, body.len()] {
+            let one = first(body, 1, size).unwrap();
+            assert_eq!(serde_json::from_str::<serde_json::Value>(&one).unwrap(), serde_json::json!([{"a":"x,]}\"{"}]));
+            let three: serde_json::Value = serde_json::from_str(&first(body, 3, size).unwrap()).unwrap();
+            assert_eq!(three.as_array().unwrap().len(), 3, "chunks of {size}");
+            let all: serde_json::Value = serde_json::from_str(&first(body, 50, size).unwrap()).unwrap();
+            assert_eq!(all.as_array().unwrap().len(), 4, "fewer than asked: the whole array");
+        }
+        assert_eq!(first("[]", 5, 1).as_deref(), Some("[]"));
+    }
+
+    #[test]
+    fn what_is_not_an_array_is_read_whole() {
+        for body in [r#"{"a":1,"b":2}"#, "<!DOCTYPE html><p>blocked, sorry</p>", ""] {
+            assert_eq!(first(body, 1, 3), None, "{body}");
+        }
     }
 
     #[test]
