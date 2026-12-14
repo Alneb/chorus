@@ -243,3 +243,31 @@ async fn a_providers_page_lists_an_artists_other_albums_unless_it_is_a_namesake(
     assert_eq!(titles(&[("MPREb_untrue01", "Untrue"), ("MPREb_antidawn1", "Antidawn")]).await, ["Antidawn", "Untrue"]);
     assert_eq!(titles(&[("MPREb_hunger001", "Hunger")]).await, ["Untrue"], "another Burial");
 }
+
+/// A provider's artist opens chorus's own page of that name (owner, 2026-12-14): the library's when it
+/// knows the name, else every album the providers have to it. Bandcamp's artists have no page to read.
+#[tokio::test]
+async fn an_artist_known_by_name_has_one_page() {
+    let w = World::with(None, &[("MPREb_untrue01", "Untrue"), ("MPREb_tunes0001", "Tunes")]).await;
+    let ours = w.call("GET", "/api/discover/artist?at=name:burial", None).await;
+    assert!(ours["at"].as_str().unwrap().starts_with("chorus:"), "{ours}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = common::store(dir.path()).await;
+    let mut tx = store.write().await.unwrap();
+    let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = common::session(&store, bob).await;
+    let mut state = common::state(store, dir.path(), Deployment::local(), false);
+    state.discover = w.state.discover.clone();
+    let app = router(Arc::new(state));
+    let (status, page) = common::call(&app, req("GET", "/api/discover/artist?at=name:Burial", &key, None)).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let page = json_of(&page);
+    let mut titles: Vec<&str> =
+        page["albums"].as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["Tunes", "Untrue"], "each album once: {page}");
+    let (status, _) = common::call(&app, req("GET", "/api/discover/artist?at=name:Nobody", &key, None)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

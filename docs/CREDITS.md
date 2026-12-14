@@ -161,3 +161,8 @@ _Updated after session-017 — 2026-12-12 (Chromaprint, AcoustID)._
 - **Web UI (design/WEB.md, design/STYLE.md):** the fonts [Figtree](https://github.com/erikdkennedy/figtree) and [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) (SIL OFL 1.1), packaged by [Fontsource](https://fontsource.org) and served by chorusd itself; [openapi-fetch](https://github.com/openapi-ts/openapi-typescript) (MIT) as the typed client; [Bits UI](https://bits-ui.com) (MIT) for the keys, focus and placement of menus, dialogs and the command palette.
 _Updated after session-017 — 2026-12-12 (the web UI's fonts and client)._
 _Updated after session-017 — 2026-12-13 (rustix)._
+
+## Romanised names (session 018)
+
+`kakasi` (GPL-3.0, Theta-Dev; its dictionary from pykakasi) and `any_ascii` (ISC, Hunter WB) are used as
+libraries by `crates/chorus-search/src/romanise.rs`.

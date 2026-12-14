@@ -67,7 +67,33 @@ fn judge(wanted: &Wanted<'_>, hits: &[RemoteHit]) -> Identified {
     }
 }
 
+/// What the providers have of a song, for its page.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Versions {
+    /// The same title by the same artist (an upload counts when its title names them): studio, live,
+    /// remix, whoever uploaded it. The likeliest first.
+    pub hits: Vec<RemoteHit>,
+    /// Providers that gave no answer: the list may lack theirs.
+    pub silent: Vec<chorus_domain::stream::ProviderId>,
+}
+
+/// Rows of each provider looked through for versions.
+const VERSION_ROWS: u8 = 20;
+
 impl Discover {
+    /// Every version the providers have of the song `wanted` names. Unlike [`Self::identify`] it
+    /// doesn't choose, so a concert or a fan's upload is listed too.
+    pub async fn versions(&self, wanted: &Wanted<'_>) -> Result<Versions> {
+        let words = format!("{} {}", wanted.artist, wanted.title);
+        let answer = self.search(&words, Kinds::TRACKS, VERSION_ROWS, DEADLINE).await?;
+        let silent = answer.providers.iter().filter(|p| !matches!(p.status, SearchStatus::Ok { .. }));
+        let silent = silent.map(|p| p.provider).collect();
+        let offers: Vec<Offer<'_>> = answer.hits.iter().map(offer).collect();
+        let ranked = rank(wanted, &offers);
+        let hits = ranked.iter().filter(|(_, s)| s.exact).map(|(i, _)| answer.hits[*i].clone()).collect();
+        Ok(Versions { hits, silent })
+    }
+
     pub async fn identify(&self, hints: &EntryHints) -> Result<Identified> {
         let named = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
         let (Some(title), Some(artist)) = (named(&hints.title), named(&hints.artist)) else {
@@ -118,6 +144,35 @@ mod tests {
         duration_ms: Some(264_000),
         origin: SongOrigin::Release,
     };
+
+    /// Godspeed You! Black Emperor, 2026-12-14: not on YouTube Music, only uploads on YouTube.
+    #[tokio::test]
+    async fn versions_list_uploads_and_concerts_but_no_other_songs() {
+        let video = |id: &str, title: &str, channel: &str, ms| RemoteHit {
+            target: RemoteRef::Track { stream: format!("youtube:{id}").parse().unwrap(), kind: TrackKind::Video },
+            version: chorus_domain::title::Title::parse(title).version(),
+            ..row(title, channel, ms, RecordingVersion::Original)
+        };
+        let mut canned = super::super::Canned::ytmusic(&[]);
+        canned.id = chorus_domain::stream::ProviderId::YouTube;
+        canned.rows = vec![
+            video("4IJI6soiQhI", "Godspeed You! Black Emperor - East Hastings", "some fan", 1_078_000),
+            video("tIOBLlehkpA", "Godspeed You! Black Emperor - East Hastings (Live)", "another fan", 1_200_000),
+            video("aaaaaaaaaaa", "Godspeed You! Black Emperor - East Hastings Street walk", "a third", 900_000),
+        ];
+        let d = Discover::new(vec![std::sync::Arc::new(canned)], None);
+        let wanted = Wanted {
+            title: "East Hastings",
+            artist: "Godspeed You! Black Emperor",
+            album: None,
+            duration_ms: Some(1_078_000),
+            origin: SongOrigin::Release,
+        };
+        let found = d.versions(&wanted).await.unwrap();
+        let titles: Vec<&str> = found.hits.iter().map(|h| h.title.as_str()).collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert!(titles[0].ends_with("East Hastings") && titles[1].ends_with("(Live)"), "{titles:?}");
+    }
 
     #[test]
     fn title_artist_and_length_together_make_a_row_sure() {

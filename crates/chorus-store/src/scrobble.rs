@@ -61,6 +61,26 @@ pub(crate) struct RawText {
     pub(crate) client: Option<String>,
 }
 
+/// A [`RawText`] of a row with those columns (each query has its own row type).
+macro_rules! raw_text {
+    ($r:ident) => {
+        $crate::scrobble::RawText {
+            artist: $r.artist,
+            title: $r.title,
+            release: $r.release,
+            release_artist: $r.release_artist,
+            track_number: $r.track_number,
+            duration_ms: $r.duration_ms,
+            recording_mbid: $r.recording_mbid,
+            release_mbid: $r.release_mbid,
+            artist_mbids: $r.artist_mbids,
+            isrc: $r.isrc,
+            client: $r.client,
+        }
+    };
+}
+pub(crate) use raw_text;
+
 fn mbid<T>(table: &'static str, column: &'static str, v: Option<String>) -> Result<Option<Mbid<T>>> {
     v.map(|s| Mbid::parse(&s).map_err(|_| corrupt(table, column, s))).transpose()
 }
@@ -389,20 +409,7 @@ impl Store {
                     .ok_or_else(|| corrupt("listen", "origin", format!("{} without its device or source", r.origin)))?;
                 let key =
                     MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
-                let text = RawText {
-                    artist: r.artist,
-                    title: r.title,
-                    release: r.release,
-                    release_artist: r.release_artist,
-                    track_number: r.track_number,
-                    duration_ms: r.duration_ms,
-                    recording_mbid: r.recording_mbid,
-                    release_mbid: r.release_mbid,
-                    artist_mbids: r.artist_mbids,
-                    isrc: r.isrc,
-                    client: r.client,
-                }
-                .into_text("listen")?;
+                let text = raw_text!(r).into_text("listen")?;
                 Ok(StoredListen {
                     id: Id::from_raw(r.id),
                     uid: Uid::parse(&r.uuid).map_err(|_| corrupt("listen", "uuid", &r.uuid))?,
@@ -456,20 +463,7 @@ impl Store {
             .map(|r| {
                 let key =
                     MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
-                let text = RawText {
-                    artist: r.artist,
-                    title: r.title,
-                    release: r.release,
-                    release_artist: r.release_artist,
-                    track_number: r.track_number,
-                    duration_ms: r.duration_ms,
-                    recording_mbid: r.recording_mbid,
-                    release_mbid: r.release_mbid,
-                    artist_mbids: r.artist_mbids,
-                    isrc: r.isrc,
-                    client: r.client,
-                }
-                .into_text("listen")?;
+                let text = raw_text!(r).into_text("listen")?;
                 Ok(UnlinkedKey { key, text })
             })
             .collect()
@@ -487,23 +481,7 @@ impl Store {
         )
         .fetch_optional(self.reader())
         .await?;
-        r.map(|r| {
-            RawText {
-                artist: r.artist,
-                title: r.title,
-                release: r.release,
-                release_artist: r.release_artist,
-                track_number: r.track_number,
-                duration_ms: r.duration_ms,
-                recording_mbid: r.recording_mbid,
-                release_mbid: r.release_mbid,
-                artist_mbids: r.artist_mbids,
-                isrc: r.isrc,
-                client: r.client,
-            }
-            .into_text("listen")
-        })
-        .transpose()
+        r.map(|r| raw_text!(r).into_text("listen")).transpose()
     }
 
     /// `user`'s listen with this key that started within the second `at_s` (ListenBrainz names a
@@ -1115,20 +1093,7 @@ impl WriteTx {
                 updated_at: r.updated_at,
             }
             .into_delivery()?;
-            let text = RawText {
-                artist: r.artist,
-                title: r.title,
-                release: r.release,
-                release_artist: r.release_artist,
-                track_number: r.track_number,
-                duration_ms: r.duration_ms,
-                recording_mbid: r.recording_mbid,
-                release_mbid: r.release_mbid,
-                artist_mbids: r.artist_mbids,
-                isrc: r.isrc,
-                client: r.client,
-            }
-            .into_text("listen")?;
+            let text = raw_text!(r).into_text("listen")?;
             let listen = OutgoingListen {
                 id: Id::from_raw(r.id),
                 user: Id::from_raw(r.user_id),

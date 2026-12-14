@@ -69,7 +69,8 @@ impl Scrobbles {
     }
 
     /// Automatic links scoring below `below`, or not accepted by the matcher at all, worst
-    /// first (then most listened), at most `limit`.
+    /// first (then most listened), at most `limit`. A clear match ([`Score::clear`]) is never asked
+    /// about (owner, 2026-12-14).
     pub async fn suspicious(&self, user: UserId, below: f64, limit: usize) -> Result<Vec<Suspect>, ScrobbleError> {
         let mut facts: HashMap<RecordingId, Option<RecordingFacts>> = HashMap::new();
         let mut out = Vec::new();
@@ -79,7 +80,7 @@ impl Scrobbles {
             }
             let Some(Some(f)) = facts.get(&link.recording) else { continue };
             let score = score_against(&link, f);
-            if score.value < below || !score.accepted() {
+            if !score.clear && (score.value < below || !score.accepted()) {
                 out.push(Suspect { link, recording: f.clone(), score });
             }
         }

@@ -156,7 +156,7 @@ Sessions as numbered in the private session logs; quotes are the owner's words, 
 | 005 | Concert video playback "only for the very end" | FORGOTTEN | G-141 |
 | 005 | Segments | TRACKED | schema built; CUE parsing G-060 |
 | 005 | Full credits; keep every tag "in a good structured way" | DONE | A2, A3 |
-| 005 | Printed names; romanised search and sort; every tag version ever seen | DONE | A1–A3 |
+| 005 | Printed names; romanised search and sort; every tag version ever seen | PARTLY: readings shown and searched since session 018; sorting by a generated reading and the TUI hint are not built | A1–A3, session 018 |
 | 005 | Tag writes automatic when sure; on Originals only if "the certainty calculator is accurate" | TRACKED | ROADMAP E3, G-134 |
 | 005 | Hidden songs with a settings button; never in Subsonic apps | DONE | the user setting, SUBSONIC.md |
 | 005 | 5 stars on songs, albums, artists; genres from every source + one taxonomy | DONE | ratings; genres G-057 |

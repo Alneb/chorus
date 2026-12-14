@@ -33,6 +33,8 @@ use crate::time::DurationMs;
 pub const ACCEPT: f64 = 0.85;
 /// Lengths this close count as equal (encodings, silence, rounding to seconds).
 pub const LENGTH_GRACE_MS: u64 = 3_000;
+/// Lengths this close leave no doubt when the names agree (fades, silence between tracks).
+pub const CLEAR_LENGTH_MS: u64 = 10_000;
 /// Lengths further apart than this are different versions: the candidate is refused.
 pub const LENGTH_VETO_MS: u64 = 30_000;
 /// ListenBrainz's edit-distance limits for its `high_quality` and `med_quality` matches.
@@ -119,6 +121,9 @@ pub struct Score {
     pub quality: Option<MatchQuality>,
     /// Both lengths known and within [`LENGTH_GRACE_MS`].
     pub length_agrees: bool,
+    /// The same song beyond doubt, so nobody is asked: the title equal, the artist equal up to its
+    /// guests, and the lengths (when both are known) within [`CLEAR_LENGTH_MS`].
+    pub clear: bool,
     /// "title exact, artist within 2 edits, length within 3 s, release matches".
     pub why: String,
 }
@@ -264,7 +269,8 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
         Some(_) => why.push("release differs".to_owned()),
         None => {}
     }
-    Score { value, quality, length_agrees, why: why.join(", ") }
+    let clear = t_edits == 0 && !t_det && a_edits == 0 && length.is_none_or(|(_, _, d)| d <= CLEAR_LENGTH_MS);
+    Score { value, quality, length_agrees, clear, why: why.join(", ") }
 }
 
 /// MusicBrainz hits that are good enough, best first. Ties keep MusicBrainz's own order (its

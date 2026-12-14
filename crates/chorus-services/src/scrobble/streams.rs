@@ -1,0 +1,118 @@
+//! Listen texts the library has no song for, found at the stream providers (docs/design/SCROBBLES.md
+//! §"Texts not in the library"): the same judgement as a playlist entry's
+//! ([`crate::discover::identify`]), so a song somebody only ever streamed is a song like any other.
+//! The text and what MusicBrainz said it is (its length above all) are matched against the
+//! providers' rows; a sure row gets its place in the library and the text is linked to it.
+
+use chorus_domain::id::UserId;
+use chorus_domain::link::{Link, LinkMethod, StreamLookup};
+use chorus_domain::listen::{ListenText, MessyKey};
+use chorus_domain::playlist::EntryHints;
+use chorus_domain::time::UnixMs;
+use chorus_store::MbCached;
+use tracing::warn;
+
+use super::Scrobbles;
+use crate::discover::hits::sign_hit;
+use crate::discover::identify::{Identified, NotFound};
+use crate::error::{Result, ServiceError};
+use crate::playlists::{EntryLookups, Finder, FoundEntry};
+
+/// What the providers are asked: the text as submitted, with MusicBrainz's length where the
+/// scrobbler sent none. The album stays the submitted one: MusicBrainz's may be any compilation.
+fn hints(text: &ListenText, known: Option<&MbCached>) -> EntryHints {
+    let length = match known {
+        Some(MbCached::Matched { hit, .. }) => hit.length,
+        Some(MbCached::NoMatch { .. }) | None => None,
+    };
+    EntryHints {
+        title: Some(text.title().to_owned()),
+        artist: Some(text.artist().to_owned()),
+        album: text.release().map(str::to_owned),
+        duration_ms: text.duration.or(length).map(|d| d.0).filter(|ms| *ms > 0),
+        ..EntryHints::default()
+    }
+}
+
+impl Scrobbles {
+    /// Find the stream `user`'s text `key` names; a sure one is linked, for every listen with the
+    /// text. `None`: the user has nothing with that key.
+    pub async fn find_stream(&self, user: UserId, key: &MessyKey, with: Finder<'_>) -> Result<Option<FoundEntry>> {
+        if let Some(known) = self.store.link_of(user, key).await? {
+            return Ok(Some(FoundEntry::Plays { recording: known.recording, kept: true }));
+        }
+        let Some(text) = self.store.text_of_key(user, key).await? else { return Ok(None) };
+        self.look_up(user, key, &text, with).await.map(Some)
+    }
+
+    async fn look_up(&self, user: UserId, key: &MessyKey, text: &ListenText, with: Finder<'_>) -> Result<FoundEntry> {
+        let known = self.store.mb_cached(key).await?;
+        let found = match with.discover.identify(&hints(text, known.as_ref())).await? {
+            Identified::Sure(hit) => {
+                let signed = sign_hit(with.key, &hit, with.now)
+                    .ok_or_else(|| ServiceError::Refused("the provider's row is not a song".into()))?;
+                let recording = with.discover.materialise(&self.store, with.key, &signed, with.now).await?.recording;
+                let why = format!("found at a stream provider: “{}” by {}", hit.title, hit.artists.join(", "));
+                let link = Link::new(recording, LinkMethod::Provider, why)
+                    .map_err(|e| ServiceError::Refused(e.to_string()))?;
+                let mut tx = self.store.write().await?;
+                let kept = tx.link_key(user, key, &link).await?;
+                tx.note_text_lookup(user, key, StreamLookup::Found).await?;
+                tx.commit().await?;
+                return Ok(FoundEntry::Plays { recording, kept });
+            }
+            Identified::Unsure(hits) => FoundEntry::Unsure(hits),
+            Identified::NotFound(why) => FoundEntry::NotFound(why),
+        };
+        let outcome = match found {
+            FoundEntry::Unsure(_) => StreamLookup::Unsure,
+            // Nobody answered: not an answer, so nothing is remembered.
+            FoundEntry::NotFound(NotFound::NoProvider) => return Ok(found),
+            _ => StreamLookup::NoResult,
+        };
+        self.note(user, key, outcome).await?;
+        Ok(found)
+    }
+
+    async fn note(&self, user: UserId, key: &MessyKey, outcome: StreamLookup) -> Result<()> {
+        let mut tx = self.store.write().await?;
+        tx.note_text_lookup(user, key, outcome).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// One pass of the background lookup: up to `budget` texts of everybody, the most listened
+    /// first, never tried or last tried before `retry_before`. `pause` between two keeps the
+    /// providers' rate limits.
+    pub async fn look_up_streams(
+        &self,
+        with: Finder<'_>,
+        retry_before: UnixMs,
+        budget: u32,
+        pause: std::time::Duration,
+    ) -> Result<EntryLookups> {
+        let due = self.store.texts_to_look_up(retry_before, budget).await?;
+        let mut done =
+            EntryLookups { more: u32::try_from(due.len()).unwrap_or(u32::MAX) >= budget, ..EntryLookups::default() };
+        for (i, t) in due.iter().enumerate() {
+            if i > 0 {
+                tokio::time::sleep(pause).await;
+            }
+            match self.look_up(t.user, &t.key, &t.text, with).await {
+                Ok(FoundEntry::Plays { .. }) => done.found += 1,
+                // No source answers: the next pass tries again.
+                Ok(FoundEntry::NotFound(NotFound::NoProvider)) => {
+                    done.more = false;
+                    break;
+                }
+                Ok(FoundEntry::Unsure(_) | FoundEntry::NotFound(_)) => {}
+                Err(e) => {
+                    warn!(key = t.key.as_str(), error = %e, "looking up a listen's song failed");
+                    self.note(t.user, &t.key, StreamLookup::Failed).await?;
+                }
+            }
+            done.tried += 1;
+        }
+        Ok(done)
+    }
+}

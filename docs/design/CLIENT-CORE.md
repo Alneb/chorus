@@ -335,6 +335,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `device_approve` | `POST /api/auth/device/approve` | online | — (browser only, or a person's own account action) |
 | `device_deny` | `POST /api/auth/device/deny` | online | — (browser only, or a person's own account action) |
 | `device_pending` | `POST /api/auth/device/pending` | online | — (browser only, or a person's own account action) |
+| `device_sign_out` | `POST /api/device/sign-out` | online | `sign_out` |
 | `device_start` | `POST /api/auth/device/start` | online | `pair_start` |
 | `device_stream_quality` | `GET /api/devices/{id}/stream-quality` | online | `device_stream_quality` (this device's own; `account_settings::device_quality`) |
 | `device_token` | `POST /api/auth/device/token` | online | `pair_poll` |
@@ -364,6 +365,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `link` | `PUT /api/listens/links/{key}` | online | `link_text` |
 | `list` | `GET /api/likes` | mirror | `likes` online; `Reads` answers from the mirror offline |
 | `list_credit_rules` | `GET /api/library/credit-rules` | online | `credit_rules` |
+| `find_listen` | `POST /api/listens/links/{key}/find` | online | `find_listen` |
 | `heard_albums` | `GET /api/listens/albums` | online | `heard_albums` |
 | `heard_songs` | `GET /api/listens/songs` | online | `heard_songs` |
 | `heard_artists` | `GET /api/listens/artists` | online | `heard_artists` |
@@ -372,6 +374,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `list_history` | `GET /api/history` | online | `history` |
 | `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |
 | `list_recording_copies` | `GET /api/library/recordings/{id}/copies` | mirror | `recording_copies` online; `Reads` answers from the mirror offline |
+| `list_recording_versions` | `GET /api/library/recordings/{id}/versions` | online | `recording_versions` |
 | `find_entry` | `POST /api/playlists/{id}/entries/find` | online | `find_entry` (the server searches the providers) |
 | `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
 | `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now; G-220) |
@@ -422,6 +425,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `ratings` | `GET /api/ratings` | mirror | `ratings` online; `Reads` answers from the mirror offline |
 | `remove_entries` | `POST /api/playlists/{id}/entries/remove` | queued | Op::RemoveEntries (`remove_entries` sends it) |
 | `resolve` | `POST /api/listens/resolve` | online | `resolve_listens` |
+| `romanise` | `POST /api/romanise` | online | `romanise` |
 | `restore_import` | `POST /api/playlists/deleted-imports/restore` | online | `restore_import` |
 | `scan_status` | `GET /api/admin/scans` | online | `scan_status` |
 | `search` | `GET /api/search` | online | `search` |

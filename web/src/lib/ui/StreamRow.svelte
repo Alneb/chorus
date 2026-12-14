@@ -8,6 +8,7 @@
   import { player } from "../player";
   import { songMenu } from "./actions";
   import Cover from "./Cover.svelte";
+  import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
 
@@ -23,8 +24,12 @@
     fetch: () => Promise<Track | undefined>;
     /** The place it got already. */
     placed?: Track | undefined;
+    /** Its number on the album, shown in place of the picture (an album's rows share one). */
+    number?: number | null | undefined;
+    /** Plays it (the album from here on); without it, the song alone plays. */
+    start?: (t: Track) => void;
   }
-  const { title, artists, album = "", from, cover, length, fetch, placed }: Props = $props();
+  const { title, artists, album = "", from, cover, length, fetch, placed, number, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); } }: Props = $props();
   let got: Track | undefined = $state.raw();
   let busy = $state(false);
   const t = $derived(placed ?? got);
@@ -41,7 +46,7 @@
     if (t !== undefined) then(t);
   }
   const play = (): void => {
-    notices.attempt(use((x) => { player.play({ kind: "tracks" }, [x.id]); }));
+    notices.attempt(use(start));
   };
   const more = (e: MouseEvent): void => {
     e.preventDefault();
@@ -51,13 +56,13 @@
 
 <li class="song" class:now={t !== undefined && player.track?.id === t.id} class:busy oncontextmenu={more}>
   <button type="button" class="pic" aria-label="Play {title}" disabled={busy} onclick={play}>
-    <Cover url={t?.cover_url ?? cover} name={album === null || album === "" ? title : album} size={40} /><span class="p"><Icon name="play" fill size={15} /></span>
+    {#if number !== undefined}<span class="number figures soft">{number ?? "–"}</span>{:else}<Cover url={t?.cover_url ?? cover} name={album === null || album === "" ? title : album} size={40} />{/if}<span class="p"><Icon name="play" fill size={15} /></span>
   </button>
-  <span>
-    <button type="button" class="title cut" disabled={busy} onclick={play}>{title}</button>
+  <span class:wide={!album}>
+    <button type="button" class="title cut" title={title} disabled={busy} onclick={play}>{title}<Latin text={title} /></button>
     <small class="cut">{artists.join(", ")}</small>
   </span>
-  <span class="soft cut album">{album ?? ""}</span>
+  {#if album}<span class="soft cut album">{album}</span>{/if}
   <span class="soft cut from">{busy ? "Getting it ready…" : from}</span>
   {#if t === undefined}
     <button type="button" class="round heart" aria-label="Love {title}" disabled={busy} onclick={() => { notices.attempt(use((x) => { marks.love({ kind: "recording", id: x.recording }, true); })); }}><Icon name="heart" size={18} /></button>
@@ -84,6 +89,15 @@
   .pic {
     position: relative;
   }
+  .number {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+  }
+  .wide {
+    grid-column: span 2;
+  }
   .p {
     position: absolute;
     inset: 0;
@@ -108,6 +122,9 @@
     }
     .album {
       display: none;
+    }
+    .wide {
+      grid-column: auto;
     }
   }
   @media (max-width: 720px) {

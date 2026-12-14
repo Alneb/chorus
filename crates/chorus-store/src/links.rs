@@ -13,12 +13,12 @@
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, Mbid, RecordingId, UserId};
-use chorus_domain::link::{Link, LinkMethod};
+use chorus_domain::link::{Link, LinkMethod, StreamLookup};
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::matching::MbRecording;
 use chorus_domain::time::{DurationMs, UnixMs};
 
-use crate::scrobble::{RawText, corrupt, duration};
+use crate::scrobble::{corrupt, duration, raw_text};
 use crate::{RecordingNames, Result, Store, UnlinkedKey, WriteTx};
 
 /// A miss is asked about again after a day, doubling per miss…
@@ -45,6 +45,8 @@ pub struct UnlinkedGroup {
     pub kept_unlinked: bool,
     /// The cached MusicBrainz answer, if MusicBrainz was asked.
     pub musicbrainz: Option<MbCached>,
+    /// What the stream providers had for it, if they were asked.
+    pub streams: Option<StreamLookup>,
 }
 
 /// An automatic link, for review.
@@ -133,13 +135,15 @@ impl Store {
                       EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = ?1 AND b.messy_key = g.messy_key) AS "blocked!: bool",
                       t.artist, t.title, t.release, t.release_artist, t.track_number, t.duration_ms, t.recording_mbid,
                       t.release_mbid, t.artist_mbids, t.isrc, t.client,
-                      m.outcome AS "outcome?: String", m.hit, m.score, m.why, m.misses AS "misses?: i64", m.check_again_at
+                      m.outcome AS "outcome?: String", m.hit, m.score, m.why, m.misses AS "misses?: i64", m.check_again_at,
+                      s.outcome AS "streams?: String"
                FROM (SELECT messy_key, COUNT(*) AS n, MIN(listened_at) AS first_at, MAX(listened_at) AS last_at, MAX(id) AS latest
                      FROM listen l WHERE l.user_id = ?1 GROUP BY messy_key
                      HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = ?1 AND k.messy_key = l.messy_key)
                      ORDER BY n DESC, last_at DESC, messy_key LIMIT ?2 OFFSET ?3) g
                JOIN listen t ON t.id = g.latest
                LEFT JOIN mb_lookup m ON m.messy_key = g.messy_key
+               LEFT JOIN listen_lookup s ON s.user_id = ?1 AND s.messy_key = g.messy_key
                ORDER BY g.n DESC, g.last_at DESC, g.messy_key"#,
             u,
             limit,
@@ -150,20 +154,11 @@ impl Store {
         let groups = rows
             .into_iter()
             .map(|r| {
-                let text = RawText {
-                    artist: r.artist,
-                    title: r.title,
-                    release: r.release,
-                    release_artist: r.release_artist,
-                    track_number: r.track_number,
-                    duration_ms: r.duration_ms,
-                    recording_mbid: r.recording_mbid,
-                    release_mbid: r.release_mbid,
-                    artist_mbids: r.artist_mbids,
-                    isrc: r.isrc,
-                    client: r.client,
-                }
-                .into_text("listen")?;
+                let text = raw_text!(r).into_text("listen")?;
+                let streams = r
+                    .streams
+                    .map(|s| StreamLookup::parse(&s).ok_or_else(|| corrupt("listen_lookup", "outcome", s)))
+                    .transpose()?;
                 Ok(UnlinkedGroup {
                     key: key_of(&r.messy_key)?,
                     text,
@@ -172,6 +167,7 @@ impl Store {
                     last_at: UnixMs(r.last_at),
                     kept_unlinked: r.blocked,
                     musicbrainz: mb_cached(r.outcome.as_deref(), r.hit, r.score, r.why, r.misses, r.check_again_at)?,
+                    streams,
                 })
             })
             .collect::<Result<_>>()?;
@@ -199,20 +195,7 @@ impl Store {
         rows.into_iter()
             .map(|r| {
                 let method = LinkMethod::parse(&r.method).ok_or_else(|| corrupt("listen_link", "method", &r.method))?;
-                let text = RawText {
-                    artist: r.artist,
-                    title: r.title,
-                    release: r.release,
-                    release_artist: r.release_artist,
-                    track_number: r.track_number,
-                    duration_ms: r.duration_ms,
-                    recording_mbid: r.recording_mbid,
-                    release_mbid: r.release_mbid,
-                    artist_mbids: r.artist_mbids,
-                    isrc: r.isrc,
-                    client: r.client,
-                }
-                .into_text("listen")?;
+                let text = raw_text!(r).into_text("listen")?;
                 Ok(ReviewLink {
                     key: key_of(&r.messy_key)?,
                     text,
@@ -226,12 +209,12 @@ impl Store {
             .collect()
     }
 
-    /// A library recording's names, length and MBID.
+    /// A library recording's names (its own title first), length and MBID.
     pub async fn recording_facts(&self, recording: RecordingId) -> Result<Option<RecordingFacts>> {
         let id = recording.raw();
         let r = sqlx::query!(
             r#"SELECT rec.id AS "id!: i64", rec.duration_ms, rec.mbid,
-                      (SELECT group_concat(a.text, char(31)) FROM recording_alias a WHERE a.recording_id = rec.id) AS "titles: String",
+                      (SELECT group_concat(a.text, char(31) ORDER BY a.is_primary DESC, a.text) FROM recording_alias a WHERE a.recording_id = rec.id) AS "titles: String",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
                       (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
                         WHERE t.recording_id = rec.id) AS "releases: String"
@@ -313,20 +296,7 @@ impl Store {
         rows.into_iter()
             .map(|r| {
                 let key = key_of(&r.messy_key)?;
-                let text = RawText {
-                    artist: r.artist,
-                    title: r.title,
-                    release: r.release,
-                    release_artist: r.release_artist,
-                    track_number: r.track_number,
-                    duration_ms: r.duration_ms,
-                    recording_mbid: r.recording_mbid,
-                    release_mbid: r.release_mbid,
-                    artist_mbids: r.artist_mbids,
-                    isrc: r.isrc,
-                    client: r.client,
-                }
-                .into_text("listen")?;
+                let text = raw_text!(r).into_text("listen")?;
                 Ok(UnlinkedKey { key, text })
             })
             .collect()

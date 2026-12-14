@@ -8,6 +8,7 @@
 //!   resolver; linking a suspicious key to the recording it has confirms it).
 //! * `DELETE /api/listens/links/{key}?keep=true`: unlink; `keep` (the default) stops the
 //!   resolver from linking it again.
+//! * `POST /api/listens/links/{key}/find`: find the text's song at the stream providers now.
 //! * `POST /api/listens/resolve`: run the library resolver now and wake the MusicBrainz sweep.
 //!
 //! Every change is logged (`Change::Listen` per listen, `Change::Like` for likes that moved), so
@@ -22,15 +23,20 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
 use chorus_domain::listen::MessyKey;
 use chorus_domain::scope::ScrobbleScope;
+use chorus_domain::time::UnixMs;
 use chorus_services::model::{MbCached, Relinked};
+use chorus_services::playlists::Finder;
 use chorus_services::scrobble::ScrobbleError;
 use chorus_services::scrobble::links::SUSPICIOUS_BELOW;
 use chorus_wire::links::{LinkIn, LinkOut, MusicBrainzDto, ResolveOut, SuspectDto, TextDto, UnlinkedDto, UnlinkedPage};
+use chorus_wire::playlists::EntryFound;
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{live, uid_map};
+use crate::playlists::entry_found;
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
@@ -80,6 +86,7 @@ pub async fn unlinked(
             first_at: g.first_at,
             last_at: g.last_at,
             kept_unlinked: g.kept_unlinked,
+            streams: g.streams,
             musicbrainz: g.musicbrainz.map(|m| match m {
                 MbCached::Matched { hit, score, why } => MusicBrainzDto::Matched {
                     recording_mbid: hit.mbid.to_string(),
@@ -210,6 +217,25 @@ pub async fn unlink(
         Ok(None) => Err(ApiError::NotFound("listen text")),
         Err(e) => Err(internal(&e)),
     }
+}
+
+/// Find an unlinked text's song at the stream providers now. A sure one is kept: every listen with
+/// the text is linked to it. The server does this by itself too, the most listened first.
+#[utoipa::path(post, path = "/api/listens/links/{key}/find", tag = "scrobbles", operation_id = "find_listen",
+    params(("key" = String, Path, description = "The text key (32 hex digits)")),
+    security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = EntryFound), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody)))]
+pub async fn find(
+    auth: Authed<ScrobbleScope>,
+    State(state): State<Arc<ApiState>>,
+    Path(k): Path<String>,
+) -> Result<Json<EntryFound>, ApiError> {
+    let k = key(&k)?;
+    let with = Finder { discover: &state.discover, key: &state.key, now: UnixMs(crate::now_ms()) };
+    let found = state.scrobbles.find_stream(auth.principal.user().id, &k, with).await.map_err(service_err)?;
+    let found = found.ok_or(ApiError::NotFound("listen text"))?;
+    Ok(Json(entry_found(&state, &auth.principal, found, with.now).await?))
 }
 
 /// Run the library resolver over the user's unlinked texts and likes now.

@@ -22,6 +22,7 @@ export const ICONS = {
   volume: "M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 0 1 0 8",
   lyrics: "M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12.5h5",
   queue: "M4 6h16M4 11h16M4 16h8M16 14l5 3-5 3z",
+  stream: "M5 10a10 10 0 0 1 14 0M8 13.5a6 6 0 0 1 8 0M12 17h.01",
   device: "M4 5h16v11H4zM9 20h6M12 16v4",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",

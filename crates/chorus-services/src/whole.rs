@@ -23,11 +23,12 @@ use std::time::Duration;
 
 use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::catalog::HiddenRows;
-use chorus_domain::entity::{Artist, Release};
+use chorus_domain::entity::{Artist, Recording, Release};
 use chorus_domain::id::{ArtistUid, Id, Isrc, RecordingId, ReleaseUid, UserId};
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::release::PartialDate;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef};
+use chorus_domain::stream_match::{self, SongOrigin};
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, ReleaseField, ReleaseGroupField, Source};
@@ -41,7 +42,7 @@ use tracing::{info, warn};
 use crate::art::ArtCache;
 use crate::discover::Discover;
 use crate::discover::hits::{Listing, sign_listed};
-use crate::discover::identify::Identified;
+use crate::discover::identify::{Identified, Versions};
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
 use crate::metadata::{Metadata, MetadataError};
@@ -57,6 +58,8 @@ const SOURCE_WAIT: Duration = Duration::from_secs(3);
 const ALBUMS_READ: usize = 3;
 /// Artists of one name looked at on a provider.
 const NAMESAKES: usize = 3;
+/// Rows asked of each provider for an artist known by name only.
+const NAMED_ROWS: u8 = 20;
 
 /// A text that names no page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -264,6 +267,30 @@ impl<'a> Services<'a> {
 }
 
 impl Whole<'_> {
+    /// The versions of a song the providers have, without those that are its copies already.
+    pub async fn versions(&self, recording: Id<Recording>) -> Result<Versions> {
+        let facts = self.store.recording_facts(recording).await?.ok_or(ServiceError::NotFound("recording"))?;
+        let Some(title) = facts.names.titles.first().filter(|_| !facts.names.artist.is_empty()) else {
+            return Ok(Versions::default());
+        };
+        let wanted = stream_match::Wanted {
+            title,
+            artist: &facts.names.artist,
+            album: facts.names.releases.first().map(String::as_str),
+            duration_ms: facts.length.map(|d| d.0),
+            origin: SongOrigin::Release,
+        };
+        let found = self.discover.versions(&wanted).await?;
+        let mut hits = Vec::with_capacity(found.hits.len());
+        for hit in found.hits {
+            let RemoteRef::Track { stream, .. } = &hit.target else { continue };
+            if self.store.recording_of_stream(stream).await? != Some(recording) {
+                hits.push(hit);
+            }
+        }
+        Ok(Versions { hits, silent: found.silent })
+    }
+
     /// What the search for a saved album's songs has to say to `user`. That it found nothing is old
     /// news once the album is here another way.
     pub async fn saving(&self, album: &FullAlbum, user: UserId) -> Result<Option<SaveState>> {
@@ -512,6 +539,40 @@ impl Whole<'_> {
         }
     }
 
+    /// The one page of the artist of this name, whoever named them: ours when the library knows the
+    /// name, else everything the providers have to it, each album once (owner, 2026-12-14: an
+    /// artist's page is chorus's, never a provider's).
+    pub async fn artist_named(&self, name: &str) -> Result<FullArtist> {
+        let key = NameKey::artist(name);
+        if let Some(uid) = self.store.artist_of_name(&key).await? {
+            return self.artist_of_ours(uid).await;
+        }
+        let kinds = Kinds { tracks: false, albums: true, artists: true };
+        let answer = self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?;
+        let mut at = None;
+        let mut cards: Vec<AlbumCard> = Vec::new();
+        for hit in answer.hits {
+            match &hit.target {
+                RemoteRef::Artist(page) if NameKey::artist(&hit.title) == key => {
+                    at = at.or_else(|| Some(page.clone()));
+                    // Bandcamp and SoundCloud have no artist pages to read: their albums come as rows.
+                    if let Ok(page) = self.discover.artist(page).await {
+                        cards.extend(remote_cards(page));
+                    }
+                }
+                RemoteRef::Album(_) if hit.artists.iter().any(|a| NameKey::artist(a) == key) => {
+                    cards.extend(album_card(hit, "album"));
+                }
+                _ => {}
+            }
+        }
+        let at = at.ok_or(ServiceError::NotFound("artist"))?;
+        let mut seen = std::collections::HashSet::new();
+        cards.retain(|c| seen.insert(album_key(&c.title)));
+        let from = ListFrom::Provider(at.provider());
+        self.shelf(ArtistAt::Provider(at), name.to_owned(), cards, from, None, false).await
+    }
+
     async fn artist_of_ours(&self, uid: ArtistUid) -> Result<FullArtist> {
         let id = self.store.resolve_uid(uid).await?.id().ok_or(ServiceError::NotFound("artist"))?;
         let row = self.store.artist(id).await?.ok_or(ServiceError::NotFound("artist"))?;
@@ -715,21 +776,22 @@ fn record_card(r: Record) -> Option<AlbumCard> {
 }
 
 fn remote_cards(a: RemoteArtist) -> Vec<AlbumCard> {
-    let card = |h: RemoteHit, kind: &str| {
-        let RemoteRef::Album(at) = h.target else { return None };
-        Some(AlbumCard {
-            at: AlbumAt::Provider(at),
-            title: h.title,
-            date: h.year.and_then(PartialDate::year_only),
-            kind: Some(h.album_type.map_or_else(|| kind.to_owned(), |t| t.to_lowercase())),
-            tracks: None,
-            ours: None,
-            held: 0,
-            thumbnail: h.thumbnail,
-        })
-    };
-    let albums = a.albums.into_iter().filter_map(|h| card(h, "album"));
-    albums.chain(a.singles.into_iter().filter_map(|h| card(h, "single"))).collect()
+    let albums = a.albums.into_iter().filter_map(|h| album_card(h, "album"));
+    albums.chain(a.singles.into_iter().filter_map(|h| album_card(h, "single"))).collect()
+}
+
+fn album_card(h: RemoteHit, kind: &str) -> Option<AlbumCard> {
+    let RemoteRef::Album(at) = h.target else { return None };
+    Some(AlbumCard {
+        at: AlbumAt::Provider(at),
+        title: h.title,
+        date: h.year.and_then(PartialDate::year_only),
+        kind: Some(h.album_type.map_or_else(|| kind.to_owned(), |t| t.to_lowercase())),
+        tracks: None,
+        ours: None,
+        held: 0,
+        thumbnail: h.thumbnail,
+    })
 }
 
 /// A source's answer, when it comes soon enough.

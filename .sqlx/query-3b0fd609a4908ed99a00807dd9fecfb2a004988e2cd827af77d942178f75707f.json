@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT text FROM artist_alias WHERE kind = 'romanised'\n               AND artist_id IN (SELECT artist_id FROM artist_alias WHERE key = ?) ORDER BY is_primary DESC, text LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "text",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3b0fd609a4908ed99a00807dd9fecfb2a004988e2cd827af77d942178f75707f"
+}

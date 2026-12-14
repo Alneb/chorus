@@ -30,6 +30,7 @@ use crate::{ApiError, ApiState, Authed, ErrorBody};
 #[into_params(parameter_in = Query)]
 pub struct PageAt {
     /// `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.
+    /// An artist also by `name:<artist name>`: the one page of that name, whoever has their music.
     pub at: String,
 }
 
@@ -166,7 +167,12 @@ pub async fn artist(
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<FullArtistDto>, ApiError> {
-    let found = whole(&state).artist(&page(&p.at)?).await.map_err(service_err)?;
+    let whole = whole(&state);
+    let found = match p.at.strip_prefix("name:") {
+        Some(name) => whole.artist_named(name).await,
+        None => whole.artist(&page(&p.at)?).await,
+    };
+    let found = found.map_err(service_err)?;
     Ok(Json(artist_dto(&state, &Urls::for_principal(&auth.principal), found)))
 }
 

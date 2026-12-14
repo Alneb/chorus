@@ -104,7 +104,7 @@ for the metadata track (ROADMAP §0: MD0 → MD8), and the work items carry gap 
 - Running a MusicBrainz mirror for one user (§9, §17 Q10).
 - New-release tracking (ListenBrainz fresh releases and MusicBrainz browse are discovery's
   release radar, G-182); the Spotify catalogue is a 2025 snapshot and never a new-release source.
-- Transliterating names by guessing: romanised names come from aliases (tags, MusicBrainz, the
+- Transliterating names by guessing **as data** (a reading is shown and searched, never stored or used to match, §Romanised names below): romanised names come from aliases (tags, MusicBrainz, the
   owner), never from an algorithm (`chorus_domain::key` rule, kept).
 
 **Success measures** (measured on the owner's real data, §14):
@@ -899,3 +899,24 @@ _Updated in session-017 — 2026-12-12 (MD1.3 done; MD1.4–MD1.7 built, real-da
 _Updated after session-017 — 2026-12-12 (MD4 begun: genres)._
 _Updated after session-017 — 2026-12-12 (MD2 built: pictures, texts, links)._
 _Updated after session-017 — 2026-12-12 (fingerprints, moved files)._
+
+## Romanised names (session 018, 2026-12-14)
+
+Owner (sessions 005 and 018): show the original with the romanised name as a hint, and find it by the
+romanised name too. Until session 018 only an alias from MusicBrainz or the tags could give one, and
+nothing showed it.
+
+- **Where a reading comes from:** an artist's own `romanised` alias; else `chorus_search::romanise`.
+- **How:** Japanese through [kakasi](https://crates.io/crates/kakasi) (GPL-3.0, a dictionary: 覚醒 is
+  *kakusei*; a table-based transliterator reads kanji as Chinese), every other script through
+  [any_ascii](https://crates.io/crates/any_ascii) (ISC). Surveyed against the owner's library: about
+  100 Japanese names, 15 Cyrillic, 3 Greek, 1 Ethiopic, no Chinese. Han characters alone are therefore
+  read as Japanese, unless kakasi finds them impossible in it.
+- **Never an identity.** Name keys, matching and merging don't see readings: names that only sound
+  alike stay apart. Readings aren't stored, so a better dictionary needs no migration.
+- **Search:** the index adds the reading of every name as one more alias (server only).
+- **Shown:** `POST /api/romanise` takes a page's texts at once; the web's `Latin.svelte` puts the
+  reading beside titles and under lines of lyrics.
+- **Not built:** sorting by a generated reading (aliases from sources do sort) [G-368], the TUI's hint [G-367].
+
+_Updated in session-018 — 2026-12-14 (romanised names)._

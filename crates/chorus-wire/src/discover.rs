@@ -44,6 +44,16 @@ pub struct RemoteHitDto {
     pub web_url: Option<String>,
 }
 
+/// `GET /api/library/recordings/{id}/versions`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct VersionList {
+    /// The likeliest first. Play one through `POST /api/discover/materialise`.
+    pub versions: Vec<RemoteHitDto>,
+    /// Providers that didn't answer: the list may lack theirs.
+    pub silent: Vec<ProviderId>,
+}
+
 /// `POST /api/discover/materialise`: a search row somebody wants to play or keep.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

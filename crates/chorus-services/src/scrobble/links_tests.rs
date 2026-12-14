@@ -258,14 +258,21 @@ async fn suspicious_links_are_scored_and_a_confirmation_takes_one_off_the_list()
         chorus_store::TagArtist { name: "Lou Reed".into(), join: String::new(), mbid: None },
     ];
     let (gimme, _) = add_file(store, &f).await;
-    let main_artist = listen(&w, 1_700_000_000_000, "Metric", "Gimme Sympathy", None).await;
+    // Only the guest is missing: clear, so nobody is asked (owner, 2026-12-14).
+    let mut other = file("Sync/feat2.opus", "Help I'm Alive", 5, Codec::Opus);
+    other.tags.artists.clone_from(&f.tags.artists);
+    add_file(store, &other).await;
+    let clear = listen(&w, 1_700_000_300_000, "Metric", "Help I'm Alive", None).await;
+    assert!(store.link_of(w.user, &clear.key()).await.unwrap().is_some());
+    // The same, but a minute longer: another version, perhaps.
+    let main_artist = listen(&w, 1_700_000_000_000, "Metric", "Gimme Sympathy", Some(260)).await;
     let exact = listen(&w, 1_700_000_600_000, "Burial", "Near Dark", Some(200)).await;
     assert_eq!(store.link_of(w.user, &main_artist.key()).await.unwrap().unwrap().recording, gimme);
     let s = w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap();
     assert_eq!(s.len(), 1, "{s:?}");
     assert_eq!(s[0].link.key, main_artist.key());
     assert!(s[0].score.why.contains("artist exact without decorations"), "{}", s[0].score.why);
-    assert!(s.iter().all(|x| x.link.key != exact.key()));
+    assert!(s.iter().all(|x| x.link.key != exact.key() && x.link.key != clear.key()));
     // Confirmed: a manual link to the same recording.
     w.s.link_key(w.user, &main_artist.key(), gimme, "owner").await.unwrap().unwrap();
     assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap().len(), 0);

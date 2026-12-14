@@ -43,6 +43,7 @@ pub mod plays;
 pub mod ports;
 pub mod queue;
 pub mod recommend;
+mod romanise;
 mod service_call;
 pub mod settings;
 pub mod sinks;
@@ -193,6 +194,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(catalog::release, edits::edit_release))
         .routes(routes!(catalog::recording, edits::edit_recording))
         .routes(routes!(catalog::recording_copies))
+        .routes(routes!(catalog::recording_versions))
         .routes(routes!(lyrics::recording_lyrics))
         .routes(routes!(lyrics::fetch_recording_lyrics))
         // the sources explorer (METADATA.md §11)
@@ -240,6 +242,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))
         .routes(routes!(links::link, links::unlink))
+        .routes(routes!(links::find))
+        .routes(routes!(romanise::romanise))
         .routes(routes!(links::resolve))
         .routes(routes!(sync::changes))
         .routes(routes!(sync::events))

@@ -7,6 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+any_ascii.workspace = true
+kakasi.workspace = true
 unicode-normalization.workspace = true
 
 [lints]

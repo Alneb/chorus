@@ -5,7 +5,7 @@
   import { album, artist, edition, fullAlbum, groupInfo, type Track } from "../lib/data";
   import { count, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
-  import { downloadAlbum, saveAlbum } from "../lib/found";
+  import { downloadAlbum, onFile, playListed, saveAlbum, type Listed } from "../lib/found";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { markItems, songMenu } from "../lib/ui/actions";
@@ -25,6 +25,21 @@
 
   /** Marks are on the album as a whole, whichever edition is open. */
   const whole = async (): Promise<{ kind: "release_group"; id: Schemas["ReleaseGroupUid"] }> => ({ kind: "release_group", id: (await edition(id)).edition.group });
+  /** Every song of the album, once known: Play and Shuffle take those that aren't here too. */
+  let listed: { of: typeof id; tracks: readonly Listed[] } | undefined = $state.raw();
+  const partly = $derived(listed?.of === id && !listed.tracks.every(onFile) ? listed.tracks : undefined);
+  function start(ids: readonly Track["id"][], shuffled: boolean): void {
+    if (partly !== undefined) notices.attempt(playListed(partly, shuffled));
+    else if (shuffled) player.shuffle({ kind: "album", id }, ids);
+    else player.play({ kind: "album", id }, ids, 0);
+  }
+  /** The whole album, the songs that aren't here included; only what is here when nobody knows more. */
+  async function full(): Promise<{ of: typeof id; whole: Schemas["FullAlbumDto"] | undefined }> {
+    const of = id;
+    const got = { of, whole: await fullAlbum(`chorus:${of}`).catch(() => undefined) };
+    listed = { of, tracks: got.whole?.tracks ?? [] };
+    return got;
+  }
   async function more(e: MouseEvent, tracks: readonly Track[]): Promise<void> {
     const of = await whole();
     songMenu(e, tracks, tracks.length === 1 ? [] : markItems(e, of));
@@ -40,29 +55,32 @@
       {#snippet picture()}<Cover url={a.cover_url} name={a.name} size={216} />{/snippet}
       <p>{#if by === null || by === undefined}{a.artist}{:else}<a href={href({ page: "artist", id: by })}><b>{a.artist}</b></a>{/if}</p>
       <p class="soft">
-        {[a.year === null || a.year === undefined ? "" : String(a.year), count(tracks.length, "song"), span(a.duration_ms)].filter((x) => x !== "").join(" · ")}
+        {[a.year === null || a.year === undefined ? "" : String(a.year), partly === undefined ? count(tracks.length, "song") : `${String(partly.filter(onFile).length)} of ${count(partly.length, "song")} here`, span(a.duration_ms)].filter((x) => x !== "").join(" · ")}
       </p>
       <Load load={whole}>{#snippet children(of)}<Stars {of} title={a.name} />{/snippet}</Load>
       {#snippet acts()}
-        <button type="button" class="go" onclick={() => { player.play({ kind: "album", id }, ids, player.shuffled ? undefined : 0); }}>
+        <button type="button" class="go" onclick={() => { start(ids, player.shuffled); }}>
           <Icon name="play" fill />Play
         </button>
-        <button type="button" class="quiet" onclick={() => { player.shuffle({ kind: "album", id }, ids); }}><Icon name="shuffle" />Shuffle</button>
+        <button type="button" class="quiet" onclick={() => { start(ids, true); }}><Icon name="shuffle" />Shuffle</button>
         <Load load={whole}>{#snippet children(of)}<Heart {of} title={a.name} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
         <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { notices.attempt(more(e, tracks)); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
-    <SongTable {tracks} numbered columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />
-    <Load on={changes.library} load={() => fullAlbum(`chorus:${id}`).catch(() => undefined)}>
-      {#snippet children(w)}
-        {@const missing = w?.tracks.filter((t) => t.play.kind !== "ours") ?? []}
-        {#if w !== undefined && missing.length > 0}
-          <h2>Also on this album
-            {#if w.saving === "looking"}<small role="status">Looking for them…</small>
+    {#snippet here()}<SongTable {tracks} numbered columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />{/snippet}
+    <Load on={changes.library} load={full} meanwhile={here}>
+      {#snippet children(got)}
+        {@const w = got.of === id ? got.whole : undefined}
+        {@const missing = w?.tracks.filter((t) => !onFile(t)).length ?? 0}
+        {#if w === undefined || missing === 0}
+          {@render here()}
+        {:else}
+          <p class="rest">
+            {#if w.saving === "looking"}<small role="status">Looking for the songs that are missing…</small>
             {:else}<button type="button" class="quiet small" onclick={() => { notices.attempt(saveAlbum(w.at)); }}>Save the whole album</button>
-              {#if curation.allowed}<button type="button" class="quiet small" onclick={() => { notices.attempt(downloadAlbum(w.at)); }}>Download the whole album</button>{/if}{/if}
-          </h2>
-          <ListedSongs tracks={missing} cover={w.cover_url} />
+              {#if curation.allowed}<button type="button" class="quiet small" onclick={() => { notices.attempt(downloadAlbum(w.at)); }}>Download the rest ({missing})</button>{/if}{/if}
+          </p>
+          <ListedSongs tracks={w.tracks} cover={w.cover_url ?? a.cover_url} />
         {/if}
       {/snippet}
     </Load>
@@ -83,11 +101,10 @@
 </Load>
 
 <style>
-  h2 {
+  .rest {
     display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 14px 28px 8px;
+    gap: 10px;
+    padding: 0 28px 12px;
   }
   .soft {
     color: var(--ink-soft);

@@ -38,13 +38,23 @@ export function provider(id: keyof typeof PROVIDERS): string {
   return PROVIDERS[id];
 }
 
-/** "FLAC", "Opus 160", or the stream's source. */
+/** "FLAC", "Opus 160": how a song sounds, whether its file is here or it streams. */
 export function format(t: Track): string {
-  if (t.streamed !== null && t.streamed !== undefined) return PROVIDERS[t.streamed];
   const name = t.codec.length <= 4 ? t.codec.toUpperCase() : t.codec.charAt(0).toUpperCase() + t.codec.slice(1);
   const lossless = ["flac", "alac", "wav", "aiff", "wavpack", "ape"].includes(t.codec);
   const rate = t.bitrate_kbps;
   return lossless || rate === null || rate === undefined || rate === 0 ? name : `${name} ${String(rate)}`;
+}
+
+/** Where a song streams from, when no file of it is here. */
+export function streams(t: Track): string | undefined {
+  return t.streamed === null || t.streamed === undefined ? undefined : PROVIDERS[t.streamed];
+}
+
+/** The format with its source: "AAC 256 · YouTube Music". */
+export function formatFrom(t: Track): string {
+  const from = streams(t);
+  return from === undefined ? format(t) : `${format(t)} · ${from}`;
 }
 
 /** Where a song list comes from, named as people know it. */

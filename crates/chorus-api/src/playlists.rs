@@ -348,17 +348,27 @@ pub async fn find_entry(
     let now = chorus_domain::time::UnixMs(crate::now_ms());
     let with = Finder { discover: &state.discover, key: &state.key, now };
     let found = state.svc().playlists().find_entry(me(&auth), id, entry, with).await.map_err(service_err)?;
+    Ok(Json(entry_found(&state, &auth.principal, found, now).await?))
+}
+
+/// A found song as the API answers it: its track, or the rows to choose from.
+pub(crate) async fn entry_found(
+    state: &ApiState,
+    principal: &crate::Principal,
+    found: FoundEntry,
+    now: chorus_domain::time::UnixMs,
+) -> Result<EntryFound, ApiError> {
     let ended = |outcome| EntryFound { outcome, track: None, kept: false, offers: Vec::new() };
-    Ok(Json(match found {
+    Ok(match found {
         FoundEntry::Plays { recording, kept } => {
             let tracks = state.svc().playlists().playable_tracks(&[recording]).await.map_err(service_err)?;
-            let urls = Urls::for_principal(&auth.principal);
+            let urls = Urls::for_principal(principal);
             if let Some(t) = tracks.get(&recording)
                 && let Some(metadata) = &state.ports.metadata
             {
                 metadata.learn_soon(t.album_id);
             }
-            let track = tracks.get(&recording).map(|t| track_dto(&state, &urls, t));
+            let track = tracks.get(&recording).map(|t| track_dto(state, &urls, t));
             EntryFound { track, kept, ..ended(EntryLookup::Found) }
         }
         FoundEntry::Unsure(hits) => {
@@ -368,7 +378,7 @@ pub async fn find_entry(
         FoundEntry::NotFound(NotFound::NoName) => ended(EntryLookup::NoName),
         FoundEntry::NotFound(NotFound::NoResult) => ended(EntryLookup::NoResult),
         FoundEntry::NotFound(NotFound::NoProvider) => ended(EntryLookup::NoProvider),
-    }))
+    })
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

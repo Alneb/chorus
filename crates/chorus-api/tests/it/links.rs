@@ -103,3 +103,66 @@ async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
     let (s, _) = common::call(&app, req("GET", "/api/listens/unlinked", atlas.api_key.expose(), None)).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "a capture key has no `scrobble`");
 }
+
+/// A song only ever heard elsewhere is found at the providers (owner, 2026-12-14): by the background
+/// pass, the most listened first, or when somebody opens it. An unsure one is offered, never linked.
+#[tokio::test]
+async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let pano = register_device(&store, user, "pano", DeviceKind::Scrobbler).await.unwrap();
+    let client = store.devices().await.unwrap().into_iter().find(|d| d.name == "pano").unwrap().id;
+    let mut tx = store.write().await.unwrap();
+    let heard = [("Raver", Some(310)), ("Raver", Some(310)), ("Archangel", None), ("Nobody Has This", Some(100))];
+    for (i, (title, secs)) in heard.into_iter().enumerate() {
+        let mut text = ListenText::new("Burial", title, None).unwrap();
+        text.duration = secs.map(|s: u64| chorus_domain::time::DurationMs(s * 1000));
+        let at = UnixMs(1_700_000_000_000 + i64::try_from(i).unwrap() * 600_000);
+        let l = NewListen { user, at, text, origin: ListenOrigin::External { client }, recording: None };
+        tx.insert_listen(&l, None, None).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let songs = [("4IJI6soiQhI", "Archangel", "Burial", 200), ("tIOBLlehkpA", "Raver", "Burial", 310)];
+    state.discover = chorus_services::discover::Discover::new(
+        vec![Arc::new(chorus_services::discover::Canned::ytmusic(&songs))],
+        None,
+    );
+    let state = Arc::new(state);
+    let app = router(state.clone());
+    let key = pano.api_key.expose();
+
+    let now = UnixMs(1_800_000_000_000);
+    let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, now };
+    let pass = async |budget| {
+        state.scrobbles.look_up_streams(with, UnixMs(0), budget, std::time::Duration::ZERO).await.unwrap()
+    };
+    let first = pass(1).await;
+    assert_eq!((first.tried, first.found, first.more), (1, 1, true), "the most listened first");
+    let rest = pass(10).await;
+    assert_eq!((rest.tried, rest.found, rest.more), (2, 0, false));
+    assert_eq!(pass(10).await.tried, 0, "each once, until the wait is over");
+
+    let (_, b) = common::call(&app, req("GET", "/api/listens", key, None)).await;
+    let linked = json_of(&b).as_array().unwrap().iter().filter(|l| !l["recording"].is_null()).count();
+    assert_eq!(linked, 2, "both listens of Raver follow: {b}");
+    let (_, b) = common::call(&app, req("GET", "/api/listens/unlinked", key, None)).await;
+    let page = json_of(&b);
+    let said = |title: &str| {
+        let items = page["items"].as_array().unwrap();
+        items.iter().find(|i| i["text"]["title"] == json!(title)).cloned().unwrap()
+    };
+    assert_eq!(said("Archangel")["streams"], json!("unsure"), "no length and no album: not sure");
+    assert_eq!(said("Nobody Has This")["streams"], json!("no_result"));
+
+    let find = |k: &Value| format!("/api/listens/links/{}/find", k.as_str().unwrap());
+    let (s, b) = common::call(&app, req("POST", &find(&said("Archangel")["key"]), key, None)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let found = json_of(&b);
+    assert_eq!((&found["outcome"], &found["track"]), (&json!("unsure"), &Value::Null));
+    assert_eq!(found["offers"][0]["title"], json!("Archangel"));
+    let (s, _) = common::call(&app, req("POST", &find(&json!("0".repeat(32))), key, None)).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}

@@ -10,6 +10,7 @@
 //! A song that is only a stream is not owned: the library's lists leave it out.
 
 use chorus_domain::asset::{CopyKind, Provenance};
+use chorus_domain::audio::Codec;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Copy, Recording, Track};
@@ -289,6 +290,42 @@ async fn stream_copy(conn: &mut sqlx::SqliteConnection, stream: &StreamRef) -> R
 }
 
 impl Store {
+    /// What a provider really sends for a stream, learnt when it plays: until then its copies show
+    /// the provider's usual codec. Writes (and tells the clients) only when it differs.
+    pub async fn note_stream_quality(&self, stream: &StreamRef, codec: Codec, kbps: Option<u32>) -> Result<()> {
+        let (provider, key, codec, kbps) =
+            (stream.provider().as_str(), stream.key(), codec.as_str(), kbps.map(i64::from));
+        let known = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM copy WHERE provider = ?1 AND provider_ref = ?2 AND kind = 'remote'
+                 AND (codec <> ?3 OR (?4 IS NOT NULL AND bitrate_kbps IS NOT ?4))) AS "stale!: bool""#,
+            provider,
+            key,
+            codec,
+            kbps
+        )
+        .fetch_one(self.reader())
+        .await?;
+        if !known {
+            return Ok(());
+        }
+        let mut tx = self.write().await?;
+        let recordings = sqlx::query_scalar!(
+            r#"UPDATE copy SET codec = ?3, bitrate_kbps = ifnull(?4, bitrate_kbps)
+               WHERE provider = ?1 AND provider_ref = ?2 AND kind = 'remote' RETURNING recording_id AS "id!: i64""#,
+            provider,
+            key,
+            codec,
+            kbps
+        )
+        .fetch_all(tx.conn())
+        .await?;
+        for r in recordings {
+            tx.record(Change::Assets { recording: Id::from_raw(r) });
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// The streams of songs somebody loves, has in a playlist or on a loved album: the server keeps
     /// what it has of them.
     pub async fn streams_to_keep(&self) -> Result<Vec<StreamRef>> {

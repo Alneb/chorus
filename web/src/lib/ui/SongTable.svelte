@@ -6,11 +6,12 @@
   // Songs in rows. Only the rows in sight exist, so a list of 10,000 scrolls like one of ten.
   import type { Snippet } from "svelte";
   import { learn, type Track } from "../data";
-  import { clock, format } from "../format";
+  import { clock, format, streams } from "../format";
   import { player } from "../player";
   import { href } from "../router.svelte";
   import { songMenu } from "./actions";
   import Cover from "./Cover.svelte";
+  import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
   import type { Item } from "./menu.svelte";
@@ -147,11 +148,11 @@
           </button>
         {/if}
         <span>
-          <button type="button" class="title cut" onclick={() => { play(i); }}>{t.title}</button>
+          <button type="button" class="title cut" onclick={() => { play(i); }}>{t.title}<Latin text={t.title} /></button>
           {#if has("artist") || has("cover")}
             <small class="cut">
               {#if t.artist_id === null || t.artist_id === undefined}{t.artist}{:else}<a
-                  href={href({ page: "artist", id: t.artist_id })}>{t.artist}</a
+                  href={href({ page: "artist", id: t.artist_id })}>{t.artist}<Latin text={t.artist} /></a
                 >{/if}
             </small>
           {/if}
@@ -160,7 +161,10 @@
           <a class="soft cut" href={href({ page: "album", id: t.album_id })}>{t.album}</a>
         {/if}
         {#if has("year")}<span class="soft end figures">{t.year ?? ""}</span>{/if}
-        {#if has("format")}<span class="soft cut">{format(t)}</span>{/if}
+        {#if has("format")}
+          {@const from = streams(t)}
+          <span class="soft format" title={from === undefined ? undefined : `Streams from ${from}`}><span class="cut">{format(t)}</span>{#if from !== undefined}<Icon name="stream" size={14} />{/if}</span>
+        {/if}
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}
         <button type="button" class="round dots" aria-label="More about {t.title}" onclick={(e) => { songMenu(e, [t], items(i)); }}>
@@ -221,6 +225,12 @@
   }
   .soft {
     color: var(--ink-soft);
+  }
+  .format {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    min-width: 0;
   }
   .end {
     text-align: end;

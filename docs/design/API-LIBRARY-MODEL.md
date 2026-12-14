@@ -20,6 +20,7 @@ with `Location` naming the survivor's URL (query string kept).
 | `/api/library/releases/{id}` | `EditionPage`: one edition (date, status, country, barcode, packaging, disambiguation, formats, rank) with its media and tracks as printed | `get_release` |
 | `/api/library/recordings/{id}` | `RecordingPage`: credit, ISRC, MBID, version, appearances (track, edition, group, disc, position, printed title), roles | `get_recording` |
 | `/api/library/recordings/{id}/copies` | `CopyList`: the format selector, best first | `list_recording_copies` |
+| `/api/library/recordings/{id}/versions` | `VersionList`: the song at every stream provider (studio, concerts, uploads, covers), without those that are its copies; `silent` names providers that gave no answer | `list_recording_versions` |
 | `/api/library/artists/{id}/profile` | `ArtistProfile`: kind, disambiguation, MBID, aliases (primary first), relations, albums | `get_artist_profile` |
 | `/stream/copies/{id}?s&exp&sig[&format&max_kbps&offset]` | the copy's audio; signed URL, no bearer (same as `/stream/{track}`) | `stream_copy` |
 

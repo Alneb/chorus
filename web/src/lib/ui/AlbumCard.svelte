@@ -5,6 +5,7 @@
   import { href } from "../router.svelte";
   import { songMenu } from "./actions";
   import Cover from "./Cover.svelte";
+  import Latin from "./Latin.svelte";
   import Icon from "./Icon.svelte";
 
   const { album, note }: { album: Pick<Album, "id" | "name" | "artist" | "cover_url">; note?: string | undefined } = $props();
@@ -32,7 +33,7 @@
       <Icon name="play" fill />
     </button>
   </div>
-  <a href={href({ page: "album", id: album.id })}><b class="cut">{album.name}</b></a>
+  <a href={href({ page: "album", id: album.id })}><b class="cut">{album.name}<Latin text={album.name} /></b></a>
   <small class="cut">{note ?? album.artist}</small>
 </div>
 

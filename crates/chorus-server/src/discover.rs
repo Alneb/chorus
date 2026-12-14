@@ -46,6 +46,8 @@ use chorus_services::discover::stream_cache::Pinned;
 use chorus_services::discover::{DbState, Discover, StreamCache};
 use chorus_services::downloads::Fetcher;
 use chorus_services::metadata::Metadata;
+use chorus_services::playlists::Finder;
+use chorus_services::scrobble::Scrobbles;
 use chorus_store::Store;
 use tokio::sync::{Notify, watch};
 use tracing::{info, warn};
@@ -542,7 +544,8 @@ pub fn background(
     let (store, discover, art) = (api.store.clone(), api.discover.clone(), api.art.clone());
     let mut sweeps = vec![
         looking_for_saved(store.clone(), discover.clone(), metadata, art, key.clone()),
-        looking_up_playlist_songs(store, discover, key),
+        looking_up_playlist_songs(store, discover.clone(), key.clone()),
+        looking_up_listens(api.scrobbles.clone(), discover, key),
     ];
     sweeps.extend(keeping(api, db).context("preparing the stream cache")?);
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(key_file)?);
@@ -565,7 +568,7 @@ pub fn looking_up_playlist_songs(store: Store, discover: Discover, key: Arc<Serv
         let (store, discover, key) = (store.clone(), discover.clone(), key.clone());
         async move {
             let now = chorus_services::scrobble::now();
-            let with = chorus_services::playlists::Finder { discover: &discover, key: &key, now };
+            let with = Finder { discover: &discover, key: &key, now };
             let retry = chorus_domain::time::UnixMs(now.0 - ENTRY_RETRY_MS);
             match Services::new(&store).playlists().look_up_entries(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
                 Ok(done) => {
@@ -576,6 +579,31 @@ pub fn looking_up_playlist_songs(store: Store, discover: Discover, key: Arc<Serv
                 }
                 Err(e) => {
                     warn!(error = %e, "looking up playlist songs failed; trying again later");
+                    false
+                }
+            }
+        }
+    })
+}
+
+/// Find the songs of listens the library doesn't have, the most listened first (SCROBBLES.md
+/// §"Texts not in the library"), at the pace of [`looking_up_playlist_songs`].
+pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, key: Arc<ServerKey>) -> Sweeping {
+    Sweeping::start("listened songs", ENTRIES_EVERY, Arc::new(Notify::new()), move || {
+        let (scrobbles, discover, key) = (scrobbles.clone(), discover.clone(), key.clone());
+        async move {
+            let now = chorus_services::scrobble::now();
+            let with = Finder { discover: &discover, key: &key, now };
+            let retry = chorus_domain::time::UnixMs(now.0 - ENTRY_RETRY_MS);
+            match scrobbles.look_up_streams(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
+                Ok(done) => {
+                    if done.tried > 0 {
+                        info!(tried = done.tried, found = done.found, more = done.more, "listened songs looked up");
+                    }
+                    done.more
+                }
+                Err(e) => {
+                    warn!(error = %e, "looking up listened songs failed; trying again later");
                     false
                 }
             }

@@ -89,6 +89,7 @@ wire_enum_schema!(
     crate::listen::ImportFormat,
     crate::listen::OriginKind,
     crate::link::LinkMethod,
+    crate::link::StreamLookup,
     crate::source::Source,
     crate::genre::TagSource,
     crate::matching::MatchQuality,

@@ -3374,7 +3374,7 @@
           {
             "name": "at",
             "in": "query",
-            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.",
+            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.\nAn artist also by `name:<artist name>`: the one page of that name, whoever has their music.",
             "required": true,
             "schema": {
               "type": "string"
@@ -3443,7 +3443,7 @@
           {
             "name": "at",
             "in": "query",
-            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.",
+            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.\nAn artist also by `name:<artist name>`: the one page of that name, whoever has their music.",
             "required": true,
             "schema": {
               "type": "string"
@@ -6123,6 +6123,65 @@
         ]
       }
     },
+    "/api/library/recordings/{id}/versions": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The other versions of a song the stream providers have: concerts, remixes and uploads included,\nalso when a file of it is here. Those already among its copies are left out.",
+        "operationId": "list_recording_versions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionList"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/release-groups": {
       "get": {
         "tags": [
@@ -7828,6 +7887,74 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LinkOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/links/{key}/find": {
+      "post": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "Find an unlinked text's song at the stream providers now. A sure one is kept: every listen with\nthe text is linked to it. The server does this by itself too, the most listened first.",
+        "operationId": "find_listen",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The text key (32 hex digits)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryFound"
                 }
               }
             }
@@ -11296,6 +11423,56 @@
           {
             "device_key": [
               "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/romanise": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Texts in Latin letters, in the order asked; `null` for one written in them already. An artist's\nown romanised name (from MusicBrainz or tags) wins over a reading.",
+        "operationId": "romanise",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RomaniseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RomaniseOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "too much at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
             ]
           },
           {
@@ -22947,6 +23124,39 @@
           }
         }
       },
+      "RomaniseIn": {
+        "type": "object",
+        "required": [
+          "texts"
+        ],
+        "properties": {
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names, titles or lines of lyrics: at most 1,000, and 100 kB in all."
+          }
+        }
+      },
+      "RomaniseOut": {
+        "type": "object",
+        "required": [
+          "romanised"
+        ],
+        "properties": {
+          "romanised": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "One per text, in order; `null`: it is in Latin letters already."
+          }
+        }
+      },
       "RuleTargetDto": {
         "oneOf": [
           {
@@ -24813,6 +25023,15 @@
           }
         }
       },
+      "StreamLookup": {
+        "type": "string",
+        "enum": [
+          "found",
+          "unsure",
+          "no_result",
+          "failed"
+        ]
+      },
       "StreamQuality": {
         "type": "object",
         "description": "A preset for each network.",
@@ -25890,6 +26109,17 @@
               }
             ]
           },
+          "streams": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StreamLookup",
+                "description": "What the stream providers had for it; absent while nobody asked them yet (the server\ndoes, the most listened first)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "$ref": "#/components/schemas/TextDto"
           }
@@ -26141,6 +26371,30 @@
           "accept",
           "reject"
         ]
+      },
+      "VersionList": {
+        "type": "object",
+        "description": "`GET /api/library/recordings/{id}/versions`.",
+        "required": [
+          "versions",
+          "silent"
+        ],
+        "properties": {
+          "silent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderId"
+            },
+            "description": "Providers that didn't answer: the list may lack theirs."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteHitDto"
+            },
+            "description": "The likeliest first. Play one through `POST /api/discover/materialise`."
+          }
+        }
       },
       "Via": {
         "type": "string",

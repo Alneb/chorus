@@ -74,8 +74,12 @@ impl WriteTx {
     ) -> Result<Linked> {
         let by_person = matches!(why.actor, Actor::User(_));
         let mut done = Linked::default();
-        let mut new = Vec::new();
+        let mut new: Vec<&SourceLink> = Vec::new();
         for l in links {
+            // One decision may name a pair twice (a release listing a recording on two tracks).
+            if new.iter().any(|n| n.entity == l.entity && n.id == l.id && n.record == l.record) {
+                continue;
+            }
             match self.link_state(l).await? {
                 Some((_, false)) => {}
                 Some((_, true)) if !by_person => done.blocked += 1,
@@ -887,6 +891,12 @@ mod tests {
             "{said:?}"
         );
         assert_eq!(link(&store, &a, &auto()).await, Linked::default(), "linked once");
+        // The server's log, 2026-12-14: a release naming one recording twice broke the whole match.
+        let other = SourceLink { record: mb(RecordKind::Recording, GROUP), ..links(&a).remove(1) };
+        let mut tx = store.write().await.unwrap();
+        let twice = tx.link_source((EntityKind::Release, a.release), &[other.clone(), other], &auto()).await.unwrap();
+        assert_eq!(twice.added, 1, "a pair named twice is one link");
+        drop(tx);
 
         let mut tx = store.write().await.unwrap();
         tx.undo_event(done.event.unwrap(), &Actor::Auto).await.unwrap();

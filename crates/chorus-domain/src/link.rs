@@ -32,6 +32,20 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// What looking a text's song up at the stream providers gave (`listen_lookup.outcome`).
+    pub enum StreamLookup {
+        /// Sure: the text is linked to it.
+        Found = "found",
+        /// Rows that may be it, none sure.
+        Unsure = "unsure",
+        /// Every provider answered, none has it.
+        NoResult = "no_result",
+        /// It broke off; tried again later.
+        Failed = "failed",
+    }
+}
+
 impl LinkMethod {
     /// The confidence a link found this way carries (for [`Self::MusicBrainz`], the ceiling: the
     /// link's own confidence is this times the match score).

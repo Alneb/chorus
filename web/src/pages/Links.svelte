@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Listens whose text leads to no song, and those that may lead to the wrong one.
+  // Listens chorus is not sure about, then those it is still finding or that nobody has.
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { must } from "../lib/data";
@@ -18,6 +18,9 @@
   let total = $state(0);
   let suspects: Suspect[] = $state.raw([]);
   let open: string | undefined = $state();
+  const LOOKED: Record<Schemas["StreamLookup"], string> = {
+    found: "Found", unsure: "Several songs on the streaming services could be it", no_result: "Not on any streaming service", failed: "The last look-up broke off; it is tried again",
+  };
 
   async function load(): Promise<void> {
     const page = must(await api.GET("/api/listens/unlinked", { params: { query: { limit: SIZE } } }));
@@ -66,24 +69,6 @@
 
 <HistoryHead page="links" />
 <Load {load}>
-  <section>
-    <h2>No song found <small>{count(total, "text")}</small></h2>
-    <p>You played these, here or elsewhere, and your library has no song of that name. <button type="button" class="quiet small" onclick={() => { notices.attempt(again()); }}>Look again</button></p>
-    <ul>
-      {#each texts as t (t.key)}
-        <li>
-          <span class="what"><b class="cut">{t.text.title}</b><small class="cut">{[t.text.artist, t.text.release].filter((x) => typeof x === "string" && x !== "").join(" · ")}</small>
-            {#if t.musicbrainz?.outcome === "matched"}<small class="cut">MusicBrainz knows it as “{t.musicbrainz.title}” by {t.musicbrainz.artist}</small>{/if}</span>
-          <small>{count(t.listens, "listen")}, last {ago(t.last_at)}</small>
-          <button type="button" class="quiet small" aria-expanded={open === t.key} onclick={() => { open = open === t.key ? undefined : t.key; }}>Choose the song</button>
-          {#if open === t.key}<Choose kind="recording" start="{t.text.artist} {t.text.title}" choose={(song) => { if (song.kind === "recording") notices.attempt(link(t.key, song.id)); }} />{/if}
-        </li>
-      {:else}
-        <li>Every listen has its song.</li>
-      {/each}
-    </ul>
-    {#if texts.length < total}<button type="button" class="quiet" onclick={() => { notices.attempt(more()); }}>Show more</button>{/if}
-  </section>
   {#if suspects.length > 0}
     <section>
       <h2>Is this the same song? <small>{count(suspects.length, "text")}</small></h2>
@@ -99,6 +84,25 @@
       </ul>
     </section>
   {/if}
+  <section>
+    <h2>Still being identified <small>{count(total, "song")}</small></h2>
+    <p>Songs you played elsewhere. chorus looks them up in MusicBrainz and on the streaming services by itself, the most played first; you don’t have to do anything. <button type="button" class="quiet small" onclick={() => { notices.attempt(again()); }}>Look again</button></p>
+    <ul>
+      {#each texts as t (t.key)}
+        <li>
+          <span class="what"><b class="cut">{t.text.title}</b><small class="cut">{[t.text.artist, t.text.release].filter((x) => typeof x === "string" && x !== "").join(" · ")}</small>
+            {#if t.musicbrainz?.outcome === "matched"}<small class="cut">MusicBrainz knows it as “{t.musicbrainz.title}” by {t.musicbrainz.artist}</small>{/if}
+            {#if t.streams !== null && t.streams !== undefined}<small class="cut">{LOOKED[t.streams]}</small>{/if}</span>
+          <small>{count(t.listens, "listen")}, last {ago(t.last_at)}</small>
+          <button type="button" class="quiet small" aria-expanded={open === t.key} onclick={() => { open = open === t.key ? undefined : t.key; }}>Choose the song</button>
+          {#if open === t.key}<Choose kind="recording" start="{t.text.artist} {t.text.title}" choose={(song) => { if (song.kind === "recording") notices.attempt(link(t.key, song.id)); }} />{/if}
+        </li>
+      {:else}
+        <li>Every listen has its song.</li>
+      {/each}
+    </ul>
+    {#if texts.length < total}<button type="button" class="quiet" onclick={() => { notices.attempt(more()); }}>Show more</button>{/if}
+  </section>
 </Load>
 
 <style>

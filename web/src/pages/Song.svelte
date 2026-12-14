@@ -17,6 +17,7 @@
   import { menu } from "../lib/ui/menu.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Stars from "../lib/ui/Stars.svelte";
+  import Versions from "../lib/ui/Versions.svelte";
   const { id }: { id: Schemas["RecordingUid"] } = $props();
 
   const of = $derived({ kind: "recording", id } as const);
@@ -69,6 +70,7 @@
       </section>
     </div>
     <Load on={changes.library} load={() => copies(id)}>{#snippet children(list)}<Copies recording={id} copies={list} />{/snippet}</Load>
+    <Versions recording={id} />
   {/snippet}
 </Load>
 

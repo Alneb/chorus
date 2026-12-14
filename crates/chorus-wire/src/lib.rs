@@ -34,6 +34,7 @@ pub mod per_user;
 pub mod playlists;
 pub mod plays;
 pub mod queue;
+pub mod romanise;
 pub mod settings;
 pub mod sinks;
 pub mod status;
