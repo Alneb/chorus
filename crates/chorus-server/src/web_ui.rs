@@ -7,12 +7,18 @@ use anyhow::Context as _;
 use axum::Router;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{Html, IntoResponse, Response};
-use tower_http::services::ServeDir;
+use tower_http::services::{ServeDir, ServeFile};
 
 /// Nothing is loaded from other servers. Inline style *attributes* are Svelte's (`style:width`).
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; \
     font-src 'self' data:; img-src 'self' data:; media-src 'self'; connect-src 'self'; manifest-src 'self'; \
     form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+/// The build's own files at its root (web/public): the tab's icon, the home-screen icon and the
+/// manifest. A browser asks for `/favicon.ico` by that name whatever the page links, so these
+/// can't live under `/assets` with hashed names.
+const ROOT_FILES: [&str; 6] =
+    ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest"];
 
 /// Paths that belong to the server: an unknown one is a 404, never the UI's page.
 const OURS: [&str; 8] = ["api", "rest", "auth", "stream", "cover", "artist-image", "1", "2.0"];
@@ -38,6 +44,7 @@ impl WebArgs {
         let assets = Router::new()
             .fallback_service(ServeDir::new(dir.join("assets")).precompressed_gzip())
             .layer(axum::middleware::map_response(keep));
+        let app = ROOT_FILES.iter().fold(app, |app, name| app.route_service(&format!("/{name}"), ServeFile::new(dir.join(name))));
         Ok(app.nest("/assets", assets).fallback(move |method: Method, uri: Uri| {
             // Read each time: a new build names other assets, and the old page would ask for lost ones.
             let index = index.clone();
@@ -105,5 +112,22 @@ mod tests {
         let empty = tempfile::tempdir().unwrap();
         let args = WebArgs { web: Some(empty.path().to_owned()) };
         assert!(args.over(Router::new()).unwrap_err().to_string().contains("npm run build"));
+    }
+
+    #[tokio::test]
+    async fn the_icons_are_served_from_the_build_root() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), "<!doctype html>").unwrap();
+        std::fs::write(dir.path().join("favicon.ico"), b"ico").unwrap();
+        let app = WebArgs { web: Some(dir.path().to_owned()) }.over(Router::new()).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let icon = reqwest::get(format!("http://{at}/favicon.ico")).await.unwrap();
+        assert_eq!(icon.status(), 200);
+        assert_eq!(icon.bytes().await.unwrap().as_ref(), b"ico");
+        // One the build doesn't have, and any other file name, stay 404.
+        assert_eq!(reqwest::get(format!("http://{at}/favicon.svg")).await.unwrap().status(), 404);
+        assert_eq!(reqwest::get(format!("http://{at}/robots.txt")).await.unwrap().status(), 404);
     }
 }
