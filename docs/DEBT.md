@@ -15,7 +15,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Layer exemptions (operations excused from a layer or a 2xx test) | 59 | 59 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 11 | 11 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
-| Files doing several unrelated jobs (cohesion split candidates) | 10 | 10 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
+| Files doing several unrelated jobs (cohesion split candidates) | 11 | 11 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 67 | 67 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 23 | 23 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
@@ -313,12 +313,13 @@ None.
 
 None.
 
-### Files doing several unrelated jobs (cohesion split candidates) (10)
+### Files doing several unrelated jobs (cohesion split candidates) (11)
 
 - `crates/chorus-store/src/library.rs 1864 lines, 4 big groups, z = 2.6`
 - `crates/chorus-store/src/playlist.rs 1589 lines, 3 big groups, z = 7.8`
 - `crates/chorus-store/src/scrobble.rs 1587 lines, 3 big groups, z = 4.2`
 - `crates/chorus-client-core/src/api.rs 926 lines, 4 big groups, z = 3.5`
+- `crates/chorus-services/src/whole.rs 865 lines, 3 big groups, z = 3.0`
 - `crates/chorus-client-core/src/audio/engine.rs 759 lines, 3 big groups, z = 9.2`
 - `crates/chorus-tui/src/ui/overlay.rs 695 lines, 2 big groups, z = 3.1`
 - `crates/chorus-store/src/journal.rs 673 lines, 2 big groups, z = 6.1`

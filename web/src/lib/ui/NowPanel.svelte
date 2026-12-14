@@ -7,6 +7,8 @@
   import { href } from "../router.svelte";
   import Cover from "./Cover.svelte";
   import Load from "./Load.svelte";
+  import SongNames from "./SongNames.svelte";
+  import Source from "./Source.svelte";
   import Stars from "./Stars.svelte";
   import Lyrics from "./Lyrics.svelte";
   import UpNext from "./UpNext.svelte";
@@ -20,8 +22,7 @@
   {#if cover}
     <a href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? ""} size={300} /></a>
     <div class="song">
-      <p class="title cut">{t?.title ?? "Nothing playing"}</p>
-      {#if t !== undefined}<small class="cut">{t.artist} · {t.album}</small>{/if}
+      {#if t === undefined}<p class="title">Nothing playing</p>{:else}<span class="title"><SongNames {t} /></span>{/if}
     </div>
   {/if}
   <div class="tabs" role="tablist">
@@ -43,7 +44,7 @@
             <dt>Rating</dt><dd><Stars of={{ kind: "recording", id: t.recording }} title={t.title} /></dd>
             <dt>Album</dt><dd><a href={href({ page: "album", id: t.album_id })}>{t.album}</a></dd>
             {#if t.year !== null && t.year !== undefined}<dt>Year</dt><dd>{t.year}</dd>{/if}
-            <dt>Format</dt><dd>{formatFrom(t)}</dd>
+            <dt>Plays from</dt><dd><Source streamed={t.streamed} /> {formatFrom(t)}</dd>
             <dt>Length</dt><dd>{clock(t.duration_ms)}</dd>
             {#if r.credit.length > 0}
               <dt>Artists</dt>

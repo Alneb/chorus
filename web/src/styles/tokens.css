@@ -21,6 +21,13 @@
   --row-height: 44px;
   --waveform-height: 36px;
 
+  /* What the system draws over at the screen's edges (a phone's notch, status and gesture bars).
+     The Android app pads its web view itself, so there they are nothing (main.ts sets data-app). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
   /* Derived from the theme's colours, the same way in each */
   --ink-soft: color-mix(in oklab, var(--ink) 70%, var(--panel));
   --line: color-mix(in oklab, var(--ink) 13%, transparent);
@@ -34,6 +41,13 @@
   --accent: light-dark(#8f3a12, #ff9d4d);
   --fill: var(--accent);
   --on-fill: light-dark(#fff3e2, #241003);
+}
+
+:root[data-app] {
+  --safe-top: 0px;
+  --safe-right: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
 }
 
 :root[data-theme='light'] {

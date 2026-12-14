@@ -14,6 +14,9 @@
   import Load from "../lib/ui/Load.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
+  import SortBy from "../lib/ui/SortBy.svelte";
+  import { sorts } from "../lib/ui/sorting.svelte";
+  import { trackKeys } from "../lib/view";
 
   async function loved(): Promise<{ tracks: Track[]; named: { title: string; artist: string }[] }> {
     const likes = must(await api.GET("/api/likes", { params: { query: { limit: 10_000 } } })).filter((l) => l.feeling === "love");
@@ -25,10 +28,11 @@
 
 <LibraryHead page="loved">
   <OwnedOnly />
+  <SortBy view="loved" />
 </LibraryHead>
 <Load on={changes.library} load={loved}>
   {#snippet children({ tracks: all, named })}
-    {@const tracks = prefs.ownedOnly ? all.filter((t) => streams(t) === undefined) : all}
+    {@const tracks = sorts.arrange("loved", prefs.ownedOnly ? all.filter((t) => streams(t) === undefined) : all, trackKeys)}
     {@const ids = tracks.map((t) => t.id)}
     <p class="acts">
       <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>

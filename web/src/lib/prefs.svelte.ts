@@ -1,4 +1,5 @@
 // This browser's choices: colours, light or dark, layout, volume. The server never sees them.
+import { readStored } from "./stored";
 export const THEMES = ["lamplight", "rosewood", "moss", "citrus", "ink"] as const;
 export const MODES = ["dark", "light", "system"] as const;
 export const LAYOUTS = ["panes", "wide"] as const;
@@ -13,14 +14,7 @@ export const LAYOUT_NAMES: Record<Layout, string> = { panes: "Three panes", wide
 
 const KEY = "chorus.prefs";
 
-function stored(): Partial<Record<string, unknown>> {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return typeof v === "object" && v !== null ? { ...v } : {};
-  } catch {
-    return {};
-  }
-}
+const stored = (): Partial<Record<string, unknown>> => readStored(KEY);
 
 const one = <T extends string>(all: readonly T[], v: unknown, otherwise: T): T => all.find((x) => x === v) ?? otherwise;
 

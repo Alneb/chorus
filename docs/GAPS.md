@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 17 | 57 |
 | B: discovery (M8 stream tier) | 17 | 18 | 23 | 58 |
 | C: TUI (rest of M3) | 34 | 14 | 21 | 69 |
-| D: web (M6) | 15 | 8 | 15 | 38 |
+| D: web (M6) | 15 | 9 | 24 | 48 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 34 | 47 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 107 | 54 | 147 | 308 |
+| **all** | 107 | 55 | 156 | 318 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 35 | 15 | 11 | 61 |
 | M4 | 10 | 7 | 16 | 33 |
 | M5 | 1 | 0 | 18 | 19 |
-| M6 | 11 | 8 | 15 | 34 |
+| M6 | 11 | 9 | 24 | 44 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 15 | 23 | 55 |
 | M9 | 0 | 2 | 4 | 6 |
@@ -386,6 +386,16 @@ would belong to.
 | G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |
 | G-336 | missing | M5 | E | The scanner recognises a file moved outside chorus from one library directory to another (today a missing file plus a new one) | [FINGERPRINTS](design/FINGERPRINTS.md) |
+| G-390 | missing | M6 | D | A listen doesn't say on which device it was played (`ListenDto` has no device), so History names the device only for what plays now | [WEB](design/WEB.md) |
+| G-391 | missing | M6 | D | A listen doesn't say whether it was skipped or heard to the end (nor how much was heard), so History can't show it | [WEB](design/WEB.md) |
+| G-392 | missing | M6 | D | client-core's `ListKind` has no album, history or loved list: the web borrows the nearest kind and renames its first order (`sorting.svelte.ts`); add them to `sorting.rs` and `view-examples.json` | [WEB](design/WEB.md) |
+| G-393 | missing | M6 | D | Sorting by plays and by rating: no album or song list carries either, so neither is an order anywhere | [WEB](design/WEB.md) |
+| G-394 | missing | M6 | D | The server-paged library lists (Albums, Artists, Songs) sort only by name, artist, newest and random: year, length, plays need server sort parameters | [WEB](design/WEB.md) |
+| G-395 | missing | M6 | D | An album page with songs that aren't here (the full album from the services) ignores the chosen sort | [WEB](design/WEB.md) |
+| G-396 | missing | M6 | D | The source mark shows the copy that plays by default; a song with both a file and a stream doesn't say it has both, and a listen shows its song's source today, not what played then | [WEB](design/WEB.md) |
+| G-397 | missing | M6 | D | The phone layout checked on a real phone and in the Android app (only headless screenshots so far); swipe gestures (down to close the player, sideways on a song row) | [WEB](design/WEB.md) |
+| G-398 | partial | M6 | D | Connect on the phone: the picker, the mini player's device button and the Now page's "Playing on" are built; moving playback back to the phone depends on the server listing it as a device after a handoff | [WEB](design/WEB.md) |
+| G-399 | missing | M6 | D | Sorting History orders only the listens loaded so far (the newest 500 and each "Show older"): a sort over all of them needs a server order | [WEB](design/WEB.md) |
 | G-400 | partial | M12 | F | The desktop Flatpak's CI job (`release.yml` `flatpak`) has not run on GitHub yet; after its first green run its bundle becomes a required release file | [APP](design/APP.md) |
 | G-401 | missing | M12 | F | The desktop app turns on client-core's `media-keys` (MPRIS, media keys); the Flatpak already grants `org.mpris.MediaPlayer2.chorus` | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | A signed Flatpak repository (GitHub Pages, as Atlas's `flatpak-repo.yml`) so `flatpak update` brings each release; today a bundle is installed by hand | [APP](design/APP.md) |
@@ -433,3 +443,4 @@ _Updated after session-017 — 2026-12-13 (G-181, G-183, G-314 partial: REFACTOR
 _Updated in session-022 — 2026-12-14 (G-369–G-378: one catalogue)._
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (G-400–G-405: the desktop Flatpak)._
 _Updated in session-020 — 2026-12-14 (G-380–G-388: the backend half of the owner's web feedback)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-390–G-399: the owner's web feedback: history, sorting, sources, the phone)._

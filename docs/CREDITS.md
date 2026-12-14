@@ -180,6 +180,15 @@ copied beyond the manifest shape. Design: [design/APP.md §8](design/APP.md#8-th
 
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop Flatpak)._
 
+- **The web UI on a phone and the owner's notes of 2026-12-14** (design/WEB.md §6, REFACTOR-phone-ui.md; no code copied):
+  Spotify, YouTube Music and Finamp for the full-screen phone player, bottom-sheet menus and the
+  "Playing on" device button; Feishin (GPL-3.0) and Navidrome (GPL-3.0) for names as links in song
+  rows and per-list sort menus; Jellyfin web (GPL-2.0-only: behaviour only) the same; Plexamp and
+  Symfonium (proprietary: behaviour only) for a per-row source mark and the device in history;
+  Last.fm and ListenBrainz for "playing now" over the listens.
+
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the web UI on a phone)._
+
 ## The owner's web feedback, backend half (session 020)
 
 Studied, not copied (docs/REFACTOR-backend-feedback.md): Navidrome (GPL-3.0) serves cover art with a

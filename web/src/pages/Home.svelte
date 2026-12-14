@@ -10,6 +10,13 @@
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
+  import { albumTo, artistTo, songTo } from "../lib/ui/links";
+  import To from "../lib/ui/To.svelte";
+  import { menu } from "../lib/ui/menu.svelte";
+  import { yourItems } from "../lib/ui/you";
+  import type { Me } from "../lib/session";
+
+  const { me }: { me: Me } = $props();
 
   const hour = new Date().getHours();
   const part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
@@ -30,14 +37,14 @@
 </script>
 
 <header>
-  <!-- Phones have no sidebar: settings, app passwords and signing out are reached from here. -->
-  <a class="you" href={href({ page: "settings", tab: "look" })} aria-label="Settings and account"><Icon name="settings" size={24} /></a>
+  <!-- Phones have no side bar: history, settings, this device and signing out are reached from here. -->
+  <button type="button" class="you round" aria-haspopup="menu" aria-label="You: history, settings, this device" onclick={(e) => { menu.open(e, yourItems(me, true)); }}><Icon name="settings" size={24} /></button>
   <p>{greeting}</p>
   {#if t === undefined}
     <h1>What shall we play?</h1>
   {:else}
-    <h1>{t.title}</h1>
-    <p class="by">{t.artist} · {t.album}</p>
+    <h1><To to={songTo(t.recording)}>{t.title}</To></h1>
+    <p class="by"><To to={artistTo(t.artist_id)}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></p>
   {/if}
   <div class="acts">
     {#if t !== undefined}
@@ -115,13 +122,13 @@
   .you {
     display: none;
     position: absolute;
-    top: 14px;
-    right: 16px;
-    padding: 8px;
-    color: var(--ink-soft);
+    top: 10px;
+    right: 12px;
+    width: 44px;
+    height: 44px;
   }
   :global(.shell.phone) .you {
-    display: block;
+    display: grid;
   }
   header {
     position: relative;
