@@ -3,7 +3,8 @@ import { api, type ClientMsg, type Push, type Schemas } from "./api/client";
 import { inApp, onPush } from "./app";
 import { changes } from "./changes.svelte";
 import { curation } from "./curation.svelte";
-import { must } from "./data";
+import { must, type Changed } from "./data";
+import { libraryChange } from "./staleness";
 import { marks } from "./marks.svelte";
 
 export type Endpoint = Schemas["EndpointView"];
@@ -43,7 +44,8 @@ class Live {
   #cursor: number | undefined;
   #reading = false;
   #quiet: ReturnType<typeof setTimeout> | undefined;
-  #missed = false;
+  /** Library changes not yet told to the pages (see `#library`). */
+  #pending: Changed | undefined;
   #again = false;
   #wait = 1000;
 
@@ -142,6 +144,8 @@ class Live {
         );
         this.#cursor = page.cursor;
         this.#spread(new Set(page.changes.map((c) => c.entity)), page.reset);
+        const library = libraryChange(page.changes, page.reset);
+        if (library !== undefined) this.#library(library);
         if (page.more) this.#again = true;
       } while (this.#again);
     } catch {
@@ -157,24 +161,27 @@ class Live {
     if (any("like", "rating", "album_star", "artist_star", "exclusion")) void marks.load().catch(() => undefined);
     if (any("listen")) changes.heard("history");
     if (any("playlist")) changes.heard("playlists");
-    if (any("artist", "release", "recording", "assets", "copy_pin", "copy_rules")) this.#library();
   }
 
   /** Measuring loudness or fetching lyrics changes song after song for hours: tell the pages at
-      once the first time, then at most every half minute. */
-  #library(): void {
-    if (this.#quiet !== undefined) {
-      this.#missed = true;
-      return;
-    }
-    changes.heard("library");
+      once the first time, then at most every half minute, with every id changed meanwhile. */
+  #library(changed: Changed): void {
+    this.#pending = merged(this.#pending, changed);
+    if (this.#quiet !== undefined) return;
+    const now = this.#pending;
+    this.#pending = undefined;
+    changes.heard("library", now);
     this.#quiet = setTimeout(() => {
       this.#quiet = undefined;
-      if (!this.#missed) return;
-      this.#missed = false;
-      this.#library();
+      if (this.#pending !== undefined) this.#library({ all: false, ids: new Set() });
     }, 30_000);
   }
+}
+
+function merged(a: Changed | undefined, b: Changed): Changed {
+  if (a === undefined) return b;
+  if (a.all || b.all) return { all: true };
+  return { all: false, ids: new Set([...a.ids, ...b.ids]) };
 }
 
 export const live = new Live();

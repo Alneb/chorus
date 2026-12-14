@@ -1,5 +1,5 @@
 // Grows when the library, playlists or listens change on the server: pages reload on it.
-import { forget } from "./data";
+import { EVERYTHING, forget, type Changed } from "./data";
 
 class Changes {
   library = $state(0);
@@ -15,8 +15,8 @@ class Changes {
   }
 
   /** The same for what the server told: somebody else, or its own work in the background. */
-  heard(kind: "library" | "playlists" | "history"): void {
-    forget(kind);
+  heard(kind: "library" | "playlists" | "history", changed: Changed = EVERYTHING): void {
+    forget(kind, changed);
     this[kind]++;
   }
 }
