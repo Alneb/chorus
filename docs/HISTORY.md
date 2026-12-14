@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 02:42:44 CET
+Last regenerated: 2026-12-14 10:50:03 CET
 
 ## Summary
 
-- Commits: 839
+- Commits: 841
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,12 +13,14 @@ Last regenerated: 2026-12-14 02:42:44 CET
 ## Graph
 
 ```
-* 4e1b0d27 2026-12-14 alneb  (HEAD -> main) feat: one catalogue — listened songs the library lacks are found at the providers (in the background, and when clicked); the song page lists every version the services have; one album page with the songs that are missing, played and downloaded with the rest; artists by name open one page; names and lyrics in other scripts show their Latin reading, and search finds them by it
+* cf7d680c 2026-12-14 alneb  (HEAD -> main) feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
+* 9bdbc073 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+* 4e1b0d27 2026-12-14 alneb  feat: one catalogue — listened songs the library lacks are found at the providers (in the background, and when clicked); the song page lists every version the services have; one album page with the songs that are missing, played and downloaded with the rest; artists by name open one page; names and lyrics in other scripts show their Latin reading, and search finds them by it
 * 9252e3f6 2026-12-14 alneb  docs: history
 * b1035422 2026-12-14 alneb  fix(web): lyrics already shown open instantly (kept per recording for the tab)
 * a325c6f8 2026-12-14 alneb  docs: history
 * 114b67ce 2026-12-14 alneb  fix(extract): the memory cap measures PSS, not summed RSS (each deno's shared libraries were counted again: 332 MiB RSS was 62 MiB PSS)
-* 6505c1f7 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+* 6505c1f7 2026-12-14 alneb  docs: history
 * 7d8d08a3 2026-12-14 alneb  fix: the server's first night — Settings in tabs with an account menu and a signed-out page; apps sign out (their key revoked); playlist search and a folder/flat switch; playlist songs not in the library get their streams looked up in the background; the extractor's memory restart retries its requests (cap 1.5 GiB) instead of pausing YouTube Music; album songs keep the album's cover; round artist pictures; Firefox swipe back/forward; Last.fm API key from a file
 * 0341df18 2026-12-13 alneb  docs: history
 * f0d81604 2026-12-13 alneb  fix(oidc): an ID token without the username or groups is completed from the IdP's userinfo endpoint (Authelia 4.39+ leaves them out; the first real login was refused for it)
@@ -1572,6 +1574,103 @@ Last regenerated: 2026-12-14 02:42:44 CET
 ```
 
 ## Commits with stats
+
+### cf7d680c — feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
+
+- Author: alneb
+- Date: 2026-12-14
+
+ .github/workflows/android.yml                      |  63 ++++++
+ ...3db22e06ae315d9f1136039eba686fae0a5c6c77cf.json |  12 ++
+ ...72dbd08d79df72d1dd307b57f0d21157b866196b2b.json |  12 ++
+ ...ecf8474fb0f85f3857d8134d00095f621572c100b1.json |  26 +++
+ ...4e2c42cb5fbac0c9c07f15acbc02cab3ef5807c4b.json} |  20 +-
+ ...d92e4bd9d240cad96788c10d8377737f65ba5f503e.json |  86 ++++++++
+ Cargo.lock                                         |   1 +
+ crates/chorus-api/src/lib.rs                       |   2 +
+ crates/chorus-api/src/playlists.rs                 |   2 +
+ crates/chorus-api/src/plays.rs                     |  35 ++-
+ crates/chorus-api/src/ports.rs                     |   6 +
+ crates/chorus-api/src/sinks.rs                     |  23 +-
+ crates/chorus-api/tests/it/accounts.rs             |   5 +
+ crates/chorus-auth/src/seal.rs                     |  37 +++-
+ crates/chorus-client-core/src/library.rs           |  14 +-
+ crates/chorus-client-core/src/listens.rs           |   8 +-
+ crates/chorus-client-core/src/search.rs            |   2 +
+ crates/chorus-client-core/src/sorting.rs           |  14 +-
+ crates/chorus-client-core/tests/it/layers.rs       |   2 +
+ crates/chorus-client-core/tests/it/parity.rs       |   1 +
+ crates/chorus-client-core/tests/view-examples.json |   4 +-
+ crates/chorus-server/src/api_ports.rs              |  47 ++++-
+ crates/chorus-server/src/cli_parity.rs             |   1 +
+ crates/chorus-server/src/lastfm_app.rs             | 121 +++++++++++
+ crates/chorus-server/src/lib.rs                    |   1 +
+ crates/chorus-server/src/main.rs                   |  12 +-
+ crates/chorus-server/src/sink_cmd.rs               |  10 +-
+ crates/chorus-server/src/sinks.rs                  | 103 ++++-----
+ crates/chorus-server/tests/it/sinks.rs             |   3 +-
+ crates/chorus-services/Cargo.toml                  |   2 +
+ crates/chorus-services/src/model.rs                |   4 +-
+ crates/chorus-services/src/per_user.rs             |   6 +-
+ .../chorus-services/src/playlist_files/import.rs   |  37 +++-
+ crates/chorus-services/src/playlist_files/jspf.rs  |  29 ++-
+ crates/chorus-services/src/playlist_files/m3u8.rs  |   1 +
+ crates/chorus-services/src/playlist_files/mod.rs   |   3 +
+ crates/chorus-services/src/playlist_files/sync.rs  |   8 +-
+ crates/chorus-services/src/playlist_files/xspf.rs  |   1 +
+ .../chorus-store/migrations/0004_server_secret.sql |   8 +
+ crates/chorus-store/src/lib.rs                     |   4 +-
+ crates/chorus-store/src/playlist.rs                |  26 ++-
+ crates/chorus-store/src/scrobble.rs                |  43 ++++
+ crates/chorus-store/src/sink.rs                    |  23 ++
+ crates/chorus-tui/src/app/sort.rs                  |   2 +
+ crates/chorus-tui/src/playlist_edit.rs             |   2 +
+ crates/chorus-tui/tests/render.rs                  |   5 +
+ crates/chorus-wire/src/playlists.rs                |   6 +
+ crates/chorus-wire/src/plays.rs                    |  38 ++++
+ crates/chorus-wire/src/sinks.rs                    |  14 ++
+ docs/DEBT.md                                       | 168 +++++++--------
+ docs/DEPLOY.md                                     |   3 +-
+ docs/api/openapi.json                              | 235 +++++++++++++++++++++
+ docs/debt-baseline.json                            |   2 +-
+ docs/design/APP.md                                 |   5 +-
+ docs/design/CAPABILITIES.md                        |   4 +-
+ docs/design/CLIENT-CORE.md                         |   2 +
+ docs/design/SCROBBLES.md                           |   2 +-
+ web/src/lib/api/schema.ts                          | 148 +++++++++++++
+ web/src/lib/data.ts                                |   3 +
+ web/src/lib/found.ts                               |  23 +-
+ web/src/lib/prefs.svelte.ts                        |   7 +-
+ web/src/lib/ui/AlbumCard.svelte                    |  15 +-
+ web/src/lib/ui/FoundCards.svelte                   |  28 +--
+ web/src/lib/ui/FoundOne.svelte                     |  25 +++
+ web/src/lib/ui/ListedSongs.svelte                  |  31 ++-
+ web/src/lib/ui/Match.svelte                        |  89 +++-----
+ web/src/lib/ui/OwnedOnly.svelte                    |   7 +
+ web/src/lib/ui/Shelf.svelte                        |  12 +-
+ web/src/lib/ui/StreamRow.svelte                    |  14 +-
+ web/src/lib/ui/Streams.svelte                      |  25 ++-
+ web/src/lib/ui/WholeArtist.svelte                  |   9 +-
+ web/src/lib/ui/icons.ts                            |   1 +
+ web/src/lib/ui/settings/Scrobbling.svelte          |  22 +-
+ web/src/lib/ui/tidy/Questions.svelte               |   9 -
+ web/src/lib/view.ts                                |   9 +-
+ web/src/pages/Artist.svelte                        |  47 ++++-
+ web/src/pages/Discover.svelte                      |   3 +-
+ web/src/pages/History.svelte                       |  34 ++-
+ web/src/pages/Playlist.svelte                      |   1 -
+ web/src/pages/Playlists.svelte                     |   4 +-
+ web/src/pages/Search.svelte                        |  25 ++-
+ web/src/pages/Settings.svelte                      |   2 +-
+ 82 files changed, 1602 insertions(+), 347 deletions(-)
+
+### 9bdbc073 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 122 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 116 insertions(+), 6 deletions(-)
 
 ### 4e1b0d27 — feat: one catalogue — listened songs the library lacks are found at the providers (in the background, and when clicked); the song page lists every version the services have; one album page with the songs that are missing, played and downloaded with the rest; artists by name open one page; names and lyrics in other scripts show their Latin reading, and search finds them by it
 
@@ -14386,6 +14485,6 @@ Last regenerated: 2026-12-14 02:42:44 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 5]
+## main...origin/main [ahead 1]
  M docs/HISTORY.md
 ```
