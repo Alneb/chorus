@@ -120,7 +120,10 @@ async fn a_web_page_with_status_200_is_not_an_acknowledgement() {
     }
     let m = Mock::start(|_| ok("<html>")).await;
     let e = lb(&m).validate_token().await.unwrap_err();
-    assert!(e.class == RetryClass::Transient && e.message.contains("blocking"), "{e}");
+    assert!(
+        e.class == RetryClass::Transient && e.message.contains("blocked or down") && e.message.contains("'<html>'"),
+        "{e}"
+    );
 }
 
 #[tokio::test]

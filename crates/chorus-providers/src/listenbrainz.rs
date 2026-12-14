@@ -14,7 +14,13 @@
 //!
 //! **What counts as accepted:** LB answers a client it blocks with a web page **and status 200**
 //! (seen 2026-12-13). So a 2xx counts only when it is LB's JSON: anything else is transient, and an
-//! unacknowledged listen is sent again (LB takes an identical listen as the same one).
+//! unacknowledged listen is sent again (LB takes an identical listen as the same one). The error
+//! names the status, the content type, the size and the first characters, so the log says what
+//! came instead. An empty 2xx data answer means what a 204 means: nothing (yet).
+//!
+//! **Long lists:** `popularity/top-recordings-for-artist` takes no count and answers every
+//! recording of the artist (4.9 MB, 7,108 rows for a big one, 2026-12-14), sorted by listens:
+//! only the first few are read ([`http::read_first_items`]).
 //!
 //! **Auth:** `Authorization: Token <token>`. **Rate limits:** every response carries
 //! `X-RateLimit-Remaining` and `X-RateLimit-Reset-In` (seconds). When the window is used up the
@@ -51,6 +57,17 @@ pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;
 const SERVICE: &str = "ListenBrainz";
 /// Recommended songs asked for.
 const MOST_RECOMMENDED: u32 = 100;
+/// Characters of an unexpected 2xx answer quoted in the error.
+const QUOTED: usize = 60;
+
+/// How much of a 2xx answer is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// All of it, up to its [`Answer`]'s limit.
+    Whole,
+    /// The first this many elements of a JSON array.
+    FirstItems(usize),
+}
 
 /// A ListenBrainz account (one user's token) on one server.
 #[derive(Debug)]
@@ -300,10 +317,11 @@ impl ListenBrainz {
         described(&body, &songs).map_err(|e| unreadable("recordings", &e))
     }
 
-    /// The songs of an artist that are played most, the first first.
-    pub async fn top_recordings(&self, artist_mbid: &str) -> Result<Vec<TopRecording>, ProviderError> {
+    /// The `at_most` songs of an artist that are played most, the first first (module docs:
+    /// the rest of LB's answer is not read).
+    pub async fn top_recordings(&self, artist_mbid: &str, at_most: usize) -> Result<Vec<TopRecording>, ProviderError> {
         let url = self.address(&["popularity", "top-recordings-for-artist", artist_mbid])?;
-        let body = self.send(self.http.get(url), Answer::Page).await?;
+        let body = self.send_reading(self.http.get(url), Answer::Page, Reading::FirstItems(at_most)).await?;
         top_recordings(&body).map_err(|e| unreadable("list of songs", &e))
     }
 
@@ -407,6 +425,16 @@ impl ListenBrainz {
 
     /// Send with the token, honouring and recording the rate limit; the body on success.
     async fn send(&self, req: reqwest::RequestBuilder, answer: Answer) -> Result<String, ProviderError> {
+        self.send_reading(req, answer, Reading::Whole).await
+    }
+
+    /// [`Self::send`], reading as much of a 2xx answer as `reading` says.
+    async fn send_reading(
+        &self,
+        req: reqwest::RequestBuilder,
+        answer: Answer,
+        reading: Reading,
+    ) -> Result<String, ProviderError> {
         let start = now();
         if let Some(until) = *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner)
             && until > start
@@ -419,7 +447,10 @@ impl ListenBrainz {
         let headers = resp.headers().clone();
         let at = now();
         let reset = rate_limit_reset(&headers, at);
-        let body = http::read_body(resp, answer, SERVICE).await?;
+        let body = match reading {
+            Reading::Whole => http::read_body(resp, answer, SERVICE).await?,
+            Reading::FirstItems(n) => http::read_first_items(resp, n, answer, SERVICE).await?,
+        };
         if let Some(until) = reset.window_empty {
             *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
         }
@@ -427,7 +458,8 @@ impl ListenBrainz {
             return Ok(String::new());
         }
         if (200..300).contains(&status) {
-            return accepted(body, answer);
+            let kind = headers.get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
+            return accepted(body, answer, status, kind);
         }
         if (300..400).contains(&status) {
             return Err(http::redirected(SERVICE, status));
@@ -448,16 +480,15 @@ impl ListenBrainz {
 
 /// A 2xx body that LB itself wrote (module docs). Its acknowledgements say `"status": "ok"`;
 /// compatible servers may leave that out, but never send a page or another status.
-fn accepted(body: String, answer: Answer) -> Result<String, ProviderError> {
+fn accepted(body: String, answer: Answer, status: u16, kind: Option<&str>) -> Result<String, ProviderError> {
+    if answer == Answer::Page && body.trim().is_empty() {
+        return Ok(String::new());
+    }
     let said = match serde_json::from_str(&body) {
         Ok(said @ Value::Object(_)) => said,
         // Some of its data is a bare list.
         Ok(said @ Value::Array(_)) if answer == Answer::Page => said,
-        _ => {
-            return Err(ProviderError::transient(format!(
-                "{SERVICE} answered with something other than its JSON: it may be blocking this server"
-            )));
-        }
+        _ => return Err(not_its_json(&body, status, kind)),
     };
     match said.get("status") {
         Some(status) if answer == Answer::Ack && status != "ok" => {
@@ -465,6 +496,18 @@ fn accepted(body: String, answer: Answer) -> Result<String, ProviderError> {
         }
         _ => Ok(body),
     }
+}
+
+/// A 2xx that is not LB's JSON, described well enough to tell a block page from an outage page
+/// or a cut answer.
+fn not_its_json(body: &str, status: u16, kind: Option<&str>) -> ProviderError {
+    let start: String = body.trim_start().chars().take(QUOTED).collect();
+    // Control characters become spaces in the message (`http::clip`).
+    ProviderError::transient(format!(
+        "{SERVICE} answered {status} but not with its JSON ({}, {} bytes: '{start}'); blocked or down?",
+        kind.unwrap_or("no content type"),
+        body.len(),
+    ))
 }
 
 /// What the `X-RateLimit-*` headers say.
@@ -643,8 +686,8 @@ mod tests {
         let top = r#"[{"artist_mbids":["b7ffd2af-418f-4be2-bdd1-22f8b48613da"],"artist_name":"Nine Inch Nails","length":373133,
             "recording_mbid":"13dd61c7-ce73-4e97-9f0c-9f0e53144411","recording_name":"Closer","release_name":"The Downward Spiral",
             "total_listen_count":1380798},{"recording_mbid":"x","recording_name":null,"artist_name":null}]"#;
-        assert!(accepted(top.to_owned(), Answer::Page).is_ok(), "a bare list is an answer");
-        assert!(accepted(top.to_owned(), Answer::Ack).is_err());
+        assert!(accepted(top.to_owned(), Answer::Page, 200, None).is_ok(), "a bare list is an answer");
+        assert!(accepted(top.to_owned(), Answer::Ack, 200, None).is_err());
         let top = top_recordings(top).unwrap();
         assert_eq!(top.len(), 1);
         assert_eq!((top[0].title.as_str(), top[0].duration_ms), ("Closer", Some(373_133)));
@@ -659,6 +702,20 @@ mod tests {
         assert_eq!(told.len(), 1);
         assert_eq!((told[0].title.as_str(), told[0].album.as_deref()), ("Raver", Some("Untrue")));
         assert_eq!(told[0].artist_mbids, ["9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6"]);
+    }
+
+    #[test]
+    fn an_answer_that_is_not_its_json_says_what_came() {
+        let page = "<!DOCTYPE html>\n<html><title>ListenBrainz is down for maintenance</title>".repeat(50);
+        let size = format!("{} bytes", page.len());
+        let e = accepted(page, Answer::Page, 200, Some("text/html; charset=utf-8")).unwrap_err();
+        assert_eq!(e.class, RetryClass::Transient);
+        for part in ["answered 200", "text/html", &size, "'<!DOCTYPE html> <html><title>ListenBrainz is down"] {
+            assert!(e.message.contains(part), "{part}: {}", e.message);
+        }
+        assert!(accepted(" \n".to_owned(), Answer::Page, 200, None).unwrap().is_empty(), "empty data: nothing yet");
+        let e = accepted(String::new(), Answer::Ack, 200, None).unwrap_err();
+        assert!(e.message.contains("no content type") && e.message.contains("0 bytes"), "{}", e.message);
     }
 
     #[test]

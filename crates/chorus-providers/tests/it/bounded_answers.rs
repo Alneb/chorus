@@ -110,3 +110,34 @@ async fn a_body_without_a_length_is_cut_while_streaming() {
     let n = sent.load(Ordering::Relaxed);
     assert!(n < TOTAL / 2, "the client kept reading: {n} bytes sent");
 }
+
+/// LB's top recordings of a big artist outgrow a page (4.9 MB, 7,108 rows, 2026-12-14) and take no
+/// count: the first few are read and the rest is left, whatever its size.
+#[tokio::test]
+async fn only_the_first_of_an_artists_top_recordings_are_read() {
+    let row = |i: usize| {
+        format!(
+            r#"{{"artist_mbids":["b7ffd2af-418f-4be2-bdd1-22f8b48613da"],"artist_name":"A, \"B\" [live]","recording_mbid":"r{i}","recording_name":"Song {i}","release_name":"{}","total_listen_count":{}}}"#,
+            "x".repeat(1_000),
+            10_000 - i
+        )
+    };
+    let rows: Vec<String> = (0..6_000).map(row).collect();
+    let body = format!("[{}]", rows.join(","));
+    assert!(body.len() > Answer::Page.limit(), "bigger than a page: {}", body.len());
+    let m = Mock::start(move |_| ok(&body)).await;
+    let top = lb(&m.base).top_recordings("b7ffd2af-418f-4be2-bdd1-22f8b48613da", 5).await.unwrap();
+    let ids: Vec<&str> = top.iter().map(|r| r.mbid.as_str()).collect();
+    assert_eq!(ids, ["r0", "r1", "r2", "r3", "r4"]);
+    assert_eq!(top[0].artist, "A, \"B\" [live]");
+    let path = m.seen()[0].path.clone();
+    assert!(path.ends_with("/1/popularity/top-recordings-for-artist/b7ffd2af-418f-4be2-bdd1-22f8b48613da"), "{path}");
+
+    // A short list is read whole; a block page is still reported as one.
+    let m = Mock::start(|_| ok(r#"[{"recording_mbid":"r0","recording_name":"S","artist_name":"A"}]"#)).await;
+    assert_eq!(lb(&m.base).top_recordings("a", 5).await.unwrap().len(), 1);
+    let m = Mock::start(|_| ok("<!DOCTYPE html><title>Blocked</title>")).await;
+    let e = lb(&m.base).top_recordings("a", 5).await.unwrap_err();
+    assert_eq!(e.class, RetryClass::Transient, "{e}");
+    assert!(e.message.contains("'<!DOCTYPE html><title>Blocked</title>'"), "{e}");
+}
