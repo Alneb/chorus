@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 15:04:05 CET
+Last regenerated: 2026-12-14 15:27:52 CET
 
 ## Summary
 
-- Commits: 849
+- Commits: 851
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,19 +13,33 @@ Last regenerated: 2026-12-14 15:04:05 CET
 ## Graph
 
 ```
-* f6ee0324 2026-12-14 alneb  (HEAD -> main) feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
-* 346ba67a 2026-12-14 alneb  docs: history
-*   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
-|\  
-| * 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
-| * cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
-* | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
-* | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
-|/  
-| * 7e75474c 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) wip: unfinished work saved after the agent stopped (Claude Code restarted, 2026-12-14); not compiled or checked
+* 035ccbdb 2026-12-14 alneb  (HEAD -> main) fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+| * ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
+| * 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
+| * d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
+| *   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
+| |\  
+| |/  
+|/|   
+| * eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
+| * 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+| | *   6e826195 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) Merge branch 'main' into worktree-agent-a5bf955cc0012508f
+| | |\  
+| |_|/  
+|/| |   
+* | | b8bf0cdf 2026-12-14 alneb  docs: history
+* | | f6ee0324 2026-12-14 alneb  feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
+* | | 346ba67a 2026-12-14 alneb  docs: history
+* | |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
+|\ \ \  
+| * | | 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+| * | | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
+| |/ /  
+* | | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+* | | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
+|/ /  
+| * 7b136491 2026-12-14 alneb  fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
 | * 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
-|/  
-| * 8c3fea2f 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
 |/  
 * e623994c 2026-12-14 alneb  docs: history
 * cf7d680c 2026-12-14 alneb  feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
@@ -1594,6 +1608,35 @@ Last regenerated: 2026-12-14 15:04:05 CET
 ```
 
 ## Commits with stats
+
+### 035ccbdb — fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+
+- Author: alneb
+- Date: 2026-12-14
+
+ apps/chorus/android/PlaybackService.kt             |   2 +-
+ apps/chorus/build.sh                               |   2 ++
+ .../icons/android/drawable-hdpi/ic_stat_chorus.png | Bin 0 -> 657 bytes
+ .../icons/android/drawable-mdpi/ic_stat_chorus.png | Bin 0 -> 534 bytes
+ .../android/drawable-xhdpi/ic_stat_chorus.png      | Bin 0 -> 806 bytes
+ .../android/drawable-xxhdpi/ic_stat_chorus.png     | Bin 0 -> 1116 bytes
+ .../android/drawable-xxxhdpi/ic_stat_chorus.png    | Bin 0 -> 1447 bytes
+ .../android/mipmap-hdpi/ic_launcher_foreground.png | Bin 2686 -> 2686 bytes
+ .../android/mipmap-mdpi/ic_launcher_foreground.png | Bin 1856 -> 1856 bytes
+ .../mipmap-xhdpi/ic_launcher_foreground.png        | Bin 3631 -> 3631 bytes
+ .../mipmap-xxhdpi/ic_launcher_foreground.png       | Bin 5459 -> 5459 bytes
+ .../mipmap-xxxhdpi/ic_launcher_foreground.png      | Bin 7546 -> 7546 bytes
+ apps/chorus/icons/icon.icns                        | Bin 211662 -> 211662 bytes
+ docs/scripts/icons.sh                              |   9 +++++++++
+ 14 files changed, 12 insertions(+), 1 deletion(-)
+
+### b8bf0cdf — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 109 ++++++++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 94 insertions(+), 15 deletions(-)
 
 ### f6ee0324 — feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
 
@@ -14664,6 +14707,6 @@ Last regenerated: 2026-12-14 15:04:05 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 5]
+## main...origin/main [adelante 7]
  M docs/HISTORY.md
 ```
