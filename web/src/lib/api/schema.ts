@@ -3732,6 +3732,11 @@ export interface components {
             /** Format: int32 */
             channels?: number | null;
             codec: components["schemas"]["Codec"];
+            /**
+             * @description Whether `codec` was read from what plays: `false` for a stream that never played (the
+             *     provider's usual codec, a guess).
+             */
+            codec_known?: boolean;
             /** Format: int64 */
             duration_ms?: number | null;
             found_on_edition?: components["schemas"]["ReleaseUid"] | null;
@@ -5361,8 +5366,13 @@ export interface components {
                 artist_id?: components["schemas"]["ArtistUid"] | null;
                 /** Format: int32 */
                 bitrate_kbps?: number | null;
-                /** @description Codec of the file that plays by default. */
+                /** @description Codec of what plays by default. */
                 codec: components["schemas"]["Codec"];
+                /**
+                 * @description Whether `codec` was read from what plays. `false`: a stream that never played, whose codec
+                 *     is its provider's usual one (a guess), so a client should not state it as fact.
+                 */
+                codec_known?: boolean;
                 /** @description Its album's cover, signed; `None` without `stream` (or from a server before session 017). */
                 cover_url?: string | null;
                 /** Format: int32 */
@@ -7109,8 +7119,13 @@ export interface components {
             artist_id?: components["schemas"]["ArtistUid"] | null;
             /** Format: int32 */
             bitrate_kbps?: number | null;
-            /** @description Codec of the file that plays by default. */
+            /** @description Codec of what plays by default. */
             codec: components["schemas"]["Codec"];
+            /**
+             * @description Whether `codec` was read from what plays. `false`: a stream that never played, whose codec
+             *     is its provider's usual one (a guess), so a client should not state it as fact.
+             */
+            codec_known?: boolean;
             /** @description Its album's cover, signed; `None` without `stream` (or from a server before session 017). */
             cover_url?: string | null;
             /** Format: int32 */

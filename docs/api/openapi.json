@@ -15131,6 +15131,10 @@
           "codec": {
             "$ref": "#/components/schemas/Codec"
           },
+          "codec_known": {
+            "type": "boolean",
+            "description": "Whether `codec` was read from what plays: `false` for a stream that never played (the\nprovider's usual codec, a guess)."
+          },
           "duration_ms": {
             "type": [
               "integer",
@@ -20474,7 +20478,11 @@
                 },
                 "codec": {
                   "$ref": "#/components/schemas/Codec",
-                  "description": "Codec of the file that plays by default."
+                  "description": "Codec of what plays by default."
+                },
+                "codec_known": {
+                  "type": "boolean",
+                  "description": "Whether `codec` was read from what plays. `false`: a stream that never played, whose codec\nis its provider's usual one (a guess), so a client should not state it as fact."
                 },
                 "cover_url": {
                   "type": [
@@ -26280,7 +26288,11 @@
           },
           "codec": {
             "$ref": "#/components/schemas/Codec",
-            "description": "Codec of the file that plays by default."
+            "description": "Codec of what plays by default."
+          },
+          "codec_known": {
+            "type": "boolean",
+            "description": "Whether `codec` was read from what plays. `false`: a stream that never played, whose codec\nis its provider's usual one (a guess), so a client should not state it as fact."
           },
           "cover_url": {
             "type": [

@@ -286,6 +286,7 @@ mod tests {
             kind: CopyKind::Local,
             media: CopyMedia::Audio,
             codec: Codec::Flac,
+            codec_known: true,
             lossless: true,
             bitrate_kbps: Some(1011),
             sample_rate: Some(44_100),

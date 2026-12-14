@@ -389,6 +389,12 @@ becomes rows, in one write transaction:
   /api/library/tracks/{id}/skips` gives them; client-core's player asks when a track is
   `streamed` and jumps by `skip::skip_target`, each part once per play (going back plays it). A
   skip to the end lands 0.5 s before it, so the track ends by itself and stays gapless.
+- **The codec of a stream is a guess until it plays.** A remote copy is made with its provider's
+  usual codec (YouTube Music and YouTube Opus, SoundCloud AAC, Bandcamp MP3) and
+  `copy.codec_known = 0`; the first stream of it records what the provider actually sent, from the
+  response (`note_stream_quality`), and sets the flag. Clients show the provider alone until then
+  and never state the guess as fact (owner, 2026-12-14: "it says MP3 by default and then it
+  changes to the actual codec").
 - **Listened-not-owned and catalogue-only entries** have no stream until played. On play, the
   merged search runs for that one entry (§9), the best stream above the auto-accept threshold is
   materialised, and playback starts. Under the threshold, the client gets the candidates to pick
