@@ -128,7 +128,7 @@ impl Whole<'_> {
         // (the Cover Art Archive's) is fetched when the album is placed, like any fetched picture.
         let cover = match &album.thumbnail {
             Some(Picture::Provider { from, address }) => CoverUrl::parse(address, *from),
-            Some(Picture::CoverArt { .. }) | None => None,
+            Some(Picture::CoverArt { .. } | Picture::Catalogue { .. } | Picture::Record { .. }) | None => None,
         };
         let mut parts = Parts { streams: Vec::new(), wanted: Vec::new(), here, cover };
         for t in &album.tracks {

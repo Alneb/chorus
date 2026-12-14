@@ -3236,30 +3236,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The picture of a search row (`RemoteHitDto::cover_url`), fetched from its provider: clients talk
-         *     to chorusd only. The signed address is the permission, as for `/cover/{id}`.
+         * The picture of a search row (`RemoteHitDto::cover_url`), or of an album or artist the library
+         *     doesn't have (the Cover Art Archive's, Wikidata's, fanart.tv's, the catalogue file's), fetched
+         *     once and kept by chorusd: clients talk to chorusd only. The signed address is the permission, as
+         *     for `/cover/{id}`. 404: nobody has a picture (remembered, not asked again at once).
          */
         get: operations["found_cover"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/cover/record/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The picture of an album or artist the library doesn't have (`record_path`): the Cover Art
-         *     Archive's, Wikidata's, fanart.tv's or the catalogue file's, fetched once and kept by chorusd.
-         */
-        get: operations["record_cover"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16276,48 +16258,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    record_cover: {
-        parameters: {
-            query?: {
-                /** @description Its side in pixels, rounded up to the next thumbnail size. */
-                size?: number;
-            };
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the picture */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/*": unknown;
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

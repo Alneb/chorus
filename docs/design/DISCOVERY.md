@@ -394,8 +394,10 @@ becomes rows, in one write transaction:
   skip to the end lands 0.5 s before it, so the track ends by itself and stays gapless.
 - **Covers for lists from a source.** A list from MusicBrainz or the catalogue file has no provider
   picture: a MusicBrainz release group's front cover comes from the Cover Art Archive through the same
-  signed `/cover/found` token (owner, 2026-12-14), and a catalogue album gets a provider's picture when
-  the day's shelf is prepared (one album search per album, background). See COVER-ART.md §Streams.
+  signed `/cover/found` token (owner, 2026-12-14), a catalogue album or artist from the catalogue
+  file's own image tables (CATALOGUE.md §4; Spotify's image host only), and only an album neither has
+  a picture for gets a provider's, when the day's shelf is prepared (one album search, background).
+  See COVER-ART.md §Streams.
 - **The codec of a stream is a guess until it plays.** A remote copy is made with its provider's
   usual codec (YouTube Music and YouTube Opus, SoundCloud AAC, Bandcamp MP3) and
   `copy.codec_known = 0`; the first stream of it records what the provider actually sent, from the

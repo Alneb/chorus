@@ -320,7 +320,8 @@ impl chorus_metadata::picture::PictureSource for CataloguePictures {
     }
 
     async fn front(&self, r: &RecordRef) -> Result<Option<chorus_metadata::picture::Picture>, SourceError> {
-        for url in self.file.picture_urls(r.kind, r.external_id()).await? {
+        // Only Spotify's image host: a verbatim `image_url` row could name any address.
+        for url in self.file.picture_urls(r.kind, r.external_id()).await?.into_iter().filter(|u| u.starts_with(IMAGE_PREFIX)) {
             if let Some(bytes) = self.web.image(&url).await? {
                 let page = r.web_url();
                 return Ok(Some(chorus_metadata::picture::Picture { bytes, page, credit: None, licence: None }));

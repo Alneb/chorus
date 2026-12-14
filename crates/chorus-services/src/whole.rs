@@ -632,6 +632,17 @@ impl Whole<'_> {
         None
     }
 
+    /// Whether `picture` can be shown: a provider's own, or a record's that a picture source has
+    /// (fetched now and kept, so the page shows it at once). Only for the background: it may ask
+    /// the picture sources.
+    pub(crate) async fn pictured(&self, picture: Option<&Picture>) -> bool {
+        match (picture, picture.and_then(Picture::record), self.metadata) {
+            (Some(Picture::Provider { .. }), _, _) => true,
+            (_, Some(record), Some(m)) => matches!(m.outside_picture(&record).await, Ok(Some(_))),
+            _ => false,
+        }
+    }
+
     /// The picture a provider has for an album a source lists without one: one album search, the
     /// closest match by title and artist, its page's own picture first. Nothing is stored: the
     /// caller keeps what it found (the day's suggestions).
@@ -809,12 +820,11 @@ fn record_card(r: Record) -> Option<AlbumCard> {
     })
 }
 
-/// The picture of an album a source lists: MusicBrainz names its release group, whose front cover
-/// the Cover Art Archive has; the catalogue file has none (a provider is asked where the cover is
-/// needed, [`Whole::provider_picture`]).
+/// The picture of an album a source lists: a MusicBrainz release group's (the Cover Art Archive's),
+/// a catalogue album's (the file's image tables); a provider is asked only where neither has one
+/// ([`Whole::pictured`], [`Whole::provider_picture`]).
 fn record_picture(reference: &RecordRef) -> Option<Picture> {
-    (reference.source == Source::MusicBrainz && reference.kind == RecordKind::ReleaseGroup)
-        .then(|| Picture::cover_art(reference.external_id()))
+    Picture::of_record(reference)
 }
 
 fn remote_cards(a: RemoteArtist) -> Vec<AlbumCard> {

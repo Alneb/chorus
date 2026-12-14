@@ -396,3 +396,39 @@ fn a_reading_helps_the_names_and_never_the_version_or_length() {
     assert_eq!(sure(&[reading(&live, 284)]), None, "another version under the same ISRC");
     assert_eq!(sure(&[reading(TITLE, 200)]), None, "another edit under the same ISRC");
 }
+
+/// The owner's case (2026-12-14): the live take from "Radical Action …" (6:57) is wanted; the
+/// providers list the 1969 studio takes (7:14, 10:03), a live video, and a tribute band's cover.
+#[test]
+fn a_live_albums_song_lists_its_live_takes_first_and_covers_last() {
+    let kc = vec!["King Crimson".to_owned()];
+    let tribute = vec!["King Crimson Tribute Band".to_owned()];
+    let w = Wanted {
+        title: "The Court of the Crimson King",
+        artist: "King Crimson",
+        album: Some("Radical Action to Unseat the Hold of Monkey Mind (Live)"),
+        duration_ms: Some(417_000),
+        origin: SongOrigin::Release,
+    };
+    let title = "The Court of the Crimson King";
+    // The studio takes are the popular ones.
+    let on = |secs, album, plays| Offer { album: Some(album), plays: Some(plays), ..offer(title, &kc, secs) };
+    let offers = [
+        on(434, "In the Court of the Crimson King", 50_000_000),
+        on(603, "In the Court of the Crimson King (Expanded Edition)", 5_000_000),
+        on(417, "Radical Action to Unseat the Hold of Monkey Mind (Live)", 2_000),
+        Offer {
+            kind: OfferKind::Video,
+            version: RecordingVersion::Unknown,
+            ..offer("The Court of the Crimson King (Live in Mexico City)", &kc, 430)
+        },
+        offer("The Court of the Crimson King (Cover)", &tribute, 418),
+    ];
+    // The live album's row is live though its title doesn't say so.
+    assert_eq!(score(&w, &offers[2]).version, VersionAgreement::Same);
+    assert_eq!(score(&w, &offers[0]).version, VersionAgreement::Conflicting);
+    let order: Vec<usize> = rank_versions(&w, &offers).iter().map(|(i, _)| *i).collect();
+    assert_eq!(order, vec![2, 3, 0, 1, 4], "live takes, closest first; studio takes; the cover last");
+    // The matcher's own choice is the live take too.
+    assert_eq!(rank(&w, &offers)[0].0, 2);
+}
