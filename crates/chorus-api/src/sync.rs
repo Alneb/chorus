@@ -63,6 +63,9 @@ const PUSH_COALESCE: Duration = Duration::from_millis(200);
 const REAUTH_EVERY: Duration = Duration::from_secs(60);
 /// Keep-alive pings (reverse proxies drop idle WebSockets after 60 s by default).
 const PING_EVERY: Duration = Duration::from_secs(30);
+/// A socket that sent nothing, not even a pong, for this long is gone: a phone that dozed off or lost
+/// its network closes nothing, and without this it stayed a Connect device nobody could reach.
+const SILENT_LIMIT: Duration = Duration::from_secs(3 * PING_EVERY.as_secs());
 /// Close code for "your credentials stopped being valid" (4000–4999 are application codes).
 const CLOSE_UNAUTHENTICATED: u16 = 4401;
 
@@ -240,6 +243,7 @@ async fn push_loop(
     curation.refresh(&mut socket, state, &who).await?;
     let mut ping = interval(PING_EVERY);
     let mut checked = Instant::now();
+    let mut heard = Instant::now();
     loop {
         tokio::select! {
             changed = seqs.changed() => {
@@ -266,6 +270,9 @@ async fn push_loop(
                 }
             }
             _ = ping.tick() => {
+                if heard.elapsed() >= SILENT_LIMIT {
+                    return Err("client silent");
+                }
                 if checked.elapsed() >= REAUTH_EVERY {
                     who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                     checked = Instant::now();
@@ -284,16 +291,21 @@ async fn push_loop(
                 let out = out.ok_or("connect hub gone")?;
                 send(&mut socket, &Push::Connect(out)).await?;
             }
-            msg = socket.recv() => match msg {
-                Some(Ok(Message::Close(_)) | Err(_)) | None => return Err("client left"),
-                Some(Ok(Message::Text(text))) => {
-                    if let Err(message) = client_message(state, &who, endpoint, &text).await {
-                        send(&mut socket, &Push::Sync(SyncPush::Error { message })).await?;
-                    }
+            msg = socket.recv() => {
+                if matches!(msg, Some(Ok(_))) {
+                    heard = Instant::now();
                 }
-                // Pongs, pings (answered by axum) and binary frames.
-                Some(Ok(_)) => {}
-            },
+                match msg {
+                    Some(Ok(Message::Close(_)) | Err(_)) | None => return Err("client left"),
+                    Some(Ok(Message::Text(text))) => {
+                        if let Err(message) = client_message(state, &who, endpoint, &text).await {
+                            send(&mut socket, &Push::Sync(SyncPush::Error { message })).await?;
+                        }
+                    }
+                    // Pongs, pings (answered by axum) and binary frames.
+                    Some(Ok(_)) => {}
+                }
+            }
         }
     }
 }
