@@ -55,23 +55,23 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 17 | 57 |
-| B: discovery (M8 stream tier) | 17 | 16 | 20 | 53 |
-| C: TUI (rest of M3) | 34 | 14 | 19 | 67 |
-| D: web (M6) | 15 | 8 | 14 | 37 |
-| E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
+| B: discovery (M8 stream tier) | 17 | 18 | 23 | 58 |
+| C: TUI (rest of M3) | 34 | 14 | 21 | 69 |
+| D: web (M6) | 15 | 8 | 15 | 38 |
+| E: clean and complete (M4 + M5) | 7 | 6 | 34 | 47 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 107 | 52 | 140 | 299 |
+| **all** | 107 | 54 | 147 | 308 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
-| M3 | 35 | 14 | 11 | 60 |
+| M3 | 35 | 15 | 11 | 61 |
 | M4 | 10 | 7 | 16 | 33 |
-| M5 | 1 | 0 | 17 | 18 |
-| M6 | 11 | 8 | 13 | 32 |
+| M5 | 1 | 0 | 18 | 19 |
+| M6 | 11 | 8 | 15 | 34 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 17 | 14 | 19 | 50 |
+| M8 | 17 | 15 | 23 | 55 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
@@ -350,6 +350,15 @@ would belong to.
 | G-377 | missing | M8 | B | client-core's views and the TUI don't read `song`: History and playlists there show text for streamed songs (*everywhere*) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
 | G-378 | missing | M8 | B | Discover's "Songs to try" are looked up only when tapped, a wait before the first note (*starting music*) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
 | G-379 | missing | M1 | A | The TUI's device-flow login brings only the ID token, so behind Authelia 4.39 (groups only from userinfo) it never sets the admin role and is refused under `--oidc-allowed-group`; pass the access token too and ask userinfo as the browser login does (session 021) | [AUTH](design/AUTH.md) |
+| G-380 | missing | M6 | D | Connect on the phone: the phone layout and the Now page render no device picker and no "Playing on …", so the phone can neither control another player nor take playback back (the web UI work); a phone that is remote only edits the queue when a song is tapped (client-core `edit()`, by design so far: owner to decide) | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-381 | partial | M8 | B | "Also on the streaming services" listed the studio version first for a live song: rows are now ordered by version fit (the hit's album says live too), then covers last, then length closeness; the list still shows no "different version" label beside the version word, and identify/pick use the old order | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-382 | missing | M5 | E | ~8,000 open identification questions on the live library (3,054 songs from five sources): not measured here (no copy of the live database); `docs/scripts/review-classes.sql` counts them by rule; which classes may resolve themselves needs the counts and the owner (the 2-second rule with different ISRCs is the owner's own, session 006) | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-383 | partial | M3 | B | Connect liveness: the server now closes a socket silent for 90 s and client-core reconnects after 90 s without a frame, so a dozing phone no longer stays in the device list as a ghost; a transfer to a device that never starts still claims it plays (no start acknowledgement) | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-384 | missing | M8 | B | The catalogue link sweep's slow statement (`SELECT typeof(t.sp_id) …` on the live file) is the shared head of every catalogue lookup; which tail was slow, and its plan, need the real file | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-385 | missing | M8 | B | The catalogue reader still orders by popularity (`by_isrc`, the text lookups' `MAX_ROWS`); the owner said "dont use popularity" (2026-12-14, about pictures): ask whether that covers lookups | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-386 | missing | M6 | C | Discover's "didn't answer" lines: one per provider at the top of the page; the owner wants one quiet line or an indicator (the web UI work; the data is `providers[].outcome`) | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-387 | missing | M8 | B | Later (owner, 2026-12-14): song recommendations from the catalogue's audio features, and a stronger catalogue voice in artist suggestions | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-388 | missing | M8 | C | An artist page from MusicBrainz asks for up to ~30 pictures at once on its first view, paced one source request at a time (`Web` interval): the first view fills in over seconds; a background prefetch of the suggested artists' and albums' pictures would hide it | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
 | G-314 | partial | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 **Built (2026-12-13):** `GET /api/discover/home` with artists for you, albums you don't have, songs to try and rediscover, in the TUI and the web. Left: the radar | [TUI](design/TUI.md) |
 | G-315 | partial | M8 | B | The demo (`docs/scripts/tui-demo.sh`) runs with every stream source on: YouTube Music, YouTube, SoundCloud, Bandcamp (owner, 2026-12-12); today it starts `chorusd` without setting up the extractor **Written, not yet run (2026-12-12):** the script builds the extractor's environment with uv from the lock and turns every source on; `--no-streams` leaves them off | [TUI](design/TUI.md) |
 | G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |
@@ -423,3 +432,4 @@ _Updated after session-017 — 2026-12-12 (G-245 done, G-057 partial, G-330–G-
 _Updated after session-017 — 2026-12-13 (G-181, G-183, G-314 partial: REFACTOR-discovery-unified)._
 _Updated in session-022 — 2026-12-14 (G-369–G-378: one catalogue)._
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (G-400–G-405: the desktop Flatpak)._
+_Updated in session-020 — 2026-12-14 (G-380–G-388: the backend half of the owner's web feedback)._

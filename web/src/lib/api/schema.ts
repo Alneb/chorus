@@ -3248,6 +3248,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cover/record/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of an album or artist the library doesn't have (`record_path`): the Cover Art
+         *     Archive's, Wikidata's, fanart.tv's or the catalogue file's, fetched once and kept by chorusd.
+         */
+        get: operations["record_cover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cover/{id}": {
         parameters: {
             query?: never;
@@ -4035,6 +4055,11 @@ export interface components {
             id?: components["schemas"]["ArtistUid"] | null;
             mbid: string;
             name: string;
+            /**
+             * @description Their picture, served by chorusd: the library's, else their MusicBrainz record's (Wikidata,
+             *     fanart.tv, the catalogue file through their Spotify page).
+             */
+            picture_url?: string | null;
         };
         /**
          * @description `GET /api/discover/home`: the shelves that have something, in the order to show them. A client
@@ -4494,6 +4519,11 @@ export interface components {
             complete: boolean;
             list_from: string;
             name: string;
+            /**
+             * @description Their picture, served by chorusd: the library's, else their record's (Wikidata, fanart.tv,
+             *     the catalogue file).
+             */
+            picture_url?: string | null;
         };
         /** @description One song of an album's list. */
         FullTrackDto: {
@@ -16247,6 +16277,47 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    record_cover: {
+        parameters: {
+            query?: {
+                /** @description Its side in pixels, rounded up to the next thumbnail size. */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

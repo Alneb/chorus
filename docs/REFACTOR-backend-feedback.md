@@ -106,10 +106,18 @@ its own breaker).
   every catalogue lookup; the log line doesn't say which tail. Without the file here it can't be planned:
   G-384.
 
-## 5. Not done here, and why
+## 5. Open ends
 
-* **Streaming versions (item 9)** and **the identification questions (item 7)**: see G-381 and G-382.
-* **Connect on the phone (item 11)**: the cause is the phone layout, which renders no device picker
-  (the web UI's part); the client-core side is G-383.
+| Gap | What |
+|---|---|
+| G-380 | Connect on the phone: no device picker in the phone layout (the web UI's part) |
+| G-381 | Streaming versions: the order is fixed, a "different version" label is not |
+| G-382 | The identification questions: counted by `docs/scripts/review-classes.sql` on the live copy first |
+| G-383 | Connect liveness: done both ways; a transfer still isn't acknowledged |
+| G-384 | The catalogue sweep's slow statement needs the real file |
+| G-385 | The catalogue's lookups still order by popularity |
+| G-386 | Discover's provider lines (the web UI's part) |
+| G-387 | Recommendations from audio features, later |
+| G-388 | A MusicBrainz artist page's first view fills its pictures in over seconds |
 
 _Updated in session-020 — 2026-12-14 (written)._

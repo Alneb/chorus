@@ -179,3 +179,14 @@ in [Flathub's image](https://github.com/flathub-infra/actions-images) with `--in
 copied beyond the manifest shape. Design: [design/APP.md §8](design/APP.md#8-the-desktop-app-as-a-flatpak).
 
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop Flatpak)._
+
+## The owner's web feedback, backend half (session 020)
+
+Studied, not copied (docs/REFACTOR-backend-feedback.md): Navidrome (GPL-3.0) serves cover art with a
+long `Cache-Control` under URLs that change only with the picture, which is what the windowed picture
+URLs do; Jellyfin (GPL-2.0-only, inspiration only) keys image URLs by a tag of the picture for the same
+reason; Lidarr (GPL-3.0) and Picard (GPL-2.0-or-later) take album art from the Cover Art Archive's
+release-group front and artist art from fanart.tv, the order the outside pictures follow. The
+circuit-breaker shape (closed, open, half-open probe) was already Hystrix's; what changed is who counts a
+failure. The catalogue's image tables are read as CATALOGUE.md §4 lays them out.
+_Updated in session-020 — 2026-12-14 (pictures, caching, the extractor's queue)._
