@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 01:37:47 CET
+Last regenerated: 2026-12-14 01:39:43 CET
 
 ## Summary
 
-- Commits: 835
+- Commits: 837
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-14 01:37:47 CET
 ## Graph
 
 ```
-* 114b67ce 2026-12-14 alneb  (HEAD -> main) fix(extract): the memory cap measures PSS, not summed RSS (each deno's shared libraries were counted again: 332 MiB RSS was 62 MiB PSS)
+* b1035422 2026-12-14 alneb  (HEAD -> main) fix(web): lyrics already shown open instantly (kept per recording for the tab)
+* a325c6f8 2026-12-14 alneb  docs: history
+* 114b67ce 2026-12-14 alneb  fix(extract): the memory cap measures PSS, not summed RSS (each deno's shared libraries were counted again: 332 MiB RSS was 62 MiB PSS)
 * 6505c1f7 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
 * 7d8d08a3 2026-12-14 alneb  fix: the server's first night — Settings in tabs with an account menu and a signed-out page; apps sign out (their key revoked); playlist search and a folder/flat switch; playlist songs not in the library get their streams looked up in the background; the extractor's memory restart retries its requests (cap 1.5 GiB) instead of pausing YouTube Music; album songs keep the album's cover; round artist pictures; Firefox swipe back/forward; Last.fm API key from a file
 * 0341df18 2026-12-13 alneb  docs: history
@@ -1568,6 +1570,22 @@ Last regenerated: 2026-12-14 01:37:47 CET
 ```
 
 ## Commits with stats
+
+### b1035422 — fix(web): lyrics already shown open instantly (kept per recording for the tab)
+
+- Author: alneb
+- Date: 2026-12-14
+
+ web/src/lib/ui/Lyrics.svelte | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+### a325c6f8 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 26 ++++++++++++++++++++++----
+ 1 file changed, 22 insertions(+), 4 deletions(-)
 
 ### 114b67ce — fix(extract): the memory cap measures PSS, not summed RSS (each deno's shared libraries were counted again: 332 MiB RSS was 62 MiB PSS)
 
@@ -14258,6 +14276,6 @@ Last regenerated: 2026-12-14 01:37:47 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 1]
+## main...origin/main [adelante 3]
  M docs/HISTORY.md
 ```
