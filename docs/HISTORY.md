@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 15:33:51 CET
+Last regenerated: 2026-12-14 15:40:54 CET
 
 ## Summary
 
-- Commits: 859
+- Commits: 865
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,36 +13,41 @@ Last regenerated: 2026-12-14 15:33:51 CET
 ## Graph
 
 ```
-*   807c821c 2026-12-14 alneb  (HEAD -> main) Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
+*   9fe3011f 2026-12-14 alneb  (HEAD -> main) Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
 |\  
-| * ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
-| * 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
-| * d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
-| *   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
+| * 65584bb7 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
+| *   6e826195 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a5bf955cc0012508f
 | |\  
-| * | eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
-| * | 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+| * | 7b136491 2026-12-14 alneb  fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
+| * | 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+* | | a97b81e6 2026-12-14 alneb  docs: history
+* | |   807c821c 2026-12-14 alneb  Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
+|\ \ \  
+| * | | ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
+| * | | 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
+| * | | d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
+| * | |   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
+| |\ \ \  
+| | | |/  
+| | |/|   
+| * | | eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
+| * | | 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+| | |/  
+| |/|   
 * | | 2b3ed4ac 2026-12-14 alneb  docs: history
 * | | 035ccbdb 2026-12-14 alneb  fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
 | |/  
 |/|   
-| | *   6e826195 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) Merge branch 'main' into worktree-agent-a5bf955cc0012508f
-| | |\  
-| |_|/  
-|/| |   
-* | | b8bf0cdf 2026-12-14 alneb  docs: history
-* | | f6ee0324 2026-12-14 alneb  feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
-* | | 346ba67a 2026-12-14 alneb  docs: history
-* | |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
-|\ \ \  
-| * | | 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
-| * | | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
-| |/ /  
-* | | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
-* | | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
-|/ /  
-| * 7b136491 2026-12-14 alneb  fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
-| * 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+* | b8bf0cdf 2026-12-14 alneb  docs: history
+* | f6ee0324 2026-12-14 alneb  feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
+* | 346ba67a 2026-12-14 alneb  docs: history
+* |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
+|\ \  
+| * | 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD, worktree-agent-a97dbb8d9a240973d, worktree-agent-a8c4102b77fcf5ed1, worktree-agent-a70610c84a2e0cab1) docs: history
+| * | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
+| |/  
+* | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+* | 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
 |/  
 * e623994c 2026-12-14 alneb  docs: history
 * cf7d680c 2026-12-14 alneb  feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
@@ -1612,6 +1617,27 @@ Last regenerated: 2026-12-14 15:33:51 CET
 
 ## Commits with stats
 
+### 9fe3011f — Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 65584bb7 — style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-server/src/suggesting.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### a97b81e6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 120 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 114 insertions(+), 6 deletions(-)
+
 ### 807c821c — Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
 
 - Author: alneb
@@ -1729,6 +1755,24 @@ Last regenerated: 2026-12-14 15:33:51 CET
  web/src/pages/Links.svelte                         |   2 +-
  39 files changed, 966 insertions(+), 50 deletions(-)
 
+### 6e826195 — Merge branch 'main' into worktree-agent-a5bf955cc0012508f
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 7b136491 — fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-api/tests/it/common/mod.rs | 22 +++++++---
+ crates/chorus-api/tests/it/modes.rs      | 68 +++++++++++++++++++++++++++---
+ crates/chorus-auth/src/device_flow.rs    |  5 ++-
+ crates/chorus-auth/src/oidc.rs           | 72 ++++++++++++++++++++++++--------
+ docs/GAPS.md                             |  7 ++--
+ docs/design/AUTH.md                      |  3 ++
+ 6 files changed, 143 insertions(+), 34 deletions(-)
+
 ### b8bf0cdf — docs: history
 
 - Author: alneb
@@ -1832,6 +1876,20 @@ Last regenerated: 2026-12-14 15:33:51 CET
  web/src/lib/ui/actions.ts         | 35 ++++++++++++++++++----
  web/src/pages/History.svelte      | 36 +++++++----------------
  5 files changed, 108 insertions(+), 36 deletions(-)
+
+### 5f883569 — fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-providers/src/http.rs                | 180 ++++++++++++++++++++-
+ crates/chorus-providers/src/listenbrainz.rs        |  85 ++++++++--
+ .../chorus-providers/tests/it/bounded_answers.rs   |  31 ++++
+ .../chorus-providers/tests/it/listenbrainz_sink.rs |   5 +-
+ crates/chorus-server/src/suggesting.rs             | 128 ++++++++++++---
+ docs/REFACTOR-discovery-unified.md                 |   8 +
+ docs/design/SINKS-IMPORTS.md                       |   4 +
+ 7 files changed, 406 insertions(+), 35 deletions(-)
 
 ### 185760a8 — feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
 
@@ -14815,6 +14873,9 @@ Last regenerated: 2026-12-14 15:33:51 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 15]
+## main...origin/main [adelante 21]
+ M apps/chorus/android/MainActivity.kt
+ M apps/chorus/build.sh
  M docs/HISTORY.md
+?? apps/chorus/android/chorus-rules.pro
 ```
