@@ -86,22 +86,40 @@ async fn answers_are_typed_and_warnings_become_health() {
 }
 
 #[tokio::test]
-async fn a_hang_times_out_and_two_restart_the_process() {
+async fn slow_requests_alone_never_restart_a_process_that_answers_a_ping() {
     let dir = tempfile::tempdir().unwrap();
     let starts = dir.path().join("starts");
     let x = Extractor::new(launch_with(dir.path(), &[("FAKE_STARTS", starts.to_str().unwrap())]));
     x.start().await.unwrap();
-    // The search deadline is 5 s: two hangs in a row, then the process is killed.
+    // Two searches past their 5 s deadline: the process is pinged, answers, and stays.
     for _ in 0..2 {
         assert!(matches!(x.ask(&search("hang")).await, Err(ExtractError::Timeout(_))));
     }
-    assert_eq!(x.status().counters.restarts, 1);
-    // The next request waits out the 1 s backoff, then starts a new process.
+    assert_eq!(x.status().counters.restarts, 0);
+    assert!(x.ask(&search("ok")).await.is_ok(), "the same process answers");
+    assert_eq!(std::fs::read_to_string(&starts).unwrap().lines().count(), 1);
+    x.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_process_that_answers_nothing_is_restarted() {
+    let dir = tempfile::tempdir().unwrap();
+    let starts = dir.path().join("starts");
+    let x = Extractor::new(launch_with(dir.path(), &[("FAKE_STARTS", starts.to_str().unwrap())]));
+    x.start().await.unwrap();
+    for q in ["freeze", "ok"] {
+        assert!(matches!(x.ask(&search(q)).await, Err(ExtractError::Timeout(_))));
+    }
+    assert_eq!(x.status().counters.restarts, 1, "the ping went unanswered");
+    // While it backs off, requests are told it is busy (no provider's breaker counts that).
     let mut ok = false;
     for _ in 0..30 {
-        if x.ask(&search("ok")).await.is_ok() {
-            ok = true;
-            break;
+        match x.ask(&search("ok")).await {
+            Ok(_) => {
+                ok = true;
+                break;
+            }
+            Err(e) => assert!(matches!(e, ExtractError::Busy(_)), "{e:?}"),
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
@@ -135,8 +153,8 @@ async fn a_protocol_mismatch_or_a_missing_interpreter_is_broken_health_not_a_pan
     let x = Extractor::new(launch_with(dir.path(), &[("FAKE_PROTOCOL", "99")]));
     assert!(matches!(x.start().await, Err(ExtractError::Unavailable(m)) if m.contains("protocol 99")));
     assert!(matches!(x.status().health, ExtractorHealth::Broken { .. }));
-    // During the backoff, requests fail fast as Unavailable.
-    assert!(matches!(x.ask(&search("ok")).await, Err(ExtractError::Unavailable(_))));
+    // During the backoff, requests fail fast as Busy: the sidecar's trouble, not a provider's.
+    assert!(matches!(x.ask(&search("ok")).await, Err(ExtractError::Busy(_))));
 
     let mut l = launch(dir.path());
     l.python = dir.path().join("no-such-python");
@@ -167,15 +185,18 @@ async fn the_adapters_turn_answers_into_typed_hits() {
 #[tokio::test]
 async fn a_dead_provider_opens_its_breaker_without_touching_the_other() {
     let dir = tempfile::tempdir().unwrap();
-    // Two supervisors: one whose interpreter doesn't exist (a dead provider), one healthy.
-    let mut dead = launch(dir.path());
-    dead.python = dir.path().join("no-such-python");
+    // Two supervisors: one whose provider answers only breakage, one healthy. (A sidecar that
+    // can't start is no provider's failure: it backs off by itself, as `Busy`.)
+    let mode = dir.path().join("mode");
+    std::fs::write(&mode, "broken").unwrap();
+    std::fs::create_dir_all(dir.path().join("dead")).unwrap();
+    let dead = launch_with(&dir.path().join("dead"), &[("FAKE_MODE_FILE", mode.to_str().unwrap())]);
     let policy = BreakerPolicy { failures: 2, window: Duration::from_secs(60), open_for: Duration::from_secs(300) };
     let broken = Guarded::with_policy(youtube::new(Extractor::new(dead)), policy, 100);
     let healthy = Guarded::with_policy(YtMusic::new(Extractor::new(launch(dir.path()))), policy, 100);
     let q = SearchQuery::new("karma police", 5).unwrap();
     for _ in 0..2 {
-        assert!(matches!(broken.search(&q, Kinds::TRACKS).await, Err(StreamError::Unavailable(..))));
+        assert!(matches!(broken.search(&q, Kinds::TRACKS).await, Err(StreamError::Broken(..))));
     }
     assert!(matches!(broken.search(&q, Kinds::TRACKS).await, Err(StreamError::CircuitOpen(ProviderId::YouTube, _))));
     assert!(matches!(broken.health().await.state, ProviderState::Paused { .. }));
