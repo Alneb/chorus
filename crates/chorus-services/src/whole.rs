@@ -514,8 +514,20 @@ impl Whole<'_> {
 
     /// An artist with every album.
     pub async fn artist(&self, at: &ArtistAt) -> Result<FullArtist> {
+        self.artist_with(at, Patience::Page).await
+    }
+
+    /// [`Whole::artist`] for background work: waits for the metadata sources however long they
+    /// take, and never searches the streaming providers for an artist of ours (the day's albums
+    /// to try read 40 artists; with a loaded MusicBrainz each fell back to provider searches, a
+    /// burst that stalled the shared extractor on the live server, 2026-12-14).
+    pub async fn artist_patiently(&self, at: &ArtistAt) -> Result<FullArtist> {
+        self.artist_with(at, Patience::Background).await
+    }
+
+    async fn artist_with(&self, at: &ArtistAt, patience: Patience) -> Result<FullArtist> {
         match at {
-            ArtistAt::Ours(uid) => self.artist_of_ours(*uid).await,
+            ArtistAt::Ours(uid) => self.artist_of_ours(*uid, patience).await,
             ArtistAt::Provider(p) => {
                 let a = self.discover.artist(p).await.map_err(unanswered)?;
                 let (name, from) = (a.name.clone(), ListFrom::Provider(p.provider()));
@@ -545,7 +557,7 @@ impl Whole<'_> {
     pub async fn artist_named(&self, name: &str) -> Result<FullArtist> {
         let key = NameKey::artist(name);
         if let Some(uid) = self.store.artist_of_name(&key).await? {
-            return self.artist_of_ours(uid).await;
+            return self.artist_of_ours(uid, Patience::Page).await;
         }
         let kinds = Kinds { tracks: false, albums: true, artists: true };
         let answer = self.discover.search(name, kinds, NAMED_ROWS, SEARCH_WAIT).await?;
@@ -573,7 +585,7 @@ impl Whole<'_> {
         self.shelf(ArtistAt::Provider(at), name.to_owned(), cards, from, None, false).await
     }
 
-    async fn artist_of_ours(&self, uid: ArtistUid) -> Result<FullArtist> {
+    async fn artist_of_ours(&self, uid: ArtistUid, patience: Patience) -> Result<FullArtist> {
         let id = self.store.resolve_uid(uid).await?.id().ok_or(ServiceError::NotFound("artist"))?;
         let row = self.store.artist(id).await?.ok_or(ServiceError::NotFound("artist"))?;
         let ours = self.store.albums_by_artist(id, Editions::Front).await?;
@@ -585,13 +597,18 @@ impl Whole<'_> {
                 let Some(record) = record_of_artist(&store, &m, id, &albums).await? else { return Ok(None) };
                 Ok::<_, MetadataError>(Some((m.albums_of_record(&record).await?, record.source)))
             };
-            if let Some((albums, source)) = in_time(asked).await?.flatten() {
+            let answer = match patience {
+                Patience::Page => in_time(asked).await?.flatten(),
+                Patience::Background => quietly(asked.await)?.flatten(),
+            };
+            if let Some((albums, source)) = answer {
                 list = (albums.into_iter().filter_map(record_card).collect(), ListFrom::Source(source));
             }
         }
         let complete = list.1 != ListFrom::Ours;
         // Nobody who lists everything knows them (yet): a provider's page has at least the main albums.
-        if !complete && let Some((from, cards)) = self.provider_artist(&row.name, &ours).await {
+        let searches = patience == Patience::Page;
+        if !complete && searches && let Some((from, cards)) = self.provider_artist(&row.name, &ours).await {
             list = (cards, ListFrom::Provider(from));
         }
         self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await
@@ -792,6 +809,15 @@ fn album_card(h: RemoteHit, kind: &str) -> Option<AlbumCard> {
         held: 0,
         thumbnail: h.thumbnail,
     })
+}
+
+/// Who waits for an artist's page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Patience {
+    /// A person: the sources get [`SOURCE_WAIT`], then the providers are asked.
+    Page,
+    /// A background job: the sources get all the time they need; no provider is asked.
+    Background,
 }
 
 /// A source's answer, when it comes soon enough.

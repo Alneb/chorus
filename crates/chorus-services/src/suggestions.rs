@@ -135,7 +135,7 @@ impl Recommend<'_> {
                 },
             };
             // One artist nobody answers for leaves the others.
-            let page = match whole.artist(&at).await {
+            let page = match whole.artist_patiently(&at).await {
                 Ok(page) => page,
                 Err(e) => {
                     debug!(%artist, error = %e, "no albums to suggest");
