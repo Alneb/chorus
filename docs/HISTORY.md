@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 01:36:44 CET
+Last regenerated: 2026-12-14 01:37:47 CET
 
 ## Summary
 
-- Commits: 833
+- Commits: 835
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,8 +13,10 @@ Last regenerated: 2026-12-14 01:36:44 CET
 ## Graph
 
 ```
-* 7d8d08a3 2026-12-14 alneb  (HEAD -> main) fix: the server's first night — Settings in tabs with an account menu and a signed-out page; apps sign out (their key revoked); playlist search and a folder/flat switch; playlist songs not in the library get their streams looked up in the background; the extractor's memory restart retries its requests (cap 1.5 GiB) instead of pausing YouTube Music; album songs keep the album's cover; round artist pictures; Firefox swipe back/forward; Last.fm API key from a file
-* 0341df18 2026-12-13 alneb  (origin/main, origin/HEAD) docs: history
+* 114b67ce 2026-12-14 alneb  (HEAD -> main) fix(extract): the memory cap measures PSS, not summed RSS (each deno's shared libraries were counted again: 332 MiB RSS was 62 MiB PSS)
+* 6505c1f7 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+* 7d8d08a3 2026-12-14 alneb  fix: the server's first night — Settings in tabs with an account menu and a signed-out page; apps sign out (their key revoked); playlist search and a folder/flat switch; playlist songs not in the library get their streams looked up in the background; the extractor's memory restart retries its requests (cap 1.5 GiB) instead of pausing YouTube Music; album songs keep the album's cover; round artist pictures; Firefox swipe back/forward; Last.fm API key from a file
+* 0341df18 2026-12-13 alneb  docs: history
 * f0d81604 2026-12-13 alneb  fix(oidc): an ID token without the username or groups is completed from the IdP's userinfo endpoint (Authelia 4.39+ leaves them out; the first real login was refused for it)
 * 93d61767 2026-12-13 alneb  docs: history
 * 3d62e9e9 2026-12-13 alneb  fix(image): ship requirements-deps.txt beside the extractor so its self-updates work; the no-sandbox warning says why (forced, or nothing usable)
@@ -1566,6 +1568,22 @@ Last regenerated: 2026-12-14 01:36:44 CET
 ```
 
 ## Commits with stats
+
+### 114b67ce — fix(extract): the memory cap measures PSS, not summed RSS (each deno's shared libraries were counted again: 332 MiB RSS was 62 MiB PSS)
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-providers/src/extract/proc.rs | 22 +++++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+### 6505c1f7 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 62 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 57 insertions(+), 5 deletions(-)
 
 ### 7d8d08a3 — fix: the server's first night — Settings in tabs with an account menu and a signed-out page; apps sign out (their key revoked); playlist search and a folder/flat switch; playlist songs not in the library get their streams looked up in the background; the extractor's memory restart retries its requests (cap 1.5 GiB) instead of pausing YouTube Music; album songs keep the album's cover; round artist pictures; Firefox swipe back/forward; Last.fm API key from a file
 
