@@ -93,6 +93,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 lofty = "0.26"
 walkdir = "2"
+# Library changes: inotify (fanotify on macOS, ReadDirectoryChangesW on Windows) behind one API.
+notify = "8"
 chorus-services = { path = "crates/chorus-services" }
 clap = { version = "4", features = ["derive", "env"] }
 anyhow = "1"

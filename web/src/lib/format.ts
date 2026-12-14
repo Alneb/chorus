@@ -51,6 +51,14 @@ export function streams(t: Track): string | undefined {
   return t.streamed === null || t.streamed === undefined ? undefined : PROVIDERS[t.streamed];
 }
 
+/** The format with its source: "AAC 256 · YouTube Music". A stream's codec is the provider's
+ * usual one until it first plays (`codec_known`), so until then only the source is said. */
+export function formatFrom(t: Track): string {
+  const from = streams(t);
+  if (from === undefined) return format(t);
+  return t.codec_known === false ? from : `${format(t)} · ${from}`;
+}
+
 /** Where a song list comes from, named as people know it. */
 export function source(from: string): string {
   const names: Record<string, string> = {

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Where a song plays from (owner, 2026-12-14, item 5): a file of the library, or a streaming service
-  // and which one. One mark on every song row, as Plexamp, Feishin and Symfonium mark the songs a
+  // and which one: a disc or the stream mark, as the format cell first drew them. One mark on every song row, as Plexamp, Feishin and Symfonium mark the songs a
   // server streams; the words are in its tooltip and for screen readers.
   import type { Schemas } from "../api/client";
   import { provider } from "../format";
@@ -16,7 +16,7 @@
 </script>
 
 <span class="source" class:streamed={streamed !== null && streamed !== undefined} title={what} role="img" aria-label={what}>
-  <Icon name={streamed === null || streamed === undefined ? "file" : "stream"} size={14} />
+  <Icon name={streamed === null || streamed === undefined ? "disc" : "stream"} size={14} />
   {#if named}<span class="cut">{streamed === null || streamed === undefined ? "Your file" : provider(streamed)}</span>{/if}
 </span>
 

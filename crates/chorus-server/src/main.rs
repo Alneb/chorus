@@ -159,6 +159,8 @@ struct ServeArgs {
     /// Scan the library before serving.
     #[arg(long)]
     scan: bool,
+    #[command(flatten)]
+    watching: WatchArgs,
     /// Where stream transcodes are cached (default: `transcode-cache/` next to the database).
     #[arg(long, env = "CHORUS_TRANSCODE_CACHE")]
     transcode_cache: Option<PathBuf>,
@@ -222,6 +224,16 @@ struct ServeArgs {
     discover: chorus_server::discover::DiscoverArgs,
 }
 
+/// The library watcher (`--watch`), its own group like the metadata flags.
+#[derive(Debug, clap::Args)]
+struct WatchArgs {
+    /// Watch the library directories and scan when their files change: a burst becomes one scan
+    /// after a quiet moment, and scans never overlap. `--watch false` (or `CHORUS_WATCH=false`)
+    /// leaves only the start-up scan and the ones a person asks for.
+    #[arg(long, env = "CHORUS_WATCH", default_value_t = true, action = clap::ArgAction::Set)]
+    watch: bool,
+}
+
 /// A path next to the database file (caches and spools live with the data, not in `/tmp`).
 fn beside_db(db: &std::path::Path, name: &str) -> std::path::PathBuf {
     db.parent().unwrap_or_else(|| std::path::Path::new(".")).join(name)
@@ -283,6 +295,7 @@ async fn serve(
         root,
         listen,
         scan,
+        watching,
         transcode_cache,
         transcode_cache_mib,
         art_cache,
@@ -319,8 +332,7 @@ async fn serve(
     if scan {
         scan_dirs_and_relink(store, &ears).await?;
     }
-    let warm_ms = store.warm().await?;
-    tracing::info!(warm_ms, "store warmed up");
+    tracing::info!(warm_ms = store.warm().await?, "store warmed up");
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
     let measuring = loudness.measuring(store, &ffmpeg);
     let (transcoder, art) = open_caches(ffmpeg, (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
@@ -356,7 +368,7 @@ async fn serve(
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
-        scans,
+        scans: scans.clone(),
         root,
         transcoder,
         art: art.clone(),
@@ -380,7 +392,7 @@ async fn serve(
     let discovering = chorus_server::discover::background(&api, db, metadata.clone(), &key_file)?;
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
-    let background = Background::start(store, &scrobbles, sealer()?, &sink_config, &settings, sweeps, lrclib_sweep);
+    let background = Background::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
@@ -515,31 +527,36 @@ struct Background {
     /// The metadata and loudness sweeps.
     sweeps: Vec<Sweeping>,
     lyrics: Option<FetchingLyrics>,
+    /// Scans the files as they change; `None` with `--watch false`.
+    watcher: Option<chorus_server::watcher::Watcher>,
 }
 
 impl Background {
+    /// The tasks that run beside the server, from what the API holds: one wiring point.
     fn start(
-        store: &Store,
-        scrobbles: &chorus_services::scrobble::Scrobbles,
+        api: &ApiState,
         sealer: chorus_auth::seal::Sealer,
         sink_config: &Arc<sinks::SinkConfig>,
-        settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
         sweeps: Vec<Sweeping>,
         // LRCLIB's client (shared with on-demand lookups) and the sweep's period; `None`: off.
         lrclib_sweep: Option<(Arc<chorus_server::lyrics::LrclibLookup>, std::time::Duration)>,
+        watch: bool,
     ) -> Self {
+        let store = api.store.clone();
         Self {
             // Expired sessions and the playlist-entry re-match, hourly.
             housekeeping: chorus_server::housekeeping::Housekeeping::start(store.clone()),
             // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
-            forwarding: sinks::Forwarding::start(scrobbles, sealer, sink_config, settings.subscribe()),
+            forwarding: sinks::Forwarding::start(&api.scrobbles, sealer, sink_config, api.server_settings.subscribe()),
             // The playlist file mirror (after the startup scan, so new library files are matched
             // first); paused while its period is 0.
-            mirroring: Mirroring::start(store.clone(), settings.subscribe()),
+            mirroring: Mirroring::start(store.clone(), api.server_settings.subscribe()),
             sweeps,
             // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
             // The same client as on-demand lookups, so both share its pacing.
             lyrics: lrclib_sweep.map(|(c, every)| FetchingLyrics::start(store.clone(), c, every)),
+            // The files as they change (owner, 2026-12-14): a scan after a quiet moment.
+            watcher: watch.then(|| chorus_server::watcher::Watcher::start(store.clone(), api.scans.clone())),
         }
     }
 
@@ -552,6 +569,9 @@ impl Background {
         }
         if let Some(l) = self.lyrics {
             l.stop().await;
+        }
+        if let Some(w) = self.watcher {
+            w.stop().await;
         }
     }
 }

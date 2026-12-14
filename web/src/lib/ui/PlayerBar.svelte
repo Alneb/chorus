@@ -1,6 +1,6 @@
 <script lang="ts">
   // Three groups (STYLE.md §6): the song; the controls over the position; where and how loud.
-  import { format } from "../format";
+  import { formatFrom } from "../format";
   import { player } from "../player";
   import { prefs, type Panel } from "../prefs.svelte";
   import { router } from "../router.svelte";
@@ -55,7 +55,7 @@
         <span class="about">
           <span class="title cut"><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></span>
           <small class="cut"><To to={artistTo(t.artist_id)}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></small>
-          <small class="cut faint"><Source streamed={t.streamed} named /> · {format(t)}</small>
+          <small class="cut faint"><Source streamed={t.streamed} /> {formatFrom(t)}</small>
         </span>
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
       {:else}

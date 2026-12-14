@@ -15,7 +15,7 @@ use chorus_auth::ServerKey;
 use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
 use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::time::UnixMs;
-use chorus_services::discover::cover::{fetch_found, found_path, open_found};
+use chorus_services::discover::cover::{Picture, fetch_found, found_path, open_found};
 use chorus_services::discover::hits::{hit_cover, sign_hit};
 use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
@@ -148,7 +148,7 @@ pub(crate) fn hit_dto(h: &RemoteHit, key: &ServerKey, now: UnixMs) -> RemoteHitD
         album: h.album.clone(),
         duration_ms: h.duration_ms,
         year: h.year,
-        cover_url: h.thumbnail.as_deref().and_then(|p| found_path(key, p, h.provider())),
+        cover_url: h.thumbnail.as_deref().and_then(|p| found_path(key, &Picture::provider(h.provider(), p))),
         explicit: h.explicit,
         version: h.version,
         album_type: h.album_type.clone(),

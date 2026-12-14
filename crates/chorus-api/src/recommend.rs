@@ -11,7 +11,7 @@ use chorus_domain::time::UnixMs;
 use chorus_services::discover::cover::found_path;
 use chorus_services::recommend::{NamedArtist, Related, RelatedArtist, SuggestedArtist};
 use chorus_services::suggestions::{AlbumToTry, SongToTry};
-use chorus_services::whole::{AlbumAt, Whole};
+use chorus_services::whole::Whole;
 use chorus_wire::discover::{
     ArtistRelation, DiscoverArtist, DiscoverHome, DismissArtist, RelatedArtistDto, RelatedBy, Shelf, SuggestedAlbumDto,
     SuggestedArtistDto,
@@ -66,14 +66,11 @@ fn suggested_dto(s: SuggestedArtist) -> SuggestedArtistDto {
     }
 }
 
-/// Nothing is asked of a provider here: the day's albums were found in the background.
+/// Nothing is asked of a provider here: the day's albums were found in the background, their
+/// covers with them.
 fn album_to_try_dto(state: &ApiState, a: AlbumToTry) -> SuggestedAlbumDto {
-    let from = match a.at.parse() {
-        Ok(AlbumAt::Provider(p)) => Some(p.provider()),
-        Ok(AlbumAt::Ours(_) | AlbumAt::Record(_)) | Err(_) => None,
-    };
     SuggestedAlbumDto {
-        cover_url: a.thumbnail.zip(from).and_then(|(picture, from)| found_path(&state.key, &picture, from)),
+        cover_url: a.thumbnail.as_ref().and_then(|picture| found_path(&state.key, picture)),
         at: a.at,
         title: a.title,
         artist: a.artist,

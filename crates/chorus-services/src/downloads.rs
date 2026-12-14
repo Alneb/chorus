@@ -343,6 +343,7 @@ mod tests {
             year: Some(1970),
             duration_ms: Some(8_000),
             codec: chorus_domain::audio::Codec::Opus,
+            codec_known: false,
             bitrate_kbps: None,
             loudness: None,
             source: chorus_store::RowSource::Stream(chorus_domain::stream::ProviderId::YtMusic),

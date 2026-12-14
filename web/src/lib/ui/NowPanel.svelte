@@ -1,7 +1,7 @@
 <script lang="ts">
   // The right pane: the song's cover, then what follows, its words or its facts.
   import { recording } from "../data";
-  import { clock, format } from "../format";
+  import { clock, formatFrom } from "../format";
   import { player } from "../player";
   import { prefs, type Panel } from "../prefs.svelte";
   import { href } from "../router.svelte";
@@ -44,7 +44,7 @@
             <dt>Rating</dt><dd><Stars of={{ kind: "recording", id: t.recording }} title={t.title} /></dd>
             <dt>Album</dt><dd><a href={href({ page: "album", id: t.album_id })}>{t.album}</a></dd>
             {#if t.year !== null && t.year !== undefined}<dt>Year</dt><dd>{t.year}</dd>{/if}
-            <dt>Plays from</dt><dd><Source streamed={t.streamed} named /> · {format(t)}</dd>
+            <dt>Plays from</dt><dd><Source streamed={t.streamed} /> {formatFrom(t)}</dd>
             <dt>Length</dt><dd>{clock(t.duration_ms)}</dd>
             {#if r.credit.length > 0}
               <dt>Artists</dt>

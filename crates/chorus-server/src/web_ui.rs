@@ -73,8 +73,7 @@ async fn keep(mut res: Response) -> Response {
 fn answer(method: &Method, path: &str, page: String) -> Response {
     let mut parts = path.trim_start_matches('/').split('/');
     let ours = parts.next().is_some_and(|first| OURS.contains(&first));
-    let a_file = path.rsplit('/').next().is_some_and(|last| last.contains('.'));
-    if ours || a_file || !matches!(*method, Method::GET | Method::HEAD) {
+    if ours || names_a_file(path) || !matches!(*method, Method::GET | Method::HEAD) {
         return StatusCode::NOT_FOUND.into_response();
     }
     let headers = [
@@ -84,6 +83,18 @@ fn answer(method: &Method, path: &str, page: String) -> Response {
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ];
     (headers, Html(page)).into_response()
+}
+
+/// A request for a file rather than a page: a literal extension in the last segment. The UI encodes
+/// each route parameter into one segment (`/found/album/bandcamp%3Ahttps%3A%2F%2Fhost%2Falbum%2Fx`),
+/// and an id names a host, so its dots must never turn the page into a missing file. A browser asks
+/// for a missing file by its literal name, so an encoded segment is always a parameter.
+fn names_a_file(path: &str) -> bool {
+    let last = path.rsplit('/').next().unwrap_or_default();
+    if last.contains('%') {
+        return false;
+    }
+    last.rsplit_once('.').is_some_and(|(_, ext)| !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 #[cfg(test)]
@@ -96,7 +107,15 @@ mod tests {
 
     #[test]
     fn pages_are_answered_server_paths_and_files_are_not() {
-        for path in ["/", "/albums", "/album/0190f0c0-0000-7000-8000-000000000001", "/pair"] {
+        for path in [
+            "/",
+            "/albums",
+            "/album/0190f0c0-0000-7000-8000-000000000001",
+            "/pair",
+            // A found album's address: one encoded segment whose host has dots (owner, 2026-12-14).
+            "/found/album/bandcamp%3Ahttps%3A%2F%2Fstillfools.bandcamp.com%2Falbum%2Fstill-fools",
+            "/found/artist/bandcamp%3Ahttps%3A%2F%2Fstillfools.bandcamp.com",
+        ] {
             assert_eq!(status(&Method::GET, path), 200, "{path}");
         }
         for path in ["/api/nothing", "/rest/x/y", "/stream", "/robots.txt", "/old/app.js"] {

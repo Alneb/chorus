@@ -140,8 +140,8 @@ art and the choices are in [REFACTOR-phone-ui.md](../REFACTOR-phone-ui.md).
   two-line "title / artist · album". Song rows, the queue, the player bar, the Now page and panel,
   Home, History, album cards and stream rows use them. A click on a link inside a row never also
   plays or picks the row (`onLink`).
-- **Where a song plays from** (item 5): `Source.svelte`, a drive for a file in the library, the
-  stream mark in the accent colour and the service's name for a stream. It reads the track's
+- **Where a song plays from** (item 5): `Source.svelte`, a disc for a file in the library (the mark b16c6d41 gave the format cell), the
+  stream mark in the accent colour for a stream, beside `formatFrom` (which names the service). It reads the track's
   `streamed`, so it shows the copy that plays by default [G-396].
 - **One sort control** (item 12): `SortBy.svelte` over `sorting.svelte.ts`, remembered per view
   in this browser. Album, playlist, artist, search, loved and history lists sort on the client;

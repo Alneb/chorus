@@ -23,8 +23,7 @@ export const ICONS = {
   lyrics: "M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12.5h5",
   queue: "M4 6h16M4 11h16M4 16h8M16 14l5 3-5 3z",
   stream: "M5 10a10 10 0 0 1 14 0M8 13.5a6 6 0 0 1 8 0M12 17h.01",
-  /** A file here: a drive. */
-  file: "M3 14h18v5H3zM5 14l2.5-9h9l2.5 9M7 16.5h.01",
+  disc: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
   device: "M4 5h16v11H4zM9 20h6M12 16v4",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",

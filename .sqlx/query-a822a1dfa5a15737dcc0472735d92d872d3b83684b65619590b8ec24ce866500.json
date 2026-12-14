@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE copy SET codec = ?3, bitrate_kbps = ifnull(?4, bitrate_kbps)\n               WHERE provider = ?1 AND provider_ref = ?2 AND kind = 'remote' RETURNING recording_id AS \"id!: i64\"",
+  "query": "UPDATE copy SET codec = ?3, codec_known = 1, bitrate_kbps = ifnull(?4, bitrate_kbps)\n               WHERE provider = ?1 AND provider_ref = ?2 AND kind = 'remote' RETURNING recording_id AS \"id!: i64\"",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "6d97c4a5c5c20ddbcfe834d8c8738f27d54bba46fe071ac271e92ef1035de70f"
+  "hash": "a822a1dfa5a15737dcc0472735d92d872d3b83684b65619590b8ec24ce866500"
 }

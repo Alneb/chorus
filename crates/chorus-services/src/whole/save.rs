@@ -12,7 +12,8 @@ use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{AlbumSave, NewStream};
 use tracing::{info, warn};
 
-use super::{AlbumAt, FullAlbum, ListFrom, PlayWith, Whole};
+use super::{AlbumAt, FullAlbum, PlayWith, Whole};
+use crate::discover::cover::Picture;
 use crate::discover::cover::keep_cover_soon;
 use crate::discover::hits::{hit_cover, open_hit, sign_listed};
 use crate::discover::identify::{Identified, NotFound};
@@ -123,9 +124,11 @@ impl Whole<'_> {
             Some(uid) => self.store.resolve_uid(uid).await?.id(),
             None => None,
         };
-        let cover = match album.list {
-            ListFrom::Provider(p) => album.thumbnail.as_deref().and_then(|u| CoverUrl::parse(u, p)),
-            ListFrom::Ours | ListFrom::Source(_) => None,
+        // A provider's own picture can be kept with the stream's place; a release group's cover
+        // (the Cover Art Archive's) is fetched when the album is placed, like any fetched picture.
+        let cover = match &album.thumbnail {
+            Some(Picture::Provider { from, address }) => CoverUrl::parse(address, *from),
+            Some(Picture::CoverArt { .. }) | None => None,
         };
         let mut parts = Parts { streams: Vec::new(), wanted: Vec::new(), here, cover };
         for t in &album.tracks {

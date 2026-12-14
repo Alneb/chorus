@@ -443,6 +443,25 @@ fn is_audio(path: &Path) -> bool {
         .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
 }
 
+/// Whether `path`, under the library `root`, is something a scan reads: an audio file, a lyric or
+/// picture beside it, or a playlist file — never a tool's hidden entry (`.stfolder`,
+/// `.tuna-incoming`). The library watcher (`chorus-server`) uses this so a burst of lock files or
+/// editor temp files is not a scan.
+pub fn watched(root: &Path, path: &Path) -> bool {
+    let rel = path.strip_prefix(root).unwrap_or(path);
+    if rel.components().any(|c| is_hidden(c.as_os_str())) {
+        return false;
+    }
+    // A directory, or a name without an extension: a file may have moved in before a recursive
+    // watch covered it (a `mv`/`cp -a` of a whole tree creates and fills directories at once).
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else { return true };
+    is_audio(path)
+        || matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "lrc" | "txt" | "m3u" | "m3u8" | "xspf" | "jspf" | "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "avif"
+        )
+}
+
 fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
     let ms = meta
         .modified()
@@ -829,6 +848,35 @@ mod tests {
         assert_eq!(errors, Vec::<String>::new());
         let keys: Vec<_> = audio.iter().map(|f| f.key.as_str()).collect();
         assert_eq!(keys, [".38 Special/a.mp3", "Metallica/...And Justice For All/8.ogg", "YT/b.opus"]);
+    }
+
+    #[test]
+    fn a_change_worth_a_scan_is_a_library_file() {
+        let root = Path::new("/srv/music");
+        for yes in [
+            "Artist/Album/01 Song.flac",
+            "Artist/Album/cover.jpg",
+            "Artist/Album/01 Song.lrc",
+            "Playlists/alneb/Evening.m3u8",
+            "Playlists/alneb/Evening.xspf",
+            ".38 Special/a.mp3",
+            "Metallica/...And Justice For All/8.ogg",
+            // A directory (or a name without an extension): a tree may have moved in whole.
+            "Artist/Album",
+            "Bought",
+        ] {
+            assert!(watched(root, &root.join(yes)), "{yes}");
+        }
+        for no in [
+            "Artist/.stfolder/something.flac",
+            "YT/.tuna-incoming/a.temp.opus",
+            ".DS_Store",
+            "Artist/Album/notes.pdf",
+            "Artist/Album/song.flac.lock",
+            "Artist/.git/index",
+        ] {
+            assert!(!watched(root, &root.join(no)), "{no}");
+        }
     }
 
     #[test]
