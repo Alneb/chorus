@@ -68,7 +68,7 @@ async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyh
             Ok(()) => failing.cleared(user),
             Err(e) => match failing.failed(user, class_of(&e), now) {
                 Say::Quietly => {
-                    info!(user = user.raw(), error = %e, "no songs to try from ListenBrainz yet; trying again later")
+                    info!(user = user.raw(), error = %e, "no songs to try from ListenBrainz yet; trying again later");
                 }
                 Say::Warn => warn!(user = user.raw(), error = %e, "no songs to try from ListenBrainz"),
             },
