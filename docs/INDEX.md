@@ -30,6 +30,7 @@
 - [design/SERVER-PAGE.md](design/SERVER-PAGE.md) — the admin's Server page: an overview with problems, then tabs (Library · People & apps · Sources · Settings · Activity); storage and caches, outside services' health, the server's recent warnings and errors
 - [design/APP.md](design/APP.md) — the desktop and Android app: Tauri around the web UI, the core plays and keeps music offline, the connect screen, one signing key, the Linux Flatpak
 - [design/ICON.md](design/ICON.md) — the icon (three voices rising into one note): the master SVGs, `docs/scripts/icons.sh` making every size (Tauri, Android adaptive, web favicon), how it was chosen
+- [REFACTOR-phone-ui.md](REFACTOR-phone-ui.md) — the web UI on a phone and the owner's web notes of 2026-12-14: names as links, the source mark, one sort control, header order, history, Connect on the phone; prior art and choices
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
@@ -167,3 +168,5 @@ _Updated after session-017 — 2026-12-13 (SERVER-PAGE.md)._
 _Updated in session-022 — 2026-12-14 (REFACTOR-one-catalogue.md)._
 _Updated in session-023 — 2026-12-14 (REFACTOR-ui-interactions.md)._
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop Flatpak in DEPLOY and APP)._
+
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (REFACTOR-phone-ui)._
