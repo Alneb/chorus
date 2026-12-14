@@ -28,6 +28,9 @@ use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{resolve, uid_map};
+use crate::library::Urls;
+use crate::service_call::service_err;
+use crate::song::Songs;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// Most events one request may carry.
@@ -172,9 +175,17 @@ pub async fn listens(
     }
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
+    let user = auth.principal.user().id;
+    let open: Vec<_> = rows.iter().filter(|l| l.recording.is_none()).map(|l| &l.key).collect();
+    let lookups = state.svc().per_user().text_lookups(user, &open).await.map_err(service_err)?;
+    let guesses = state.svc().per_user().text_guesses(user, &open).await.map_err(service_err)?;
+    let urls = Urls::for_principal(&auth.principal);
+    let songs =
+        Songs::of(&state, &urls, recordings.iter().copied().chain(guesses.values().map(|g| g.recording))).await?;
     Ok(Json(
         rows.into_iter()
             .map(|l| ListenDto {
+                song: songs.is(l.recording, guesses.get(l.key.as_str()), lookups.get(l.key.as_str()).copied()),
                 id: l.uid,
                 at: l.at,
                 artist: l.text.artist().to_owned(),

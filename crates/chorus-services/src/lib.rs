@@ -17,6 +17,7 @@ pub mod downloads;
 pub mod edits;
 pub mod error;
 pub mod genres;
+mod guess;
 pub mod hearing;
 /// How the outside services have answered (chorus-providers; the Server page reads it).
 pub use chorus_providers::health;

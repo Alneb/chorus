@@ -33,7 +33,8 @@ crate::wire_enum! {
 }
 
 crate::wire_enum! {
-    /// What looking a text's song up at the stream providers gave (`listen_lookup.outcome`).
+    /// What looking a text's song up at the stream providers gave (`listen_lookup.outcome`,
+    /// `playlist_entry_lookup.outcome`).
     pub enum StreamLookup {
         /// Sure: the text is linked to it.
         Found = "found",
@@ -41,6 +42,8 @@ crate::wire_enum! {
         Unsure = "unsure",
         /// Every provider answered, none has it.
         NoResult = "no_result",
+        /// It names no title or no artist to look for (playlist entries only).
+        NoName = "no_name",
         /// It broke off; tried again later.
         Failed = "failed",
     }

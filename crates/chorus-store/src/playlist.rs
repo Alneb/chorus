@@ -16,6 +16,7 @@ use chorus_domain::entity::{Playlist, PlaylistEntry};
 use chorus_domain::id::{
     Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId,
 };
+use chorus_domain::link::StreamLookup;
 use chorus_domain::playlist::{
     Access, EntryHints, EntryMatch, FolderContents, Generator, PlaylistKind, Resolution, Role, SortKey,
 };
@@ -312,8 +313,8 @@ impl Store {
     }
 
     /// Remember a stream lookup for an entry (see [`Self::entries_to_look_up`]).
-    pub async fn note_entry_lookup(&self, entry: PlaylistEntryId, at: UnixMs, outcome: &str) -> Result<()> {
-        let (e, t) = (entry.raw(), at.0);
+    pub async fn note_entry_lookup(&self, entry: PlaylistEntryId, at: UnixMs, outcome: StreamLookup) -> Result<()> {
+        let (e, t, outcome) = (entry.raw(), at.0, outcome.as_str());
         let mut tx = self.write().await?;
         sqlx::query!(
             "INSERT INTO playlist_entry_lookup (entry_id, tried_at, outcome) VALUES (?, ?, ?)

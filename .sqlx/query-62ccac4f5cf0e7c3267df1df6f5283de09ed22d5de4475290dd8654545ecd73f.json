@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.messy_key, g.recording_id AS \"recording!: i64\", g.others FROM text_guess g\n               WHERE g.user_id = ? AND g.messy_key IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "messy_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_guess",
+            "name": "messy_key"
+          }
+        }
+      },
+      {
+        "name": "recording!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "text_guess",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "others",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_guess",
+            "name": "others"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "62ccac4f5cf0e7c3267df1df6f5283de09ed22d5de4475290dd8654545ecd73f"
+}

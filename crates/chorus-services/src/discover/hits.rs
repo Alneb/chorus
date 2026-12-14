@@ -64,8 +64,14 @@ pub struct Listing {
 
 /// [`sign_hit`] for a row on an album's page.
 pub fn sign_listed(key: &ServerKey, h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<String> {
+    let claims = claims_of(h, at, now)?;
+    Some(sign_token(key, PURPOSE, &serde_json::to_vec(&claims).ok()?))
+}
+
+/// What a song row's id holds; `None` for albums and artists.
+fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
     let RemoteRef::Track { stream, kind } = &h.target else { return None };
-    let claims = Claims {
+    Some(Claims {
         s: stream.to_string(),
         k: *kind,
         t: h.title.clone(),
@@ -77,8 +83,38 @@ pub fn sign_listed(key: &ServerKey, h: &RemoteHit, at: &Listing, now: UnixMs) ->
         c: at.disc,
         n: at.number,
         i: now.0,
-    };
-    Some(sign_token(key, PURPOSE, &serde_json::to_vec(&claims).ok()?))
+    })
+}
+
+/// Song rows as the database keeps them (a best guess's alternatives): what their ids hold,
+/// unsigned, so each read signs them afresh (an id lives [`HIT_TTL`], a guess until somebody
+/// answers). Albums and artists are left out.
+pub fn keep_hits(hits: &[RemoteHit]) -> String {
+    let kept: Vec<Claims> = hits.iter().filter_map(|h| claims_of(h, &Listing::default(), UnixMs(0))).collect();
+    serde_json::to_string(&kept).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// The rows [`keep_hits`] kept, in order; one this version can't read is left out.
+pub fn kept_hits(json: &str) -> Vec<RemoteHit> {
+    let kept: Vec<Claims> = serde_json::from_str(json).unwrap_or_default();
+    kept.into_iter()
+        .filter_map(|c| {
+            let stream = stream_of(&c).ok()?;
+            Some(RemoteHit {
+                target: RemoteRef::Track { stream, kind: c.k },
+                version: chorus_domain::title::Title::parse(&c.t).version(),
+                title: c.t,
+                artists: c.a,
+                album: c.l,
+                duration_ms: c.d,
+                year: c.y,
+                thumbnail: c.p,
+                explicit: false,
+                album_type: None,
+                plays: None,
+            })
+        })
+        .collect()
 }
 
 /// What a hit id stands for, when this server signed it less than [`HIT_TTL`] ago.
@@ -210,6 +246,31 @@ mod tests {
         forged[5] = if forged[5] == b'A' { b'B' } else { b'A' };
         assert!(open_hit(&key, &String::from_utf8(forged).unwrap(), t0).is_err(), "changed");
         assert!(open_hit(&key, "", t0).is_err() && open_hit(&key, "a.b", t0).is_err());
+    }
+
+    #[test]
+    fn kept_rows_come_back_as_they_were_and_sign_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = ServerKey::load_or_create(&dir.path().join("a")).unwrap();
+        let mut live = hit(TrackKind::Song, "Karma Police (Live)", "Radiohead");
+        live.version = RecordingVersion::Live;
+        live.thumbnail = Some("https://i.ytimg.com/vi/x/hq.jpg".into());
+        let album = RemoteHit {
+            target: RemoteRef::Album(
+                chorus_domain::stream::AlbumRef::parse(chorus_domain::stream::ProviderId::YtMusic, "MPREb_x").unwrap(),
+            ),
+            ..hit(TrackKind::Song, "OK Computer", "Radiohead")
+        };
+        let rows = [hit(TrackKind::Song, "Karma Police", "Radiohead"), album, live.clone()];
+        let back = kept_hits(&keep_hits(&rows));
+        assert_eq!(back.len(), 2, "albums are not kept: {back:?}");
+        assert_eq!(back[0], rows[0]);
+        assert_eq!(back[1], live, "the version is read again from the title");
+        // A month later, the kept row still plays: it is signed again.
+        let later = UnixMs(1_800_000_000_000);
+        let id = sign_hit(&key, &back[1], later).unwrap();
+        assert_eq!(open_hit(&key, &id, later).unwrap().title, "Karma Police (Live)");
+        assert!(kept_hits("not json").is_empty() && kept_hits("[{\"s\":\"nowhere\"}]").is_empty());
     }
 
     #[test]
