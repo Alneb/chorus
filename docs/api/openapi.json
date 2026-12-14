@@ -13201,7 +13201,7 @@
         "tags": [
           "media"
         ],
-        "summary": "The picture of a search row (`RemoteHitDto::cover_url`), fetched from its provider: clients talk\nto chorusd only. The signed address is the permission, as for `/cover/{id}`.",
+        "summary": "The picture of a search row (`RemoteHitDto::cover_url`), or of an album or artist the library\ndoesn't have (the Cover Art Archive's, Wikidata's, fanart.tv's, the catalogue file's), fetched\nonce and kept by chorusd: clients talk to chorusd only. The signed address is the permission, as\nfor `/cover/{id}`. 404: nobody has a picture (remembered, not asked again at once).",
         "operationId": "found_cover",
         "parameters": [
           {
@@ -13240,66 +13240,16 @@
               }
             }
           },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {}
-        ]
-      }
-    },
-    "/cover/record/{token}": {
-      "get": {
-        "tags": [
-          "media"
-        ],
-        "summary": "The picture of an album or artist the library doesn't have (`record_path`): the Cover Art\nArchive's, Wikidata's, fanart.tv's or the catalogue file's, fetched once and kept by chorusd.",
-        "operationId": "record_cover",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "description": "Its side in pixels, rounded up to the next thumbnail size.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "the picture",
-            "content": {
-              "image/*": {}
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
             "content": {
               "application/json": {
                 "schema": {

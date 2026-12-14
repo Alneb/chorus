@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
-use chorus_domain::stream_match::{MatchProfile, Offer, OfferKind, Pick, SongOrigin, Wanted, rank};
+use chorus_domain::stream_match::{MatchProfile, Offer, OfferKind, Pick, SongOrigin, Wanted, rank, rank_versions};
 use chorus_providers::stream::{Kinds, RemoteHit};
 
 use super::{Discover, SearchStatus};
@@ -71,7 +71,7 @@ fn judge(wanted: &Wanted<'_>, hits: &[RemoteHit]) -> Identified {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Versions {
     /// The same title by the same artist (an upload counts when its title names them): studio, live,
-    /// remix, whoever uploaded it. The likeliest first.
+    /// remix, whoever uploaded it. The wanted version first, then by length; covers last.
     pub hits: Vec<RemoteHit>,
     /// Providers that gave no answer: the list may lack theirs.
     pub silent: Vec<chorus_domain::stream::ProviderId>,
@@ -89,8 +89,7 @@ impl Discover {
         let silent = answer.providers.iter().filter(|p| !matches!(p.status, SearchStatus::Ok { .. }));
         let silent = silent.map(|p| p.provider).collect();
         let offers: Vec<Offer<'_>> = answer.hits.iter().map(offer).collect();
-        let ranked = rank(wanted, &offers);
-        let hits = ranked.iter().filter(|(_, s)| s.exact).map(|(i, _)| answer.hits[*i].clone()).collect();
+        let hits = rank_versions(wanted, &offers).iter().map(|(i, _)| answer.hits[*i].clone()).collect();
         Ok(Versions { hits, silent })
     }
 

@@ -471,14 +471,25 @@ pub fn same_title(want: &str, offer: &str, artists: &[String]) -> bool {
 /// "Live in Paris" is live even when its title doesn't say so).
 pub fn wanted_version(title: &str, album: Option<&str>) -> RecordingVersion {
     match Title::parse(title).version() {
-        RecordingVersion::Original
-            if says_live(title)
-                || album.is_some_and(|a| Title::parse(a).version() == RecordingVersion::Live || says_live(a)) =>
-        {
+        RecordingVersion::Original if says_live(title) || album.is_some_and(album_says_live) => RecordingVersion::Live,
+        v => v,
+    }
+}
+
+/// The version a row is: its own, or live when only its album says so. A live album's song rows
+/// carry the bare title ("The Court of the Crimson King" on "Radical Action … (Live)"), which read as
+/// the studio version and lost to it (owner, 2026-12-14).
+fn offer_version(o: &Offer<'_>) -> RecordingVersion {
+    match o.version {
+        RecordingVersion::Original | RecordingVersion::Unknown if o.album.is_some_and(album_says_live) => {
             RecordingVersion::Live
         }
         v => v,
     }
+}
+
+fn album_says_live(album: &str) -> bool {
+    Title::parse(album).version() == RecordingVersion::Live || says_live(album)
 }
 
 /// "… Live at …", "Live in Paris", "… Live": the phrase, not the word (an album titled "Live Wire …").
@@ -621,7 +632,7 @@ pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &dyn NameEvidence) -> 
         artist,
         length: delta.map(|(w, d)| length_part(MatchProfile::Own, w, d)),
         album,
-        version: version_agreement(wanted_version(w.title, w.album), o.version),
+        version: version_agreement(wanted_version(w.title, w.album), offer_version(o)),
         length_conflict: delta.is_some_and(|(w, d)| length_conflicts(w, d)),
         length_delta_ms: delta.map(|(_, d)| d),
         wanted_ms: delta.map(|(w, _)| w),
@@ -657,6 +668,26 @@ fn read_as<'a>(w: &Wanted<'a>, r: &'a Reading) -> Option<Wanted<'a>> {
         duration_ms: w.duration_ms.or(r.duration_ms),
         origin: w.origin,
     })
+}
+
+/// The rows of the same song (same title, the artist's), for a song's "other versions" list: the
+/// wanted version first, then rows that don't say, then other versions, covers last; within each, the
+/// closest length first. The total alone put a studio take above the live one asked for when its
+/// album and plays weighed more than the version (owner, 2026-12-14: Radical Action's "The Court of
+/// the Crimson King", 6:57, listed after the 1969 studio takes, 7:14 and 10:03).
+pub fn rank_versions(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, StreamScore)> {
+    let mut same: Vec<(usize, StreamScore)> = rank(w, offers).into_iter().filter(|(_, s)| s.exact).collect();
+    let fit = |v: VersionAgreement| match v {
+        VersionAgreement::Same => 0,
+        VersionAgreement::Neutral => 1,
+        VersionAgreement::Conflicting => 2,
+    };
+    // A stable sort: equal keys keep the score's order.
+    same.sort_by_key(|(i, s)| {
+        let cover = offer_version(&offers[*i]) == RecordingVersion::Cover;
+        (cover, fit(s.version), s.length_delta_ms.unwrap_or(u64::MAX))
+    });
+    same
 }
 
 /// The rows' indices, best first; equal scores keep the provider's order.

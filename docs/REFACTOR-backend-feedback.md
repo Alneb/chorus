@@ -45,12 +45,17 @@ loudness ran); after: the first visit of the week only.
 ## 2. Pictures for what the library lacks (items 3 and the Discover shelves)
 
 Main's f13822cd gave MusicBrainz release groups the Cover Art Archive's front through the found-cover
-token. This work adds what it left out:
+token, with its own copy of the archive's client (a hardcoded URL, a new HTTP client per picture, a
+missing front answered 502 and asked again at every page load), and said the catalogue file has no
+pictures. A review of it (session 026's commits) found both wrong. Now `Picture` names a record and
+never fetches by itself: `CoverArt { mbid: Mbid<ReleaseGroup> }` (the same JSON as before, so tokens
+already handed out still open), `Catalogue { kind, id }` and `Record { record }`, all fetched through
+the wired picture sources. A missing picture is 404 and remembered. What else:
 
 * **Artists the library doesn't have** (Discover's "Artists for you", related artists, an artist page
   from MusicBrainz) carry `picture_url`: the library's portrait when the artist is here, else
-  `/cover/record/{token}`, a signed record reference (`record_path`).
-* `/cover/record/{token}` is served by `Metadata::outside_picture`: the wired picture sources in order
+  `/cover/found/{token}` naming the record (`Picture::of_record`).
+* A record's picture is served by `Metadata::outside_picture`: the wired picture sources in order
   (Cover Art Archive, fanart.tv, Wikidata, the catalogue file), then what the record names (a
   MusicBrainz artist's Wikidata item and Spotify page), fetched once, kept in the art cache, thumbnailed
   like any cover. "None" is remembered in `lookup_cache` under the background pass's own keys, so a page
@@ -63,8 +68,12 @@ token. This work adds what it left out:
   address goes out. It is wired last, so it answers for catalogue records, and for owned albums only
   after the archive had nothing (the background pass asks the album of one of the release's
   catalogue-linked songs). `Catalogue::open` logs `images=true|false`: **whether the deployed file has
-  the tables shows in that line** (main's commit message says it has none; the format and the prepare
-  script say a file built with `--extras` does).
+  the tables shows in that line**. The prepare script writes them (`write_images`) and merges them by
+  default; f13822cd's "the catalogue file has no pictures" was wrong. A verbatim `image_url` row could
+  name any host: only `https://i.scdn.co/` is fetched.
+* **The provider is the fallback.** The day's albums to try used one provider album search per
+  catalogue album. Now the record's picture is fetched first, in the background (`Whole::pictured`,
+  which also warms the cache for the page), and the provider is asked only when no source has one.
 * Popularity is not used for any of this (owner: "dont use popularity").
 
 ## 3. The extractor and the breakers (live server, 2026-12-14 15:37–15:43)
@@ -106,7 +115,25 @@ its own breaker).
   every catalogue lookup; the log line doesn't say which tail. Without the file here it can't be planned:
   G-384.
 
-## 5. Open ends
+## 5. Streaming versions (item 9)
+
+The owner's case: "The Court of the Crimson King" from *Radical Action to Unseat the Hold of Monkey
+Mind* (live, 6:57); most rows offered were the 1969 studio take (7:14, 10:03) or covers. The cause: a
+provider's song rows carry the label's bare title, so a track of a live album read as `Original`,
+conflicted with the wanted `Live` exactly like the studio take, and the studio take won on album and
+plays. Now:
+
+* a row whose album is a live album is live (`offer_version`, the same rule that already made the
+  *wanted* song live from its album);
+* a song's versions list (`rank_versions`, used by `Discover::versions`) orders by version fit (the
+  wanted version, then rows that don't say, then others), covers last, then the closest length.
+
+Prior art: Picard and beets weigh duration and album in a distance, but neither knows live from studio
+beyond the release's secondary type; MusicBrainz's "live" release-group type is the same signal read
+here from the album title. Test: `a_live_albums_song_lists_its_live_takes_first_and_covers_last`
+(the order 6:57 live, the live video, 7:14, 10:03, the cover).
+
+## 6. Open ends
 
 | Gap | What |
 |---|---|

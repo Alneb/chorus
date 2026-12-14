@@ -2,8 +2,9 @@
 //! gets its place in the library and kept with the fetched pictures (COVER-ART.md §Streams). Rows
 //! of a search show theirs through the server too ([`found_path`]), kept in the art cache like any
 //! cache entry, so a page shown again asks the provider nothing. Albums and artists the library
-//! lacks show the picture their record has ([`record_path`], `Metadata::outside_picture`).
+//! lacks show the picture their record has ([`Picture::of_record`], `Metadata::outside_picture`).
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use chorus_auth::{ServerKey, open_token, sign_token};
@@ -13,7 +14,6 @@ use chorus_domain::source::Source;
 use chorus_domain::stream::ProviderId;
 /// What [`record_path`] names, for the adapters (which reach the metadata model through services).
 pub use chorus_metadata::model::{RecordKind, RecordRef, Source as MbSource};
-use chorus_providers::http::{self, Answer, USER_AGENT};
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{NewPicture, PictureOf, Store};
 use serde::{Deserialize, Serialize};
@@ -21,25 +21,34 @@ use tracing::debug;
 
 use crate::art::{self, ArtCache};
 use crate::error::{Result as ServiceResult, ServiceError};
+use crate::metadata::Metadata;
 
 const PURPOSE: &str = "found-cover";
-const RECORD_PURPOSE: &str = "record-picture";
 
-/// The Cover Art Archive (METADATA.md, the small web sources): a MusicBrainz release group's front
-/// cover, which a list from MusicBrainz itself has no picture for.
-const COVER_ART_ARCHIVE: &str = "https://coverartarchive.org";
-
-/// A picture a list may show: a stream provider's own, or the Cover Art Archive's front cover for a
-/// MusicBrainz release group. Lists built from MusicBrainz or the catalogue file have no provider
-/// picture of their own, and this is what they show instead (owner, 2026-12-14: "all of discovery
-/// recommendations have no covers").
+/// A picture a list may show: a stream provider's own, or the picture of a record a source lists
+/// (owner, 2026-12-14: "all of discovery recommendations have no covers"). A record's picture comes
+/// from the wired picture sources (`Metadata::outside_picture`: the Cover Art Archive's adapter,
+/// fanart.tv, Wikidata, the catalogue file), with their pacing and "none" remembered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Picture {
     /// At `address` on the provider's own server (checked when signed and when opened).
     Provider { from: ProviderId, address: String },
-    /// The front cover of this MusicBrainz release group.
-    CoverArt { mbid: String },
+    /// The front cover of this MusicBrainz release group (the Cover Art Archive's).
+    CoverArt { mbid: Mbid<ReleaseGroup> },
+    /// A catalogue album's or artist's picture, from the catalogue file's image tables: fetched from
+    /// Spotify's image host only (`CataloguePictures`).
+    Catalogue { kind: CatalogueKind, id: String },
+    /// Any other record's picture: a MusicBrainz artist's (fanart.tv, Wikidata) or release's.
+    Record { record: RecordRef },
+}
+
+/// What a [`Picture::Catalogue`] is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CatalogueKind {
+    Album,
+    Artist,
 }
 
 impl Picture {
@@ -47,34 +56,77 @@ impl Picture {
         Self::Provider { from, address: address.into() }
     }
 
-    pub fn cover_art(mbid: impl Into<String>) -> Self {
-        Self::CoverArt { mbid: mbid.into() }
+    /// The picture of a record a source lists; `None` for a kind no picture source covers (a song).
+    pub fn of_record(record: &RecordRef) -> Option<Self> {
+        let id = record.external_id();
+        match (record.source, record.kind) {
+            (MbSource::MusicBrainz, RecordKind::ReleaseGroup) => {
+                Mbid::parse(id).ok().map(|mbid| Self::CoverArt { mbid })
+            }
+            (MbSource::Catalogue | MbSource::Spotify, RecordKind::Album) => {
+                Some(Self::Catalogue { kind: CatalogueKind::Album, id: id.to_owned() })
+            }
+            (MbSource::Catalogue | MbSource::Spotify, RecordKind::Artist) => {
+                Some(Self::Catalogue { kind: CatalogueKind::Artist, id: id.to_owned() })
+            }
+            (MbSource::MusicBrainz, RecordKind::Release | RecordKind::Artist) | (MbSource::Wikidata, RecordKind::Artist) => {
+                Some(Self::Record { record: record.clone() })
+            }
+            _ => None,
+        }
+    }
+
+    /// The record whose picture this is; `None` for a provider's own.
+    pub fn record(&self) -> Option<RecordRef> {
+        let (source, kind, id) = match self {
+            Self::Provider { .. } => return None,
+            Self::Record { record } => return Some(record.clone()),
+            Self::CoverArt { mbid } => (MbSource::MusicBrainz, RecordKind::ReleaseGroup, mbid.to_string()),
+            Self::Catalogue { kind: CatalogueKind::Album, id } => (MbSource::Catalogue, RecordKind::Album, id.clone()),
+            Self::Catalogue { kind: CatalogueKind::Artist, id } => (MbSource::Catalogue, RecordKind::Artist, id.clone()),
+        };
+        RecordRef::new(source, kind, id).ok()
     }
 
     /// The picture, normalized, when it is one this server may fetch: a provider's own address, or a
-    /// release group's id. `None` for anything else: the server fetches nothing it didn't find.
+    /// record a picture source covers (its id checked: never a path). `None` for anything else: the
+    /// server fetches nothing it didn't find.
     fn checked(&self) -> Option<Self> {
         match self {
             Self::Provider { from, address } => {
                 let cover = CoverUrl::parse(address, *from)?;
                 Some(Self::Provider { from: *from, address: cover.address().to_owned() })
             }
-            Self::CoverArt { mbid } => {
-                // MusicBrainz's canonical form, and never a path: only a release group's id.
-                let id = Mbid::<ReleaseGroup>::parse(mbid).ok()?;
-                Some(Self::CoverArt { mbid: id.to_string() })
-            }
+            // `of_record` again: an id that isn't one (a path, a URL) names no record.
+            other => Self::of_record(&other.record()?).filter(|p| p.record().is_some_and(|r| plain_id(&r))),
         }
     }
 }
 
-/// Where this server shows a picture a list found; `None` when it isn't one this server may fetch
-/// (a provider's own address, or a release group's id). The picture is in the signed token: the
-/// server fetches nothing it didn't find itself. The same picture has the same address, so browsers
-/// keep it.
+/// The record's id is one of its source's ids, never a path or an address: a MusicBrainz UUID, a
+/// Wikidata item, a Spotify id (22 base62 characters).
+fn plain_id(r: &RecordRef) -> bool {
+    let id = r.external_id();
+    match r.source {
+        MbSource::MusicBrainz => Mbid::<Release>::parse(id).is_ok(),
+        MbSource::Wikidata => id.strip_prefix('Q').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+        MbSource::Catalogue | MbSource::Spotify => id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()),
+        _ => false,
+    }
+}
+
+/// Where this server shows a picture a list found; `None` when it isn't one this server may fetch.
+/// The picture is in the signed token: the server fetches nothing it didn't find itself. The same
+/// picture has the same address, so browsers keep it.
 pub fn found_path(key: &ServerKey, picture: &Picture) -> Option<String> {
     let claims = serde_json::to_vec(&picture.checked()?).ok()?;
     Some(format!("/cover/found/{}", sign_token(key, PURPOSE, &claims)))
+}
+
+/// Where this server shows the picture of a record a source lists (a suggested artist, a catalogue
+/// album): [`found_path`] of [`Picture::of_record`].
+pub fn record_path(key: &ServerKey, record: &RecordRef) -> Option<String> {
+    found_path(key, &Picture::of_record(record)?)
 }
 
 /// The picture behind a [`found_path`] token.
@@ -86,61 +138,32 @@ pub fn open_found(key: &ServerKey, token: &str) -> ServiceResult<Picture> {
 }
 
 /// Its file in the art cache at the thumbnail size that covers `size`, fetched on the first ask
-/// only (before, every page showing a found row or a MusicBrainz album fetched its picture from
-/// the provider or the archive again).
-pub async fn fetch_found(art: &ArtCache, picture: &Picture, size: Option<u32>) -> Result<std::path::PathBuf, String> {
+/// only (before, every page showing a found row or a MusicBrainz album fetched its picture from the
+/// provider or the archive again). `Ok(None)`: nobody has one (remembered by the picture sources).
+pub async fn fetch_found(
+    art: &ArtCache,
+    metadata: Option<&Metadata>,
+    picture: &Picture,
+    size: Option<u32>,
+) -> Result<Option<PathBuf>, String> {
     let picture = picture.checked().ok_or("not a picture this server found")?;
-    let key = format!("found:{}:{:?}", serde_json::to_string(&picture).unwrap_or_default(), art::thumb_edge(size));
+    let edge = art::thumb_edge(size);
+    let Picture::Provider { from, address } = &picture else {
+        let (Some(m), Some(record)) = (metadata, picture.record()) else { return Ok(None) };
+        let original = m.outside_picture(&record).await.map_err(|e| e.to_string())?;
+        return Ok(match original {
+            Some(o) => Some(art.sized(o, edge).await),
+            None => None,
+        });
+    };
+    let key = format!("found:{}:{edge:?}", serde_json::to_string(&picture).unwrap_or_default());
     if let Some(kept) = art.remembered(&key) {
-        return Ok(kept);
+        return Ok(Some(kept));
     }
-    let bytes = match picture {
-        Picture::Provider { from, address } => {
-            let cover = CoverUrl::parse(&address, from).ok_or("not a provider's picture")?;
-            let cover = art::thumb_edge(size).map_or(cover.clone(), |px| cover.at(px));
-            cover.fetch().await.map_err(|e| e.message)?
-        }
-        Picture::CoverArt { mbid } => cover_art(&mbid, size).await?,
-    };
-    art.remember(&key, &bytes).await.ok_or_else(|| "not a picture".to_owned())
-}
-
-/// Where this server shows the picture of a record a list names that [`Picture`] doesn't cover (a
-/// suggested artist, a catalogue album); `None` for a kind of record no picture source covers.
-/// Signed, so the server asks its sources about nothing it didn't list itself; the same record
-/// has the same address. Served by `Metadata::outside_picture`, through the wired picture sources
-/// (their pacing, "none" remembered).
-pub fn record_path(key: &ServerKey, record: &RecordRef) -> Option<String> {
-    let pictured = matches!(
-        (record.source, record.kind),
-        (MbSource::MusicBrainz, RecordKind::Release | RecordKind::ReleaseGroup | RecordKind::Artist)
-            | (MbSource::Wikidata, RecordKind::Artist)
-            | (MbSource::Catalogue | MbSource::Spotify, RecordKind::Album | RecordKind::Artist)
-    );
-    let claims = serde_json::to_vec(record).ok().filter(|_| pictured)?;
-    Some(format!("/cover/record/{}", sign_token(key, RECORD_PURPOSE, &claims)))
-}
-
-/// The record behind a [`record_path`] token.
-pub fn open_record(key: &ServerKey, token: &str) -> ServiceResult<RecordRef> {
-    open_token(key, RECORD_PURPOSE, token)
-        .and_then(|p| serde_json::from_slice::<RecordRef>(&p).ok())
-        .ok_or_else(|| ServiceError::Refused("not a picture this server listed".into()))
-}
-
-/// The Cover Art Archive's front cover at one of the sizes it serves (the smallest that covers
-/// `size`). A release group without one is an error here; the client shows a blank.
-async fn cover_art(mbid: &str, size: Option<u32>) -> Result<Vec<u8>, String> {
-    let edge = match art::thumb_edge(size) {
-        Some(e) if e > 500 => 1200,
-        Some(e) if e > 250 => 500,
-        _ => 250,
-    };
-    let url = format!("{COVER_ART_ARCHIVE}/release-group/{mbid}/front-{edge}");
-    // The archive answers with a redirect to archive.org: a client that follows a few.
-    let client = http::follower(USER_AGENT).map_err(|e| e.message)?;
-    let answer = client.get(&url).send().await.map_err(|e| e.to_string())?;
-    http::read_bytes(answer, Answer::Image, "the Cover Art Archive").await.map_err(|e| e.message)
+    let cover = CoverUrl::parse(address, *from).ok_or("not a provider's picture")?;
+    let cover = edge.map_or(cover.clone(), |px| cover.at(px));
+    let bytes = cover.fetch().await.map_err(|e| e.message)?;
+    art.remember(&key, &bytes).await.map(Some).ok_or_else(|| "not a picture".to_owned())
 }
 
 const fn source(p: ProviderId) -> Source {
@@ -207,41 +230,35 @@ mod tests {
         assert_eq!(found_path(&key, &Picture::provider(ProviderId::YtMusic, "https://example.org/x.jpg")), None);
     }
 
-    /// A release group's cover is a picture too, but only a release group's id names it.
+    /// A record's picture is a picture too, but only a real id names it.
     #[test]
-    fn a_release_groups_cover_is_signed_and_only_a_release_group_id_is_taken() {
-        let dir = tempfile::tempdir().unwrap();
-        let key = ServerKey::load_or_create(&dir.path().join("a")).unwrap();
-        let mbid = "1e76ebec-2eae-4dfb-bd93-1f8ce125a712";
-        let picture = Picture::cover_art(mbid);
-        let path = found_path(&key, &picture).expect("a release group's cover");
-        let token = path.strip_prefix("/cover/found/").unwrap();
-        assert_eq!(open_found(&key, token).unwrap(), picture);
-        assert_eq!(found_path(&key, &Picture::cover_art("not an id")), None);
-        assert_eq!(found_path(&key, &Picture::cover_art("ytmusic:abc")), None);
-        assert_eq!(found_path(&key, &Picture::cover_art("../../etc/passwd")), None);
-        // Upper case or braces round-trip to MusicBrainz's canonical form.
-        let shouted = Picture::cover_art("1E76EBEC-2EAE-4DFB-BD93-1F8CE125A712");
-        let token = found_path(&key, &shouted).unwrap().strip_prefix("/cover/found/").unwrap().to_owned();
-        assert_eq!(open_found(&key, &token).unwrap(), picture);
-    }
-
-    /// A record's picture address opens to that record, signed by this server only; a kind no
-    /// picture source covers has none.
-    #[test]
-    fn a_records_picture_address_opens_to_that_record() {
+    fn a_records_picture_is_signed_and_only_a_real_id_is_taken() {
         let dir = tempfile::tempdir().unwrap();
         let key = ServerKey::load_or_create(&dir.path().join("a")).unwrap();
         let other = ServerKey::load_or_create(&dir.path().join("b")).unwrap();
-        let group = RecordRef::new(MbSource::MusicBrainz, RecordKind::ReleaseGroup, "8bc0a4a2-6b4b-3e4a-9d8e-1c2c3c4c5c6c").unwrap();
-        let path = record_path(&key, &group).unwrap();
-        assert_eq!(record_path(&key, &group), Some(path.clone()), "one address, so browsers keep it");
-        let token = path.strip_prefix("/cover/record/").unwrap();
-        assert_eq!(open_record(&key, token).unwrap(), group);
-        assert!(open_record(&other, token).is_err());
+        let rg = |id: &str| RecordRef::new(MbSource::MusicBrainz, RecordKind::ReleaseGroup, id);
+        let group = rg("1e76ebec-2eae-4dfb-bd93-1f8ce125a712").unwrap();
+        let path = record_path(&key, &group).expect("a release group's cover");
+        assert_eq!(record_path(&key, &group).as_ref(), Some(&path), "one address, so browsers keep it");
+        let token = path.strip_prefix("/cover/found/").unwrap();
+        let picture = open_found(&key, token).unwrap();
+        assert!(matches!(picture, Picture::CoverArt { .. }));
+        assert_eq!(picture.record(), Some(group));
+        assert!(open_found(&other, token).is_err());
+        // The JSON shape of main's first tokens (`{"cover_art":{"mbid":"…"}}`) still opens.
+        let old = br#"{"cover_art":{"mbid":"1e76ebec-2eae-4dfb-bd93-1f8ce125a712"}}"#;
+        assert_eq!(open_found(&key, &sign_token(&key, PURPOSE, old)).unwrap(), picture);
+        let bad = br#"{"cover_art":{"mbid":"../../etc/passwd"}}"#;
+        assert!(open_found(&key, &sign_token(&key, PURPOSE, bad)).is_err());
+        // A catalogue album and a MusicBrainz artist; a song has no picture.
+        let album = RecordRef::new(MbSource::Catalogue, RecordKind::Album, "4aawyAB9vmqN3uQ7FjRGTy").unwrap();
+        let token = record_path(&key, &album).unwrap().strip_prefix("/cover/found/").unwrap().to_owned();
+        assert_eq!(open_found(&key, &token).unwrap(), Picture::Catalogue { kind: CatalogueKind::Album, id: "4aawyAB9vmqN3uQ7FjRGTy".into() });
+        let fake = Picture::Catalogue { kind: CatalogueKind::Album, id: "https://evil.example/x".into() };
+        assert_eq!(found_path(&key, &fake), None, "a catalogue id is never an address");
+        let artist = RecordRef::new(MbSource::MusicBrainz, RecordKind::Artist, "b38225b8-8e5f-42aa-bcdc-7bae5b5bdab3").unwrap();
+        assert!(record_path(&key, &artist).is_some());
         let song = RecordRef::new(MbSource::MusicBrainz, RecordKind::Recording, "x").unwrap();
         assert_eq!(record_path(&key, &song), None);
-        let album = RecordRef::new(MbSource::Catalogue, RecordKind::Album, "4aawyAB9vmqN3uQ7FjRGTy").unwrap();
-        assert!(record_path(&key, &album).is_some());
     }
 }

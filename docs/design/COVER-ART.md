@@ -122,16 +122,28 @@ signed search hit, so a client can't name one, and only the providers' own pictu
 (`stream/cover.rs`). The song waits for it 1.5 s at most. An edition that has a cover keeps it.
 
 **Search rows** show their picture before anybody plays them: `RemoteHitDto.cover_url` is
-`/cover/found/{token}`, the provider's address signed by this server. chorusd fetches it at thumbnail
-size and passes it on with a week's cache time; nothing is kept on disk, and browsers talk to chorusd only.
+`/cover/found/{token}`, the provider's address signed by this server. chorusd fetches it once at
+thumbnail size, keeps it in the art cache (LRU with the other entries), and serves it
+`public, max-age=604800, immutable`; browsers talk to chorusd only.
 
 **Lists from a source** have no provider picture of their own (owner, 2026-12-14: "all of discovery
-recommendations have no covers"). The token carries the picture's *kind*: a MusicBrainz release group
-has its front cover in the Cover Art Archive (`/release-group/{id}/front-250|500|1200`, through a
-redirect to archive.org), so album cards and pages from MusicBrainz name that; the catalogue file has
-none, so the day's shelf asks the providers once per album (`Whole::provider_picture`, in the
-background where suggestions are prepared) and keeps the picture it found. The token holds a
-MusicBrainz id, never a URL: `Mbid::parse` refuses anything that isn't a release group's id.
+recommendations have no covers"). The same token then names the record (`Picture` in
+`discover/cover.rs`), never a URL:
+
+| Record | Picture | Fetched by |
+|---|---|---|
+| MusicBrainz release group | `CoverArt { mbid: Mbid<ReleaseGroup> }` | the Cover Art Archive adapter (`coverart.rs`) |
+| catalogue album or artist | `Catalogue { kind, id }` (a 22-character Spotify id) | `CataloguePictures`: the catalogue file's image tables (CATALOGUE.md §4), `i.scdn.co` only |
+| MusicBrainz artist or release, Wikidata artist | `Record { record }` | fanart.tv, Wikidata, the archive; then what the record links (its Wikidata item, its Spotify page) |
+
+All three go through `Metadata::outside_picture`: the wired picture sources with their pacing, the
+bytes kept in the art cache, and "none" remembered in `lookup_cache` (the background pass's keys), so a
+release group with no front cover answers **404**, once, and isn't asked again at every page load.
+The catalogue file **has** pictures when it was prepared with the extras (`catalogue-prepare.py`
+`write_images`, merged into the file by default); `Catalogue::open` logs `images=true|false`. A
+provider's picture is only the fallback: when the day's shelf is prepared, an album whose record has
+no picture gets one album search (`Whole::pictured`, then `Whole::provider_picture`). Ids are checked
+when signed and when opened (`Mbid::parse`, Wikidata `Q…`, base62): a token never names an address.
 
 ## Thumbnails (`size`)
 `?size=N` (Subsonic `getCoverArt`, and the native `/cover/{id}` URL) serves a JPEG (quality 85)
@@ -233,3 +245,4 @@ _Updated in session-012 — 2026-12-11 (owner: embedded always wins)._
 _Updated after session-017 — 2026-12-12 (fetched covers and portraits: G-102)._
 _Updated after session-017 — 2026-12-13 (covers of streams)._
 _Updated after session-017 — 2026-12-13 (artists found by name; Wikimedia on by default)._
+_Updated in session-020 — 2026-12-14 (found pictures cached; the catalogue's pictures; records' pictures through the picture sources)._
