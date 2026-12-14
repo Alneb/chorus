@@ -125,6 +125,14 @@ signed search hit, so a client can't name one, and only the providers' own pictu
 `/cover/found/{token}`, the provider's address signed by this server. chorusd fetches it at thumbnail
 size and passes it on with a week's cache time; nothing is kept on disk, and browsers talk to chorusd only.
 
+**Lists from a source** have no provider picture of their own (owner, 2026-12-14: "all of discovery
+recommendations have no covers"). The token carries the picture's *kind*: a MusicBrainz release group
+has its front cover in the Cover Art Archive (`/release-group/{id}/front-250|500|1200`, through a
+redirect to archive.org), so album cards and pages from MusicBrainz name that; the catalogue file has
+none, so the day's shelf asks the providers once per album (`Whole::provider_picture`, in the
+background where suggestions are prepared) and keeps the picture it found. The token holds a
+MusicBrainz id, never a URL: `Mbid::parse` refuses anything that isn't a release group's id.
+
 ## Thumbnails (`size`)
 `?size=N` (Subsonic `getCoverArt`, and the native `/cover/{id}` URL) serves a JPEG (quality 85)
 whose longest side is the next of **64, 128, 256, 512, 1024** at or above N; above 1024, or no
