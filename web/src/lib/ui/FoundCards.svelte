@@ -1,19 +1,9 @@
-<script lang="ts" module>
-  import type { Route } from "../router.svelte";
-  export interface FoundCard {
-    to: Route;
-    title: string;
-    note: string;
-    cover: string | null | undefined;
-  }
-</script>
-
 <script lang="ts">
   // Albums or artists that aren't in the library: a click opens them in full.
   import type { Snippet } from "svelte";
+  import type { FoundCard } from "../found";
   import { href } from "../router.svelte";
-  import Cover from "./Cover.svelte";
-  import Latin from "./Latin.svelte";
+  import FoundOne from "./FoundOne.svelte";
   interface Props {
     title: string;
     note?: string;
@@ -32,11 +22,8 @@
     <h2>{title} {#if note !== ""}<small>{note}</small>{/if}</h2>
     <div class={row ? "shelf" : "grid"}>
       {#each cards as c, i (href(c.to))}
-        <div class="card">
-          <a href={href(c.to)}><Cover url={c.cover} name={c.title} size={180} {round} /><b class="cut">{c.title}<Latin text={c.title} /></b></a>
-          <small class="cut" title={c.note}>{c.note}</small>
-          {@render corner?.(i)}
-        </div>
+        <FoundOne card={c} {round} corner={corner === undefined ? undefined : at} />
+        {#snippet at()}{@render corner?.(i)}{/snippet}
       {/each}
     </div>
   </section>
@@ -53,13 +40,6 @@
   h2 small {
     margin-inline-start: 10px;
     font-weight: 450;
-  }
-  b {
-    margin-top: 9px;
-  }
-  .card {
-    position: relative;
-    min-width: 0;
   }
   .shelf {
     display: grid;

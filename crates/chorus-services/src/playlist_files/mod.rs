@@ -17,6 +17,7 @@ pub mod xspf;
 
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::StreamRef;
+use chorus_domain::time::UnixMs;
 
 /// A playlist as a file holds it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub struct DocEntry {
     /// The stream this entry plays, when it isn't a file: an entry that is a URL on purpose, not a
     /// broken path (DISCOVERY.md §14). Its location is that stream's URL.
     pub remote: Option<StreamRef>,
+    /// When the song was added to the playlist, when the file says so (JSPF).
+    pub added_at: Option<UnixMs>,
 }
 
 pub use chorus_domain::playlist::FileFormat as Format;

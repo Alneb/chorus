@@ -2,6 +2,7 @@
 
 use chorus_domain::id::{ListenUid, RecordingUid, TrackUid};
 use chorus_domain::listen::{OriginKind, PlayEventKind};
+use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -65,6 +66,43 @@ pub struct ListenDto {
     pub recording: Option<RecordingUid>,
     /// Its text key: every listen with this key follows one link (`/api/listens/links/{key}`).
     pub key: String,
+    /// How it stands with each of the user's scrobble accounts it was meant for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deliveries: Vec<ListenDelivery>,
+}
+
+/// One listen at one scrobble account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ListenDelivery {
+    pub service: Sink,
+    pub state: DeliveryState,
+    /// When it is tried again, while pending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_at: Option<UnixMs>,
+    /// What the service said, when it refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// What the user is playing now, on any client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlayingNow {
+    pub artist: String,
+    pub title: String,
+    pub release: Option<String>,
+    pub since: UnixMs,
+    /// The device's name.
+    pub device: Option<String>,
+}
+
+/// `playing` is absent when nothing is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NowOut {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playing: Option<PlayingNow>,
 }
 
 /// An album the user played, and how often.

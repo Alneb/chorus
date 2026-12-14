@@ -173,6 +173,14 @@ fn counts(rows: Vec<(String, i64)>, table: &'static str) -> Result<Vec<(Delivery
 }
 
 impl Store {
+    /// A credential of the installation itself, sealed (`server_secret`).
+    pub async fn server_secret(&self, name: &str) -> Result<Option<Sealed>> {
+        let sealed = sqlx::query_scalar!("SELECT sealed FROM server_secret WHERE name = ?", name)
+            .fetch_optional(self.reader())
+            .await?;
+        Ok(sealed.map(Sealed::from_bytes))
+    }
+
     /// One account by id.
     pub async fn sink_account(&self, account: ScrobbleAccountId) -> Result<Option<SinkAccount>> {
         let a = account.raw();
@@ -284,6 +292,21 @@ impl Store {
 }
 
 impl WriteTx {
+    /// Keep a credential of the installation itself, already sealed.
+    pub async fn set_server_secret(&mut self, name: &str, sealed: &Sealed) -> Result<()> {
+        let (bytes, now) = (sealed.as_bytes(), self.now().0);
+        sqlx::query!(
+            "INSERT INTO server_secret (name, sealed, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT (name) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at",
+            name,
+            bytes,
+            now
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     /// The short form of one account (inside a write).
     pub(crate) async fn account_ref(&mut self, account: ScrobbleAccountId) -> Result<AccountRef> {
         let a = account.raw();

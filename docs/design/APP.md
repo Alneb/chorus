@@ -72,7 +72,8 @@ Each login is written to a file of its own (`credentials.new.json`) and renamed 
 - Kept offline: the core's `offline` module (pins, and the smart cache, on by default with 2 GB: what played lately and what plays next, owned or streamed). Downloads run on Wi-Fi only unless the user says otherwise.
 - Distribution: a signed APK on GitHub releases. **One release key, the same for every build** (owner, 2026-12-13). Android installs an update only over an app signed with the same key, so a lost or changed key means uninstalling and losing the app's downloads.
   - The keystore is made once and backed up by the owner, and never goes in the repository.
-  - CI signs with it from a secret (the keystore as base64, its password).
+  - CI signs with it (`.github/workflows/android.yml`: on a version tag, or by hand) from the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` (`ANDROID_KEY_ALIAS` when it is not `chorus`). Without them the run stops instead of signing with another key.
+  - Making the key, once: `keytool -genkeypair -keystore chorus-release.jks -storetype PKCS12 -alias chorus -keyalg RSA -keysize 4096 -validity 36500`, then `base64 -w0 chorus-release.jks | gh secret set ANDROID_KEYSTORE_BASE64` and `gh secret set ANDROID_KEYSTORE_PASSWORD`.
   - Debug builds keep Android's debug key and a different app id (`org.chorus.app.debug`), so both can be installed at once.
 
 ## 7. Order of work
@@ -87,3 +88,5 @@ Each login is written to a file of its own (`credentials.new.json`) and renamed 
 _Written in session-017 — 2026-12-13._
 
 _Updated after session-017 — 2026-12-13 (the connect screen: every way in)._
+
+_Updated in session-018 — 2026-12-14 (CI signs the APK)._

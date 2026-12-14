@@ -16,6 +16,7 @@ use chorus_domain::outbox::{AccountState, BaseUrl, Delivery, FailureClass, Sink}
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
+use chorus_server::lastfm_app::LastFmSlot;
 use chorus_server::sinks::{AccountSink, SinkArgs, SinkConfig};
 use chorus_services::scrobble::outbox::{ScrobbleSink, deliver_due};
 use chorus_services::scrobble::{Scrobbles, now};
@@ -91,7 +92,7 @@ async fn world() -> World {
 }
 
 fn lb_config(m: &Mock) -> SinkConfig {
-    SinkConfig { lb_url: m.base.clone(), lastfm: None }
+    SinkConfig { lb_url: m.base.clone(), lastfm: LastFmSlot::new(m.base.clone(), m.base.clone(), None) }
 }
 
 /// A ListenBrainz mock answering with the status in `status` (200 = ok).

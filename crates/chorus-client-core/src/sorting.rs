@@ -38,6 +38,8 @@ pub enum Order {
     Year,
     Length,
     Added,
+    /// When a playlist was made.
+    Made,
     Owner,
     Songs,
 }
@@ -47,7 +49,7 @@ impl ListKind {
     pub const fn orders(self) -> &'static [Order] {
         match self {
             Self::Library => &[Order::Artist, Order::Added, Order::Year],
-            Self::Playlists => &[Order::Title, Order::Owner, Order::Songs],
+            Self::Playlists => &[Order::Title, Order::Added, Order::Made, Order::Songs, Order::Owner],
             Self::Playlist => {
                 &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Year, Order::Length, Order::Added]
             }
@@ -68,7 +70,9 @@ impl ListKind {
             (_, Order::Album) => "album",
             (_, Order::Year) => "year",
             (_, Order::Length) => "length",
+            (Self::Playlists, Order::Added) => "last song added",
             (_, Order::Added) => "when it was added",
+            (_, Order::Made) => "when it was made",
             (_, Order::Owner) => "owner",
             (_, Order::Songs) => "number of songs",
         }
@@ -89,7 +93,7 @@ impl ListKind {
 impl Order {
     /// Which way an order starts: text A–Z, numbers and dates from the biggest or newest.
     const fn starts_descending(self) -> bool {
-        matches!(self, Self::Year | Self::Added | Self::Songs)
+        matches!(self, Self::Year | Self::Added | Self::Made | Self::Songs)
     }
 
     /// "A–Z", "newest first": what the direction means.
@@ -99,8 +103,8 @@ impl Order {
             (Self::Own, true) => "reversed",
             (Self::Title | Self::Artist | Self::Album | Self::Owner, false) => "A–Z",
             (Self::Title | Self::Artist | Self::Album | Self::Owner, true) => "Z–A",
-            (Self::Year | Self::Added, false) => "newest first",
-            (Self::Year | Self::Added, true) => "oldest first",
+            (Self::Year | Self::Added | Self::Made, false) => "newest first",
+            (Self::Year | Self::Added | Self::Made, true) => "oldest first",
             (Self::Length, false) => "shortest first",
             (Self::Length, true) => "longest first",
             (Self::Songs, false) => "most first",
@@ -158,6 +162,7 @@ pub struct Keys {
     pub year: Option<i64>,
     pub length: Option<i64>,
     pub added: Option<i64>,
+    pub made: Option<i64>,
     pub songs: Option<i64>,
 }
 
@@ -183,6 +188,7 @@ pub fn order(rows: &[Keys], choice: Choice) -> Vec<usize> {
         Order::Year => number(|k| k.year),
         Order::Length => number(|k| k.length),
         Order::Added => number(|k| k.added),
+        Order::Made => number(|k| k.made),
         Order::Songs => number(|k| k.songs),
     };
     let descending = choice.by.starts_descending() != choice.reversed;

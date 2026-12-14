@@ -68,6 +68,20 @@ pub struct SinkList {
     pub lastfm_available: bool,
 }
 
+/// This server's Last.fm API account (last.fm/api/account/create). Never sent back.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LastFmAppIn {
+    pub api_key: String,
+    pub shared_secret: String,
+}
+
+impl std::fmt::Debug for LastFmAppIn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LastFmAppIn(***)")
+    }
+}
+
 /// Where a new account lives and what it starts with. Connecting the same protocol at the same
 /// address again replaces that account's credential.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

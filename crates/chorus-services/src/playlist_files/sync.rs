@@ -243,7 +243,13 @@ fn doc_entry(
             (None, None) => {}
         }
     }
-    DocEntry { hints, entry_uuid: Some(e.uid.to_string()), recording_uuid: facts.map(|f| f.uuid.clone()), remote }
+    DocEntry {
+        hints,
+        entry_uuid: Some(e.uid.to_string()),
+        recording_uuid: facts.map(|f| f.uuid.clone()),
+        remote,
+        added_at: Some(e.added_at),
+    }
 }
 
 /// The paths this playlist's files go to. Two playlists may share a name (or differ only in

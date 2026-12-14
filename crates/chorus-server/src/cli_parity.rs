@@ -79,6 +79,7 @@ const NO_COMMAND: &[(&str, &str)] = &[
     ("admin_log", "the running server's log: the shell reads the log itself"),
     ("admin_storage", "`du` on the data directory"),
     ("admin_empty_cache", "`rm` in the cache directory (caches may be deleted at any time)"),
+    ("set_lastfm_app", "admin is browser-only"),
 ];
 
 /// Leaf command paths ("user add"), without clap's generated `help`.

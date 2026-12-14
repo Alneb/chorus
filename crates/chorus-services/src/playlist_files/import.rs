@@ -28,12 +28,13 @@
 //! Every entry is matched like a mirror edit ([`super::sync::match_entry`]); what doesn't match
 //! is kept with its hints, unresolved.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{PlaylistId, UserId};
 use chorus_domain::path::Tree;
 use chorus_domain::playlist::FileLocation;
+use chorus_domain::time::UnixMs;
 use chorus_store::{NewEntry, Place, Store, StoreError};
 
 use super::links::{links_of, play_links};
@@ -150,13 +151,43 @@ pub async fn import_dir(store: &Store, places: &Places, owner: UserId, dir: &Pat
     Ok(report)
 }
 
-/// Let the playlist's unmatched entries play the streams its file links to.
+/// What every import of a file does: its dates, and its links for unmatched entries.
 async fn link(store: &Store, playlist: PlaylistId, format: Format, path: &Path) -> Result<u32, SyncError> {
     let bytes = tokio::fs::read(path).await.map_err(|source| SyncError::Io { path: path.to_owned(), source })?;
     match super::read(format, &bytes) {
-        Some(doc) => play_links(store, playlist, &links_of(&doc)).await,
+        Some(doc) => {
+            date_entries(store, playlist, &doc).await?;
+            play_links(store, playlist, &links_of(&doc)).await
+        }
         None => Ok(0),
     }
+}
+
+/// Entries keep the dates their file gives: an import is not when its songs were added. Runs on
+/// every import, so a playlist imported before gets its dates too. Songs named twice take their
+/// dates in order.
+async fn date_entries(store: &Store, playlist: PlaylistId, doc: &Doc) -> Result<(), SyncError> {
+    let mut dates: HashMap<String, VecDeque<UnixMs>> = HashMap::new();
+    for e in &doc.entries {
+        if let (Some(song), Some(at)) = (e.hints.identity(), e.added_at) {
+            dates.entry(song).or_default().push_back(at);
+        }
+    }
+    if dates.is_empty() {
+        return Ok(());
+    }
+    let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+    let mut wrong = Vec::new();
+    for e in store.playlist_entries(place.owner, playlist).await? {
+        let said = e.hints.identity().and_then(|song| dates.get_mut(&song)?.pop_front());
+        wrong.extend(said.filter(|at| *at != e.added_at).map(|at| (e.id, at)));
+    }
+    if !wrong.is_empty() {
+        let mut tx = store.write().await?;
+        tx.date_playlist_entries(playlist, &wrong).await?;
+        tx.commit().await?;
+    }
+    Ok(())
 }
 
 /// JSPF carries the most (MBIDs, the playlist's origin), M3U8 the least.

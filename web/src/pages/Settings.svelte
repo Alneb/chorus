@@ -50,7 +50,7 @@
   <ThisDevice />
   <CopyRules />
   {:else if tab === "history"}
-  <Scrobbling />
+  <Scrobbling {admin} />
   <Totals />
   {:else if tab === "apps"}
   <Devices {admin} />

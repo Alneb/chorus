@@ -60,6 +60,8 @@ pub trait SinkLinks: Send + Sync + Debug {
         url: &'a BaseUrl,
         token: &'a Secret<String>,
     ) -> BoxFuture<'a, Result<String, LinkError>>;
+    /// Check this server's Last.fm API account with Last.fm, keep it and use it from now on.
+    fn set_lastfm_app(&self, key: Secret<String>, secret: Secret<String>) -> BoxFuture<'_, Result<(), LinkError>>;
     /// Start Last.fm's web-auth at `url`: (request token, the page the person approves it on).
     fn lastfm_start<'a>(&'a self, url: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>>;
     /// The session once the person approved the token; `None` while they haven't yet.
@@ -106,6 +108,10 @@ impl SinkLinks for Unwired {
     }
 
     fn check_lb_token<'a>(&'a self, _: &'a BaseUrl, _: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
+        Box::pin(async { Err(LinkError::NotConfigured(UNWIRED)) })
+    }
+
+    fn set_lastfm_app(&self, _: Secret<String>, _: Secret<String>) -> BoxFuture<'_, Result<(), LinkError>> {
         Box::pin(async { Err(LinkError::NotConfigured(UNWIRED)) })
     }
 

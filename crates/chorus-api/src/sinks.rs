@@ -26,7 +26,8 @@ use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{NewAccount, SinkSummary};
 use chorus_wire::sinks::{
-    AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkFailure, SinkList, StateCount,
+    AccountTarget, LastFmAppIn, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkFailure, SinkList,
+    StateCount,
 };
 use tracing::{info, warn};
 
@@ -246,6 +247,26 @@ pub async fn retry(
     let id = mine(&state, me, account).await?;
     let due = state.svc().sinks().retry_sink_now(id).await.map_err(service_err)?;
     Ok(Json(Retried { due }))
+}
+
+/// Give this server its Last.fm API account: checked with Last.fm, sealed, used at once.
+#[utoipa::path(put, operation_id = "set_lastfm_app", path = "/api/admin/lastfm", tag = "admin", request_body = LastFmAppIn,
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody),
+              (status = 403, body = ErrorBody), (status = 502, body = ErrorBody)))]
+pub async fn set_lastfm_app(
+    State(state): State<Arc<ApiState>>,
+    _: Authed<AdminScope>,
+    Json(body): Json<LastFmAppIn>,
+) -> Result<StatusCode, ApiError> {
+    let (key, secret) = (body.api_key.trim(), body.shared_secret.trim());
+    if key.is_empty() || secret.is_empty() || key.contains('\n') {
+        return Err(ApiError::Invalid("Last.fm gives both an API key and a shared secret".into()));
+    }
+    let (key, secret) = (Secret::new(key.to_owned()), Secret::new(secret.to_owned()));
+    state.ports.links.set_lastfm_app(key, secret).await.map_err(link_err)?;
+    info!("this server's Last.fm API account was set");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Every user's accounts and their outbox (read-only; each user manages their own).

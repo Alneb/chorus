@@ -6,9 +6,17 @@ import { download, ownable } from "./downloads";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
 import { player } from "./player";
+import type { Route } from "./router.svelte";
 
 export type Listed = Schemas["FullTrackDto"];
 export type Offer = Schemas["RemoteHitDto"];
+/** An album or artist the library has no files for: a card that opens it in full. */
+export interface FoundCard {
+  to: Route;
+  title: string;
+  note: string;
+  cover: string | null | undefined;
+}
 
 /** It is here as a file; one that only streams can still be downloaded. */
 export const onFile = (t: Listed): boolean => t.play.kind === "ours" && (t.play.track.streamed === null || t.play.track.streamed === undefined);
@@ -29,18 +37,27 @@ export async function sure(t: Listed): Promise<{ track: Track } | Schemas["SongF
   return found.outcome === "found" && hit !== null && hit !== undefined ? { track: await placed(hit) } : found;
 }
 
+/** The song to play: the one it surely is, else the best guess, with what else it could be. */
+export async function best(t: Listed): Promise<{ track: Track; others: readonly Offer[] } | Schemas["SongFound"]> {
+  const got = await sure(t);
+  if ("track" in got) return { track: got.track, others: [] };
+  const hit = got.offers[0]?.hit;
+  return hit === null || hit === undefined ? got : { track: await placed(hit), others: got.offers };
+}
+
 let turn = 0;
 
 /** Play a listed album: the first song at once, the others behind it as they get their place. */
-export async function playListed(listed: readonly Listed[], shuffled = false): Promise<void> {
+export async function playListed(listed: readonly Listed[], shuffled = false, guessed?: (t: Listed, others: readonly Offer[]) => void): Promise<void> {
   const mine = ++turn;
   const tracks = shuffled ? listed.map((t) => ({ t, at: Math.random() })).sort((a, b) => a.at - b.at).map((x) => x.t) : listed;
   let begun = false;
   let left = 0;
   for (const t of tracks) {
-    const got = await sure(t).catch(() => undefined);
+    const got = await best(t).catch(() => undefined);
     // Another album was started meanwhile.
     if (mine !== turn) return;
+    if (got !== undefined && "track" in got && got.others.length > 0) guessed?.(t, got.others);
     if (got === undefined || !("track" in got)) left++;
     else if (begun) player.enqueue([got.track.id]);
     else {
@@ -48,7 +65,7 @@ export async function playListed(listed: readonly Listed[], shuffled = false): P
       begun = true;
     }
   }
-  if (left > 0) notices.say(begun ? `${count(left, "song")} of it couldn’t be found for sure.` : "None of its songs could be found for sure.");
+  if (left > 0) notices.say(begun ? `${count(left, "song")} of it couldn’t be found.` : "None of its songs could be found.");
 }
 
 export async function saveAlbum(at: string): Promise<void> {

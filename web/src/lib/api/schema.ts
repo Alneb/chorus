@@ -116,6 +116,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/lastfm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give this server its Last.fm API account: checked with Last.fm, sealed, used at once. */
+        put: operations["set_lastfm_app"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/library-dirs": {
         parameters: {
             query?: never;
@@ -1946,6 +1963,23 @@ export interface paths {
          *     the text is linked to it. The server does this by itself too, the most listened first.
          */
         post: operations["find_listen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the user is playing now, on whichever client reports it. */
+        get: operations["playing_now"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4655,6 +4689,11 @@ export interface components {
             outbox: components["schemas"]["OutboxCountDto"][];
             scan?: components["schemas"]["ScanProgress"] | null;
         };
+        /** @description This server's Last.fm API account (last.fm/api/account/create). Never sent back. */
+        LastFmAppIn: {
+            api_key: string;
+            shared_secret: string;
+        };
         /** @description Finish a Last.fm web-auth started by `POST /api/sinks/lastfm/start`. */
         LastFmFinish: {
             token: string;
@@ -4834,10 +4873,20 @@ export interface components {
             /** @description Accounts that had it and can't delete it (Last.fm's protocol): the listen stays there. */
             kept_at: components["schemas"]["AccountAt"][];
         };
+        /** @description One listen at one scrobble account. */
+        ListenDelivery: {
+            next_at?: components["schemas"]["UnixMs"] | null;
+            /** @description What the service said, when it refused. */
+            reason?: string | null;
+            service: components["schemas"]["Sink"];
+            state: components["schemas"]["DeliveryState"];
+        };
         /** @description One listen as clients see it. */
         ListenDto: {
             artist: string;
             at: components["schemas"]["UnixMs"];
+            /** @description How it stands with each of the user's scrobble accounts it was meant for. */
+            deliveries?: components["schemas"]["ListenDelivery"][];
             id: components["schemas"]["ListenUid"];
             /** @description Its text key: every listen with this key follows one link (`/api/listens/links/{key}`). */
             key: string;
@@ -5182,6 +5231,10 @@ export interface components {
             /** @enum {string} */
             layer: "user";
         };
+        /** @description `playing` is absent when nothing is. */
+        NowOut: {
+            playing?: components["schemas"]["PlayingNow"] | null;
+        };
         /**
          * @description What happened to an entity.
          * @enum {string}
@@ -5462,6 +5515,15 @@ export interface components {
              */
             position_ms: number;
         };
+        /** @description What the user is playing now, on any client. */
+        PlayingNow: {
+            artist: string;
+            /** @description The device's name. */
+            device?: string | null;
+            release?: string | null;
+            since: components["schemas"]["UnixMs"];
+            title: string;
+        };
         /** @description `GET /api/playlists/{id}`. */
         PlaylistDetail: {
             entries: components["schemas"]["EntryDto"][];
@@ -5516,11 +5578,13 @@ export interface components {
         PlaylistDto: {
             /** @description What the caller may do: `viewer` reads, `editor` also changes entries, `owner` all. */
             access: components["schemas"]["Access"];
+            created_at?: components["schemas"]["UnixMs"] | null;
             /** Format: int32 */
             entries: number;
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
             id: components["schemas"]["PlaylistUid"];
             kind: components["schemas"]["PlaylistKind"];
+            last_added_at?: components["schemas"]["UnixMs"] | null;
             name: string;
             /** @description The owner's user name. */
             owner: string;
@@ -7355,6 +7419,7 @@ export type SchemaImportUpload = components['schemas']['ImportUpload'];
 export type SchemaInfoDto = components['schemas']['InfoDto'];
 export type SchemaInfoTextDto = components['schemas']['InfoTextDto'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
+export type SchemaLastFmAppIn = components['schemas']['LastFmAppIn'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
 export type SchemaLayer = components['schemas']['Layer'];
@@ -7376,6 +7441,7 @@ export type SchemaLinkIn = components['schemas']['LinkIn'];
 export type SchemaLinkMethod = components['schemas']['LinkMethod'];
 export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
+export type SchemaListenDelivery = components['schemas']['ListenDelivery'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenStats = components['schemas']['ListenStats'];
 export type SchemaListenUid = components['schemas']['ListenUid'];
@@ -7420,6 +7486,7 @@ export type SchemaNewLibraryDir = components['schemas']['NewLibraryDir'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
 export type SchemaNewUser = components['schemas']['NewUser'];
 export type SchemaNow = components['schemas']['Now'];
+export type SchemaNowOut = components['schemas']['NowOut'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
@@ -7438,6 +7505,7 @@ export type SchemaPlayOut = components['schemas']['PlayOut'];
 export type SchemaPlayWithDto = components['schemas']['PlayWithDto'];
 export type SchemaPlayed = components['schemas']['Played'];
 export type SchemaPlayerView = components['schemas']['PlayerView'];
+export type SchemaPlayingNow = components['schemas']['PlayingNow'];
 export type SchemaPlaylistDetail = components['schemas']['PlaylistDetail'];
 export type SchemaPlaylistDirImport = components['schemas']['PlaylistDirImport'];
 export type SchemaPlaylistDirReport = components['schemas']['PlaylistDirReport'];
@@ -7836,6 +7904,59 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_lastfm_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LastFmAppIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12768,6 +12889,33 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    playing_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NowOut"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

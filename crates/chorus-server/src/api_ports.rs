@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, ListenImports, Ports, SinkLinks};
+use chorus_auth::seal::Sealer;
 use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::outbox::{BaseUrl, Sink};
@@ -16,22 +17,29 @@ use chorus_providers::import::SkipReason;
 use chorus_providers::lastfm::LastFm;
 use chorus_providers::listenbrainz::{ListenBrainz, TokenStatus};
 use chorus_services::scrobble::Scrobbles;
+use chorus_store::Store;
 use chorus_wire::imports::{ImportFileReport, SkipCount};
 
 use crate::import::{FileReport, import_file};
-use crate::sinks::{SinkConfig, lastfm_endpoint};
+use crate::lastfm_app::lastfm_endpoint;
+use crate::sinks::SinkConfig;
 
 /// The API's ports for `chorusd serve`: `/api/sinks` checks credentials with the same clients
 /// that forward, and `/api/imports` runs `chorusd import`'s pipeline, spooling uploads in `spool`.
-pub fn ports(sinks: &Arc<SinkConfig>, scrobbles: &Scrobbles, spool: PathBuf) -> Ports {
-    Ports::new(Arc::new(Links(sinks.clone())), Arc::new(Imports(scrobbles.clone())))
+pub fn ports(sinks: &Arc<SinkConfig>, sealer: Sealer, scrobbles: &Scrobbles, spool: PathBuf) -> Ports {
+    let links = Links { config: sinks.clone(), store: scrobbles.store().clone(), sealer };
+    Ports::new(Arc::new(links), Arc::new(Imports(scrobbles.clone())))
         .with_spool(spool)
         .with_log(crate::log_ring::LOG.clone())
 }
 
 /// [`SinkLinks`] over the configured services.
 #[derive(Debug)]
-pub struct Links(pub Arc<SinkConfig>);
+pub struct Links {
+    config: Arc<SinkConfig>,
+    store: Store,
+    sealer: Sealer,
+}
 
 /// A failed call: a retryable one means the service couldn't be asked, any other is its refusal.
 fn provider_err(service: &str, e: &ProviderError) -> LinkError {
@@ -44,8 +52,8 @@ fn provider_err(service: &str, e: &ProviderError) -> LinkError {
 
 impl Links {
     fn lastfm(&self, url: &BaseUrl) -> Result<LastFm, LinkError> {
-        let app = self.0.lastfm.as_ref().ok_or(LinkError::NotConfigured(
-            "this server has no Last.fm API account (--lastfm-api-key, --lastfm-secret-file)",
+        let app = self.config.lastfm.get().ok_or(LinkError::NotConfigured(
+            "this server has no Last.fm API account: an administrator enters one in Settings",
         ))?;
         LastFm::new(&lastfm_endpoint(url), &app.auth_url_for(url), app.account(), None)
             .map_err(|e| provider_err("Last.fm", &e))
@@ -54,15 +62,15 @@ impl Links {
 
 impl SinkLinks for Links {
     fn lastfm_available(&self) -> bool {
-        self.0.lastfm.is_some()
+        self.config.lastfm.get().is_some()
     }
 
     fn default_url(&self, protocol: Sink) -> BaseUrl {
         let configured = match protocol {
-            Sink::ListenBrainz => Some(self.0.lb_url.as_str()),
-            Sink::LastFm => self.0.lastfm.as_ref().map(|a| a.url.as_str()),
+            Sink::ListenBrainz => Some(self.config.lb_url.clone()),
+            Sink::LastFm => self.config.lastfm.get().map(|a| a.url.clone()),
         };
-        configured.and_then(|u| BaseUrl::parse(u).ok()).unwrap_or_else(|| protocol.default_url())
+        configured.and_then(|u| BaseUrl::parse(&u).ok()).unwrap_or_else(|| protocol.default_url())
     }
 
     fn check_lb_token<'a>(
@@ -77,6 +85,25 @@ impl SinkLinks for Links {
                 TokenStatus::Valid { user_name } => Ok(user_name),
                 TokenStatus::Invalid => Err(LinkError::Refused("ListenBrainz says this token is not valid".into())),
             }
+        })
+    }
+
+    fn set_lastfm_app(&self, key: Secret<String>, secret: Secret<String>) -> BoxFuture<'_, Result<(), LinkError>> {
+        Box::pin(async move {
+            let slot = &self.config.lastfm;
+            if slot.from_flags() {
+                return Err(LinkError::Refused(
+                    "the server's start flags hold the Last.fm API account: change it there".into(),
+                ));
+            }
+            let app = slot.app(key.expose().clone(), secret.expose().clone());
+            // A signed call: it fails when either half is wrong.
+            LastFm::new(&lastfm_endpoint(&self.default_url(Sink::LastFm)), &app.auth_url, app.account(), None)
+                .map_err(|e| provider_err("Last.fm", &e))?
+                .get_token()
+                .await
+                .map_err(|e| provider_err("Last.fm", &e))?;
+            slot.save(&self.store, &self.sealer, app).await.map_err(|e| LinkError::Unavailable(e.to_string()))
         })
     }
 

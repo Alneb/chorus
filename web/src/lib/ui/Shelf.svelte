@@ -2,7 +2,10 @@
   // A row of albums that scrolls sideways.
   import type { Snippet } from "svelte";
   import type { Album } from "../data";
+  import type { FoundCard } from "../found";
+  import { href } from "../router.svelte";
   import AlbumCard from "./AlbumCard.svelte";
+  import FoundOne from "./FoundOne.svelte";
   interface Props {
     title: string;
     note?: string;
@@ -10,15 +13,18 @@
     /** What stands under the nth album in place of its artist. */
     under?: (index: number) => string | undefined;
     act?: Snippet;
+    /** Albums that aren't here, after the ones that are. */
+    more?: readonly FoundCard[];
   }
-  const { title, note = "", albums, under, act }: Props = $props();
+  const { title, note = "", albums, under, act, more = [] }: Props = $props();
 </script>
 
-{#if albums.length > 0}
+{#if albums.length + more.length > 0}
   <section>
     <h2>{title} {#if note !== ""}<small>{note}</small>{/if} {@render act?.()}</h2>
     <div class="shelf">
-      {#each albums as a, i (a.id)}<AlbumCard album={a} note={under?.(i)} />{/each}
+      {#each albums as a, i (a.id)}<AlbumCard album={a} note={under?.(i)} owned={more.length > 0} />{/each}
+      {#each more as c (href(c.to))}<FoundOne card={c} />{/each}
     </div>
   </section>
 {/if}

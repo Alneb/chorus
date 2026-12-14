@@ -55,8 +55,11 @@ pub struct PlaylistRow {
     pub entries: u32,
     pub unresolved: u32,
     pub revision: u64,
+    /// When it was made, or its first song was added if that is earlier (an import).
     pub created_at: UnixMs,
     pub updated_at: UnixMs,
+    /// When a song was last added; `None`: it is empty.
+    pub last_added_at: Option<UnixMs>,
 }
 
 /// An unmatched entry waiting for a stream lookup, and whose playlist it is.
@@ -189,7 +192,9 @@ impl Store {
             r#"SELECT p.id AS "id!: i64", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at,
                       (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,
                       (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "entries!: i64",
-                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS "unresolved!: i64"
+                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS "unresolved!: i64",
+                      (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "first_added: i64",
+                      (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "last_added: i64"
                FROM playlist p JOIN user o ON o.id = p.owner_id
                WHERE (p.owner_id = ?1 OR p.id IN (SELECT playlist_id FROM playlist_member WHERE user_id = ?1))
                  AND iif(?2 IS NULL, p.retired = 0, p.id = ?2)
@@ -218,8 +223,9 @@ impl Store {
                     entries: u32_of(r.entries),
                     unresolved: u32_of(r.unresolved),
                     revision: u64::try_from(r.revision).unwrap_or(0),
-                    created_at: UnixMs(r.created_at),
+                    created_at: UnixMs(r.first_added.map_or(r.created_at, |f| f.min(r.created_at))),
                     updated_at: UnixMs(r.updated_at),
+                    last_added_at: r.last_added.map(UnixMs),
                 })
             })
             .collect()
@@ -1045,6 +1051,22 @@ impl WriteTx {
             self.touched(playlist, Op::Upsert).await?;
         }
         ids.into_iter().map(|i| i.ok_or_else(|| corrupt("id", "an entry was not written"))).collect()
+    }
+
+    /// Give entries the dates their source says they were added.
+    pub async fn date_playlist_entries(
+        &mut self,
+        playlist: PlaylistId,
+        dates: &[(PlaylistEntryId, UnixMs)],
+    ) -> Result<()> {
+        let p = playlist.raw();
+        for (entry, at) in dates {
+            let (e, at) = (entry.raw(), at.0);
+            sqlx::query!("UPDATE playlist_entry SET added_at = ? WHERE id = ? AND playlist_id = ?", at, e, p)
+                .execute(self.conn())
+                .await?;
+        }
+        self.touched(playlist, Op::Upsert).await
     }
 
     /// Write one entry at `key`.

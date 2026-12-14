@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  import type { FoundCard } from "../found";
+  export interface Shared {
+    albums: readonly FoundCard[];
+    artists: readonly FoundCard[];
+  }
+</script>
+
 <script lang="ts">
   // Songs, albums and artists from the stream sources. Playing a song gives it a place on the
   // server; no file is kept.
@@ -12,11 +20,14 @@
 
   type Hit = Schemas["RemoteHitDto"];
   /** `mine`: the library's answers to the same words, which stand above and aren't repeated here. */
-  const { q, mine = [], artists = [], choice = OWN }: { q: string; mine?: readonly Track[]; artists?: readonly string[]; choice?: Choice } = $props();
+  const { q, mine = [], artists = [], choice = OWN, share }: { /** Takes the albums and artists, to stand among the library's own. */ share?: (found: Shared) => void; q: string; mine?: readonly Track[]; artists?: readonly string[]; choice?: Choice } = $props();
   const plain = (s: string): string => s.trim().toLocaleLowerCase();
 
-  const load = async (): Promise<Schemas["DiscoverSearch"]> =>
-    must(await api.GET("/api/discover/search", { params: { query: { q, limit: 12 } } }));
+  const load = async (): Promise<Schemas["DiscoverSearch"]> => {
+    const r = must(await api.GET("/api/discover/search", { params: { query: { q, limit: 12 } } }));
+    share?.({ albums: cards(r.hits, "album"), artists: cards(people(r.hits), "artist") });
+    return r;
+  };
   const ref = (h: Hit): string => `${h.provider} ${h.provider_ref}`;
   const keys = (h: Hit): Keys => ({ title: h.title, artist: h.artists[0] ?? null, album: h.album ?? null, year: h.year ?? null, length: h.duration_ms ?? null });
   const fresh = (h: Hit): boolean => h.hit !== null && h.hit !== undefined && !mine.some((t) => sameSong(trackKeys(t), keys(h)));
@@ -44,11 +55,11 @@
 <Load {load} waiting="Looking on the streaming services…">
   {#snippet children(r)}
     {@const songs = arranged(r.hits.filter(fresh), keys, choice)}
-    <FoundCards title="More albums" cards={cards(r.hits, "album")} row />
-    <FoundCards title="More artists" cards={cards(people(r.hits), "artist")} row round />
-    {#if songs.length > 0 || mine.length === 0}
-      <h3>{mine.length === 0 ? "Songs" : "More songs"}</h3>
+    {#if share === undefined}
+      <FoundCards title="Albums" cards={cards(r.hits, "album")} row />
+      <FoundCards title="Artists" cards={cards(people(r.hits), "artist")} row round />
     {/if}
+    {#if mine.length === 0}<h3>Songs</h3>{/if}
     <ul>
       {#each songs as h (ref(h))}
         <StreamRow title={h.title} artists={h.artists} album={h.album} from={provider(h.provider)} cover={h.cover_url} length={h.duration_ms}

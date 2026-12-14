@@ -308,6 +308,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `admin_set_password` | `PUT /api/admin/users/{user}/password` | online | — (browser only, or a person's own account action) |
 | `admin_settings` | `GET /api/admin/settings` | online | `admin_settings` |
 | `admin_sinks` | `GET /api/admin/sinks` | online | — (browser only, or a person's own account action) |
+| `set_lastfm_app` | `PUT /api/admin/lastfm` | online | — (browser only, or a person's own account action) |
 | `admin_sync_playlist_files` | `POST /api/admin/playlist-files/sync` | online | — (browser only, or a person's own account action) |
 | `admin_users` | `GET /api/admin/users` | online | — (browser only, or a person's own account action) |
 | `album` | `GET /api/library/albums/{id}` | online | `album` |
@@ -371,6 +372,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `heard_artists` | `GET /api/listens/artists` | online | `heard_artists` |
 | `listen_stats` | `GET /api/listens/stats` | online | `listen_stats` |
 | `listens` | `GET /api/listens` | online | `listens` |
+| `playing_now` | `GET /api/listens/now` | online | `playing_now` |
 | `list_history` | `GET /api/history` | online | `history` |
 | `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |
 | `list_recording_copies` | `GET /api/library/recordings/{id}/copies` | mirror | `recording_copies` online; `Reads` answers from the mirror offline |

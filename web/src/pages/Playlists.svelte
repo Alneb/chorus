@@ -13,12 +13,12 @@
   import { menu } from "../lib/ui/menu.svelte";
   import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
-  import { arranged, type Choice } from "../lib/view";
+  import { arranged, type Choice, type Keys } from "../lib/view";
 
   /** The folder that is open; without it, the outermost level. */
   const { at }: { at?: Folder["id"] } = $props();
   let choice: Choice = $state.raw({ by: "title", reversed: false });
-  const keys = (p: Playlist): { title: string; owner: string; songs: number } => ({ title: p.name, owner: p.owner, songs: p.entries });
+  const keys = (p: Playlist): Keys => ({ title: p.name, owner: p.owner, songs: p.entries, added: p.last_added_at, made: p.created_at });
 
   let folders: readonly Folder[] = $state.raw([]);
   const load = $derived.by(() => {

@@ -28,8 +28,10 @@
     number?: number | null | undefined;
     /** Plays it (the album from here on); without it, the song alone plays. */
     start?: (t: Track) => void;
+    /** It is the best guess: a “?” says so, and shows what else it could be. */
+    doubt?: (() => void) | undefined;
   }
-  const { title, artists, album = "", from, cover, length, fetch, placed, number, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); } }: Props = $props();
+  const { title, artists, album = "", from, cover, length, fetch, placed, number, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
   let got: Track | undefined = $state.raw();
   let busy = $state(false);
   const t = $derived(placed ?? got);
@@ -60,7 +62,7 @@
   </button>
   <span class:wide={!album}>
     <button type="button" class="title cut" title={title} disabled={busy} onclick={play}>{title}<Latin text={title} /></button>
-    <small class="cut">{artists.join(", ")}</small>
+    <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
   </span>
   {#if album}<span class="soft cut album">{album}</span>{/if}
   <span class="soft cut from">{busy ? "Getting it ready…" : from}</span>
@@ -88,6 +90,14 @@
   }
   .pic {
     position: relative;
+  }
+  .doubt {
+    width: 18px;
+    height: 18px;
+    margin-inline-start: 4px;
+    border-radius: 50%;
+    background: var(--hover);
+    font-weight: 700;
   }
   .number {
     display: grid;

@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
   import { album, artistInfo, fullArtist, learn, profile, type Album, type Group } from "../lib/data";
+  import type { FoundCard } from "../lib/found";
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
+  import { prefs } from "../lib/prefs.svelte";
   import { href } from "../lib/router.svelte";
   import { markItems } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
@@ -17,14 +19,17 @@
   import PageHead from "../lib/ui/PageHead.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import Stars from "../lib/ui/Stars.svelte";
-  import WholeArtist from "../lib/ui/WholeArtist.svelte";
+  import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
+  import FoundOne from "../lib/ui/FoundOne.svelte";
   import { arranged, type Choice } from "../lib/view";
   const { id }: { id: Schemas["ArtistUid"] } = $props();
 
   const of = $derived({ kind: "artist", id } as const);
   let choice: Choice = $state.raw({ by: "year", reversed: false });
 
-  type Card = Pick<Album, "id" | "name" | "artist" | "cover_url"> & { year: number | null; added: number | null; shelf: number };
+  interface Row { title: string; note: string; year: number | null; added: number | null; shelf: number }
+  type Card = Pick<Album, "id" | "name" | "artist" | "cover_url"> & Row;
+  type Elsewhere = FoundCard & Row;
   const SHELVES = ["Albums", "Singles and EPs", "Live, compilations and more"];
 
   /** Albums first; a live album or a compilation is not one of the artist's studio albums. */
@@ -38,11 +43,30 @@
       const edition = g.default_edition;
       if (edition === null || edition === undefined) return [];
       return [{
-        id: edition, name: g.title, artist: g.credit.map((c) => c.credited_as + c.join).join(""),
+        id: edition, name: g.title, title: g.title, note: "", artist: g.credit.map((c) => c.credited_as + c.join).join(""),
         cover_url: g.cover_url ?? null, year: g.first_year ?? null, added: g.added_at ?? null, shelf: shelf(g),
       }];
     });
   }
+
+  /** The artist's albums with no file here, from everywhere chorus knows them. */
+  const others = (albums: readonly Schemas["AlbumCardDto"][]): Elsewhere[] =>
+    albums.filter((a) => a.held === 0).map((a) => {
+      const year = Number(a.date?.slice(0, 4) ?? "");
+      return {
+        to: a.ours === null || a.ours === undefined ? ({ page: "found", what: "album", at: a.at } as const) : ({ page: "album", id: a.ours } as const),
+        title: a.title, note: a.date?.slice(0, 4) ?? "", cover: a.cover_url, year: year > 0 ? year : null, added: null,
+        shelf: a.album_type === "single" || a.album_type === "ep" ? 1 : a.album_type === "album" || a.album_type === null || a.album_type === undefined ? 0 : 2,
+      };
+    });
+
+  let elsewhere: Elsewhere[] = $state.raw([]);
+  $effect(() => {
+    const mine = id;
+    elsewhere = [];
+    // Without the services the library's own albums still make the page.
+    fullArtist(`chorus:${mine}`).then((w) => { if (mine === id) elsewhere = others(w.albums); }, () => undefined);
+  });
 
   async function play(albums: readonly Card[], shuffled: boolean): Promise<void> {
     const pages = await Promise.all(albums.map((a) => album(a.id)));
@@ -67,35 +91,36 @@
 
 <Load load={() => profile(id)}>
   {#snippet children(a)}
-    {@const albums = arranged(cards(a.groups), (x) => ({ title: x.name, year: x.year, added: x.added }), choice)}
+    {@const mine = cards(a.groups)}
+    {@const all = arranged<Card | Elsewhere>(prefs.ownedOnly ? mine : [...mine, ...elsewhere], (x) => ({ title: x.title, year: x.year, added: x.added }), choice)}
     <Load load={() => artistInfo(id).catch(() => undefined)}>
       {#snippet children(info)}
         {@const url = info?.picture?.url}
         {#snippet portrait()}<Cover {url} name={a.name} size={216} round />{/snippet}
         <PageHead title={a.name} picture={url === null || url === undefined ? undefined : portrait}>
-          <p class="soft">{[a.disambiguation ?? "", count(albums.length, "album")].filter((x) => x !== "").join(" · ")}</p>
+          <p class="soft">{[a.disambiguation ?? "", count(mine.length, "album")].filter((x) => x !== "").join(" · ")}</p>
           <Stars {of} title={a.name} />
           {#snippet acts()}
-            <button type="button" class="go" onclick={() => { notices.attempt(play(albums, false)); }}><Icon name="play" fill />Play</button>
-            <button type="button" class="quiet" onclick={() => { notices.attempt(play(albums, true)); }}><Icon name="shuffle" />Shuffle</button>
+            <button type="button" class="go" onclick={() => { notices.attempt(play(all.filter((x) => "id" in x), false)); }}><Icon name="play" fill />Play</button>
+            <button type="button" class="quiet" onclick={() => { notices.attempt(play(all.filter((x) => "id" in x), true)); }}><Icon name="shuffle" />Shuffle</button>
             <Heart {of} title={a.name} />
             <KeepHere kind="artist" {id} title={a.name} />
             <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { menu.open(e, markItems(e, of)); }}><Icon name="more" /></button>
+            <OwnedOnly />
             <SortBy list="artist" {choice} change={(c) => { choice = c; }} without={["songs"]} />
           {/snippet}
         </PageHead>
       {/snippet}
     </Load>
     {#each SHELVES as title, n (title)}
-      {@const here = albums.filter((x) => x.shelf === n)}
+      {@const here = all.filter((x) => x.shelf === n)}
       {#if here.length > 0}
-        {#if here.length < albums.length || n > 0}<h2>{title}</h2>{/if}
+        {#if here.length < all.length || n > 0}<h2>{title}</h2>{/if}
         <div class="grid">
-          {#each here as x (x.id)}<AlbumCard album={x} note={x.artist === a.name ? String(x.year ?? "") : [x.year, x.artist].filter((y) => y !== null).join(" · ")} />{/each}
+          {#each here as x ("id" in x ? x.id : href(x.to))}{#if "id" in x}<AlbumCard album={x} owned={elsewhere.length > 0 && !prefs.ownedOnly} note={x.artist === a.name ? String(x.year ?? "") : [x.year, x.artist].filter((y) => y !== null).join(" · ")} />{:else}<FoundOne card={x} />{/if}{/each}
         </div>
       {/if}
     {/each}
-    <Load load={() => fullArtist(`chorus:${id}`).catch(() => undefined)}>{#snippet children(w)}{#if w !== undefined}<WholeArtist albums={w.albums} missing />{/if}{/snippet}</Load>
     {#if a.relations.length > 0}
       <dl>
         {#each related(a) as [name, who] (name)}

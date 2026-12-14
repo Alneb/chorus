@@ -3,16 +3,18 @@
   // is sure about shows what the services have for it, and a person chooses.
   import type { Track } from "../data";
   import { clock, format, provider } from "../format";
-  import { placed, playListed, sure, type Listed, type Offer } from "../found";
+  import { best, placed, playListed, type Listed, type Offer } from "../found";
   import { changes } from "../changes.svelte";
   import { notices } from "../notices.svelte";
   import StreamRow from "./StreamRow.svelte";
   const { tracks, cover }: { tracks: readonly Listed[]; cover: string | null | undefined } = $props();
 
-  interface Choice { offers: readonly Offer[]; said: string }
+  /** `open`: a person is choosing. Closed, only the row's “?” tells there is something to choose. */
+  interface Choice { offers: readonly Offer[]; said: string; open: boolean }
   let choices: Record<string, Choice> = $state.raw({});
   const key = (t: Listed, i: number): string => `${String(i)} ${t.title}`;
 
+  const ASK = "This is the best guess. Is it one of these?";
   const NOTHING: Record<string, string> = {
     no_result: "No service has this song.",
     no_provider: "No service answered. Try again later.",
@@ -20,10 +22,25 @@
   };
 
   async function fetch(t: Listed, at: string): Promise<Track | undefined> {
-    const got = await sure(t);
-    if ("track" in got) return got.track;
-    choices = { ...choices, [at]: { offers: got.offers, said: NOTHING[got.outcome] ?? "Is it one of these?" } };
+    const got = await best(t);
+    if ("track" in got) {
+      if (got.others.length > 0) guessed(at, got.others);
+      return got.track;
+    }
+    choices = { ...choices, [at]: { offers: got.offers, said: NOTHING[got.outcome] ?? ASK, open: true } };
     return undefined;
+  }
+
+  function guessed(at: string, offers: readonly Offer[]): void {
+    choices = { ...choices, [at]: { offers, said: ASK, open: false } };
+  }
+
+  function ask(at: string, choice: Choice): void {
+    choices = { ...choices, [at]: { ...choice, open: !choice.open } };
+  }
+
+  function play(from: number): void {
+    notices.attempt(playListed(tracks.slice(from), false, (t, others) => { guessed(key(t, tracks.indexOf(t)), others); }));
   }
 
   async function take(o: Offer): Promise<void> {
@@ -40,8 +57,8 @@
     {@const at = key(t, i)}
     {@const choice = choices[at]}
     <StreamRow title={t.title} artists={t.artists} number={t.number ?? null} from={from(t)} {cover}
-      length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} start={() => { notices.attempt(playListed(tracks.slice(i))); }} />
-    {#if choice !== undefined}
+      length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} start={() => { play(i); }} doubt={choice !== undefined && choice.offers.length > 0 ? () => { ask(at, choice); } : undefined} />
+    {#if choice?.open === true}
       <li>
         <p role="status">{choice.said}</p>
         {#each choice.offers as o (o.provider + o.provider_ref)}

@@ -10,7 +10,7 @@
 //! The device is part of every event (and of the listen's origin): the key's device, or for a
 //! browser session the user's one "Web browser" device.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::extract::Json;
@@ -22,7 +22,7 @@ use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::ListenRange;
 use chorus_services::scrobble::ScrobbleError;
-use chorus_wire::plays::{ListenDto, PlayEventsIn, PlayEventsOut, PlayOut};
+use chorus_wire::plays::{ListenDelivery, ListenDto, NowOut, PlayEventsIn, PlayEventsOut, PlayOut, PlayingNow};
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
@@ -125,6 +125,30 @@ pub struct ListensQuery {
     pub limit: Option<u32>,
 }
 
+/// What the user is playing now, on whichever client reports it.
+#[utoipa::path(get, path = "/api/listens/now", tag = "scrobbles",
+    security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = NowOut), (status = 403, body = ErrorBody)))]
+pub async fn playing_now(
+    auth: Authed<ScrobbleScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<NowOut>, ApiError> {
+    let user = auth.principal.user().id;
+    let Some(np) = state.scrobbles.now_playing(user, chorus_services::scrobble::now()) else {
+        return Ok(Json(NowOut::default()));
+    };
+    let devices = state.svc().accounts().devices_of(user).await.map_err(crate::service_call::service_err)?;
+    Ok(Json(NowOut {
+        playing: Some(PlayingNow {
+            artist: np.text.artist().to_owned(),
+            title: np.text.title().to_owned(),
+            release: np.text.release().map(str::to_owned),
+            since: np.since,
+            device: devices.into_iter().find(|d| d.id == np.device).map(|d| d.name),
+        }),
+    }))
+}
+
 /// The user's listens, newest first.
 #[utoipa::path(get, path = "/api/listens", tag = "scrobbles", params(ListensQuery),
     security(("device_key" = ["scrobble"]), ("session" = [])),
@@ -140,6 +164,12 @@ pub async fn listens(
         warn!(error = %e, "reading listens failed");
         ApiError::Internal
     })?;
+    let ids: Vec<_> = rows.iter().map(|l| l.id).collect();
+    let mut sent: HashMap<_, Vec<ListenDelivery>> = HashMap::new();
+    for d in state.svc().per_user().listen_deliveries(&ids).await.map_err(crate::service_call::service_err)? {
+        let dto = ListenDelivery { service: d.protocol, state: d.state, next_at: d.next_at, reason: d.reason };
+        sent.entry(d.listen).or_default().push(dto);
+    }
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
     Ok(Json(
@@ -153,6 +183,7 @@ pub async fn listens(
                 origin: l.origin.kind(),
                 recording: l.recording.and_then(|r| uids.get(&r).copied()),
                 key: l.key.as_str().to_owned(),
+                deliveries: sent.remove(&l.id).unwrap_or_default(),
             })
             .collect(),
     ))

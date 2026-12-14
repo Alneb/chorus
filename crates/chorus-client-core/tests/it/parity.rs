@@ -110,6 +110,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("metadata_sources", "the sources explorer: live server state"),
     ("metadata_record", "a source's record: the server's copy or the source itself, online-only"),
     ("listens", "listens and link management: online-only"),
+    ("playing_now", "what another client plays now is only known online"),
     ("heard_albums", "counted from the listens, which aren't mirrored"),
     ("heard_songs", "see heard_albums"),
     ("heard_artists", "see heard_albums"),

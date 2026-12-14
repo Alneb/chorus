@@ -8,7 +8,8 @@
   import Latin from "./Latin.svelte";
   import Icon from "./Icon.svelte";
 
-  const { album, note }: { album: Pick<Album, "id" | "name" | "artist" | "cover_url">; note?: string | undefined } = $props();
+  /** `owned`: says so, where albums that aren't here stand beside it. */
+  const { album, note, owned = false }: { owned?: boolean; album: Pick<Album, "id" | "name" | "artist" | "cover_url">; note?: string | undefined } = $props();
 
   async function play(): Promise<void> {
     const { tracks } = await open(album.id);
@@ -29,6 +30,7 @@
     <a href={href({ page: "album", id: album.id })} tabindex="-1" aria-hidden="true">
       <Cover url={album.cover_url} name={album.name} size={180} />
     </a>
+    {#if owned}<span class="owned" title="In your library" aria-label="In your library" role="img"><Icon name="check" size={13} /></span>{/if}
     <button type="button" class="play" aria-label="Play {album.name}" onclick={() => { notices.attempt(play()); }}>
       <Icon name="play" fill />
     </button>
@@ -41,6 +43,17 @@
   .pic {
     position: relative;
     margin-bottom: 9px;
+  }
+  .owned {
+    position: absolute;
+    inset: 8px 8px auto auto;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--fill);
+    color: var(--on-fill);
   }
   .play {
     position: absolute;

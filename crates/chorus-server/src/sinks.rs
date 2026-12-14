@@ -19,16 +19,17 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use crate::lastfm_app::{LastFmApp, LastFmSlot, lastfm_endpoint};
 use chorus_auth::seal::Sealer;
 use chorus_domain::id::{ScrobbleAccountId, UserId};
 use chorus_domain::like::Feeling;
 use chorus_domain::listen::ListenText;
-use chorus_domain::outbox::{AccountState, BaseUrl, FailureClass, Job, Outcome, Sink, delete_lookup_miss};
+use chorus_domain::outbox::{AccountState, FailureClass, Job, Outcome, Sink, delete_lookup_miss};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
 use chorus_domain::settings::ServerSettings;
 use chorus_providers::http::ProviderError;
-use chorus_providers::lastfm::{self, ApiAccount, LastFm};
+use chorus_providers::lastfm::{self, LastFm};
 use chorus_providers::listenbrainz::{self, Feedback, FeedbackTarget, ListenBrainz};
 use chorus_providers::scrobble::{ScrobbleSink as AccountClient, SinkListen};
 use chorus_services::scrobble::outbox::{ScrobbleSink, deliver_due};
@@ -62,48 +63,13 @@ pub struct SinkArgs {
     pub lastfm_secret_file: Option<PathBuf>,
 }
 
-/// The Last.fm application: its API key and shared secret (installation-wide).
-#[derive(Debug)]
-pub struct LastFmApp {
-    pub url: String,
-    pub auth_url: String,
-    api_key: Secret<String>,
-    shared_secret: Secret<String>,
-}
-
-/// The Last.fm-protocol endpoint of an account's address: Last.fm and Libre.fm serve `/2.0/`, and
-/// a redirect from `/2.0` would turn a POST into a GET.
-pub fn lastfm_endpoint(base_url: &BaseUrl) -> String {
-    format!("{base_url}/")
-}
-
-impl LastFmApp {
-    /// Where a person approves chorus for an account at `base_url`: the configured page for
-    /// Last.fm itself, `<origin>/api/auth/` elsewhere (Libre.fm's layout).
-    pub fn auth_url_for(&self, base_url: &BaseUrl) -> String {
-        if BaseUrl::parse(&self.url).is_ok_and(|u| u == *base_url) {
-            self.auth_url.clone()
-        } else {
-            format!("{}/api/auth/", base_url.origin())
-        }
-    }
-
-    /// A copy of the API account for one client (`ApiAccount` is deliberately not `Clone`).
-    pub fn account(&self) -> ApiAccount {
-        ApiAccount {
-            api_key: Secret::new(self.api_key.expose().clone()),
-            shared_secret: Secret::new(self.shared_secret.expose().clone()),
-        }
-    }
-}
-
 /// The resolved [`SinkArgs`].
 #[derive(Debug)]
 pub struct SinkConfig {
     /// Where a new ListenBrainz-protocol account goes when no address is given.
     pub lb_url: String,
-    /// `None` until the owner registers an API account: Last.fm forwarding stays off.
-    pub lastfm: Option<LastFmApp>,
+    /// Empty until the owner registers an API account: Last.fm forwarding stays off.
+    pub lastfm: LastFmSlot,
 }
 
 impl SinkArgs {
@@ -114,17 +80,18 @@ impl SinkArgs {
             (None, None) => None,
         };
         let lastfm = match (key, &self.lastfm_secret_file) {
-            (Some(key), Some(file)) => Some(LastFmApp {
-                url: self.lastfm_url.clone(),
-                auth_url: self.lastfm_auth_url.clone(),
-                api_key: Secret::new(key),
-                shared_secret: Secret::new(crate::read_secret(file)?),
-            }),
+            (Some(key), Some(file)) => Some(LastFmApp::new(
+                self.lastfm_url.clone(),
+                self.lastfm_auth_url.clone(),
+                Secret::new(key),
+                Secret::new(crate::read_secret(file)?),
+            )),
             (None, None) => None,
             _ => anyhow::bail!(
                 "Last.fm needs both an API key (--lastfm-api-key or --lastfm-api-key-file) and --lastfm-secret-file"
             ),
         };
+        let lastfm = LastFmSlot::new(self.lastfm_url.clone(), self.lastfm_auth_url.clone(), lastfm.map(Arc::new));
         Ok(SinkConfig { lb_url: self.lb_url.clone(), lastfm })
     }
 }
@@ -209,6 +176,8 @@ struct Ready {
     /// The user's name at the service.
     account_name: String,
     client: Arc<Client>,
+    /// The API account it was built with (Last.fm).
+    app: Option<Arc<LastFmApp>>,
 }
 
 /// The core's per-protocol sink, backed by each account (see the module docs).
@@ -242,12 +211,15 @@ impl AccountSink {
             let at = &account.base_url;
             return Err(refused(RetryClass::Auth, format!("the {} account at {at} needs new credentials", self.sink)));
         }
+        let app = self.app();
+        let same_app = |r: &Ready| r.app.as_ref().map(Arc::as_ptr) == app.as_ref().map(Arc::as_ptr);
         let cached = self.clients.lock().unwrap_or_else(PoisonError::into_inner).get(&id).cloned();
-        if let Some(r) = cached.filter(|r| r.generation == account.generation && r.account_name == account.account_name)
+        if let Some(r) = cached
+            .filter(|r| r.generation == account.generation && r.account_name == account.account_name && same_app(r))
         {
             return Ok(r);
         }
-        let client = match self.build(&account) {
+        let client = match self.build(&account, app.as_deref()) {
             Ok(c) => c,
             Err(e) => {
                 if e.class == RetryClass::Auth {
@@ -260,12 +232,26 @@ impl AccountSink {
             generation: account.generation,
             account_name: account.account_name.clone(),
             client: Arc::new(client),
+            app,
         };
         self.clients.lock().unwrap_or_else(PoisonError::into_inner).insert(id, r.clone());
         Ok(r)
     }
 
-    fn build(&self, account: &SinkAccount) -> Result<Client, ProviderError> {
+    /// The API account its clients need; `None` for ListenBrainz, or while there is none.
+    fn app(&self) -> Option<Arc<LastFmApp>> {
+        match self.sink {
+            Sink::ListenBrainz => None,
+            Sink::LastFm => self.config.lastfm.get(),
+        }
+    }
+
+    /// Whether it can deliver at all: Last.fm waits for an API account, its listens untouched.
+    fn available(&self) -> bool {
+        self.sink != Sink::LastFm || self.app().is_some()
+    }
+
+    fn build(&self, account: &SinkAccount, app: Option<&LastFmApp>) -> Result<Client, ProviderError> {
         let secret = self
             .sealer
             .open_sink(account.user, account.protocol, &account.base_url, &account.sealed)
@@ -274,7 +260,7 @@ impl AccountSink {
         match account.protocol {
             Sink::ListenBrainz => Ok(Client::Lb(ListenBrainz::new(url, secret)?)),
             Sink::LastFm => {
-                let Some(app) = &self.config.lastfm else {
+                let Some(app) = app else {
                     return Err(ProviderError::transient("Last.fm API account not configured"));
                 };
                 let auth = app.auth_url_for(&account.base_url);
@@ -387,16 +373,15 @@ impl ScrobbleSink for AccountSink {
     }
 }
 
-/// The sinks this installation can forward to: ListenBrainz always, Last.fm once its API
-/// account is configured.
+/// The sinks this installation forwards to: ListenBrainz always, Last.fm while it has an API
+/// account (an administrator may enter one at any time).
 pub fn account_sinks(store: &Store, sealer: &Arc<Sealer>, config: &Arc<SinkConfig>) -> Vec<Arc<AccountSink>> {
-    let mut sinks = vec![Arc::new(AccountSink::new(Sink::ListenBrainz, store.clone(), sealer.clone(), config.clone()))];
-    if config.lastfm.is_some() {
-        sinks.push(Arc::new(AccountSink::new(Sink::LastFm, store.clone(), sealer.clone(), config.clone())));
-    } else {
-        info!("Last.fm forwarding is off (no --lastfm-api-key/--lastfm-secret-file); its deliveries wait");
+    if config.lastfm.get().is_none() {
+        info!("Last.fm forwarding is off (no API account: Settings, or --lastfm-api-key); its deliveries wait");
     }
-    sinks
+    [Sink::ListenBrainz, Sink::LastFm]
+        .map(|sink| Arc::new(AccountSink::new(sink, store.clone(), sealer.clone(), config.clone())))
+        .into()
 }
 
 /// The delivery task: a pass over every sink now, then after each `interval` or when `wake` is
@@ -415,7 +400,7 @@ pub async fn run_outbox(
         // Read each round: an admin may change it live (design/SETTINGS.md).
         let interval = every(&settings.borrow_and_update());
         let mut more = false;
-        for s in &sinks {
+        for s in sinks.iter().filter(|s| s.available()) {
             match deliver_due(&store, s.as_ref(), now()).await {
                 Ok(r) => more |= r.full,
                 Err(e) => warn!(sink = %s.sink(), error = %e, "outbox pass failed; trying again next time"),
@@ -451,7 +436,7 @@ pub async fn run_now_playing(
             r = reports.recv() => match r { Some(r) => r, None => break },
             _ = stop.changed() => break,
         };
-        for s in &sinks {
+        for s in sinks.iter().filter(|s| s.available()) {
             match tokio::time::timeout(Duration::from_secs(15), s.now_playing(report.user, &report.text)).await {
                 Ok(Ok(())) => debug!(sink = %s.sink, "now playing forwarded"),
                 Ok(Err(class)) => debug!(sink = %s.sink, ?class, "now playing not forwarded"),

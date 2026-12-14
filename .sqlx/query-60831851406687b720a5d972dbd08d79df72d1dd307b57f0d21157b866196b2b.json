@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO server_secret (name, sealed, updated_at) VALUES (?, ?, ?)\n             ON CONFLICT (name) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "60831851406687b720a5d972dbd08d79df72d1dd307b57f0d21157b866196b2b"
+}

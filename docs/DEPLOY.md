@@ -121,7 +121,8 @@ Basic login.
 
 People link their own ListenBrainz and Last.fm accounts (`chorusd sink …` or the API). Last.fm
 also needs an API account for the installation: create one at
-<https://www.last.fm/api/account/create>, then pass `--lastfm-api-key` (or
+<https://www.last.fm/api/account/create>, then enter its key and shared secret in Settings → Scrobbling (as an
+administrator; nothing needs restarting), or pass `--lastfm-api-key` (or
 `--lastfm-api-key-file`, so the key stays out of the service's definition) and
 `--lastfm-secret-file` (a file holding the shared secret). Settings explains it to people while it is missing. Without it, Last.fm deliveries wait;
 ListenBrainz is unaffected. Details: [design/SCROBBLES.md](design/SCROBBLES.md).

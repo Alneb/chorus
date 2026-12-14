@@ -21,7 +21,8 @@ use chorus_providers::listenbrainz::{ListenBrainz, TokenStatus};
 use chorus_store::{NewAccount, SinkSummary, Store};
 use clap::Subcommand;
 
-use crate::sinks::{SinkConfig, lastfm_endpoint};
+use crate::lastfm_app::lastfm_endpoint;
+use crate::sinks::SinkConfig;
 
 #[derive(Debug, Subcommand)]
 pub enum SinkCmd {
@@ -140,10 +141,11 @@ async fn user_id(store: &Store, name: &str) -> anyhow::Result<UserId> {
 
 /// The address `at` names for `sink`, or the configured default.
 fn base_url(config: &SinkConfig, sink: Sink, at: &At) -> anyhow::Result<BaseUrl> {
+    let lastfm = config.lastfm.get();
     let raw = match (&at.url, sink) {
         (Some(u), _) => u.as_str(),
         (None, Sink::ListenBrainz) => config.lb_url.as_str(),
-        (None, Sink::LastFm) => config.lastfm.as_ref().map_or("https://ws.audioscrobbler.com/2.0", |a| a.url.as_str()),
+        (None, Sink::LastFm) => lastfm.as_ref().map_or("https://ws.audioscrobbler.com/2.0", |a| a.url.as_str()),
     };
     BaseUrl::parse(raw).with_context(|| format!("`{raw}` is not an http(s) address"))
 }
@@ -183,8 +185,8 @@ pub async fn run(store: &Store, key: &ServerKey, config: &SinkConfig, cmd: SinkC
         }
         SinkCmd::Lastfm { cmd: LastFmCmd::Link { user, at, backfill, poll_secs, timeout_secs } } => {
             let id = user_id(store, &user).await?;
-            let app = config.lastfm.as_ref().context(
-                "Last.fm needs the installation's API account: --lastfm-api-key and --lastfm-secret-file (docs/DEPLOY.md)",
+            let app = config.lastfm.get().context(
+                "Last.fm needs the installation's API account: Settings on the web, or --lastfm-api-key and --lastfm-secret-file (docs/DEPLOY.md)",
             )?;
             let url = base_url(config, Sink::LastFm, &at)?;
             let lfm = LastFm::new(&lastfm_endpoint(&url), &app.auth_url_for(&url), app.account(), None)?;
