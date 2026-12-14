@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { Schemas as S } from "../api/client";
+  /** Lyrics already shown in this tab, by recording: opening the panel again is instant. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a plain cache, never rendered from
+  const shown = new Map<string, S["LyricsDto"] | undefined>();
+</script>
+
 <script lang="ts">
   // The words, following the song when they are timed. A click on a line goes there.
   import { api, type Schemas } from "../api/client";
@@ -16,13 +23,20 @@
 
   const load = $derived.by(() => {
     const path = { path: { id: track.recording } };
+    const id = track.recording;
     return async (): Promise<Version | undefined> => {
+      if (shown.has(id)) return shown.get(id);
+      const v = await ask();
+      shown.set(id, v);
+      return v;
+    };
+    async function ask(): Promise<Version | undefined> {
       const here = best(must(await api.GET("/api/library/recordings/{id}/lyrics", { params: path })).versions);
       if (here !== undefined && here.content.type !== "plain") return here;
       // None, or untimed: the server looks them up; what it has stays if it finds nothing.
       const found = await api.POST("/api/library/recordings/{id}/lyrics/fetch", { params: path });
       return found.data === undefined ? here : (best(found.data.lyrics.versions) ?? here);
-    };
+    }
   });
 
   let box: HTMLElement | undefined = $state();
