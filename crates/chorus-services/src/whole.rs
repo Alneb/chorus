@@ -41,6 +41,7 @@ use tracing::{info, warn};
 
 use crate::art::ArtCache;
 use crate::discover::Discover;
+use crate::discover::cover::Picture;
 use crate::discover::hits::{Listing, sign_listed};
 use crate::discover::identify::{Identified, Versions};
 use crate::error::{Result, ServiceError};
@@ -165,7 +166,7 @@ pub struct FullAlbum {
     /// "album", "single", "ep"…
     pub kind: Option<String>,
     pub label: Option<String>,
-    pub thumbnail: Option<String>,
+    pub thumbnail: Option<Picture>,
     pub tracks: Vec<FullTrack>,
     pub list: ListFrom,
     /// Whether these are all its songs, as far as the list's source knows.
@@ -185,7 +186,7 @@ pub struct AlbumCard {
     pub ours: Option<ReleaseUid>,
     /// Its songs that are here as files.
     pub held: u32,
-    pub thumbnail: Option<String>,
+    pub thumbnail: Option<Picture>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -205,7 +206,7 @@ struct Listed {
     date: Option<PartialDate>,
     kind: Option<String>,
     label: Option<String>,
-    thumbnail: Option<String>,
+    thumbnail: Option<Picture>,
     tracks: Vec<(Facts, Option<RemoteHit>)>,
     total: Option<u32>,
     from: ListFrom,
@@ -631,6 +632,21 @@ impl Whole<'_> {
         None
     }
 
+    /// The picture a provider has for an album a source lists without one: one album search, the
+    /// closest match by title and artist, its page's own picture first. Nothing is stored: the
+    /// caller keeps what it found (the day's suggestions).
+    pub(crate) async fn provider_picture(&self, artist: &str, title: &str) -> Option<Picture> {
+        let kinds = Kinds { tracks: false, albums: true, artists: false };
+        let answer = self.discover.search(&format!("{artist} {title}"), kinds, 5, SEARCH_WAIT).await.ok()?;
+        let hit = answer.hits.into_iter().find(|h| {
+            album_key(&h.title) == album_key(title)
+                && h.artists.iter().any(|a| NameKey::artist(a) == NameKey::artist(artist))
+        })?;
+        let RemoteRef::Album(at) = &hit.target else { return None };
+        let stated = self.discover.album(at).await.ok().and_then(|a| a.thumbnail);
+        stated.or_else(|| hit.thumbnail.clone()).map(|address| Picture::provider(at.provider(), address))
+    }
+
     /// The listed albums with ours in place: the same title, and no years that disagree. Albums of ours
     /// the list lacks are added.
     async fn shelf(
@@ -710,13 +726,14 @@ impl Listed {
             };
             (facts, Some(h))
         });
+        let from = a.target.provider();
         Self {
             title: a.title,
             artists: a.artists.into_iter().map(|n| (n, None)).collect(),
             date: a.year.and_then(PartialDate::year_only),
             kind: a.album_type.map(|t| t.to_lowercase()),
             label: None,
-            thumbnail: a.thumbnail,
+            thumbnail: a.thumbnail.map(|address| Picture::provider(from, address)),
             tracks: tracks.collect(),
             total: None,
             from: ListFrom::Provider(a.target.provider()),
@@ -735,7 +752,7 @@ impl Listed {
             date: r.facts.date,
             kind: value(FieldId::ReleaseGroup(ReleaseGroupField::PrimaryType)),
             label: value(FieldId::Release(ReleaseField::Label)),
-            thumbnail: None,
+            thumbnail: record_picture(&r.reference),
             total: r.facts.track_count,
             from: ListFrom::Source(r.reference.source),
             title: r.facts.title.unwrap_or_default(),
@@ -785,11 +802,19 @@ fn record_card(r: Record) -> Option<AlbumCard> {
         title: r.facts.title.unwrap_or_default(),
         date: r.facts.date,
         tracks: r.facts.track_count,
+        thumbnail: record_picture(&r.reference),
         at: AlbumAt::Record(r.reference),
         ours: None,
         held: 0,
-        thumbnail: None,
     })
+}
+
+/// The picture of an album a source lists: MusicBrainz names its release group, whose front cover
+/// the Cover Art Archive has; the catalogue file has none (a provider is asked where the cover is
+/// needed, [`Whole::provider_picture`]).
+fn record_picture(reference: &RecordRef) -> Option<Picture> {
+    (reference.source == Source::MusicBrainz && reference.kind == RecordKind::ReleaseGroup)
+        .then(|| Picture::cover_art(reference.external_id()))
 }
 
 fn remote_cards(a: RemoteArtist) -> Vec<AlbumCard> {
@@ -799,6 +824,7 @@ fn remote_cards(a: RemoteArtist) -> Vec<AlbumCard> {
 
 fn album_card(h: RemoteHit, kind: &str) -> Option<AlbumCard> {
     let RemoteRef::Album(at) = h.target else { return None };
+    let from = at.provider();
     Some(AlbumCard {
         at: AlbumAt::Provider(at),
         title: h.title,
@@ -807,7 +833,7 @@ fn album_card(h: RemoteHit, kind: &str) -> Option<AlbumCard> {
         tracks: None,
         ours: None,
         held: 0,
-        thumbnail: h.thumbnail,
+        thumbnail: h.thumbnail.map(|address| Picture::provider(from, address)),
     })
 }
 

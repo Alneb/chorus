@@ -8,8 +8,7 @@ use chorus_domain::entity::Artist;
 use chorus_domain::id::ArtistUid;
 use chorus_domain::scope::LibraryScope;
 use chorus_domain::time::UnixMs;
-use chorus_metadata::model::{RecordKind, RecordRef, Source};
-use chorus_services::discover::cover::{found_path, record_path};
+use chorus_services::discover::cover::{MbSource, RecordKind, RecordRef, found_path, record_path};
 use chorus_services::recommend::{NamedArtist, Related, RelatedArtist, SuggestedArtist};
 use chorus_services::suggestions::{AlbumToTry, SongToTry};
 use chorus_services::whole::{AlbumAt, Whole};
@@ -51,7 +50,7 @@ impl Shown<'_> {
         let id = a.known.map(|k| k.uid);
         let picture_url = match id {
             Some(uid) => self.urls.signed(self.state, SignedKind::ArtistImage, uid),
-            None => RecordRef::new(Source::MusicBrainz, RecordKind::Artist, a.mbid.to_string())
+            None => RecordRef::new(MbSource::MusicBrainz, RecordKind::Artist, a.mbid.to_string())
                 .ok()
                 .and_then(|r| record_path(&self.state.key, &r)),
         };
@@ -83,16 +82,16 @@ fn suggested_dto(shown: &Shown<'_>, s: SuggestedArtist) -> SuggestedArtistDto {
     }
 }
 
-/// Nothing is asked of a provider here: the day's albums were found in the background.
+/// Nothing is asked of a provider here: the day's albums were found in the background, their
+/// covers with them.
 fn album_to_try_dto(state: &ApiState, a: AlbumToTry) -> SuggestedAlbumDto {
-    let cover_url = match a.at.parse() {
-        Ok(AlbumAt::Provider(p)) => a.thumbnail.and_then(|picture| found_path(&state.key, &picture, p.provider())),
-        // The albums found on MusicBrainz: the Cover Art Archive's picture (owner, 2026-12-14).
+    // The picture found with it, else its record's (a catalogue album: the file's own picture).
+    let record = || match a.at.parse() {
         Ok(AlbumAt::Record(r)) => record_path(&state.key, &r),
-        Ok(AlbumAt::Ours(_)) | Err(_) => None,
+        Ok(AlbumAt::Ours(_) | AlbumAt::Provider(_)) | Err(_) => None,
     };
     SuggestedAlbumDto {
-        cover_url,
+        cover_url: a.thumbnail.as_ref().and_then(|picture| found_path(&state.key, picture)).or_else(record),
         at: a.at,
         title: a.title,
         artist: a.artist,

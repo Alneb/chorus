@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 16:36:16 CET
+Last regenerated: 2026-12-14 19:48:46 CET
 
 ## Summary
 
-- Commits: 872
+- Commits: 881
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,14 +13,38 @@ Last regenerated: 2026-12-14 16:36:16 CET
 ## Graph
 
 ```
-* 6ae604d7 2026-12-14 alneb  (HEAD -> main, origin/main, origin/HEAD) docs: history
-*   cd3de61b 2026-12-14 alneb  Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
-|\  
-| * 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
-| * 80e4146f 2026-12-14 alneb  feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
-* | 814bd3cf 2026-12-14 alneb  docs: history
-* | 8261564c 2026-12-14 alneb  fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
-| | * 7e1c66b1 2026-12-14 alneb  (worktree-agent-a97dbb8d9a240973d) feat(web): the pairing page is a real page: the sign-in card, the code typed big in the device's shape, what asks in plain words (its name and kind, when and from where, how long the code still works, a warning when it asks to manage the server), Approve and Deny, a done state, refusals in words; it works signed out and on a phone. One sign-in frame for the web, the apps and /pair; safe-area tokens that are nothing in the app
+* f13822cd 2026-12-14 alneb  (HEAD -> main) fix(discover): covers for albums listed by MusicBrainz or the catalogue
+* d5a11fcb 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+* 06779167 2026-12-14 alneb  chore(debt): accept one clippy allow — CopyDto's four independent facts
+* de168a1e 2026-12-14 alneb  refactor(server): the watcher flag in its own args group; no new clippy allow
+* 9f8264c6 2026-12-14 alneb  docs: history
+* b16c6d41 2026-12-14 alneb  feat: a stream's codec is a guess until it plays; formats name the provider and files get a disc
+* 6b2b072a 2026-12-14 alneb  feat(server): the library is watched; a change starts one scan after a quiet moment
+* 8e7be401 2026-12-14 alneb  fix(web): a found album's address is a page, not a missing file (the 404 on /found/album/…)
+| * 77cb2fbe 2026-12-14 alneb  (origin/work/backend-feedback, worktree-agent-a8c4102b77fcf5ed1) fix(suggestions): the day's albums to try wait for MusicBrainz and never search the streaming providers (a burst of 40 artists' provider searches stalled the shared extractor on the live server)
+| * 77d7704e 2026-12-14 alneb  fix(extract): a slow search no longer kills the shared extractor and pauses every provider: requests queue for the sidecar's workers (their deadline starts when sent), two timeouts only ping it (killed when the ping goes unanswered), and a restart or a full queue is Busy, which no provider's breaker counts
+| * 27459e62 2026-12-14 alneb  fix(web): a change on the server drops only the kept answers that show it (background lyrics, loudness and pictures no longer make every page, provider searches included, ask again every 30 s); a song's streaming versions are kept like the rest
+| *   8f7d0e47 2026-12-14 alneb  Merge main into the backend-feedback worktree
+| |\  
+| |/  
+|/|   
+| * dd47b9d1 2026-12-14 alneb  wip(covers): picture URLs repeat within a week window and are kept immutable; clients round sizes to the server's edges (recovered from the killed agent)
+| | * 6c92a234 2026-12-14 alneb  (origin/work/web-feedback, worktree-agent-a97dbb8d9a240973d) feat(web): album cards link their artist; docs: WEB §6, REFACTOR-phone-ui (prior art, choices), credits, gaps G-390–G-399
+| | * 85f1cdd7 2026-12-14 alneb  feat(web): names always go to their page (one link helper, To and SongNames), a source mark on every song row (file or which service), one sort control remembered per view (album, playlist, artist, search, loved, history), page headers in one order (Play, Shuffle, love, keep, ··· then the view controls apart), a richer history (playing now on top, covers, links, source, length), Connect from the phone's mini player and Now page, a bottom-sheet menu on phones, 44 px touch targets; the global song-row rules renamed .song-row (they lit up the player bar on hover)
+| | *   375ca2b3 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a97dbb8d9a240973d
+| | |\  
+| |_|/  
+|/| |   
+* | | 40d34cc2 2026-12-14 alneb  docs: history
+* | | 6ae604d7 2026-12-14 alneb  docs: history
+* | |   cd3de61b 2026-12-14 alneb  Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
+|\ \ \  
+| * | | 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
+| * | | 80e4146f 2026-12-14 alneb  feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
+| |/ /  
+* | | 814bd3cf 2026-12-14 alneb  docs: history
+* | | 8261564c 2026-12-14 alneb  fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
+| | * 7e1c66b1 2026-12-14 alneb  feat(web): the pairing page is a real page: the sign-in card, the code typed big in the device's shape, what asks in plain words (its name and kind, when and from where, how long the code still works, a warning when it asks to manage the server), Approve and Deny, a done state, refusals in words; it works signed out and on a phone. One sign-in frame for the web, the apps and /pair; safe-area tokens that are nothing in the app
 | |/  
 |/|   
 * | bec8cbdc 2026-12-14 alneb  docs: history
@@ -56,7 +80,7 @@ Last regenerated: 2026-12-14 16:36:16 CET
 |\ \ \  
 | | |/  
 | |/|   
-| * | 89f49bca 2026-12-14 alneb  (worktree-agent-a8c4102b77fcf5ed1) docs: history
+| * | 89f49bca 2026-12-14 alneb  docs: history
 | * | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
 | |/  
 * | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
@@ -1629,6 +1653,117 @@ Last regenerated: 2026-12-14 16:36:16 CET
 ```
 
 ## Commits with stats
+
+### f13822cd — fix(discover): covers for albums listed by MusicBrainz or the catalogue
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-api/src/discover.rs            |   4 +-
+ crates/chorus-api/src/recommend.rs           |  11 +--
+ crates/chorus-api/src/whole.rs               |  28 ++----
+ crates/chorus-services/src/discover/cover.rs | 129 ++++++++++++++++++++++-----
+ crates/chorus-services/src/suggestions.rs    |  17 +++-
+ crates/chorus-services/src/whole.rs          |  40 +++++++--
+ crates/chorus-services/src/whole/save.rs     |  11 ++-
+ docs/design/COVER-ART.md                     |   8 ++
+ docs/design/DISCOVERY.md                     |   4 +
+ 9 files changed, 188 insertions(+), 64 deletions(-)
+
+### d5a11fcb — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 36 ++++++++++++++++++++++++++++++++----
+ 1 file changed, 32 insertions(+), 4 deletions(-)
+
+### 06779167 — chore(debt): accept one clippy allow — CopyDto's four independent facts
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/DEBT.md            | 85 +++++++++++++++++++++++++------------------------
+ docs/debt-baseline.json |  2 +-
+ 2 files changed, 45 insertions(+), 42 deletions(-)
+
+### de168a1e — refactor(server): the watcher flag in its own args group; no new clippy allow
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-server/src/main.rs | 26 +++++++++++++++-----------
+ 1 file changed, 15 insertions(+), 11 deletions(-)
+
+### 9f8264c6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 105 +++++++++++++++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 93 insertions(+), 12 deletions(-)
+
+### b16c6d41 — feat: a stream's codec is a guess until it plays; formats name the provider and files get a disc
+
+- Author: alneb
+- Date: 2026-12-14
+
+ ...5a15c34782d3731062683efec916bda3d4c7c8794.json} | 48 ++++++++++++++--------
+ ...5f4fcd9acaeb13c9716e0a5a2a05c258809a5cad7.json} | 28 +++++++++----
+ ...735d92d872d3b83684b65619590b8ec24ce866500.json} |  4 +-
+ ...fd424fad64ac13ea4d141d206482b99d28e31db6a.json} |  4 +-
+ ...6a60807c079b881552d12f32e714821387178d54c.json} |  4 +-
+ crates/chorus-api/src/catalog.rs                   |  1 +
+ crates/chorus-api/src/library.rs                   |  1 +
+ crates/chorus-client-core/src/details.rs           |  1 +
+ crates/chorus-client-core/src/search.rs            |  1 +
+ crates/chorus-services/src/downloads.rs            |  1 +
+ .../migrations/0006_stream_codec_known.sql         | 15 +++++++
+ crates/chorus-store/src/browse.rs                  |  5 ++-
+ crates/chorus-store/src/catalog.rs                 |  5 ++-
+ crates/chorus-store/src/remote.rs                  | 12 +++---
+ crates/chorus-wire/src/catalog.rs                  |  5 +++
+ crates/chorus-wire/src/library.rs                  | 11 ++++-
+ docs/api/openapi.json                              | 16 +++++++-
+ docs/design/DISCOVERY.md                           |  6 +++
+ web/src/lib/api/schema.ts                          | 19 ++++++++-
+ web/src/lib/format.ts                              |  6 ++-
+ web/src/lib/ui/Copies.svelte                       |  3 +-
+ web/src/lib/ui/SongTable.svelte                    |  7 ++--
+ web/src/lib/ui/icons.ts                            |  1 +
+ 23 files changed, 153 insertions(+), 51 deletions(-)
+
+### 6b2b072a — feat(server): the library is watched; a change starts one scan after a quiet moment
+
+- Author: alneb
+- Date: 2026-12-14
+
+ Cargo.lock                            |  79 +++++++++++++
+ Cargo.toml                            |   2 +
+ crates/chorus-server/Cargo.toml       |   1 +
+ crates/chorus-server/src/lib.rs       |   1 +
+ crates/chorus-server/src/main.rs      |  30 +++--
+ crates/chorus-server/src/watcher.rs   | 216 ++++++++++++++++++++++++++++++++++
+ crates/chorus-services/src/scanner.rs |  48 ++++++++
+ docs/DEPLOY.md                        |   8 ++
+ docs/design/API-CURATION.md           |   7 ++
+ 9 files changed, 385 insertions(+), 7 deletions(-)
+
+### 8e7be401 — fix(web): a found album's address is a page, not a missing file (the 404 on /found/album/…)
+
+- Author: alneb
+- Date: 2026-12-14
+
+ crates/chorus-server/src/web_ui.rs | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
+
+### 40d34cc2 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 19 ++++++++++++++-----
+ 1 file changed, 14 insertions(+), 5 deletions(-)
 
 ### 6ae604d7 — docs: history
 
@@ -14950,6 +15085,6 @@ Last regenerated: 2026-12-14 16:36:16 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main
+## main...origin/main [ahead 1]
  M docs/HISTORY.md
 ```

@@ -6,7 +6,7 @@
   // Songs in rows. Only the rows in sight exist, so a list of 10,000 scrolls like one of ten.
   import type { Snippet } from "svelte";
   import { learn, type Track } from "../data";
-  import { clock, format, streams } from "../format";
+  import { clock, formatFrom, streams } from "../format";
   import { player } from "../player";
   import { href } from "../router.svelte";
   import { curation } from "../curation.svelte";
@@ -53,7 +53,7 @@
       "minmax(0, 2.4fr)",
       has("album") ? "minmax(0, 1.6fr)" : "",
       has("year") ? "52px" : "",
-      has("format") ? "92px" : "",
+      has("format") ? "128px" : "",
       "40px",
       narrow ? "" : "52px",
       "40px",
@@ -265,8 +265,7 @@
         {/if}
         {#if has("year")}<span class="soft end figures">{t.year ?? ""}</span>{/if}
         {#if has("format")}
-          {@const from = streams(t)}
-          <span class="soft format" title={from === undefined ? undefined : `Streams from ${from}`}><span class="cut">{format(t)}</span>{#if from !== undefined}<Icon name="stream" size={14} />{/if}</span>
+          <span class="soft format" title={streams(t) === undefined ? "A file in your library" : `Streams from ${streams(t)}`}><Icon name={t.streamed === null || t.streamed === undefined ? "disc" : "stream"} size={14} /><span class="cut">{formatFrom(t)}</span></span>
         {/if}
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}

@@ -19,6 +19,7 @@ use chorus_store::{Suggestion, SuggestionKind};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info};
 
+use crate::discover::cover::Picture;
 use crate::error::Result;
 use crate::metadata::albums::album_key;
 use crate::recommend::Recommend;
@@ -44,7 +45,9 @@ pub struct AlbumToTry {
     pub artist: String,
     pub date: Option<String>,
     pub tracks: Option<u32>,
-    pub thumbnail: Option<String>,
+    /// Its cover: a provider's own picture or the Cover Art Archive's, where the list came with one
+    /// or a provider was asked (the catalogue file has none).
+    pub thumbnail: Option<Picture>,
 }
 
 /// A song to try.
@@ -169,6 +172,18 @@ impl Recommend<'_> {
         let mut all: Vec<Suggestion> = in_turns(lists);
         rested_first(&mut all, &lately, |s| &s.item);
         all.truncate(A_DAY);
+        // A source's list carries no picture (MusicBrainz's records are kept apart from their cover;
+        // the catalogue file has none): the providers are asked once per album, here where the day's
+        // shelf is made, never at the page's request.
+        for s in &mut all {
+            let Ok(mut album) = serde_json::from_str::<AlbumToTry>(&s.shown) else { continue };
+            if album.thumbnail.is_none() {
+                album.thumbnail = whole.provider_picture(&album.artist, &album.title).await;
+                if album.thumbnail.is_some() {
+                    s.shown = serde_json::to_string(&album).unwrap_or_default();
+                }
+            }
+        }
         let n = self.keep(user, SuggestionKind::Album, now, &all).await?;
         info!(user = user.raw(), albums = n, "albums to try");
         Ok(n)

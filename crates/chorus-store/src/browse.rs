@@ -71,6 +71,8 @@ pub struct TrackRow {
     pub year: Option<i32>,
     pub duration_ms: Option<u64>,
     pub codec: Codec,
+    /// The codec was read from the stream (`false`: the provider's usual codec, until it plays).
+    pub codec_known: bool,
     pub bitrate_kbps: Option<u32>,
     pub loudness: Option<Loudness>,
     pub source: RowSource,
@@ -363,7 +365,7 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
-                      c.codec AS "codec!: String", c.bitrate_kbps, c.loudness, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String",
+                      c.codec AS "codec!: String", c.codec_known AS "codec_known!: i64", c.bitrate_kbps, c.loudness, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String",
                       (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
                         WHERE tg.track_id = t.id GROUP BY g.id ORDER BY MAX(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
                FROM track t
@@ -398,6 +400,7 @@ impl Store {
                 year: year_of(r.year),
                 duration_ms: r.duration_ms.map(u64_of),
                 codec: codec_of(r.codec)?,
+                codec_known: r.codec_known != 0,
                 bitrate_kbps: r.bitrate_kbps.map(u32_of),
                 loudness: crate::loudness::loudness_of(r.loudness)?,
                 source: match (r.path, r.provider) {

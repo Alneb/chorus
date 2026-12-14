@@ -111,6 +111,14 @@ More library folders: `chorusd dir add /music2 --label "Second disk"` (mount it 
 container first). A folder that is unreachable at scan time (an unmounted disk) is skipped and its
 songs are kept.
 
+## Keeping up with the files
+
+Every start scans the library (`--scan`; the image's default command), and a person can scan from
+Settings → Server → Music folders → "Scan now" (`chorusd scan` also works). Between those, the
+server watches the folders: a change to a song, cover, lyric or playlist file starts one scan after
+a few seconds of quiet, so a download, a copy or a reorganisation is picked up without touching the
+server. Scans never overlap. Turn the watcher off with `--watch false` (`CHORUS_WATCH=false`).
+
 ## Authentication
 
 `--auth-mode` (`CHORUS_AUTH_MODE`) chooses how people sign in; details in
