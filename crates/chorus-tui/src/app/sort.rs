@@ -134,6 +134,8 @@ impl App {
                 title: Some(p.name.clone()),
                 owner: Some(p.owner.clone()),
                 songs: Some(i64::from(p.entries)),
+                added: p.last_added_at.map(|at| at.0),
+                made: p.created_at.map(|at| at.0),
                 ..Keys::default()
             })
             .collect();

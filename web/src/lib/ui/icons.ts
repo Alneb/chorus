@@ -31,6 +31,7 @@ export const ICONS = {
   list: "M4 6h16M4 12h16M4 18h10",
   folder: "M4 6h5l2 2h9v11H4z",
   plus: "M12 5v14M5 12h14",
+  check: "M5 12.5l4.5 4.5L19 7.5",
   edit: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
   trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
   up: "M12 19V5M6 11l6-6 6 6",

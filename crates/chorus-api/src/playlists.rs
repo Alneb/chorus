@@ -78,6 +78,8 @@ async fn playlist_dtos(state: &ApiState, rows: Vec<PlaylistRow>) -> Result<Vec<P
             unresolved: r.unresolved,
             revision: r.revision,
             updated_at: r.updated_at,
+            created_at: Some(r.created_at),
+            last_added_at: r.last_added_at,
         })
         .collect())
 }

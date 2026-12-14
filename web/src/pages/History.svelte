@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, type Schemas } from "../lib/api/client";
-  import { must, recentListens, recording } from "../lib/data";
+  import { must, playingNow, recentListens, recording } from "../lib/data";
   import { count } from "../lib/format";
   import { placed } from "../lib/found";
   import { days, identify } from "../lib/listening";
@@ -14,6 +14,15 @@
   import { menu } from "../lib/ui/menu.svelte";
   import { href, router } from "../lib/router.svelte";
   type Listen = Schemas["ListenDto"];
+
+  const services = { listenbrainz: "ListenBrainz", lastfm: "Last.fm" } as const;
+
+  /** Where a listen was not delivered yet, and why; nothing when every service has it. */
+  function undelivered(l: Listen): string | undefined {
+    const late = (l.deliveries ?? []).filter((d) => d.state !== "sent");
+    const says = { pending: "waits to be sent", held: "is held until you sign in again", failed: "refused it", sent: "has it" } as const;
+    return late.length === 0 ? undefined : late.map((d) => `${services[d.service]} ${says[d.state]}${d.reason ? ` (${d.reason})` : ""}`).join("; ");
+  }
 
   let older: Listen[] = $state.raw([]);
   let end = $state(false);
@@ -76,6 +85,14 @@
 </script>
 
 <HistoryHead page="history" />
+<Load on={changes.history} load={playingNow}>
+  {#snippet meanwhile()}{/snippet}
+  {#snippet children({ playing })}
+    {#if playing}
+      <p class="now"><Icon name="play" /> <span class="cut"><b>{playing.title}</b> <span class="soft">{playing.artist}{playing.device ? ` · on ${playing.device}` : ""}</span></span></p>
+    {/if}
+  {/snippet}
+</Load>
 <Load on={changes.history} load={recentListens}>
   {#snippet children(newest)}
     {@const all = [...newest, ...older]}
@@ -94,6 +111,7 @@
               {/if}
               <span class="soft cut">{l.artist}</span>
               <span class="soft cut album">{l.release ?? ""}</span>
+              {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
               <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { choose(e, l); }}><Icon name="more" /></button>
             </li>
           {/each}
@@ -116,7 +134,7 @@
   }
   li {
     display: grid;
-    grid-template-columns: 52px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 40px;
+    grid-template-columns: 52px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 18px 40px;
     gap: 14px;
     align-items: center;
     min-height: 38px;
@@ -134,6 +152,16 @@
   li > .cut:is(a, button):hover {
     text-decoration: underline;
   }
+  .now {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .late {
+    font-weight: 700;
+    text-align: center;
+    color: var(--ink-soft);
+  }
   .soft {
     color: var(--ink-soft);
   }
@@ -143,7 +171,7 @@
       padding-inline: 18px;
     }
     li {
-      grid-template-columns: 46px 1fr 1fr 40px;
+      grid-template-columns: 46px 1fr 1fr 18px 40px;
     }
     .album {
       display: none;

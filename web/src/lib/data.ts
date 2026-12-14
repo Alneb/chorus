@@ -146,6 +146,9 @@ export const playlist = kept("playlists", async (id: Schemas["PlaylistUid"]) =>
 const listenLists = kept<"recent", Schemas["ListenDto"][]>("history", async () =>
   must(await api.GET("/api/listens", { params: { query: { limit: 500 } } })),
 );
+/** What you play now, on any client. Never kept: it is true for one song. */
+export const playingNow = async (): Promise<Schemas["NowOut"]> => must(await api.GET("/api/listens/now"));
+
 /** The newest 500 listens, newest first. */
 export const recentListens = (): Promise<Schemas["ListenDto"][]> => listenLists("recent");
 

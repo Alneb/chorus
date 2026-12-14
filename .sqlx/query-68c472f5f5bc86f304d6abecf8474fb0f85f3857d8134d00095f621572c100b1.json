@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sealed FROM server_secret WHERE name = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "sealed",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "server_secret",
+            "name": "sealed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "68c472f5f5bc86f304d6abecf8474fb0f85f3857d8134d00095f621572c100b1"
+}

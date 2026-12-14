@@ -328,6 +328,74 @@
         ]
       }
     },
+    "/api/admin/lastfm": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Give this server its Last.fm API account: checked with Last.fm, sealed, used at once.",
+        "operationId": "set_lastfm_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LastFmAppIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/library-dirs": {
       "get": {
         "tags": [
@@ -7978,6 +8046,45 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/now": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "What the user is playing now, on whichever client reports it.",
+        "operationId": "playing_now",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NowOut"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -18165,6 +18272,22 @@
           }
         }
       },
+      "LastFmAppIn": {
+        "type": "object",
+        "description": "This server's Last.fm API account (last.fm/api/account/create). Never sent back.",
+        "required": [
+          "api_key",
+          "shared_secret"
+        ],
+        "properties": {
+          "api_key": {
+            "type": "string"
+          },
+          "shared_secret": {
+            "type": "string"
+          }
+        }
+      },
       "LastFmFinish": {
         "type": "object",
         "description": "Finish a Last.fm web-auth started by `POST /api/sinks/lastfm/start`.",
@@ -18693,6 +18816,40 @@
           }
         }
       },
+      "ListenDelivery": {
+        "type": "object",
+        "description": "One listen at one scrobble account.",
+        "required": [
+          "service",
+          "state"
+        ],
+        "properties": {
+          "next_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When it is tried again, while pending."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the service said, when it refused."
+          },
+          "service": {
+            "$ref": "#/components/schemas/Sink"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeliveryState"
+          }
+        }
+      },
       "ListenDto": {
         "type": "object",
         "description": "One listen as clients see it.",
@@ -18710,6 +18867,13 @@
           },
           "at": {
             "$ref": "#/components/schemas/UnixMs"
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListenDelivery"
+            },
+            "description": "How it stands with each of the user's scrobble accounts it was meant for."
           },
           "id": {
             "$ref": "#/components/schemas/ListenUid"
@@ -19912,6 +20076,22 @@
         ],
         "description": "What plays now."
       },
+      "NowOut": {
+        "type": "object",
+        "description": "`playing` is absent when nothing is.",
+        "properties": {
+          "playing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlayingNow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Op": {
         "type": "string",
         "description": "What happened to an entity.",
@@ -20819,6 +20999,39 @@
           }
         }
       },
+      "PlayingNow": {
+        "type": "object",
+        "description": "What the user is playing now, on any client.",
+        "required": [
+          "artist",
+          "title",
+          "since"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device's name."
+          },
+          "release": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PlaylistDetail": {
         "type": "object",
         "description": "`GET /api/playlists/{id}`.",
@@ -20959,6 +21172,17 @@
             "$ref": "#/components/schemas/Access",
             "description": "What the caller may do: `viewer` reads, `editor` also changes entries, `owner` all."
           },
+          "created_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When it was made, or its first song was added if that is earlier (an import)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entries": {
             "type": "integer",
             "format": "int32",
@@ -20980,6 +21204,17 @@
           },
           "kind": {
             "$ref": "#/components/schemas/PlaylistKind"
+          },
+          "last_added_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When a song was last added."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "type": "string"

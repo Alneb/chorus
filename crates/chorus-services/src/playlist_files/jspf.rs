@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use chorus_domain::time::UnixMs;
+
 use super::{Doc, DocEntry, mbid_from_identifier};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -70,6 +72,16 @@ impl OneOrMany {
     }
 }
 
+/// When a song was added: our own `added_at`, or the one any application gives (MusicBrainz's
+/// `jspf#track`, a Spotify export's).
+fn added_at(extension: &serde_json::Map<String, serde_json::Value>) -> Option<UnixMs> {
+    let said = |v: &serde_json::Value| {
+        let text = v.get("added_at")?.as_str()?;
+        chrono::DateTime::parse_from_rfc3339(text).ok().map(|d| UnixMs(d.timestamp_millis())).filter(|at| at.0 > 0)
+    };
+    extension.get(CHORUS_EXT).and_then(said).or_else(|| extension.values().find_map(said))
+}
+
 /// Render a playlist.
 pub fn write(doc: &Doc) -> String {
     let track = doc
@@ -79,9 +91,15 @@ pub fn write(doc: &Doc) -> String {
             let h = &e.hints;
             let mut ext = serde_json::Map::new();
             let remote = e.remote.as_ref().map(ToString::to_string);
-            for (k, v) in
-                [("entry", &e.entry_uuid), ("recording", &e.recording_uuid), ("isrc", &h.isrc), ("remote", &remote)]
-            {
+            let added = e.added_at.and_then(|at| chrono::DateTime::from_timestamp_millis(at.0));
+            let added = added.map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+            for (k, v) in [
+                ("entry", &e.entry_uuid),
+                ("recording", &e.recording_uuid),
+                ("isrc", &h.isrc),
+                ("remote", &remote),
+                ("added_at", &added),
+            ] {
                 if let Some(v) = v {
                     ext.insert(k.to_owned(), v.clone().into());
                 }
@@ -120,6 +138,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             let mut e =
                 DocEntry { entry_uuid: field("entry"), recording_uuid: field("recording"), ..DocEntry::default() };
             e.remote = field("remote").and_then(|r| r.parse().ok());
+            e.added_at = added_at(&t.extension);
             e.hints.isrc = field("isrc");
             e.hints.recording_mbid = t.identifier.all().into_iter().find_map(mbid_from_identifier);
             e.hints.location = t.location.all().first().map(|s| (*s).to_owned());
@@ -143,7 +162,7 @@ mod tests {
     fn listenbrainz_exports_read_both_shapes() {
         let lb = br#"{"playlist":{"title":"Weekly Jams for owner","identifier":"https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c","track":[
             {"title":"Archangel","creator":"Burial","identifier":"https://musicbrainz.org/recording/3a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
-             "extension":{"https://musicbrainz.org/doc/jspf#track":{"added_by":"troi-bot"}}},
+             "extension":{"https://musicbrainz.org/doc/jspf#track":{"added_by":"troi-bot","added_at":"2023-04-01T10:00:00Z"}}},
             {"title":"Raver","creator":"Burial","identifier":["https://musicbrainz.org/recording/4a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d"]}
         ]}}"#;
         let doc = read(lb).unwrap();
@@ -154,6 +173,8 @@ mod tests {
         );
         let mbids: Vec<_> = doc.entries.iter().map(|e| e.hints.recording_mbid.as_deref().unwrap()).collect();
         assert_eq!(mbids, ["3a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d", "4a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d"]);
+        let dates: Vec<_> = doc.entries.iter().map(|e| e.added_at.map(|a| a.0)).collect();
+        assert_eq!(dates, [Some(1_680_343_200_000), None]);
         assert_eq!(read(&write(&doc).into_bytes()).unwrap(), doc);
         assert!(read(b"<playlist/>").is_none());
     }

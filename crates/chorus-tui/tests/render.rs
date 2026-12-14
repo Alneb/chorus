@@ -92,6 +92,11 @@ impl SinkLinks for FakeLinks {
         Box::pin(async move { if ok { Ok("lb-name".to_owned()) } else { Err(LinkError::Refused("not valid".into())) } })
     }
 
+    fn set_lastfm_app(&self, _: Secret<String>, secret: Secret<String>) -> BoxFuture<'_, Result<(), LinkError>> {
+        let ok = secret.expose() == "good";
+        Box::pin(async move { if ok { Ok(()) } else { Err(LinkError::Refused("Last.fm refused".into())) } })
+    }
+
     fn lastfm_start<'a>(&'a self, _: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>> {
         Box::pin(async { Ok(("tok1".to_owned(), "https://last.fm/api/auth?token=tok1".to_owned())) })
     }

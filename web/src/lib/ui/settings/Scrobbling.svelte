@@ -13,9 +13,13 @@
   const NAMES: Record<Account["protocol"], string> = { listenbrainz: "ListenBrainz", lastfm: "Last.fm" };
   const FORMATS: [Format, string][] = [["listenbrainz", "ListenBrainz"], ["lastfm", "Last.fm"], ["spotify", "Spotify"], ["maloja", "Maloja"]];
 
+  const { admin }: { admin: boolean } = $props();
+
   let all: Schemas["SinkList"] | undefined = $state.raw();
   let token = $state("");
   let url = $state("");
+  let appKey = $state("");
+  let appSecret = $state("");
   let opened: string | undefined = $state();
   let imports: Import[] = $state.raw([]);
   let format: Format = $state("listenbrainz");
@@ -69,6 +73,13 @@
     const begun = must(await api.POST("/api/sinks/lastfm/start", { body: {} }));
     opened = begun.token;
     window.open(begun.url, "_blank", "noopener");
+  }
+
+  async function setApp(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    mustBeDone(await api.PUT("/api/admin/lastfm", { body: { api_key: appKey.trim(), shared_secret: appSecret.trim() } }));
+    appKey = appSecret = "";
+    await load();
   }
 
   async function finish(of: string): Promise<void> {
@@ -144,7 +155,16 @@
         <button type="button" class="quiet" onclick={() => { notices.attempt(finish(of)); }}>I allowed it</button>
       {/if}
     {:else if all !== undefined}
-      <p><small>Last.fm isn't offered yet: Last.fm wants every server that scrobbles to register its own API account, and this one has none. An administrator makes one at last.fm/api/account/create and gives chorus its key and secret (docs/DEPLOY.md, "Last.fm").</small></p>
+      {#if admin}
+        <p><small>To offer Last.fm, this server needs its own API account. <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">Make one at Last.fm</a> and copy its key and secret here.</small></p>
+        <form onsubmit={(e) => { notices.attempt(setApp(e)); }}>
+          <input class="field" type="text" aria-label="Last.fm API key" placeholder="API key" autocomplete="off" bind:value={appKey} />
+          <input class="field" type="password" aria-label="Last.fm shared secret" placeholder="Shared secret" autocomplete="off" bind:value={appSecret} />
+          <button type="submit" class="quiet" disabled={appKey.trim() === "" || appSecret.trim() === ""}>Save</button>
+        </form>
+      {:else}
+        <p><small>Last.fm isn't offered yet: an administrator has to give this server a Last.fm API account, here in Settings.</small></p>
+      {/if}
     {/if}
     <h3>Bring in your history</h3>
     <form onsubmit={(e) => { notices.attempt(bring(e)); }}>

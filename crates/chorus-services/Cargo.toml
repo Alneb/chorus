@@ -29,6 +29,8 @@ bytes.workspace = true
 # Cover art: sniffing picture types and thumbnails (`art`). The features the TUI also uses.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 serde_json.workspace = true
+# Dates in playlist files (JSPF `added_at`).
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 xspf.workspace = true
 axum = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }

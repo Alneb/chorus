@@ -90,6 +90,7 @@ mod tests {
                     entry_uuid: Some("01a25b6b-fb96-72aa-9273-b288f3ebb7f2".into()),
                     recording_uuid: Some("01a25b6b-fb96-72aa-9273-b288f3ebb7f3".into()),
                     remote: "ytmusic:4IJI6soiQhI".parse().ok(),
+                    added_at: None,
                 },
                 DocEntry {
                     hints: EntryHints { title: Some("Unknown thing".into()), ..EntryHints::default() },

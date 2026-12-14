@@ -229,6 +229,20 @@ pub struct StoredListen {
     pub recording: Option<RecordingId>,
 }
 
+/// How one listen stands with one scrobble account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListenDelivery {
+    pub listen: ListenId,
+    pub protocol: Sink,
+    pub state: DeliveryState,
+    /// Tries so far.
+    pub attempts: u32,
+    /// When it is tried again (`pending`).
+    pub next_at: Option<UnixMs>,
+    /// What the service said, when it refused.
+    pub reason: Option<String>,
+}
+
 /// Which listens [`Store::recent_listens`] returns (ListenBrainz's `min_ts`/`max_ts`, exclusive).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListenRange {
@@ -372,6 +386,35 @@ impl Store {
         }
         .into_text("track")?;
         Ok(Some(TrackListenFacts { track, recording: Id::from_raw(r.recording), text }))
+    }
+
+    /// How these listens stand with their user's scrobble accounts.
+    pub async fn listen_deliveries(&self, listens: &[ListenId]) -> Result<Vec<ListenDelivery>> {
+        let ids = serde_json::to_string(&listens.iter().map(|l| l.raw()).collect::<Vec<_>>())
+            .map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        let rows = sqlx::query!(
+            r#"SELECT o.listen_id AS "listen_id!: i64", a.protocol, o.state, o.attempts, o.next_at, o.reason
+               FROM json_each(?) j
+               JOIN outbox o ON o.listen_id = j.value
+               JOIN scrobble_account a ON a.id = o.account_id
+               ORDER BY o.listen_id, o.account_id"#,
+            ids
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(ListenDelivery {
+                    listen: Id::from_raw(r.listen_id),
+                    protocol: Sink::parse(&r.protocol)
+                        .ok_or_else(|| corrupt("scrobble_account", "protocol", &r.protocol))?,
+                    state: DeliveryState::parse(&r.state).ok_or_else(|| corrupt("outbox", "state", &r.state))?,
+                    attempts: u32::try_from(r.attempts).unwrap_or(0),
+                    next_at: r.next_at.map(UnixMs),
+                    reason: r.reason,
+                })
+            })
+            .collect()
     }
 
     /// A user's listens, newest first (ListenBrainz `GET /1/user/{u}/listens`).

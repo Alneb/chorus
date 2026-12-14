@@ -4,19 +4,19 @@
 import type { Track } from "./data";
 
 export type ListKind = "library" | "playlists" | "playlist" | "artist" | "search" | "discover";
-export type Order = "own" | "title" | "artist" | "album" | "year" | "length" | "added" | "owner" | "songs";
+export type Order = "own" | "title" | "artist" | "album" | "year" | "length" | "added" | "made" | "owner" | "songs";
 export interface Choice {
   by: Order;
   reversed: boolean;
 }
 /** What a row can be sorted by. Leave out what it doesn't have. */
 export type Keys = Partial<Record<"title" | "artist" | "album" | "owner", string | null>> &
-  Partial<Record<"year" | "length" | "added" | "songs", number | null>>;
+  Partial<Record<"year" | "length" | "added" | "made" | "songs", number | null | undefined>>;
 
 /** Each list's orders under their names, its default first. */
 const ORDERS: Record<ListKind, readonly (readonly [Order, string])[]> = {
   library: [["artist", "artist"], ["added", "when it was added"], ["year", "year"]],
-  playlists: [["title", "name"], ["owner", "owner"], ["songs", "number of songs"]],
+  playlists: [["title", "name"], ["added", "last song added"], ["made", "when it was made"], ["songs", "number of songs"], ["owner", "owner"]],
   playlist: [
     ["own", "the playlist's order"], ["title", "title"], ["artist", "artist"], ["album", "album"],
     ["year", "year"], ["length", "length"], ["added", "when it was added"],
@@ -38,10 +38,11 @@ const WAYS: Record<Order, readonly [string, string]> = {
   owner: ["A–Z", "Z–A"],
   year: ["newest first", "oldest first"],
   added: ["newest first", "oldest first"],
+  made: ["newest first", "oldest first"],
   length: ["shortest first", "longest first"],
   songs: ["most first", "fewest first"],
 };
-const STARTS_DESCENDING: ReadonlySet<Order> = new Set<Order>(["year", "added", "songs"]);
+const STARTS_DESCENDING: ReadonlySet<Order> = new Set<Order>(["year", "added", "made", "songs"]);
 
 /** The order a list starts in. */
 export const OWN: Choice = { by: "own", reversed: false };

@@ -102,6 +102,8 @@ mod tests {
             tracks: vec![],
             entries: 0,
             editable: true,
+            created_at: None,
+            last_added_at: None,
         };
         let lib = Library {
             playlists: vec![playlist(1, "Canción del Verano"), playlist(2, "Weekly Jams, week of 2026-06-22")],

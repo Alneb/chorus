@@ -33,6 +33,8 @@ class Prefs {
   levelling = $state(true);
   /** The sidebar's playlists: in their folders, or one list. */
   playlistFolders = $state(true);
+  /** Artist and search pages leave out what isn't in the library. */
+  ownedOnly = $state(false);
 
   constructor() {
     const s = stored();
@@ -43,6 +45,7 @@ class Prefs {
     this.volume = typeof s["volume"] === "number" ? Math.min(100, Math.max(0, s["volume"])) : 80;
     this.levelling = s["levelling"] !== false;
     this.playlistFolders = s["playlistFolders"] !== false;
+    this.ownedOnly = s["ownedOnly"] === true;
   }
 
   /** Call once inside a component: keeps <html> and the storage in step. */
@@ -52,8 +55,8 @@ class Prefs {
       root["themeName"] = this.theme;
       if (this.mode === "system") delete root["theme"];
       else root["theme"] = this.mode;
-      const { theme, mode, layout, panel, volume, levelling, playlistFolders } = this;
-      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, panel, volume, levelling, playlistFolders }));
+      const { theme, mode, layout, panel, volume, levelling, playlistFolders, ownedOnly } = this;
+      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, panel, volume, levelling, playlistFolders, ownedOnly }));
     });
   }
 }

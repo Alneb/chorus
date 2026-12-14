@@ -7,7 +7,7 @@ use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
 use chorus_wire::playlists::EntryFound;
-use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenStats};
+use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenStats, NowOut};
 use chorus_wire::romanise::{RomaniseIn, RomaniseOut};
 use reqwest::Method;
 
@@ -27,6 +27,11 @@ impl Api {
         query.extend(before.map(|b| ("before", b.to_string())));
         query.extend(limit.map(|l| ("limit", l.to_string())));
         self.with_query::<(), _>(Method::GET, "api/listens", &query, None).await
+    }
+
+    /// What the user is playing now, on any client.
+    pub async fn playing_now(&self) -> Result<NowOut, Failure> {
+        self.get("api/listens/now").await
     }
 
     /// The albums one played [G-116]: the `most` played first, else the last ones; `days` back
@@ -155,6 +160,7 @@ mod tests {
             origin: OriginKind::Imported,
             recording: None,
             key: "k".into(),
+            deliveries: Vec::new(),
         };
         assert_eq!(listen_line(&l), "2025-12-06 · Burial \u{2014} Archangel · imported · not linked");
     }

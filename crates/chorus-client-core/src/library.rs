@@ -78,6 +78,9 @@ pub struct Playlist {
     pub entries: u32,
     /// The person may add to it (owner or editor).
     pub editable: bool,
+    /// When it was made, and when a song was last added; an older server doesn't say.
+    pub created_at: Option<chorus_domain::time::UnixMs>,
+    pub last_added_at: Option<chorus_domain::time::UnixMs>,
 }
 
 /// See the module docs.
@@ -440,7 +443,16 @@ async fn playlists(mirror: &Mirror) -> Result<Vec<Playlist>, MirrorError> {
             Err(ReadError::Mirror(e)) => return Err(e),
         };
         let editable = p.access != chorus_domain::playlist::Access::Viewer;
-        out.push(Playlist { id: p.id, name: p.name, owner: p.owner, tracks, entries: p.entries, editable });
+        out.push(Playlist {
+            id: p.id,
+            name: p.name,
+            owner: p.owner,
+            tracks,
+            entries: p.entries,
+            editable,
+            created_at: p.created_at,
+            last_added_at: p.last_added_at,
+        });
     }
     out.sort_by_key(|p| sort_key(&p.name));
     Ok(out)

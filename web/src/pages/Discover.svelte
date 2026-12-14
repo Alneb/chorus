@@ -7,7 +7,8 @@
   import { ago } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
-  import FoundCards, { type FoundCard } from "../lib/ui/FoundCards.svelte";
+  import type { FoundCard } from "../lib/found";
+  import FoundCards from "../lib/ui/FoundCards.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import ListedSongs from "../lib/ui/ListedSongs.svelte";
   import Load from "../lib/ui/Load.svelte";

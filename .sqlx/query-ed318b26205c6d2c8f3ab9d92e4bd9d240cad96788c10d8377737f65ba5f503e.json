@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT o.listen_id AS \"listen_id!: i64\", a.protocol, o.state, o.attempts, o.next_at, o.reason\n               FROM json_each(?) j\n               JOIN outbox o ON o.listen_id = j.value\n               JOIN scrobble_account a ON a.id = o.account_id\n               ORDER BY o.listen_id, o.account_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "listen_id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "listen_id"
+          }
+        }
+      },
+      {
+        "name": "protocol",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "protocol"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "attempts",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "name": "next_at",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "next_at"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "ed318b26205c6d2c8f3ab9d92e4bd9d240cad96788c10d8377737f65ba5f503e"
+}

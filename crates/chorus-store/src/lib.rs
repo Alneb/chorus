@@ -124,8 +124,8 @@ pub use remote::{Materialised, NewStream, Placed, TrackPlace};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{
-    Claimed, DeletedListen, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal,
-    RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
+    Claimed, DeletedListen, ListenDelivery, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress,
+    PlayRefusal, RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
 };
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;

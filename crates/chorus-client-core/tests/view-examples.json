@@ -1,7 +1,7 @@
 {
   "orders": {
     "library": [["artist", "artist"], ["added", "when it was added"], ["year", "year"]],
-    "playlists": [["title", "name"], ["owner", "owner"], ["songs", "number of songs"]],
+    "playlists": [["title", "name"], ["added", "last song added"], ["made", "when it was made"], ["songs", "number of songs"], ["owner", "owner"]],
     "playlist": [["own", "the playlist's order"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"], ["added", "when it was added"]],
     "artist": [["year", "year"], ["title", "title"], ["added", "when it was added"], ["songs", "number of songs"]],
     "search": [["own", "best match"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"]],
@@ -17,6 +17,8 @@
     { "list": "playlist", "by": "added", "reversed": true, "line": "by when it was added, oldest first" },
     { "list": "playlist", "by": "length", "reversed": false, "line": "by length, shortest first" },
     { "list": "playlist", "by": "length", "reversed": true, "line": "by length, longest first" },
+    { "list": "playlists", "by": "added", "reversed": false, "line": "by last song added, newest first" },
+    { "list": "playlists", "by": "made", "reversed": true, "line": "by when it was made, oldest first" },
     { "list": "playlists", "by": "songs", "reversed": false, "line": "by number of songs, most first" },
     { "list": "playlists", "by": "songs", "reversed": true, "line": "by number of songs, fewest first" },
     { "list": "playlists", "by": "title", "reversed": true, "line": "by name, Z–A" },

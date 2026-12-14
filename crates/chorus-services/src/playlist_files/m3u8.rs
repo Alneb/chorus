@@ -232,6 +232,7 @@ mod tests {
             entry_uuid: Some("01a25b6b-fb96-72aa-9273-b288f3ebb7f2".into()),
             recording_uuid: None,
             remote: None,
+            added_at: None,
         }
     }
 

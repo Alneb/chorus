@@ -156,7 +156,6 @@
     {/if}
     {#if missing.length > 0}
       <section>
-        <h2>Not in your library <small>{count(missing.length, "song")}</small></h2>
         <ul>
           {#each missing.slice(0, room) as e (e.id)}<Match {id} entry={e} {mine} />{/each}
         </ul>

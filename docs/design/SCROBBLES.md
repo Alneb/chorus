@@ -213,7 +213,7 @@ _Added in session 004 (M2 wiring)._ The outbox above says *what* to deliver; thi
 ### Scheduling (`chorusd serve`)
 - **Outbox task:** one pass per sink at start, then every `--outbox-interval-secs` (default 30, the first backoff step) **or at once when a forwarded listen is stored** (`Scrobbles::outbox_wake`, a `Notify`). Stops on SIGTERM/Ctrl-C with the server; a request cut off mid-way is retried after its lease.
 - **Now playing:** `Scrobbles::set_now_playing` hands a *new* track (not every report of the same play) to a channel of 64; a task sends it to each active account, 15 s at most, failures logged and dropped (never queued, as Last.fm asks). A full channel drops reports.
-- **Last.fm** forwarding runs only with the installation's API account (`--lastfm-api-key`, `--lastfm-secret-file`); without it, Last.fm deliveries wait.
+- **The Last.fm API account**: forwarding to Last.fm runs only with the installation's own API account; without it, Last.fm deliveries wait. An administrator enters it in Settings (`PUT /api/admin/lastfm`): it is checked with Last.fm, sealed under the server key (`server_secret`) and used at once, with no restart. The start flags (`--lastfm-api-key`, `--lastfm-secret-file`) win over it, and while they are given it can't be changed from Settings.
 - **Relinking:** after each finished scan (see Linking).
 
 ### Commands

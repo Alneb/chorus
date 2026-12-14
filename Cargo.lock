@@ -962,6 +962,7 @@ dependencies = [
  "chorus-search",
  "chorus-store",
  "chorus-wire",
+ "chrono",
  "image",
  "lofty",
  "serde",

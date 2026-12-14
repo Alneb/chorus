@@ -65,6 +65,10 @@ fn sink_context(user: UserId, sink: Sink, base_url: &BaseUrl) -> Vec<u8> {
     aad
 }
 
+fn server_context(name: &str) -> Vec<u8> {
+    [b"chorus server credential\0", name.as_bytes()].concat()
+}
+
 impl Sealer {
     /// The sealer for sink credentials, derived from the server key.
     pub fn for_sinks(key: &ServerKey) -> Self {
@@ -83,11 +87,24 @@ impl Sealer {
         base_url: &BaseUrl,
         secret: &Secret<String>,
     ) -> Result<Sealed, SealError> {
+        self.seal(&sink_context(user, sink, base_url), secret)
+    }
+
+    /// Seal a credential of the installation itself, bound to its name.
+    pub fn seal_server(&self, name: &str, secret: &Secret<String>) -> Result<Sealed, SealError> {
+        self.seal(&server_context(name), secret)
+    }
+
+    /// Open the installation's credential `name`.
+    pub fn open_server(&self, name: &str, sealed: &Sealed) -> Result<Secret<String>, SealError> {
+        self.open(&server_context(name), sealed)
+    }
+
+    fn seal(&self, aad: &[u8], secret: &Secret<String>) -> Result<Sealed, SealError> {
         let nonce: [u8; NONCE] = random().map_err(|e| SealError::Random(e.to_string()))?;
-        let aad = sink_context(user, sink, base_url);
         let ct = self
             .cipher
-            .encrypt(&XNonce::from(nonce), Payload { msg: secret.expose().as_bytes(), aad: &aad })
+            .encrypt(&XNonce::from(nonce), Payload { msg: secret.expose().as_bytes(), aad })
             .map_err(|_| SealError::Seal)?;
         let mut out = Vec::with_capacity(1 + NONCE + ct.len());
         out.push(VERSION);
@@ -104,16 +121,19 @@ impl Sealer {
         base_url: &BaseUrl,
         sealed: &Sealed,
     ) -> Result<Secret<String>, SealError> {
+        self.open(&sink_context(user, sink, base_url), sealed)
+    }
+
+    fn open(&self, aad: &[u8], sealed: &Sealed) -> Result<Secret<String>, SealError> {
         let b = sealed.as_bytes();
         if b.len() < 1 + NONCE + TAG || b[0] != VERSION {
             return Err(SealError::Open);
         }
         let mut nonce = [0_u8; NONCE];
         nonce.copy_from_slice(&b[1..=NONCE]);
-        let aad = sink_context(user, sink, base_url);
         let plain = self
             .cipher
-            .decrypt(&XNonce::from(nonce), Payload { msg: &b[1 + NONCE..], aad: &aad })
+            .decrypt(&XNonce::from(nonce), Payload { msg: &b[1 + NONCE..], aad })
             .map_err(|_| SealError::Open)?;
         String::from_utf8(plain).map(Secret::new).map_err(|e| {
             e.into_bytes().zeroize();
@@ -134,6 +154,15 @@ mod tests {
 
     fn s(v: &str) -> Secret<String> {
         Secret::new(v.to_owned())
+    }
+
+    #[test]
+    fn the_servers_own_credentials_open_under_their_name_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let sealer = Sealer::for_sinks(&ServerKey::load_or_create(&dir.path().join("server.key")).unwrap());
+        let app = sealer.seal_server("lastfm_app", &s("key\nsecret")).unwrap();
+        assert_eq!(sealer.open_server("lastfm_app", &app).unwrap().expose(), "key\nsecret");
+        assert!(sealer.open_server("another", &app).is_err());
     }
 
     #[test]

@@ -352,6 +352,7 @@ async fn serve(
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group)?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
     let lyrics = chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() };
+    let sealer = || ServerKey::load_or_create(&key_file).map(|k| chorus_auth::seal::Sealer::for_sinks(&k));
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
@@ -369,18 +370,17 @@ async fn serve(
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
-        ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool"))
+        ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))
             .with_lyrics(Arc::new(lyrics))
             .with_metadata(metadata.clone()),
         server_settings: settings.clone(),
         discover: discover.clone(),
     });
-    let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering = chorus_server::discover::background(&api, db, metadata.clone(), &key_file)?;
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
-    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, sweeps, lrclib_sweep);
+    let background = Background::start(store, &scrobbles, sealer()?, &sink_config, &settings, sweeps, lrclib_sweep);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
@@ -666,7 +666,9 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,
         Cmd::Sink { cmd } => {
             let key = ServerKey::load_or_create(&key_path(&cli.db, cli.server_key.as_deref()))?;
-            chorus_server::sink_cmd::run(&store, &key, &cli.sinks.resolve()?, cmd).await?;
+            let sinks = cli.sinks.resolve()?;
+            sinks.lastfm.load(&store, &chorus_auth::seal::Sealer::for_sinks(&key)).await?;
+            chorus_server::sink_cmd::run(&store, &key, &sinks, cmd).await?;
         }
         Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
@@ -681,6 +683,8 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::Serve(args) => {
             let sinks = Arc::new(cli.sinks.resolve()?);
+            let key = ServerKey::load_or_create(&key_path(&cli.db, cli.server_key.as_deref()))?;
+            sinks.lastfm.load(&store, &chorus_auth::seal::Sealer::for_sinks(&key)).await?;
             serve(&store, &cli.db, cli.server_key.as_deref(), sinks, &cli.musicbrainz, &cli.metadata, *args).await?;
         }
     }

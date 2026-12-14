@@ -8,8 +8,8 @@ use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    AlbumRow, ArtistRow, Heard, HeardQuery, ListenRange, ListenStats, Mark, MarkEvent, Personal, StatsQuery,
-    StoredLike, StoredListen, TrackRow,
+    AlbumRow, ArtistRow, Heard, HeardQuery, ListenDelivery, ListenRange, ListenStats, Mark, MarkEvent, Personal,
+    StatsQuery, StoredLike, StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -68,6 +68,8 @@ impl PerUser<'_> {
         fn listen_stats(user: UserId, q: StatsQuery) -> ListenStats;
         /// The user's listens in `range`, newest first.
         fn recent_listens(user: UserId, range: ListenRange, count: u32) -> Vec<StoredListen>;
+        /// How these listens stand with their user's scrobble accounts.
+        fn listen_deliveries(listens: &[ListenId]) -> Vec<ListenDelivery>;
         /// The user's listen of this text key in the second `at_s` (ListenBrainz `delete-listen`
         /// names a listen by time and MSID).
         fn listen_at_second(user: UserId, at_s: i64, key: &MessyKey) -> Option<ListenId>;

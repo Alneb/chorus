@@ -33,18 +33,9 @@
     notices.say(verdict === "accept" ? event("merge") : event("separate"), undo);
     if (items.length === 0 && total > 0) await load();
   }
-
-  /** The surest ones at once: at 95 % or more chorus is nearly always right. */
-  const sure = $derived(items.filter((r) => r.decidable && (r.confidence ?? 0) >= 0.95));
-  async function acceptSure(): Promise<void> {
-    const { decided } = must(await api.POST("/api/reviews/batch", { body: { decisions: sure.map((r) => ({ id: r.id, verdict: "accept" as const })) } }));
-    notices.say(`${count(decided.length, "pair")} made one. Each can be taken back under Changes.`);
-    await load();
-  }
 </script>
 
 <Load {load}>
-  {#if sure.length > 1}<button type="button" class="quiet" onclick={() => { notices.attempt(acceptSure()); }}>Make the {sure.length.toLocaleString()} surest pairs one</button>{/if}
   <ul>
     {#each items as r (r.id)}
       {@const [ask, yes, no] = ASKS[r.kind] ?? [words(r.kind), "Yes", "No"]}

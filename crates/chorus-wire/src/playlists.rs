@@ -66,6 +66,12 @@ pub struct PlaylistDto {
     /// Bumped by every change.
     pub revision: u64,
     pub updated_at: UnixMs,
+    /// When it was made, or its first song was added if that is earlier (an import).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<UnixMs>,
+    /// When a song was last added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_added_at: Option<UnixMs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
