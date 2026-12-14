@@ -58,6 +58,7 @@ Every client reads its answers through one function, so no configured host (a wr
 
 - **Error bodies** (any non-2xx) are read only up to 64 KiB (`ERROR_BODY_LIMIT`), then dropped unread: the class comes from the status (and Last.fm's `error` code, which is in the first bytes), never from the size.
 - **How:** a `Content-Length` over the limit fails before reading; otherwise the body is read chunk by chunk and abandoned one chunk past the limit (the connection is dropped, so the server stops sending). At most the limit plus one network chunk is ever held.
+- **Long sorted lists are cut, not refused** (`http::read_first_items`, session 021): LB's `popularity/top-recordings-for-artist` takes no count (`count`/`limit` are ignored, and the docs list none) and answers every recording of the artist, sorted by listens: 4,902,174 bytes and 7,108 rows for a big artist (measured 2026-12-14), over the `Page` limit, so the artist's best-known songs were refused. Only the first few elements are wanted, so the reader scans the JSON array as it arrives (brackets and braces outside strings; a comma at depth 1 ends an element), keeps the first *n*, closes the array and drops the connection. A `Content-Length` over the limit is no refusal there; the kept part still has to fit the limit (one element over 4 MiB is the same `Permanent` as before). A body that is not an array (a block page) is read and reported as usual. No library: serde_json cannot stop inside an array, and the streaming readers (struson) are synchronous; the scanner is 50 lines with unit tests over every chunk size.
 - **Tests** (`tests/bounded_answers.rs`): bodies one byte over each limit, generated in the test, for each kind and class; an answer exactly at the limit is read; a 64 MiB 502 and 401 are cut and classified by status; a server with no `Content-Length` streaming 64 MiB sees the client hang up after a few MiB.
 
 ### ListenBrainz (`listenbrainz.rs`)
@@ -66,6 +67,7 @@ Every client reads its answers through one function, so no configured host (a wr
 - **Local refusals (no request):** `listened_at` before 2002-10-01, or a listen over 10,240 bytes serialised (each text field is within chorus's 1,000-character limit, but 4-byte characters add up). Both `Permanent`.
 - **Bisecting:** LB answers 400 for the whole request when one listen is bad. A failed multi-listen request with a *permanent* class is halved until the bad listens are alone, so one malformed listen can't fail 999 good ones. Cost: about 2·log2(n) extra requests per bad listen; good listens are sent exactly once (tested).
 - **Rate limits:** every response's `X-RateLimit-Remaining` / `X-RateLimit-Reset-In` (seconds; LB recommends it over `X-RateLimit-Reset` because it survives a wrong clock). When the window is used up, or on a 429, the client **refuses further calls locally** until the reset (`RateLimited { until }`, no request sent). A 429 without headers waits `Retry-After`, else 60 s.
+- **A 2xx that is not LB's JSON** (LB answers a client it blocks with a web page and status 200, 2026-12-13) is `Transient`, and its error now says what came: the status, the content type, the size and the first 60 characters (`ListenBrainz answered 200 but not with its JSON (text/html; charset=utf-8, 5120 bytes: '<!DOCTYPE html>…'); blocked or down?`). An empty 2xx data answer means what a 204 means (nothing yet), as LB documents for recommendations not generated yet (session 021).
 - **Classification:** 2xx ok; 3xx `Permanent` "check the base URL" (never followed); 401/403 `Auth`; 429 `RateLimited`; 408/5xx `Transient`; other 4xx `Permanent`; network errors and timeouts `Transient`.
 - **What we send:** `artist_name`, `track_name`, `release_name`, and only documented `additional_info` keys: `submission_client: "chorus"`, `submission_client_version`, `media_player` (the client that played it), `duration_ms`, `recording_mbid`, `release_mbid`, `artist_mbids`, `isrc`, `tracknumber`.
 
@@ -159,3 +161,5 @@ option.
 _Updated in session-013 — 2026-12-11 (Last.fm Pro change)._
 
 _Updated in session-017 — 2026-12-12 (the Maloja split: G-138)._
+
+_Updated in session-021 — 2026-12-14 (long sorted lists cut; what a non-JSON 2xx was)._

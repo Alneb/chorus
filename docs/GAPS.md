@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 33 | 7 | 16 | 56 |
+| A: base schema + close-out | 33 | 7 | 17 | 57 |
 | B: discovery (M8 stream tier) | 17 | 16 | 20 | 53 |
 | C: TUI (rest of M3) | 34 | 14 | 19 | 67 |
 | D: web (M6) | 15 | 8 | 14 | 37 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 0 | 32 | 33 |
-| **all** | 107 | 51 | 134 | 292 |
+| **all** | 107 | 51 | 135 | 293 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 14 | 3 | 23 | 40 |
+| M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 14 | 11 | 60 |
 | M4 | 10 | 7 | 16 | 33 |
@@ -349,6 +349,7 @@ would belong to.
 | G-376 | missing | M8 | B | What plays now (`PlayingNow`) is text: no cover, album or artist link; it should carry `song: SongIs` like a listen (asked by the UI work) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
 | G-377 | missing | M8 | B | client-core's views and the TUI don't read `song`: History and playlists there show text for streamed songs (*everywhere*) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
 | G-378 | missing | M8 | B | Discover's "Songs to try" are looked up only when tapped, a wait before the first note (*starting music*) | [REFACTOR-one-catalogue](REFACTOR-one-catalogue.md) |
+| G-379 | missing | M1 | A | The TUI's device-flow login brings only the ID token, so behind Authelia 4.39 (groups only from userinfo) it never sets the admin role and is refused under `--oidc-allowed-group`; pass the access token too and ask userinfo as the browser login does (session 021) | [AUTH](design/AUTH.md) |
 | G-314 | partial | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 **Built (2026-12-13):** `GET /api/discover/home` with artists for you, albums you don't have, songs to try and rediscover, in the TUI and the web. Left: the radar | [TUI](design/TUI.md) |
 | G-315 | partial | M8 | B | The demo (`docs/scripts/tui-demo.sh`) runs with every stream source on: YouTube Music, YouTube, SoundCloud, Bandcamp (owner, 2026-12-12); today it starts `chorusd` without setting up the extractor **Written, not yet run (2026-12-12):** the script builds the extractor's environment with uv from the lock and turns every source on; `--no-streams` leaves them off | [TUI](design/TUI.md) |
 | G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |
