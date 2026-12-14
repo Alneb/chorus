@@ -1,0 +1,52 @@
+# The desktop app (apps/chorus) as a Flatpak, repackaged from the .deb Tauri builds (release.yml's `desktop` job), as
+# Tauri's own Flatpak guide does: no second compile, and the Flatpak runs the very binary the .deb and .rpm carry.
+# Why repackaging and not a build from source, and why these permissions: docs/design/APP.md §8.
+# Not built directly: bundle.sh puts the .deb and the versioned metainfo in target/flatpak/ first.
+#   bash apps/chorus/flatpak/bundle.sh <chorus .deb> <version> <out .flatpak>
+#
+# GNOME 51 carries every library the app links (WebKitGTK 4.1, GTK 3, libsoup 3, ALSA, D-Bus), and its glibc (2.44)
+# is newer than the Ubuntu 22.04 one the .deb is built against (2.35), so the binary starts in it unchanged.
+app-id: org.chorus.app
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+command: chorus-app
+finish-args:
+  - --share=network          # the chorus server, the login gate, the IdP
+  - --share=ipc              # X11's shared memory (the fallback below)
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri             # WebKitGTK draws with the GPU
+  - --socket=pulseaudio      # the core's player (cpal → ALSA → the runtime's PulseAudio/PipeWire plugin)
+  # MPRIS for media keys (chorus-client-core's media_keys registers `org.mpris.MediaPlayer2.chorus`, as the TUI
+  # does). The desktop app does not turn that feature on yet [G-401]; the name is granted now so that it needs no
+  # new permission when it does.
+  - --own-name=org.mpris.MediaPlayer2.chorus
+  # Nothing else: the app keeps its login, mirror, covers and offline music in its data folder (Tauri's
+  # app_data_dir), which Flatpak already gives it at ~/.var/app/org.chorus.app/data/org.chorus.app. The system
+  # browser for sign-in opens through the OpenURI portal, which needs no permission.
+modules:
+  - name: chorus
+    buildsystem: simple
+    build-commands:
+      # bsdtar reads the .deb's ar archive and the data.tar inside, whatever its compression (the SDK's and the
+      # Platform's tar both have it; GNU tar alone can't open the ar layer)
+      - mkdir deb && bsdtar -xf chorus.deb -C deb && bsdtar -xf deb/data.tar.* -C deb
+      # exactly one program in the .deb (Tauri's main binary): `install` refuses two sources into one file name
+      - install -Dm755 deb/usr/bin/* /app/bin/chorus-app
+      - install -Dm644 org.chorus.app.desktop /app/share/applications/org.chorus.app.desktop
+      - install -Dm644 org.chorus.app.metainfo.xml /app/share/metainfo/org.chorus.app.metainfo.xml
+      # the one tracked icon (512 px); desktops scale it for the launcher and the dock
+      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/org.chorus.app.png
+      - install -Dm644 LICENSE /app/share/licenses/org.chorus.app/LICENSE
+    sources:
+      - type: file
+        path: ../../../target/flatpak/chorus.deb
+      - type: file
+        path: ../../../target/flatpak/org.chorus.app.metainfo.xml
+      - type: file
+        path: org.chorus.app.desktop
+      - type: file
+        path: ../icons/icon.png
+      - type: file
+        path: ../../../LICENSE

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- bundle.sh fills in @VERSION@ and @DATE@ (the release being packaged) and writes it to target/flatpak/ -->
+<component type="desktop-application">
+  <id>org.chorus.app</id>
+  <name>Chorus</name>
+  <summary>Your own music service: owned and streamed music in one catalogue</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <developer id="io.github.alneb">
+    <name>Alneb</name>
+  </developer>
+  <description>
+    <p>The desktop app of chorus, a self-hosted music server. It signs in to your chorus server and plays the
+      music you own and the music you stream side by side: your files, streams from the providers your server
+      uses, your listening history and your playlists, in one catalogue.</p>
+    <p>The app keeps a copy of your library, so it browses while the server can't be reached, and it can keep
+      music on this computer to play offline.</p>
+  </description>
+  <launchable type="desktop-id">org.chorus.app.desktop</launchable>
+  <url type="homepage">https://github.com/Alneb/chorus</url>
+  <url type="bugtracker">https://github.com/Alneb/chorus/issues</url>
+  <url type="vcs-browser">https://github.com/Alneb/chorus</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <recommends>
+    <internet>always</internet>
+  </recommends>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>
