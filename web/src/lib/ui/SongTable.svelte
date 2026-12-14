@@ -15,6 +15,7 @@
   import { all, NONE, pick, target, within, type Selection } from "../actions/selection";
   import { openMenu, runKey } from "./actions";
   import { drag } from "./drag.svelte";
+  import Beat from "./Beat.svelte";
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
@@ -247,7 +248,7 @@
         {#if !narrow || !has("cover")}
           <button type="button" class="no" tabindex="-1" aria-label="Play {t.title}" onclick={(e) => { playOrPick(e, i); }}>
             {#if now}
-              <span class="sign" class:still={!player.playing}><i></i><i></i><i></i></span>
+              <span class="sign"><Beat /></span>
             {:else}
               <span class="n figures">{numbered ? (t.number ?? i + 1) : i + 1}</span>
             {/if}
@@ -385,34 +386,6 @@
   .row:hover .p {
     display: block;
     color: var(--ink);
-  }
-  .sign {
-    display: flex;
-    gap: 2px;
-    align-items: end;
-    height: 14px;
-    color: var(--accent);
-  }
-  .sign i {
-    width: 3px;
-    height: 100%;
-    background: currentColor;
-    transform-origin: bottom;
-    animation: beat 0.9s ease-in-out infinite alternate;
-  }
-  .sign i:nth-child(1) {
-    animation-delay: -0.5s;
-  }
-  .sign i:nth-child(3) {
-    animation-delay: -0.25s;
-  }
-  .still i {
-    animation-play-state: paused;
-  }
-  @keyframes beat {
-    from {
-      transform: scaleY(0.3);
-    }
   }
   .narrow {
     padding-inline: 8px;

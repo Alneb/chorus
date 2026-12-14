@@ -9,6 +9,7 @@
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import Load from "../lib/ui/Load.svelte";
+  import Beat from "../lib/ui/Beat.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
@@ -163,7 +164,7 @@
       <section class="playing" aria-label="Playing now">
         <h2>Playing now {#if playing.device}<small>on {playing.device}</small>{/if}</h2>
         <div class="now">
-          <span class="sign" class:still={!player.playing}><i></i><i></i><i></i></span>
+          <Beat />
           <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? playing.release ?? playing.title} size={56} /></a>
           {#if t !== undefined}<SongNames {t} />{:else}<span class="names"><b class="cut">{playing.title}</b><small class="cut soft">{[playing.artist, playing.release ?? ""].filter((x) => x !== "").join(" · ")}</small></span>{/if}
           <small class="soft">{#if t !== undefined}<Source streamed={t.streamed} named />&nbsp;·&nbsp;{/if}since {new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
@@ -262,35 +263,6 @@
   }
   .now .pic {
     --cover-radius: 8px;
-  }
-  /* The same three moving bars as the playing row of a song list. */
-  .sign {
-    display: flex;
-    gap: 2px;
-    align-items: end;
-    height: 14px;
-    color: var(--accent);
-  }
-  .sign i {
-    width: 3px;
-    height: 100%;
-    background: currentColor;
-    transform-origin: bottom;
-    animation: beat 0.9s ease-in-out infinite alternate;
-  }
-  .sign i:nth-child(1) {
-    animation-delay: -0.5s;
-  }
-  .sign i:nth-child(3) {
-    animation-delay: -0.25s;
-  }
-  .still i {
-    animation-play-state: paused;
-  }
-  @keyframes beat {
-    from {
-      transform: scaleY(0.3);
-    }
   }
   .late {
     font-weight: 700;

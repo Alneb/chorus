@@ -4,6 +4,7 @@
 //
 // The orders and their names are client-core's (view.ts, shared with the terminal and the apps). A view
 // client-core has no list kind for yet borrows the nearest one and renames its first order [G-392].
+import { readStored, writeStored } from "../stored";
 import { arranged, orders, type Choice, type Keys, type ListKind, type Order } from "../view";
 
 export type SortView = "artist" | "album" | "playlist" | "playlists" | "search" | "history" | "loved";
@@ -28,35 +29,28 @@ export const VIEWS: Record<SortView, Spec> = {
 
 const KEY = "chorus.sorts";
 
-function stored(): Partial<Record<SortView, Choice>> {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return typeof v === "object" && v !== null ? { ...v } : {};
-  } catch {
-    return {};
-  }
+/** A kept choice that is still one of the view's orders. */
+function valid(view: SortView, c: unknown): Choice | undefined {
+  if (typeof c !== "object" || c === null || !("by" in c) || !("reversed" in c) || typeof c.reversed !== "boolean") return undefined;
+  const { list, without = [] } = VIEWS[view];
+  const by = orders(list).find((o) => o === c.by && !without.includes(o));
+  return by === undefined ? undefined : { by, reversed: c.reversed };
 }
 
 /** The view's first order, the way it starts. */
 const start = (view: SortView): Choice => ({ by: orders(VIEWS[view].list)[0] ?? "own", reversed: false });
 
 class Sorts {
-  #all: Partial<Record<SortView, Choice>> = $state(stored());
+  #all: Partial<Record<string, unknown>> = $state(readStored(KEY));
 
-  /** The order chosen for this view; its usual one when none was, or when the stored one no longer is one. */
+  /** The order chosen for this view; its usual one when none was, or when the kept one no longer is one. */
   of(view: SortView): Choice {
-    const c = this.#all[view];
-    const { list, without = [] } = VIEWS[view];
-    return c !== undefined && orders(list).includes(c.by) && !without.includes(c.by) && typeof c.reversed === "boolean" ? c : start(view);
+    return valid(view, this.#all[view]) ?? start(view);
   }
 
   set(view: SortView, c: Choice): void {
     this.#all[view] = c;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.#all));
-    } catch {
-      // A private window: the order holds until the page closes.
-    }
+    writeStored(KEY, this.#all);
   }
 
   /** Is the view in its usual order (a history shows its days then)? */
