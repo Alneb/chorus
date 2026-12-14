@@ -129,3 +129,36 @@ The waveform needs data no client has yet: peaks per song, measured on the serve
 _Updated after session-017 — 2026-12-12 (new)._
 _Updated after session-017 — 2026-12-13 (progress; shared rules, playlist editing, ratings; the web before the phone)._
 _Updated after session-017 — 2026-12-13 (statistics, scrobbling, tidying up, administration)._
+
+## 6. Names, sources, sorting and the phone (owner feedback, 2026-12-14)
+
+The owner's web notes of 2026-12-14 (items 1, 4, 5, 6, 11 and 12), as built; the long story, the prior
+art and the choices are in [REFACTOR-phone-ui.md](../REFACTOR-phone-ui.md).
+
+- **Every name goes to its page** (item 6): `lib/ui/links.ts` (`songTo`, `artistTo`, `albumTo`) and
+  `To.svelte` (a real link, or words when there is nowhere to go), with `SongNames.svelte` for the
+  two-line "title / artist · album". Song rows, the queue, the player bar, the Now page and panel,
+  Home, History, album cards and stream rows use them. A click on a link inside a row never also
+  plays or picks the row (`onLink`).
+- **Where a song plays from** (item 5): `Source.svelte`, a drive for a file in the library, the
+  stream mark in the accent colour and the service's name for a stream. It reads the track's
+  `streamed`, so it shows the copy that plays by default [G-396].
+- **One sort control** (item 12): `SortBy.svelte` over `sorting.svelte.ts`, remembered per view
+  in this browser. Album, playlist, artist, search, loved and history lists sort on the client;
+  views client-core has no list kind for borrow the nearest one [G-392]. Plays and rating are no
+  order yet, since no list carries them [G-393]; the server-paged library lists keep their own
+  four orders [G-394]; an album with songs that aren't here ignores the order [G-395]; history
+  sorts the listens loaded so far [G-399].
+- **Page headers in one order** (item 4): `PageHead` takes `acts` (Play, Shuffle, love, keep here,
+  "···") and `views` (only yours, sort), the views apart on the right, on their own line on a phone.
+- **History** (item 1): what plays now on top (on which device, since when, its cover and links
+  when it is the player's own song), then rows with time, cover, linked names, source, length,
+  undelivered scrobbles and a menu. Listens don't say on which device they played [G-390] nor
+  whether they were skipped [G-391].
+- **The phone** (item 11): the menu is a bottom sheet with its subject's name; touch targets are
+  44 px; the Now page fills the screen with a close bar, the song's menu and a "Playing on"
+  button; the mini player has a device button, and says "Playing on …" in the accent colour when
+  another device plays. Moving playback back to the phone depends on the server listing it as a
+  device [G-398]; checking it on a real phone and swipe gestures are still to do [G-397].
+
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (§6: the owner's web feedback, as built)._
