@@ -85,6 +85,51 @@ Each login is written to a file of its own (`credentials.new.json`) and renamed 
 4. Offline choices and downloads on the phone.
 5. A signed release build, and the owner's hour with the screen off.
 
+## 8. The desktop app as a Flatpak
+
+The owner, 2026-12-14: "the desktop tauri app, that we should build as a flatpak in ci". The owner's desktop is Fedora with Flatpak apps. Every release now carries `chorus-X.Y.Z-x86_64.flatpak`, a single-file bundle, next to the .deb, .rpm and .AppImage. The files are in `apps/chorus/flatpak/`: the manifest `org.chorus.app.yml`, the launcher `org.chorus.app.desktop`, the AppStream metainfo template `org.chorus.app.metainfo.xml.in`, and `bundle.sh`, which CI and a desktop both run.
+
+### 8.1 Prior art (surveyed 2026-12-14)
+
+- **Tauri's own Flatpak guide** (v2.tauri.app/distribute/flatpak). It offers two manifests. One repackages the `.deb` Tauri builds (`ar -x`, `tar -xf data.tar.gz`, `install` into `/app`). The other builds from source inside flatpak-builder, with every crate and npm package vendored by `flatpak-cargo-generator.py` and `flatpak-node-generator`. It names `org.gnome.Platform//51` as the runtime that carries every library a Tauri app links. Its finish-args are Wayland, fallback X11, DRI and IPC. **Taken:** the `.deb` repackaging, the runtime and those four permissions.
+- **Flathub's Tauri apps.** They split the same way. Pot (`com.pot_app.pot`) and similar apps repackage their release `.deb` or binary. Cinny (`in.cinny.Cinny`) builds from source with generated `cargo-sources.json` and `node-sources.json`, because Flathub wants to rebuild what it ships. The from-source manifests carry thousands of generated source entries, and those must be regenerated at every lock file change. **Not taken** for now (see §8.2).
+- **flatpak/flatpak-github-actions** and Flathub's images (`ghcr.io/flathub-infra/flatpak-github-actions:gnome-NN`, tags up to `gnome-51`). These are a container with flatpak-builder, plus an action that builds and uploads a bundle. **Taken:** the image. **Not taken:** the action, as in Atlas: it runs on Node.js 20, which GitHub is retiring, and calling flatpak-builder from a script lets a desktop run the same command.
+- **The owner's Atlas** (`~/Projects/atlas/packaging/flatpak`, `.github/workflows/packages.yml`). It packages binaries built on Ubuntu into the GNOME runtime with a `simple` module, and its CI job runs flatpak-builder in Flathub's image with `--install-deps-from=flathub --disable-rofiles-fuse`, then `flatpak build-bundle`. Atlas also publishes a signed OSTree repository on GitHub Pages (`flatpak-repo.yml`), so `flatpak update` brings each release. **Taken:** the job's shape, the arguments, the licence and icon layout, the `StartupWMClass` line. **Later:** the repository [G-402].
+
+### 8.2 Repackaging the .deb, not building from source
+
+The Flatpak is made from the `.deb` that the `desktop` job builds. The reasons:
+
+- **One binary.** The .deb, the .rpm, the AppImage and the Flatpak all run the same build, made once with the tag's version. A second compile inside flatpak-builder would be a second binary to trust, and 20–40 minutes more CI.
+- **No vendoring.** A from-source build needs the generated sources for `apps/chorus/Cargo.lock` (its own workspace) and `web/package-lock.json`, regenerated at every dependency change, or the build breaks offline. That is only worth paying for Flathub, which requires it [G-403].
+- **It works across the glibc gap.** The .deb is built on Ubuntu 22.04 (glibc 2.35). GNOME 51 has glibc 2.44, and every library the binary needs (WebKitGTK 4.1, GTK 3, libsoup 3, ALSA, D-Bus). Checked: `ldd` of the binary inside the runtime finds them all.
+
+`bsdtar` unpacks the .deb in the manifest: the SDK and the Platform both have it, and it reads the `ar` layer and any `data.tar.*` compression. `install deb/usr/bin/* /app/bin/chorus-app` fails if the .deb ever holds two programs, rather than picking one silently.
+
+### 8.3 The app id: `org.chorus.app`
+
+It is the same id as the Android app and Tauri's `identifier`. Tauri gives that identifier to GTK as the application id. The window's Wayland app id is therefore `org.chorus.app`, and it matches the launcher `org.chorus.app.desktop` with no extra setting. The dock shows the right icon and groups the window under it. The data folder is `~/.var/app/org.chorus.app/data/org.chorus.app/`.
+
+Flathub would refuse the id, because it wants a reverse domain the publisher controls, such as `io.github.alneb.Chorus`. Renaming would change the GTK id, the data folder and the Android package together. That is decided only if chorus goes to Flathub [G-403].
+
+### 8.4 Permissions
+
+| Permission | Why |
+|---|---|
+| `--share=network` | the server, the login gate, the IdP |
+| `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc` | the window; X11 only where there is no Wayland |
+| `--device=dri` | WebKitGTK draws with the GPU |
+| `--socket=pulseaudio` | the core's player: cpal opens ALSA, and the runtime's ALSA goes to PulseAudio or PipeWire |
+| `--own-name=org.mpris.MediaPlayer2.chorus` | MPRIS for media keys. The desktop app doesn't turn the core's `media-keys` feature on yet [G-401]; the name is granted now so turning it on needs no new permission |
+
+There is no file access and no Downloads folder. The login, the mirror, covers and music kept offline all live in Tauri's `app_data_dir`, which is inside the sandbox's own data folder. The system browser for sign-in opens through the OpenURI portal, which needs no permission. A login made by the .deb install (`~/.local/share/org.chorus.app`) is not seen by the Flatpak: it signs in once more [G-405].
+
+### 8.5 CI and verification
+
+`release.yml`'s `flatpak` job runs after `desktop`. In Flathub's `gnome-51` image it calls `bundle.sh` on the downloaded .deb. The script writes the metainfo with the version and date, runs `desktop-file-validate` and `appstreamcli validate`, then runs flatpak-builder and `flatpak build-bundle` (branch `stable`, the runtime from Flathub). The bundle is published, and listed in `SHA256SUMS`, as an optional file like the APK: if its job fails, the release still goes out and its text names the missing file. It becomes required after its first green run [G-400]. x86_64 only, like the desktop job [G-404].
+
+**Checked locally (2026-12-14, session 025).** flatpak-builder 1.4 on Fedora 44 built the manifest unchanged except `sdk:`, which was set to the GNOME 51 Platform because the 51 SDK (2.5 GB) isn't installed here. The input was a .deb made with `dpkg-deb` from a stripped debug build of `chorus-app`. Both validators passed, and so did appstream compose and the export of the launcher, icon and metainfo. The bundle was 7.8 MB. Installed with `--user`, it showed the permissions above and `ldd` found every library. It started headless (GTK's Broadway backend, no window on the desktop): "chorus app starting", the sign-in page in WebKit, and its data in `~/.var/app/org.chorus.app/data/org.chorus.app/`. It was then uninstalled with its data. **Not checked:** the CI job itself, sound in the sandbox, and the real Tauri .deb's layout. The script fails loudly if the .deb has no `usr/bin/` program or more than one.
+
 _Written in session-017 — 2026-12-13._
 
 _Updated after session-017 — 2026-12-13 (the connect screen: every way in)._
@@ -92,3 +137,5 @@ _Updated after session-017 — 2026-12-13 (the connect screen: every way in)._
 _Updated in session-018 — 2026-12-14 (CI signs the APK)._
 
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the APK released by release.yml with the tag's version)._
+
+_Updated in [session-025](../memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop app as a Flatpak, §8)._
