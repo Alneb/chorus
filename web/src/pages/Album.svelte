@@ -8,7 +8,7 @@
   import { downloadAlbum, onFile, playListed, saveAlbum, type Listed } from "../lib/found";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
-  import { markItems, songMenu } from "../lib/ui/actions";
+  import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
   import Cover from "../lib/ui/Cover.svelte";
@@ -40,10 +40,6 @@
     listed = { of, tracks: got.whole?.tracks ?? [] };
     return got;
   }
-  async function more(e: MouseEvent, tracks: readonly Track[]): Promise<void> {
-    const of = await whole();
-    songMenu(e, tracks, tracks.length === 1 ? [] : markItems(e, of));
-  }
 </script>
 
 <Load on={changes.library} load={() => album(id)}>
@@ -64,7 +60,7 @@
         </button>
         <button type="button" class="quiet" onclick={() => { start(ids, true); }}><Icon name="shuffle" />Shuffle</button>
         <Load load={whole}>{#snippet children(of)}<Heart {of} title={a.name} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
-        <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { notices.attempt(more(e, tracks)); }}><Icon name="more" /></button>
+        <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "album", album: { id: a.id, name: a.name, artist: a.artist, artist_id: a.artist_id ?? null } }); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
     {#snippet here()}<SongTable {tracks} numbered columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />{/snippet}

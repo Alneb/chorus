@@ -9,6 +9,7 @@
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
+  import { openMenu } from "./actions";
   import Position from "./Position.svelte";
   import Transport from "./Transport.svelte";
 
@@ -53,7 +54,8 @@
   </div>
 {:else}
   <div class="bar" role="region" aria-label="Player">
-    <div class="song">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="song" oncontextmenu={(e) => { if (t !== undefined) openMenu(e, { kind: "songs", tracks: [t], place: { in: "playing" } }); }}>
       <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? ""} size={76} /></a>
       {#if t !== undefined}
         <span class="about">
