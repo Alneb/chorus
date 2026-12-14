@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::Context;
 use chorus_metadata::model::Source;
 use chorus_metadata_sources::acoustid::{self, AcoustId};
-use chorus_metadata_sources::catalogue::Catalogue;
+use chorus_metadata_sources::catalogue::{Catalogue, CataloguePictures};
 use chorus_metadata_sources::coverart::{self, CoverArtArchive};
 use chorus_metadata_sources::fanart::{self, Fanart};
 use chorus_metadata_sources::listenbrainz::{self, SimilarArtists};
@@ -150,7 +150,12 @@ impl SourceArgs {
     }
 
     /// The picture sources, an artist's preferred first.
-    fn pictures(&self, agent: &str, wikidata: Option<Arc<Wikidata>>) -> anyhow::Result<Vec<Arc<dyn AnyPictures>>> {
+    fn pictures(
+        &self,
+        agent: &str,
+        wikidata: Option<Arc<Wikidata>>,
+        catalogue: Option<Catalogue>,
+    ) -> anyhow::Result<Vec<Arc<dyn AnyPictures>>> {
         let mut on: Vec<Arc<dyn AnyPictures>> = Vec::new();
         if self.cover_art_archive {
             on.push(Arc::new(CoverArtArchive::new(coverart::DEFAULT_BASE_URL, agent, web::INTERVAL)?));
@@ -161,6 +166,11 @@ impl SourceArgs {
         }
         if let Some(w) = wikidata {
             on.push(w);
+        }
+        // Last: each source says what it has pictures of, so the catalogue answers for its own
+        // albums and artists, and for the others only after the archive and Wikidata had none.
+        if let Some(file) = catalogue.filter(Catalogue::has_images) {
+            on.push(Arc::new(CataloguePictures::new(file, agent, web::INTERVAL)?));
         }
         Ok(on)
     }
@@ -181,9 +191,13 @@ pub async fn sources(
         on.push(mb);
     }
     // Optional: a catalogue that can't be opened (moved, its disk unmounted) leaves the rest running.
+    let mut catalogue = None;
     if let Some(path) = &args.catalogue {
         match Catalogue::open(path).await {
-            Ok(file) => on.push(Arc::new(file)),
+            Ok(file) => {
+                catalogue = Some(file.clone());
+                on.push(Arc::new(file));
+            }
             Err(e) => warn!(path = %path.display(), error = %e, "the catalogue can't be opened: running without it"),
         }
     }
@@ -196,7 +210,7 @@ pub async fn sources(
     }
     let metadata = Metadata::new(store.clone(), on);
     Ok(match art {
-        Some(art) => metadata.with_pictures(art, args.pictures(agent, wikidata)?),
+        Some(art) => metadata.with_pictures(art, args.pictures(agent, wikidata, catalogue)?),
         None => metadata,
     })
 }
