@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 15:40:54 CET
+Last regenerated: 2026-12-14 16:36:16 CET
 
 ## Summary
 
-- Commits: 865
+- Commits: 872
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,37 +13,50 @@ Last regenerated: 2026-12-14 15:40:54 CET
 ## Graph
 
 ```
-*   9fe3011f 2026-12-14 alneb  (HEAD -> main) Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
+* 6ae604d7 2026-12-14 alneb  (HEAD -> main, origin/main, origin/HEAD) docs: history
+*   cd3de61b 2026-12-14 alneb  Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
 |\  
-| * 65584bb7 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
-| *   6e826195 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a5bf955cc0012508f
-| |\  
-| * | 7b136491 2026-12-14 alneb  fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
-| * | 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
-* | | a97b81e6 2026-12-14 alneb  docs: history
-* | |   807c821c 2026-12-14 alneb  Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
-|\ \ \  
-| * | | ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
-| * | | 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
-| * | | d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
-| * | |   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
-| |\ \ \  
-| | | |/  
-| | |/|   
-| * | | eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
-| * | | 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
-| | |/  
-| |/|   
-* | | 2b3ed4ac 2026-12-14 alneb  docs: history
-* | | 035ccbdb 2026-12-14 alneb  fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+| * 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
+| * 80e4146f 2026-12-14 alneb  feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
+* | 814bd3cf 2026-12-14 alneb  docs: history
+* | 8261564c 2026-12-14 alneb  fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
+| | * 7e1c66b1 2026-12-14 alneb  (worktree-agent-a97dbb8d9a240973d) feat(web): the pairing page is a real page: the sign-in card, the code typed big in the device's shape, what asks in plain words (its name and kind, when and from where, how long the code still works, a warning when it asks to manage the server), Approve and Deny, a done state, refusals in words; it works signed out and on a phone. One sign-in frame for the web, the apps and /pair; safe-area tokens that are nothing in the app
 | |/  
 |/|   
-* | b8bf0cdf 2026-12-14 alneb  docs: history
-* | f6ee0324 2026-12-14 alneb  feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
-* | 346ba67a 2026-12-14 alneb  docs: history
-* |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
+* | bec8cbdc 2026-12-14 alneb  docs: history
+* |   9fe3011f 2026-12-14 alneb  Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
 |\ \  
-| * | 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD, worktree-agent-a97dbb8d9a240973d, worktree-agent-a8c4102b77fcf5ed1, worktree-agent-a70610c84a2e0cab1) docs: history
+| * | 65584bb7 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) style(suggestions): the quiet ListenBrainz note ends in a semicolon, as clippy's pedantic gate asks
+| * |   6e826195 2026-12-14 alneb  Merge branch 'main' into worktree-agent-a5bf955cc0012508f
+| |\ \  
+| * | | 7b136491 2026-12-14 alneb  fix(oidc): a member of the admin group is admin at every login, also behind Authelia 4.39 where the groups come only from userinfo; a login where the IdP names no groups (userinfo down or silent, a TUI device-flow login) leaves the role as it is instead of demoting the admin; the rule is written in AUTH.md, and the TUI's device-flow login that can't ask userinfo is G-369
+| * | | 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+* | | | a97b81e6 2026-12-14 alneb  docs: history
+* | | |   807c821c 2026-12-14 alneb  Merge the catalogue work: every listen, like and playlist song says which song it is; guesses kept with a ?; a Loved songs page
+|\ \ \ \  
+| * | | | ff102b02 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — steps 2–5 built (rows say their song, guesses kept, Loved songs, looked up on view), what the UI work asked of the data model and where it stands, what is left ranked (G-369–G-378)
+| * | | | 6179cc2f 2026-12-14 alneb  feat: a Loved songs page in the library lists every song you loved, owned or streamed, with Play, Shuffle and "Owned only"; songs loved by name only that no service has been matched to are listed under it
+| * | | | d90284a9 2026-12-14 alneb  feat: History shows every listen as a song (cover, album and artist links, plays at once), a best guess with a "?" that opens what else it could be; a playlist song nobody is sure of plays its best guess in its own place in the list, and songs on screen never looked up are looked up while you look
+| * | | |   51776362 2026-12-14 alneb  Merge branch 'main' into worktree-agent-aa7f08d1f6c70f063
+| |\ \ \ \  
+| | | |/ /  
+| | |/| |   
+| * | | | eceebcac 2026-12-14 alneb  feat: every listen, like and playlist song says which song it is (a song with cover, album and artist, the best guess, or not known yet), and an unsure lookup keeps its best guess instead of forgetting it
+| * | | | 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+| | |/ /  
+| |/| |   
+* | | | 2b3ed4ac 2026-12-14 alneb  docs: history
+* | | | 035ccbdb 2026-12-14 alneb  fix(android): the phone shows chorus's own icons: build.sh copies the generated icons into the Android project on every build (tauri android init copies them only once), and the notification and status bar use a white chorus glyph instead of Android's play icon
+| |/ /  
+|/| |   
+* | | b8bf0cdf 2026-12-14 alneb  docs: history
+* | | f6ee0324 2026-12-14 alneb  feat: chorus has its icon — three voices rising into one note — in the desktop app, on Android (an adaptive icon on deep purple), in the browser tab and on a phone's home screen; one master SVG, and docs/scripts/icons.sh makes every size
+* | | 346ba67a 2026-12-14 alneb  docs: history
+* | |   296225ea 2026-12-14 alneb  (worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
+|\ \ \  
+| | |/  
+| |/|   
+| * | 89f49bca 2026-12-14 alneb  (worktree-agent-a8c4102b77fcf5ed1) docs: history
 | * | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
 | |/  
 * | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
@@ -1616,6 +1629,70 @@ Last regenerated: 2026-12-14 15:40:54 CET
 ```
 
 ## Commits with stats
+
+### 6ae604d7 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 124 +++++++++++++++++++++++++++++++++++++-------------------
+ 1 file changed, 83 insertions(+), 41 deletions(-)
+
+### cd3de61b — Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 814bd3cf — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 45 ++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 34 insertions(+), 11 deletions(-)
+
+### 8261564c — fix(android): the release build keeps the Kotlin that Rust calls by name (R8 had deleted Native.nowPlaying, so on the phone the playback service never started: no player in the notifications, dead Bluetooth buttons, music stopped in the background), and the page sits between the status bar, the navigation bar and the keyboard instead of under them
+
+- Author: alneb
+- Date: 2026-12-14
+
+ apps/chorus/android/MainActivity.kt  | 25 ++++++++++++++++++++++++-
+ apps/chorus/android/chorus-rules.pro |  7 +++++++
+ apps/chorus/build.sh                 |  1 +
+ 3 files changed, 32 insertions(+), 1 deletion(-)
+
+### 66f37897 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 70 insertions(+), 7 deletions(-)
+
+### 80e4146f — feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
+
+- Author: alneb
+- Date: 2026-12-14
+
+ .github/workflows/release.yml                      | 45 +++++++++++++++++--
+ apps/chorus/flatpak/bundle.sh                      | 50 +++++++++++++++++++++
+ apps/chorus/flatpak/org.chorus.app.desktop         | 12 +++++
+ apps/chorus/flatpak/org.chorus.app.metainfo.xml.in | 38 ++++++++++++++++
+ apps/chorus/flatpak/org.chorus.app.yml             | 52 ++++++++++++++++++++++
+ docs/CREDITS.md                                    | 12 +++++
+ docs/DEPLOY.md                                     | 25 +++++++++++
+ docs/GAPS.md                                       | 13 ++++--
+ docs/INDEX.md                                      |  5 ++-
+ docs/design/APP.md                                 | 47 +++++++++++++++++++
+ 10 files changed, 290 insertions(+), 9 deletions(-)
+
+### bec8cbdc — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 115 +++++++++++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 88 insertions(+), 27 deletions(-)
 
 ### 9fe3011f — Merge the gaps work: the OIDC admin group follows the IdP's groups at every login (userinfo behind Authelia); ListenBrainz suggestions no longer fail on a large answer
 
@@ -14873,9 +14950,6 @@ Last regenerated: 2026-12-14 15:40:54 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 21]
- M apps/chorus/android/MainActivity.kt
- M apps/chorus/build.sh
+## main...origin/main
  M docs/HISTORY.md
-?? apps/chorus/android/chorus-rules.pro
 ```

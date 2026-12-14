@@ -18,6 +18,7 @@ main=gen/android/app/src/main
 # The icons, every build: `tauri android init` copies them only once (docs/design/ICON.md).
 cp -r icons/android/. "$main/res/"
 cp android/*.kt "$main/java/org/chorus/app/"
+cp android/chorus-rules.pro gen/android/app/
 python3 android/manifest.py "$main/AndroidManifest.xml"
 python3 android/signing.py gen/android/app/build.gradle.kts
 keys=gen/android/keystore.properties
