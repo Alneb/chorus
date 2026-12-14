@@ -2,7 +2,8 @@
 //! §"Texts not in the library"): the same judgement as a playlist entry's
 //! ([`crate::discover::identify`]), so a song somebody only ever streamed is a song like any other.
 //! The text and what MusicBrainz said it is (its length above all) are matched against the
-//! providers' rows; a sure row gets its place in the library and the text is linked to it.
+//! providers' rows; a sure row gets its place in the library and the text is linked to it. Without a
+//! sure one, the best guess gets its place and is kept for the text (never linked: it doesn't count).
 
 use chorus_domain::id::UserId;
 use chorus_domain::link::{Link, LinkMethod, StreamLookup};
@@ -13,9 +14,9 @@ use chorus_store::MbCached;
 use tracing::warn;
 
 use super::Scrobbles;
-use crate::discover::hits::sign_hit;
 use crate::discover::identify::{Identified, NotFound};
 use crate::error::{Result, ServiceError};
+use crate::guess::{best_guess, place};
 use crate::playlists::{EntryLookups, Finder, FoundEntry};
 
 /// What the providers are asked: the text as submitted, with MusicBrainz's length where the
@@ -49,9 +50,9 @@ impl Scrobbles {
         let known = self.store.mb_cached(key).await?;
         let found = match with.discover.identify(&hints(text, known.as_ref())).await? {
             Identified::Sure(hit) => {
-                let signed = sign_hit(with.key, &hit, with.now)
+                let recording = place(&self.store, with, &hit)
+                    .await?
                     .ok_or_else(|| ServiceError::Refused("the provider's row is not a song".into()))?;
-                let recording = with.discover.materialise(&self.store, with.key, &signed, with.now).await?.recording;
                 let why = format!("found at a stream provider: “{}” by {}", hit.title, hit.artists.join(", "));
                 let link = Link::new(recording, LinkMethod::Provider, why)
                     .map_err(|e| ServiceError::Refused(e.to_string()))?;
@@ -64,6 +65,13 @@ impl Scrobbles {
             Identified::Unsure(hits) => FoundEntry::Unsure(hits),
             Identified::NotFound(why) => FoundEntry::NotFound(why),
         };
+        if let FoundEntry::Unsure(hits) = &found
+            && let Some(guess) = best_guess(&self.store, with, hits).await?
+        {
+            let mut tx = self.store.write().await?;
+            tx.keep_text_guess(user, key, &guess).await?;
+            tx.commit().await?;
+        }
         let outcome = match found {
             FoundEntry::Unsure(_) => StreamLookup::Unsure,
             // Nobody answered: not an answer, so nothing is remembered.

@@ -48,6 +48,7 @@ mod service_call;
 pub mod settings;
 pub mod sinks;
 mod snapshot;
+mod song;
 pub mod status;
 pub mod sync;
 pub mod whole;
