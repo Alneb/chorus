@@ -3,13 +3,16 @@
 //! Likes and listen deletes that are mirrored to scrobble services go through
 //! [`crate::scrobble::Scrobbles`]; this area holds the rest.
 
+use std::collections::HashMap;
+
 use chorus_domain::id::{ArtistId, ListenId, ReleaseGroupId, ReleaseId, TrackId, UserId};
+use chorus_domain::link::StreamLookup;
 use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    AlbumRow, ArtistRow, Heard, HeardQuery, ListenDelivery, ListenRange, ListenStats, Mark, MarkEvent, Personal,
-    StatsQuery, StoredLike, StoredListen, TrackRow,
+    AlbumRow, ArtistRow, Heard, HeardQuery, KeptGuess, ListenDelivery, ListenRange, ListenStats, Mark, MarkEvent,
+    Personal, StatsQuery, StoredLike, StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -70,6 +73,10 @@ impl PerUser<'_> {
         fn recent_listens(user: UserId, range: ListenRange, count: u32) -> Vec<StoredListen>;
         /// How these listens stand with their user's scrobble accounts.
         fn listen_deliveries(listens: &[ListenId]) -> Vec<ListenDelivery>;
+        /// How the last stream lookup of each of `user`'s listen texts ended, by text key.
+        fn text_lookups(user: UserId, keys: &[&MessyKey]) -> HashMap<String, StreamLookup>;
+        /// The best guesses kept for `user`'s listen texts, by text key.
+        fn text_guesses(user: UserId, keys: &[&MessyKey]) -> HashMap<String, KeptGuess>;
         /// The user's listen of this text key in the second `at_s` (ListenBrainz `delete-listen`
         /// names a listen by time and MSID).
         fn listen_at_second(user: UserId, at_s: i64, key: &MessyKey) -> Option<ListenId>;

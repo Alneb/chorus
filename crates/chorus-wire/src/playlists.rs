@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::discover::RemoteHitDto;
 use crate::library::TrackDto;
+use crate::song::SongIs;
 
 /// Where a playlist or folder goes: in a folder, or at the top (`null` on the wire). A patch
 /// field of this type that is absent leaves the place as it is.
@@ -113,6 +114,10 @@ pub struct EntryDto {
     pub added_at: UnixMs,
     /// Who added it (`null`: an import, or a user since deleted).
     pub added_by: Option<String>,
+    /// The song, as every list shows it: sure (as `track`), a kept best guess, or not known yet.
+    /// One field for a client to read instead of `resolution`, `recording` and `track`.
+    #[serde(default)]
+    pub song: SongIs,
 }
 
 /// `GET /api/playlists/{id}`.

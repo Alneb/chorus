@@ -40,6 +40,7 @@
   import Song from "./pages/Song.svelte";
   import Server from "./pages/Server.svelte";
   import Songs from "./pages/Songs.svelte";
+  import Loved from "./pages/Loved.svelte";
   import Tidy from "./pages/Tidy.svelte";
   import Stats from "./pages/Stats.svelte";
 
@@ -52,7 +53,7 @@
   let view: HTMLElement | undefined = $state();
 
   const tabs: [string, string, IconName][] = [["/", "Home", "home"], ["/search", "Search", "search"], ["/discover", "Discover", "discover"], ["/albums", "Library", "albums"]];
-  const libraryPages = new Set(["albums", "artists", "songs", "playlists", "album", "artist", "playlist", "folder"]);
+  const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder"]);
   const tabOn = (to: string): boolean => router.path === to || (to === "/albums" && libraryPages.has(route.page));
 
   onMount(() => {
@@ -113,6 +114,7 @@
     {:else if route.page === "discover"}<Discover />
     {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
     {:else if route.page === "songs"}<Songs />
+    {:else if route.page === "loved"}<Loved />
     {:else if route.page === "playlists"}<Playlists />
     {:else if route.page === "folder"}{#key route.id}<Playlists at={route.id} />{/key}
     {:else if route.page === "history"}<History />

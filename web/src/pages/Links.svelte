@@ -19,7 +19,7 @@
   let suspects: Suspect[] = $state.raw([]);
   let open: string | undefined = $state();
   const LOOKED: Record<Schemas["StreamLookup"], string> = {
-    found: "Found", unsure: "Several songs on the streaming services could be it", no_result: "Not on any streaming service", failed: "The last look-up broke off; it is tried again",
+    found: "Found", unsure: "Several songs on the streaming services could be it", no_result: "Not on any streaming service", no_name: "No title or artist to look for", failed: "The last look-up broke off; it is tried again",
   };
 
   async function load(): Promise<void> {

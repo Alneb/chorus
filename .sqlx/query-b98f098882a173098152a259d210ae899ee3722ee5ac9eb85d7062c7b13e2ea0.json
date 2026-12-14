@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO entry_guess (entry_id, recording_id, others, guessed_at) VALUES (?, ?, ?, ?)\n             ON CONFLICT (entry_id) DO UPDATE SET recording_id = excluded.recording_id, others = excluded.others,\n                                                  guessed_at = excluded.guessed_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "b98f098882a173098152a259d210ae899ee3722ee5ac9eb85d7062c7b13e2ea0"
+}

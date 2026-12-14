@@ -51,6 +51,7 @@
 - [REFACTOR-discovery-b1.md](REFACTOR-discovery-b1.md) — discovery B1 as built: the `chorus-extract` sidecar and its sandboxed supervisor, YouTube Music + YouTube behind breakers, provider search through the server (API, client-core, TUI key 5), the self-updating extractor (verify, canary, swap, watch, rollback, hold), the `available_at` finding, open questions
 - [REFACTOR-discovery-b2.md](REFACTOR-discovery-b2.md) — discovery B2 as built: SoundCloud (search via its API through yt-dlp, unplayable tracks dropped, HLS resolve) and Bandcamp (native search, album pages and resolve, yt-dlp fallback), measurements, failure modes
 - [REFACTOR-discovery-unified.md](REFACTOR-discovery-unified.md) — discovery, metadata and statistics as one thing: what was measured (and how ListenBrainz answers chorus), the artist graph and taste keyed by MusicBrainz ids, suggestions with reasons, the Discover home, the build order, risks, open questions, progress
+- [REFACTOR-one-catalogue.md](REFACTOR-one-catalogue.md) — one catalogue (owner, 2026-12-14): the audit of every surface where owned and streamed music still differ, the prior art (Spotify, Apple Music, Plexamp, Symfonium, MusicBrainz, beets), the target model (`SongIs` on every row that names a song; guesses kept), the gaps ranked, the plan and what was built
 - [REFACTOR-discovery-speed.md](REFACTOR-discovery-speed.md) — discovery speed and search quality as built (session 014): native InnerTube search with the sidecar as fallback, the URL cache, pre-resolve, warm-up, the DNS cache, the stream matcher (`stream_match`), the benchmark and the private eval tools and how to run them
 - [design/CAPABILITIES.md](design/CAPABILITIES.md) — the feature-propagation matrix [G-112]: one row per feature, one column per layer (API, Subsonic, client-core, TUI, web), parsed by a test so a missing layer is a failing check or a registered gap
 - [design/SHUFFLE.md](design/SHUFFLE.md) — shuffle and the Spotify two-layer queue: three pickable algorithms (pure random, spread, weighted by taste) with their formulas, constants and measurements on the real library, the queue data model, QueueOps, Connect/Subsonic mapping, the owner's answers
@@ -163,4 +164,5 @@ _Updated after session-017 — 2026-12-12 (GENRES added)._
 _Updated after session-017 — 2026-12-12 (ARTIST-INFO added)._
 _Updated after session-017 — 2026-12-12 (FINGERPRINTS added)._
 _Updated after session-017 — 2026-12-13 (SERVER-PAGE.md)._
+_Updated in session-022 — 2026-12-14 (REFACTOR-one-catalogue.md)._
 _Updated in session-023 — 2026-12-14 (REFACTOR-ui-interactions.md)._

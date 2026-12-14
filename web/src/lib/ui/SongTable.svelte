@@ -34,8 +34,10 @@
     place?: (rows: readonly number[]) => Place;
     /** The user's own order: rows can be dragged. `to` is the row it goes before (the length: the end). */
     move?: (from: number, to: number) => void;
+    /** A row that is only the best guess: its “?” opens what else it could be. */
+    doubt?: (index: number) => ((e: MouseEvent) => void) | undefined;
   }
-  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, place = () => ({ in: "list" }), move }: Props = $props();
+  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, place = () => ({ in: "list" }), move, doubt }: Props = $props();
 
   let width = $state(0);
   let first = $state(0);
@@ -190,6 +192,11 @@
   });
 </script>
 
+{#snippet unsure(i: number)}
+  {@const ask = doubt?.(i)}
+  {#if ask !== undefined}<button type="button" class="doubt" tabindex="-1" title="This is the best guess. See what else it could be." aria-label="The best guess: see what else it could be" onclick={(e) => { e.stopPropagation(); ask(e); }}>?</button>{/if}
+{/snippet}
+
 <div class="songs" class:narrow bind:clientWidth={width} style:--cols={template} style:--row="{height}px">
   {#if !narrow}
     <div class="head" aria-hidden="true">
@@ -249,7 +256,7 @@
             <small class="cut">
               {#if t.artist_id === null || t.artist_id === undefined}{t.artist}{:else}<a
                   href={href({ page: "artist", id: t.artist_id })}>{t.artist}<Latin text={t.artist} /></a
-                >{/if}
+                >{/if}{@render unsure(i)}
             </small>
           {/if}
         </span>
@@ -313,6 +320,14 @@
   .picked,
   .picked:hover {
     background: color-mix(in oklab, var(--accent) 16%, transparent);
+  }
+  .doubt {
+    width: 18px;
+    height: 18px;
+    margin-inline-start: 4px;
+    border-radius: 50%;
+    background: var(--hover);
+    font-weight: 700;
   }
   .here {
     position: absolute;
