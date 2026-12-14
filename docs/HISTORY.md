@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 16:25:54 CET
+Last regenerated: 2026-12-14 16:36:16 CET
 
 ## Summary
 
-- Commits: 871
+- Commits: 872
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-14 16:25:54 CET
 ## Graph
 
 ```
-*   cd3de61b 2026-12-14 alneb  (HEAD -> main) Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
+* 6ae604d7 2026-12-14 alneb  (HEAD -> main, origin/main, origin/HEAD) docs: history
+*   cd3de61b 2026-12-14 alneb  Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
 |\  
 | * 66f37897 2026-12-14 alneb  (worktree-agent-a70610c84a2e0cab1) docs: history
 | * 80e4146f 2026-12-14 alneb  feat(release): the desktop app as a Flatpak. Every release carries chorus-X.Y.Z-x86_64.flatpak, a single-file bundle of the same binary as the .deb, repackaged into GNOME 51 from Flathub (apps/chorus/flatpak: manifest org.chorus.app, launcher, AppStream metainfo, bundle.sh which CI and a desktop both run); network, display, GPU and sound only. DEPLOY says how to install it; APP §8 the prior art, the choice and what was checked; gaps G-400–G-405
@@ -55,7 +56,7 @@ Last regenerated: 2026-12-14 16:25:54 CET
 |\ \ \  
 | | |/  
 | |/|   
-| * | 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD, worktree-agent-a8c4102b77fcf5ed1) docs: history
+| * | 89f49bca 2026-12-14 alneb  (worktree-agent-a8c4102b77fcf5ed1) docs: history
 | * | cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
 | |/  
 * | 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
@@ -1628,6 +1629,14 @@ Last regenerated: 2026-12-14 16:25:54 CET
 ```
 
 ## Commits with stats
+
+### 6ae604d7 — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 124 +++++++++++++++++++++++++++++++++++++-------------------
+ 1 file changed, 83 insertions(+), 41 deletions(-)
 
 ### cd3de61b — Merge the desktop Flatpak: release.yml bundles the .deb into chorus-VERSION-x86_64.flatpak (GNOME 51 runtime, org.chorus.app)
 
@@ -14941,6 +14950,6 @@ Last regenerated: 2026-12-14 16:25:54 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 27]
+## main...origin/main
  M docs/HISTORY.md
 ```
