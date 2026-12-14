@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-14 14:45:01 CET
+Last regenerated: 2026-12-14 14:59:40 CET
 
 ## Summary
 
-- Commits: 843
+- Commits: 847
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-14
@@ -13,10 +13,21 @@ Last regenerated: 2026-12-14 14:45:01 CET
 ## Graph
 
 ```
-* cfd18abb 2026-12-14 alneb  (HEAD -> main) feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
-| * 8c3fea2f 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
+* 7e75474c 2026-12-14 alneb  (worktree-agent-a5bf955cc0012508f) wip: unfinished work saved after the agent stopped (Claude Code restarted, 2026-12-14); not compiled or checked
+* 5f883569 2026-12-14 alneb  fix(suggestions): a big artist's best-known songs are read from the first rows of ListenBrainz's answer instead of refused at 4 MiB; one artist that fails no longer costs the person their songs to try; a ListenBrainz outage is noted quietly and retried, warned about only after half a day; an answer that is not ListenBrainz's JSON says what came (status, content type, size, first characters)
+| * 80f58a6a 2026-12-14 alneb  (worktree-agent-aa7f08d1f6c70f063) wip: unfinished work saved after the agent stopped (Claude Code restarted, 2026-12-14); not compiled or checked
+| * 8c3fea2f 2026-12-14 alneb  docs: one catalogue — where owned and streamed music still differ (every page and the API behind it), what other systems do, the model to reach (every row that names a song says which song it is: sure, a kept guess, or not known yet) and the plan
 |/  
-* e623994c 2026-12-14 alneb  (origin/main, origin/HEAD, worktree-agent-aa972345e88068a74, worktree-agent-a5bf955cc0012508f) docs: history
+| *   296225ea 2026-12-14 alneb  (HEAD -> main, worktree-agent-aa972345e88068a74) Merge main into worktree-agent-aa972345e88068a74
+| |\  
+| | * 89f49bca 2026-12-14 alneb  (origin/main, origin/HEAD) docs: history
+| | * cfd18abb 2026-12-14 alneb  feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
+| |/  
+|/|   
+| * 8517a8b5 2026-12-14 alneb  feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+| * 185760a8 2026-12-14 alneb  feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
+|/  
+* e623994c 2026-12-14 alneb  docs: history
 * cf7d680c 2026-12-14 alneb  feat: playlist songs keep the dates their file gives, and lists sort by last song added or when the list was made; History marks a listen a scrobble service has not taken yet and shows what plays now; an administrator enters the installation's Last.fm API account in Settings (sealed, in use at once); artist and search pages show one card per thing, owned or streamed, with an "Owned only" filter; a playlist song nobody is sure about plays the best guess, with the alternatives behind a "?"; CI signs the APK with the one release key
 * 9bdbc073 2026-12-14 alneb  docs: history
 * 4e1b0d27 2026-12-14 alneb  feat: one catalogue — listened songs the library lacks are found at the providers (in the background, and when clicked); the song page lists every version the services have; one album page with the songs that are missing, played and downloaded with the rest; artists by name open one page; names and lyrics in other scripts show their Latin reading, and search finds them by it
@@ -1583,6 +1594,64 @@ Last regenerated: 2026-12-14 14:45:01 CET
 ```
 
 ## Commits with stats
+
+### 296225ea — Merge main into worktree-agent-aa972345e88068a74
+
+- Author: alneb
+- Date: 2026-12-14
+
+### 8517a8b5 — feat: a listen's right click and “…” give the same menu: a linked listen has its song's full menu and Delete; a listen known only by its words can be played (looked up, best guess confirmed with “It’s right”), linked or deleted from it
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/REFACTOR-ui-interactions.md  | 62 +++++++++++++++++++++++++++++++++++----
+ web/src/lib/actions/model.test.ts |  5 ++++
+ web/src/lib/actions/model.ts      |  6 ++++
+ web/src/lib/ui/actions.ts         | 35 ++++++++++++++++++----
+ web/src/pages/History.svelte      | 36 +++++++----------------
+ 5 files changed, 108 insertions(+), 36 deletions(-)
+
+### 185760a8 — feat: one menu for each kind of thing, the same from the “…”, a right click, a long press and the menu key; every song row has the full song menu; album cards get a “…” and the album's own menu; artists, playlists in the side bar, the queue and the playing song get theirs; songs can be picked with Ctrl and Shift (Ctrl+A for all) and acted on together; arrows, Enter and Delete work in song lists; songs can be dragged onto a playlist in the side bar or onto the queue
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/CREDITS.md                       |   3 +-
+ docs/INDEX.md                         |   2 +
+ docs/REFACTOR-ui-interactions.md      | 126 +++++++++++++
+ web/src/lib/actions/model.test.ts     | 117 ++++++++++++
+ web/src/lib/actions/model.ts          | 187 +++++++++++++++++++
+ web/src/lib/actions/selection.test.ts |  49 +++++
+ web/src/lib/actions/selection.ts      |  51 ++++++
+ web/src/lib/ui/AlbumCard.svelte       |  40 +++-
+ web/src/lib/ui/MenuHost.svelte        |   6 +
+ web/src/lib/ui/PlayerBar.svelte       |   4 +-
+ web/src/lib/ui/SideBar.svelte         |  10 +-
+ web/src/lib/ui/SongTable.svelte       | 146 ++++++++++++---
+ web/src/lib/ui/StreamRow.svelte       |   7 +-
+ web/src/lib/ui/UpNext.svelte          |  35 +++-
+ web/src/lib/ui/actions.ts             | 335 ++++++++++++++++++++++++++++------
+ web/src/lib/ui/drag.svelte.ts         |  79 ++++++++
+ web/src/lib/ui/icons.ts               |   1 +
+ web/src/lib/ui/menu.svelte.ts         |  32 +++-
+ web/src/lib/ui/playlistActs.ts        |  60 ++++++
+ web/src/lib/ui/sharing.svelte.ts      |   8 +
+ web/src/pages/Album.svelte            |   8 +-
+ web/src/pages/Artist.svelte           |   5 +-
+ web/src/pages/Grid.svelte             |   3 +-
+ web/src/pages/Playlist.svelte         | 102 +++--------
+ web/src/pages/Song.svelte             |  10 +-
+ web/src/styles/base.css               |  16 ++
+ 26 files changed, 1241 insertions(+), 201 deletions(-)
+
+### 89f49bca — docs: history
+
+- Author: alneb
+- Date: 2026-12-14
+
+ docs/HISTORY.md | 869 +++++++++++++++++++++++++++++---------------------------
+ 1 file changed, 450 insertions(+), 419 deletions(-)
 
 ### cfd18abb — feat(release): a tag vX.Y.Z publishes a GitHub release with chorusd and the terminal client for Linux (x86_64, aarch64 when it builds), the desktop app as .deb, .rpm and .AppImage, and the signed APK, all at the tag's version, with SHA256SUMS and the tag's message as the text; a run by hand builds everything without publishing. The README says what chorus is now: one catalogue of owned and streamed music, discovery, history, the apps
 
@@ -14516,6 +14585,6 @@ Last regenerated: 2026-12-14 14:45:01 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 1]
+## main...origin/main [adelante 3]
  M docs/HISTORY.md
 ```
