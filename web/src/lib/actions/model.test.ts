@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Schemas } from "../api/client";
 import type { Playlist, Track } from "../data";
-import { ACTIONS, actionsFor, keyAction, startsSection, type Can, type Place, type Subject } from "./model.ts";
+import { ACTIONS, actionsFor, keyAction, startsSection, subjectName, type Can, type Place, type Subject } from "./model.ts";
 
 /** Ids are branded strings; any string will do here. */
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller names the kind
@@ -119,4 +119,11 @@ void test("every action that asks something says so with an ellipsis", () => {
 void test("a listen nobody linked yet: play it (looked up), say which song, delete", () => {
   const got = actionsFor({ kind: "listen", listen: { id: id("x1"), title: "Song", key: "k" } }, anybody);
   assert.deepEqual(got, ["play", "identify", "deleteListen"]);
+});
+
+void test("a menu's heading names what it is about", () => {
+  const one = song(1);
+  assert.equal(subjectName({ kind: "songs", tracks: [one], place: { in: "playing" } }), "Song 1");
+  assert.equal(subjectName({ kind: "songs", tracks: [one, one, one], place: { in: "playing" } }), "3 songs");
+  assert.equal(subjectName({ kind: "playlist", playlist: list({ name: "Road" }) }), "Road");
 });

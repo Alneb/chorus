@@ -1,5 +1,8 @@
 <script lang="ts">
-  // The top of a page about one thing: its picture, name, facts and buttons.
+  // The top of a page about one thing: its picture, name, facts and buttons. The buttons in one order
+  // on every such page (owner, 2026-12-14, item 4; Spotify's and Feishin's album and artist headers):
+  // `acts` holds what is done with it (Play, Shuffle, then its heart and keep-here, its "···" last);
+  // `views` how it is shown (only yours, sort), apart on the right, or on its own line on a phone.
   import type { Snippet } from "svelte";
   import Latin from "./Latin.svelte";
   interface Props {
@@ -7,8 +10,9 @@
     picture?: Snippet | undefined;
     children?: Snippet;
     acts?: Snippet;
+    views?: Snippet;
   }
-  const { title, picture, children, acts }: Props = $props();
+  const { title, picture, children, acts, views }: Props = $props();
 </script>
 
 <header class:bare={picture === undefined}>
@@ -16,7 +20,12 @@
   <div class="text">
     <h1 class:long={title.length > 26}>{title}<Latin text={title} line /></h1>
     {@render children?.()}
-    {#if acts !== undefined}<div class="acts">{@render acts()}</div>{/if}
+    {#if acts !== undefined || views !== undefined}
+      <div class="acts">
+        {@render acts?.()}
+        {#if views !== undefined}<div class="views">{@render views()}</div>{/if}
+      </div>
+    {/if}
   </div>
 </header>
 
@@ -46,6 +55,13 @@
     gap: 10px;
     margin-top: 9px;
   }
+  .views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    margin-inline-start: auto;
+  }
   @media (max-width: 720px) {
     header {
       grid-template-columns: 1fr;
@@ -57,6 +73,10 @@
     h1,
     .long {
       font-size: 32px;
+    }
+    .views {
+      flex-basis: 100%;
+      margin-inline-start: 0;
     }
   }
 </style>

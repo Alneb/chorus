@@ -1,11 +1,13 @@
 <script lang="ts">
   // The four pages about what was played: the listens, what they add up to, marks, and texts without a song.
-  const { page }: { page: "history" | "stats" | "marks" | "links" } = $props();
+  import type { Snippet } from "svelte";
+  /** `children`: the page's own controls (its sort), beside the title. */
+  const { page, children }: { page: "history" | "stats" | "marks" | "links"; children?: Snippet } = $props();
   const parts = { history: "Played", stats: "Statistics", marks: "Loved and rated", links: "Being identified" };
 </script>
 
 <header>
-  <h1>History</h1>
+  <div class="top"><h1>History</h1>{@render children?.()}</div>
   <nav aria-label="History">
     {#each Object.entries(parts) as [id, label] (id)}<a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>{/each}
   </nav>
@@ -14,6 +16,13 @@
 <style>
   header {
     padding: 26px 28px 14px;
+  }
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
   }
   nav {
     display: flex;
@@ -38,9 +47,28 @@
   [aria-current]:hover {
     color: var(--on-fill);
   }
+  /* A phone: one line that scrolls sideways, like the library's parts. */
   @media (max-width: 720px) {
     header {
+      padding: 22px 0 12px;
+    }
+    .top {
       padding-inline: 18px;
+    }
+    h1 {
+      font-size: 34px;
+    }
+    nav {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-inline: 18px;
+    }
+    a {
+      display: inline-flex;
+      align-items: center;
+      flex: none;
+      min-height: 44px;
     }
   }
 </style>

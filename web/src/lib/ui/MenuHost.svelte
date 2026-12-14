@@ -1,12 +1,16 @@
 <script lang="ts">
   // The one menu. Bits UI gives it its keys, its place on the screen and its meaning to screen readers.
+  // On a phone it is a sheet from the bottom edge with rows a thumb can hit (Spotify's, YouTube
+  // Music's and Symfonium's long-press menus), over a dimmed page that closes it.
   import { DropdownMenu } from "bits-ui";
+  import { MediaQuery } from "svelte/reactivity";
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
 
   /** Once this menu has closed: what it does may open the next one. */
   const after = (act: () => void) => (): void => { setTimeout(act); };
   const anchor = { getBoundingClientRect: () => menu.at };
+  const sheet = new MediaQuery("max-width: 720px");
 </script>
 
 <DropdownMenu.Root bind:open={() => menu.items.length > 0, (open) => { if (!open) menu.close(); }}>
@@ -21,8 +25,10 @@
     >
       {#snippet child({ wrapperProps, props, open })}
         {#if open}
-          <div {...wrapperProps}>
+          {#if sheet.current}<div class="dim" aria-hidden="true"></div>{/if}
+          <div {...wrapperProps} class:sheet={sheet.current}>
             <div {...props} class="menu">
+              {#if sheet.current && menu.heading !== ""}<p class="heading cut">{menu.heading}</p>{/if}
               {#each menu.items as item, i (i)}
                 {#if item.split === true}<DropdownMenu.Separator class="split" />{/if}
                 <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
@@ -74,6 +80,46 @@
     height: 1px;
     margin: 5px 8px;
     background: var(--line);
+  }
+  .dim {
+    position: fixed;
+    z-index: 34;
+    inset: 0;
+    background: rgb(0 0 0 / 0.45);
+  }
+  /* Bits UI places the wrapper beside its anchor with an inline transform; a sheet ignores it. */
+  .sheet {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    transform: none !important;
+    min-width: 0 !important;
+  }
+  .sheet .menu {
+    max-width: none;
+    max-height: 72dvh;
+    padding: 10px 10px calc(10px + var(--safe-bottom));
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+  .sheet .menu::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 8px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+  .heading {
+    padding: 2px 12px 10px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 6px;
+    font: var(--weight-title) 18px / 1.3 var(--font-title);
+  }
+  .sheet .item {
+    min-height: 50px;
+    gap: 14px;
+    font-size: 16px;
   }
   .checked {
     color: var(--accent);

@@ -6,9 +6,8 @@
   // Songs in rows. Only the rows in sight exist, so a list of 10,000 scrolls like one of ten.
   import type { Snippet } from "svelte";
   import { learn, type Track } from "../data";
-  import { clock, format, streams } from "../format";
+  import { clock, format } from "../format";
   import { player } from "../player";
-  import { href } from "../router.svelte";
   import { curation } from "../curation.svelte";
   import { ownable } from "../downloads";
   import { inApp } from "../app";
@@ -20,6 +19,9 @@
   import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
+  import { albumTo, artistTo, onLink, songTo } from "./links";
+  import Source from "./Source.svelte";
+  import To from "./To.svelte";
 
   interface Props {
     tracks: readonly Track[];
@@ -92,7 +94,14 @@
     play(i);
   }
 
+  /** A link in the row goes (links.ts). On a phone a tap plays, as every phone player does; Ctrl and
+   *  Shift pick, with a mouse. */
   function rowClick(e: MouseEvent, i: number): void {
+    if (onLink(e)) return;
+    if (narrow && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      play(i);
+      return;
+    }
     chosen = pick(chosen, i, mods(e));
     active = i;
   }
@@ -217,7 +226,7 @@
       {@const i = first + k}
       {@const now = player.track?.id === t.id}
       <div
-        class="row song"
+        class="row song-row"
         class:now
         class:picked={chosen.picked.has(i)}
         class:dragged={dragged === i}
@@ -250,23 +259,23 @@
             <Cover url={t.cover_url} name={t.album} size={40} />
           </button>
         {/if}
-        <span>
-          <button type="button" class="title cut" tabindex="-1" onclick={(e) => { playOrPick(e, i); }}>{t.title}<Latin text={t.title} /></button>
+        <span class="names">
+          <span class="first">
+            <To to={songTo(t.recording)} cut><b class="title">{t.title}</b><Latin text={t.title} /></To>
+            {#if !has("format")}<Source streamed={t.streamed} />{/if}
+          </span>
           {#if has("artist") || has("cover")}
             <small class="cut">
-              {#if t.artist_id === null || t.artist_id === undefined}{t.artist}{:else}<a
-                  href={href({ page: "artist", id: t.artist_id })}>{t.artist}<Latin text={t.artist} /></a
-                >{/if}{@render unsure(i)}
+              <To to={artistTo(t.artist_id)}>{t.artist}<Latin text={t.artist} /></To>{@render unsure(i)}
             </small>
           {/if}
         </span>
         {#if has("album")}
-          <a class="soft cut" href={href({ page: "album", id: t.album_id })}>{t.album}</a>
+          <span class="soft cut"><To to={albumTo(t.album_id)}>{t.album}</To></span>
         {/if}
         {#if has("year")}<span class="soft end figures">{t.year ?? ""}</span>{/if}
         {#if has("format")}
-          {@const from = streams(t)}
-          <span class="soft format" title={from === undefined ? undefined : `Streams from ${from}`}><span class="cut">{format(t)}</span>{#if from !== undefined}<Icon name="stream" size={14} />{/if}</span>
+          <span class="soft format"><Source streamed={t.streamed} /><span class="cut">{format(t)}</span></span>
         {/if}
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}
@@ -339,9 +348,6 @@
     translate: 0 -50%;
     pointer-events: none;
   }
-  a:hover {
-    text-decoration: underline;
-  }
   .soft {
     color: var(--ink-soft);
   }
@@ -354,6 +360,17 @@
   .end {
     text-align: end;
   }
+  .names {
+    display: grid;
+    min-width: 0;
+  }
+  .first {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
   .no {
     display: grid;
     place-items: center;

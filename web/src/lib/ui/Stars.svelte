@@ -23,6 +23,11 @@
     padding: 4px;
     color: var(--ink-soft);
   }
+  @media (pointer: coarse) {
+    button {
+      padding: 12px;
+    }
+  }
   .on,
   button:hover {
     color: var(--accent);

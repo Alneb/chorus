@@ -18,6 +18,8 @@ export interface Place {
 
 class Menu {
   items: Item[] = $state.raw([]);
+  /** What the menu is about ("Signal Fires", "Play on"): shown over the items on a phone's sheet. */
+  heading = $state("");
   /** Where it opens: at the pointer, or under its button. */
   at = $state.raw(new DOMRect());
   #from: HTMLElement | undefined;
@@ -36,14 +38,15 @@ class Menu {
     return { at: pointer ? new DOMRect(e.clientX, e.clientY) : el.getBoundingClientRect(), from: el };
   }
 
-  show(where: Place, items: Item[]): void {
+  show(where: Place, items: Item[], heading = ""): void {
+    this.heading = heading;
     this.at = where.at;
     this.#from = where.from;
     this.items = items;
   }
 
-  open(e: MouseEvent, items: Item[]): void {
-    this.show(this.place(e), items);
+  open(e: MouseEvent, items: Item[], heading = ""): void {
+    this.show(this.place(e), items, heading);
   }
 
   close(): void {

@@ -21,6 +21,9 @@
   import Shelf from "../lib/ui/Shelf.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
   import Stars from "../lib/ui/Stars.svelte";
+  import SortBy from "../lib/ui/SortBy.svelte";
+  import { sorts } from "../lib/ui/sorting.svelte";
+  import { trackKeys } from "../lib/view";
   const { id }: { id: Schemas["ReleaseUid"] } = $props();
 
   /** Marks are on the album as a whole, whichever edition is open. */
@@ -43,7 +46,8 @@
 </script>
 
 <Load on={changes.library} load={() => album(id)}>
-  {#snippet children({ album: a, tracks })}
+  {#snippet children({ album: a, tracks: inOrder })}
+    {@const tracks = sorts.arrange("album", inOrder, trackKeys)}
     {@const ids = tracks.map((t) => t.id)}
     {@const mixed = tracks.some((t) => t.artist !== a.artist)}
     {@const by = a.artist_id}
@@ -62,8 +66,9 @@
         <Load load={whole}>{#snippet children(of)}<Heart {of} title={a.name} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
         <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "album", album: { id: a.id, name: a.name, artist: a.artist, artist_id: a.artist_id ?? null } }); }}><Icon name="more" /></button>
       {/snippet}
+      {#snippet views()}<SortBy view="album" />{/snippet}
     </PageHead>
-    {#snippet here()}<SongTable {tracks} numbered columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />{/snippet}
+    {#snippet here()}<SongTable {tracks} numbered={sorts.usual("album")} columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />{/snippet}
     <Load on={changes.library} load={full} meanwhile={here}>
       {#snippet children(got)}
         {@const w = got.of === id ? got.whole : undefined}

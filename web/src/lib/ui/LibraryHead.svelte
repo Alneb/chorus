@@ -52,7 +52,7 @@
       display: grid;
       place-items: center;
       flex: 1 0 auto;
-      height: 38px;
+      height: 44px;
       padding: 0 12px;
       border-radius: 8px;
       color: var(--ink-soft);
