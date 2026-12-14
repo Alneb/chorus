@@ -13255,6 +13255,65 @@
         ]
       }
     },
+    "/cover/record/{token}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The picture of an album or artist the library doesn't have (`record_path`): the Cover Art\nArchive's, Wikidata's, fanart.tv's or the catalogue file's, fetched once and kept by chorusd.",
+        "operationId": "record_cover",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Its side in pixels, rounded up to the next thumbnail size.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the picture",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/cover/{id}": {
       "get": {
         "tags": [
@@ -16026,6 +16085,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their picture, served by chorusd: the library's, else their MusicBrainz record's (Wikidata,\nfanart.tv, the catalogue file through their Spotify page)."
           }
         }
       },
@@ -17735,6 +17801,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their picture, served by chorusd: the library's, else their record's (Wikidata, fanart.tv,\nthe catalogue file)."
           }
         }
       },

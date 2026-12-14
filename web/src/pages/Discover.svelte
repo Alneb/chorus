@@ -30,7 +30,7 @@
     to: artist.id === null || artist.id === undefined ? { page: "found", what: "artist", at: `musicbrainz:${artist.mbid}` } : { page: "artist", id: artist.id },
     title: artist.name,
     note: because.length === 0 ? "" : `because you play ${because.map((b) => b.name).join(", ")}`,
-    cover: undefined,
+    cover: artist.picture_url,
   });
 
   const albumCard = (a: Schemas["SuggestedAlbumDto"]): FoundCard => ({
