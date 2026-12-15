@@ -235,8 +235,13 @@ impl Link<'_> {
         let _ = self.parts.pushes.send(push.clone());
         match push {
             Push::Sync(SyncPush::Hello { .. } | SyncPush::Changed { .. }) => self.parts.wake_sync.notify_one(),
-            // Curation pushes are for curation screens; the playback link has no use for them.
-            Push::Sync(SyncPush::Reviews { .. } | SyncPush::Scan { .. }) => {}
+            // These are for the screens that show them; the playback link has no use for them.
+            Push::Sync(
+                SyncPush::Reviews { .. }
+                | SyncPush::Scan { .. }
+                | SyncPush::Downloads { .. }
+                | SyncPush::Streams { .. },
+            ) => {}
             Push::Connect(ConnectOut::Welcome { endpoint }) => self.view.send_modify(|v| v.endpoint = Some(endpoint)),
             Push::Connect(ConnectOut::Devices { endpoints }) => self.view.send_modify(|v| v.devices = endpoints),
             Push::Sync(SyncPush::Error { message }) => {

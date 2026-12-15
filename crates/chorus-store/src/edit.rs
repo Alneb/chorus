@@ -5,7 +5,7 @@
 //!
 //! A child of `merge`: it shares the undo log ([`Step`]) and its replay.
 
-use chorus_domain::asset::Provenance;
+use chorus_domain::asset::{OriginBy, Provenance, Service};
 use chorus_domain::catalog::ArtistKind;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::{AliasKind, AliasSource};
@@ -51,6 +51,10 @@ pub enum Edit {
     /// `true` hides the recording; `false` shows it again.
     HideRecording(Id<Recording>, bool),
     CopyProvenance(Id<Copy>, Provenance),
+    /// The service a download or a purchase came from (`None`: none, or not known). Like
+    /// [`Self::CopyProvenance`], it makes the copy's whole origin the owner's: no scan or
+    /// download record replaces it ([`OriginBy::Owner`]).
+    CopyService(Id<Copy>, Option<Service>),
     /// Move a track (with its copies) to a disc of another edition, or within its own; at the
     /// end of the disc when `position` is `None`. Locked: a rescan keeps it there.
     MoveTrack {
@@ -117,6 +121,7 @@ impl Edit {
             Self::ArtistDisambiguation(..) => ("artist", "disambiguation"),
             Self::HideRecording(..) => ("recording", "hidden"),
             Self::CopyProvenance(..) => ("copy", "provenance"),
+            Self::CopyService(..) => ("copy", "service"),
             Self::MoveTrack { .. } => ("track", "release"),
             Self::CreditRule { .. } => ("artist", "credit"),
         }
@@ -194,7 +199,11 @@ impl Edit {
             }
             Self::CopyProvenance(id, prov) => {
                 let v = Value::String(prov.as_str().to_owned());
-                p("copy", id.raw(), vec![("provenance", v.clone())], Some(v))
+                p("copy", id.raw(), vec![("provenance", v.clone()), owner_origin()], Some(v))
+            }
+            Self::CopyService(id, service) => {
+                let v = text(service.map(Service::as_str));
+                p("copy", id.raw(), vec![("service", v.clone()), owner_origin()], Some(v))
             }
         })
     }
@@ -214,6 +223,7 @@ impl Edit {
             Self::RenameRecording(id, _) | Self::RecordingVersion(id, _) | Self::HideRecording(id, _) => id.raw(),
             Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) => id.raw(),
             Self::CopyProvenance(id, _) => id.raw(),
+            Self::CopyService(id, _) => id.raw(),
             Self::MoveTrack { track, .. } => track.raw(),
             Self::CreditRule { .. } => 0,
         }
@@ -227,6 +237,11 @@ impl Edit {
             _ => "set_override",
         }
     }
+}
+
+/// A copy's origin edited by hand is the owner's from then on (undo puts back who had set it).
+fn owner_origin() -> (&'static str, Value) {
+    ("origin_by", Value::String(OriginBy::Owner.as_str().to_owned()))
 }
 
 /// The sync change telling clients to refetch what an edit touched.
@@ -256,7 +271,9 @@ impl WriteTx {
             _ => None,
         };
         let (journal_entity, journal_id) = match (edit, &moving) {
-            (Edit::CopyProvenance(id, _), _) => ("recording", Some(self.copy_recording(id.raw()).await?)),
+            (Edit::CopyProvenance(id, _) | Edit::CopyService(id, _), _) => {
+                ("recording", Some(self.copy_recording(id.raw()).await?))
+            }
             (_, Some(at)) => ("recording", Some(at.recording)),
             // The artist the rule stops naming, if a credit prints the text yet.
             (Edit::CreditRule { text, parts }, _) => {
@@ -276,7 +293,7 @@ impl WriteTx {
             _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
         };
         let mut payload = json!({"entity": journal_entity, "id": journal_id, "field": field, "value": value});
-        if let Edit::CopyProvenance(id, _) = edit {
+        if let Edit::CopyProvenance(id, _) | Edit::CopyService(id, _) = edit {
             payload["copy"] = json!(id.raw());
         }
         if let Edit::CreditRule { parts, .. } = edit {
@@ -314,7 +331,7 @@ impl WriteTx {
         }
         match edit {
             Edit::HideRecording(id, true) => self.record(Change::Recording { id: *id, op: Op::Delete }),
-            Edit::CopyProvenance(..) => {
+            Edit::CopyProvenance(..) | Edit::CopyService(..) => {
                 self.record(Change::Assets { recording: Id::from_raw(journal_id.unwrap_or_default()) });
             }
             _ => {

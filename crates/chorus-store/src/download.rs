@@ -1,10 +1,12 @@
 //! Streamed songs on their way into the library as files (`download`, DISCOVERY.md §7 "Owning a
 //! song"). One row per song, whoever asked; the file itself is indexed by a scan like any other.
 
-use chorus_domain::asset::Service;
+use chorus_domain::asset::{OriginBy, Provenance, Service};
+use chorus_domain::change::Change;
 use chorus_domain::download::DownloadFormat;
 use chorus_domain::entity::Recording;
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::{Id, LibraryDirId, UserId};
+use chorus_domain::path::LibPath;
 use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -30,6 +32,26 @@ pub struct Download {
     pub attempts: u32,
     /// What it is made as; `None`: the server's setting.
     pub format: Option<DownloadFormat>,
+}
+
+/// Where a download's file was put, and the service its audio came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiledAt {
+    pub dir: LibraryDirId,
+    /// In `dir`, as a scan names it: how the file the scan indexed is known to be this one.
+    pub file: LibPath,
+    /// The whole path, for the history.
+    pub path: String,
+    pub service: Service,
+}
+
+/// A download whose file waits for a scan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Filed {
+    pub song: Id<Recording>,
+    pub path: String,
+    /// The recording a scan made of its file; `None`: not scanned yet.
+    pub found: Option<Id<Recording>>,
 }
 
 /// A download as listed.
@@ -75,6 +97,7 @@ impl WriteTx {
                    AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = ?3 AND c.kind = 'local' AND c.status = 'present')
                    AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = ?3 AND c.kind = 'remote' AND c.status = 'present')
                  ON CONFLICT (recording_id) DO UPDATE SET state = 'waiting', attempts = 0, reason = NULL, path = NULL,
+                   dir_id = NULL, file_path = NULL, service = NULL,
                    next_at = excluded.next_at, asked_at = excluded.asked_at, format = excluded.format,
                    finished_at = NULL
                  WHERE state IN ('failed','done')",
@@ -86,6 +109,9 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
             asked += u32::try_from(done.rows_affected()).unwrap_or(u32::MAX);
+        }
+        if asked > 0 {
+            self.touch_downloads();
         }
         Ok(asked)
     }
@@ -107,42 +133,54 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Its file is in its folder, at `path`, downloaded from `service`.
-    pub async fn download_filed(&mut self, song: Id<Recording>, path: &str, service: Service) -> Result<()> {
-        let (song, now, service) = (song.raw(), self.now().0, service.as_str());
-        sqlx::query!(
-            "UPDATE download SET state = 'filed', path = ?, service = ?, next_at = NULL, reason = NULL, finished_at = ?
-             WHERE recording_id = ?",
+    /// Its file is in its folder. `false`: nobody waits for it any more (it was taken off the list
+    /// while its file was being written), so the caller removes the file.
+    pub async fn download_filed(&mut self, song: Id<Recording>, at: &FiledAt) -> Result<bool> {
+        let (song, now, service) = (song.raw(), self.now().0, at.service.as_str());
+        let (dir, file, path) = (at.dir.raw(), crate::library::path_str(&at.file)?, at.path.as_str());
+        let done = sqlx::query!(
+            "UPDATE download SET state = 'filed', path = ?, dir_id = ?, file_path = ?, service = ?, next_at = NULL,
+               reason = NULL, finished_at = ?
+             WHERE recording_id = ? AND state = 'waiting'",
             path,
+            dir,
+            file,
             service,
             now,
             song
         )
         .execute(self.conn())
         .await?;
-        Ok(())
+        self.touch_downloads();
+        Ok(done.rows_affected() > 0)
     }
 
     /// The library has it. The copy a scan made of its file is a download from the service it
-    /// streamed from: its folder (`Downloads/`) names none. A service a folder named, or an origin
-    /// the owner set, stays. Where it went stays, for the history.
+    /// streamed from, whatever its folder's name says, and later scans leave that alone
+    /// ([`OriginBy::Download`]); an origin the owner set stays. Where it went stays, for the history.
     pub async fn download_done(&mut self, song: Id<Recording>) -> Result<()> {
-        let song_raw = song.raw();
-        sqlx::query!(
-            "UPDATE copy SET provenance = 'download', service = (SELECT service FROM download WHERE recording_id = ?1)
-             WHERE segment_start_ms IS NULL AND provenance IN ('download', 'unknown') AND service IS NULL
-               AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'copy' AND o.id = copy.id AND o.field = 'provenance')
-               AND file_id = (SELECT f.id FROM download d
-                              JOIN library_dir l ON substr(d.path, 1, length(l.path) + 1) = l.path || '/'
-                              JOIN file f ON f.dir_id = l.id AND f.path = substr(d.path, length(l.path) + 2)
-                              WHERE d.recording_id = ?1)",
-            song_raw
+        let song = song.raw();
+        let (provenance, by, owner) =
+            (Provenance::Download.as_str(), OriginBy::Download.as_str(), OriginBy::Owner.as_str());
+        let copies = sqlx::query_scalar!(
+            r#"UPDATE copy SET provenance = ?1, origin_by = ?2,
+                 service = coalesce((SELECT service FROM download WHERE recording_id = ?4), service)
+               WHERE segment_start_ms IS NULL AND origin_by <> ?3
+                 AND file_id = (SELECT f.id FROM download d JOIN file f ON f.dir_id = d.dir_id AND f.path = d.file_path
+                                WHERE d.recording_id = ?4)
+               RETURNING recording_id AS "recording!: i64""#,
+            provenance,
+            by,
+            owner,
+            song
         )
-        .execute(self.conn())
+        .fetch_all(self.conn())
         .await?;
-        sqlx::query!("UPDATE download SET state = 'done' WHERE recording_id = ?", song_raw)
-            .execute(self.conn())
-            .await?;
+        for recording in copies {
+            self.record(Change::Assets { recording: Id::from_raw(recording) });
+        }
+        sqlx::query!("UPDATE download SET state = 'done' WHERE recording_id = ?", song).execute(self.conn()).await?;
+        self.touch_downloads();
         Ok(())
     }
 
@@ -159,20 +197,31 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
+        self.touch_downloads();
         Ok(())
     }
 
-    /// Take a download off the list. A file it already wrote stays.
+    /// Take a download off the list. A file in the library stays. A filed one is refused: without
+    /// its row, the scan would take its file for another song.
     pub async fn forget_download(&mut self, song: Id<Recording>) -> Result<()> {
         let song = song.raw();
-        let done = sqlx::query!("DELETE FROM download WHERE recording_id = ?", song).execute(self.conn()).await?;
-        if done.rows_affected() == 0 { Err(StoreError::NotFound("download")) } else { Ok(()) }
+        let state = sqlx::query_scalar!(r#"SELECT state AS "state!: String" FROM download WHERE recording_id = ?"#, song)
+            .fetch_optional(self.conn())
+            .await?
+            .ok_or(StoreError::NotFound("download"))?;
+        if DownloadState::parse(&state) == Some(DownloadState::Filed) {
+            return Err(StoreError::Refused("its file is there already and joins the library with the next scan".into()));
+        }
+        sqlx::query!("DELETE FROM download WHERE recording_id = ?", song).execute(self.conn()).await?;
+        self.touch_downloads();
+        Ok(())
     }
 
     /// Take every download in `state` off the list (the history's "Clear"). How many went.
     pub async fn clear_downloads(&mut self, state: DownloadState) -> Result<u32> {
         let state = state.as_str();
         let done = sqlx::query!("DELETE FROM download WHERE state = ?", state).execute(self.conn()).await?;
+        self.touch_downloads();
         Ok(u32::try_from(done.rows_affected()).unwrap_or(u32::MAX))
     }
 }
@@ -194,19 +243,22 @@ impl Store {
         }))
     }
 
-    /// The filed songs, each with the recording a scan made of its file (`None`: not scanned yet).
-    pub async fn filed_downloads(&self) -> Result<Vec<(Id<Recording>, Option<Id<Recording>>)>> {
+    /// The downloads whose file waits for a scan, or was just found by one.
+    pub async fn filed_downloads(&self) -> Result<Vec<Filed>> {
         let rows = sqlx::query!(
-            r#"SELECT d.recording_id AS "song!: i64",
-                      (SELECT c.recording_id FROM library_dir l
-                       JOIN file f ON f.dir_id = l.id AND f.path = substr(d.path, length(l.path) + 2)
-                       JOIN copy c ON c.file_id = f.id
-                       WHERE substr(d.path, 1, length(l.path) + 1) = l.path || '/') AS "found: i64"
+            r#"SELECT d.recording_id AS "song!: i64", d.path AS "path!: String",
+                      (SELECT c.recording_id FROM file f JOIN copy c ON c.file_id = f.id
+                       WHERE f.dir_id = d.dir_id AND f.path = d.file_path) AS "found: i64"
                FROM download d WHERE d.state = 'filed'"#
         )
         .fetch_all(self.reader())
         .await?;
-        Ok(rows.into_iter().map(|r| (Id::from_raw(r.song), r.found.map(Id::from_raw))).collect())
+        let filed = rows.into_iter().map(|r| Filed {
+            song: Id::from_raw(r.song),
+            path: r.path,
+            found: r.found.map(Id::from_raw),
+        });
+        Ok(filed.collect())
     }
 
     /// The downloads: those waiting in their turn's order, then the rest, the last ended first.
@@ -246,7 +298,7 @@ mod tests {
     use chorus_domain::audio::Codec;
 
     use super::*;
-    use crate::testutil::{add_file, artist, file, store};
+    use crate::testutil::{DIR, add_file, artist, file, store};
 
     #[tokio::test]
     async fn only_songs_without_a_file_are_fetched_and_a_failed_one_can_be_asked_again() {
@@ -285,11 +337,13 @@ mod tests {
         let again = Download { recording: streamed, attempts: 0, format: opus };
         assert_eq!(store.next_download(far).await.unwrap(), Some(again));
         let mut tx = store.write().await.unwrap();
-        let path = format!("{}/A/1.opus", store.library_dirs().await.unwrap()[0].path);
-        tx.download_filed(streamed, &path, Service::YouTubeMusic).await.unwrap();
+        let at = filed_at("A/1.opus", Service::YouTubeMusic);
+        assert!(tx.download_filed(streamed, &at).await.unwrap());
+        assert!(tx.forget_download(streamed).await.is_err(), "its file waits for the scan");
         assert_eq!(tx.ask_downloads(user, &[streamed], None).await.unwrap(), 0, "its file is there already");
         tx.commit().await.unwrap();
-        assert_eq!(store.filed_downloads().await.unwrap(), [(streamed, Some(owned))]);
+        let filed = Filed { song: streamed, path: at.path.clone(), found: Some(owned) };
+        assert_eq!(store.filed_downloads().await.unwrap(), [filed]);
         let mut tx = store.write().await.unwrap();
         tx.download_done(streamed).await.unwrap();
         tx.commit().await.unwrap();
@@ -305,13 +359,77 @@ mod tests {
         .unwrap();
         assert_eq!((came.p.as_str(), came.service.as_deref()), ("download", Some("ytmusic")));
         let row = store.downloads(10).await.unwrap().remove(0);
-        assert_eq!((row.state, row.path.as_deref()), (DownloadState::Done, Some(path.as_str())), "where it went stays");
+        assert_eq!((row.state, row.path.as_deref()), (DownloadState::Done, Some(at.path.as_str())), "where it went stays");
         let mut tx = store.write().await.unwrap();
         assert_eq!(tx.clear_downloads(DownloadState::Failed).await.unwrap(), 0);
         tx.commit().await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.forget_download(streamed).await.unwrap();
         assert!(tx.forget_download(streamed).await.is_err());
+        assert!(!tx.download_filed(streamed, &at).await.unwrap(), "cancelled meanwhile: its file is nobody's");
         tx.commit().await.unwrap();
+    }
+
+    /// `file` in the test store's library; `path` is spelled as through a link to it: the match must
+    /// not depend on that text.
+    fn filed_at(file: &str, service: Service) -> FiledAt {
+        FiledAt { dir: DIR, file: LibPath::existing(file).unwrap(), path: format!("/linked/{file}"), service }
+    }
+
+    /// Review 2026-12-15 (watcher-origin B1, R4, R5): a stream downloaded into a folder that reads
+    /// as a purchase is a download, stays one over later scans, and clients hear of it; an origin
+    /// the owner set is not touched.
+    #[tokio::test]
+    async fn a_downloads_origin_is_its_own_record_and_no_scan_takes_it_back() {
+        let (store, _dir) = store().await;
+        let (song, _) = add_file(&store, &file("Bandcamp/A/B/1.mp3", "One", 1, Codec::Mp3)).await;
+        let raw = song.raw();
+        let origin = async || {
+            let r = sqlx::query!(
+                r#"SELECT id AS "id!: i64", provenance AS "p!: String", service, origin_by AS "by!: String"
+                   FROM copy WHERE recording_id = ?"#,
+                raw
+            )
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+            (r.id, r.p, r.service, r.by)
+        };
+        let (copy, p, ..) = origin().await;
+        assert_eq!(p, "purchase", "what the folder alone says");
+
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap().raw();
+        sqlx::query!(
+            "INSERT INTO download (recording_id, user_id, state, next_at, asked_at) VALUES (?, ?, 'waiting', 0, 0)",
+            raw,
+            user
+        )
+        .execute(tx.conn())
+        .await
+        .unwrap();
+        assert!(tx.download_filed(song, &filed_at("Bandcamp/A/B/1.mp3", Service::Bandcamp)).await.unwrap());
+        tx.commit().await.unwrap();
+        let me = UserId::from_raw(user);
+        let before = *store.subscribe().borrow();
+        let mut tx = store.write().await.unwrap();
+        tx.download_done(song).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(store.has_changes_since(me, before).await.unwrap(), "synced clients are told");
+        let downloaded = (copy, "download".to_owned(), Some("bandcamp".to_owned()), "download".to_owned());
+        assert_eq!(origin().await, downloaded);
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.settle_origins(DIR).await.unwrap(), 0);
+        tx.commit().await.unwrap();
+        assert_eq!(origin().await, downloaded, "a later scan leaves it");
+
+        let mut tx = store.write().await.unwrap();
+        let edit = crate::Edit::CopyService(Id::from_raw(copy), Some(Service::Qobuz));
+        tx.edit(&edit, &crate::Actor::Auto).await.unwrap();
+        tx.download_done(song).await.unwrap();
+        tx.settle_origins(DIR).await.unwrap();
+        tx.commit().await.unwrap();
+        let (_, _, service, by) = origin().await;
+        assert_eq!((service.as_deref(), by.as_str()), (Some("qobuz"), "owner"), "the owner's word beats both");
     }
 }
