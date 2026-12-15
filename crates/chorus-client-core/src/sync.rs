@@ -11,6 +11,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{ChangeDto, SyncChange as Change};
@@ -35,6 +36,16 @@ pub const MAX_LIKES: u32 = 10_000;
 /// Rounds of "fetch the pages a fetched page names but we lack" per sync page: each round only
 /// fetches what is missing, so this bounds a pathological chain, not normal work.
 const MAX_ROUNDS: u32 = 4;
+/// A mirror this many changes behind takes a fresh snapshot instead of replaying them: each change
+/// refetches its documents one by one, a snapshot copies the whole library in bulk pages. (A day
+/// offline on the real library is about 60,000 changes; a busy proxy's per-IP rate limit turns
+/// that replay into a long series of 429s.)
+const RESNAPSHOT_OVER: i64 = 2000;
+/// A request that failed with [`Admission::Retry`] (a rate limit, a restarting server, a cut
+/// connection) is asked again this many times, waiting [`RETRY_FIRST`] doubling to [`RETRY_MOST`].
+const RETRIES: u32 = 6;
+const RETRY_FIRST: Duration = Duration::from_millis(250);
+const RETRY_MOST: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Error)]
 pub enum SyncError {
@@ -236,6 +247,30 @@ async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
     }
 }
 
+/// One request, tried again while its failure is [`Admission::Retry`]: backs off from
+/// [`RETRY_FIRST`] doubling to [`RETRY_MOST`]. A page's refetch is a burst of documents and can
+/// reach a proxy's per-IP rate limit (429); without this the page failed, its refetches were
+/// thrown away, and the next pass asked for the same cursor again.
+async fn retrying<T, F, Fut>(mut attempt: F) -> Result<T, Failure>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, Failure>>,
+{
+    let mut wait = RETRY_FIRST;
+    let mut tries = 0;
+    loop {
+        match attempt().await {
+            Err(e) if e.admission() == Admission::Retry && tries < RETRIES => {
+                debug!(error = %e, wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX), "sync: request failed; asking again");
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(RETRY_MOST);
+                tries += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Documents fetched for one page, ready to be written.
 #[derive(Debug, Default)]
 struct Batch {
@@ -318,7 +353,7 @@ impl SyncEngine {
             (Some(c), None) => c,
             // First sync: SYNC.md's recipe. Read `latest`, snapshot, continue from it.
             (None, None) => {
-                let latest = self.api.sync(i64::MAX, 1).await?.cursor;
+                let latest = retrying(|| self.api.sync(i64::MAX, 1)).await?.cursor;
                 report.snapshot = true;
                 report.queue = true;
                 report.alerts = true;
@@ -326,14 +361,25 @@ impl SyncEngine {
             }
         };
         loop {
-            let page = self.api.sync(cursor, PAGE).await?;
+            let page = retrying(|| self.api.sync(cursor, PAGE)).await?;
             report.pages += 1;
-            if page.reset {
-                info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
+            let behind = page.latest.saturating_sub(cursor);
+            let far_behind = page.more && behind > RESNAPSHOT_OVER;
+            if page.reset || far_behind {
+                let from = if page.reset {
+                    info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
+                    page.cursor
+                } else {
+                    info!(
+                        from = page.latest,
+                        behind, "sync: too far behind to replay change by change; taking a fresh snapshot"
+                    );
+                    page.latest
+                };
                 report.snapshot = true;
                 report.queue = true;
                 report.alerts = true;
-                cursor = self.snapshot(Some(page.cursor)).await?;
+                cursor = self.snapshot(Some(from)).await?;
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
@@ -433,7 +479,7 @@ impl SyncEngine {
         stream::iter(keys)
             .map(|key| {
                 let api = api.clone();
-                async move { fetch(&api, key).await.map(|f| (key, f)) }
+                async move { retrying(|| fetch(&api, key)).await.map(|f| (key, f)) }
             })
             .buffer_unordered(IN_FLIGHT)
             .try_collect()
@@ -469,30 +515,7 @@ impl SyncEngine {
         let api = &self.api;
         for kind in SnapshotKind::ALL {
             let started = std::time::Instant::now();
-            match kind {
-                SnapshotKind::Albums => {
-                    self.walk(kind, |a| async move { Ok(api.snapshot_release_groups(a, n).await?.docs(Doc::Group)) })
-                        .await?;
-                }
-                SnapshotKind::Editions => {
-                    self.walk(kind, |a| async move { Ok(api.snapshot_releases(a, n).await?.docs(Doc::Edition)) })
-                        .await?;
-                }
-                SnapshotKind::Artists => {
-                    self.walk(kind, |a| async move { Ok(api.snapshot_artists(a, n).await?.docs(Doc::Artist)) }).await?;
-                }
-                SnapshotKind::Recordings => {
-                    self.walk(kind, |a| async move { Ok(api.snapshot_recordings(a, n).await?.docs(Doc::Recording)) })
-                        .await?;
-                }
-                SnapshotKind::Copies => {
-                    self.walk(
-                        kind,
-                        |a| async move { Ok(api.snapshot_recording_copies(a, n).await?.docs(Doc::Copies)) },
-                    )
-                    .await?;
-                }
-            }
+            self.copy_kind(kind, api, n).await?;
             self.progress.send_modify(|p| {
                 if let Some(p) = p {
                     p.finished += 1;
@@ -502,7 +525,7 @@ impl SyncEngine {
         }
 
         // The user's own data is small: whole lists, and each playlist's page.
-        let playlists = api.playlists().await?;
+        let playlists = retrying(|| api.playlists()).await?;
         let ids: Vec<DocKey> = playlists.playlists.iter().map(|p| DocKey::Playlist(p.id)).collect();
         let mut keys = vec![
             DocKey::Likes,
@@ -531,6 +554,41 @@ impl SyncEngine {
         let counts = self.mirror.counts().await?;
         info!(from, ?counts, "sync: snapshot done");
         Ok(from)
+    }
+
+    /// Copy one snapshot kind through its bulk route.
+    async fn copy_kind(&self, kind: SnapshotKind, api: &Api, n: u32) -> Result<(), SyncError> {
+        match kind {
+            SnapshotKind::Albums => {
+                self.walk(kind, |a| async move {
+                    Ok(retrying(|| api.snapshot_release_groups(a, n)).await?.docs(Doc::Group))
+                })
+                .await
+            }
+            SnapshotKind::Editions => {
+                self.walk(
+                    kind,
+                    |a| async move { Ok(retrying(|| api.snapshot_releases(a, n)).await?.docs(Doc::Edition)) },
+                )
+                .await
+            }
+            SnapshotKind::Artists => {
+                self.walk(kind, |a| async move { Ok(retrying(|| api.snapshot_artists(a, n)).await?.docs(Doc::Artist)) })
+                    .await
+            }
+            SnapshotKind::Recordings => {
+                self.walk(kind, |a| async move {
+                    Ok(retrying(|| api.snapshot_recordings(a, n)).await?.docs(Doc::Recording))
+                })
+                .await
+            }
+            SnapshotKind::Copies => {
+                self.walk(kind, |a| async move {
+                    Ok(retrying(|| api.snapshot_recording_copies(a, n)).await?.docs(Doc::Copies))
+                })
+                .await
+            }
+        }
     }
 
     /// Walk one bulk snapshot route to its end, a transaction per page. The next page is
@@ -643,5 +701,42 @@ mod tests {
         assert_eq!(p.shown, BTreeSet::from([DocKey::Edition(r), DocKey::Artist(a), DocKey::Recording(rec)]));
         assert_eq!(p.with_group, BTreeSet::from([DocKey::Edition(r)]));
         assert_eq!(p.skipped, 2);
+    }
+
+    fn busy(status: reqwest::StatusCode) -> Failure {
+        Failure::Status { status, message: String::new() }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_transient_failure_is_asked_again_and_a_refusal_is_not() {
+        let mut tries = 0u32;
+        let got = retrying(|| {
+            tries += 1;
+            let n = tries;
+            async move { if n < 3 { Err(busy(reqwest::StatusCode::TOO_MANY_REQUESTS)) } else { Ok(42) } }
+        })
+        .await;
+        assert_eq!(got.unwrap(), 42);
+        assert_eq!(tries, 3);
+
+        let started = tokio::time::Instant::now();
+        let mut busy_tries = 0u32;
+        let gone = retrying(|| {
+            busy_tries += 1;
+            async move { Err::<u8, Failure>(busy(reqwest::StatusCode::SERVICE_UNAVAILABLE)) }
+        })
+        .await;
+        assert!(gone.is_err());
+        assert_eq!(busy_tries, RETRIES + 1);
+        assert!(started.elapsed() >= RETRY_FIRST);
+
+        let mut refused = 0u32;
+        let gone = retrying(|| {
+            refused += 1;
+            async move { Err::<u8, Failure>(busy(reqwest::StatusCode::NOT_FOUND)) }
+        })
+        .await;
+        assert!(gone.unwrap_err().is_not_found());
+        assert_eq!(refused, 1);
     }
 }
