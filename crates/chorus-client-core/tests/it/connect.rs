@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chorus_client_core::audio::fake::{FakeControl, fake};
 use chorus_client_core::clock::{Clock, ManualClock, SystemClock};
-use chorus_client_core::connect::{self, ConnectHandle, ConnectParts, ConnectView};
+use chorus_client_core::connect::{self, ConnectHandle, ConnectParts, ConnectView, Standing};
 use chorus_client_core::outbox::Outbox;
 use chorus_client_core::player::{self, Command, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
 use chorus_client_core::sync::SyncEngine;
@@ -32,6 +32,18 @@ struct Client {
 /// A whole client: mirror + sync, a player on a fake backend sending its queue edits to the
 /// server, the outbox, and (with `name`) a Connect socket.
 async fn client(server: &support::Server, key: String, name: &str) -> Client {
+    client_with(server, key, name, Library::Synced).await
+}
+
+/// Whether the library's sync works.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Library {
+    Synced,
+    /// It never gets through (a 503 on every pass, a snapshot that takes an hour).
+    Stuck,
+}
+
+async fn client_with(server: &support::Server, key: String, name: &str, library: Library) -> Client {
     let dir = tempfile::tempdir().unwrap();
     let api = chorus_client_core::api::Api::new(&server.url, key).unwrap();
     let mirror =
@@ -50,7 +62,9 @@ async fn client(server: &support::Server, key: String, name: &str) -> Client {
         pending: None,
     });
     let wake = Arc::new(Notify::new());
-    follow_sync(SyncEngine::new(api.clone(), mirror), player.clone(), wake.clone());
+    if library == Library::Synced {
+        follow_sync(SyncEngine::new(api.clone(), mirror), player.clone(), wake.clone());
+    }
     let (connect, view, _task) = connect::spawn(ConnectParts {
         api,
         name: name.into(),
@@ -191,4 +205,52 @@ async fn two_clients_hand_playback_over() {
     assert_eq!(b_events.len(), 2, "{b_events:?}");
     assert!(matches!(b_events[0], PlayEventKind::Started { .. }), "{b_events:?}");
     assert!(matches!(b_events[1], PlayEventKind::Ended { reason: EndReason::Stopped, .. }), "{b_events:?}");
+}
+
+/// The owner's report (2026-12-15): the app showed a song from yesterday. The queue came only with
+/// the library's sync, which was failing that day.
+#[tokio::test]
+async fn yesterdays_queue_is_replaced_even_while_the_library_cannot_sync() {
+    let server = support::start().await;
+    let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
+    let yesterday =
+        server.api().edit_queue(QueueVersion(0), &QueueOp::Replace { tracks: vec![t1], start: 0 }).await.unwrap();
+    let phone = client_with(&server, server.device_key("phone").await, "phone", Library::Stuck).await;
+    // What the session does at launch with the mirrored queue.
+    phone.player.send(Command::Adopt(yesterday.clone())).await.unwrap();
+    phone.player.send(Command::StartAt { at: chorus_domain::time::Position(0), play: false }).await.unwrap();
+    until(&phone.view, "the queue is confirmed", |v| v.queue == Standing::Current).await;
+
+    // Another device plays something else: the phone shows that, and loads nothing.
+    let desk = client(&server, server.key.clone(), "desk").await;
+    until(&desk.view, "desk connected", |v| v.queue == Standing::Current).await;
+    desk.player.send(Command::Edit(QueueOp::Replace { tracks: vec![t2], start: 0 })).await.unwrap();
+    until(&desk.snaps, "desk plays t2", |s| playing(s, t2)).await;
+    until(&phone.snaps, "the phone shows t2", |s| s.queue.current_track() == Some(t2)).await;
+    until(&phone.view, "playing on the desk", ConnectView::other_active).await;
+    until(&phone.snaps, "nothing of yesterday is loaded", |s| s.transport == Transport::Stopped).await;
+}
+
+/// Taking playback back at once, before the other device's song loaded (2026-12-14, item 11).
+#[tokio::test]
+async fn handing_over_and_straight_back_ends_where_the_user_said() {
+    let server = support::start().await;
+    let t1 = server.tracks[0].0;
+    let a = client(&server, server.key.clone(), "phone").await;
+    let b = client(&server, server.device_key("browser").await, "browser").await;
+    let ea = until(&a.view, "a connected", |v| v.endpoint.is_some()).await.endpoint.unwrap();
+    let eb = until(&b.view, "b connected", |v| v.endpoint.is_some()).await.endpoint.unwrap();
+    until(&a.view, "both devices", |v| v.devices.len() == 2).await;
+    a.player.send(Command::Edit(QueueOp::Replace { tracks: vec![t1], start: 0 })).await.unwrap();
+    until(&b.view, "b sees a playing", |v| v.player.active == Some(ea) && v.player.playing).await;
+    a.connect.transfer(eb, true).await;
+    a.connect.play_here().await;
+    until(&a.view, "a is the player, nothing on its way", |v| {
+        v.player.active == Some(ea) && v.player.moving_to.is_none() && v.player.playing
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(a.view.borrow().player.active, Some(ea), "a late answer of b's changes nothing");
+    assert!(playing(&a.snaps.borrow(), t1));
+    assert_ne!(b.snaps.borrow().transport, Transport::Playing);
 }

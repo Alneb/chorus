@@ -237,6 +237,30 @@ type Closed = &'static str;
 const LEFT: Closed = "client left";
 const UNAUTHENTICATED: Closed = "credentials no longer valid";
 
+/// The store's commits, a burst of them as one.
+struct Commits {
+    seqs: tokio::sync::watch::Receiver<i64>,
+    /// When to push about the first one not pushed yet. Waited for beside everything else, so a
+    /// busy scan never holds up a Connect command.
+    due: Option<Instant>,
+}
+
+impl Commits {
+    /// The latest, [`PUSH_COALESCE`] after a burst began. Cancel-safe.
+    async fn next(&mut self) -> Result<i64, Closed> {
+        let due = match self.due {
+            Some(due) => due,
+            None => {
+                self.seqs.changed().await.map_err(|_| "store closed")?;
+                *self.due.insert(Instant::now() + PUSH_COALESCE)
+            }
+        };
+        sleep_until(due).await;
+        self.due = None;
+        Ok(*self.seqs.borrow_and_update())
+    }
+}
+
 async fn push_loop(
     mut socket: WebSocket,
     state: &ApiState,
@@ -247,8 +271,8 @@ async fn push_loop(
 ) -> Result<Infallible, Closed> {
     let user = who.user().id;
     let mut logouts = state.logouts.subscribe();
-    let mut seqs = state.svc().sync().subscribe();
-    let mut pushed = *seqs.borrow_and_update();
+    let mut commits = Commits { seqs: state.svc().sync().subscribe(), due: None };
+    let mut pushed = *commits.seqs.borrow_and_update();
     send(&mut socket, &Push::Sync(SyncPush::Hello { latest: pushed })).await?;
     let mut curation = Curation { open: None, scans: state.scans.subscribe() };
     curation.refresh(&mut socket, state, &who).await?;
@@ -256,20 +280,12 @@ async fn push_loop(
     let mut ping = interval(PING_EVERY);
     let mut recount = interval(RECOUNT_EVERY);
     let mut connect = interval(CONNECT_TICK);
-    // Set by a commit: when to push about it. Waiting happens here, beside everything else, so a
-    // busy scan never holds up a Connect command.
-    let mut due: Option<Instant> = None;
     let mut checked = Instant::now();
     let mut heard = Instant::now();
     loop {
         tokio::select! {
-            changed = seqs.changed() => {
-                changed.map_err(|_| "store closed")?;
-                due.get_or_insert_with(|| Instant::now() + PUSH_COALESCE);
-            }
-            () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
-                due = None;
-                let latest = *seqs.borrow_and_update();
+            latest = commits.next() => {
+                let latest = latest?;
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                 checked = Instant::now();
                 let visible = state.svc().sync().has_changes_since(user, pushed).await.map_err(|e| {

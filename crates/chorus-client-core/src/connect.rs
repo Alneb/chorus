@@ -19,14 +19,16 @@
 //! The player stays the authority on transport; this module only translates.
 
 mod seat;
+mod view;
 
+use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::{Position, UnixMs};
 use chorus_wire::connect::{
-    ClientMsg, Command as Order, ConnectOut, EndpointId, EndpointView, Epoch, Handoff, InstanceId, PlayerView, Remote,
+    ClientMsg, Command as Order, ConnectOut, EndpointId, Epoch, Handoff, InstanceId, PlayerView, Remote,
 };
 use chorus_wire::queue::QueueDto;
 use chorus_wire::sync::{Push, SyncPush};
@@ -44,6 +46,8 @@ use crate::audio::Volume;
 use crate::clock::Clock;
 use crate::player::{Command, PlayerError, PlayerHandle, Snapshot, Transport};
 use seat::{Act, Event, Seat, Whose};
+use view::{Ask, millis};
+pub use view::{ConnectHandle, ConnectView, Standing};
 
 /// The active player reports its state at least this often (CONNECT.md: every 10 s).
 pub const STATE_EVERY: Duration = Duration::from_secs(10);
@@ -56,91 +60,6 @@ const RECONNECT_FIRST: Duration = Duration::from_secs(1);
 const RECONNECT_MAX: Duration = Duration::from_secs(30);
 /// A position this far from where it should be by now is a seek, and is reported at once.
 const JUMP_MS: u64 = 700;
-
-/// Whether the queue we show is the server's as it is now.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Standing {
-    /// From the last time we were in touch.
-    #[default]
-    Remembered,
-    Current,
-}
-
-/// What a UI shows about Connect: the device picker and "Playing on <device>".
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ConnectView {
-    pub connected: bool,
-    /// This client's endpoint.
-    pub endpoint: Option<EndpointId>,
-    pub devices: Vec<EndpointView>,
-    pub player: PlayerView,
-    /// When `player` came, on our own clock ([`Clock::monotonic`]).
-    pub heard: Duration,
-    pub queue: Standing,
-    /// What went wrong last, until something else is asked.
-    pub error: Option<String>,
-}
-
-impl ConnectView {
-    /// This endpoint is the active player.
-    pub fn active_here(&self) -> bool {
-        self.endpoint.is_some() && self.player.active == self.endpoint
-    }
-
-    /// Another endpoint is the active player.
-    pub fn other_active(&self) -> bool {
-        self.player.active.is_some() && !self.active_here()
-    }
-
-    /// Where the active player is now: what it said, and the time since that came here. The
-    /// server's own clock plays no part (a phone's may be minutes off).
-    pub fn position(&self, clock: &dyn Clock) -> Position {
-        let since = if self.player.playing { clock.monotonic().saturating_sub(self.heard) } else { Duration::ZERO };
-        Position(self.player.position_ms.saturating_add(millis(since)))
-    }
-}
-
-fn millis(d: Duration) -> u64 {
-    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
-}
-
-/// What a UI asks of Connect.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Ask {
-    Remote { target: Option<EndpointId>, command: Remote },
-    Transfer { to: EndpointId, play: bool },
-    PlayHere,
-    Awake,
-}
-
-/// Remote control, transfers and "play here"; cheap to clone.
-#[derive(Debug, Clone)]
-pub struct ConnectHandle {
-    tx: mpsc::Sender<Ask>,
-}
-
-impl ConnectHandle {
-    /// Remote control of `target` (`None`: the active player). Only the server hands playback
-    /// over, so `start`/`stop` aren't [`Remote`] commands at all.
-    pub async fn command(&self, target: Option<EndpointId>, command: Remote) {
-        let _ = self.tx.send(Ask::Remote { target, command }).await;
-    }
-
-    /// The device picker: move playback to `to`.
-    pub async fn transfer(&self, to: EndpointId, play: bool) {
-        let _ = self.tx.send(Ask::Transfer { to, play }).await;
-    }
-
-    /// Play here, taking over from the active player at its position (or the saved one).
-    pub async fn play_here(&self) {
-        let _ = self.tx.send(Ask::PlayHere).await;
-    }
-
-    /// The UI is looked at again: make sure the connection lives, and reconnect at once if not.
-    pub async fn awake(&self) {
-        let _ = self.tx.send(Ask::Awake).await;
-    }
-}
 
 /// Everything the Connect task needs.
 #[derive(Debug)]
@@ -227,8 +146,20 @@ struct Link {
 enum Ended {
     Gone,
     Lost(String),
-    /// The server closed normally: reconnect at once.
-    Clean,
+    /// Nothing can come over it any more, and someone is looking: reconnect at once.
+    Dead,
+}
+
+impl From<Gone> for Ended {
+    fn from(Gone: Gone) -> Self {
+        Self::Gone
+    }
+}
+
+impl From<String> for Ended {
+    fn from(why: String) -> Self {
+        Self::Lost(why)
+    }
 }
 
 async fn run(mut link: Link, mut asks: mpsc::Receiver<Ask>, mut fetched: UnboundedReceiver<Fetched>) {
@@ -236,7 +167,7 @@ async fn run(mut link: Link, mut asks: mpsc::Receiver<Ask>, mut fetched: Unbound
     loop {
         match session(&mut link, &mut asks, &mut fetched).await {
             Ended::Gone => return,
-            Ended::Clean => {
+            Ended::Dead => {
                 delay = RECONNECT_FIRST;
                 link.view.send_modify(|v| v.connected = false);
             }
@@ -245,7 +176,12 @@ async fn run(mut link: Link, mut asks: mpsc::Receiver<Ask>, mut fetched: Unbound
                     delay = RECONNECT_FIRST;
                 }
                 info!(error = %why, retry_in = ?delay, "connect: no connection");
-                link.view.send_modify(|v| v.connected = false);
+                link.view.send_modify(|v| {
+                    v.connected = false;
+                    if v.queue == Standing::Checking {
+                        v.queue = Standing::Remembered;
+                    }
+                });
                 match link.wait(&mut asks, delay).await {
                     Ok(Waited::Out) => delay = (delay * 2).min(RECONNECT_MAX),
                     Ok(Waited::Woken) => delay = RECONNECT_FIRST,
@@ -264,17 +200,23 @@ enum Waited {
 }
 
 async fn session(link: &mut Link, asks: &mut mpsc::Receiver<Ask>, fetched: &mut UnboundedReceiver<Fetched>) -> Ended {
-    let socket = match timeout(OPEN_WITHIN, open(&link.parts.api)).await {
-        Ok(Ok(s)) => s,
-        Ok(Err(e)) => return Ended::Lost(e),
-        Err(_) => return Ended::Lost("the server didn't answer".into()),
-    };
+    match connected(link, asks, fetched).await {
+        Ok(never) => match never {},
+        Err(ended) => ended,
+    }
+}
+
+async fn connected(
+    link: &mut Link,
+    asks: &mut mpsc::Receiver<Ask>,
+    fetched: &mut UnboundedReceiver<Fetched>,
+) -> Result<Infallible, Ended> {
+    let opening = timeout(OPEN_WITHIN, open(&link.parts.api)).await;
+    let socket = opening.map_err(|_| Ended::Lost("the server didn't answer".into()))??;
     let (mut tx, mut rx) = socket.split();
     info!(server = %link.parts.api.server(), "connect: event socket open");
     for msg in link.opened() {
-        if let Err(e) = send(&mut tx, frame(&msg)).await {
-            return Ended::Lost(e);
-        }
+        send(&mut tx, frame(&msg)).await?;
     }
     let mut tick = tokio::time::interval(STATE_EVERY);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -284,47 +226,23 @@ async fn session(link: &mut Link, asks: &mut mpsc::Receiver<Ask>, fetched: &mut 
         let out = tokio::select! {
             got = rx.next() => {
                 quiet = Instant::now() + SILENT_AFTER;
-                link.heard();
-                match got {
-                    Some(Ok(Message::Text(t))) => match serde_json::from_str::<Push>(&t) {
-                        Ok(push) => link.push(push).await,
-                        Err(e) => {
-                            debug!(error = %e, "connect: an unreadable message");
-                            Ok(None)
-                        }
-                    },
-                    Some(Ok(Message::Close(_))) | None => return Ended::Clean,
-                    Some(Ok(_)) => Ok(None),
-                    Some(Err(e)) => return Ended::Lost(e.to_string()),
-                }
+                link.received(got).await?
             }
-            () = sleep_until(deadline) => return Ended::Lost("the server went silent".into()),
-            changed = link.parts.snapshots.changed() => match changed {
-                Ok(()) => Ok(link.look(false).map(|m| frame(&m))),
-                Err(_) => return Ended::Gone,
-            },
-            _ = tick.tick() => Ok(link.look(true).map(|m| frame(&m))),
+            () = sleep_until(deadline) => return Err(Ended::Lost("the server went silent".into())),
+            changed = link.parts.snapshots.changed() => {
+                changed.map_err(|_| Ended::Gone)?;
+                link.look(false).map(|m| frame(&m))
+            }
+            _ = tick.tick() => link.look(true).map(|m| frame(&m)),
             // The link holds a sender, so this never ends.
-            Some((then, queue)) = fetched.recv() => link.queue_came(then, queue).await.map(|()| None),
-            ask = asks.recv() => match ask {
-                Some(Ask::Awake) if link.unheard() => {
-                    return match link.out_of_touch().await {
-                        Ok(()) => Ended::Clean,
-                        Err(Gone) => Ended::Gone,
-                    };
-                }
-                Some(a) => link.ask(a),
-                None => return Ended::Gone,
-            },
-        };
-        match out {
-            Ok(Some(msg)) => {
-                if let Err(e) = send(&mut tx, msg).await {
-                    return Ended::Lost(e);
-                }
+            Some((then, queue)) = fetched.recv() => {
+                link.queue_came(then, queue).await?;
+                None
             }
-            Ok(None) => {}
-            Err(Gone) => return Ended::Gone,
+            ask = asks.recv() => link.asked(ask.ok_or(Ended::Gone)?).await?,
+        };
+        if let Some(msg) = out {
+            send(&mut tx, msg).await?;
         }
     }
 }
@@ -394,7 +312,7 @@ impl Link {
         let until = Instant::now() + delay;
         let standing = self.view.borrow().queue;
         if standing == Standing::Current && self.unheard() {
-            self.out_of_touch().await?;
+            self.out_of_touch(Standing::Remembered).await?;
         }
         loop {
             tokio::select! {
@@ -420,9 +338,9 @@ impl Link {
     }
 
     /// Nobody knows any more what plays elsewhere.
-    async fn out_of_touch(&mut self) -> Result<(), Gone> {
+    async fn out_of_touch(&mut self, queue: Standing) -> Result<(), Gone> {
         self.view.send_modify(|v| {
-            v.queue = Standing::Remembered;
+            v.queue = queue;
             v.player = PlayerView { active: None, playing: false, ..v.player };
             v.devices.clear();
         });
@@ -435,11 +353,36 @@ impl Link {
 
     // ---- from the server ----
 
+    async fn received(
+        &mut self,
+        got: Option<Result<Message, tokio_tungstenite::tungstenite::Error>>,
+    ) -> Result<Option<Message>, Ended> {
+        self.heard();
+        match got {
+            Some(Ok(Message::Text(t))) => match serde_json::from_str::<Push>(&t) {
+                Ok(push) => Ok(self.push(push).await?),
+                Err(e) => {
+                    debug!(error = %e, "connect: an unreadable message");
+                    Ok(None)
+                }
+            },
+            Some(Ok(Message::Close(_))) | None => Err(Ended::Lost("the server closed it".into())),
+            Some(Ok(_)) => Ok(None),
+            Some(Err(e)) => Err(Ended::Lost(e.to_string())),
+        }
+    }
+
     async fn push(&mut self, push: Push) -> Result<Option<Message>, Gone> {
         // Nobody listening is fine.
         let _ = self.parts.pushes.send(push.clone());
         match push {
-            Push::Sync(SyncPush::Hello { .. } | SyncPush::Changed { .. }) => self.parts.wake_sync.notify_one(),
+            Push::Sync(SyncPush::Hello { .. } | SyncPush::Changed { .. }) => {
+                self.parts.wake_sync.notify_one();
+                // It may be the edit the player spoke of before we could read it.
+                if self.behind() {
+                    self.fetch(Then::Look);
+                }
+            }
             // These are for the screens that show them; the playback link has no use for them.
             Push::Sync(
                 SyncPush::Reviews { .. }
@@ -463,6 +406,13 @@ impl Link {
         Ok(None)
     }
 
+    /// Another device plays an entry that isn't our queue's current one: an edit hasn't come here.
+    fn behind(&self) -> bool {
+        let view = self.view.borrow();
+        let entry = view.player.entry;
+        view.other_active() && entry.is_some() && entry != self.parts.snapshots.borrow().queue.current()
+    }
+
     async fn session_is(&mut self, player: PlayerView) -> Result<Option<Message>, Gone> {
         let heard = self.parts.clock.monotonic();
         let before = self.view.borrow().other_active();
@@ -470,10 +420,8 @@ impl Link {
         let other = self.view.borrow().other_active();
         self.player(Command::OtherPlayer(other)).await?;
         self.played &= !other;
-        // The player is on an entry we don't show: its queue edit hasn't reached us. Or it left,
-        // and the server kept where it was.
-        let elsewhere = player.entry.is_some() && player.entry != self.parts.snapshots.borrow().queue.current();
-        if if other { elsewhere } else { before } {
+        // It left, and the server kept where it was; or it is on an entry we don't hold.
+        if (before && !other) || self.behind() {
             self.fetch(Then::Look);
         }
         let whose = Whose::of(&player, self.view.borrow().endpoint);
@@ -551,6 +499,7 @@ impl Link {
             }
             Err(e) => {
                 warn!(error = %e, ?then, "connect: reading the queue (going on with ours)");
+                self.view.send_modify(|v| v.queue = Standing::Remembered);
                 None
             }
         };
@@ -579,22 +528,30 @@ impl Link {
 
     // ---- to the server ----
 
-    fn ask(&mut self, ask: Ask) -> Result<Option<Message>, Gone> {
+    async fn asked(&mut self, ask: Ask) -> Result<Option<Message>, Ended> {
+        if ask == Ask::Awake && self.unheard() {
+            self.out_of_touch(Standing::Checking).await?;
+            return Err(Ended::Dead);
+        }
+        Ok(self.ask(ask))
+    }
+
+    fn ask(&mut self, ask: Ask) -> Option<Message> {
         self.view.send_modify(|v| v.error = None);
         let msg = match ask {
             Ask::Remote { target, command } => ClientMsg::Command { target, command },
             Ask::Transfer { to, play } => self.transfer(to, play),
             // Through the server like any other handoff: the other device plays on until we start.
             Ask::PlayHere => {
-                let Some(me) = self.view.borrow().endpoint else { return Ok(None) };
+                let me = self.view.borrow().endpoint?;
                 self.transfer(me, true)
             }
             Ask::Awake => {
                 self.probe = Some(Instant::now() + ANSWER_WITHIN);
-                return Ok(Some(Message::Ping(Vec::new().into())));
+                return Some(Message::Ping(Vec::new().into()));
             }
         };
-        Ok(Some(frame(&msg)))
+        Some(frame(&msg))
     }
 
     fn transfer(&self, to: EndpointId, play: bool) -> ClientMsg {
@@ -717,17 +674,5 @@ mod tests {
         let paused = Reported { playing: false, ..at(0, 10_000) };
         assert!(Reported { at: Duration::from_secs(60), ..paused }.follows(&paused));
         assert!(!at(0, 10_000).follows(&paused));
-    }
-
-    #[test]
-    fn the_position_runs_on_our_clock_whatever_the_servers_says() {
-        let clock = crate::clock::ManualClock::new(UnixMs(0));
-        let player =
-            PlayerView { playing: true, position_ms: 1_000, at: Some(UnixMs(99_999_999)), ..PlayerView::default() };
-        let mut view = ConnectView { player, heard: clock.monotonic(), ..ConnectView::default() };
-        clock.advance(Duration::from_secs(2));
-        assert_eq!(view.position(&clock), Position(3_000));
-        view.player.playing = false;
-        assert_eq!(view.position(&clock), Position(1_000));
     }
 }
