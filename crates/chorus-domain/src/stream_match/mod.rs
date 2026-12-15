@@ -27,7 +27,7 @@
 //! can feed it later (DISCOVERY.md §21); [`Aliases`] is today's in-memory book.
 
 use crate::stream_evidence::Reading;
-use crate::title::{RecordingVersion, Title};
+use crate::title::{RecordingVersion, Title, mentions_live};
 
 mod aliases;
 mod pick;
@@ -385,7 +385,9 @@ pub fn same_title(want: &str, offer: &str, artists: &[String]) -> bool {
 /// "Live in Paris" is live even when its title doesn't say so).
 pub fn wanted_version(title: &str, album: Option<&str>) -> RecordingVersion {
     match Title::parse(title).version() {
-        RecordingVersion::Original if says_live(title) || album.is_some_and(album_says_live) => RecordingVersion::Live,
+        RecordingVersion::Original if mentions_live(title) || album.is_some_and(mentions_live) => {
+            RecordingVersion::Live
+        }
         v => v,
     }
 }
@@ -395,21 +397,11 @@ pub fn wanted_version(title: &str, album: Option<&str>) -> RecordingVersion {
 /// the studio version and lost to it (owner, 2026-12-14).
 fn offer_version(o: &Offer<'_>) -> RecordingVersion {
     match o.version {
-        RecordingVersion::Original | RecordingVersion::Unknown if o.album.is_some_and(album_says_live) => {
+        RecordingVersion::Original | RecordingVersion::Unknown if o.album.is_some_and(mentions_live) => {
             RecordingVersion::Live
         }
         v => v,
     }
-}
-
-fn album_says_live(album: &str) -> bool {
-    Title::parse(album).version() == RecordingVersion::Live || says_live(album)
-}
-
-/// "… Live at …", "Live in Paris", "… Live": the phrase, not the word (an album titled "Live Wire …").
-fn says_live(t: &str) -> bool {
-    let k = format!(" {} ", text_key(t));
-    k.contains(" live at ") || k.contains(" live in ") || k.ends_with(" live ")
 }
 
 /// Share of an artist name contained, word-aligned, in a longer one ("Ana Ruiz" in "The Ana Ruiz

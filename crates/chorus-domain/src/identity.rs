@@ -9,14 +9,21 @@
 //! 2. a shared MBID → merge;
 //! 3. a shared ISRC → merge (one-way key, research/09 A4: the same ISRC is the same recording,
 //!    a different ISRC proves nothing);
-//! 4. different artists, cores or versions → distinct; on one release together → distinct
-//!    (two tracks of one album, "Untitled" and "Untitled");
+//! 4. different artists, cores or versions → distinct; on one release together at two places →
+//!    distinct (two tracks of one album, "Untitled" and "Untitled"). On one release where **one of
+//!    them has no track number** (a stream or a download whose source printed none), they are that
+//!    album's one song within [`REVIEW_LENGTH_MS`] → merge (owner, 2026-12-15: *Still Fools*,
+//!    "Lord of Light" twice);
 //! 5. durations within [`SAME_LENGTH_MS`] → merge (the owner's "strict" rule: equal titles once a
 //!    remaster suffix is gone, same artists, within 2 s). **But** when both carry ISRCs and they
 //!    differ, only with a remaster word in a song or album title; otherwise review (owner,
 //!    session 006: a new mix, such as Steven Wilson's King Crimson mixes, can be as long as the
-//!    original, and different ISRCs are the hint; fingerprints settle it in M4/M5);
-//! 6. within [`REVIEW_LENGTH_MS`], or a length unknown → review; further apart → distinct
+//!    original, and different ISRCs are the hint; fingerprints settle it in M4/M5), **or** beside a
+//!    compilation: a "Greatest Hits" reissues the song under an ISRC of its own, not a new mix;
+//! 6. within [`REVIEW_LENGTH_MS`] when one of them is only on compilations and no ISRCs differ →
+//!    merge (owner, 2026-12-15: "The House of the Rising Sun" on two of them, 3.1 s apart); when
+//!    one is only on live albums and the other isn't → distinct, whatever their titles say;
+//! 7. within [`REVIEW_LENGTH_MS`], or a length unknown → review; further apart → distinct
 //!    (*Red* 388 s vs 375 s are different mixes).
 //!
 //! **Release groups** (editions of one album): a shared release-group MBID merges, two different
@@ -26,7 +33,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::title::{RecordingVersion, Title};
+use crate::release::SecondaryType;
+use crate::title::{RecordingVersion, Title, mentions_live, names_compilation};
 
 /// Recordings this close in length, otherwise equal, are one (owner: "within 2 s").
 pub const SAME_LENGTH_MS: u64 = 2_000;
@@ -35,7 +43,7 @@ pub const REVIEW_LENGTH_MS: u64 = 5_000;
 
 /// Which version of these rules produced a confidence (stored with every decision, so the
 /// learned scorer of M5 can tell its training data apart).
-pub const SCORER: &str = "rules-v1";
+pub const SCORER: &str = "rules-v2";
 
 /// Why two things are thought to be one (stored as JSON in `event.evidence`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -70,6 +78,10 @@ pub enum Evidence {
         agreeing: usize,
         of: usize,
     },
+    /// Both are on one album, where one of them has no track number.
+    SameAlbum,
+    /// One of them is only on compilations, which reissue songs.
+    Compilation,
     /// The same barcode on both releases.
     Barcode {
         value: String,
@@ -92,6 +104,52 @@ pub enum Verdict {
     Distinct,
 }
 
+/// Where a recording stands on a release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    pub release: i64,
+    /// Disc and track number; `None` when its source printed none.
+    pub at: Option<(i64, i64)>,
+}
+
+/// One album a recording is on, as far as it says what kind of album it is.
+#[derive(Debug, Clone, Default)]
+pub struct AlbumSays {
+    pub title: String,
+    pub types: Vec<SecondaryType>,
+    /// Credited to none of the recording's artists ("Various Artists").
+    pub others: bool,
+}
+
+/// What all the albums a recording is on say about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HeardOn {
+    /// A regular album among them, or nothing known.
+    #[default]
+    Regular,
+    /// Live albums only.
+    Live,
+    /// Compilations only.
+    Compilations,
+}
+
+impl HeardOn {
+    pub fn of(albums: &[AlbumSays]) -> Self {
+        let live = |a: &AlbumSays| a.types.contains(&SecondaryType::Live) || mentions_live(&a.title);
+        let compiled =
+            |a: &AlbumSays| a.others || a.types.contains(&SecondaryType::Compilation) || names_compilation(&a.title);
+        if albums.is_empty() {
+            Self::Regular
+        } else if albums.iter().all(live) {
+            Self::Live
+        } else if albums.iter().all(|a| compiled(a) && !live(a)) {
+            Self::Compilations
+        } else {
+            Self::Regular
+        }
+    }
+}
+
 /// What the store knows about one recording.
 ///
 /// `A` is how its artists are identified: chorus artist ids inside the library (the default), or
@@ -106,10 +164,11 @@ pub struct RecordingFacts<A = i64> {
     pub artists: Vec<A>,
     pub title: Title,
     pub duration_ms: Option<u64>,
-    /// Releases it appears on, sorted. Empty for a catalogue track: its album rowids are another
+    /// Where it stands on each release it appears on. Empty for a catalogue track: its album rowids are another
     /// id space, so "two tracks of one album" can't be told from them (and never applies to a
     /// library song against the catalogue anyway).
-    pub releases: Vec<i64>,
+    pub releases: Vec<Placement>,
+    pub heard_on: HeardOn,
     /// A remaster word in its title or one of its releases' titles ([`crate::title::mentions_remaster`]).
     pub remastered: bool,
 }
@@ -120,6 +179,27 @@ fn shared<'a, T: PartialEq>(a: &'a [T], b: &'a [T]) -> Option<&'a T> {
 
 fn delta(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     Some(a?.abs_diff(b?))
+}
+
+/// How two recordings stand on the releases they share.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Together {
+    Nowhere,
+    /// One has no number where the other has one: it may be the other.
+    Unnumbered,
+    /// Two tracks of one release.
+    Apart,
+}
+
+fn together(a: &[Placement], b: &[Placement]) -> Together {
+    let mut found = Together::Nowhere;
+    for (x, y) in a.iter().flat_map(|x| b.iter().map(move |y| (x, y))).filter(|(x, y)| x.release == y.release) {
+        if x.at.is_some() == y.at.is_some() {
+            return Together::Apart;
+        }
+        found = Together::Unnumbered;
+    }
+    found
 }
 
 /// Are these two recordings one? (Rules in the module docs.)
@@ -134,29 +214,39 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         return (Verdict::Merge { confidence: 0.99 }, vec![Evidence::Isrc { value: i.clone() }]);
     }
     let core = a.title.core_key();
-    if a.artists != b.artists
-        || core != b.title.core_key()
-        || core.is_empty()
-        || a.title.version() != b.title.version()
-        || shared(&a.releases, &b.releases).is_some()
+    if a.artists != b.artists || core != b.title.core_key() || core.is_empty() || a.title.version() != b.title.version()
     {
         return (Verdict::Distinct, Vec::new());
     }
     let text = Evidence::Text { core: core.into_string() };
-    match delta(a.duration_ms, b.duration_ms) {
-        Some(d) if d <= SAME_LENGTH_MS => {
-            let isrcs_differ = !a.isrcs.is_empty() && !b.isrcs.is_empty();
-            if isrcs_differ && !(a.remastered || b.remastered) {
-                (Verdict::Review { confidence: 0.7 }, vec![text, Evidence::Duration { delta_ms: d }])
-            } else {
-                (Verdict::Merge { confidence: 0.9 }, vec![text, Evidence::Duration { delta_ms: d }])
-            }
+    let same_album = match together(&a.releases, &b.releases) {
+        Together::Apart => return (Verdict::Distinct, Vec::new()),
+        Together::Unnumbered => true,
+        Together::Nowhere => false,
+    };
+    let Some(d) = delta(a.duration_ms, b.duration_ms) else {
+        return (Verdict::Review { confidence: 0.5 }, vec![text]);
+    };
+    let length = Evidence::Duration { delta_ms: d };
+    let isrcs_differ = !a.isrcs.is_empty() && !b.isrcs.is_empty();
+    let compiled = [a.heard_on, b.heard_on].contains(&HeardOn::Compilations);
+    let live_differs = (a.heard_on == HeardOn::Live) != (b.heard_on == HeardOn::Live);
+    match d {
+        0..=REVIEW_LENGTH_MS if same_album => {
+            (Verdict::Merge { confidence: 0.95 }, vec![text, length, Evidence::SameAlbum])
         }
-        Some(d) if d <= REVIEW_LENGTH_MS => {
-            (Verdict::Review { confidence: 0.6 }, vec![text, Evidence::Duration { delta_ms: d }])
+        0..=SAME_LENGTH_MS if !isrcs_differ || a.remastered || b.remastered => {
+            (Verdict::Merge { confidence: 0.9 }, vec![text, length])
         }
-        None => (Verdict::Review { confidence: 0.5 }, vec![text]),
-        Some(_) => (Verdict::Distinct, Vec::new()),
+        0..=SAME_LENGTH_MS if compiled => {
+            (Verdict::Merge { confidence: 0.85 }, vec![text, length, Evidence::Compilation])
+        }
+        0..=SAME_LENGTH_MS => (Verdict::Review { confidence: 0.7 }, vec![text, length]),
+        _ if d > REVIEW_LENGTH_MS || live_differs => (Verdict::Distinct, Vec::new()),
+        _ if compiled && !isrcs_differ => {
+            (Verdict::Merge { confidence: 0.85 }, vec![text, length, Evidence::Compilation])
+        }
+        _ => (Verdict::Review { confidence: 0.6 }, vec![text, length]),
     }
 }
 
@@ -239,6 +329,7 @@ mod tests {
             title: Title::parse(title),
             duration_ms: ms,
             releases: vec![],
+            heard_on: HeardOn::Regular,
             remastered: crate::title::mentions_remaster(title),
         }
     }
@@ -318,6 +409,7 @@ mod tests {
             title: Title::parse(title),
             duration_ms: Some(200_000),
             releases: vec![],
+            heard_on: HeardOn::Regular,
             remastered: false,
         };
         let one = keyed("Cloudbusting", "Kate Bush");
@@ -333,9 +425,83 @@ mod tests {
         other_artist.artists = vec![2];
         assert_eq!(verdict(&a, &other_artist), Verdict::Distinct);
         let (mut x, mut y) = (rec("Untitled", Some(60_000)), rec("Untitled", Some(60_500)));
-        x.releases = vec![7];
-        y.releases = vec![7];
+        x.releases = vec![Placement { release: 7, at: Some((1, 1)) }];
+        y.releases = vec![Placement { release: 7, at: Some((1, 2)) }];
         assert_eq!(verdict(&x, &y), Verdict::Distinct, "two tracks of one album");
+    }
+
+    /// Owner, 2026-12-15, *Still Fools*: an OPUS with no track number (5:33) beside the FLAC track 1
+    /// (5:32) was a second row of the album.
+    #[test]
+    fn an_unnumbered_copy_is_the_albums_song() {
+        let on = |title: &str, ms: u64, at: Option<(i64, i64)>| {
+            let mut r = rec(title, Some(ms));
+            r.releases = vec![Placement { release: 7, at }];
+            r
+        };
+        let flac = on("Lord Of Light", 332_000, Some((1, 1)));
+        let (v, why) = judge_recordings(&on("Lord of Light", 333_000, None), &flac);
+        assert!(matches!(v, Verdict::Merge { .. }), "{v:?}");
+        assert!(why.contains(&Evidence::SameAlbum));
+        assert!(matches!(verdict(&on("Lord of Light", 336_500, None), &flac), Verdict::Merge { .. }), "a silent tail");
+        assert_eq!(verdict(&on("Lord of Light", 360_000, None), &flac), Verdict::Distinct, "another take");
+        assert_eq!(verdict(&on("Lord of Light (Live)", 332_000, None), &flac), Verdict::Distinct);
+        assert_eq!(
+            verdict(&on("Lord of Light", 332_000, None), &on("Lord of Light", 332_000, None)),
+            Verdict::Distinct
+        );
+    }
+
+    fn only_on(title: &str, ms: u64, albums: &[AlbumSays]) -> RecordingFacts {
+        RecordingFacts { heard_on: HeardOn::of(albums), ..rec(title, Some(ms)) }
+    }
+
+    fn album(title: &str) -> AlbumSays {
+        AlbumSays { title: title.into(), ..AlbumSays::default() }
+    }
+
+    /// Tidy up's real questions (owner, 2026-12-15): the trivial one is decided, the open one is asked.
+    #[test]
+    fn a_compilation_reissues_the_song() {
+        let british = AlbumSays { others: true, ..album("British 60s Pop") };
+        let one = only_on("The House of the Rising Sun", 269_000, &[british]);
+        let hits = album("Rock 'n' Roll - The Greatest Years - 1963-64, Vol. 1");
+        let mut other = only_on("The House of the Rising Sun", 272_100, &[hits]);
+        let (v, why) = judge_recordings(&one, &other);
+        assert!(matches!(v, Verdict::Merge { .. }), "{v:?}");
+        assert!(why.contains(&Evidence::Compilation), "it says why");
+        // Two ISRCs 3 s apart may be a new recording for the compilation: still a question.
+        let mut coded = one.clone();
+        coded.isrcs = vec!["GBAYE6400001".into()];
+        other.isrcs = vec!["USA370500001".into()];
+        assert!(matches!(verdict(&coded, &other), Verdict::Review { .. }));
+        other.duration_ms = Some(270_000);
+        assert!(matches!(verdict(&coded, &other), Verdict::Merge { .. }), "of one length, an ISRC is only a reissue's");
+        // Neither album is a compilation: "Nights" 5:00 and "Brasilian Skies" 4:55 is a real question.
+        let nights = only_on("Nights", 300_000, &[album("Nights")]);
+        assert!(matches!(
+            verdict(&nights, &only_on("Nights", 295_000, &[album("Brasilian Skies")])),
+            Verdict::Review { .. }
+        ));
+    }
+
+    #[test]
+    fn a_live_albums_song_is_not_asked_about_beside_the_studio_one() {
+        let live =
+            AlbumSays { types: vec![SecondaryType::Live], ..album("Radical Action to Unseat the Hold of Monkey Mind") };
+        let concert = only_on("Red", 388_000, &[live]);
+        assert_eq!(verdict(&concert, &only_on("Red", 384_500, &[album("Red")])), Verdict::Distinct);
+        let hits = only_on("Red", 384_500, &[album("The Essential King Crimson")]);
+        assert_eq!(verdict(&concert, &hits), Verdict::Distinct, "nor merged with a compilation's studio take");
+    }
+
+    #[test]
+    fn one_regular_album_makes_a_recording_regular() {
+        let hits = album("Greatest Hits");
+        assert_eq!(HeardOn::of(std::slice::from_ref(&hits)), HeardOn::Compilations);
+        assert_eq!(HeardOn::of(&[hits, album("Hounds of Love")]), HeardOn::Regular);
+        assert_eq!(HeardOn::of(&[album("Live in Paris")]), HeardOn::Live);
+        assert_eq!(HeardOn::of(&[]), HeardOn::Regular);
     }
 
     fn group(title: &str, recordings: &[i64]) -> GroupFacts {

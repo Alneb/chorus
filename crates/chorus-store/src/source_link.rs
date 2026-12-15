@@ -275,7 +275,7 @@ impl WriteTx {
     }
 
     /// Ask a person which record (if any) this entity is: one open item per entity, its
-    /// candidates replaced. Candidates refused before are left out; with none left nothing opens.
+    /// candidates replaced. Candidates refused before are left out; with none left nothing is open.
     pub async fn open_link_review(
         &mut self,
         (entity, id): (EntityKind, i64),
@@ -289,11 +289,11 @@ impl WriteTx {
                 kept.push(c);
             }
         }
+        self.close_link_review(entity, id, "expired").await?;
         let Some(best) = kept.first() else { return Ok(false) };
         let features = json!({"candidates": kept.iter().map(|c| json!({
             "source": c.record.source.as_str(), "kind": c.record.kind.as_str(), "id": c.record.external_id(),
             "confidence": c.confidence, "shown": c.shown})).collect::<Vec<_>>()});
-        self.close_link_review(entity, id, "expired").await?;
         let subject = json!([self.public_id_of(entity, id).await?]).to_string();
         let evidence = serde_json::to_string(evidence).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         let (uuid, features, confidence, now) =

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT f.id AS \"from!: i64\", i.id AS \"into!: i64\" FROM track f\n               JOIN track i ON i.release_id = f.release_id AND i.recording_id = ?\n               WHERE f.recording_id = ?",
+  "query": "SELECT f.id AS \"from!: i64\", i.id AS \"into!: i64\",\n                      (i.position IS NULL AND f.position IS NOT NULL) AS \"numbered!: bool\" FROM track f\n               JOIN track i ON i.release_id = f.release_id AND i.recording_id = ?\n               WHERE f.recording_id = ?",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,12 @@
             "name": "id"
           }
         }
+      },
+      {
+        "name": "numbered!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -31,8 +37,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "bbb10cd15185f050f11c2145380b6d181ce89e6072663164031bece562cf4a43"
+  "hash": "bdf61fe527757e31d967a98a7d2c218643e1149ba14cab428195f6317773ac1a"
 }

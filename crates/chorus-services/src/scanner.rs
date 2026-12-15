@@ -302,6 +302,7 @@ impl Scanner {
             releases_merged = found.releases_merged,
             groups_merged = found.groups_merged,
             reviews_opened = found.reviews_opened,
+            reviews_settled = found.reviews_settled,
             buckets_skipped = found.buckets_skipped,
             "identify finished"
         );
