@@ -65,6 +65,11 @@ h1 {
   letter-spacing: -0.03em;
   text-wrap: balance;
 }
+/* Cut short, its box also holds what hangs below the line (the g of "Songs"). */
+h1.cut {
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
 
 h2 {
   font-size: var(--size-heading);
