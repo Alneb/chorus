@@ -18,19 +18,22 @@ impl WriteTx {
     /// Settle the origin of every local copy in library directory `dir` with what its path says
     /// ([`Origin::moved_to`]). Returns the copies changed.
     pub async fn settle_origins(&mut self, dir: LibraryDirId) -> Result<u64> {
-        let (d, scan) = (dir.raw(), OriginBy::Scan.as_str());
+        let d = dir.raw();
         let rows = sqlx::query!(
             r#"SELECT c.id AS "id!: i64", c.recording_id AS "rec!: i64", c.codec AS "codec!: String",
-                      c.provenance AS "provenance!: String", c.service, f.path AS "path!: String"
+                      c.provenance AS "provenance!: String", c.service, c.origin_by AS "by!: String",
+                      f.path AS "path!: String"
                FROM copy c JOIN file f ON f.id = c.file_id
-               WHERE f.dir_id = ? AND c.kind = 'local' AND c.origin_by = ?"#,
-            d,
-            scan
+               WHERE f.dir_id = ? AND c.kind = 'local'"#,
+            d
         )
         .fetch_all(self.conn())
         .await?;
         let mut changed = 0;
         for r in rows {
+            if !wire("copy", "origin_by", r.by, OriginBy::parse)?.yields_to(OriginBy::Scan) {
+                continue;
+            }
             let service = opt_wire("copy", "service", r.service, Service::parse)?;
             let was = Origin { provenance: wire("copy", "provenance", r.provenance, Provenance::parse)?, service };
             // A path the index holds was valid when it was stored; one that isn't is left alone.

@@ -9,6 +9,7 @@ use chorus_domain::id::{Id, LibraryDirId, UserId};
 use chorus_domain::path::LibPath;
 use chorus_domain::time::UnixMs;
 
+use crate::catalog::wire;
 use crate::{Result, Store, StoreError, WriteTx};
 
 chorus_domain::wire_enum! {
@@ -79,8 +80,8 @@ fn format_of(stored: Option<&str>) -> Option<DownloadFormat> {
 
 impl WriteTx {
     /// Ask for these songs, made as `format` (`None`: the server's setting when their turn
-    /// comes); those with a file here already are left out, failed ones are tried again. How many
-    /// wait now because of it.
+    /// comes); those with a file here already are left out, failed ones are tried again (at once,
+    /// when they waited for another try). How many wait now because of it.
     pub async fn ask_downloads(
         &mut self,
         user: UserId,
@@ -100,7 +101,7 @@ impl WriteTx {
                    dir_id = NULL, file_path = NULL, service = NULL,
                    next_at = excluded.next_at, asked_at = excluded.asked_at, format = excluded.format,
                    finished_at = NULL
-                 WHERE state IN ('failed','done')",
+                 WHERE state IN ('failed','done') OR (state = 'waiting' AND attempts > 0)",
                 user,
                 now,
                 song,
@@ -160,24 +161,32 @@ impl WriteTx {
     /// ([`OriginBy::Download`]); an origin the owner set stays. Where it went stays, for the history.
     pub async fn download_done(&mut self, song: Id<Recording>) -> Result<()> {
         let song = song.raw();
-        let (provenance, by, owner) =
-            (Provenance::Download.as_str(), OriginBy::Download.as_str(), OriginBy::Owner.as_str());
-        let copies = sqlx::query_scalar!(
-            r#"UPDATE copy SET provenance = ?1, origin_by = ?2,
-                 service = coalesce((SELECT service FROM download WHERE recording_id = ?4), service)
-               WHERE segment_start_ms IS NULL AND origin_by <> ?3
-                 AND file_id = (SELECT f.id FROM download d JOIN file f ON f.dir_id = d.dir_id AND f.path = d.file_path
-                                WHERE d.recording_id = ?4)
-               RETURNING recording_id AS "recording!: i64""#,
-            provenance,
-            by,
-            owner,
+        let copies = sqlx::query!(
+            r#"SELECT c.id AS "id!: i64", c.recording_id AS "recording!: i64", c.origin_by AS "by!: String",
+                      d.service
+               FROM download d
+               JOIN file f ON f.dir_id = d.dir_id AND f.path = d.file_path
+               JOIN copy c ON c.file_id = f.id AND c.segment_start_ms IS NULL
+               WHERE d.recording_id = ?"#,
             song
         )
         .fetch_all(self.conn())
         .await?;
-        for recording in copies {
-            self.record(Change::Assets { recording: Id::from_raw(recording) });
+        let (provenance, by) = (Provenance::Download.as_str(), OriginBy::Download.as_str());
+        for c in copies {
+            if !wire("copy", "origin_by", c.by, OriginBy::parse)?.yields_to(OriginBy::Download) {
+                continue;
+            }
+            sqlx::query!(
+                "UPDATE copy SET provenance = ?, service = coalesce(?, service), origin_by = ? WHERE id = ?",
+                provenance,
+                c.service,
+                by,
+                c.id
+            )
+            .execute(self.conn())
+            .await?;
+            self.record(Change::Assets { recording: Id::from_raw(c.recording) });
         }
         sqlx::query!("UPDATE download SET state = 'done' WHERE recording_id = ?", song).execute(self.conn()).await?;
         self.touch_downloads();
@@ -322,6 +331,8 @@ mod tests {
         tx.own_loved(user, streamed).await.unwrap();
         assert_eq!(tx.ask_downloads(user, &[owned, streamed], None).await.unwrap(), 1, "a love alone didn't ask");
         assert_eq!(tx.ask_downloads(user, &[streamed], None).await.unwrap(), 0, "it waits already");
+        tx.download_failed(streamed, "busy", Some(UnixMs(i64::MAX))).await.unwrap();
+        assert_eq!(tx.ask_downloads(user, &[streamed], None).await.unwrap(), 1, "tried at once when asked");
         tx.download_failed(streamed, "gone", None).await.unwrap();
         tx.commit().await.unwrap();
         let far = UnixMs(i64::MAX);

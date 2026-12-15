@@ -18,7 +18,6 @@
   import { palette } from "./lib/ui/palette.svelte";
   import NowPanel from "./lib/ui/NowPanel.svelte";
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
-  import StreamWatcher from "./lib/ui/StreamWatcher.svelte";
   import SideBar from "./lib/ui/SideBar.svelte";
   import Album from "./pages/Album.svelte";
   import Artist from "./pages/Artist.svelte";
@@ -139,7 +138,6 @@
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>
   {#if pane}<aside class="right panel" aria-label="Now playing"><NowPanel /></aside>{/if}
-  <StreamWatcher />
   {#if !phone || route.page !== "now"}<div class="player" class:panel={!phone}><PlayerBar {phone} /></div>{/if}
   {#if phone && route.page !== "now"}
     <nav class="tabs" aria-label="Places">
