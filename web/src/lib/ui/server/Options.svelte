@@ -91,7 +91,7 @@
       <label class="wide">{NAMES.download_dir}
         <input class="field" value={o.download_dir ?? ""} placeholder="The first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ download_dir: dir === "" ? null : dir })); }} /></label>
       <label class="wide">{NAMES.download_pattern}
-        <input class="field" value={patternText} placeholder={o.download_pattern_default} spellcheck="false" oninput={(e) => { patternDraft = e.currentTarget.value; }} onchange={(e) => { const pattern = e.currentTarget.value.trim(); notices.attempt(change({ download_pattern: pattern === "" ? null : pattern }).finally(() => { patternDraft = null; })); }} /></label>
+        <input class="field" value={patternText} placeholder={o.download_pattern_default} spellcheck="false" oninput={(e) => { patternDraft = e.currentTarget.value; }} onchange={(e) => { const pattern = e.currentTarget.value.trim(); notices.attempt(change({ download_pattern: pattern === "" ? null : pattern }).then(() => { patternDraft = null; })); }} /></label>
       {#if preview !== undefined}
         <p class="wide preview" role="status">
           {#if preview.problem !== null && preview.problem !== undefined}<span class="problem">{preview.problem}</span>

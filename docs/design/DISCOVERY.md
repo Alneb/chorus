@@ -490,7 +490,8 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   off by default). It takes the curate scope: the files land in everybody's library.
 - **The list** is the table `download` (migration 0007), one row per song: `waiting` → `filed` →
   `done`, or `failed` with the reason. A failure that may pass is tried four times, ten minutes apart.
-  Cancelling a waiting one takes it off; a file it already became stays.
+  Cancelling a waiting one takes it off; one being filed finishes and its file is removed; a `filed`
+  row can't be taken off before its scan.
 - **The audio** comes from the cache, else it is fetched through it. ffmpeg copies the stream into its
   usual container without re-encoding (`original`: Opus `.opus`, AAC `.m4a`); a chosen format
   converts it when the container/codec differs (`opus` 160 kbps, `m4a` AAC 256 kbps, `mp3` 320 kbps;
@@ -502,15 +503,17 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   `chorus_domain::naming` parses and places the pattern (fields `source`, `albumartist`, `artist`,
   `album`, `title`, `year`, `disc`, `track`, `genre`; `[…]` dropped when empty; numbers padded
   `{track:02}`); `{source}` is the provider's folder (`YTMusic`, `SoundCloud`, …). Names are safe on
-  FAT (`SafeName`), and no file is ever written over. `POST /api/downloads/preview` (admin) shows an
+  FAT (`SafeName`) and never hidden, the same name twice is numbered (`Intro (2)`), and no file is ever
+  written over. Bandcamp streams go to `Bandcamp Streams/` (`Bandcamp/` holds purchases). `POST /api/downloads/preview` (admin) shows an
   example base path or why a pattern is refused; the Server page previews it as it is typed.
 - **Format setting:** `download_format` is the server default when an ask names none (`original` by
   default); a request may name another. Settings are in `GET /api/admin/settings` (journaled and
   undoable like the rest).
 - **The Downloads page** (web, curate): `GET /api/downloads` returns `read_only`, the queued rows
   (`waiting`, `filed`), history (`done`), failures with reason and attempts, the current download
-  `now` (step `resolving`/`fetching`/`converting`/`filing`, bytes of total, started at) and the
-  default `format`. It shows elapsed time and a cancel button while live, retries a failure
+  `now` (step `resolving`/`fetching`/`converting`/`filing`, bytes of total, elapsed time) and the
+  default `format`. The event socket pushes `now` and says when to read the list again
+  ([REFACTOR-downloads-live](../REFACTOR-downloads-live.md)). It shows elapsed time and a cancel button while live, retries a failure
   (`POST /api/downloads` with its recording and format), removes a row (`DELETE /api/downloads/{id}`)
   and clears `done` or `failed` rows (`POST /api/downloads/clear`). Rows link to the song's page. A
   read-only library shows why the queue waits. The TUI has no Downloads screen yet [G-420], and
@@ -527,9 +530,10 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
 - While a streamed song loads, the server keeps an in-memory board per stream: `resolving` (asking
   the provider), `fetching` (bytes so far of the total when known; the stream's length or range),
   and `failed` with its reason (kept 120 s so a player that just saw the audio fail can read it).
-  Successful streams leave when the body ends; a new request for the same song replaces the entry.
-- `GET /api/streams` returns those activities with track ids. The web player polls it while
-  `waiting` (every 400 ms) and shows “Asking <provider> where the audio is…”, “Fetching <bytes> of
+  A stream leaves when its body ends or its client does; failures are per listener too.
+- The event socket pushes the listener's own (`streams`); `GET /api/streams` answers them on request,
+  and everyone's to an administrator ([REFACTOR-downloads-live](../REFACTOR-downloads-live.md)). While
+  it waits for sound the web player shows “Asking <provider> where the audio is…”, “Fetching <bytes> of
   <total> (<n>%)…”, then the browser audio element's buffered percentage (“Buffering 42%”), or
   “Couldn’t play: <reason>” (also the notice when playback fails). The server's stream route and
   Subsonic's stream handler both feed the board. `Buffering %` from client-core's native player is
@@ -1432,3 +1436,4 @@ _Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a cont
 _Updated in session-020 — 2026-12-14 (the extractor's queue; `Busy` trips no breaker)._
 _Updated in session-020 — 2026-12-14 (downloads settings, name patterns, Downloads page, stream loading feedback)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the extractor's liveness and whose failure a breaker counts)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._

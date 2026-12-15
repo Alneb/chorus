@@ -1134,7 +1134,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Take a song off the list; one being fetched now stops. A file it already became stays. */
+        /**
+         * Take a song off the list; one being fetched now stops. Its file in the library stays. One
+         *     whose file waits for a scan is refused: without its place here it would join as another song.
+         */
         delete: operations["forget_download"];
         options?: never;
         head?: never;
@@ -3083,8 +3086,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET /api/streams`: what each playing stream is doing now — resolving at its provider,
-         *     fetching its bytes, or why it failed (the player's waiting words).
+         * `GET /api/streams`: what the caller's streams are doing now — resolving at their provider,
+         *     fetching their bytes, or why they failed. An administrator sees everybody's, their own first.
+         *     The event socket pushes the same to the listener as it changes.
          */
         get: operations["streams"];
         put?: never;
@@ -3848,6 +3852,7 @@ export interface components {
         };
         CopyEdit: {
             provenance?: components["schemas"]["Provenance"] | null;
+            service?: components["schemas"]["Service"] | null;
         };
         /** @enum {string} */
         CopyKind: "local" | "cached" | "remote" | "cd";
@@ -4171,6 +4176,11 @@ export interface components {
              * @description Bytes so far of this step's file.
              */
             bytes: number;
+            /**
+             * Format: int64
+             * @description Since it started, by the server's clock, when this was sent.
+             */
+            elapsed_ms?: number;
             recording: components["schemas"]["RecordingUid"];
             /** Format: int64 */
             started_at: number;
@@ -7236,6 +7246,15 @@ export interface components {
             progress?: components["schemas"]["ScanProgress"] | null;
             /** @enum {string} */
             type: "scan";
+        } | {
+            changed: boolean;
+            now?: components["schemas"]["DownloadNowDto"] | null;
+            /** @enum {string} */
+            type: "downloads";
+        } | {
+            items: components["schemas"]["StreamActivityDto"][];
+            /** @enum {string} */
+            type: "streams";
         };
         /** @enum {string} */
         TargetKind: "recording" | "release_group" | "release" | "artist";
@@ -10877,6 +10896,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             403: {
                 headers: {

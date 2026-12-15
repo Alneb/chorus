@@ -117,6 +117,36 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// Who set a copy's origin (`copy.origin_by`), weakest first: a later, weaker source never
+    /// overwrites a stronger one (docs/REFACTOR-downloads-live.md §Origin). A scan's guess from the
+    /// folder is re-read every scan; chorus's own download record knows the service for sure; the
+    /// owner's hand edit beats both.
+    pub enum OriginBy {
+        /// Read from the file's folder ([`Origin::infer`]); re-read at every scan.
+        Scan = "scan",
+        /// Chorus downloaded the file itself and recorded where from.
+        Download = "download",
+        /// The owner said so (a manual edit).
+        Owner = "owner",
+    }
+}
+
+impl OriginBy {
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Scan => 0,
+            Self::Download => 1,
+            Self::Owner => 2,
+        }
+    }
+
+    /// Whether `by` may replace an origin this source set: never a weaker source.
+    pub const fn yields_to(self, by: Self) -> bool {
+        by.rank() >= self.rank()
+    }
+}
+
 impl From<ProviderId> for Service {
     fn from(p: ProviderId) -> Self {
         match p {
@@ -217,6 +247,9 @@ impl Source {
             "deezer" => download(Service::Deezer),
             "tidal" => download(Service::Tidal),
             "download" | "listenbrainzrecommendation" => Some(Self::Download(None)),
+            // chorus's own downloads of Bandcamp's free streams (`download::source_folder`): a
+            // stream, never a purchase
+            "bandcampstream" => download(Service::Bandcamp),
             "bandcamp" => Some(Self::Purchase(Some(Service::Bandcamp))),
             "qobuz" => Some(Self::Purchase(Some(Service::Qobuz))),
             "itune" => Some(Self::Purchase(Some(Service::ITunes))),
@@ -308,6 +341,32 @@ mod tests {
         let verified = o(Provenance::RipVerified, None);
         assert_eq!(verified.moved_to(o(Provenance::Rip, None)), verified);
         assert_eq!(o(Provenance::Unknown, None).moved_to(generic), generic);
+    }
+
+    /// Review 2026-12-15 (watcher-origin B1): with the default pattern, a song chorus downloads
+    /// from any provider is read as a download from that provider, never a purchase (a free
+    /// Bandcamp stream once filed under `Bandcamp/` read as one).
+    #[test]
+    fn a_chorus_download_in_its_default_folder_reads_as_a_download() {
+        let pattern = crate::naming::NamePattern::parse(crate::download::DEFAULT_PATTERN).unwrap();
+        for p in ProviderId::ALL {
+            let facts = crate::naming::Facts {
+                source: crate::download::source_folder(*p),
+                title: "Song",
+                ..crate::naming::EXAMPLE
+            };
+            let path = LibPath::existing(pattern.place(&facts).display("mp3")).unwrap();
+            let found = Origin::infer(&path, Codec::Mp3);
+            assert_eq!(found, Origin { provenance: Provenance::Download, service: Some(Service::from(*p)) }, "{p}");
+        }
+    }
+
+    #[test]
+    fn a_weaker_source_never_overwrites_a_stronger_one() {
+        use OriginBy::{Download, Owner, Scan};
+        assert!(Scan.yields_to(Scan) && Scan.yields_to(Download) && Scan.yields_to(Owner));
+        assert!(!Download.yields_to(Scan) && Download.yields_to(Download) && Download.yields_to(Owner));
+        assert!(!Owner.yields_to(Scan) && !Owner.yields_to(Download) && Owner.yields_to(Owner));
     }
 
     #[test]

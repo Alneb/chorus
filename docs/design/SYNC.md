@@ -74,14 +74,14 @@ each). That works, but a client that mirrors data should rather:
 ## Push: `GET /api/events` (WebSocket)
 
 Requires the `library` scope at upgrade time: a bearer key header for apps, the cookie for the
-web. The server sends two messages:
+web. For the sync the server sends two messages:
 
 ```json
 {"type":"hello","latest":6919}      // once, on connect
 {"type":"changed","latest":6921}    // something this user may see was committed
 ```
 
-- **No data on the socket.** The client pulls `/api/sync` when told. A missed push only delays
+- **No synced data on the socket.** The client pulls `/api/sync` when told. A missed push only delays
   the pull, so reconnect logic stays trivial: reconnect, read `hello`, pull.
 - **Privacy:** before pushing, the server checks `has_changes_since(user, last_pushed)`, so one
   user's private activity never wakes another user's clients. Scope filtering is not applied to
@@ -94,6 +94,9 @@ web. The server sends two messages:
   scope closes the socket with **close code 4401** ("credentials no longer valid"). The test
   revokes the socket's own device and sees 4401 immediately: the revocation is itself a `Device`
   change, which triggers the re-check.
+- **What moves by itself** is sent whole: `downloads` (the download being made, and whether the list
+  changed) to curators, `streams` (the user's own loading streams) to the listener
+  ([REFACTOR-downloads-live](../REFACTOR-downloads-live.md)).
 - **Keep-alive:** a ping every 30 s (nginx drops idle WebSockets after 60 s by default).
 - Client messages are ignored for now. Chorus Connect adds its messages on this same socket.
 
@@ -120,3 +123,4 @@ _Updated in session-001 — 2026-12-08._
 - The client's algorithm (planner, page transactions, resumable snapshot, the change→action table) is in [CLIENT-CORE.md](CLIENT-CORE.md).
 
 _Updated in session-004 — 2026-12-09 (release changes on track-list edits)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
