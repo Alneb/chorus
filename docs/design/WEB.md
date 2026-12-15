@@ -158,7 +158,7 @@ art and the choices are in [REFACTOR-phone-ui.md](../REFACTOR-phone-ui.md).
 - **The phone** (item 11): the menu is a bottom sheet with its subject's name; touch targets are
   44 px; the Now page fills the screen with a close bar, the song's menu and a "Playing on"
   button; the mini player has a device button, and says "Playing on …" in the accent colour when
-  another device plays. Moving playback back to the phone depends on the server listing it as a
-  device [G-398]; checking it on a real phone and swipe gestures are still to do [G-397].
+  another device plays. Moving playback back to the phone works by the rules of [CONNECT](CONNECT.md) [G-398]; checking it on a real phone and swipe gestures are still to do [G-397].
 
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (§6: the owner's web feedback, as built)._
+_Updated in session-020 — 2026-12-15 (Connect by turns: `player/seat.ts`, `playhead.ts`, `wish.svelte.ts`; without the server)._

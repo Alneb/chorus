@@ -73,48 +73,64 @@ covered by a store test.
 
 ## The live hub (`chorus_services::connect`)
 
-Every open `/api/events` socket joins its user's room and immediately receives
-`welcome {endpoint}`, `devices {...}` and `player {...}`.
+Rebuilt in session 020 ([REFACTOR-connect](../REFACTOR-connect.md)). Every open `/api/events` socket joins its user's
+room and immediately receives `welcome {endpoint}`, `devices {...}` and `player {...}`.
 
 **Client → server** (text frames; they need the `playlists` scope; watching needs only `library`):
 ```json
-{"type":"announce","name":"desk TUI","can_play":true}       // appear in the device picker
-{"type":"state","playing":true,"position_ms":61000,"entry":4} // the player's state
-{"type":"command","target":null,"command":{"kind":"pause"}}  // remote control; null = the active player
-{"type":"transfer","to":7,"play":true}                        // the device picker
+{"type":"announce","name":"desk","can_play":true,"instance":"…"}  // appear in the picker
+{"type":"claim","position_ms":0,"entry":4}                        // the user pressed play here
+{"type":"ack","epoch":8}                                          // the answer to a `start`
+{"type":"state","epoch":8,"playing":true,"position_ms":61000,"entry":4,"volume":70}
+{"type":"command","target":null,"command":{"kind":"pause"}}       // null = the active player
+{"type":"transfer","to":7,"play":true,"position_ms":61000}        // the device picker
 ```
-Remote commands are `play`, `pause`, `seek{position_ms}`, `next`, `previous` and `volume{percent}`.
+Remote commands: `play`, `pause`, `seek{position_ms}`, `next`, `previous`, `volume{percent}`, and `play_entry{entry}`
+(a remote picked a song: read the queue again and play its current entry).
 
 **Server → client:**
 ```json
 {"type":"welcome","endpoint":7}
-{"type":"devices","endpoints":[{"id":7,"name":"desk TUI","device":11,"can_play":true}]}
-{"type":"player","active":7,"playing":true,"position_ms":61000,"at":1796…,"entry":4}
-{"type":"command","from":3,"command":{"kind":"start","position_ms":61000,"play":true}}
+{"type":"devices","endpoints":[{"id":7,"name":"desk","can_play":true,"presence":"online"}]}
+{"type":"player","active":7,"moving_to":null,"epoch":8,"playing":true,"position_ms":61000,"at":1796…,"entry":4,"volume":70}
+{"type":"command","from":3,"command":{"kind":"start","epoch":9,"position_ms":61000,"play":true}}
+{"type":"failed","failure":{"kind":"no_answer","device":"Phone"}}
 {"type":"error","message":"…"}   // a refused message; the socket stays open
 ```
-The sync messages `hello` and `changed` share the socket (SYNC.md).
 
-**Rules:**
-- **State from the active endpoint** is the player's state, broadcast to the user's other connections. A report that
-  goes from playing to paused also saves the position.
-- **Takeover ("play here"):** a `state` with `playing: true` from a non-active endpoint that can play makes it
-  active. The old player gets `stop`. A *paused* report from a non-active endpoint is refused (`NotAPlayer`), so an
-  idle device can't steal the player just by existing.
-- **Transfer:** the target must have announced `can_play`. The old player gets `stop`. The new one gets
-  `start{position_ms, play}`, with the position extrapolated to now if it was playing. The position is saved.
-- **Commands** are forwarded to the target (default: the active player). The player executes them and reports its new
-  state. The server relays only; the player stays the authority on transport. A track change is a queue `jump` edit,
-  sent by the player over REST.
-- **Wire shape of `command`:** one flat object with one `kind`. `Command` is an untagged union of `Handoff` (`start`, `stop`) and the
-  relayed `Remote`; an earlier tagged variant wrote `kind` twice (see [OPENAPI.md](OPENAPI.md), bug 1).
-- **`start`/`stop` can't be forged:** clients may only send the `Remote` type, which has no such variants (a serde
-  test proves a forged `start` is refused).
-- **The player disconnecting** sets `active: null`, `playing: false` and saves the position. Leaving always runs,
-  however the socket ended (close, error, revocation 4401).
-- **Backpressure:** each connection has a bounded outbox of 64 messages with `try_send`. A stuck client loses messages
-  instead of growing server memory. Most messages are snapshots, so the next one repairs the gap.
+### The session (`connect/session.rs`, pure)
+```
+Idle ──claim──► Active{who, epoch} ──transfer──► Handing{from, to, epoch, deadline}
+                     ▲                               │ ack from `to`: `from` gets `stop`
+                     └───────────────────────────────┘ no ack in time: `from` goes on, in a new turn
+```
+- **A turn (epoch)** is a number that only grows. `start`, `stop`, `ack` and `state` carry it; one from an older turn is
+  ignored. That is how two handoffs in a row, or a report that was still on its way, can't undo each other.
+- **Claim ("play here")** takes effect at once: the user is at that device. The old player gets `stop`.
+- **Transfer** asks first. The old player plays on until the new one answers. Without an answer within 5 s nothing moves, and the
+  user's devices are told (`failed`).
+- **A device is its `instance`**, an id its client makes when it starts, not its socket. When a connection *breaks*, the
+  device shows as `reconnecting` and stays the player for 15 s; back in time, it has its old endpoint id again. A client
+  that closes its socket has left, except with code 4000, which means that a new connection takes its place.
+- **Silence.** The server pings every 10 s and counts a socket dead after 25 s without a word.
+- **A player paused for ten minutes** is let go: its position is saved and no device is shown as playing.
+- **Nothing is dropped.** A client whose outbox (256) is full is disconnected and starts over from the snapshots, instead
+  of missing a message.
+- **`start`/`stop` can't be forged:** clients may only send the `Remote` type, which has no such variants.
+- **The position** is sent as of the moment of sending; a client runs it on from its arrival. It is saved on pause, on a
+  transfer and when the player goes.
 - **Rooms are per user.** Another user's room is never touched (tested).
+
+### What a client keeps
+Its **seat**: *remote*, *claiming* (play was pressed, the server hasn't confirmed) or *player* in a turn. The rules are
+`connect/seat.rs` in client-core and `web/src/lib/player/seat.ts` in the page; both must answer
+`crates/chorus-client-core/tests/connect-examples.json` alike. Change a rule there first.
+- A device that was cut off and still sounds says so when it is back; the server makes it the player again or tells it
+  to stop.
+- A `start` or `stop` sent before the server heard our claim is ignored: the user's press is newer.
+
+Tests: `connect/session.rs` and `connect/tests.rs` (racing handoffs, a phone dropping off Wi-Fi, no sockets), and
+`crates/chorus-api/tests/it/connect.rs` and `crates/chorus-client-core/tests/it/connect.rs` (real sockets).
 
 ## Known limits, accepted
 - A position saved before the user's first queue edit has no row to land in (`UPDATE` matches nothing). There is
@@ -127,7 +143,7 @@ The sync messages `hello` and `changed` share the socket (SYNC.md).
 - Shuffle isn't built yet. Its design, with the two-layer queue (context + user queue) that replaces this flat
   queue, is [SHUFFLE.md](SHUFFLE.md): a stored seed + permutation per pass, three algorithms (pure, spread,
   weighted), the QueueOp changes and their Connect sync semantics. [G-015, G-113, G-150–G-156]
-- Volume is relayed but not part of `PlayerView`. [G-016]
+- ~~Volume is relayed but not part of `PlayerView`.~~ Built in session 020: the player reports it. [G-016]
 
 _Updated in session-001 and session-002 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (migrations squashed)._
@@ -136,3 +152,4 @@ _Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers i
 
 **Two layers (session 013, SHUFFLE.md):** the queue is now Spotify's context + user queue. `Append` and `PlayNext` go to the user queue (end / front), which plays before the rest of the context and survives a new context; `Replace` starts a context of plain tracks and keeps the user queue; `Move` reorders only the user queue (a context entry moved there is promoted); new ops `PlayContext`, `Advance`/`Previous` (conditional on what plays now), `SetShuffle`, `ClearUserQueue`. `GET /api/queue` keeps the flat `entries`/`current` view and adds `state`, the whole two-layer document, which client-core's provisional queue uses so an offline replay matches the server [G-113, G-151].
 _Updated in session-013 — 2026-12-11 (two-layer queue)._
+_Updated in session-020 — 2026-12-15 (the hub rebuilt: turns, answered handoffs, devices that outlive a connection)._

@@ -482,16 +482,21 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 - A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests, checked by size (and a hash once the server exposes one).
 - `TrackSource` prefers a local file, so offline playback needs no change in the player.
 
-## Connect client (`connect`) — built; uses CONNECT.md as is
+## Connect client (`connect`) — built; rebuilt in session 020 by CONNECT.md
 
-One `/api/events` socket per running client (`tokio-tungstenite`, rustls like reqwest). It translates; the player stays the authority on transport.
-- **On connect:** `announce{name, can_play: true}`. Reconnects with backoff (1 s doubling to 60 s), announcing again, because the server forgets endpoints. While disconnected, the player is told nobody else is active.
-- **`player` messages** update `ConnectView` (the device picker, "Playing on X") and tell the actor `OtherPlayer(bool)`. While another endpoint plays and nothing plays here, **edits only edit the queue**: the active player follows it through sync. That is the owner's "nothing jumps devices by surprise".
-- **Commands:** relayed remote control becomes ordinary player commands. `start{position_ms, play}` fetches the server's queue, `Adopt`s it, then `StartAt{at, play}`. `stop` stops the player; its `ended{stopped}` is the play event.
-- **`state` out:** sent on every transport or entry change, and every 10 s while this endpoint is active. From a non-active endpoint it is sent only when playing (a paused report would be refused), and that report *is* the takeover. `Loading` is never reported (it would flicker "paused").
-- **UI calls:** `ConnectHandle::{command, transfer, play_here}`. "Play here" starts the queue's current entry at the active player's position, extrapolated with its `at`.
-- **`hello`/`changed`** wake the session's sync loop, which runs a sync pass and hands a refetched queue to the player.
-- **Test** `two_clients_hand_playback_over`: two devices of one user over real sockets to an in-process chorusd. A plays; B is a remote whose edit A follows; B's `next` skips A; B transfers to itself (A stops, B plays the same entry); A takes over with "play here" (B stops). The play events of both are checked. Run 15 times in a row without a flake.
+One `/api/events` socket per running client. It translates; the player stays the authority on transport.
+- **The seat** (`connect/seat.rs`, pure): whether this device is the player, and what it must say. Its examples are
+  shared with the web page ([CONNECT.md §What a client keeps](CONNECT.md#what-a-client-keeps)).
+- **Connection.** Reconnects with backoff and announces the same `instance`. `ConnectHandle::awake()` (the app came to
+  the front, or the network changed) pings at once, and reconnects if nothing answers.
+- **`ConnectView`**: devices, the player, whether we are connected, what failed, and the queue's **`Standing`**:
+  `Checking` (asking the server), `Remembered` (from the last time, no server) or `Current`. A UI must not show a
+  *checking* queue's song as what plays.
+- **The queue is read on its own** on connecting and whenever the player's entry isn't the one we know, not only with the
+  library's sync. A failing sync therefore can't leave yesterday's queue.
+- **A remote loads nothing:** while another device plays, edits only edit the queue, and a paused song from before is let go.
+- **Tests:** `tests/it/connect.rs` over real sockets, among them `yesterdays_queue_is_replaced_even_while_the_library_cannot_sync`
+  and `handing_over_and_straight_back_ends_where_the_user_said`.
 
 ## Session, library, playing (session 010) — built
 
@@ -577,3 +582,4 @@ _Updated after session-017 — 2026-12-13 (the Discover home; albums and artists
 _Updated in session-020 — 2026-12-14 (downloads clear and pattern preview; stream loading feedback)._
 _Updated in session-026 — 2026-12-15 (a page's Retry failures are asked again in place; far-behind mirrors snapshot)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
+_Updated in session-020 — 2026-12-15 (Connect by turns; the queue's standing)._

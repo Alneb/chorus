@@ -152,6 +152,13 @@ The owner was asleep, so the three open questions above took their **defaults** 
 Measurements are in docs/design/PERF.md §First sync: the five snapshot walks 10.7 s → 0.9 s on the server (debug), the whole first sync 17.2 s → 2.45 s (debug; 1.7 s with a release server), the first albums on screen 0.3–0.5 s after start instead of at the end, and a second start reads the library from the kept mirror in about 0.13 s.
 
 _Written in session-007 — 2026-12-09._
+## Flat pages (session 020)
+The app's player bar and its album and artist pages read the flat routes (`/api/library/tracks/{id}`, `albums`,
+`albums/{id}`, `artists`, `artists/{id}`). Without the server `crates/chorus-client-core/src/flat.rs` puts those answers
+together from the mirror's documents. They are derived, not mirrored, and say less: no loudness, and URLs without a
+signature. `flat_pages_agree` in the parity test holds them to the server's answers. Sorted or filtered lists still need
+the server.
+
 _Updated in session-008 — 2026-12-10 (as built)._
 _Updated in session-008 — 2026-12-10 (outbox and client)._
 _Updated in session-008 — 2026-12-10 (offline search)._
@@ -159,3 +166,4 @@ _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" item
 
 _Updated in session-012 — 2026-12-11 (owner-request audit: the three questions answered; the owner confirmed the defaults)._
 _Updated in session-012 — 2026-12-10 (first sync: batched snapshot pages, totals, progressive display)._
+_Updated in session-020 — 2026-12-15 (flat pages)._

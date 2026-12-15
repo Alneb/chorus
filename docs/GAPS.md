@@ -56,26 +56,26 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 17 | 57 |
 | B: discovery (M8 stream tier) | 17 | 18 | 26 | 61 |
-| C: TUI (rest of M3) | 34 | 14 | 21 | 69 |
-| D: web (M6) | 15 | 10 | 25 | 50 |
+| C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
+| D: web (M6) | 16 | 9 | 25 | 50 |
 | E: clean and complete (M4 + M5) | 9 | 6 | 40 | 55 |
-| F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 109 | 56 | 166 | 331 |
+| F: later milestones (M7, M9–M14) | 3 | 1 | 35 | 39 |
+| **all** | 113 | 55 | 163 | 331 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
-| M3 | 35 | 15 | 11 | 61 |
+| M3 | 36 | 15 | 10 | 61 |
 | M4 | 11 | 8 | 22 | 41 |
 | M5 | 2 | 0 | 18 | 20 |
-| M6 | 11 | 9 | 25 | 45 |
+| M6 | 12 | 8 | 25 | 45 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 15 | 26 | 58 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
-| M12 | 0 | 1 | 9 | 10 |
+| M12 | 2 | 1 | 7 | 10 |
 | M14 | 1 | 0 | 4 | 5 |
 | none (cross-cutting) | 8 | 2 | 5 | 15 |
 
@@ -99,7 +99,7 @@ would belong to.
 | G-013 | missing | M1 | C | A bootstrap config file (`chorusd.toml`: database path, listen address, secrets) with flags overriding it (owner, sessions 005 and 007) | [ROADMAP](ROADMAP.md) |
 | G-014 | missing | M6 | D | Track details embedded in the queue DTO, if the web UI wants them | [CONNECT](design/CONNECT.md) |
 | G-015 | partial | M3 | C | Shuffle: its own design pass first (the shared queue, exclusions, ratings, smart orders, prior art), then built | [CONNECT](design/CONNECT.md), [TUI](design/TUI.md), [research/07](research/07-m3-clients.md), [ROADMAP](ROADMAP.md) |
-| G-016 | missing | M3 | C | Volume as part of Connect's `PlayerView` | [CONNECT](design/CONNECT.md) |
+| G-016 | done | M3 | C | Volume as part of Connect's `PlayerView` **Done (session 020):** the player reports its volume with its state | [CONNECT](design/CONNECT.md) |
 | G-017 | done | M4 | E | Audio hashes and fingerprints (`Fingerprinter`: fpcalc; AcoustID key from 2027-01-01); finding a file moved and retagged at once Written in session 017, not compiled yet: `hearing.rs` (`Ears`, `hear_pass`), `audio_facts.rs`, AcoustID on demand (`acoustid.rs`, `Metadata::identify`), FINGERPRINTS.md. Comparing fingerprints is G-072 | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-018 | missing | M4 | E | Artist relations filled (MusicBrainz, curation) and artist families | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-019 | missing | M4 | E | Versions and works filled (`recording_relation`, `work`) and the "same song" view | [IDENTITY](design/IDENTITY.md) |
@@ -109,7 +109,7 @@ would belong to.
 | G-023 | missing | M1 | D | A playlist's history of renames, folder moves and member changes | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-024 | missing | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-025 | missing | M3 | C | Offline playlist editing beyond entries (owner: wanted, not a priority) | [MIRROR](design/MIRROR.md) |
-| G-026 | missing | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC | [MIRROR](design/MIRROR.md) |
+| G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |
 | G-027 | missing | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline | [MIRROR](design/MIRROR.md) |
 | G-028 | missing | M1 | A | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator | [PERF](design/PERF.md) |
 | G-029 | partial | M1 | A | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the first index build after start-up | [ROADMAP](ROADMAP.md) |
@@ -394,10 +394,10 @@ would belong to.
 | G-395 | missing | M6 | D | An album page with songs that aren't here (the full album from the services) ignores the chosen sort | [WEB](design/WEB.md) |
 | G-396 | missing | M6 | D | The source mark shows the copy that plays by default; a song with both a file and a stream doesn't say it has both, and a listen shows its song's source today, not what played then | [WEB](design/WEB.md) |
 | G-397 | missing | M6 | D | The phone layout checked on a real phone and in the Android app (only headless screenshots so far); swipe gestures (down to close the player, sideways on a song row) | [WEB](design/WEB.md) |
-| G-398 | partial | M6 | D | Connect on the phone: the picker, the mini player's device button and the Now page's "Playing on" are built; moving playback back to the phone depends on the server listing it as a device after a handoff | [WEB](design/WEB.md) |
+| G-398 | done | M6 | D | Connect on the phone: the picker, the mini player's device button and the Now page's "Playing on" are built; moving playback back to the phone depends on the server listing it as a device after a handoff **Done (session 020):** devices outlive a broken connection and handoffs are answered; to be confirmed on the owner's phone | [WEB](design/WEB.md) |
 | G-399 | missing | M6 | D | Sorting History orders only the listens loaded so far (the newest 500 and each "Show older"): a sort over all of them needs a server order | [WEB](design/WEB.md) |
 | G-400 | partial | M12 | F | The desktop Flatpak's CI job (`release.yml` `flatpak`) has not run on GitHub yet; after its first green run its bundle becomes a required release file | [APP](design/APP.md) |
-| G-401 | missing | M12 | F | The desktop app turns on client-core's `media-keys` (MPRIS, media keys); the Flatpak already grants `org.mpris.MediaPlayer2.chorus` | [APP](design/APP.md) |
+| G-401 | done | M12 | F | The desktop app turns on client-core's `media-keys` (MPRIS, media keys); the Flatpak already grants `org.mpris.MediaPlayer2.chorus` **Done (session 020):** `apps/chorus/src/desktop.rs`, with the cover | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | A signed Flatpak repository (GitHub Pages, as Atlas's `flatpak-repo.yml`) so `flatpak update` brings each release; today a bundle is installed by hand | [APP](design/APP.md) |
 | G-403 | missing | M12 | F | Flathub: an app id under a domain the publisher controls (`io.github.alneb.Chorus`, which also renames the GTK id and Android package) and a from-source build with vendored cargo and npm sources | [APP](design/APP.md) |
 | G-404 | missing | M12 | F | An aarch64 desktop app (.deb, .rpm, AppImage, Flatpak): the desktop job builds x86_64 only | [APP](design/APP.md) |
