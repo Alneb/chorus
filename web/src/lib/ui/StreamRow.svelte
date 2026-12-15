@@ -12,6 +12,9 @@
   import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
+  import { albumTo, songTo } from "./links";
+  import To from "./To.svelte";
+  import { router } from "../router.svelte";
 
   interface Props {
     title: string;
@@ -57,15 +60,17 @@
   };
 </script>
 
-<li class="song" class:now={t !== undefined && player.track?.id === t.id} class:busy oncontextmenu={more}>
+<li class="song-row" class:now={t !== undefined && player.track?.id === t.id} class:busy oncontextmenu={more}>
   <button type="button" class="pic" aria-label="Play {title}" disabled={busy} onclick={play}>
     {#if number !== undefined}<span class="number figures soft">{number ?? "–"}</span>{:else}<Cover url={t?.cover_url ?? cover} name={album === null || album === "" ? title : album} size={40} />{/if}<span class="p"><Icon name="play" fill size={15} /></span>
   </button>
   <span class:wide={!album}>
-    <button type="button" class="title cut" title={title} disabled={busy} onclick={play}>{title}<Latin text={title} /></button>
+    <!-- The title goes to the song's page (links.ts), once the song has its place; a first click gives it one. -->
+    {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}>{title}<Latin text={title} /></To></span>
+    {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}>{title}<Latin text={title} /></button>{/if}
     <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
   </span>
-  {#if album}<span class="soft cut album">{album}</span>{/if}
+  {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{/if}
   <span class="soft cut from">{busy ? "Getting it ready…" : from}</span>
   {#if t === undefined}
     <button type="button" class="round heart" aria-label="Love {title}" disabled={busy} onclick={() => { notices.attempt(use((x) => { marks.love({ kind: "recording", id: x.recording }, true); })); }}><Icon name="heart" size={18} /></button>

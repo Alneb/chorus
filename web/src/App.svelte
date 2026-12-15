@@ -7,6 +7,7 @@
   import PasswordLogin from "./lib/PasswordLogin.svelte";
   import { prefs } from "./lib/prefs.svelte";
   import { resolveEntry, SIGNED_OUT, type Entry } from "./lib/session";
+  import SignInFrame from "./lib/SignInFrame.svelte";
   import Shell from "./Shell.svelte";
 
   let entry: Entry | undefined = $state();
@@ -49,52 +50,27 @@
 {#if entry?.kind === "signed-in"}
   <Shell me={entry.me} />
 {:else if appSignIn}
-  <main>
-    <div>
-      <h1>chorus</h1>
-      <AppSignIn />
-    </div>
-  </main>
+  <SignInFrame><AppSignIn /></SignInFrame>
 {:else if entry !== undefined}
-  <main>
-    <div>
-      <h1>chorus</h1>
-      {#if entry.kind === "redirect" && window.location.pathname === SIGNED_OUT}
-        {@const to = entry.to}
-        <p>You're signed out of chorus.</p>
-        <button type="button" onclick={() => { window.location.assign(to); }}>Sign in again</button>
-      {:else if entry.kind === "redirect"}
-        <p>Taking you to the sign-in page…</p>
-      {:else if entry.kind === "password-form"}
-        <PasswordLogin />
-      {:else}
-        <p role="alert">{entry.message}</p>
-        <button type="button" class="quiet" onclick={() => { window.location.reload(); }}>Try again</button>
-      {/if}
-    </div>
-  </main>
+  <SignInFrame>
+    {#if entry.kind === "redirect" && window.location.pathname === SIGNED_OUT}
+      {@const to = entry.to}
+      <p>You're signed out of chorus.</p>
+      <button type="button" class="go" onclick={() => { window.location.assign(to); }}>Sign in again</button>
+    {:else if entry.kind === "redirect"}
+      <p>Taking you to the sign-in page…</p>
+    {:else if entry.kind === "password-form"}
+      <PasswordLogin />
+    {:else}
+      <p role="alert">{entry.message}</p>
+      <button type="button" class="quiet" onclick={() => { window.location.reload(); }}>Try again</button>
+    {/if}
+  </SignInFrame>
 {/if}
 
 <style>
-  main {
-    display: grid;
-    place-items: center;
-    height: 100dvh;
-    padding: 20px;
-  }
-  div {
-    display: grid;
-    gap: 18px;
-    width: min(100%, 380px);
-    padding: 34px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--panel);
-  }
-  h1 {
-    font-size: 46px;
-  }
-  .quiet {
+  .quiet,
+  .go {
     justify-self: start;
   }
 </style>

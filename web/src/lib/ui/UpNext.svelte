@@ -9,6 +9,8 @@
   import { drag, songDrop } from "./drag.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
+  import { onLink } from "./links";
+  import SongNames from "./SongNames.svelte";
 
   let room = $state(30);
   /** Songs drop before another one the user queued; the list's own order stays as it is. */
@@ -58,11 +60,13 @@
     ondrop={(ev) => { if (dragged === undefined) return; ev.preventDefault(); ev.stopPropagation(); player.move(dragged, e.id); dragged = over = undefined; drag.end(); }}
     oncontextmenu={(ev) => { if (t !== undefined) more(ev, e, t); }}
   >
-    <button type="button" class="song" onclick={() => { player.jump(e.id); }} disabled={t === undefined}>
-      <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></span>
-      <span><b class="cut">{t?.title ?? "…"}</b><small class="cut">{t?.artist ?? ""}</small></span>
+    <!-- The cover (and on a phone the row) plays it; the names go to their pages (links.ts). -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <span class="song" onclick={(ev) => { if (t !== undefined && !onLink(ev)) player.jump(e.id); }}>
+      <button type="button" class="pic" aria-label="Play {t?.title ?? ''}" disabled={t === undefined} onclick={(ev) => { ev.stopPropagation(); player.jump(e.id); }}><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></button>
+      {#if t === undefined}<b>…</b>{:else}<SongNames {t} album={false} />{/if}
       <small class="figures">{clock(t?.duration_ms)}</small>
-    </button>
+    </span>
     {#if t !== undefined}
       <button
         type="button"
@@ -131,10 +135,9 @@
     grid-template-columns: 40px 1fr auto;
     gap: 11px;
     align-items: center;
+    min-width: 0;
     padding: 5px 0 5px 8px;
-  }
-  .song:disabled {
-    opacity: 1;
+    cursor: default;
   }
   .pic {
     --cover-radius: 6px;

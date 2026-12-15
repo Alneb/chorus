@@ -7,6 +7,8 @@
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
   import Icon from "./Icon.svelte";
+  import { artistTo } from "./links";
+  import To from "./To.svelte";
 
   /** `owned`: says so, where albums that aren't here stand beside it. */
   const { album, note, owned = false }: { owned?: boolean; album: Pick<Album, "id" | "name" | "artist" | "cover_url"> & { artist_id?: Album["artist_id"] }; note?: string | undefined } = $props();
@@ -37,10 +39,30 @@
     <a href={href({ page: "album", id: album.id })}><b class="cut">{album.name}<Latin text={album.name} /></b></a>
     <button type="button" class="round dots" aria-label="More about {album.name}" onclick={more}><Icon name="more" size={18} /></button>
   </span>
-  <small class="cut">{note ?? album.artist}</small>
+  <small class="cut">{#if note === undefined}<To to={artistTo(album.artist_id)}>{album.artist}</To>{:else}{note}{/if}</small>
 </div>
 
 <style>
+  /* The whole card opens the album (a tap on a phone, owner's choice); a long press or right
+     click gives its menu; Play and "…" sit above the link. */
+  .card {
+    position: relative;
+  }
+  .name a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .play,
+  .dots,
+  .owned {
+    z-index: 1;
+  }
+  /* The artist's name goes to the artist, above the card's own link. */
+  small :global(a) {
+    position: relative;
+    z-index: 1;
+  }
   .pic {
     position: relative;
     margin-bottom: 9px;

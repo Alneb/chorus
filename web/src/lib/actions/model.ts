@@ -164,6 +164,22 @@ function playlist(p: Playlist, can: Can): Action[] {
   return out;
 }
 
+/** Its name over its menu (a phone's menu sheet says what it is about). */
+export function subjectName(s: Subject): string {
+  switch (s.kind) {
+    case "songs":
+      return s.tracks.length === 1 ? (s.tracks[0]?.title ?? "") : `${String(s.tracks.length)} songs`;
+    case "listen":
+      return s.listen.title;
+    case "album":
+      return s.album.name;
+    case "artist":
+      return s.artist.name;
+    case "playlist":
+      return s.playlist.name;
+  }
+}
+
 /** What can be done with it, in the menu's order. */
 export function actionsFor(s: Subject, can: Can): Action[] {
   const all = s.kind === "songs" ? (s.tracks.length === 0 ? [] : songs(s.tracks, s.place, can))
