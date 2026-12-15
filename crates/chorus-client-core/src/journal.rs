@@ -229,15 +229,16 @@ fn evidence_word(e: &Evidence) -> String {
             format!("lengths {:.1} s apart", f64::from(u32::try_from(*delta_ms).unwrap_or(u32::MAX)) / 1000.0)
         }
         Evidence::SharedRecordings { count } => format!("{count} shared songs"),
-        Evidence::EditionWord => "an edition word".to_owned(),
-        Evidence::SameAlbum => "same album, one has no track number".to_owned(),
-        Evidence::Compilation => "one is from a compilation".to_owned(),
         Evidence::SameFolder { .. } => "same folder".to_owned(),
         Evidence::Tracks { agreeing, of } => format!("{agreeing} of {of} tracks agree"),
         Evidence::Barcode { .. } => "same barcode".to_owned(),
-        Evidence::User => "a person decided".to_owned(),
-        Evidence::Download => "the file was made from its stream".to_owned(),
         Evidence::Claim { source, .. } => format!("{source}'s value"),
+        Evidence::EditionWord
+        | Evidence::SameAlbum
+        | Evidence::Compilation
+        | Evidence::LiveAlbum
+        | Evidence::User
+        | Evidence::Download => e.phrase().unwrap_or_default().to_owned(),
     }
 }
 

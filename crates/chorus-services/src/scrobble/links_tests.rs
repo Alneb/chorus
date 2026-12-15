@@ -211,7 +211,7 @@ async fn streams_are_looked_up_after_musicbrainz_and_a_failure_is_retried_sooner
     tx.note_text_lookup(w.user, &known.key(), StreamLookup::NoResult).await.unwrap();
     tx.note_text_lookup(w.user, &often.key(), StreamLookup::Failed).await.unwrap();
     tx.commit().await.unwrap();
-    assert!(due(never).await.is_empty());
+    assert_eq!(due(never).await, [] as [chorus_domain::listen::MessyKey; 0]);
     assert_eq!(due(RetryBefore { answered: long_ago, failed: later }).await, [often.key()]);
 }
 

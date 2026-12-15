@@ -27,6 +27,7 @@ export function evidence(e: Schemas["Evidence"]): string {
     case "isrc": return `same recording code ${e.value}`;
     case "same_album": return "on one album, one of them without a track number";
     case "compilation": return "one of them is from a compilation";
+    case "live_album": return "only one of them is from a live album";
     case "barcode": return `same barcode ${e.value}`;
     case "text": return `same name “${e.core}”`;
     case "duration": return e.delta_ms === 0 ? "same length" : `lengths ${(Math.abs(e.delta_ms) / 1000).toFixed(1)} s apart`;

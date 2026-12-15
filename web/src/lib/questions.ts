@@ -39,6 +39,7 @@ function said<K extends Schemas["Evidence"]["kind"]>(r: Review, kind: K): Eviden
 
 function sortOf(r: Review): Sort {
   if (r.kind === "merge_recordings") {
+    if (said(r, "live_album") !== undefined) return { key: "song-live", title: "One is from a live album", why: "The name fits and the length nearly does, so it may be a concert or the studio recording. Listen to both to tell." };
     const length = said(r, "duration");
     if (length === undefined) return { key: "song-unknown", title: "Same name, but one length isn’t known", why: "Listen to both to tell." };
     if (Math.abs(length.delta_ms) <= SAME_LENGTH_MS) return { key: "song-code", title: "Same name and length, released apart", why: "Each has a release code of its own. That is usually a reissue of the same recording, sometimes a new mix." };
