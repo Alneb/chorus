@@ -31,6 +31,7 @@
 - [design/APP.md](design/APP.md) — the desktop and Android app: Tauri around the web UI, the core plays and keeps music offline, the connect screen, one signing key, the Linux Flatpak
 - [design/ICON.md](design/ICON.md) — the icon (three voices rising into one note): the master SVGs, `docs/scripts/icons.sh` making every size (Tauri, Android adaptive, web favicon), how it was chosen
 - [REFACTOR-phone-ui.md](REFACTOR-phone-ui.md) — the web UI on a phone and the owner's web notes of 2026-12-14: names as links, the source mark, one sort control, header order, history, Connect on the phone; prior art and choices
+- [REFACTOR-identification.md](REFACTOR-identification.md): why songs stayed "being identified", when two recordings are one (`rules-v2`), and the Tidy up page.
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
 - [REFACTOR-downloads-live.md](REFACTOR-downloads-live.md) — downloads and loading streams pushed over the event socket instead of polled, a copy's origin ranked by who set it (scan, download, owner), a download's life; prior art (Lidarr, Navidrome, beets)
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
@@ -86,6 +87,7 @@
 - [research/13-discovery.md](research/13-discovery.md): B0 survey: a broad survey of discovery methods (CF and ListenBrainz's ALS, the artist graph, release radar, human curation, audio content, serendipity) with what we take and avoid; tuna's LB playlist sync; YouTube Music/yt-dlp/Bandcamp/SoundCloud measured; the Rust `yt-dlp` crate vs our update + canary + rollback; **the Spotify Parquet mirror measured: remote lookups not viable** (6.5 GiB per ISRC lookup; tier sizes exact); the search-quality baseline.
 - [research/19-stream-speed.md](research/19-stream-speed.md): how fast search and resolve are (p50/p95, cold/warm), Rust vs Python (PyO3, ytmapi-rs, the `yt-dlp` and `youtube_dl` crates, deno vs QuickJS measured), the decision (native InnerTube search, yt-dlp sidecar for resolve, URL cache, pre-resolve, warm-up), and the search-quality eval on the owner's history.
 - [research/20-blending-recommendations.md](research/20-blending-recommendations.md): how ranked lists of several recommenders are fused, and what chorus takes.
+- [research/21-identification-and-matching.md](research/21-identification-and-matching.md): how beets, Picard, Lidarr and Navidrome decide that two things are the same, and what chorus takes.
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): the design, §13's corrections to IDENTITY.md, §14's steps with A2–A5 "as built" notes
 - [REFACTOR-public-ids.md](REFACTOR-public-ids.md) — A6 step 1: uuids on the wire (API and Subsonic), 308 for merged ids, `retired_uid` so deletes still name their uuid
 - [REFACTOR-scrobble-accounts.md](REFACTOR-scrobble-accounts.md) — several scrobble accounts per person, each a protocol at an address (listenbrainz.org, Koito, Libre.fm…), optional backfill: design, decisions while building, tests
@@ -174,3 +176,4 @@ _Updated in session-020 — 2026-12-14 (REFACTOR-backend-feedback.md)._
 
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (REFACTOR-phone-ui)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (REFACTOR-identification)._

@@ -89,7 +89,7 @@ Neither copy can drift alone: both are tested against `crates/chorus-client-core
 - **Genres** [G-200]: a page of all, and one per genre with its albums, songs and a mix.
 - **History in four parts** [G-086]: what was played (a listen can be deleted, also at the services that allow it), statistics, loved and rated, and unknown songs: texts without a song, linked by choosing one, and doubtful links to confirm. An unlinked listen still counts in the statistics.
 - **Scrobbling in Settings** [G-050]: accounts and importing a history. The answer to an import comes before the files are read, so the page asks for the progress until it is done.
-- **Tidy up** [G-204, G-305 part], for those who may correct the library: the open questions with what speaks for them (the surest at once), every change with its undo, how a line of artists is read. "Correct it…" in a song's, album's or artist's menu opens one page with its details, editions or songs, merging with its double, splitting, and what each source says.
+- **Tidy up** [G-204, G-305 part], for those who may correct the library: the open questions, those that are alike together with one answer for all, each with both sides (picture, play, album, year, length) and keys Y, N, L, 1, 2 ([REFACTOR-identification](../REFACTOR-identification.md) §3), every change with its undo, how a line of artists is read. "Correct it…" in a song's, album's or artist's menu opens one page with its details, editions or songs, merging with its double, splitting, and what each source says.
 - **Server** [G-206], for administrators: music folders and scans (progress over the event socket), people, the server's settings with undo, stream sources and their updates, background work, everybody's apps.
 - **Quiet reloads:** a page asks again for what changed and shows what it has meanwhile. The server's
   own background work (loudness, lyrics) changes songs for hours, so it counts at most every half
@@ -162,3 +162,5 @@ art and the choices are in [REFACTOR-phone-ui.md](../REFACTOR-phone-ui.md).
   device [G-398]; checking it on a real phone and swipe gestures are still to do [G-397].
 
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (§6: the owner's web feedback, as built)._
+
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (Tidy up)._
