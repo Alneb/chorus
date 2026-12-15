@@ -1,6 +1,6 @@
 import type { Track } from "./data";
 
-export { clock } from "./view";
+export { clock } from "./view.ts";
 
 /** "33 minutes", "5 hours". */
 export function span(ms: number): string {

@@ -14,6 +14,7 @@
   import Source from "./Source.svelte";
   import To from "./To.svelte";
   import Position from "./Position.svelte";
+  import StreamNotice from "./StreamNotice.svelte";
   import Transport from "./Transport.svelte";
 
   const { phone }: { phone: boolean } = $props();
@@ -44,6 +45,7 @@
     <button type="button" class="round" aria-label="Next" disabled={t === undefined} onclick={player.next}>
       <Icon name="next" fill />
     </button>
+    <StreamNotice />
     <span class="done" style:width="{player.duration === 0 ? 0 : (player.position / player.duration) * 100}%"></span>
   </div>
 {:else}
@@ -64,6 +66,7 @@
     </div>
     <div class="middle">
       <Transport />
+      <StreamNotice />
       <Position />
     </div>
     <div class="place">
@@ -171,6 +174,7 @@
   .mini {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     overflow: hidden;
     margin: 0 10px 4px;
@@ -180,6 +184,11 @@
   }
   .mini .playing {
     flex: 1;
+  }
+  .mini :global(.stream-notice) {
+    flex-basis: 100%;
+    order: 10;
+    padding: 0 8px 2px;
   }
   .mini .pic {
     width: 44px;
