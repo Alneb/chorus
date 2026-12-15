@@ -342,7 +342,9 @@ mod tests {
         let store = Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap();
         let (dir, ears, stop) = (tmp.path().join("Music"), Ears::default(), CancellationToken::new());
         let songs = ["01 Alpha", "02 Bravo"].map(|n| dir.join(format!("Artist/Album/{n}.wav")));
-        songs.iter().for_each(|s| wav(s));
+        for song in &songs {
+            wav(song);
+        }
         store.seed_library_dir(&dir.to_string_lossy()).await.unwrap();
         scan_dirs_and_relink(&store, None, &ears, &stop).await.unwrap();
         std::fs::remove_file(&songs[1]).unwrap();
