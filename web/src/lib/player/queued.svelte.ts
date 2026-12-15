@@ -8,6 +8,7 @@ export abstract class Queued {
   readonly #cut = $derived(sections(this.queue));
   queued = $derived(this.#cut.queued);
   following = $derived(this.#cut.following);
+  played = $derived(this.#cut.played);
   shuffled = $derived(this.#cut.shuffled);
   repeat: Repeat = $derived(this.#cut.repeat);
   shuffler: Shuffler = $state("spread");

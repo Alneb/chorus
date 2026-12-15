@@ -165,9 +165,6 @@ The server also watches the enabled library directories (`chorus-server::watcher
 
 What it still misses:
 
-- **An empty mount point.** A scan of a library directory whose disk is not mounted finds nothing and
-  marks its files missing. The fix (skip it while the index has files there) changes what a scan
-  concludes, so it needs the owner's yes [G-410].
 - **A long copy.** The 30 s cap scans in the middle of it [G-430].
 - **A disk mounted inside a library directory.** Only the library directory's own mount is compared
   [G-431].
@@ -182,7 +179,7 @@ Where each stands since 2026-12-15:
 |---|---|
 | one shared extension list in `chorus-domain` | built: `LibraryFile` |
 | symlinked library folders are resolved | no code was needed: notify, the walk and the look all follow a link given as the directory. A test holds it |
-| a rescan after a remount | built for the watcher (the mount id); the empty mount point is open [G-410] |
+| a rescan after a remount | built for the watcher (the mount id); the scan keeps an empty mount point's files [G-410] |
 | a re-sync after lost events | built (watched afresh, then scanned) |
 | stopping asks a running scan to stop | built (`Scans::stop`) |
 | scans run in `spawn_blocking` | no change, on purpose: the walk and the file reads already did. The rest of a scan waits on the database, which is async work and would gain nothing on a blocking thread |
@@ -232,11 +229,9 @@ lists every account.
 ## Not built
 - **Persisting the identify summary:** in memory only [G-003].
 - **A general jobs table / cancel a scan** [G-004].
-- **An unmounted disk's mount point** is a readable, empty directory, so a scan of it (the
-  start-up one, or a person's) marks every file of that library directory missing until the disk
-  is back and scanned again. The watcher never scans a directory that came back empty, but the scan
-  itself should skip an empty directory while the index has files there (needs the owner's yes:
-  emptying a folder on purpose would then need a scan of its own) [G-410].
+- **An unmounted disk's mount point** is a readable, empty directory. A scan that finds no song
+  in a library directory the index has songs for keeps them all and logs a warning (owner,
+  2026-12-16). A folder emptied on purpose is removed from the library folders instead [G-410].
 
 ## Questions for the owner
 1. ~~`PUT /api/admin/users/{name}/curate` names the user by name.~~ **Answered: switched to user

@@ -69,13 +69,28 @@ fn play_next_goes_to_the_front_add_to_the_end() {
 }
 
 #[test]
-fn user_queue_survives_a_new_context() {
+fn a_new_context_replaces_the_user_queue_too() {
     let mut q = Queue::default();
     album(&mut q, &[1, 2], Some(0));
     q.apply(QueueOp::Append { tracks: ts(&[9]) }).unwrap();
     album(&mut q, &[5, 6], Some(0));
-    assert_eq!(q.user().len(), 1);
-    assert_eq!(flat(&q), [5, 9, 6]);
+    assert_eq!(q.user(), []);
+    assert_eq!(flat(&q), [5, 6]);
+}
+
+#[test]
+fn a_song_of_a_list_that_is_gone_plays_again_then_the_queue_goes_on() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2], Some(0));
+    let old = q.current().unwrap();
+    album(&mut q, &[5, 6], Some(0));
+    q.apply(QueueOp::Jump { entry: old }).unwrap();
+    assert_eq!(now(&q), Some(1));
+    advance(&mut q);
+    assert_eq!(now(&q), Some(6));
+    let q = q.validate().unwrap();
+    let played: Vec<i64> = q.history().map(|e| num(e.track)).collect();
+    assert_eq!(played, [5, 1], "each once, the last one last");
 }
 
 #[test]

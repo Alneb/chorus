@@ -8,7 +8,22 @@
     size,
     round = false,
   }: { url: string | null | undefined; name: string; size: number; round?: boolean } = $props();
+  /** The picture that didn't come. It may only be late (its archive is busy): asked again twice, then
+      the letter stays. A picture nobody has is answered from the browser's own cache. */
+  const AGAIN = [6_000, 45_000];
   let broken: string | undefined = $state();
+  let failures = 0;
+  function fail(): void {
+    broken = url ?? undefined;
+    const wait = AGAIN[failures++];
+    if (wait !== undefined) again = setTimeout(() => (broken = undefined), wait);
+  }
+  let again: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    void url;
+    failures = 0;
+    return () => { clearTimeout(again); };
+  });
   const src = $derived(url === null || url === undefined || url === broken ? undefined : mediaUrl(sized(url, size)));
 </script>
 
@@ -16,7 +31,7 @@
   {#if src === undefined}
     <span class="letter" aria-hidden="true" style:--size="{size}px">{name.trim().charAt(0).toUpperCase()}</span>
   {:else}
-    <img {src} alt="" loading="lazy" decoding="async" onerror={() => (broken = url ?? undefined)} />
+    <img {src} alt="" loading="lazy" decoding="async" onerror={fail} />
   {/if}
 </span>
 

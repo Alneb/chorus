@@ -410,5 +410,10 @@ mod tests {
             scan_dirs_and_relink(&store, None, &Ears::default(), &CancellationToken::new()).await.unwrap();
         assert_eq!(reports.len(), 1);
         assert_eq!(files(store.library_dirs().await.unwrap()), expect(1, 1), "b's file is kept");
+
+        // Its mount point is still there, empty [G-410]: the same.
+        std::fs::create_dir(&b).unwrap();
+        scan_dirs_and_relink(&store, None, &Ears::default(), &CancellationToken::new()).await.unwrap();
+        assert_eq!(files(store.library_dirs().await.unwrap()), expect(1, 1), "an empty mount point deletes nothing");
     }
 }

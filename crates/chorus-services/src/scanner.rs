@@ -236,7 +236,14 @@ impl Scanner {
         self.report(started_at, ScanStage::Diff, 0, Some(counts.seen));
         info!(stage = "diff", "comparing with the index (size + mtime)");
         let known = self.store.fingerprints(dir).await?;
-        let mut lost = self.lost(dir, &found, &known, walk_errors.is_empty()).await?;
+        // Songs were here and not one is left: far likelier a disk that isn't mounted (its mount
+        // point is an empty folder) than a library deleted whole. Its files are kept (owner, 2026-12-16).
+        let emptied = found.is_empty() && !known.is_empty();
+        if emptied {
+            warn!(stage = "walk", root = %root.display(), kept = known.len(), "the directory has no songs any more: an unmounted disk? Its files are kept");
+        }
+        let walk_complete = walk_errors.is_empty() && !emptied;
+        let mut lost = self.lost(dir, &found, &known, walk_complete).await?;
         let (unchanged, to_read) = diff(found, &known);
         let mut reread: HashSet<String> = HashSet::new();
         info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
@@ -295,7 +302,7 @@ impl Scanner {
         self.read_sidecars(scan, sidecars, &known, &songs, &reread, counts).await?;
         self.settle_origins(dir).await?;
         self.go_on()?;
-        self.identify_and_sweep(started_at, scan, counts, walk_errors.is_empty()).await
+        self.identify_and_sweep(started_at, scan, counts, walk_complete).await
     }
 
     /// The indexed files the walk didn't find, when some found file is new (else nothing can have

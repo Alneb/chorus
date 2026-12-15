@@ -134,7 +134,7 @@ export class BrowserPlayer extends Queued implements Player {
     if (tracks.length === 0) return;
     this.#do(async () => {
       await this.#edit({ op: "play_context", source: from, tracks: [...tracks], start: at ?? null, seed: seed() });
-      await this.#playHere(0);
+      await this.#playPicked();
     });
   }
 
@@ -143,7 +143,7 @@ export class BrowserPlayer extends Queued implements Player {
     this.#do(async () => {
       if (!this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: this.shuffler, seed: seed() });
       await this.#edit({ op: "play_context", source: from, tracks: [...tracks], start: null, seed: seed() });
-      await this.#playHere(0);
+      await this.#playPicked();
     });
   }
 
@@ -165,7 +165,7 @@ export class BrowserPlayer extends Queued implements Player {
     this.#do(async () => {
       this.#leave("skipped");
       await this.#edit({ op: "jump", entry: entry });
-      await this.#playHere(0);
+      await this.#playPicked();
     });
   }
 
@@ -319,6 +319,17 @@ export class BrowserPlayer extends Queued implements Player {
   }
 
   // --- The sound -------------------------------------------------------------------------------
+
+  /** Play the song just picked where the music is: on the device that plays, else here. */
+  async #playPicked(): Promise<void> {
+    const entry = this.queue?.current;
+    if (!this.elsewhere || entry === null || entry === undefined) {
+      await this.#playHere(0);
+      return;
+    }
+    this.#steer({ kind: "play_entry", entry });
+    await this.#show();
+  }
 
   /** Make the sound follow the queue's current entry, from `position` or where it stands. */
   async #playHere(position?: number, still: () => boolean = () => true): Promise<void> {

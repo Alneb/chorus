@@ -10,7 +10,7 @@ work is registered in [GAPS.md](../GAPS.md) under G-015, G-113 and G-150 to G-15
   artist, a search result, the library…) and the **user queue** on top of it.
   - "Play next" puts tracks at the front of the user queue; "Add to queue" puts them at its end.
   - The user queue plays before the rest of the context.
-  - It survives starting a new context.
+  - Starting a new context empties it, "Play next" songs included (owner, 2026-12-16; it survived before).
   - It is never shuffled.
 - **Shuffle is several algorithms, pickable.** The design pass is about the shuffler itself, with
   prior art and measurable tests, not the plumbing.
@@ -449,7 +449,7 @@ can't flake. Run with `capped.sh cargo test -p chorus-domain`.
 |---|---|
 | `user_queue_plays_before_the_context` | Append, then Advance: the user entry plays, then the context continues where it was |
 | `play_next_goes_to_the_front_add_to_the_end` | two PlayNext and an Append give the owner's order |
-| `user_queue_survives_a_new_context` | PlayContext keeps the user queue |
+| `a_new_context_replaces_the_user_queue_too` | PlayContext empties the user queue |
 | `user_queue_is_never_shuffled` | SetShuffle on/off and every algorithm leave the user queue untouched |
 | `shuffle_on_keeps_the_current_track_first` | order[0] is the playing entry |
 | `shuffle_off_restores_the_context_order` | after any number of advances, off continues at context index + 1 |
@@ -505,7 +505,7 @@ pub struct Played { entry: Entry, from: Layer }
 ### QueueOp changes
 | Op | Effect | Today |
 |---|---|---|
-| `PlayContext { source, tracks, start: Option<usize>, seed }` | replaces the context and keeps the user queue. With shuffle on, `seed` shuffles it and `start` (if any) plays first; with shuffle off, play from `start` (or 0) | replaces `Replace` (kept one release as `PlayContext{source: Tracks}`) |
+| `PlayContext { source, tracks, start: Option<usize>, seed }` | replaces the context and empties the user queue. With shuffle on, `seed` shuffles it and `start` (if any) plays first; with shuffle off, play from `start` (or 0) | replaces `Replace` (kept one release as `PlayContext{source: Tracks}`) |
 | `PlayNext { tracks }` | front of the **user queue** | was "after the current entry" |
 | `Append { tracks }` | end of the **user queue** | was "end of the queue" |
 | `Remove { entries }` | from either layer; removing a context entry drops its slot from the order | same |
@@ -528,8 +528,9 @@ pub struct Played { entry: Entry, from: Layer }
 - **Unchanged transport:** `POST /api/queue {expect, op}`, 409 with the current queue on a stale
   version, `Change::Queue` in the sync log, the live hub for transport state.
 - **Concurrent edits commute where users expect them to:**
-  - **Device A starts an album while B adds a song to the queue.** The user queue survives a new
-    context. Whichever lands second is replayed on the first, and both effects remain.
+  - **Device A starts an album while B adds a song to the queue.** Whichever
+    lands second is replayed on the first: a song added after the album stays, one added before it
+    goes with the old queue.
   - **Two devices advance at once** (a race between the player's natural end and a remote "next").
     The second `Advance { from }` names a "now" that is gone, so it is refused and dropped. No
     double skip. Today's `Jump` had the same property by accident; now it is explicit.

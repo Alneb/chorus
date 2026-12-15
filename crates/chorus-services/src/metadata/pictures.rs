@@ -376,29 +376,47 @@ impl Metadata {
     /// and Spotify page (the catalogue file). Fetched once and kept in the art cache; "none" is
     /// remembered like the background pass's (`lookup_cache`, the same keys), so a page shown
     /// again asks nobody. `None` when nobody has one, or pictures are off.
+    ///
+    /// # Errors
+    /// A store error, or [`MetadataError::Source`] when a source that may have it couldn't answer
+    /// now ([`MetadataError::is_passing`]) and no other had one: that is not "none" [G-440].
     pub async fn outside_picture(&self, reference: &RecordRef) -> Result<Option<std::path::PathBuf>, MetadataError> {
         let Some(g) = &self.gallery else { return Ok(None) };
         let key = picture_key(reference);
         if let Some(kept) = g.art.remembered(&key) {
             return Ok(Some(kept));
         }
-        let mut asks = vec![reference.clone()];
-        let mut i = 0;
-        while let Some(r) = asks.get(i).cloned() {
-            i += 1;
-            if let Some(bytes) = self.fetch_outside(g, &r).await? {
+        let mut unanswered = None;
+        if let Some(bytes) = self.fetch_outside(g, reference, &mut unanswered).await? {
+            return Ok(g.art.remember(&key, &bytes).await);
+        }
+        let stand_ins = match self.stand_in_records(reference).await {
+            Ok(found) => found,
+            Err(MetadataError::Source(e)) if e.class != RetryClass::Permanent => {
+                unanswered.get_or_insert(e);
+                Vec::new()
+            }
+            Err(e) => {
+                debug!(error = %e, "no record to find a picture through");
+                Vec::new()
+            }
+        };
+        for r in &stand_ins {
+            if let Some(bytes) = self.fetch_outside(g, r, &mut unanswered).await? {
                 return Ok(g.art.remember(&key, &bytes).await);
             }
-            if i == 1 {
-                asks.extend(self.stand_ins(&r).await);
-            }
         }
-        Ok(None)
+        unanswered.map_or(Ok(None), |e| Err(e.into()))
     }
 
     /// The bytes of `reference`'s picture from the first source that has it and isn't known to
-    /// have none. A source that fails now is passed over (asked again next time).
-    async fn fetch_outside(&self, g: &Gallery, reference: &RecordRef) -> Result<Option<Vec<u8>>, MetadataError> {
+    /// have none. A source that fails now is passed over and kept in `unanswered` (the first one).
+    async fn fetch_outside(
+        &self,
+        g: &Gallery,
+        reference: &RecordRef,
+        unanswered: &mut Option<SourceError>,
+    ) -> Result<Option<Vec<u8>>, MetadataError> {
         let key = picture_key(reference);
         for source in g.sources.iter().filter(|s| s.has(reference)) {
             let name = source.name();
@@ -411,6 +429,7 @@ impl Metadata {
                 Err(e) if e.class == RetryClass::Permanent => debug!(error = %e, "a picture can't be had"),
                 Err(e) => {
                     debug!(source = %name, error = %e, "no picture now; asked again next time");
+                    unanswered.get_or_insert(e);
                     continue;
                 }
             }
@@ -421,32 +440,32 @@ impl Metadata {
         Ok(None)
     }
 
-    /// Records that may picture this one when it has no picture of its own: a MusicBrainz
-    /// artist's Wikidata item and Spotify page, a catalogue song's album. Best effort: a source
-    /// that can't answer names none.
+    /// [`Metadata::stand_in_records`], best effort: a source that can't answer names none.
     async fn stand_ins(&self, reference: &RecordRef) -> Vec<RecordRef> {
+        self.stand_in_records(reference).await.unwrap_or_else(|e| {
+            debug!(error = %e, "no record to find a picture through");
+            Vec::new()
+        })
+    }
+
+    /// Records that may picture this one when it has no picture of its own: a MusicBrainz
+    /// artist's Wikidata item and Spotify page, a catalogue song's album.
+    async fn stand_in_records(&self, reference: &RecordRef) -> Result<Vec<RecordRef>, MetadataError> {
         let wanted = matches!(
             (reference.source, reference.kind),
             (Source::MusicBrainz, RecordKind::Artist) | (Source::Catalogue, RecordKind::Track)
         );
         if !wanted {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        let record = match self.record(reference).await {
-            Ok(Some(r)) => r,
-            Ok(None) => return Vec::new(),
-            Err(e) => {
-                debug!(error = %e, "no record to find a picture through");
-                return Vec::new();
-            }
-        };
+        let Some(record) = self.record(reference).await? else { return Ok(Vec::new()) };
         if reference.kind == RecordKind::Track {
-            return record.group().map(|g| g.reference.clone()).into_iter().collect();
+            return Ok(record.group().map(|g| g.reference.clone()).into_iter().collect());
         }
         let links = record.values(FieldId::Artist(ArtistField::Link)).filter_map(WebLink::parse).collect::<Vec<_>>();
         let wikidata = links.iter().filter_map(|l| l.wikidata_id()).map(|q| (Source::Wikidata, q));
         let spotify = links.iter().filter_map(|l| l.spotify_artist()).map(|id| (Source::Catalogue, id));
-        wikidata.chain(spotify).filter_map(|(s, id)| RecordRef::new(s, RecordKind::Artist, id).ok()).collect()
+        Ok(wikidata.chain(spotify).filter_map(|(s, id)| RecordRef::new(s, RecordKind::Artist, id).ok()).collect())
     }
 }
 
