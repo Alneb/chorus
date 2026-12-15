@@ -11,28 +11,8 @@ use chorus_domain::settings::{ServerSettingKey, SettingValue};
 use chorus_domain::user::UserName;
 use chorus_server::playlists::Mirroring;
 use chorus_services::playlist_files::sync::{SyncError, sync_configured};
+use chorus_services::testutil::wav;
 use chorus_store::{Actor, NewEntry, Place, Store, StoreOptions};
-
-/// A short silent mono WAV (untagged: its facts come from the path).
-fn wav(path: &Path) {
-    let (rate, data) = (8_000_u32, 1_600_u32);
-    let mut w = Vec::with_capacity(44 + data as usize);
-    w.extend_from_slice(b"RIFF");
-    w.extend_from_slice(&(36 + data).to_le_bytes());
-    w.extend_from_slice(b"WAVEfmt ");
-    w.extend_from_slice(&16_u32.to_le_bytes());
-    w.extend_from_slice(&1_u16.to_le_bytes());
-    w.extend_from_slice(&1_u16.to_le_bytes());
-    w.extend_from_slice(&rate.to_le_bytes());
-    w.extend_from_slice(&(rate * 2).to_le_bytes());
-    w.extend_from_slice(&2_u16.to_le_bytes());
-    w.extend_from_slice(&16_u16.to_le_bytes());
-    w.extend_from_slice(b"data");
-    w.extend_from_slice(&data.to_le_bytes());
-    w.resize(44 + data as usize, 0);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, w).unwrap();
-}
 
 /// Every path under `root` with its bytes (`None` for a folder): what "byte-identical" compares.
 fn tree(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {

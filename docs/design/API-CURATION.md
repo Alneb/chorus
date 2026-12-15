@@ -105,12 +105,45 @@ and a new `Scans` handle wraps it for the server:
 `ApiState` gained `scans: Scans`. Only one library root exists, so `POST` takes no body; "one
 root or all" arrives with multiple roots.
 
+#### Watching the files
 The server also watches the enabled library directories (`chorus-server::watcher`; owner,
-2026-12-14): a change to a song, cover, lyric or playlist file starts a scan after 3 s of quiet (or
-after 30 s if files keep arriving). Scans never overlap; a change seen during one gets one more
-after it, since the walk may have passed the file. The watched set is re-read every minute and after
-each scan, so an added, removed, paused or newly mounted directory follows. `--watch false`
-(`CHORUS_WATCH=false`) leaves only the start-up scan and the ones a person asks for.
+2026-12-14), so a download, a copy or a reorganisation is scanned without a restart or a click
+[G-253]. Fixed after the review of session 026's commits (`docs/memory/reviews/`):
+
+- **What counts.** A file a scan reads (audio, a lyrics sidecar, a playlist file: one list,
+  `scanner::is_scanned`, built from the scanner's own tests) once it is *closed after writing*,
+  moved in or removed; any directory created, moved or removed, whatever its name (a folder named
+  "Vol. 2", "St. Anger" or "R.E.M." was dropped before, its name read as an extension; inotify sends
+  one event for a whole tree moved in); a moved-away entry, which nothing can look at any more; an
+  overflowed kernel queue (`need_rescan`: events were lost, a scan finds them). A file being created
+  or growing (`Modify(Data)`) never counts, so a slow copy is read once it is complete instead of
+  every 30 s half-written. Cover images don't count: covers are looked up on disk when asked for,
+  never indexed. Tools' hidden entries (`.stfolder`, `.tuna-incoming`) and chorus's own playlist
+  folder (`Places::playlists()`, which the mirror writes and the playlist import skips) never count.
+  Links are not followed (`with_follow_symlinks(false)`), as the scan doesn't follow them.
+- **One flag, not a queue.** notify's thread sets a `dirty` flag and wakes the loop; nothing grows
+  with the number of events. A burst ends after 3 s without a change, or 30 s after it began.
+- **Scans never overlap.** The watcher starts one scan and waits for it to end; a scan already
+  running (a person's, a download's) is waited out first. A change during a scan sets the flag
+  again, so exactly one more scan follows. A scan that panics gives its slot back
+  (`scans::Slot`), so nothing waits on it forever.
+- **The watched set follows the store and the disk.** Every minute and after every scan, the enabled
+  directories are compared with the watched ones, each kept as the device and inode it was watched
+  as: a disk mounted again (another device) or a directory removed and made again is watched afresh,
+  and a scan follows when it comes back holding files. A watched directory that is itself moved or
+  removed (`DELETE_SELF`/`MOVE_SELF`) is re-checked at once. The stat calls and the recursive watch
+  (one inotify watch per folder) run on the blocking pool.
+- **Stopping never hangs.** Every wait (the quiet window, a running scan) also waits for the stop
+  signal, and `Watcher::stop` gives up after 10 s.
+- **Network file systems** (NFS, SMB/CIFS) send no events for changes made on another machine;
+  there, only the start-up scan and the ones a person asks for see them until a scan schedule
+  exists [G-092].
+
+`--watch false` (`CHORUS_WATCH=false`) leaves only the start-up scan and the ones a person asks for.
+Tests (`watcher.rs`): which events count, by kind and entry, with folder names that look like
+extensions; a burst of five files is one scan, and a file written during a person's scan gets
+exactly one more; stopping during a ten-minute quiet window returns at once; a directory removed and
+made again is watched afresh. `scans.rs`: a panicking scan frees the slot.
 
 ### Jobs
 There is no general job table. `GET /api/admin/jobs` shows what exists: the MusicBrainz lookup
@@ -128,6 +161,12 @@ lists every account.
   as a redirect. Our entity history and "a merged-away uuid keeps resolving" follow that model.
 - **beets** (MIT) `import` asks the user only when unsure: the quiet inbox idea (already in
   IDENTITY.md).
+- **The library watcher:** Navidrome (GPL-3.0) watches its music folders and waits for them to be
+  quiet (`Scanner.WatcherWait`) before a scan; chorus takes the quiet window and
+  skipping hidden entries. Jellyfin's real-time monitoring (GPL-2.0-only: behaviour only) also
+  waits for a delay before acting on a change. beets (MIT) has no watcher: its importer runs when a
+  person runs it, which is chorus's `--watch false`. The events come from the
+  [notify](https://github.com/notify-rs/notify) crate (CC0-1.0), inotify on Linux.
 
 ## Built since this was written
 - **Artist merges, moving a track, credit rules (splitting or joining a credit), the default
@@ -140,6 +179,11 @@ lists every account.
 ## Not built
 - **Persisting the identify summary:** in memory only [G-003].
 - **A general jobs table / cancel a scan** [G-004].
+- **An unmounted disk's mount point** is a readable, empty directory, so a scan of it (the
+  start-up one, or a person's) marks every file of that library directory missing until the disk
+  is back and scanned again. The watcher never scans a directory that came back empty, but the scan
+  itself should skip an empty directory while the index has files there (needs the owner's yes:
+  emptying a folder on purpose would then need a scan of its own) [G-410].
 
 ## Questions for the owner
 1. ~~`PUT /api/admin/users/{name}/curate` names the user by name.~~ **Answered: switched to user
@@ -163,3 +207,4 @@ _Written in session-007 — 2026-12-09._
 _Updated in session-008 — 2026-12-10 (manual edits slice 1)._
 _Updated in session-008 — 2026-12-10 (artist merge)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher fixed after the review: events, overlap, remounts, stopping, prior art)._

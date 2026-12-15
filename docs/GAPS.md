@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 17 | 16 | 20 | 53 |
 | C: TUI (rest of M3) | 34 | 14 | 19 | 67 |
 | D: web (M6) | 15 | 9 | 23 | 47 |
-| E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
+| E: clean and complete (M4 + M5) | 8 | 6 | 33 | 47 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 107 | 53 | 149 | 309 |
+| **all** | 108 | 53 | 149 | 310 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 14 | 11 | 60 |
-| M4 | 10 | 7 | 16 | 33 |
+| M4 | 11 | 7 | 16 | 34 |
 | M5 | 1 | 0 | 17 | 18 |
 | M6 | 11 | 9 | 22 | 42 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -316,7 +316,7 @@ would belong to.
 | G-250 | partial | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) **Built (session 015):** `getUser` for the caller's own user, roles = the device's scopes (`crates/chorus-subsonic/src/user.rs`); left: other users and the admin calls | [18-inventory](research/18-feature-inventory.md) |
 | G-251 | missing | M1 | F | OpenSubsonic Transcoding extension: `getTranscodeDecision`/`getTranscodeStream` over the device stream quality; the Transcode Offset extension (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-252 | missing | M1 | F | Download an album or playlist as one archive (Subsonic `download` of an album/playlist id; the native API and web) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
-| G-253 | missing | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-253 | done | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) **Built (2026-12-14, fixed after its review):** `chorus-server::watcher`, design/API-CURATION.md §Scans "Watching the files"; network shares still need the scan schedule (G-092). | [18-inventory](research/18-feature-inventory.md), [API-CURATION](design/API-CURATION.md) |
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-255 | missing | M3 | C | Player conveniences in the clients: sleep timer, equalizer, playback speed (Plexamp, Symfonium) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-256 | done | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general"). **Built (session 017):** `chorus_providers::stream::sponsorblock` behind `stream::skips::SkipSource`, the segments cached with the resolve, `--sponsorblock` (off by default). `GET /api/library/tracks/{id}/skips` and client-core's player jump by `skip::skip_target`; DISCOVERY.md §6 | [18-inventory](research/18-feature-inventory.md) |
@@ -393,6 +393,7 @@ would belong to.
 | G-403 | missing | M12 | F | Flathub: an app id under a domain the publisher controls (`io.github.alneb.Chorus`, which also renames the GTK id and Android package) and a from-source build with vendored cargo and npm sources | [APP](design/APP.md) |
 | G-404 | missing | M12 | F | An aarch64 desktop app (.deb, .rpm, AppImage, Flatpak): the desktop job builds x86_64 only | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Moving from the .deb/.rpm to the Flatpak keeps nothing: the Flatpak's data folder is its own, so the login and offline music start again | [APP](design/APP.md) |
+| G-410 | missing | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there | [API-CURATION](design/API-CURATION.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -434,3 +435,4 @@ _Updated after session-017 — 2026-12-13 (G-181, G-183, G-314 partial: REFACTOR
 _Updated in session-022 — 2026-12-14 (G-369–G-378: one catalogue)._
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (G-400–G-405: the desktop Flatpak)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-390–G-399: the owner's web feedback: history, sorting, sources, the phone)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-410: an unmounted library directory)._
