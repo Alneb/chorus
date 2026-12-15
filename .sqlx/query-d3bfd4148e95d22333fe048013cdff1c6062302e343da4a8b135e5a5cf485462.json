@@ -1,22 +1,11 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.user_id AS \"user!: i64\", g.messy_key AS \"messy_key!: String\", l.artist, l.title, l.release,\n                      l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids,\n                      l.isrc, l.client\n               FROM (SELECT a.user_id, a.messy_key, COUNT(*) AS n, MAX(a.id) AS latest FROM listen a\n                     GROUP BY a.user_id, a.messy_key\n                     HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = a.user_id AND k.messy_key = a.messy_key)\n                        AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = a.user_id AND b.messy_key = a.messy_key)) g\n               JOIN listen l ON l.id = g.latest\n               LEFT JOIN listen_lookup t ON t.user_id = g.user_id AND t.messy_key = g.messy_key\n               WHERE t.tried_at IS NULL OR t.tried_at < ?1\n                  OR EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key AND m.outcome = 'matched'\n                               AND m.looked_up_at > t.tried_at)\n               ORDER BY t.tried_at IS NOT NULL, g.n DESC, g.latest DESC LIMIT ?2",
+  "query": "SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,\n                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client\n               FROM (SELECT MIN(l2.id) AS id, COUNT(*) AS n FROM listen l2 WHERE l2.user_id = ?1\n                                AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)\n                                AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)\n                              GROUP BY l2.messy_key) g\n               JOIN listen l ON l.id = g.id\n               WHERE CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key AND m.outcome = 'matched')\n                          ELSE NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key\n                                             AND (m.outcome = 'matched' OR m.check_again_at > ?2)) END\n               ORDER BY g.n DESC, l.id LIMIT ?4",
   "describe": {
     "columns": [
       {
-        "name": "user!: i64",
+        "name": "messy_key",
         "ordinal": 0,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "listen",
-            "name": "user_id"
-          }
-        }
-      },
-      {
-        "name": "messy_key!: String",
-        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +16,7 @@
       },
       {
         "name": "artist",
-        "ordinal": 2,
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +27,7 @@
       },
       {
         "name": "title",
-        "ordinal": 3,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +38,7 @@
       },
       {
         "name": "release",
-        "ordinal": 4,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +49,7 @@
       },
       {
         "name": "release_artist",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +60,7 @@
       },
       {
         "name": "track_number",
-        "ordinal": 6,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +71,7 @@
       },
       {
         "name": "duration_ms",
-        "ordinal": 7,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +82,7 @@
       },
       {
         "name": "recording_mbid",
-        "ordinal": 8,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -104,7 +93,7 @@
       },
       {
         "name": "release_mbid",
-        "ordinal": 9,
+        "ordinal": 8,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -115,7 +104,7 @@
       },
       {
         "name": "artist_mbids",
-        "ordinal": 10,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -126,7 +115,7 @@
       },
       {
         "name": "isrc",
-        "ordinal": 11,
+        "ordinal": 10,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -137,7 +126,7 @@
       },
       {
         "name": "client",
-        "ordinal": 12,
+        "ordinal": 11,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -148,11 +137,10 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 4
     },
     "nullable": [
-      true,
-      true,
+      false,
       false,
       false,
       true,
@@ -166,5 +154,5 @@
       true
     ]
   },
-  "hash": "81a459c32330fa87fc28ced075f2e9247841dd2d0946b652a6cde891b5ed881c"
+  "hash": "d3bfd4148e95d22333fe048013cdff1c6062302e343da4a8b135e5a5cf485462"
 }

@@ -48,7 +48,7 @@ use chorus_services::downloads::Fetcher;
 use chorus_services::metadata::Metadata;
 use chorus_services::playlists::Finder;
 use chorus_services::scrobble::Scrobbles;
-use chorus_store::Store;
+use chorus_store::{RetryBefore, Store};
 use tokio::sync::{Notify, watch};
 use tracing::{info, warn};
 
@@ -559,6 +559,8 @@ const ENTRY_BUDGET: u32 = 40;
 const ENTRY_PAUSE: Duration = Duration::from_secs(3);
 const ENTRIES_EVERY: Duration = Duration::from_secs(3600);
 const ENTRY_RETRY_MS: i64 = 14 * 24 * 3600 * 1000;
+/// The same for a listened song whose look-up broke off: that was no answer.
+const FAILED_RETRY_MS: i64 = 24 * 3600 * 1000;
 
 /// Find streams for the playlist songs not in the library, so they play like any other song
 /// (DISCOVERY.md §"Playlist songs not in the library"): a sure match is kept; for an unsure one the
@@ -594,7 +596,8 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
         async move {
             let now = chorus_services::scrobble::now();
             let with = Finder { discover: &discover, key: &key, art: &art, now };
-            let retry = chorus_domain::time::UnixMs(now.0 - ENTRY_RETRY_MS);
+            let ago = |ms: i64| chorus_domain::time::UnixMs(now.0 - ms);
+            let retry = RetryBefore { answered: ago(ENTRY_RETRY_MS), failed: ago(FAILED_RETRY_MS) };
             match scrobbles.look_up_streams(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
                 Ok(done) => {
                     if done.tried > 0 {
