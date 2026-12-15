@@ -7,6 +7,7 @@ import { live, type Order, type Shared } from "../live.svelte";
 import { notices } from "../notices.svelte";
 import { prefs } from "../prefs.svelte";
 import { Deck, levelled, source } from "./deck";
+import { waitsAfter } from "./loading";
 import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
@@ -67,7 +68,7 @@ export class BrowserPlayer implements Player {
       this.#turned(on);
     },
     waiting: (on) => {
-      this.waiting = on;
+      this.waiting = waitsAfter(on ? "stalled" : "sounds");
     },
     buffered: (percent) => {
       this.buffered = percent;
@@ -310,7 +311,7 @@ export class BrowserPlayer implements Player {
       this.#loaded = current.id;
       this.#retried = false;
       this.position = at;
-      this.waiting = true;
+      this.waiting = waitsAfter("put");
       this.buffered = undefined;
       this.#level();
       this.#deck.put(url, at);
@@ -326,6 +327,7 @@ export class BrowserPlayer implements Player {
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
       if (e instanceof DOMException && e.name === "NotAllowedError") {
+        this.waiting = waitsAfter("refused");
         throw new Refused("The browser wants a click before it plays sound. Press play.", 403);
       }
       // The element's own error event deals with the rest.
@@ -337,7 +339,7 @@ export class BrowserPlayer implements Player {
     this.#loaded = undefined;
     this.#begun = false;
     this.#sounding = false;
-    this.waiting = false;
+    this.waiting = waitsAfter("silent");
     this.buffered = undefined;
     this.track = undefined;
     this.position = 0;
@@ -379,7 +381,7 @@ export class BrowserPlayer implements Player {
       const fresh = await fetchTrack(track.id, true).catch(() => undefined);
       const url = fresh === undefined ? undefined : source(fresh);
       if (url !== undefined) {
-        this.waiting = true;
+        this.waiting = waitsAfter("put");
         this.#deck.put(url, this.position);
         await this.#sound().catch(() => undefined);
         return;
@@ -389,12 +391,14 @@ export class BrowserPlayer implements Player {
     notices.say(why === undefined ? `“${track.title}” could not be played.` : `“${track.title}” could not be played: ${why}`);
     this.#leave("error");
     this.#sounding = false;
-    this.waiting = false;
+    this.waiting = waitsAfter("silent");
     this.#report();
   }
 
   #turned(on: boolean): void {
     this.#sounding = on;
+    // Played again before it loaded, the element says itself that it waits.
+    if (!on) this.waiting = waitsAfter("paused");
     if (on && !this.#begun && this.track !== undefined) {
       this.#log.begin(this.track.id, this.#at());
       this.#begun = true;

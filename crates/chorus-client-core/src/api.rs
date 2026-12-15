@@ -40,6 +40,7 @@ use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use chorus_wire::sync::SyncPage;
+use reqwest::header::HeaderMap;
 use reqwest::{Method, StatusCode, Url};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -60,7 +61,12 @@ pub enum Failure {
     Unreachable(#[source] reqwest::Error),
     /// The server answered with an error status (its `{"error": …}` message, or the body).
     #[error("the server answered {status}: {message}")]
-    Status { status: StatusCode, message: String },
+    Status {
+        status: StatusCode,
+        message: String,
+        /// How long it asked to be left alone (`Retry-After` in seconds; 429 and 503 carry it).
+        retry_after: Option<Duration>,
+    },
     /// A success whose body isn't what this client expects.
     #[error("unexpected answer from the server: {0}")]
     Decode(String),
@@ -91,6 +97,12 @@ impl Failure {
                 _ => Admission::Refused,
             },
         }
+    }
+
+    /// An error answer.
+    fn refused(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Self {
+        let wait = headers.get(reqwest::header::RETRY_AFTER).and_then(|v| v.to_str().ok()?.trim().parse().ok());
+        Self::Status { status, message: error_message(body), retry_after: wait.map(Duration::from_secs) }
     }
 
     /// The server says the object doesn't exist (any more).
@@ -205,9 +217,9 @@ impl Api {
     }
 
     async fn checked(&self, req: reqwest::RequestBuilder) -> Result<Vec<u8>, Failure> {
-        let (status, bytes) = self.request(req).await?;
+        let (status, headers, bytes) = self.request(req).await?;
         if !status.is_success() {
-            return Err(Failure::Status { status, message: error_message(&bytes) });
+            return Err(Failure::refused(status, &headers, &bytes));
         }
         Ok(bytes)
     }
@@ -240,10 +252,10 @@ impl Api {
         self.call(method, self.at_segments(segments)?, body).await.map(drop)
     }
 
-    async fn request(&self, req: reqwest::RequestBuilder) -> Result<(StatusCode, Vec<u8>), Failure> {
+    async fn request(&self, req: reqwest::RequestBuilder) -> Result<(StatusCode, HeaderMap, Vec<u8>), Failure> {
         let resp = req.send().await.map_err(Failure::Unreachable)?;
-        let status = resp.status();
-        Ok((status, resp.bytes().await.map_err(Failure::Unreachable)?.to_vec()))
+        let (status, headers) = (resp.status(), resp.headers().clone());
+        Ok((status, headers, resp.bytes().await.map_err(Failure::Unreachable)?.to_vec()))
     }
 
     /// One request as a UI built it (the app's bridge, docs/design/APP.md §3): the server's
@@ -281,11 +293,11 @@ impl Api {
     /// The body behind a signed URL the server returned (`/cover/…`): no key is sent, the
     /// signature is the credential. A 404 is `Ok(None)`.
     pub async fn fetch_signed(&self, url: &str) -> Result<Option<Vec<u8>>, Failure> {
-        let (status, bytes) = self.request(self.http.get(self.resolve(url)?)).await?;
+        let (status, headers, bytes) = self.request(self.http.get(self.resolve(url)?)).await?;
         match status {
             StatusCode::NOT_FOUND => Ok(None),
             s if s.is_success() => Ok(Some(bytes)),
-            status => Err(Failure::Status { status, message: error_message(&bytes) }),
+            status => Err(Failure::refused(status, &headers, &bytes)),
         }
     }
 
@@ -297,12 +309,12 @@ impl Api {
             req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
         }
         let resp = req.send().await.map_err(Failure::Unreachable)?;
-        let status = resp.status();
+        let (status, headers) = (resp.status(), resp.headers().clone());
         if status.is_success() {
             return Ok(resp);
         }
         let bytes = resp.bytes().await.map_err(Failure::Unreachable)?;
-        Err(Failure::Status { status, message: error_message(&bytes) })
+        Err(Failure::refused(status, &headers, &bytes))
     }
 
     /// The event socket's URL (`ws`/`wss` for `http`/`https`) and the `Authorization` value.
@@ -636,13 +648,13 @@ impl Api {
     pub async fn edit_queue(&self, expect: QueueVersion, op: &QueueOp) -> Result<QueueDto, QueueEditError> {
         let body = Edit { expect, op: op.clone() };
         let req = self.http.request(Method::POST, self.at("api/queue")?).bearer_auth(self.key.expose()).json(&body);
-        let (status, bytes) = self.request(req).await?;
+        let (status, headers, bytes) = self.request(req).await?;
         if status == StatusCode::CONFLICT {
             let c: QueueConflict = decode("api/queue (409)", &bytes)?;
             return Err(QueueEditError::Conflict(c.queue));
         }
         if !status.is_success() {
-            return Err(Failure::Status { status, message: error_message(&bytes) }.into());
+            return Err(Failure::refused(status, &headers, &bytes).into());
         }
         Ok(decode("api/queue", &bytes)?)
     }
@@ -890,7 +902,20 @@ mod tests {
     use super::*;
 
     fn status(code: u16) -> Failure {
-        Failure::Status { status: StatusCode::from_u16(code).unwrap(), message: String::new() }
+        Failure::refused(StatusCode::from_u16(code).unwrap(), &HeaderMap::new(), b"")
+    }
+
+    #[test]
+    fn a_refusal_keeps_how_long_the_server_asked_for() {
+        let wait = |said: &'static str| {
+            let headers = HeaderMap::from_iter([(reqwest::header::RETRY_AFTER, said.parse().unwrap())]);
+            match Failure::refused(StatusCode::TOO_MANY_REQUESTS, &headers, b"") {
+                Failure::Status { retry_after, .. } => retry_after,
+                other => panic!("{other}"),
+            }
+        };
+        assert_eq!(wait("30"), Some(Duration::from_secs(30)));
+        assert_eq!(wait("Wed, 21 Oct 2026 07:28:00 GMT"), None, "a date reads as nothing said");
     }
 
     #[test]

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET provenance = ?, service = coalesce(?, service), origin_by = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "6685e12246d10b1ba9d0a872e5303edd5118f8c26565ae029a821f411bc8f607"
+}

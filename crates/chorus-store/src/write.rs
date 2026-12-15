@@ -31,12 +31,25 @@ pub struct WriteTx {
     seen: HashSet<Change>,
     /// Fields whose claims changed: their shown values are recomputed on commit (`claim.rs`).
     touched: HashSet<(FieldId, i64)>,
-    latest_seq: watch::Sender<i64>,
+    signals: Signals,
+    /// The download list changed in this transaction.
+    downloads: bool,
+}
+
+/// Told on commit: what waits for news of the store.
+#[derive(Debug, Clone)]
+pub(crate) struct Signals {
+    /// The newest committed change's sequence number.
+    pub(crate) latest_seq: watch::Sender<i64>,
+    /// Counts the commits that changed the download list. Not a [`Change`]: the list is no library
+    /// data, and no client keeps a copy of it.
+    pub(crate) downloads: watch::Sender<u64>,
 }
 
 impl WriteTx {
-    pub(crate) fn new(tx: Transaction<'static, Sqlite>, now: UnixMs, latest_seq: watch::Sender<i64>) -> Self {
-        Self { tx, now, changes: Vec::new(), seen: HashSet::new(), touched: HashSet::new(), latest_seq }
+    pub(crate) fn new(tx: Transaction<'static, Sqlite>, now: UnixMs, signals: Signals) -> Self {
+        let (changes, seen, touched) = (Vec::new(), HashSet::new(), HashSet::new());
+        Self { tx, now, changes, seen, touched, signals, downloads: false }
     }
 
     /// The connection, for repository methods.
@@ -54,6 +67,11 @@ impl WriteTx {
         if self.seen.insert(change) {
             self.changes.push(change);
         }
+    }
+
+    /// Tell whoever shows the download list, once this transaction commits.
+    pub(crate) fn touch_downloads(&mut self) {
+        self.downloads = true;
     }
 
     /// Recompute this field of this entity when the transaction commits.
@@ -99,7 +117,10 @@ impl WriteTx {
         self.tx.commit().await?;
         if let Some(seq) = last {
             // Nobody listening is fine (no WebSocket clients yet); the value is kept for new ones.
-            self.latest_seq.send_replace(seq);
+            self.signals.latest_seq.send_replace(seq);
+        }
+        if self.downloads {
+            self.signals.downloads.send_modify(|n| *n = n.wrapping_add(1));
         }
         Ok(last)
     }

@@ -33,8 +33,8 @@ pub const FOLDER_UTF16: usize = 80;
 pub const STEM_UTF16: usize = 72;
 /// What a shortened part keeps at least, when the whole path is too long.
 const SHORTEST: usize = 16;
-/// Room for the file's ending (`.opus`).
-const ENDING: usize = 5;
+/// Room for the file's ending (`.opus`) and for the ` (99)` of [`Placed::name`].
+const ENDING: usize = 10;
 /// A field's braces, named so the code's own braces stay balanced for the line-based debt scripts.
 const OPEN: char = '{';
 const CLOSE: char = '}';
@@ -106,7 +106,7 @@ pub enum PatternError {
     PadOnText(Field),
     #[error("a padding is one or two digits, as in `{{track:02}}`")]
     BadPad,
-    #[error("the file's name needs `{{title}}` outside `[…]`, so two songs never share one")]
+    #[error("the file's name needs `{{title}}` outside `[…]`, so songs are told apart by name")]
     NoTitle,
 }
 
@@ -182,9 +182,15 @@ impl Placed {
     /// As a relative path with `ending`, `/` between the parts (for showing it).
     pub fn display(&self, ending: &str) -> String {
         let mut parts: Vec<&str> = self.folders.iter().map(SafeName::as_str).collect();
-        let name = format!("{}.{ending}", self.stem);
+        let name = self.name(1, ending);
         parts.push(&name);
         parts.join("/")
+    }
+
+    /// The file's name with `ending`; the `nth` of that name in one folder is `Intro (2).opus`.
+    /// Two songs may share a name: two "Intro"s of one album, when nothing says their numbers.
+    pub fn name(&self, nth: u8, ending: &str) -> String {
+        if nth <= 1 { format!("{}.{ending}", self.stem) } else { format!("{} ({nth}).{ending}", self.stem) }
     }
 
     /// The folders joined, relative.
@@ -244,7 +250,9 @@ impl NamePattern {
 
     /// Where `facts` put a file.
     pub fn place(&self, facts: &Facts<'_>) -> Placed {
-        let mut parts: Vec<SafeName> = self.parts.iter().map(|p| SafeName::component(&fill(p, facts))).collect();
+        // Never a hidden part: a scan would skip it, and the download would wait for it forever.
+        let mut parts: Vec<SafeName> =
+            self.parts.iter().map(|p| SafeName::component(&fill(p, facts)).visible()).collect();
         let stem = parts.pop().unwrap_or_else(|| SafeName::component("")).truncate_utf16(STEM_UTF16);
         let folders = parts.into_iter().map(|f| f.truncate_utf16(FOLDER_UTF16)).collect();
         Placed { folders, stem }.fit()
@@ -439,9 +447,12 @@ mod tests {
         let sly = Facts { artist: "../../etc", title: "AC/DC: passwd", ..song() };
         let placed = p.place(&sly);
         assert_eq!(placed.folders.len(), 1);
-        assert_eq!(placed.display("mp3"), "..-..-etc/AC-DC- passwd.mp3");
+        assert_eq!(placed.display("mp3"), "_..-..-etc/AC-DC- passwd.mp3");
         let dots = Facts { artist: "..", ..song() };
         assert_eq!(p.place(&dots).folders[0].as_str(), "_");
+        // Review 2026-12-15 (downloads R4): a tag starting with a dot made a hidden, unscanned file.
+        let hidden = Facts { artist: ".hack", title: ".hack//SIGN", ..song() };
+        assert_eq!(p.place(&hidden).display("opus"), "_.hack/_.hack--SIGN.opus");
     }
 
     #[test]

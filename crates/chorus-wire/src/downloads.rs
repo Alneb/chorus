@@ -95,6 +95,9 @@ pub struct DownloadNowDto {
     pub total: Option<u64>,
     #[cfg_attr(feature = "openapi", schema(value_type = i64))]
     pub started_at: UnixMs,
+    /// Since it started, by the server's clock, when this was sent.
+    #[serde(default)]
+    pub elapsed_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -22,6 +22,7 @@ pub mod discover;
 mod downloads;
 pub mod edits;
 pub mod extract;
+mod feeds;
 pub mod found;
 mod genres;
 mod heard;

@@ -93,7 +93,7 @@ pub use claim::{ClaimCount, NewClaim};
 pub use composer::ComposerRow;
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
-pub use download::{Download, DownloadRow, DownloadState};
+pub use download::{Download, DownloadRow, DownloadState, Filed, FiledAt};
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
 pub use genre::GenreRow;
 pub use guess::KeptGuess;
@@ -204,7 +204,7 @@ impl Default for StoreOptions {
 pub struct Store {
     writer: SqlitePool,
     reader: SqlitePool,
-    latest_seq: watch::Sender<i64>,
+    signals: write::Signals,
 }
 
 impl Store {
@@ -241,15 +241,15 @@ impl Store {
         let seq = sqlx::query_scalar!(r#"SELECT COALESCE(MAX(seq), 0) AS "seq!: i64" FROM change"#)
             .fetch_one(&reader)
             .await?;
-        let (latest_seq, _) = watch::channel(seq);
-        Ok(Self { writer, reader, latest_seq })
+        let signals = write::Signals { latest_seq: watch::Sender::new(seq), downloads: watch::Sender::new(0) };
+        Ok(Self { writer, reader, signals })
     }
 
     /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so a
     /// transaction never fails half-way on a lock upgrade.
     pub async fn write(&self) -> Result<WriteTx> {
         let tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
-        Ok(WriteTx::new(tx, now(), self.latest_seq.clone()))
+        Ok(WriteTx::new(tx, now(), self.signals.clone()))
     }
 
     /// Touch the hot read paths once (library totals, an album page, a track), so the first client
@@ -264,7 +264,12 @@ impl Store {
 
     /// Subscribe to the newest committed change sequence number.
     pub fn subscribe(&self) -> watch::Receiver<i64> {
-        self.latest_seq.subscribe()
+        self.signals.latest_seq.subscribe()
+    }
+
+    /// Changes whenever a commit changed the download list.
+    pub fn subscribe_downloads(&self) -> watch::Receiver<u64> {
+        self.signals.downloads.subscribe()
     }
 
     /// The read pool (repositories' read methods use it).

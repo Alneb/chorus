@@ -49,6 +49,22 @@ fn shown_path(dirs: &[chorus_services::model::LibraryDirRow], path: String) -> S
     path
 }
 
+/// The song being fetched now.
+pub(crate) async fn now(state: &ApiState) -> Result<Option<DownloadNowDto>, ApiError> {
+    let progress: Option<Progress> = state.discover.downloads_board().progress(state.discover.stream_cache());
+    let Some(p) = progress else { return Ok(None) };
+    // Gone with a merge or a delete meanwhile: nothing to name.
+    let recording = found::uid_map(state, &[p.song]).await?.remove(&p.song);
+    Ok(recording.map(|recording| DownloadNowDto {
+        recording,
+        step: step_dto(p.step),
+        bytes: p.bytes,
+        total: p.total,
+        started_at: p.started,
+        elapsed_ms: p.elapsed_ms,
+    }))
+}
+
 /// The queue with the song being fetched now, then the history and the failures.
 #[utoipa::path(get, path = "/api/downloads", tag = "curation", operation_id = "downloads",
     security(("device_key" = ["curate"]), ("session" = [])),
@@ -59,9 +75,8 @@ pub async fn downloads(
 ) -> Result<Json<DownloadsDto>, ApiError> {
     let svc = state.svc();
     let rows = svc.downloads().list().await.map_err(service_err)?;
-    let progress: Option<Progress> = state.discover.downloads_board().progress(state.discover.stream_cache());
-    let mut songs: Vec<_> = rows.iter().map(|r| r.recording).collect();
-    songs.extend(progress.map(|p| p.song));
+    let now = now(&state).await?;
+    let songs: Vec<_> = rows.iter().map(|r| r.recording).collect();
     let uids = found::uid_map(&state, &songs).await?;
     let mut tracks = svc.playlists().playable_tracks(&songs).await.map_err(service_err)?;
     let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
@@ -81,15 +96,6 @@ pub async fn downloads(
         })
     });
     let items = items.collect();
-    let now = progress.and_then(|p| {
-        Some(DownloadNowDto {
-            recording: *uids.get(&p.song)?,
-            step: step_dto(p.step),
-            bytes: p.bytes,
-            total: p.total,
-            started_at: p.started,
-        })
-    });
     let settings = svc.settings().server_settings().await.map_err(service_err)?;
     Ok(Json(DownloadsDto {
         read_only: settings.library_writes.is_read_only(),
@@ -112,8 +118,17 @@ pub async fn ask_downloads(
     Json(body): Json<AskDownloads>,
 ) -> Result<Json<DownloadsAsked>, ApiError> {
     let mut songs = Vec::with_capacity(body.recordings.len());
+    // A whole album or playlist: one song gone since the page was read doesn't refuse the others.
+    let mut gone = None;
     for uid in body.recordings {
-        songs.push(found::live(&state, uid).await?);
+        match found::live(&state, uid).await {
+            Ok(song) => songs.push(song),
+            Err(e @ ApiError::NotFound(_)) => gone = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    if let Some(e) = gone.filter(|_| songs.is_empty()) {
+        return Err(e);
     }
     let user = auth.principal.user().id;
     let waiting = state.svc().downloads().ask_downloads(user, &songs, body.format).await.map_err(service_err)?;
@@ -121,11 +136,13 @@ pub async fn ask_downloads(
     Ok(Json(DownloadsAsked { waiting }))
 }
 
-/// Take a song off the list; one being fetched now stops. A file it already became stays.
+/// Take a song off the list; one being fetched now stops. Its file in the library stays. One
+/// whose file waits for a scan is refused: without its place here it would join as another song.
 #[utoipa::path(delete, path = "/api/downloads/{id}", tag = "curation", operation_id = "forget_download",
     params(("id" = RecordingUid, Path)),
     security(("device_key" = ["curate"]), ("session" = [])),
-    responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody)))]
 pub async fn forget_download(
     _auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
@@ -183,12 +200,12 @@ pub async fn preview(
         Ok(p) => PatternPreview {
             example: Some(p.place(&EXAMPLE).display(ending)),
             problem: folder.as_ref().err().map(ToString::to_string),
-            folder: folder.ok().map(|f| f.to_string_lossy().into_owned()),
+            folder: folder.ok().map(|f| f.path().to_string_lossy().into_owned()),
         },
         Err(e) => PatternPreview {
             example: None,
             problem: Some(e.to_string()),
-            folder: folder.ok().map(|f| f.to_string_lossy().into_owned()),
+            folder: folder.ok().map(|f| f.path().to_string_lossy().into_owned()),
         },
     }))
 }
