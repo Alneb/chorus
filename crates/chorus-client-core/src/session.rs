@@ -427,8 +427,11 @@ impl Session {
         self.pushes.subscribe()
     }
 
-    /// Run a sync pass now.
+    /// Catch up now: a sync pass, and a live Connect (a UI calls it when it is looked at again).
     pub fn sync_now(&self) {
+        if let Some(c) = &self.connect {
+            c.awake();
+        }
         self.sync_wake.notify_one();
     }
 
