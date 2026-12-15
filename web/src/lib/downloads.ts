@@ -1,7 +1,7 @@
 // Owning streamed songs: the server fetches them into the library as files (the Downloads page).
 import { api, type Schemas } from "./api/client";
 import { curation } from "./curation.svelte";
-import { must, type Track } from "./data";
+import { must, mustBeDone, type Track } from "./data";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
 
@@ -12,7 +12,7 @@ export const ownable = (tracks: readonly Track[]): Track[] => (curation.allowed 
 
 /** Ask for these songs' files, made as `format` (left out: the server's setting). */
 export async function download(tracks: readonly Track[], format?: Format): Promise<void> {
-  const { waiting } = must(await api.POST("/api/downloads", { body: { recordings: tracks.map((t) => t.recording), format } }));
+  const { waiting } = must(await api.POST("/api/downloads", { body: { recordings: tracks.map((t) => t.recording), format: format ?? null } }));
   notices.say(waiting === 0 ? "On the way already." : `Downloading ${count(waiting, "song")} into the library. See Downloads.`);
 }
 
@@ -27,6 +27,20 @@ export async function again(rows: readonly Schemas["DownloadDto"][]): Promise<vo
   for (const [format, tracks] of byFormat) await download(tracks, format);
 }
 
+/** Take one song off the list; a file it already became stays. */
+export async function forget(recording: Schemas["RecordingUid"]): Promise<void> {
+  mustBeDone(await api.DELETE("/api/downloads/{id}", { params: { path: { id: recording } } }));
+}
+
+/** Take finished (`done`) or failed downloads off the list. */
+export async function clear(state: "done" | "failed"): Promise<number> {
+  const { waiting } = must(await api.POST("/api/downloads/clear", { body: { state } }));
+  notices.say(waiting === 0 ? "Nothing to clear." : `Cleared ${count(waiting, "download")}.`);
+  return waiting;
+}
+
+export const FORMAT_ORDER: readonly Format[] = ["original", "opus", "m4a", "mp3"];
+
 export const STATES: Record<Schemas["DownloadStateDto"], string> = {
   waiting: "Waiting", filed: "Downloaded, being added", done: "In the library", failed: "Failed",
 };
@@ -37,6 +51,16 @@ export const STEPS: Record<Schemas["DownloadStepDto"], string> = {
   converting: "Converting",
   filing: "Tagging and filing",
 };
+
+/** A format's name and cost; an unset one is the server default (`original`). */
+export function formatOf(format?: Format | null): { name: string; cost: string } {
+  return (format !== null && format !== undefined ? FORMATS[format] : undefined) ?? FORMATS.original;
+}
+
+/** A row's format as shown: its name, or “Server default” when it follows the setting. */
+export function formatLabel(format?: Format | null): string {
+  return format === null || format === undefined ? "Server default" : formatOf(format).name;
+}
 
 /** Each format with what it costs (docs/design/DISCOVERY.md §7, "Formats"). */
 export const FORMATS: Record<Format, { name: string; cost: string }> = {

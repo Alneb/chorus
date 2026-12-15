@@ -16,6 +16,7 @@
   import Latin from "../lib/ui/Latin.svelte";
   import NowPanel from "../lib/ui/NowPanel.svelte";
   import Position from "../lib/ui/Position.svelte";
+  import StreamNotice from "../lib/ui/StreamNotice.svelte";
   import Transport from "../lib/ui/Transport.svelte";
   import { albumTo, artistTo, songTo } from "../lib/ui/links";
   import Source from "../lib/ui/Source.svelte";
@@ -70,6 +71,7 @@
       </div>
       <Position tall />
       <Transport big />
+      <StreamNotice />
       <div class="tools">
         <button type="button" class="tool where" class:away={player.elsewhere} aria-haspopup="menu" aria-label="Playing on: {where}. Choose where to play" onclick={pickDevice}>
           <Icon name="device" size={20} /><span class="cut">{where}</span>
@@ -85,6 +87,7 @@
     <div class="one">
       <div class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={560} /></div>
       <div class="song">{@render song()}</div>
+    <StreamNotice />
     </div>
     <div class="other"><NowPanel cover={false} big /></div>
   </div>

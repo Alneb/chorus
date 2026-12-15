@@ -77,7 +77,7 @@ export async function saveAlbum(at: string): Promise<void> {
 
 /** Save an album and download every song of it that has a stream now, in one go (the owner,
  *  2026-12-13: "can we easily download whole albums?"). Songs still being looked for are said. */
-export async function downloadAlbum(at: string): Promise<void> {
+export async function downloadAlbum(at: string, format?: Schemas["DownloadFormat"]): Promise<void> {
   const s = must(await api.POST("/api/discover/save", { body: { at } }));
   changes.saw("library");
   const later = s.left > 0 ? ` ${count(s.left, "song")} still being looked for: download them when they appear.` : "";
@@ -87,7 +87,7 @@ export async function downloadAlbum(at: string): Promise<void> {
   }
   const { tracks } = must(await api.GET("/api/library/albums/{id}", { params: { path: { id: s.album } } }));
   const own = ownable(tracks);
-  if (own.length > 0) await download(own);
+  if (own.length > 0) await download(own, format);
   else notices.say(`All of it is here already.${later}`);
   if (own.length > 0 && later !== "") notices.say(later.trim());
 }

@@ -52,6 +52,7 @@ export class CorePlayer implements Player {
 
   playing = $derived(this.#view?.playing ?? false);
   waiting = $derived(this.#view?.waiting ?? false);
+  buffered: number | undefined = undefined;
   shuffled = $derived((this.#view?.queue.state?.shuffle ?? null) !== null);
   shuffler: Shuffler = $state("spread");
   repeat: Repeat = $derived(this.#view?.queue.repeat ?? "off");

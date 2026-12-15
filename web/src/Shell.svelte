@@ -18,9 +18,11 @@
   import { palette } from "./lib/ui/palette.svelte";
   import NowPanel from "./lib/ui/NowPanel.svelte";
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
+  import StreamWatcher from "./lib/ui/StreamWatcher.svelte";
   import SideBar from "./lib/ui/SideBar.svelte";
   import Album from "./pages/Album.svelte";
   import Artist from "./pages/Artist.svelte";
+  import Downloads from "./pages/Downloads.svelte";
   import Edit from "./pages/Edit.svelte";
   import Found from "./pages/Found.svelte";
   import FoundArtist from "./pages/FoundArtist.svelte";
@@ -130,12 +132,14 @@
     {:else if route.page === "server" && me.manage}<Server user={me.user} tab={"tab" in route ? route.tab : "library"} />
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
     {:else if route.page === "tidy" && me.curate}<Tidy tab={"tab" in route ? route.tab : "todo"} />
+    {:else if route.page === "downloads" && me.curate}<Downloads />
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
     {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}
     {:else if route.page === "playlist"}{#key route.id}<Playlist id={route.id} />{/key}
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>
   {#if pane}<aside class="right panel" aria-label="Now playing"><NowPanel /></aside>{/if}
+  <StreamWatcher />
   {#if !phone || route.page !== "now"}<div class="player" class:panel={!phone}><PlayerBar {phone} /></div>{/if}
   {#if phone && route.page !== "now"}
     <nav class="tabs" aria-label="Places">

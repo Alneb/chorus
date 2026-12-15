@@ -31,6 +31,8 @@ export interface Snapshot {
   readonly playing: boolean;
   /** The sound is late: still loading. */
   readonly waiting: boolean;
+  /** How much of the song is buffered, 0–100; `undefined` when the platform can't say. */
+  readonly buffered: number | undefined;
   readonly shuffled: boolean;
   /** How the user wants songs mixed. */
   readonly shuffler: Shuffler;
