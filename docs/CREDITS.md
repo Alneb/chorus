@@ -219,3 +219,12 @@ statx(2).
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (liveness, half-open probes, lost inotify events)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
+
+## Connect by turns (session 020)
+
+Studied through their public documentation, no code read or copied: Spotify Connect (one session, `play` in a transfer),
+Google Cast (a number per playback session, a reason when one ends), Jellyfin SyncPlay (a server-side state machine whose
+members say when they are ready), Music Assistant (moving a queue), the MPRIS specification (clients run the position on
+between reports) and Android's media session guide (the cover as a small bitmap). Survey:
+[research/21](research/21-connect-sessions.md); design: [design/CONNECT.md](design/CONNECT.md).
+_Updated in session-020 — 2026-12-15._

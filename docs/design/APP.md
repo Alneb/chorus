@@ -34,13 +34,13 @@ In Rust, `bridge.rs` sorts each request into one of the kinds of [WEB](WEB.md) �
 2. **forwarded**: everything else goes to the server with the device key and the gate's header. Offline, it gets a `503` with a reason the page shows.
 3. **queued** writes (the outbox) come in a second step. For now writes are forwarded.
 
-`reads::answer(reads, path)` in client-core is the router for the first kind. It answers only queries the mirror can follow (the album list without sorting or filters), so a sorted list offline is a 503 rather than a wrong order. A proxy's `502`–`504` for a GET counts as no answer too, since a gate in front stays up when chorus is down — unless its body is chorus's own `{"error": …}`: a 502 from chorus itself (a provider that failed) is an answer and goes to the page.
+`reads::answer(reads, path)` in client-core is the router for the first kind, and `flat::answer` for the flat album, artist and song pages ([MIRROR §Flat pages](MIRROR.md#flat-pages-session-020)). It answers only queries the mirror can follow (the album list without sorting or filters), so a sorted list offline is a 503 rather than a wrong order. A proxy's `502`–`504` for a GET counts as no answer too, since a gate in front stays up when chorus is down — unless its body is chorus's own `{"error": …}`: a 502 from chorus itself (a provider that failed) is an answer and goes to the page.
 
 Routes the browser alone uses (administration, the account pages) are forwarded like the rest. A device key's scopes already refuse what a device may not do.
 
 ## 4. Covers
 
-`Cover.svelte` is the one place that draws a server picture. In the app, a relative URL (`/cover/…`, `/api/…`) becomes `chorus-media://localhost/<path>`; Android serves custom schemes as `http://chorus-media.localhost/<path>`. The Rust side fetches it with `Api::fetch_signed`, keeps it in the core's cover cache, and serves the cache when offline [G-026].
+`Cover.svelte` is the one place that draws a server picture. In the app, a relative URL (`/cover/…`, `/api/…`) becomes `chorus-media://localhost/<path>`; Android serves custom schemes as `http://chorus-media.localhost/<path>`. The Rust side fetches it with `Api::fetch_signed`, keeps it in the core's cover cache, and serves the cache when offline. The covers of everything kept on the device are fetched with the songs. Offline, a mirrored answer names its covers by unsigned URLs, which the cache also answers [G-026].
 
 ## 5. Signing in: the connect screen
 
@@ -68,7 +68,11 @@ Each login is written to a file of its own (`credentials.new.json`) and renamed 
 
 - `PlaybackService` is a foreground service of type `mediaPlayback` that holds a `MediaSession`.
   - Play, pause, next, previous and seek call Rust through JNI (`Java_org_chorus_app_Native_*`). Rust calls back with the title, artist, cover, position and state.
+  - The cover is a bitmap of at most 320 px in the session's metadata, made from the core's cached file: the system can fetch neither a signed URL nor anything offline. Owned and streamed songs take the same way.
+  - Only what plays *here* is shown. When another device plays, or nothing is loaded, the session is stopped and its old title goes.
   - It starts when playback starts. It may leave the foreground after a pause of ten minutes, as Android's guidance says.
+- On the desktop the same facts (`apps/chorus/src/now.rs`) go to MPRIS through client-core's `media-keys`, the cover as a `file://` URL [G-401].
+- Settings → This device lists what is kept, pin by pin, with how many songs are here and their size. Song rows mark the songs that are here; without the server the others are dimmed, and a line says so.
 - Kept offline: the core's `offline` module (pins, and the smart cache, on by default with 2 GB: what played lately and what plays next, owned or streamed). Downloads run on Wi-Fi only unless the user says otherwise.
 - Distribution: a signed APK on GitHub releases. **One release key, the same for every build** (owner, 2026-12-13). Android installs an update only over an app signed with the same key, so a lost or changed key means uninstalling and losing the app's downloads.
   - The keystore is made once and backed up by the owner, and never goes in the repository.
@@ -120,7 +124,7 @@ Flathub would refuse the id, because it wants a reverse domain the publisher con
 | `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc` | the window; X11 only where there is no Wayland |
 | `--device=dri` | WebKitGTK draws with the GPU |
 | `--socket=pulseaudio` | the core's player: cpal opens ALSA, and the runtime's ALSA goes to PulseAudio or PipeWire |
-| `--own-name=org.mpris.MediaPlayer2.chorus` | MPRIS for media keys. The desktop app doesn't turn the core's `media-keys` feature on yet [G-401]; the name is granted now so turning it on needs no new permission |
+| `--own-name=org.mpris.MediaPlayer2.chorus` | MPRIS for media keys. The desktop app registers as `chorus` through the core's `media-keys` feature [G-401] |
 
 There is no file access and no Downloads folder. The login, the mirror, covers and music kept offline all live in Tauri's `app_data_dir`, which is inside the sandbox's own data folder. The system browser for sign-in opens through the OpenURI portal, which needs no permission. A login made by the .deb install (`~/.local/share/org.chorus.app`) is not seen by the Flatpak: it signs in once more [G-405].
 
@@ -140,3 +144,4 @@ _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026
 
 _Updated in [session-025](../memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop app as a Flatpak, §8)._
 _Updated in [session-026](../memory/sessions/session-026-2026-12-14.md) — 2026-12-15 (chorus's own 502–504 error body passes through the bridge)._
+_Updated in session-020 — 2026-12-15 (covers in the system's player, MPRIS, pages and covers without the server; `.github/workflows/app.yml` checks the app and builds a debug APK)._
