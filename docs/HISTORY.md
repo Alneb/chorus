@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 12:31:32 CET
+Last regenerated: 2026-12-15 13:41:45 CET
 
 ## Summary
 
-- Commits: 919
+- Commits: 923
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-15 12:31:32 CET
 ## Graph
 
 ```
-*   5d9df0b0 2026-12-15 alneb  (HEAD -> main, origin/main, origin/HEAD) Merge work/downloads: download destination settings, history and queue, Downloads page, stream loading feedback
+* 4c21067a 2026-12-15 alneb  (HEAD -> main) fix(app): chorus's own 502-504 error body passes the bridge through
+* dddc37ad 2026-12-15 alneb  fix(client-core): sync retries Retry failures in place and snapshots when far behind
+* 77755a3f 2026-12-15 alneb  fix(store): picture tables take every Source name; a bad source errors
+* 2f9e2f52 2026-12-15 alneb  (origin/main, origin/HEAD) docs: history
+*   5d9df0b0 2026-12-15 alneb  Merge work/downloads: download destination settings, history and queue, Downloads page, stream loading feedback
 |\  
 | * 4ba8ee07 2026-12-15 alneb  (origin/work/downloads, worktree-agent-a59cc6904e7585582) feat(web): Downloads page, download settings with pattern preview, and player stream loading feedback
 | * f538c790 2026-12-15 alneb  fix(downloads): apply migration 7 under legacy rename; finish downloads and stream feedback backend
@@ -1703,6 +1707,41 @@ Last regenerated: 2026-12-15 12:31:32 CET
 ```
 
 ## Commits with stats
+
+### 4c21067a — fix(app): chorus's own 502-504 error body passes the bridge through
+
+- Author: alneb
+- Date: 2026-12-15
+
+ apps/chorus/src/bridge.rs | 30 ++++++++++++++++++++++++++++--
+ docs/design/APP.md        |  3 ++-
+ 2 files changed, 30 insertions(+), 3 deletions(-)
+
+### dddc37ad — fix(client-core): sync retries Retry failures in place and snapshots when far behind
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-client-core/src/sync.rs | 157 +++++++++++++++++++++++++++-------
+ docs/design/CLIENT-CORE.md            |   5 +-
+ 2 files changed, 129 insertions(+), 33 deletions(-)
+
+### 77755a3f — fix(store): picture tables take every Source name; a bad source errors
+
+- Author: alneb
+- Date: 2026-12-15
+
+ .../migrations/0009_picture_sources.sql            | 66 ++++++++++++++++++++++
+ crates/chorus-store/src/picture.rs                 | 28 ++++++++-
+ 2 files changed, 92 insertions(+), 2 deletions(-)
+
+### 2f9e2f52 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 622 ++++++++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 555 insertions(+), 67 deletions(-)
 
 ### 5d9df0b0 — Merge work/downloads: download destination settings, history and queue, Downloads page, stream loading feedback
 
@@ -15718,6 +15757,6 @@ Last regenerated: 2026-12-15 12:31:32 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main
+## main...origin/main [ahead 3]
  M docs/HISTORY.md
 ```
