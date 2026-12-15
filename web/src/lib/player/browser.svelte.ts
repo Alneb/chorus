@@ -12,8 +12,9 @@ import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
 import { Playhead } from "./playhead";
+import { Queued } from "./queued.svelte";
 import { next, whose, type Act, type Seat, type SeatEvent } from "./seat";
-import type { Device, DeviceId, EntryId, Freshness, Player, Repeat, Shuffler, Source, TrackId } from "./types";
+import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
 import { Wish } from "./wish.svelte";
 
 type Queue = Schemas["QueueDto"];
@@ -28,8 +29,7 @@ function seed(): number {
 const REPORT_EVERY = 10_000;
 const PREPARE_BEFORE = 25_000;
 
-export class BrowserPlayer implements Player {
-  #queue: Queue | undefined = $state.raw();
+export class BrowserPlayer extends Queued implements Player {
   track: Track | undefined = $state.raw();
   position = $state(0);
   #sounding = $state(false);
@@ -48,8 +48,8 @@ export class BrowserPlayer implements Player {
   );
   movingTo = $derived(live.endpoints.find((e) => e.id === this.#shared?.moving_to)?.name);
   /** Another device is on a song whose queue edit is still on its way here. */
-  #behind = $derived(this.elsewhere && this.#shared?.entry !== null && this.#shared?.entry !== undefined && this.#shared.entry !== this.#queue?.current);
-  freshness: Freshness = $derived(this.elsewhere && this.#queue === undefined ? "checking" : "current");
+  #behind = $derived(this.elsewhere && this.#shared?.entry !== null && this.#shared?.entry !== undefined && this.#shared.entry !== this.queue?.current);
+  freshness: Freshness = $derived(this.elsewhere && this.queue === undefined ? "checking" : "current");
   devices: Device[] = $derived(
     live.endpoints
       .filter((e) => e.can_play)
@@ -60,16 +60,10 @@ export class BrowserPlayer implements Player {
       }),
   );
   playing = $derived(this.elsewhere ? this.#turnedThere.over(this.#shared?.playing ?? false) : this.#sounding);
-  shuffler: Shuffler = $state("spread");
   duration = $derived(this.track?.duration_ms ?? 0);
   volume = $derived(this.elsewhere ? this.#loudThere.over(this.#shared?.volume ?? prefs.volume) : prefs.volume);
   levelling = $derived(prefs.levelling);
 
-  #ahead = $derived(sections(this.#queue));
-  shuffled = $derived(this.#ahead.shuffled);
-  repeat: Repeat = $derived(this.#ahead.repeat);
-  queued = $derived(this.#ahead.queued);
-  following = $derived(this.#ahead.following);
   #after = $derived(this.queued[0] ?? this.following[0]);
 
   #deck = new Deck({
@@ -280,14 +274,14 @@ export class BrowserPlayer implements Player {
 
   async #edit(op: Op): Promise<void> {
     for (let tries = 0; tries < 4; tries++) {
-      const expect = this.#queue?.version ?? (await this.#read()).version;
+      const expect = this.queue?.version ?? (await this.#read()).version;
       const answer = await api.POST("/api/queue", { body: { expect, op } });
       if (answer.response.status === 409) {
         // Someone edited first: the same intent on the newer queue.
-        this.#queue = await this.#read();
+        this.queue = await this.#read();
         continue;
       }
-      this.#queue = must<Queue>(answer);
+      this.queue = must<Queue>(answer);
       return;
     }
     throw new Refused("Another device keeps changing the queue. Try again.", 409);
@@ -298,11 +292,11 @@ export class BrowserPlayer implements Player {
   }
 
   async #refresh(resume = false): Promise<void> {
-    const before = this.#queue?.version;
+    const before = this.queue?.version;
     const queue = await this.#read();
     // Nothing new, or an edit made here meanwhile is newer.
-    if (queue.version === before || queue.version < (this.#queue?.version ?? 0)) return;
-    this.#queue = queue;
+    if (queue.version === before || queue.version < (this.queue?.version ?? 0)) return;
+    this.queue = queue;
     if (this.#sounding && this.#loaded !== queue.current) await this.#playHere(0);
     else await this.#show(resume || this.#loaded !== queue.current ? queue.position_ms : undefined);
   }
@@ -320,7 +314,7 @@ export class BrowserPlayer implements Player {
   }
 
   #current(): Schemas["Entry"] | undefined {
-    const q = this.#queue;
+    const q = this.queue;
     return q?.entries.find((e) => e.id === q.current);
   }
 
@@ -385,7 +379,7 @@ export class BrowserPlayer implements Player {
   }
 
   async #step(op: "advance" | "previous"): Promise<void> {
-    const from = this.#queue?.current ?? null;
+    const from = this.queue?.current ?? null;
     this.#leave("skipped");
     await this.#edit({ op, from });
     await this.#playHere(0);
@@ -404,7 +398,7 @@ export class BrowserPlayer implements Player {
       return;
     }
     this.#do(async () => {
-      await this.#edit({ op: "advance", from: this.#queue?.current ?? null });
+      await this.#edit({ op: "advance", from: this.queue?.current ?? null });
       await this.#playHere(0);
       if (this.#current() === undefined) this.#report();
     });
@@ -459,12 +453,12 @@ export class BrowserPlayer implements Player {
     if (next === undefined || this.repeat === "one") return;
     const track = await fetchTrack(next.track).catch(() => undefined);
     // The queue may have been edited while the song was fetched.
-    const still = sections(this.#queue);
+    const still = sections(this.queue);
     if (track !== undefined && (still.queued[0] ?? still.following[0])?.id === next.id) this.#deck.prepare(source(track));
   }
 
   #level(): void {
-    const whole = this.#queue?.state?.context?.source.kind === "album" && !this.shuffled;
+    const whole = this.queue?.state?.context?.source.kind === "album" && !this.shuffled;
     this.#deck.loud(prefs.volume, prefs.levelling && this.track !== undefined ? levelled(this.track, whole) : 1);
   }
 
@@ -536,7 +530,7 @@ export class BrowserPlayer implements Player {
     const still = (): boolean => typeof this.#seat === "object" && this.#seat.player >= epoch;
     const queue = await this.#read();
     if (!still()) return;
-    this.#queue = queue;
+    this.queue = queue;
     if (play) await this.#playHere(position, still);
     else {
       await this.#show();
@@ -557,9 +551,9 @@ export class BrowserPlayer implements Player {
         break;
       case "play_entry":
         this.#do(async () => {
-          this.#queue = await this.#read();
+          this.queue = await this.#read();
           // The edit's own news may have put the song on already.
-          if (this.#sounding && this.#loaded === this.#queue.current && this.position < 3000) return;
+          if (this.#sounding && this.#loaded === this.queue.current && this.position < 3000) return;
           await this.#playHere(0, () => this.#seat !== "remote");
         });
         break;
