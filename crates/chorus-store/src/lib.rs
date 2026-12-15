@@ -107,8 +107,8 @@ pub use library::{
 };
 pub use library_dir::{LibraryDirRow, Removed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
-pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
-pub use listen_lookup::TextToLookUp;
+pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
+pub use listen_lookup::{RetryBefore, TextToLookUp};
 pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};

@@ -8,6 +8,8 @@ use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
+use crate::metadata::RecordRefDto;
+
 /// A library entity of any mergeable kind, by its public id: `{"kind": "recording", "id": "…"}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -55,6 +57,28 @@ pub struct SideFacts {
     pub count: i64,
 }
 
+/// A source's record the subject of a review item may be.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ProposalDto {
+    /// What linking takes (`POST /api/metadata/release/{id}/links`), to choose another than the first.
+    pub record: RecordRefDto,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    /// As the source says it: a year, a month or a day.
+    pub date: Option<String>,
+    pub country: Option<String>,
+    /// "CD", "Digital Media".
+    pub format: Option<String>,
+    pub tracks: Option<u32>,
+    /// Its page at the source.
+    pub url: Option<String>,
+    /// Its picture, through this server: relative and signed. It may lead to no picture (404).
+    pub cover_url: Option<String>,
+    /// How sure the rules are that it is the one, 0–1.
+    pub confidence: f64,
+}
+
 /// A review item: a question chorus wasn't sure enough to decide alone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -62,8 +86,12 @@ pub struct ReviewDto {
     pub id: ReviewUid,
     pub kind: ReviewKind,
     pub state: ReviewState,
-    /// Both sides (two for every kind opened today).
+    /// What it is about: both sides of a merge, or the one thing a source's record may be.
     pub sides: Vec<SideDto>,
+    /// The source's records the one side may be, the likeliest first: accepting links the first.
+    /// Empty for merges.
+    #[serde(default)]
+    pub candidates: Vec<ProposalDto>,
     pub evidence: Vec<Evidence>,
     /// The scorer's confidence that the two are one, 0–1.
     pub confidence: Option<f64>,

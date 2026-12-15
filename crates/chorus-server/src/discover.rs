@@ -24,6 +24,7 @@ use chorus_api::ApiState;
 use chorus_auth::ServerKey;
 use chorus_domain::settings::ServerSettings;
 use chorus_domain::skip::DEFAULT_SKIPS;
+use chorus_domain::time::UnixMs;
 use chorus_providers::extract::Extractor;
 use chorus_providers::extract::launch::{DEFAULT_JS, Launch, Sandbox, which};
 use chorus_providers::extract::update::install::Uv;
@@ -48,7 +49,7 @@ use chorus_services::downloads::Fetcher;
 use chorus_services::metadata::Metadata;
 use chorus_services::playlists::Finder;
 use chorus_services::scrobble::Scrobbles;
-use chorus_store::Store;
+use chorus_store::{RetryBefore, Store};
 use tokio::sync::{Notify, watch};
 use tracing::{info, warn};
 
@@ -559,17 +560,24 @@ const ENTRY_BUDGET: u32 = 40;
 const ENTRY_PAUSE: Duration = Duration::from_secs(3);
 const ENTRIES_EVERY: Duration = Duration::from_secs(3600);
 const ENTRY_RETRY_MS: i64 = 14 * 24 * 3600 * 1000;
+/// The same for a song whose look-up broke off: that was no answer.
+const FAILED_RETRY_MS: i64 = 24 * 3600 * 1000;
+
+fn retry_before(now: UnixMs) -> RetryBefore {
+    RetryBefore { answered: UnixMs(now.0 - ENTRY_RETRY_MS), failed: UnixMs(now.0 - FAILED_RETRY_MS) }
+}
 
 /// Find streams for the playlist songs not in the library, so they play like any other song
 /// (DISCOVERY.md §"Playlist songs not in the library"): a sure match is kept; for an unsure one the
-/// best guess is kept, shown with a "?". Each song is tried once, then again after two weeks.
+/// best guess is kept, shown with a "?". Each song is tried once, then again after two weeks
+/// (after a day when not every service answered).
 pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Sweeping {
     Sweeping::start("playlist songs", ENTRIES_EVERY, Arc::new(tokio::sync::Notify::new()), move || {
         let (store, discover, art, key) = (store.clone(), discover.clone(), art.clone(), key.clone());
         async move {
             let now = chorus_services::scrobble::now();
             let with = Finder { discover: &discover, key: &key, art: &art, now };
-            let retry = chorus_domain::time::UnixMs(now.0 - ENTRY_RETRY_MS);
+            let retry = retry_before(now);
             match Services::new(&store).playlists().look_up_entries(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
                 Ok(done) => {
                     if done.tried > 0 {
@@ -594,7 +602,7 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
         async move {
             let now = chorus_services::scrobble::now();
             let with = Finder { discover: &discover, key: &key, art: &art, now };
-            let retry = chorus_domain::time::UnixMs(now.0 - ENTRY_RETRY_MS);
+            let retry = retry_before(now);
             match scrobbles.look_up_streams(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
                 Ok(done) => {
                     if done.tried > 0 {

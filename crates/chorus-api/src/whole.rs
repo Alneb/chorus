@@ -194,7 +194,7 @@ pub async fn find(
         Identified::Unsure(hits) => (EntryLookup::Unsure, hits),
         Identified::NotFound(NotFound::NoName) => (EntryLookup::NoName, Vec::new()),
         Identified::NotFound(NotFound::NoResult) => (EntryLookup::NoResult, Vec::new()),
-        Identified::NotFound(NotFound::NoProvider) => (EntryLookup::NoProvider, Vec::new()),
+        Identified::NotFound(NotFound::Partly | NotFound::NoProvider) => (EntryLookup::NoProvider, Vec::new()),
     };
     let now = now();
     let offers = hits

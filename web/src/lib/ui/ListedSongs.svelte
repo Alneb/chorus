@@ -49,14 +49,13 @@
     choices = {};
     changes.saw("library");
   }
-  const from = (t: Listed): string => (t.play.kind === "ours" ? format(t.play.track) : t.play.kind === "hit" ? "Streams" : "Looked up when played");
 </script>
 
 <ul>
   {#each tracks as t, i (key(t, i))}
     {@const at = key(t, i)}
     {@const choice = choices[at]}
-    <StreamRow title={t.title} artists={t.artists} number={t.number ?? null} from={from(t)} {cover}
+    <StreamRow title={t.title} artists={t.artists} number={t.number ?? null} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} {cover}
       length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} start={() => { play(i); }} doubt={choice !== undefined && choice.offers.length > 0 ? () => { ask(at, choice); } : undefined} />
     {#if choice?.open === true}
       <li>

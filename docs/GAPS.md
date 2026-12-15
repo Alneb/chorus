@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 17 | 18 | 26 | 61 |
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
 | D: web (M6) | 16 | 9 | 25 | 50 |
-| E: clean and complete (M4 + M5) | 9 | 6 | 40 | 55 |
+| E: clean and complete (M4 + M5) | 9 | 7 | 41 | 57 |
 | F: later milestones (M7, M9–M14) | 3 | 1 | 35 | 39 |
-| **all** | 113 | 55 | 163 | 331 |
+| **all** | 113 | 56 | 164 | 333 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 36 | 15 | 10 | 61 |
-| M4 | 11 | 8 | 22 | 41 |
+| M4 | 11 | 9 | 23 | 43 |
 | M5 | 2 | 0 | 18 | 20 |
 | M6 | 12 | 8 | 25 | 45 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -415,6 +415,8 @@ would belong to.
 | G-423 | missing | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does | [REFACTOR-downloads-live](REFACTOR-downloads-live.md) |
 | G-430 | missing | M4 | E | A copy longer than 30 s is scanned while it runs (the watcher's cap on a burst), so a move between file systems is indexed as new files before the old ones vanish, and what a detected move keeps (the copy's service) is lost; skip files younger than the quiet window, or let the cap grow while files keep arriving | [API-CURATION](design/API-CURATION.md) |
 | G-431 | missing | M4 | E | A disk mounted *inside* a library directory is not noticed by the watcher (only the directory itself is compared), so its files wait for a scan and changes on it are not seen until the directory is watched afresh | [API-CURATION](design/API-CURATION.md) |
+| G-440 | partial | M4 | E | A picture that could not be fetched just now (archive slow or busy) is answered as "no picture" and kept for an hour by browsers; tell a passing failure from "none" and do not let it be cached | [REFACTOR-identification](REFACTOR-identification.md) |
+| G-441 | missing | M4 | E | A rejected question leaves no event, so it cannot be undone from the history; record rejects in the journal with their inverse | [API-CURATION](design/API-CURATION.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -461,3 +463,4 @@ _Updated in session-020 — 2026-12-14 (G-406–G-408: the robustness review's r
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-410–G-413: the watcher's mount point, a copy's service in the web and older downloads, no service override)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (G-430, G-431: the watcher and long copies, disks mounted inside; G-407 and G-408 narrowed)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (G-440)._

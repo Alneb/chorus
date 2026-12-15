@@ -3,12 +3,10 @@
 //! 1. [`align`] pairs our tracks with the record's: by recording id, by ISRC, then by title and
 //!    length (the Own profile).
 //! 2. [`judge_release`] judges one record. **Sure** needs an id (the MBID in our tags, or ISRCs on
-//!    at least half our tracks) or a track list long enough to be its own proof
-//!    ([`PROOF_TRACKS`]), and no conflict: every one of our tracks agrees, and so do the album title
-//!    and the artists. Anything short of that is a question or nothing.
-//!    A **partial** release (songs that were streamed, under the album title their service prints)
-//!    is sure with every one of them agreeing in title and length: its title is the service's, not
-//!    a guess.
+//!    at least half our tracks), or the album title, the artists and **every one of our tracks**
+//!    agreeing in title and length, however few they are (owner, 2026-12-15: "1 of 1 songs agree" is
+//!    no question). Short of that it is a question, and only when the titles agree or enough tracks
+//!    do ([`PROOF_TRACKS`]): one song on an album of another name says nothing about ours.
 //! 3. [`decide`] looks at all judged records together, because MusicBrainz lists an album once per
 //!    edition: the sure ones name the **album** (release group) and the recordings; the edition is
 //!    chosen only when something tells editions apart (our MBID, a barcode, the exact date).
@@ -23,7 +21,7 @@ use crate::lookup::{Query, Record, Related};
 use crate::model::{Facts, FieldId, RecordRef, ReleaseField};
 use crate::normal::{RecordingVersion, Title, fold};
 
-/// This many tracks agreeing in title and length prove an album without any id: two different
+/// This many tracks agreeing make an album of **another** name worth a question: two different
 /// releases by one artist don't share three titles with equal lengths.
 pub const PROOF_TRACKS: usize = 3;
 
@@ -168,11 +166,21 @@ fn shares_barcode(q: &Query, r: &Record) -> bool {
     of(&q.facts).is_some() && of(&q.facts) == of(&r.facts)
 }
 
+/// An album title as compared: without the format some shops print after it ("Four - Single", "Four
+/// EP"; MusicBrainz keeps it as the release's type).
+fn album_title(f: &Facts) -> Title {
+    let t = f.title.as_deref().unwrap_or_default().trim_end();
+    let shorter = [" - Single", " (Single)", " - EP", " (EP)", " [EP]", " EP"].iter().find_map(|tail| {
+        let at = t.len().checked_sub(tail.len())?;
+        (at > 0 && t.is_char_boundary(at) && t[at..].eq_ignore_ascii_case(tail)).then(|| &t[..at])
+    });
+    Title::parse(shorter.unwrap_or(t))
+}
+
 /// Judge one release record against our release (module docs).
 pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged {
     let alignment = align(&query.tracks, &record.tracks);
-    let title = |f: &Facts| Title::parse(f.title.as_deref().unwrap_or_default());
-    let (ours, theirs) = (title(&query.facts), title(&record.facts));
+    let (ours, theirs) = (album_title(&query.facts), album_title(&record.facts));
     let core = fold(ours.core_key().as_str());
     let titled = !core.is_empty() && core == fold(theirs.core_key().as_str());
     let live = |t: &Title| t.version() == RecordingVersion::Live;
@@ -200,9 +208,12 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
         Verdict::Merge { confidence: 1.0 }
     } else if named && alignment.is_full() && (coded || half(by_id)) {
         Verdict::Merge { confidence: 0.98 }
-    } else if named && alignment.is_full() && (agreeing >= PROOF_TRACKS || (query.partial && agreeing > 0)) {
-        Verdict::Merge { confidence: 0.95 }
-    } else if tagged || (named && half(alignment.pairs.len())) || (half(agreeing) && (titled || half(by_id))) {
+    } else if named && alignment.is_full() {
+        Verdict::Merge { confidence: if agreeing >= PROOF_TRACKS { 0.95 } else { 0.9 } }
+    } else if tagged
+        || (named && half(alignment.pairs.len()))
+        || (half(agreeing) && (titled || (half(by_id) && agreeing >= PROOF_TRACKS)))
+    {
         #[expect(clippy::cast_precision_loss, reason = "track counts are small")]
         let share = agreeing as f64 / alignment.ours.max(1) as f64;
         Verdict::Review { confidence: 0.3 + 0.5 * share }
@@ -440,14 +451,36 @@ mod tests {
         assert!(matches!(run(&q, &[record("r", "g", "Red", "King Crimson", theirs)]), Decision::Review(_)));
     }
 
-    /// One track by text alone is a question; with the same ISRC it is sure.
+    /// Tidy up asked "1 of 1 songs agree, 80 % sure" (owner, 2026-12-15: "super van vacation"). The
+    /// title, the artist and the only song agreeing, length included, is an answer.
     #[test]
-    fn a_lone_song_needs_an_id() {
-        let song = || track(1, "Archangel", 238);
-        let single = |t| record("s", "g", "Archangel", "Burial", vec![t]);
-        assert!(matches!(run(&query("Archangel", "Burial", vec![song()]), &[single(song())]), Decision::Review(_)));
-        let q = query("Archangel", "Burial", vec![with_isrc(song(), "GBAYE0601498")]);
-        assert!(matches!(run(&q, &[single(with_isrc(song(), "GBAYE0601498"))]), Decision::Sure(_)));
+    fn a_lone_song_agreeing_in_everything_is_sure() {
+        let q = query("Super Van Vacation", "Band", vec![track(1, "Super Van Vacation", 238)]);
+        let single = |title: &str, secs| record("s", "g", title, "Band", vec![track(1, "Super Van Vacation", secs)]);
+        assert!(matches!(run(&q, &[single("Super Van Vacation", 239)]), Decision::Sure(_)));
+        assert!(!matches!(run(&q, &[single("Super Van Vacation", 260)]), Decision::Sure(_)), "another length");
+        let shop = query("Super Van Vacation - Single", "Band", q.tracks.clone());
+        assert!(matches!(run(&shop, &[single("Super Van Vacation", 238)]), Decision::Sure(_)), "a shop's title");
+    }
+
+    /// "1 of 1 songs agree" with no name in common: the song is on that compilation too, which says
+    /// nothing about the album we have. Nobody is asked.
+    #[test]
+    fn a_lone_song_on_an_album_of_another_name_is_no_question() {
+        let song = || with_isrc(track(1, "Archangel", 238), "GBAYE0601498");
+        let q = query("Untrue", "Burial", vec![song()]);
+        let other = record("c", "g", "Dubstep Allstars", "Burial", vec![song(), track(2, "Other", 200)]);
+        assert_eq!(run(&q, &[other]), Decision::NoMatch);
+    }
+
+    #[test]
+    fn only_a_format_is_cut_from_an_album_title() {
+        let core = |t: &str| album_title(&Facts { title: Some(t.into()), ..Facts::default() }).core().to_owned();
+        assert_eq!(core("Four - Single"), "Four");
+        assert_eq!(core("Four EP"), "Four");
+        assert_eq!(core("EP"), "EP");
+        assert_eq!(core("Every Single"), "Every Single");
+        assert_eq!(core("Sleep"), "Sleep");
     }
 
     /// "Four" the single and "Four" the album share the song: ours has one track, so the single.

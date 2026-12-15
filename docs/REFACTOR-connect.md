@@ -3,7 +3,7 @@
 The owner, 2026-12-15: "So it does work but its flaky, in my android app it showed a song from yesterday, and its
 not too smooth, but android had other problems and i was not able to test it further, also the cover does not appear
 in the player from the system". Built in session 020. Prior art:
-[research/21](research/21-connect-sessions.md). The rules as they stand: [design/CONNECT](design/CONNECT.md).
+[research/22](research/22-connect-sessions.md). The rules as they stand: [design/CONNECT](design/CONNECT.md).
 
 ## What was wrong
 

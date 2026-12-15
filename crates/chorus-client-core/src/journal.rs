@@ -197,9 +197,14 @@ pub fn review_line(r: &ReviewDto) -> String {
         ReviewKind::MatchMb => "this MusicBrainz release?",
         other => return format!("{} · {}", other.as_str().replace('_', " "), sides(&r.sides)),
     };
+    let proposed = r.candidates.first().map(|c| {
+        let by = c.artist.as_deref().map(|a| format!(" \u{2014} {a}")).unwrap_or_default();
+        format!(" \u{2192} \u{201c}{}\u{201d}{by}", c.title.as_deref().unwrap_or("untitled"))
+    });
+    let proposed = proposed.unwrap_or_default();
     let sure = r.confidence.map(|c| format!(" · {:.0} %", c * 100.0)).unwrap_or_default();
     let why = r.evidence.first().map(|e| format!(" · {}", evidence_word(e))).unwrap_or_default();
-    format!("{question} {}{sure}{why}", sides(&r.sides))
+    format!("{question} {}{proposed}{sure}{why}", sides(&r.sides))
 }
 
 fn sides(sides: &[SideDto]) -> String {
@@ -224,13 +229,16 @@ fn evidence_word(e: &Evidence) -> String {
             format!("lengths {:.1} s apart", f64::from(u32::try_from(*delta_ms).unwrap_or(u32::MAX)) / 1000.0)
         }
         Evidence::SharedRecordings { count } => format!("{count} shared songs"),
-        Evidence::EditionWord => "an edition word".to_owned(),
         Evidence::SameFolder { .. } => "same folder".to_owned(),
         Evidence::Tracks { agreeing, of } => format!("{agreeing} of {of} tracks agree"),
         Evidence::Barcode { .. } => "same barcode".to_owned(),
-        Evidence::User => "a person decided".to_owned(),
-        Evidence::Download => "the file was made from its stream".to_owned(),
         Evidence::Claim { source, .. } => format!("{source}'s value"),
+        Evidence::EditionWord
+        | Evidence::SameAlbum
+        | Evidence::Compilation
+        | Evidence::LiveAlbum
+        | Evidence::User
+        | Evidence::Download => e.phrase().unwrap_or_default().to_owned(),
     }
 }
 

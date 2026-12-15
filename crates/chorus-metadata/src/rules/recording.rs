@@ -5,7 +5,7 @@
 //! Artists agree through the alias book: a source that credits a band's members besides the band
 //! names the same artists when MusicBrainz says they are members (owner, session 016).
 
-use super::{ArtistAgreement, Evidence, LengthFit, LengthProfile, RecordingFacts, Verdict, best_match};
+use super::{ArtistAgreement, Evidence, HeardOn, LengthFit, LengthProfile, RecordingFacts, Verdict, best_match};
 use crate::aliases::AliasBook;
 use crate::lookup::Record;
 use crate::model::Facts;
@@ -61,6 +61,7 @@ fn facts(f: &Facts, artists: Vec<NameKey>) -> RecordingFacts<NameKey> {
         title: Title::parse(title),
         duration_ms: f.length.map(|l| l.ms),
         releases: Vec::new(),
+        heard_on: HeardOn::Unknown,
         remastered: mentions_remaster(title) || f.release_title.as_deref().is_some_and(mentions_remaster),
     }
 }

@@ -4,6 +4,7 @@
 
 use anyhow::Context;
 use chorus_domain::id::{Id, Mbid, RecordingId, UserId};
+use chorus_domain::link::TextState;
 use chorus_domain::listen::MessyKey;
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::scrobble::links::SUSPICIOUS_BELOW;
@@ -114,9 +115,12 @@ pub async fn run(store: &Store, mb: &MusicBrainzArgs, cmd: ListensCmd) -> anyhow
     let scrobbles = Scrobbles::new(store.clone());
     match cmd {
         ListensCmd::Unlinked { user, limit, offset } => {
-            let (groups, total) = scrobbles.unlinked(user_id(store, &user).await?, limit, offset).await?;
+            let (groups, progress) = scrobbles.unlinked(user_id(store, &user).await?, None, limit, offset).await?;
             groups.iter().for_each(print_unlinked);
-            println!("{} of {total} unlinked texts", groups.len());
+            println!("{} of {} unlinked texts", groups.len(), progress.unlinked());
+            for s in TextState::ALL {
+                println!("{:>8} {s}", progress.of(*s));
+            }
         }
         ListensCmd::Suspicious { user, below, limit } => {
             let list = scrobbles.suspicious(user_id(store, &user).await?, below, limit).await?;

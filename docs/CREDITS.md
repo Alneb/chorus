@@ -226,5 +226,14 @@ Studied through their public documentation, no code read or copied: Spotify Conn
 Google Cast (a number per playback session, a reason when one ends), Jellyfin SyncPlay (a server-side state machine whose
 members say when they are ready), Music Assistant (moving a queue), the MPRIS specification (clients run the position on
 between reports) and Android's media session guide (the cover as a small bitmap). Survey:
-[research/21](research/21-connect-sessions.md); design: [design/CONNECT.md](design/CONNECT.md).
+[research/22](research/22-connect-sessions.md); design: [design/CONNECT.md](design/CONNECT.md).
 _Updated in session-020 — 2026-12-15._
+
+## Identification and matching (session 020)
+
+Weights, thresholds and "when not to ask" compared in [research/21](research/21-identification-and-matching.md), no code
+copied: [beets](https://github.com/beetbox/beets) (MIT), [MusicBrainz Picard](https://github.com/metabrainz/picard)
+(GPL-2.0-or-later), [Lidarr](https://github.com/Lidarr/Lidarr) (GPL-3.0), [Navidrome](https://github.com/navidrome/navidrome)
+(GPL-3.0). Taken from beets: an agreeing track list is an answer, an incomplete album never is.
+
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (REFACTOR-identification)._

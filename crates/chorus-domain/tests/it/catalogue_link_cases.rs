@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use chorus_domain::identity::{RecordingFacts, Verdict, best_match};
+use chorus_domain::identity::{HeardOn, RecordingFacts, Verdict, best_match};
 use chorus_domain::key::NameKey;
 use chorus_domain::title::{Title, mentions_remaster};
 use serde_json::Value;
@@ -34,6 +34,7 @@ fn facts(v: &Value) -> RecordingFacts<NameKey> {
         title: Title::parse(title),
         duration_ms: v["duration_ms"].as_u64(),
         releases: vec![],
+        heard_on: HeardOn::Unknown,
         remastered: mentions_remaster(title) || albums.iter().any(|a| mentions_remaster(a)),
     }
 }

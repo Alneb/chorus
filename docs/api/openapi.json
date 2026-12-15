@@ -8492,9 +8492,18 @@
         "tags": [
           "scrobbles"
         ],
-        "summary": "The user's unlinked texts, most listened first.",
+        "summary": "The user's unlinked texts, most listened first, and how far chorus is with all of them.",
         "operationId": "unlinked",
         "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only texts in this state (default: every text without a song).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TextState"
+            }
+          },
           {
             "name": "limit",
             "in": "query",
@@ -11582,7 +11591,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Accept (merge, as the caller) or reject (keep apart for good) one review item.",
+        "summary": "Accept (merge the two, or link to the first candidate, as the caller) or reject (keep apart for\ngood) one review item.",
         "operationId": "decide_review",
         "parameters": [
           {
@@ -17527,6 +17536,51 @@
           },
           {
             "type": "object",
+            "description": "Both are on one album, where one of them has no track number.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "same_album"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One of them is only on compilations, which reissue songs.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "compilation"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One of them is only on live albums and the other isn't: what speaks against.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "live_album"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "The same barcode on both releases.",
             "required": [
               "value",
@@ -22199,6 +22253,79 @@
           }
         }
       },
+      "ProposalDto": {
+        "type": "object",
+        "description": "A source's record the subject of a review item may be.",
+        "required": [
+          "record",
+          "confidence"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "format": "double",
+            "description": "How sure the rules are that it is the one, 0–1."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its picture, through this server: relative and signed. It may lead to no picture (404)."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the source says it: a year, a month or a day."
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"CD\", \"Digital Media\"."
+          },
+          "record": {
+            "$ref": "#/components/schemas/RecordRefDto",
+            "description": "What linking takes (`POST /api/metadata/release/{id}/links`), to choose another than the first."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its page at the source."
+          }
+        }
+      },
       "Provenance": {
         "type": "string",
         "enum": [
@@ -23822,6 +23949,13 @@
           "decidable"
         ],
         "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposalDto"
+            },
+            "description": "The source's records the one side may be, the likeliest first: accepting links the first.\nEmpty for merges."
+          },
           "confidence": {
             "type": [
               "number",
@@ -23881,7 +24015,7 @@
             "items": {
               "$ref": "#/components/schemas/SideDto"
             },
-            "description": "Both sides (two for every kind opened today)."
+            "description": "What it is about: both sides of a merge, or the one thing a source's record may be."
           },
           "state": {
             "$ref": "#/components/schemas/ReviewState"
@@ -23914,6 +24048,7 @@
         "enum": [
           "merged",
           "already_one",
+          "linked",
           "kept_apart",
           "confirmed",
           "undone",
@@ -27015,6 +27150,61 @@
           }
         }
       },
+      "TextProgressDto": {
+        "type": "object",
+        "description": "How many of one's scrobbled texts are in each state. They add up to all of them; the look-up is\ndone when `waiting` is 0.",
+        "required": [
+          "linked",
+          "waiting",
+          "guessed",
+          "not_found",
+          "failed",
+          "kept"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "guessed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "not_found": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "TextState": {
+        "type": "string",
+        "enum": [
+          "linked",
+          "waiting",
+          "guessed",
+          "not_found",
+          "failed",
+          "kept"
+        ]
+      },
       "TokenRequest": {
         "type": "object",
         "description": "Register a new device with a username and password.",
@@ -27229,7 +27419,8 @@
           "listens",
           "first_at",
           "last_at",
-          "kept_unlinked"
+          "kept_unlinked",
+          "state"
         ],
         "properties": {
           "first_at": {
@@ -27261,6 +27452,10 @@
               }
             ]
           },
+          "state": {
+            "$ref": "#/components/schemas/TextState",
+            "description": "How far chorus is with it."
+          },
           "streams": {
             "oneOf": [
               {
@@ -27282,6 +27477,7 @@
         "description": "A page of unlinked texts.",
         "required": [
           "total",
+          "progress",
           "items"
         ],
         "properties": {
@@ -27291,9 +27487,14 @@
               "$ref": "#/components/schemas/UnlinkedDto"
             }
           },
+          "progress": {
+            "$ref": "#/components/schemas/TextProgressDto",
+            "description": "All of one's texts, whatever state was asked for."
+          },
           "total": {
             "type": "integer",
             "format": "int64",
+            "description": "Texts in the state asked for (all without a song when none was).",
             "minimum": 0
           }
         }

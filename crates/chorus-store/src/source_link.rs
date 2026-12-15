@@ -275,7 +275,7 @@ impl WriteTx {
     }
 
     /// Ask a person which record (if any) this entity is: one open item per entity, its
-    /// candidates replaced. Candidates refused before are left out; with none left nothing opens.
+    /// candidates replaced. Candidates refused before are left out; with none left nothing is open.
     pub async fn open_link_review(
         &mut self,
         (entity, id): (EntityKind, i64),
@@ -289,11 +289,11 @@ impl WriteTx {
                 kept.push(c);
             }
         }
+        self.close_link_review(entity, id, "expired").await?;
         let Some(best) = kept.first() else { return Ok(false) };
         let features = json!({"candidates": kept.iter().map(|c| json!({
             "source": c.record.source.as_str(), "kind": c.record.kind.as_str(), "id": c.record.external_id(),
             "confidence": c.confidence, "shown": c.shown})).collect::<Vec<_>>()});
-        self.close_link_review(entity, id, "expired").await?;
         let subject = json!([self.public_id_of(entity, id).await?]).to_string();
         let evidence = serde_json::to_string(evidence).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         let (uuid, features, confidence, now) =
@@ -560,7 +560,7 @@ impl WriteTx {
     }
 
     /// Refuse what the open item proposes: every candidate is blocked. `false`: nothing is open.
-    async fn refuse_candidates(&mut self, entity: EntityKind, id: i64, actor: &Actor) -> Result<bool> {
+    pub(crate) async fn refuse_candidates(&mut self, entity: EntityKind, id: i64, actor: &Actor) -> Result<bool> {
         let subject = json!([self.public_id_of(entity, id).await?]).to_string();
         let features = sqlx::query_scalar!(
             r#"SELECT features AS "f!: String" FROM review_item WHERE kind = 'match_mb' AND subjects = ? AND state = 'open'"#,
@@ -569,10 +569,8 @@ impl WriteTx {
         .fetch_optional(self.conn())
         .await?;
         let Some(features) = features else { return Ok(false) };
-        let features: Value = serde_json::from_str(&features).map_err(|e| corrupt("review_item", &e))?;
-        for c in features["candidates"].as_array().into_iter().flatten() {
-            let record = candidate_ref(c)?;
-            let l = SourceLink { entity, id, record, method: LinkMethod::User, confidence: 0.0 };
+        for c in link_candidates(&features)? {
+            let l = SourceLink { entity, id, record: c.record, method: LinkMethod::User, confidence: 0.0 };
             if self.link_state(&l).await?.is_none() {
                 self.write_link(&l, "blocked", None, None).await?;
             }
@@ -643,6 +641,17 @@ fn named_links(payload: &Value) -> Result<Vec<SourceLink>> {
 pub(crate) fn candidate_ref(c: &Value) -> Result<RecordRef> {
     let text = |k: &str| c[k].as_str().unwrap_or_default();
     record_ref(text("source"), text("kind"), text("id").to_owned())
+}
+
+/// The candidates kept in a review item's `features`, the best first.
+pub(crate) fn link_candidates(features: &str) -> Result<Vec<LinkCandidate>> {
+    let features: Value = serde_json::from_str(features).map_err(|e| corrupt("review_item", &e))?;
+    let all = features["candidates"].as_array().into_iter().flatten();
+    all.map(|c| {
+        let confidence = c["confidence"].as_f64().unwrap_or(0.0);
+        Ok(LinkCandidate { record: candidate_ref(c)?, confidence, shown: c["shown"].clone() })
+    })
+    .collect()
 }
 
 /// What a release's track says about its recording.
@@ -770,217 +779,5 @@ impl Store {
 }
 
 #[cfg(test)]
-mod tests {
-    use chorus_domain::audio::Codec;
-    use chorus_metadata::lookup::{Related, RelatedRecord, Stated};
-    use chorus_metadata::model::{Facts, ReleaseField, ReleaseGroupField, Share};
-
-    use super::*;
-    use crate::testutil::{add_file, file, store};
-
-    const GROUP: &str = "33333333-3333-4333-8333-333333333333";
-    const RELEASE: &str = "11111111-1111-4111-8111-111111111111";
-    const SONG: &str = "44444444-4444-4444-8444-444444444444";
-
-    fn mb(kind: RecordKind, id: &str) -> RecordRef {
-        RecordRef::new(Source::MusicBrainz, kind, id).unwrap()
-    }
-
-    /// A MusicBrainz release that says the album came out in Belgium and the song lasts 3:21.
-    fn record() -> Record {
-        Record {
-            reference: mb(RecordKind::Release, RELEASE),
-            facts: Facts::default(),
-            tracks: vec![Facts {
-                title: Some("Archangel (MB)".into()),
-                length: Some(chorus_metadata::normal::Length::millis(201_000)),
-                mbid: Some(SONG.into()),
-                ..Facts::default()
-            }],
-            stated: vec![Stated {
-                field: FieldId::Release(ReleaseField::Country),
-                value: "BE".into(),
-                share: Share::FULL,
-            }],
-            related: vec![RelatedRecord {
-                relation: Related::Group,
-                reference: mb(RecordKind::ReleaseGroup, GROUP),
-                name: "Untrue".into(),
-                credited_as: None,
-                share: Share::FULL,
-            }],
-            payload: r#"{"id":"x"}"#.into(),
-        }
-    }
-
-    struct Album {
-        release: i64,
-        song: i64,
-    }
-
-    async fn album(store: &Store) -> Album {
-        let (song, _) = add_file(store, &file("Sync/U/1.opus", "Archangel", 1, Codec::Opus)).await;
-        Album { release: text(store, "SELECT id FROM release").await.parse().unwrap(), song: song.raw() }
-    }
-
-    async fn text(store: &Store, sql: &str) -> String {
-        sqlx::query_scalar(audited(format!("SELECT CAST(ifnull(({sql}), '') AS TEXT)")))
-            .fetch_one(store.reader())
-            .await
-            .unwrap()
-    }
-
-    fn auto() -> Decision {
-        Decision { actor: Actor::Auto, evidence: vec![], confidence: Some(0.95), scorer: None, features: None }
-    }
-
-    fn links(a: &Album) -> Vec<SourceLink> {
-        let link = |entity, id, record| SourceLink { entity, id, record, method: LinkMethod::Isrc, confidence: 0.98 };
-        vec![
-            link(EntityKind::Release, a.release, mb(RecordKind::Release, RELEASE)),
-            link(EntityKind::Recording, a.song, mb(RecordKind::Recording, SONG)),
-        ]
-    }
-
-    async fn link(store: &Store, a: &Album, why: &Decision) -> Linked {
-        let mut tx = store.write().await.unwrap();
-        let done = tx.link_source((EntityKind::Release, a.release), &links(a), why).await.unwrap();
-        tx.put_record_claims(&record()).await.unwrap();
-        tx.commit().await.unwrap();
-        done
-    }
-
-    /// Nobody can tell which edition this is, but the album's first year is known.
-    #[tokio::test]
-    async fn an_undated_edition_shows_the_albums_first_year() {
-        let (store, _dir) = store().await;
-        let a = album(&store).await;
-        let group = text(&store, "SELECT release_group_id FROM release").await.parse().unwrap();
-        let mut tx = store.write().await.unwrap();
-        sqlx::query("UPDATE release SET date_year = NULL, date_month = NULL, date_day = NULL")
-            .execute(tx.conn())
-            .await
-            .unwrap();
-        let row = tx.put_payload(&mb(RecordKind::ReleaseGroup, GROUP), "{}").await.unwrap();
-        let first = NewClaim {
-            field: FieldId::ReleaseGroup(ReleaseGroupField::FirstDate),
-            entity: group,
-            value: "2007-11-05".into(),
-            source: Source::MusicBrainz,
-            share: Share::FULL,
-        };
-        tx.put_claims(Origin::Record(row), &[first]).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(store.album_rows(&[a.release]).await.unwrap()[0].year, Some(2007));
-        assert_eq!(text(&store, "SELECT first_date FROM release_group").await, "2007-11-05");
-    }
-
-    const COUNTRY: &str = "SELECT country FROM release";
-    const MBID: &str = "SELECT mbid FROM recording";
-
-    #[tokio::test]
-    async fn a_link_brings_claims_and_ids_and_its_undo_takes_them_away_for_good() {
-        let (store, _dir) = store().await;
-        let a = album(&store).await;
-        let done = link(&store, &a, &auto()).await;
-        assert_eq!((done.added, done.blocked, done.taken), (2, 0, 0));
-        assert_eq!((text(&store, COUNTRY).await.as_str(), text(&store, MBID).await.as_str()), ("BE", SONG));
-        let said = store.claims(EntityKind::Recording, a.song).await.unwrap();
-        assert!(
-            said.iter().any(|c| c.value == "201000" && c.record == Some(mb(RecordKind::Release, RELEASE))),
-            "{said:?}"
-        );
-        assert_eq!(link(&store, &a, &auto()).await, Linked::default(), "linked once");
-        // The server's log, 2026-12-14: a release naming one recording twice broke the whole match.
-        let other = SourceLink { record: mb(RecordKind::Recording, GROUP), ..links(&a).remove(1) };
-        let mut tx = store.write().await.unwrap();
-        let twice = tx.link_source((EntityKind::Release, a.release), &[other.clone(), other], &auto()).await.unwrap();
-        assert_eq!(twice.added, 1, "a pair named twice is one link");
-        drop(tx);
-
-        let mut tx = store.write().await.unwrap();
-        tx.undo_event(done.event.unwrap(), &Actor::Auto).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!((text(&store, COUNTRY).await, text(&store, MBID).await), (String::new(), String::new()));
-        assert_eq!(text(&store, "SELECT COUNT(*) FROM match_label WHERE label = 0").await, "2");
-        assert_eq!(link(&store, &a, &auto()).await.blocked, 2, "no rule makes the pair again");
-        assert_eq!(text(&store, COUNTRY).await, "");
-
-        let owner = Decision { actor: Actor::User(Id::from_raw(1)), ..auto() };
-        assert_eq!(link(&store, &a, &owner).await.added, 2, "a person may");
-        assert_eq!(text(&store, COUNTRY).await, "BE");
-    }
-
-    /// One song of a right album is wrong: only its link goes, and undoing that brings it back.
-    #[tokio::test]
-    async fn one_songs_link_is_lifted_alone() {
-        let (store, _dir) = store().await;
-        let a = album(&store).await;
-        link(&store, &a, &auto()).await;
-        let mut tx = store.write().await.unwrap();
-        let made = tx.unlink_source(EntityKind::Recording, a.song, Source::MusicBrainz, &Actor::Auto).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!((text(&store, MBID).await.as_str(), text(&store, COUNTRY).await.as_str()), ("", "BE"));
-        let current = |claims: Vec<chorus_metadata::model::Claim>| {
-            claims.into_iter().filter(|c| c.is_current() && c.source == Source::MusicBrainz).count()
-        };
-        assert_eq!(current(store.claims(EntityKind::Recording, a.song).await.unwrap()), 0);
-
-        let mut tx = store.write().await.unwrap();
-        tx.undo_event(made[0], &Actor::Auto).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(text(&store, MBID).await, SONG);
-        assert_eq!(current(store.claims(EntityKind::Recording, a.song).await.unwrap()), 3);
-        assert_eq!(text(&store, "SELECT COUNT(*) FROM source_link WHERE state = 'blocked'").await, "0");
-    }
-
-    #[tokio::test]
-    async fn a_question_stays_single_and_refusing_it_blocks_its_candidates() {
-        let (store, _dir) = store().await;
-        let a = album(&store).await;
-        let subject = (EntityKind::Release, a.release);
-        let ask = || [LinkCandidate { record: mb(RecordKind::Release, RELEASE), confidence: 0.6, shown: json!({}) }];
-        let mut tx = store.write().await.unwrap();
-        assert!(tx.open_link_review(subject, &ask(), &[]).await.unwrap());
-        assert!(tx.open_link_review(subject, &ask(), &[]).await.unwrap());
-        tx.commit().await.unwrap();
-        assert_eq!(store.open_reviews().await.unwrap(), 1);
-        let mut tx = store.write().await.unwrap();
-        tx.unlink_source(subject.0, subject.1, Source::MusicBrainz, &Actor::User(Id::from_raw(1))).await.unwrap();
-        assert!(!tx.open_link_review(subject, &ask(), &[]).await.unwrap(), "refused for good");
-        let again = tx.unlink_source(subject.0, subject.1, Source::MusicBrainz, &Actor::Auto).await;
-        assert!(matches!(again, Err(StoreError::NotFound(_))));
-        tx.commit().await.unwrap();
-        assert_eq!(store.open_reviews().await.unwrap(), 0);
-        let links = store.source_links(EntityKind::Release, a.release).await.unwrap();
-        assert!(links[0].blocked, "{links:?}");
-    }
-
-    #[tokio::test]
-    async fn a_release_is_asked_about_once_until_its_tracks_change() {
-        let (store, _dir) = store().await;
-        let a = album(&store).await;
-        let now = chorus_domain::time::UnixMs(i64::MAX / 2);
-        let due = store.releases_to_ask(Source::MusicBrainz, now, 10).await.unwrap();
-        assert_eq!(due.iter().map(|d| d.release).collect::<Vec<_>>(), [a.release]);
-        let facts = store.release_facts(a.release).await.unwrap().unwrap();
-        assert_eq!((facts.query.facts.title.as_deref(), facts.recordings.len()), (Some("Untrue"), 1));
-        assert_eq!(facts.query.tracks[0].title.as_deref(), Some("Archangel"));
-        let mut tx = store.write().await.unwrap();
-        tx.put_lookup(Source::MusicBrainz, &due[0].key, LookupAnswer::Linked).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(store.releases_to_ask(Source::MusicBrainz, now, 10).await.unwrap(), vec![]);
-        add_file(&store, &file("Sync/U/2.opus", "Near Dark", 2, Codec::Opus)).await;
-        assert_eq!(store.releases_to_ask(Source::MusicBrainz, now, 10).await.unwrap().len(), 1);
-        // Nothing found is due again later, not now.
-        let key = store.releases_to_ask(Source::MusicBrainz, now, 10).await.unwrap().remove(0).key;
-        let mut tx = store.write().await.unwrap();
-        tx.put_lookup(Source::MusicBrainz, &key, LookupAnswer::NotFound).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(
-            store.releases_to_ask(Source::MusicBrainz, chorus_domain::time::UnixMs(0), 10).await.unwrap(),
-            vec![]
-        );
-        assert_eq!(store.releases_to_ask(Source::MusicBrainz, now, 10).await.unwrap().len(), 1);
-    }
-}
+#[path = "source_link_tests.rs"]
+mod tests;

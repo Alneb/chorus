@@ -193,7 +193,6 @@ fn offer(h: &RemoteHit) -> Offer<'_> {
         duration_ms: h.duration_ms,
         version: h.version,
         kind: if is_video(h) { OfferKind::Video } else { OfferKind::Song },
-        plays: h.plays,
     }
 }
 

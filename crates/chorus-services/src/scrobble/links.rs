@@ -17,9 +17,10 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 use chorus_domain::id::{RecordingId, UserId};
+use chorus_domain::link::TextState;
 use chorus_domain::listen::MessyKey;
 use chorus_domain::matching::{self, Candidate, Score};
-use chorus_store::{RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
+use chorus_store::{RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
 use tracing::info;
 
 use super::{ScrobbleError, Scrobbles, likes, resolve};
@@ -58,14 +59,16 @@ pub fn score_against(link: &ReviewLink, facts: &RecordingFacts) -> Score {
 }
 
 impl Scrobbles {
-    /// `user`'s unlinked keys, most listened first, and how many there are.
+    /// `user`'s unlinked keys in `state` (`None`: all), most listened first, and how far all are.
     pub async fn unlinked(
         &self,
         user: UserId,
+        state: Option<TextState>,
         limit: u32,
         offset: u32,
-    ) -> Result<(Vec<UnlinkedGroup>, u64), ScrobbleError> {
-        Ok(self.store.unlinked_groups(user, limit, offset).await?)
+    ) -> Result<(Vec<UnlinkedGroup>, TextProgress), ScrobbleError> {
+        let groups = self.store.unlinked_groups(user, state, limit, offset).await?;
+        Ok((groups, self.store.text_progress(user).await?))
     }
 
     /// Automatic links scoring below `below`, or not accepted by the matcher at all, worst

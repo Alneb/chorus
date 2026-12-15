@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\", subjects AS \"subjects!: String\" FROM review_item\n               WHERE kind = ? AND state = 'open' AND event_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "subjects!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "subjects"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0a156e45d9715f010d15f8a6c09cae0fba199e43b3f0410dcf24a2cd5209248d"
+}

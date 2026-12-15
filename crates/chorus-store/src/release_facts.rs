@@ -71,7 +71,8 @@ impl WriteTx {
 
 impl Store {
     /// Releases `source` was never asked about, or whose miss is due again: those whose tags
-    /// carry an MBID first (sure answers, one request each).
+    /// carry an MBID first (sure answers, one request each). A MusicBrainz question still open from
+    /// an older rule set is asked again before anything else: better rules may decide it.
     pub async fn releases_to_ask(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<ReleaseToAsk>> {
         self.releases_due(source, now, limit, None).await
     }
@@ -96,16 +97,20 @@ impl Store {
         let (source, limit) = (source.as_str(), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT q.id AS "id!: i64", q.key AS "key!: String" FROM (
-                 SELECT r.id, r.mbid, 'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key
+                 SELECT r.id, r.mbid,
+                   ?1 = 'musicbrainz' AND EXISTS (SELECT 1 FROM review_item i WHERE i.kind = 'match_mb' AND i.state = 'open'
+                     AND i.scorer IS NOT ?5 AND i.subjects = json_array(r.uuid)) AS stale,
+                   'release:' || r.uuid || ':' || COUNT(t.id) || ':' || MAX(t.id) AS key
                  FROM release r JOIN track t ON t.release_id = r.id
                  WHERE r.hidden = 0 AND (?4 IS NULL OR r.id = ?4) GROUP BY r.id) q
                LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
-               WHERE c.query_key IS NULL OR c.check_again_at <= ?2
-               ORDER BY q.mbid IS NULL, q.id LIMIT ?3"#,
+               WHERE c.query_key IS NULL OR c.check_again_at <= ?2 OR q.stale
+               ORDER BY q.stale DESC, q.mbid IS NULL, q.id LIMIT ?3"#,
             source,
             now.0,
             limit,
-            only
+            only,
+            chorus_metadata::rules::RULE_SET
         )
         .fetch_all(self.reader())
         .await?;
