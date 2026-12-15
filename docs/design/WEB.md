@@ -143,7 +143,7 @@ art and the choices are in [REFACTOR-phone-ui.md](../REFACTOR-phone-ui.md).
 - **Where a song plays from** (item 5): `Source.svelte`, a disc for a file in the library (the mark b16c6d41 gave the format cell), the
   stream mark in the accent colour for a stream, beside `formatFrom` (which names the service). It reads the track's
   `streamed`, so it shows the copy that plays by default [G-396].
-- **One sort control** (item 12): `SortBy.svelte` over `sorting.svelte.ts`, remembered per view
+- **One sort control** (item 12): `SortBy.svelte` over `sorting.svelte.ts`, remembered per view (each playlist its own)
   in this browser. Album, playlist, artist, search, loved and history lists sort on the client;
   views client-core has no list kind for borrow the nearest one [G-392]. Plays and rating are no
   order yet, since no list carries them [G-393]; the server-paged library lists keep their own
