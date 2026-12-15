@@ -2848,7 +2848,10 @@ export interface paths {
         /** One review item. */
         get: operations["get_review"];
         put?: never;
-        /** Accept (merge, as the caller) or reject (keep apart for good) one review item. */
+        /**
+         * Accept (merge the two, or link to the first candidate, as the caller) or reject (keep apart for
+         *     good) one review item.
+         */
         post: operations["decide_review"];
         delete?: never;
         options?: never;
@@ -4438,6 +4441,12 @@ export interface components {
             of: number;
         } | {
             /** @enum {string} */
+            kind: "same_album";
+        } | {
+            /** @enum {string} */
+            kind: "compilation";
+        } | {
+            /** @enum {string} */
             kind: "barcode";
             value: string;
         } | {
@@ -5875,6 +5884,27 @@ export interface components {
             tab: components["schemas"]["ServerTab"];
             title: string;
         };
+        /** @description A source's record the subject of a review item may be. */
+        ProposalDto: {
+            artist?: string | null;
+            /**
+             * Format: double
+             * @description How sure the rules are that it is the one, 0–1.
+             */
+            confidence: number;
+            country?: string | null;
+            /** @description As the source says it: a year, a month or a day. */
+            date?: string | null;
+            /** @description "CD", "Digital Media". */
+            format?: string | null;
+            /** @description What linking takes (`POST /api/metadata/release/{id}/links`), to choose another than the first. */
+            record: components["schemas"]["RecordRefDto"];
+            title?: string | null;
+            /** Format: int32 */
+            tracks?: number | null;
+            /** @description Its page at the source. */
+            url?: string | null;
+        };
         /** @enum {string} */
         Provenance: "rip" | "rip_verified" | "transcode" | "download" | "purchase" | "stream_cache" | "stream" | "upload" | "capture" | "unknown";
         /** @enum {string} */
@@ -6314,6 +6344,11 @@ export interface components {
         /** @description A review item: a question chorus wasn't sure enough to decide alone. */
         ReviewDto: {
             /**
+             * @description The source's records the one side may be, the likeliest first: accepting links the first.
+             *     Empty for merges.
+             */
+            candidates?: components["schemas"]["ProposalDto"][];
+            /**
              * Format: double
              * @description The scorer's confidence that the two are one, 0–1.
              */
@@ -6327,14 +6362,14 @@ export interface components {
             id: components["schemas"]["ReviewUid"];
             kind: components["schemas"]["ReviewKind"];
             scorer?: string | null;
-            /** @description Both sides (two for every kind opened today). */
+            /** @description What it is about: both sides of a merge, or the one thing a source's record may be. */
             sides: components["schemas"]["SideDto"][];
             state: components["schemas"]["ReviewState"];
         };
         /** @enum {string} */
         ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "split_credit" | "link_listen" | "match_mb" | "tag_write" | "tag_conflict" | "identify_file" | "acquire_match" | "move_file" | "retire_copy" | "relate_artists" | "map_genre" | "link_playlist_entry";
         /** @enum {string} */
-        ReviewOutcome: "merged" | "already_one" | "kept_apart" | "confirmed" | "undone" | "expired";
+        ReviewOutcome: "merged" | "already_one" | "linked" | "kept_apart" | "confirmed" | "undone" | "expired";
         /** @description `GET /api/reviews`. */
         ReviewPage: {
             items: components["schemas"]["ReviewDto"][];
@@ -7805,6 +7840,7 @@ export type SchemaPreferDto = components['schemas']['PreferDto'];
 export type SchemaPreviewPattern = components['schemas']['PreviewPattern'];
 export type SchemaPrimaryType = components['schemas']['PrimaryType'];
 export type SchemaProblem = components['schemas']['Problem'];
+export type SchemaProposalDto = components['schemas']['ProposalDto'];
 export type SchemaProvenance = components['schemas']['Provenance'];
 export type SchemaProviderId = components['schemas']['ProviderId'];
 export type SchemaProviderSearchStatus = components['schemas']['ProviderSearchStatus'];

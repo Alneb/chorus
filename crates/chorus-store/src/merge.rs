@@ -276,6 +276,7 @@ mod source_link;
 pub(crate) use mark::Journal;
 pub use mark::{Mark, MarkEvent};
 pub use server_settings::SettingEvent;
+pub(crate) use source_link::link_candidates;
 
 pub use source_link::{LinkCandidate, Linked, LookupAnswer, SourceCounts, SourceLink, StoredSourceLink};
 

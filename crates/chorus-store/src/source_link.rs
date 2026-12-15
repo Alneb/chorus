@@ -560,7 +560,7 @@ impl WriteTx {
     }
 
     /// Refuse what the open item proposes: every candidate is blocked. `false`: nothing is open.
-    async fn refuse_candidates(&mut self, entity: EntityKind, id: i64, actor: &Actor) -> Result<bool> {
+    pub(crate) async fn refuse_candidates(&mut self, entity: EntityKind, id: i64, actor: &Actor) -> Result<bool> {
         let subject = json!([self.public_id_of(entity, id).await?]).to_string();
         let features = sqlx::query_scalar!(
             r#"SELECT features AS "f!: String" FROM review_item WHERE kind = 'match_mb' AND subjects = ? AND state = 'open'"#,
@@ -569,10 +569,8 @@ impl WriteTx {
         .fetch_optional(self.conn())
         .await?;
         let Some(features) = features else { return Ok(false) };
-        let features: Value = serde_json::from_str(&features).map_err(|e| corrupt("review_item", &e))?;
-        for c in features["candidates"].as_array().into_iter().flatten() {
-            let record = candidate_ref(c)?;
-            let l = SourceLink { entity, id, record, method: LinkMethod::User, confidence: 0.0 };
+        for c in link_candidates(&features)? {
+            let l = SourceLink { entity, id, record: c.record, method: LinkMethod::User, confidence: 0.0 };
             if self.link_state(&l).await?.is_none() {
                 self.write_link(&l, "blocked", None, None).await?;
             }
@@ -643,6 +641,17 @@ fn named_links(payload: &Value) -> Result<Vec<SourceLink>> {
 pub(crate) fn candidate_ref(c: &Value) -> Result<RecordRef> {
     let text = |k: &str| c[k].as_str().unwrap_or_default();
     record_ref(text("source"), text("kind"), text("id").to_owned())
+}
+
+/// The candidates kept in a review item's `features`, the best first.
+pub(crate) fn link_candidates(features: &str) -> Result<Vec<LinkCandidate>> {
+    let features: Value = serde_json::from_str(features).map_err(|e| corrupt("review_item", &e))?;
+    let all = features["candidates"].as_array().into_iter().flatten();
+    all.map(|c| {
+        let confidence = c["confidence"].as_f64().unwrap_or(0.0);
+        Ok(LinkCandidate { record: candidate_ref(c)?, confidence, shown: c["shown"].clone() })
+    })
+    .collect()
 }
 
 /// What a release's track says about its recording.
@@ -780,6 +789,7 @@ mod tests {
 
     const GROUP: &str = "33333333-3333-4333-8333-333333333333";
     const RELEASE: &str = "11111111-1111-4111-8111-111111111111";
+    const MBID_OTHER: &str = "22222222-2222-4222-8222-222222222222";
     const SONG: &str = "44444444-4444-4444-8444-444444444444";
 
     fn mb(kind: RecordKind, id: &str) -> RecordRef {
@@ -954,6 +964,43 @@ mod tests {
         assert_eq!(store.open_reviews().await.unwrap(), 0);
         let links = store.source_links(EntityKind::Release, a.release).await.unwrap();
         assert!(links[0].blocked, "{links:?}");
+    }
+
+    /// Tidy up's "Is this album that release?": yes links it, no refuses it, both as one decision.
+    #[tokio::test]
+    async fn a_match_question_is_decided_like_any_other() {
+        use chorus_domain::curation::{ReviewState, Verdict};
+        let (store, _dir) = store().await;
+        let a = album(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let shown = json!({"title": "Untrue", "artist": "Burial", "tracks": 13});
+        let ask = [LinkCandidate { record: mb(RecordKind::Release, RELEASE), confidence: 0.6, shown }];
+        tx.open_link_review((EntityKind::Release, a.release), &ask, &[]).await.unwrap();
+        tx.commit().await.unwrap();
+        let first =
+            async || store.reviews(crate::ReviewFilter { limit: 5, ..Default::default() }).await.unwrap().0.remove(0);
+        let item = first().await;
+        assert_eq!(item.candidates, ask, "the item says what it proposes");
+        let mut tx = store.write().await.unwrap();
+        let done = tx.decide_review(item.id, Verdict::Accept, user).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(first().await.state, ReviewState::Accepted);
+        assert_eq!(text(&store, "SELECT mbid FROM release").await, RELEASE);
+        // Taken back, the pair is refused; asked again, "no" refuses it as well.
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(done.event().expect("an undoable link"), &Actor::User(user)).await.unwrap();
+        let other = [LinkCandidate { record: mb(RecordKind::Release, MBID_OTHER), ..ask[0].clone() }];
+        assert!(!tx.open_link_review((EntityKind::Release, a.release), &ask, &[]).await.unwrap());
+        assert!(tx.open_link_review((EntityKind::Release, a.release), &other, &[]).await.unwrap());
+        tx.commit().await.unwrap();
+        let open = first().await;
+        let mut tx = store.write().await.unwrap();
+        let done = tx.decide_review(open.id, Verdict::Reject, user).await.unwrap();
+        assert_eq!(done, crate::ReviewOutcome::KeptApart);
+        assert!(!tx.open_link_review((EntityKind::Release, a.release), &other, &[]).await.unwrap(), "for good");
+        tx.commit().await.unwrap();
+        assert_eq!(text(&store, "SELECT mbid FROM release").await, "");
     }
 
     #[tokio::test]

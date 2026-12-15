@@ -371,7 +371,7 @@ fn record_of(r: &RecordRefDto) -> Result<RecordRef, ApiError> {
     RecordRef::new(r.source, kind, r.external_id.trim()).map_err(|_| ApiError::BadRequest("the record id is blank"))
 }
 
-fn record_dto(r: &RecordRef) -> RecordRefDto {
+pub(crate) fn record_dto(r: &RecordRef) -> RecordRefDto {
     RecordRefDto { source: r.source, kind: r.kind.as_str().to_owned(), external_id: r.external_id().to_owned() }
 }
 

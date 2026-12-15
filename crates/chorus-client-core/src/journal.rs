@@ -197,9 +197,14 @@ pub fn review_line(r: &ReviewDto) -> String {
         ReviewKind::MatchMb => "this MusicBrainz release?",
         other => return format!("{} · {}", other.as_str().replace('_', " "), sides(&r.sides)),
     };
+    let proposed = r.candidates.first().map(|c| {
+        let by = c.artist.as_deref().map(|a| format!(" \u{2014} {a}")).unwrap_or_default();
+        format!(" \u{2192} \u{201c}{}\u{201d}{by}", c.title.as_deref().unwrap_or("untitled"))
+    });
+    let proposed = proposed.unwrap_or_default();
     let sure = r.confidence.map(|c| format!(" · {:.0} %", c * 100.0)).unwrap_or_default();
     let why = r.evidence.first().map(|e| format!(" · {}", evidence_word(e))).unwrap_or_default();
-    format!("{question} {}{sure}{why}", sides(&r.sides))
+    format!("{question} {}{proposed}{sure}{why}", sides(&r.sides))
 }
 
 fn sides(sides: &[SideDto]) -> String {
