@@ -12,6 +12,20 @@ use serde::{Deserialize, Serialize};
 #[serde(transparent)]
 pub struct EndpointId(pub u64);
 
+/// Which turn at being the player a message belongs to. It grows with every handoff, so a report
+/// or an answer from before the last one is recognised and ignored (CONNECT.md §Session).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(transparent)]
+pub struct Epoch(pub u64);
+
+/// A running client's own name for itself, made up when it starts. A client that reconnects
+/// announces the same one, and is the same device with the same [`EndpointId`] again.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(transparent)]
+pub struct InstanceId(pub String);
+
 /// Remote control a client may send to another endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -51,10 +65,19 @@ pub enum Command {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Handoff {
-    /// Become the player: load the queue's current entry at `position_ms`, then play or stay paused.
-    Start { position_ms: u64, play: bool },
-    /// Another endpoint took over: stop, and become a remote.
-    Stop,
+    /// Become the player: answer [`ClientMsg::Ack`] at once, load the queue's current entry at
+    /// `position_ms`, then play or stay paused.
+    Start {
+        #[serde(default)]
+        epoch: Epoch,
+        position_ms: u64,
+        play: bool,
+    },
+    /// Another endpoint is the player since `epoch`: stop, and become a remote.
+    Stop {
+        #[serde(default)]
+        epoch: Epoch,
+    },
 }
 
 /// Client → server.
@@ -62,15 +85,51 @@ pub enum Handoff {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
-    /// Show this connection in the device picker.
-    Announce { name: String, can_play: bool },
-    /// The sender's playback state. From the active endpoint it is the player's state; from
-    /// another endpoint `playing: true` means the user pressed play there: it takes over.
-    State { playing: bool, position_ms: u64, entry: Option<EntryId> },
+    /// Show this connection in the device picker. Without an `instance` (a client from before
+    /// session 020) every connection is a new device.
+    Announce {
+        name: String,
+        can_play: bool,
+        #[serde(default)]
+        instance: Option<InstanceId>,
+    },
+    /// The player's report, in the turn it was given (`epoch`). One from an earlier turn changes
+    /// nothing. Without an `epoch` (a client from before session 020) `playing: true` takes over.
+    State {
+        #[serde(default)]
+        epoch: Option<Epoch>,
+        playing: bool,
+        position_ms: u64,
+        entry: Option<EntryId>,
+        /// 0–100.
+        #[serde(default)]
+        volume: Option<u8>,
+    },
+    /// The user pressed play here: the sender is the player from now on.
+    Claim { position_ms: u64, entry: Option<EntryId> },
+    /// A `start` arrived and is being carried out: the old player may stop.
+    Ack { epoch: Epoch },
     /// Remote control. `target: None` means the active endpoint.
     Command { target: Option<EndpointId>, command: Remote },
     /// Move playback to `to` (the device picker).
-    Transfer { to: EndpointId, play: bool },
+    Transfer {
+        to: EndpointId,
+        play: bool,
+        /// Where to start when nothing plays anywhere: the position the sender shows.
+        #[serde(default)]
+        position_ms: Option<u64>,
+    },
+}
+
+/// Whether an endpoint can be reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Presence {
+    #[default]
+    Online,
+    /// Its connection broke a moment ago; it is kept for a while in case it comes back.
+    Reconnecting,
 }
 
 /// One endpoint as the picker shows it.
@@ -82,6 +141,8 @@ pub struct EndpointView {
     /// The registered device behind it (`None` for a browser session).
     pub device: Option<DeviceUid>,
     pub can_play: bool,
+    #[serde(default)]
+    pub presence: Presence,
 }
 
 /// The player as everyone sees it.
@@ -90,10 +151,40 @@ pub struct EndpointView {
 pub struct PlayerView {
     pub active: Option<EndpointId>,
     pub playing: bool,
-    /// Position when the state was reported, at `at`. Extrapolate while playing.
+    /// Position at `at`, the moment this was sent: extrapolate from its arrival while playing
+    /// (the two clocks may disagree, so don't subtract `at`).
     pub position_ms: u64,
     pub at: Option<UnixMs>,
     pub entry: Option<EntryId>,
+    /// The active endpoint's turn: what it puts in its reports.
+    #[serde(default)]
+    pub epoch: Epoch,
+    /// A handoff waits for this endpoint to answer; until then `active` plays on.
+    #[serde(default)]
+    pub moving_to: Option<EndpointId>,
+    /// The player's volume, 0–100, once it said.
+    #[serde(default)]
+    pub volume: Option<u8>,
+}
+
+/// Something that happened to the session that the user should hear about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ConnectFailure {
+    /// The device picked didn't answer; playback stayed where it was.
+    NoAnswer { device: String },
+    /// The player's connection broke and it didn't come back.
+    PlayerLost { device: String },
+}
+
+impl std::fmt::Display for ConnectFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoAnswer { device } => write!(f, "{device} didn't answer, so playback stayed where it was."),
+            Self::PlayerLost { device } => write!(f, "{device} lost its connection."),
+        }
+    }
 }
 
 /// Server → client.
@@ -101,7 +192,8 @@ pub struct PlayerView {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConnectOut {
-    /// Sent first on every connection: who you are.
+    /// Who you are: first on every connection, and again after an `announce` that named an
+    /// instance the server knows (the id it had before).
     Welcome {
         endpoint: EndpointId,
     },
@@ -112,5 +204,8 @@ pub enum ConnectOut {
     Command {
         from: EndpointId,
         command: Command,
+    },
+    Failed {
+        failure: ConnectFailure,
     },
 }

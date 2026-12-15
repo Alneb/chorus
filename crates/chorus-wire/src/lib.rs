@@ -53,7 +53,7 @@ pub(crate) fn present<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'d
 
 #[cfg(test)]
 mod tests {
-    use crate::connect::{ClientMsg, Command, ConnectOut, EndpointId, Handoff, Remote};
+    use crate::connect::{ClientMsg, Command, ConnectFailure, ConnectOut, EndpointId, Epoch, Handoff, Remote};
     use crate::library::{Page, TrackDto};
     use crate::sync::{Push, SyncPush};
 
@@ -69,13 +69,17 @@ mod tests {
         round_trip(&Push::Sync(SyncPush::Hello { latest: 3 }));
         round_trip(&Push::Sync(SyncPush::Error { message: "no".into() }));
         round_trip(&Push::Connect(ConnectOut::Welcome { endpoint: EndpointId(7) }));
-        for command in [Command::Handoff(Handoff::Stop), Command::Remote(Remote::Seek { position_ms: 5 })] {
+        for command in [Command::Handoff(Handoff::Stop { epoch: Epoch(2) }), Command::Remote(Remote::Seek { position_ms: 5 })] {
             round_trip(&Push::Connect(ConnectOut::Command { from: EndpointId(1), command }));
         }
+        round_trip(&Push::Connect(ConnectOut::Failed { failure: ConnectFailure::NoAnswer { device: "phone".into() } }));
         round_trip(&ClientMsg::Command { target: None, command: Remote::Pause });
         // The exact bytes are pinned on the server side (chorus-api's tests); spot-check one.
         let stop: Command = serde_json::from_str(r#"{"kind":"stop"}"#).unwrap();
-        assert_eq!(stop, Command::Handoff(Handoff::Stop));
+        assert_eq!(stop, Command::Handoff(Handoff::Stop { epoch: Epoch(0) }), "a server from before epochs");
+        let old = r#"{"type":"state","playing":true,"position_ms":5,"entry":null}"#;
+        let state = ClientMsg::State { epoch: None, playing: true, position_ms: 5, entry: None, volume: None };
+        assert_eq!(serde_json::from_str::<ClientMsg>(old).unwrap(), state, "a client from before epochs");
     }
 
     #[test]
