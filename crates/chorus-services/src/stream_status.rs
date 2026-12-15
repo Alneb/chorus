@@ -263,7 +263,7 @@ mod tests {
             }
         };
         assert!(tokio::time::timeout(Duration::from_millis(20), asking).await.is_err());
-        assert!(mine(&board).is_empty());
+        assert!(mine(&board).is_empty(), "nobody waits for it");
     }
 
     /// Review 2026-12-15 (downloads R3): what somebody listens to is theirs.
