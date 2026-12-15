@@ -6,9 +6,11 @@
 //! asking a `Search` and decoding a `Resolved` doesn't compile, and an unknown kind can't be
 //! written at all.
 //!
-//! Wire shape: a request line is `{"id": n, "kind": "<kind>", …fields}`; an answer line is
-//! `{"id": n, "ok": {…}, "warnings": […]}` or `{"id": n, "err": {"class", "message"},
-//! "warnings": […]}`.
+//! Wire shape: a request line is `{"id": n, "kind": "<kind>", "deadline_ms": n, …fields}`; an
+//! answer line is `{"id": n, "ok": {…}, "warnings": […]}` or `{"id": n, "err": {"class",
+//! "message"}, "warnings": […]}`. A worker that starts a request first writes `{"id": n,
+//! "started": true}` (protocol 2), so the supervisor can tell a request that ran past its deadline
+//! (the provider's slowness) from one that never left the sidecar's queue (the sidecar's).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -18,7 +20,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 /// The protocol version this side speaks; the sidecar's `version` answer must match.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// How long a kind of request may take before the supervisor gives up on it (DISCOVERY.md §2:
 /// 5 s search, 10 s resolve).
@@ -39,6 +41,9 @@ impl Deadline {
             Self::Control => Duration::from_secs(15),
         }
     }
+
+    /// The longest deadline of any kind.
+    pub const LONGEST: Duration = Self::Control.duration();
 }
 
 /// One request kind: its wire name, its answer, its deadline.
@@ -180,11 +185,24 @@ impl Ask for Version {
     const DEADLINE: Deadline = Deadline::Control;
 }
 
+/// The workers' load: answered on the sidecar's reader thread, never behind a busy worker, so
+/// it answers even when every worker is stuck, and says so.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Ping;
+
+impl Ask for Ping {
+    type Answer = Load;
+    const KIND: &'static str = "ping";
+    const DEADLINE: Deadline = Deadline::Control;
+}
+
 /// A request on the wire: the id and kind beside the request's own fields.
 #[derive(Debug, Serialize)]
 pub struct Envelope<'a, A: Ask> {
     pub id: u64,
     pub kind: &'static str,
+    /// How long the supervisor waits for it: a worker that only reaches it later drops it.
+    pub deadline_ms: u64,
     #[serde(flatten)]
     pub body: &'a A,
 }
@@ -298,6 +316,30 @@ pub struct Versions {
     pub js_runtimes: Vec<String>,
 }
 
+/// What the sidecar's workers are doing (the `ping` answer).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Load {
+    pub workers: u16,
+    /// How long each busy worker has been on its current task, in milliseconds.
+    pub busy_ms: Vec<u64>,
+    /// Requests waiting for a worker.
+    pub queued: u32,
+    /// How long the oldest of them has waited.
+    pub oldest_queued_ms: Option<u64>,
+}
+
+impl Load {
+    /// Whether the workers look stuck: every one busy for longer than `after`, or a request
+    /// waiting that long for one. No deadline comes near it, so a loaded process never is.
+    pub fn stuck(&self, after: Duration) -> bool {
+        let after = u64::try_from(after.as_millis()).unwrap_or(u64::MAX);
+        let all_busy = self.workers > 0
+            && self.busy_ms.len() >= usize::from(self.workers)
+            && self.busy_ms.iter().all(|ms| *ms > after);
+        all_busy || self.oldest_queued_ms.is_some_and(|ms| ms > after)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct HealthAnswer {
     #[serde(flatten)]
@@ -315,6 +357,8 @@ pub enum ErrClass {
     Unavailable,
     Extractor,
     Internal,
+    /// The request waited out its deadline in the sidecar's queue and never ran.
+    Busy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -331,6 +375,9 @@ pub struct Line {
     pub err: Option<ErrBody>,
     #[serde(default)]
     pub warnings: Vec<String>,
+    /// A worker started the request (no answer yet).
+    #[serde(default)]
+    pub started: bool,
 }
 
 #[cfg(test)]
@@ -340,13 +387,17 @@ mod tests {
     #[test]
     fn requests_are_written_with_their_kind_and_fields() {
         let s = Search { provider: SidecarProvider::YtMusic, query: "q".into(), scope: SearchScope::Songs, limit: 5 };
-        let line = serde_json::to_string(&Envelope { id: 3, kind: Search::KIND, body: &s }).unwrap();
-        assert_eq!(line, r#"{"id":3,"kind":"search","provider":"ytmusic","query":"q","scope":"songs","limit":5}"#);
+        let line = serde_json::to_string(&Envelope { id: 3, kind: Search::KIND, deadline_ms: 5000, body: &s }).unwrap();
+        assert_eq!(
+            line,
+            r#"{"id":3,"kind":"search","deadline_ms":5000,"provider":"ytmusic","query":"q","scope":"songs","limit":5}"#
+        );
         let r = Resolve { provider: SidecarProvider::YouTube, video_id: VideoId::parse("4IJI6soiQhI").unwrap() };
-        let line = serde_json::to_string(&Envelope { id: 4, kind: Resolve::KIND, body: &r }).unwrap();
-        assert_eq!(line, r#"{"id":4,"kind":"resolve","provider":"youtube","video_id":"4IJI6soiQhI"}"#);
-        let line = serde_json::to_string(&Envelope { id: 5, kind: Health::KIND, body: &Health }).unwrap();
-        assert_eq!(line, r#"{"id":5,"kind":"health"}"#);
+        let line = serde_json::to_string(&Envelope { id: 4, kind: Resolve::KIND, deadline_ms: 1, body: &r }).unwrap();
+        assert_eq!(line, r#"{"id":4,"kind":"resolve","deadline_ms":1,"provider":"youtube","video_id":"4IJI6soiQhI"}"#);
+        let line =
+            serde_json::to_string(&Envelope { id: 5, kind: Health::KIND, deadline_ms: 1, body: &Health }).unwrap();
+        assert_eq!(line, r#"{"id":5,"kind":"health","deadline_ms":1}"#);
     }
 
     #[test]
@@ -362,6 +413,21 @@ mod tests {
         let r: Resolved = serde_json::from_value(line.ok.unwrap()).unwrap();
         assert_eq!((r.format_id.as_deref(), r.acodec.as_deref()), (Some("251"), Some("opus")));
         assert!(r.expires_at.is_some());
+    }
+
+    /// Review B1: a ping that only proved the reader thread alive kept a process whose workers
+    /// were all stuck. Loaded is not stuck; stuck past every deadline is.
+    #[test]
+    fn a_load_is_stuck_only_past_every_deadline() {
+        let s = Duration::from_secs(45);
+        let load =
+            |busy: &[u64], oldest| Load { workers: 2, busy_ms: busy.to_vec(), queued: 0, oldest_queued_ms: oldest };
+        assert!(!load(&[9_000, 12_000], Some(4_000)).stuck(s), "busy and queued, but moving");
+        assert!(!load(&[3_600_000], None).stuck(s), "one worker stuck, the other free");
+        assert!(load(&[50_000, 3_600_000], None).stuck(s), "every worker stuck");
+        assert!(load(&[], Some(60_000)).stuck(s), "a request waiting that long");
+        let line: Line = serde_json::from_str(r#"{"id":7,"started":true}"#).unwrap();
+        assert!(line.started && line.ok.is_none() && line.err.is_none());
     }
 
     #[test]

@@ -22,7 +22,7 @@ beside them**. In order:
 2. any **other embedded picture** of those tracks, in track order (MP4 `covr` has no picture type:
    lofty reports it as *other*, so an all-M4A album lands here, which is fine);
 3. the **image file** in the release's folder: the first of `cover|folder|front` ×
-   `jpg|jpeg|png|webp`, as before;
+   `jpg|jpeg|png|webp`, in any letter case (below, "The image file beside the music");
 4. **no cover**: the same 404 / Subsonic error 70 as before.
 
 Within one file the front cover is preferred over its other pictures. A file that backs several
@@ -43,6 +43,24 @@ MIME type, size and blake3 hash. `Store::release_art_files` returns the release'
 files in track order with that list; `art::embedded_candidates` ranks them (pure, unit-tested).
 Only on a cache miss is one audio file opened, to copy the picture out. So no scanner change was
 needed (the lyrics work edits the scanner at the same time) and no schema change.
+
+### The image file beside the music
+`art/sidecar.rs` looks in the folder of one of the release's files, then one level up when that folder is
+a disc's (`Album/CD1/…` with `Album/cover.jpg`).
+
+| The file lies in | Looked at |
+|---|---|
+| `Artist/Album/` | that folder |
+| `Artist/Album/CD1/` | `CD1`, then `Album` |
+| the library directory itself | the library directory: it is the album's own folder |
+| `CD1/` directly in the library directory | `CD1` only: a picture in the library directory belongs to no album in particular |
+
+Any letter case (`Folder.JPG`) means listing the folder, and a flat one ("Singles") holds thousands of
+files. So each folder's answer is remembered, together with the folder's modification time, which moves
+when an entry is added, removed or renamed: a request costs one `stat`. A folder changed in the last
+three seconds is not remembered yet, because some file systems count time in steps of two. The memory
+holds 16,384 folders and starts over when full. The folder is looked at only when no embedded picture
+serves.
 
 ## The art cache
 Every cover served, embedded or sidecar, is copied once into the server's own **art cache**
@@ -246,3 +264,4 @@ _Updated after session-017 — 2026-12-12 (fetched covers and portraits: G-102).
 _Updated after session-017 — 2026-12-13 (covers of streams)._
 _Updated after session-017 — 2026-12-13 (artists found by name; Wikimedia on by default)._
 _Updated in session-020 — 2026-12-14 (found pictures cached; the catalogue's pictures; records' pictures through the picture sources)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the image file beside the music: where it is looked for, remembered by the folder's time)._

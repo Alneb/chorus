@@ -15,4 +15,4 @@ Rules it keeps:
   sidecar can't be made to fetch a page of the caller's choosing.
 """
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2

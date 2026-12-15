@@ -54,18 +54,22 @@ enum BreakerState {
     Open {
         until: Instant,
     },
-    /// One probe is out (or may go out when `probing` is false).
+    /// This probe is out; `None`: the next call probes.
     HalfOpen {
-        probing: bool,
+        probe: Option<ProbeId>,
     },
 }
+
+/// Which probe: a late ticket of an earlier half-open spell must not settle a newer one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProbeId(u64);
 
 /// What the breaker says about a call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Admit {
     Go,
     /// The half-open probe: its outcome decides the breaker.
-    Probe,
+    Probe(ProbeId),
     Refuse {
         until: Instant,
     },
@@ -83,23 +87,27 @@ pub struct Breaker {
     policy: BreakerPolicy,
     state: BreakerState,
     last_failure: Option<String>,
+    /// Probes let out so far; names the next one.
+    probes: u64,
 }
 
 impl Breaker {
     pub const fn new(policy: BreakerPolicy) -> Self {
-        Self { policy, state: BreakerState::Closed { recent: VecDeque::new() }, last_failure: None }
+        Self { policy, state: BreakerState::Closed { recent: VecDeque::new() }, last_failure: None, probes: 0 }
     }
 
     pub fn admit(&mut self, now: Instant) -> Admit {
         match &mut self.state {
             BreakerState::Closed { .. } => Admit::Go,
             BreakerState::Open { until } if now < *until => Admit::Refuse { until: *until },
-            BreakerState::Open { .. } | BreakerState::HalfOpen { probing: false } => {
-                self.state = BreakerState::HalfOpen { probing: true };
-                Admit::Probe
+            BreakerState::Open { .. } | BreakerState::HalfOpen { probe: None } => {
+                self.probes += 1;
+                let id = ProbeId(self.probes);
+                self.state = BreakerState::HalfOpen { probe: Some(id) };
+                Admit::Probe(id)
             }
             // A probe is out: everyone else waits for its answer.
-            BreakerState::HalfOpen { probing: true } => Admit::Refuse { until: now + Duration::from_secs(1) },
+            BreakerState::HalfOpen { probe: Some(_) } => Admit::Refuse { until: now + Duration::from_secs(1) },
         }
     }
 
@@ -108,7 +116,7 @@ impl Breaker {
             self.last_failure = Some(w.to_owned());
         }
         let policy = self.policy;
-        self.state = match (std::mem::replace(&mut self.state, BreakerState::HalfOpen { probing: false }), outcome) {
+        self.state = match (std::mem::replace(&mut self.state, BreakerState::HalfOpen { probe: None }), outcome) {
             (BreakerState::Closed { mut recent }, Outcome::Failure) => {
                 recent.push_back(now);
                 while recent.front().is_some_and(|t| now.saturating_duration_since(*t) > policy.window) {
@@ -136,11 +144,20 @@ impl Breaker {
         }
     }
 
-    /// The probe out never answered (its caller gave up, or it never left: the rate limit sent it
-    /// back): the next call probes instead. Without this the breaker waited for it forever.
-    pub fn abandon_probe(&mut self) {
-        if self.state == (BreakerState::HalfOpen { probing: true }) {
-            self.state = BreakerState::HalfOpen { probing: false };
+    /// The probe `id` never left (the rate limit sent it back): the next call probes instead.
+    /// Without this the breaker waited for it forever. A probe that isn't out any more is ignored.
+    pub fn return_probe(&mut self, id: ProbeId) {
+        if self.state == (BreakerState::HalfOpen { probe: Some(id) }) {
+            self.state = BreakerState::HalfOpen { probe: None };
+        }
+    }
+
+    /// The probe `id` was asked and its caller gave up waiting: the provider still doesn't answer,
+    /// so the breaker opens again. Given back, a provider that hangs would let one call through
+    /// after another, each waiting its whole deadline.
+    pub fn lose_probe(&mut self, now: Instant, id: ProbeId) {
+        if self.state == (BreakerState::HalfOpen { probe: Some(id) }) {
+            self.record(now, Outcome::Failure, Some("no answer before its caller gave up"));
         }
     }
 
@@ -149,23 +166,51 @@ impl Breaker {
     }
 }
 
-/// The half-open probe's ticket: dropped before its outcome is booked, it gives the probe back
-/// ([`Breaker::abandon_probe`]).
-struct ProbeTicket<'a> {
-    breaker: Option<&'a Mutex<Breaker>>,
+/// How far a half-open probe got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProbeStage {
+    /// Waiting for a rate token: the provider wasn't asked.
+    Waiting,
+    Asked,
 }
 
-impl ProbeTicket<'_> {
+/// The half-open probe's ticket. Dropped before its outcome is booked, it settles the probe:
+/// given back when the provider wasn't asked ([`Breaker::return_probe`]), a failure when it was
+/// ([`Breaker::lose_probe`]).
+struct ProbeTicket<'a> {
+    breaker: &'a Mutex<Breaker>,
+    /// `None`: an ordinary call, or booked.
+    probe: Option<(ProbeId, ProbeStage)>,
+}
+
+impl<'a> ProbeTicket<'a> {
+    fn new(breaker: &'a Mutex<Breaker>, admitted: Admit) -> Self {
+        let probe = match admitted {
+            Admit::Probe(id) => Some((id, ProbeStage::Waiting)),
+            Admit::Go | Admit::Refuse { .. } => None,
+        };
+        Self { breaker, probe }
+    }
+
+    /// The provider is asked from here on.
+    fn asked(&mut self) {
+        if let Some((_, stage)) = &mut self.probe {
+            *stage = ProbeStage::Asked;
+        }
+    }
+
     /// The outcome is booked: nothing to give back.
     fn booked(mut self) {
-        self.breaker = None;
+        self.probe = None;
     }
 }
 
 impl Drop for ProbeTicket<'_> {
     fn drop(&mut self) {
-        if let Some(b) = self.breaker {
-            lock(b).abandon_probe();
+        match self.probe {
+            None => {}
+            Some((id, ProbeStage::Waiting)) => lock(self.breaker).return_probe(id),
+            Some((id, ProbeStage::Asked)) => lock(self.breaker).lose_probe(Instant::now(), id),
         }
     }
 }
@@ -318,7 +363,7 @@ impl<P: StreamProvider> Guarded<P> {
         if let Admit::Refuse { until } = admitted {
             return Err(StreamError::CircuitOpen(id, wall(until)));
         }
-        let ticket = ProbeTicket { breaker: (admitted == Admit::Probe).then_some(&self.shared.breaker) };
+        let mut ticket = ProbeTicket::new(&self.shared.breaker, admitted);
         let waited_from = Instant::now();
         loop {
             let wait = match lock(&self.shared.bucket).take(Instant::now(), self.priority) {
@@ -331,6 +376,7 @@ impl<P: StreamProvider> Guarded<P> {
             }
             tokio::time::sleep(wait).await;
         }
+        ticket.asked();
         let out = call.await;
         let outcome = match &out {
             Err(e) if e.trips_breaker() => Outcome::Failure,
@@ -415,22 +461,53 @@ mod tests {
     use super::*;
     use crate::stream::Transport;
 
-    /// A probe nobody answers (its caller dropped it) gives the probe back: the next call probes,
-    /// instead of every call being refused for good.
-    #[test]
-    fn an_abandoned_probe_lets_the_next_call_probe() {
-        let t0 = Instant::now();
-        let policy = BreakerPolicy::default();
+    /// A breaker that opened, and a time when it lets a probe out.
+    fn half_open() -> (Mutex<Breaker>, Instant) {
+        let (t0, policy) = (Instant::now(), BreakerPolicy::default());
         let mut b = Breaker::new(policy);
         for _ in 0..policy.failures {
             b.record(t0, Outcome::Failure, Some("down"));
         }
-        let later = t0 + policy.open_for + Duration::from_secs(1);
-        assert_eq!(b.admit(later), Admit::Probe);
-        assert!(matches!(b.admit(later), Admit::Refuse { .. }), "one probe at a time");
-        let shared = Mutex::new(b);
-        drop(ProbeTicket { breaker: Some(&shared) });
-        assert_eq!(lock(&shared).admit(later), Admit::Probe);
+        (Mutex::new(b), t0 + policy.open_for + Duration::from_secs(1))
+    }
+
+    /// A probe the rate limit sent back never asked the provider: the next call probes, instead of
+    /// every call being refused for good.
+    #[test]
+    fn a_probe_that_never_left_lets_the_next_call_probe() {
+        let (breaker, later) = half_open();
+        let first = lock(&breaker).admit(later);
+        assert!(matches!(first, Admit::Probe(_)));
+        assert!(matches!(lock(&breaker).admit(later), Admit::Refuse { .. }), "one probe at a time");
+        drop(ProbeTicket::new(&breaker, first));
+        assert!(matches!(lock(&breaker).admit(later), Admit::Probe(_)));
+    }
+
+    /// Review of 2026-12-15, R2: a provider that hangs has each probe dropped by its caller's own
+    /// deadline. Given back, the breaker stayed half-open for good, one hung call after another.
+    #[test]
+    fn a_probe_dropped_while_the_provider_hangs_opens_the_breaker_again() {
+        let (breaker, later) = half_open();
+        let mut ticket = ProbeTicket::new(&breaker, lock(&breaker).admit(later));
+        ticket.asked();
+        drop(ticket);
+        assert!(lock(&breaker).open_until(Instant::now()).is_some());
+    }
+
+    /// Review of 2026-12-15, R2: a probe left over from an earlier half-open spell settles
+    /// nothing: the newer one stays the only one out.
+    #[test]
+    fn a_stale_ticket_does_not_release_a_newer_probe() {
+        let (breaker, later) = half_open();
+        let mut stale = ProbeTicket::new(&breaker, lock(&breaker).admit(later));
+        stale.asked();
+        // A late failure of an ordinary call opens it again; then a new probe goes out.
+        lock(&breaker).record(later, Outcome::Failure, Some("late"));
+        let much_later = later + BreakerPolicy::default().open_for + Duration::from_secs(1);
+        assert!(matches!(lock(&breaker).admit(much_later), Admit::Probe(_)));
+        drop(stale);
+        assert!(matches!(lock(&breaker).admit(much_later), Admit::Refuse { .. }), "the new probe is still out");
+        assert_eq!(lock(&breaker).open_until(much_later), None, "and the breaker did not open");
     }
 
     #[test]
@@ -450,11 +527,11 @@ mod tests {
         assert_eq!(b.admit(t0 + s(73)), Admit::Refuse { until: t0 + s(72) + s(300) });
         assert_eq!(b.last_failure(), Some("down"));
         // After five minutes: one probe; others wait for it.
-        assert_eq!(b.admit(t0 + s(373)), Admit::Probe);
+        assert!(matches!(b.admit(t0 + s(373)), Admit::Probe(_)));
         assert!(matches!(b.admit(t0 + s(373)), Admit::Refuse { .. }));
         b.record(t0 + s(374), Outcome::Failure, None);
         assert!(b.open_until(t0 + s(375)).is_some(), "a failed probe opens it again");
-        assert_eq!(b.admit(t0 + s(700)), Admit::Probe);
+        assert!(matches!(b.admit(t0 + s(700)), Admit::Probe(_)));
         b.record(t0 + s(701), Outcome::Success, None);
         assert_eq!(b.admit(t0 + s(702)), Admit::Go);
     }

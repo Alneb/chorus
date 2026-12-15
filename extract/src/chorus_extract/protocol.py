@@ -13,7 +13,17 @@ Error classes (the Rust ``ExtractError`` maps them one to one):
 * ``unavailable``: the provider couldn't be reached or refused for now; retried later;
 * ``extractor``: yt-dlp or ytmusicapi failed in a way that smells like breakage (a changed page);
   the supervisor counts it toward ``Broken`` health;
-* ``internal``: a bug here.
+* ``internal``: a bug here;
+* ``busy``: the request waited out its deadline in this process's queue and never ran: nothing
+  was asked of the provider, so no provider's breaker counts it.
+
+A request line may carry ``deadline_ms``, the time chorusd will wait for it: a worker that picks
+it up later answers ``busy`` instead of running it (nobody waits for that answer any more). A
+worker that does start one first writes ``{"id", "started": true}``, so chorusd can tell a
+request that ran too long (the provider's fault) from one that waited in the queue (ours).
+
+``version`` and ``ping`` are answered on the reader thread, never behind busy workers: ``ping``
+reports the workers' load, so chorusd can tell a loaded process from one whose workers are stuck.
 """
 
 from __future__ import annotations
@@ -28,7 +38,7 @@ VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 # URL-safe characters only, bounded, so it can't smuggle a path or a URL.
 BROWSE_ID = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
 
-ErrorClass = Literal["bad_request", "not_found", "unavailable", "extractor", "internal"]
+ErrorClass = Literal["bad_request", "not_found", "unavailable", "extractor", "internal", "busy"]
 
 
 class ProtocolError(Exception):
@@ -109,7 +119,15 @@ class Version:
     pass
 
 
-Request = Union[Search, Resolve, ResolveItem, Album, Artist, Watch, Health, Version]
+@dataclass(frozen=True)
+class Ping:
+    """The workers' load (``__main__.Load``), answered on the reader thread."""
+
+
+Request = Union[Search, Resolve, ResolveItem, Album, Artist, Watch, Health, Version, Ping]
+
+# The longest ``deadline_ms`` taken (chorusd's longest deadline is 15 s).
+MAX_DEADLINE_MS = 10 * 60 * 1000
 
 
 def _str(obj: dict, key: str) -> str:
@@ -184,9 +202,23 @@ def parse(obj: object) -> tuple[int, Request]:
             return rid, Health()
         if kind == "version":
             return rid, Version()
+        if kind == "ping":
+            return rid, Ping()
     except ProtocolError as e:
         e.request_id = rid  # type: ignore[attr-defined]
         raise
     err = ProtocolError("bad_request", f"unknown kind `{kind}`")
     err.request_id = rid  # type: ignore[attr-defined]
     raise err
+
+
+def deadline_ms(obj: dict) -> int | None:
+    """The request's ``deadline_ms`` (how long chorusd waits for it), when it carries one."""
+    v = obj.get("deadline_ms")
+    if v is None:
+        return None
+    if not isinstance(v, int) or isinstance(v, bool) or not 0 < v <= MAX_DEADLINE_MS:
+        err = ProtocolError("bad_request", f"`deadline_ms` must be an integer in 1..={MAX_DEADLINE_MS}")
+        err.request_id = obj.get("id")  # type: ignore[attr-defined]
+        raise err
+    return v

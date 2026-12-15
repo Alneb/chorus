@@ -204,7 +204,8 @@ impl StreamError {
             ExtractError::Unavailable(m) => Self::Unavailable(provider, m),
             ExtractError::Timeout(_) => Self::Timeout(provider),
             ExtractError::Crashed => Self::Busy(provider, "the extractor restarted".into()),
-            ExtractError::Busy(m) => Self::Busy(provider, m),
+            ExtractError::Busy(m) | ExtractError::NotStarted(m) => Self::Busy(provider, m),
+            e @ ExtractError::Queued(_) => Self::Busy(provider, e.to_string()),
             ExtractError::Extractor(m) | ExtractError::Protocol(m) => Self::Broken(provider, m),
             ExtractError::BadRequest(m) => Self::BadRequest(m),
         }
@@ -311,6 +312,22 @@ mod tests {
     use super::*;
     use crate::extract::protocol::{ItemAlbum, ItemArtist};
     use chorus_domain::stream::RemoteKind;
+
+    /// Review R1/R6: only what a provider did trips its breaker. A request that never left the
+    /// sidecar's queue, or a sidecar that didn't start, says nothing about any provider.
+    #[test]
+    fn only_provider_failures_trip_a_breaker() {
+        use std::time::Duration;
+        let p = ProviderId::YtMusic;
+        let trips = |e| StreamError::from_extract(p, e).trips_breaker();
+        assert!(trips(ExtractError::Timeout(Duration::from_secs(5))));
+        assert!(trips(ExtractError::Unavailable("HTTP Error 429".into())));
+        assert!(trips(ExtractError::Extractor("KeyError".into())));
+        assert!(!trips(ExtractError::Queued(Duration::from_secs(5))));
+        assert!(!trips(ExtractError::NotStarted("no answer within 15s".into())));
+        assert!(!trips(ExtractError::Busy("restarting".into())));
+        assert!(!trips(ExtractError::Crashed));
+    }
 
     fn item(kind: RemoteKind, id: &str, title: &str) -> Item {
         Item {

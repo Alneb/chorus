@@ -287,9 +287,10 @@ pub trait StreamProvider: Send + Sync {
   minutes, then half-open). An open breaker drops the provider from merged search with a
   `ProviderStatus` in the answer, so the client can show "SoundCloud unavailable". It never
   becomes an error for the whole search. The shared extractor's own trouble (a restart, a full
-  queue: `Busy`) counts against no provider's breaker: one restart had opened all of them at once
+  queue, a request that never started: `Busy`) counts against no provider's breaker: one restart had opened all of them at once
   on the live server. The supervisor queues requests for the sidecar's workers and restarts it only
-  when a ping goes unanswered too (REFACTOR-backend-feedback.md §3).
+  when a ping goes unanswered too, or its answer shows every worker stuck (REFACTOR-backend-feedback.md
+  §3). A half-open probe whose caller gave up after the provider was asked counts as a failure.
 - **Rate:** one bucket per provider (YouTube Music 5 req/s, the others 2 req/s), shared by every
   user, so a discovery job can't starve interactive search. Interactive requests take priority
   over jobs.
@@ -1434,4 +1435,5 @@ _Updated after session-017 — 2026-12-13 (`artist_edge`; shared songs)._
 _Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._
 _Updated in session-020 — 2026-12-14 (the extractor's queue; `Busy` trips no breaker)._
 _Updated in session-020 — 2026-12-14 (downloads settings, name patterns, Downloads page, stream loading feedback)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the extractor's liveness and whose failure a breaker counts)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._

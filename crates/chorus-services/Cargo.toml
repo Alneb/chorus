@@ -21,6 +21,7 @@ chorus-providers = { path = "../chorus-providers" }
 lofty.workspace = true
 walkdir.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 thiserror.workspace = true
 serde.workspace = true

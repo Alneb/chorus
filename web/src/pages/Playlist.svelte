@@ -49,7 +49,7 @@
       const track = playing(entry);
       return track === undefined ? [] : [{ entry, track }];
     });
-    return sorts.arrange("playlist", held, ({ track, entry }) => ({ ...trackKeys(track), added: entry.added_at }));
+    return sorts.arrange({ playlist: id }, held, ({ track, entry }) => ({ ...trackKeys(track), added: entry.added_at }));
   }
 
   /** The “?” of a row that is the best guess; the answer is kept when the list is one's own. */
@@ -96,7 +96,7 @@
     {@const rows = here(entries)}
     {@const tracks = rows.map((r) => r.track)}
     {@const mine = editable(p)}
-    {@const ordered = mine && sorts.usual("playlist")}
+    {@const ordered = mine && sorts.usual({ playlist: id })}
     {@const ids = tracks.map((t) => t.id)}
     {@const missing = entries.filter((e) => playing(e) === undefined)}
     <PageHead title={p.name}>
@@ -115,7 +115,7 @@
         <DownloadAll tracks={tracks} />
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
       {/snippet}
-      {#snippet views()}<SortBy view="playlist" />{/snippet}
+      {#snippet views()}<SortBy view={{ playlist: id }} />{/snippet}
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
     <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)}>

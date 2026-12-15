@@ -6,7 +6,9 @@ handlers that talk to providers are replaced by fakes.
 
 import io
 import json
+import os
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -124,7 +126,9 @@ class Loop(unittest.TestCase):
         return [json.loads(l) for l in buf.getvalue().splitlines()]
 
     def test_a_version_is_answered_while_the_workers_are_busy(self):
-        # The liveness lane: chorusd's ping must not wait behind a slow search.
+        # The liveness lane: chorusd's handshake must not wait behind a slow search. One worker, so
+        # the pool really is busy (with four, a pooled `version` took a free thread and this test
+        # passed with the lane removed: review N1).
         released = threading.Event()
 
         def fake(req):
@@ -132,12 +136,82 @@ class Loop(unittest.TestCase):
                 released.wait(0.5)
             return {"ok": True}
 
-        with mock.patch.object(handlers, "handle", fake):
+        with mock.patch.object(handlers, "handle", fake), mock.patch.object(loop, "WORKERS", 1):
             out = self.run_lines(
                 '{"id":1,"kind":"search","provider":"ytmusic","query":"q","scope":"songs"}',
                 '{"id":2,"kind":"version"}',
             )
-        self.assertEqual([o["id"] for o in out], [2, 1])
+        self.assertEqual([o["id"] for o in out if "started" not in o], [2, 1])
+
+    def test_a_ping_reports_busy_workers_and_the_queue(self):
+        # chorusd kills a process whose workers are all stuck: the ping must say so (review B1).
+        entered, release = threading.Event(), threading.Event()
+
+        def fake(req):
+            entered.set()
+            release.wait(5)
+            return {"items": []}
+
+        r, w = os.pipe()
+        buf = io.StringIO()
+        with mock.patch.object(handlers, "handle", fake), mock.patch.object(loop, "WORKERS", 1):
+            with os.fdopen(r) as stdin, os.fdopen(w, "w") as feed:
+                t = threading.Thread(target=loop.serve, args=(stdin, loop.Out(buf), False))
+                t.start()
+                feed.write('{"id":1,"kind":"search","provider":"ytmusic","query":"q","scope":"songs"}\n')
+                feed.flush()
+                self.assertTrue(entered.wait(5))
+                time.sleep(0.05)
+                feed.write('{"id":2,"kind":"search","provider":"ytmusic","query":"r","scope":"songs"}\n')
+                feed.write('{"id":3,"kind":"ping"}\n')
+                feed.flush()
+                for _ in range(100):
+                    if '"id":3' in buf.getvalue():
+                        break
+                    time.sleep(0.01)
+                release.set()
+            t.join(5)
+        out = [json.loads(l) for l in buf.getvalue().splitlines()]
+        ping = next(o for o in out if o["id"] == 3)["ok"]
+        self.assertEqual((ping["workers"], len(ping["busy_ms"]), ping["queued"]), (1, 1, 1))
+        self.assertGreaterEqual(ping["busy_ms"][0], 50)
+        self.assertIsNotNone(ping["oldest_queued_ms"])
+        # Started requests say so before their answer.
+        self.assertEqual([o["id"] for o in out if o.get("started")], [1, 2])
+
+    def test_a_request_past_its_deadline_in_the_queue_is_dropped_as_busy(self):
+        ran = []
+
+        def fake(req):
+            ran.append(req.query)
+            if req.query == "slow":
+                time.sleep(0.3)
+            return {"items": []}
+
+        with mock.patch.object(handlers, "handle", fake), mock.patch.object(loop, "WORKERS", 1):
+            out = self.run_lines(
+                '{"id":1,"kind":"search","provider":"ytmusic","query":"slow","scope":"songs","deadline_ms":5000}',
+                '{"id":2,"kind":"search","provider":"ytmusic","query":"late","scope":"songs","deadline_ms":100}',
+            )
+        by_id = {o["id"]: o for o in out if "started" not in o}
+        self.assertEqual(by_id[2]["err"]["class"], "busy")
+        self.assertEqual(ran, ["slow"], "the expired request never reached a provider")
+
+    def test_the_handshake_does_not_wait_for_the_warm_up(self):
+        # Review R1: the warm-up held the handshake up to 10 s of chorusd's 15.
+        order = []
+
+        class Rec(loop.Out):
+            def send(self, obj):
+                order.append(obj["id"])
+
+        def slow_warm():
+            time.sleep(0.3)
+            order.append("warm")
+
+        with mock.patch.object(handlers, "warm", slow_warm), mock.patch.object(loop, "WORKERS", 2):
+            loop.serve(io.StringIO('{"id":1,"kind":"version"}\n'), Rec(io.StringIO()), warm_up=True)
+        self.assertEqual(order[0], 1)
 
     def test_answers_carry_ids_warnings_and_errors(self):
         def fake(req):
