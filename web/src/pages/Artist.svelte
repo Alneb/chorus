@@ -128,7 +128,7 @@
         {/each}
       </dl>
     {/if}
-    <Load load={() => artistInfo(id)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
+    <Load extra load={() => artistInfo(id)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
   {/snippet}
 </Load>
 

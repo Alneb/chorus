@@ -9,13 +9,18 @@ import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
 import { prefs } from "../prefs.svelte";
 import { sections } from "./queue";
-import type { Device, DeviceId, EntryId, Player, Repeat, Shuffler, Source, TrackId } from "./types";
+import { Playhead } from "./playhead";
+import type { Device, DeviceId, EntryId, Freshness, Player, Repeat, Shuffler, Source, TrackId } from "./types";
+import { Wish } from "./wish.svelte";
 
 type Op = Schemas["QueueOp"];
 
 /** What the core sends whenever its player or Connect changes. */
 interface CoreView {
-  queue: Schemas["QueueDto"];
+  /** Absent: the same as in the view before. */
+  queue?: Schemas["QueueDto"];
+  freshness: Freshness;
+  connected: boolean;
   playing: boolean;
   waiting: boolean;
   /** Where the song was when the view was sent. */
@@ -24,8 +29,9 @@ interface CoreView {
   volume: number;
   devices: Device[];
   elsewhere: boolean;
-  /** The core's last problem, shown once. */
-  error: string | null;
+  moving_to: string | null;
+  /** What went wrong and still stands; each is said once. */
+  problems: string[];
 }
 
 /** What the page asks of the core. */
@@ -36,7 +42,8 @@ type Ask =
   | { kind: "previous" }
   | { kind: "seek"; ms: number }
   | { kind: "volume"; percent: number }
-  | { kind: "transfer"; to: DeviceId };
+  | { kind: "transfer"; to: DeviceId }
+  | { kind: "awake" };
 
 function seed(): number {
   const [a = 0, b = 0] = crypto.getRandomValues(new Uint32Array(2));
@@ -45,36 +52,49 @@ function seed(): number {
 
 export class CorePlayer implements Player {
   #view: CoreView | undefined = $state.raw();
-  track: Track | undefined = $state.raw();
+  #queue: Schemas["QueueDto"] | undefined = $state.raw();
+  /** The song of `#at`, once its facts are here. */
+  #song: Track | undefined = $state.raw();
+  #at: Schemas["Entry"] | undefined;
   position = $state(0);
-  #lastError: string | null = null;
+  #head = new Playhead();
+  #turned = new Wish<boolean>();
+  #loud = new Wish<number>();
   #ticker: ReturnType<typeof setInterval> | undefined;
 
-  playing = $derived(this.#view?.playing ?? false);
+  freshness = $derived(this.#view?.freshness ?? "checking");
+  track = $derived(this.freshness === "checking" ? undefined : this.#song);
+  movingTo = $derived(this.#view?.moving_to ?? undefined);
+  playing = $derived(this.#turned.over(this.#view?.playing ?? false));
   waiting = $derived(this.#view?.waiting ?? false);
   buffered: number | undefined = undefined;
-  shuffled = $derived((this.#view?.queue.state?.shuffle ?? null) !== null);
   shuffler: Shuffler = $state("spread");
-  repeat: Repeat = $derived(this.#view?.queue.repeat ?? "off");
   duration = $derived(this.track?.duration_ms ?? 0);
-  volume = $derived(this.#view?.volume ?? prefs.volume);
+  volume = $derived(this.#loud.over(this.#view?.volume ?? prefs.volume));
   levelling = $derived(prefs.levelling);
   devices: readonly Device[] = $derived(this.#view?.devices ?? []);
   elsewhere = $derived(this.#view?.elsewhere ?? false);
-  #ahead = $derived(sections(this.#view?.queue));
+  #ahead = $derived(sections(this.#queue));
+  shuffled = $derived(this.#ahead.shuffled);
+  repeat: Repeat = $derived(this.#ahead.repeat);
   queued = $derived(this.#ahead.queued);
   following = $derived(this.#ahead.following);
 
   async start(): Promise<void> {
     // The core follows the queue and Connect itself; the page's live channel only spreads the
     // library's changes.
-    live.start({ queueChanged: () => undefined, command: () => undefined, shared: () => undefined });
+    const nothing = (): void => undefined;
+    live.start({ queueChanged: nothing, command: nothing, shared: nothing, back: nothing, refused: nothing });
     offline.start();
     const views = new Channel<CoreView>();
     views.onmessage = (view) => {
-      void this.#take(view);
+      this.#take(view);
     };
     await invoke("player_views", { channel: views });
+    // A phone's clocks and sockets sleep with it: the core makes sure of its connection.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") this.#ask({ kind: "awake" });
+    });
     const settings = await api.GET("/api/me/settings");
     this.shuffler = settings.data?.shuffle_algorithm ?? "spread";
   }
@@ -115,6 +135,10 @@ export class CorePlayer implements Player {
   };
 
   toggle = (): void => {
+    const on = !this.playing;
+    this.#turned.make(on);
+    this.#head.turned(on, performance.now());
+    this.#tick(on);
     this.#ask({ kind: "toggle" });
   };
 
@@ -129,6 +153,7 @@ export class CorePlayer implements Player {
 
   seek(ms: number): void {
     const to = Math.round(Math.max(0, Math.min(ms, this.duration)));
+    this.#head.went(to, performance.now());
     this.position = to;
     this.#ask({ kind: "seek", ms: to });
   }
@@ -153,7 +178,8 @@ export class CorePlayer implements Player {
   };
 
   setVolume(percent: number): void {
-    prefs.volume = percent;
+    if (!this.elsewhere) prefs.volume = percent;
+    this.#loud.make(Math.round(percent));
     this.#ask({ kind: "volume", percent: Math.round(percent) });
   }
 
@@ -174,28 +200,50 @@ export class CorePlayer implements Player {
     );
   }
 
-  async #take(view: CoreView): Promise<void> {
-    const before = this.#view?.queue.entries.find((e) => e.id === this.#view?.queue.current)?.track;
+  #take(view: CoreView): void {
+    const before = this.#view;
     this.#view = view;
-    this.position = view.position_ms;
-    if (view.error !== null && view.error !== this.#lastError) notices.say(view.error);
-    this.#lastError = view.error;
+    live.connected = view.connected;
+    if (view.queue !== undefined) this.#queue = view.queue;
+    this.#turned.heard(view.playing);
+    this.#loud.heard(view.volume);
+    for (const p of view.problems) {
+      if (before?.problems.includes(p) === true) continue;
+      notices.say(p);
+      // What was just asked may be what failed: show what is true.
+      this.#turned.drop();
+      this.#loud.drop();
+    }
+    const entry = this.#queue?.entries.find((e) => e.id === this.#queue?.current);
+    if (entry?.id !== this.#at?.id || entry?.track !== this.#at?.track || (entry !== undefined && this.#song === undefined)) {
+      if (entry?.id !== this.#at?.id) this.#head.reset();
+      this.#at = entry;
+      void this.#name(entry);
+    }
+    this.#head.said(view.position_ms, view.playing, performance.now());
+    this.#show();
     this.#tick(view.playing);
-    const now = view.queue.entries.find((e) => e.id === view.queue.current)?.track;
-    if (now === undefined) this.track = undefined;
-    else if (now !== before || this.track === undefined) this.track = await fetchTrack(now).catch(() => undefined);
+  }
+
+  /** The facts of the song now on; a slow answer about an earlier one is dropped. */
+  async #name(entry: Schemas["Entry"] | undefined): Promise<void> {
+    if (entry?.track === this.#song?.id) return;
+    const song = entry === undefined ? undefined : await fetchTrack(entry.track).catch(() => undefined);
+    if (this.#at === entry) this.#song = song;
+  }
+
+  #show(): void {
+    this.position = Math.min(this.#head.at(performance.now()), this.duration || Infinity);
   }
 
   /** Between views the position moves on with the page's clock. */
   #tick(on: boolean): void {
+    if (on === (this.#ticker !== undefined)) return;
     clearInterval(this.#ticker);
-    this.#ticker = undefined;
-    if (!on) return;
-    let last = performance.now();
-    this.#ticker = setInterval(() => {
-      const now = performance.now();
-      this.position = Math.min(this.position + (now - last), this.duration || Infinity);
-      last = now;
-    }, 250);
+    this.#ticker = on
+      ? setInterval(() => {
+          this.#show();
+        }, 250)
+      : undefined;
   }
 }

@@ -22,7 +22,7 @@ import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from
 import { sharing } from "./sharing.svelte";
 
 export type { Subject } from "../actions/model";
-import { deviceOrder } from "./devices";
+import { deviceLabel, deviceOrder } from "./devices";
 
 /** Ask for a name and make a playlist, with these songs in it. */
 export async function newPlaylist(tracks: readonly Track[] = []): Promise<void> {
@@ -79,7 +79,7 @@ export function shuffleMenu(e: MouseEvent): void {
 export function pickDevice(e: MouseEvent): void {
   const all = deviceOrder(player.devices);
   const items: Item[] = all.map((d) => ({
-    label: d.here ? `${d.name} (this one)` : d.name,
+    label: deviceLabel(d),
     icon: "device",
     checked: d.chosen,
     act: () => { player.transfer(d.id); },

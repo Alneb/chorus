@@ -87,7 +87,8 @@ fn phone_plays(hub: &Hub) -> (Client, Client, Epoch) {
     let (mut phone, mut desk) = (Client::join(hub, "phone", 0), Client::join(hub, "desk", 0));
     phone.claim(hub, 1_000);
     let epoch = view(hub, 1_000).epoch;
-    (phone.drain(), desk.drain());
+    phone.drain();
+    desk.drain();
     (phone, desk, epoch)
 }
 

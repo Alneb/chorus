@@ -59,7 +59,7 @@ pub(super) fn millis(d: Duration) -> u64 {
 }
 
 /// What a UI asks of Connect.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Ask {
     Remote { target: Option<EndpointId>, command: Remote },
     Transfer { to: EndpointId, play: bool },

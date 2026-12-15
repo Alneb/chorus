@@ -3,8 +3,10 @@
   // and keeps showing what it has until the answer is here.
   import type { Snippet } from "svelte";
   import { messageOf } from "../data";
-  /** `waiting`: said for an answer that takes seconds; a quick one needs no words. `meanwhile`: shown until then. */
-  const { load, on, waiting, meanwhile, children }: { load: () => Promise<T>; on?: unknown; waiting?: string; meanwhile?: Snippet; children: Snippet<[T]> } = $props();
+  import { live } from "../live.svelte";
+  /** `waiting`: said for an answer that takes seconds; a quick one needs no words. `meanwhile`: shown until then.
+      `extra`: the page is whole without it, so without the server it is simply left out. */
+  const { load, on, waiting, meanwhile, extra = false, children }: { load: () => Promise<T>; on?: unknown; waiting?: string; meanwhile?: Snippet; extra?: boolean; children: Snippet<[T]> } = $props();
 
   type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string };
   let got: State = $state.raw({ kind: "waiting" });
@@ -30,6 +32,7 @@
 
 {#if got.kind === "here"}
   {@render children(got.value)}
+{:else if got.kind === "failed" && extra && !live.connected}<!-- left out -->
 {:else if got.kind === "failed"}
   <div class="failed" role="alert">
     <p>{got.why}</p>

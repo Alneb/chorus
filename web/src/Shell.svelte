@@ -17,6 +17,7 @@
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
   import { palette } from "./lib/ui/palette.svelte";
   import NowPanel from "./lib/ui/NowPanel.svelte";
+  import Offline from "./lib/ui/Offline.svelte";
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
   import SideBar from "./lib/ui/SideBar.svelte";
   import Album from "./pages/Album.svelte";
@@ -110,6 +111,7 @@
 <div class="shell" class:phone class:pane class:wide={!phone && prefs.layout === "wide"}>
   {#if !phone}<aside class="left panel"><SideBar {me} /></aside>{/if}
   <main class="view" class:panel={!phone} data-view bind:this={view}>
+    <Offline />
     {#if route.page === "home"}<Home {me} />
     {:else if route.page === "search"}<Search />
     {:else if route.page === "discover"}<Discover />

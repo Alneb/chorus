@@ -74,6 +74,8 @@ const SEND_WITHIN: Duration = Duration::from_secs(10);
 const CONNECT_TICK: Duration = Duration::from_secs(1);
 /// How often a curator's counts are looked at again without a change.
 const RECOUNT_EVERY: Duration = Duration::from_secs(30);
+/// Close code of a client that opens a new connection in place of this one: it hasn't left.
+const CLOSE_REPLACED: u16 = 4000;
 /// Close code for "your credentials stopped being valid" (4000–4999 are application codes).
 const CLOSE_UNAUTHENTICATED: u16 = 4401;
 
@@ -350,6 +352,7 @@ async fn received(
     msg: Option<Result<Message, axum::Error>>,
 ) -> Result<(), Closed> {
     match msg {
+        Some(Ok(Message::Close(Some(f)))) if f.code == CLOSE_REPLACED => Err("replaced by a new connection"),
         Some(Ok(Message::Close(_))) => Err(LEFT),
         Some(Err(_)) | None => Err("connection broke"),
         Some(Ok(Message::Text(text))) => {
