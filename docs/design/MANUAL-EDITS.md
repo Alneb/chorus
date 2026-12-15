@@ -32,9 +32,11 @@ the record of what is built. Scope `curate`. Every edit is a journal event that 
 | An artist's kind, sort name, disambiguation | `PATCH /api/library/artists/{id}` | `artist.*` | `set_override` |
 | Hide or unhide a recording | `PATCH /api/library/recordings/{id}` `{hidden}` | `recording.hidden` + lock | `set_override` |
 | A copy's provenance ("this was a CD rip") | `PATCH /api/library/copies/{id}` `{provenance}` | `copy.provenance` | `set_override` |
+| The service a copy came from (`null`: none) | `PATCH /api/library/copies/{id}` `{service}` | `copy.service` | `set_override` |
 
 A `PATCH` with several fields makes one event per field, in one transaction, so each can be
-undone alone. The answer is the entity's page, as `GET` returns it.
+undone alone. The answer is the entity's page, as `GET` returns it. Either copy edit makes the whole
+origin the owner's (`copy.origin_by`): no scan replaces it.
 
 ## As built (slice 1, `e174400`)
 - **Store:** `chorus_store::Edit` (14 variants) and `WriteTx::edit(&Edit, &Actor) -> event id` (`crates/chorus-store/src/edit.rs`, a child module of `merge` so it shares the undo log). New undo step `Step::Updated { table, key, before }`. Undoing an edit re-settles the library and records the sync changes.
@@ -167,3 +169,4 @@ _Updated in session-008 — 2026-12-10 (move a track, credit rules, settle fix).
 _Updated in session-010 — 2026-12-10 (splitting what the scanner joined)._
 _Updated in session-010 — 2026-12-10 (a playlist's history and undo)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._

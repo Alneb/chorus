@@ -281,6 +281,9 @@ async fn downloads_and_loading_streams_are_pushed_to_whom_they_concern() {
     let push = next_push(&mut owners, "downloads", soon).await.unwrap();
     assert_eq!((&push["changed"], &push["now"]), (&Value::Bool(true), &Value::Null));
 
+    let curators = next_push(&mut bobs, "downloads", Duration::from_secs(1)).await;
+    assert!(curators.is_none(), "who can't read the list hears nothing of it: {curators:?}");
+
     let stream = board.watch(Some(bob), streamed.track);
     let push = next_push(&mut bobs, "streams", soon).await.unwrap();
     assert_eq!(push["items"][0]["phase"], "resolving");
@@ -289,6 +292,4 @@ async fn downloads_and_loading_streams_are_pushed_to_whom_they_concern() {
     assert_eq!(push["items"], serde_json::json!([]), "it ended");
     let quiet = next_push(&mut owners, "streams", Duration::from_secs(1)).await;
     assert!(quiet.is_none(), "not even an administrator is sent another's streams: {quiet:?}");
-    let curators = next_push(&mut bobs, "downloads", Duration::from_millis(100)).await;
-    assert!(curators.is_none(), "who can't read the list hears nothing of it");
 }
