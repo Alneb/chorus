@@ -73,6 +73,8 @@ pub struct ProposalDto {
     pub tracks: Option<u32>,
     /// Its page at the source.
     pub url: Option<String>,
+    /// Its picture, through this server: relative and signed. It may lead to no picture (404).
+    pub cover_url: Option<String>,
     /// How sure the rules are that it is the one, 0–1.
     pub confidence: f64,
 }

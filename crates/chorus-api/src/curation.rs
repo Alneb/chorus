@@ -12,11 +12,13 @@ use crate::extract::Json;
 use crate::extract::{Path, Query};
 use axum::extract::State;
 use axum::http::StatusCode;
+use chorus_auth::ServerKey;
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState};
 use chorus_domain::entity::{Artist, Event, Recording, Release, ReleaseGroup, Review};
 use chorus_domain::id::{EventUid, Id, ReviewUid, Uid, UserId};
 use chorus_domain::identity::Evidence;
 use chorus_domain::scope::{AdminScope, CurateScope, LibraryScope};
+use chorus_services::discover::cover::record_path;
 use chorus_services::model::{
     Actor, Decision, EventFilter, EventRow, HasUid, LinkCandidate, MergeKind, ReviewFilter, ReviewRow,
 };
@@ -72,7 +74,7 @@ pub struct ReviewQuery {
     pub offset: Option<u32>,
 }
 
-fn proposal_dto(c: &LinkCandidate) -> ProposalDto {
+fn proposal_dto(key: &ServerKey, c: &LinkCandidate) -> ProposalDto {
     let said = |k: &str| c.shown[k].as_str().map(str::to_owned);
     ProposalDto {
         record: crate::metadata::record_dto(&c.record),
@@ -83,6 +85,7 @@ fn proposal_dto(c: &LinkCandidate) -> ProposalDto {
         format: said("format"),
         tracks: c.shown["tracks"].as_u64().and_then(|n| u32::try_from(n).ok()),
         url: said("url"),
+        cover_url: record_path(key, &c.record),
         confidence: c.confidence,
     }
 }
@@ -114,7 +117,7 @@ async fn review_dto(state: &ApiState, row: ReviewRow) -> Result<ReviewDto, ApiEr
         kind: row.kind,
         state: row.state,
         sides,
-        candidates: row.candidates.iter().map(proposal_dto).collect(),
+        candidates: row.candidates.iter().map(|c| proposal_dto(&state.key, c)).collect(),
         evidence: row.evidence,
         confidence: row.confidence,
         scorer: row.scorer,

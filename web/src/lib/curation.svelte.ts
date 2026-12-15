@@ -5,6 +5,8 @@ class Curation {
   /** Whether the signed-in user may correct the library. */
   allowed = $state(false);
   open = $state(0);
+  /** Questions put off with "Not now", until the page is opened anew. */
+  later: Schemas["ReviewUid"][] = $state.raw([]);
   scan: Schemas["ScanProgress"] | null = $state.raw(null);
   /** Counts the scans that ended, so a page can read the result. */
   scans = $state(0);

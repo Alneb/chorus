@@ -22063,6 +22063,13 @@
               "null"
             ]
           },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its picture, through this server: relative and signed. It may lead to no picture (404)."
+          },
           "date": {
             "type": [
               "string",

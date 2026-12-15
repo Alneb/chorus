@@ -5893,6 +5893,8 @@ export interface components {
              */
             confidence: number;
             country?: string | null;
+            /** @description Its picture, through this server: relative and signed. It may lead to no picture (404). */
+            cover_url?: string | null;
             /** @description As the source says it: a year, a month or a day. */
             date?: string | null;
             /** @description "CD", "Digital Media". */
