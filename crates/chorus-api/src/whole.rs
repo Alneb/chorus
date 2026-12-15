@@ -74,7 +74,6 @@ fn portrait(state: &ApiState, urls: &Urls, at: &ArtistAt) -> Option<String> {
     }
 }
 
-
 fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum, saving: Option<SaveState>) -> FullAlbumDto {
     let play = |p| match p {
         PlayWith::Ours(row) => PlayWithDto::Ours { track: Box::new(track_dto(state, urls, &row)) },

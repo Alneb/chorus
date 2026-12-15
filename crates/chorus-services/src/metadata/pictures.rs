@@ -260,7 +260,9 @@ impl Metadata {
                     .flatten()
                     .collect();
             // Last, the catalogue's album of one of its songs (owner, 2026-12-14): after the archive.
-            if let Some(song) = r.catalogue_track.and_then(|id| RecordRef::new(Source::Catalogue, RecordKind::Track, id).ok()) {
+            if let Some(song) =
+                r.catalogue_track.and_then(|id| RecordRef::new(Source::Catalogue, RecordKind::Track, id).ok())
+            {
                 asks.extend(self.stand_ins(&song).await.into_iter().map(|a| (PictureOf::Release(r.release), a)));
             }
             for (of, reference) in asks {

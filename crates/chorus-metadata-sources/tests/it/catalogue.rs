@@ -221,6 +221,9 @@ async fn an_albums_pictures_are_rebuilt_from_the_image_tables() {
         ],
         "an artist's row (kind 1) with the same owner is not the album's"
     );
-    assert_eq!(file.picture_urls(RecordKind::Album, "0000000000000000000002").await.unwrap(), ["https://i.scdn.co/image/other"]);
+    assert_eq!(
+        file.picture_urls(RecordKind::Album, "0000000000000000000002").await.unwrap(),
+        ["https://i.scdn.co/image/other"]
+    );
     assert_eq!(file.picture_urls(RecordKind::Track, one).await.unwrap(), Vec::<String>::new());
 }

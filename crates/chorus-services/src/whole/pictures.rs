@@ -44,4 +44,3 @@ impl Whole<'_> {
 pub(super) fn record_picture(reference: &RecordRef) -> Option<Picture> {
     Picture::of_record(reference)
 }
-

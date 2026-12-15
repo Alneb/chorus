@@ -70,9 +70,8 @@ impl Picture {
             (MbSource::Catalogue | MbSource::Spotify, RecordKind::Artist) => {
                 Some(Self::Catalogue { kind: CatalogueKind::Artist, id: id.to_owned() })
             }
-            (MbSource::MusicBrainz, RecordKind::Release | RecordKind::Artist) | (MbSource::Wikidata, RecordKind::Artist) => {
-                Some(Self::Record { record: record.clone() })
-            }
+            (MbSource::MusicBrainz, RecordKind::Release | RecordKind::Artist)
+            | (MbSource::Wikidata, RecordKind::Artist) => Some(Self::Record { record: record.clone() }),
             _ => None,
         }
     }
@@ -84,7 +83,9 @@ impl Picture {
             Self::Record { record } => return Some(record.clone()),
             Self::CoverArt { mbid } => (MbSource::MusicBrainz, RecordKind::ReleaseGroup, mbid.to_string()),
             Self::Catalogue { kind: CatalogueKind::Album, id } => (MbSource::Catalogue, RecordKind::Album, id.clone()),
-            Self::Catalogue { kind: CatalogueKind::Artist, id } => (MbSource::Catalogue, RecordKind::Artist, id.clone()),
+            Self::Catalogue { kind: CatalogueKind::Artist, id } => {
+                (MbSource::Catalogue, RecordKind::Artist, id.clone())
+            }
         };
         RecordRef::new(source, kind, id).ok()
     }
@@ -110,7 +111,9 @@ fn plain_id(r: &RecordRef) -> bool {
     let id = r.external_id();
     match r.source {
         MbSource::MusicBrainz => Mbid::<Release>::parse(id).is_ok(),
-        MbSource::Wikidata => id.strip_prefix('Q').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+        MbSource::Wikidata => {
+            id.strip_prefix('Q').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        }
         MbSource::Catalogue | MbSource::Spotify => id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()),
         _ => false,
     }
@@ -264,10 +267,14 @@ mod tests {
         // A catalogue album and a MusicBrainz artist; a song has no picture.
         let album = RecordRef::new(MbSource::Catalogue, RecordKind::Album, "4aawyAB9vmqN3uQ7FjRGTy").unwrap();
         let token = record_path(&key, &album).unwrap().strip_prefix("/cover/found/").unwrap().to_owned();
-        assert_eq!(open_found(&key, &token).unwrap(), Picture::Catalogue { kind: CatalogueKind::Album, id: "4aawyAB9vmqN3uQ7FjRGTy".into() });
+        assert_eq!(
+            open_found(&key, &token).unwrap(),
+            Picture::Catalogue { kind: CatalogueKind::Album, id: "4aawyAB9vmqN3uQ7FjRGTy".into() }
+        );
         let fake = Picture::Catalogue { kind: CatalogueKind::Album, id: "https://evil.example/x".into() };
         assert_eq!(found_path(&key, &fake), None, "a catalogue id is never an address");
-        let artist = RecordRef::new(MbSource::MusicBrainz, RecordKind::Artist, "b38225b8-8e5f-42aa-bcdc-7bae5b5bdab3").unwrap();
+        let artist =
+            RecordRef::new(MbSource::MusicBrainz, RecordKind::Artist, "b38225b8-8e5f-42aa-bcdc-7bae5b5bdab3").unwrap();
         assert!(record_path(&key, &artist).is_some());
         let song = RecordRef::new(MbSource::MusicBrainz, RecordKind::Recording, "x").unwrap();
         assert_eq!(record_path(&key, &song), None);
