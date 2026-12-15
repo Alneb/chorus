@@ -201,9 +201,10 @@ pub async fn player(ask: Ask, shared: State<'_, Arc<Shared>>) -> Result<(), Stri
     match ask {
         Ask::Edit { op } => {
             let plays = matches!(op, QueueOp::Replace { .. } | QueueOp::PlayContext { .. } | QueueOp::Jump { .. });
+            let before = core.snapshots.borrow().queue.clone();
             session.player(Command::Edit(op));
             if away && plays {
-                tauri::async_runtime::spawn(play_there(core.clone()));
+                tauri::async_runtime::spawn(play_there(core.clone(), before));
             }
         }
         Ask::Toggle => session.player(Command::Toggle),
@@ -227,11 +228,13 @@ pub async fn player(ask: Ask, shared: State<'_, Arc<Shared>>) -> Result<(), Stri
 
 /// A song picked here for the device that plays: once the server has the edit, that device is
 /// told to play it. One that was playing follows the queue by itself; a paused one wouldn't.
-async fn play_there(core: Core) {
+///
+/// `before` is the queue from before the edit. Until the player has another one it hasn't taken the
+/// edit, and nothing is pending either; the current entry can stay the same (the paused song picked
+/// again).
+async fn play_there(core: Core, before: Arc<Queue>) {
     let mut snapshots = core.snapshots.clone();
-    // Let the actor take the edit first: before that nothing is pending either.
-    let before = snapshots.borrow().queue.current();
-    let arrived = snapshots.wait_for(|s| s.pending_edits == 0 && s.queue.current() != before);
+    let arrived = snapshots.wait_for(|s| s.pending_edits == 0 && !Arc::ptr_eq(&s.queue, &before));
     let entry = match tokio::time::timeout(EDIT_WITHIN, arrived).await {
         Ok(Ok(snapshot)) => snapshot.queue.current(),
         // Offline: the edit is kept and reaches the queue later, but nobody plays it now.
