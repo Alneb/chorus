@@ -318,8 +318,9 @@ mod tests {
         let mut progress = scans.subscribe();
         scans.launch(async { panic!("a scan's bug") }).unwrap();
         assert_eq!(scans.start(), Err(AlreadyRunning), "the slot is taken");
-        let freed = tokio::time::timeout(Duration::from_secs(5), progress.wait_for(Option::is_none)).await;
-        assert!(freed.is_ok(), "the slot was never given back");
+        // A bool, not the channel's read guard: held over the next start, it would lock it out.
+        let freed = tokio::time::timeout(Duration::from_secs(5), progress.wait_for(Option::is_none)).await.is_ok();
+        assert!(freed, "the slot was never given back");
         assert_eq!(scans.start(), Ok(()));
     }
 
