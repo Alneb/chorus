@@ -375,7 +375,8 @@ fn kind_of(said: Option<&str>) -> Kind {
 /// Whether a filed song's file is gone while its library directory is there (not unmounted).
 fn is_gone(dirs: &[LibraryDirRow], filed: &Filed) -> bool {
     let file = Path::new(&filed.path);
-    matches!(file.try_exists(), Ok(false)) && dirs.iter().any(|d| file.starts_with(&d.path) && Path::new(&d.path).is_dir())
+    matches!(file.try_exists(), Ok(false))
+        && dirs.iter().any(|d| file.starts_with(&d.path) && Path::new(&d.path).is_dir())
 }
 
 /// What fetches them (`chorusd`'s sweep, woken by [`Discover::downloads_wake`]).

@@ -136,8 +136,13 @@ impl Board {
             .filter(|((user, _), _)| all || *user == Some(me))
             .filter(|(_, e)| e.phase != Phase::Failed || e.changed.elapsed() < KEEP_FAILED)
             .map(|((user, track), e)| {
-                let activity =
-                    Activity { track: *track, phase: e.phase, bytes: e.bytes, total: e.total, reason: e.reason.clone() };
+                let activity = Activity {
+                    track: *track,
+                    phase: e.phase,
+                    bytes: e.bytes,
+                    total: e.total,
+                    reason: e.reason.clone(),
+                };
                 (*user != Some(me), activity)
             })
             .collect();

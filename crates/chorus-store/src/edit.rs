@@ -222,8 +222,7 @@ impl Edit {
             | Self::ReleaseBarcode(id, _) => id.raw(),
             Self::RenameRecording(id, _) | Self::RecordingVersion(id, _) | Self::HideRecording(id, _) => id.raw(),
             Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) => id.raw(),
-            Self::CopyProvenance(id, _) => id.raw(),
-            Self::CopyService(id, _) => id.raw(),
+            Self::CopyProvenance(id, _) | Self::CopyService(id, _) => id.raw(),
             Self::MoveTrack { track, .. } => track.raw(),
             Self::CreditRule { .. } => 0,
         }

@@ -447,7 +447,7 @@ mod tests {
         let sly = Facts { artist: "../../etc", title: "AC/DC: passwd", ..song() };
         let placed = p.place(&sly);
         assert_eq!(placed.folders.len(), 1);
-        assert_eq!(placed.display("mp3"), "..-..-etc/AC-DC- passwd.mp3");
+        assert_eq!(placed.display("mp3"), "_..-..-etc/AC-DC- passwd.mp3");
         let dots = Facts { artist: "..", ..song() };
         assert_eq!(p.place(&dots).folders[0].as_str(), "_");
         // Review 2026-12-15 (downloads R4): a tag starting with a dot made a hidden, unscanned file.
