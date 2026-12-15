@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 21:02:05 CET
+Last regenerated: 2026-12-15 21:02:57 CET
 
 ## Summary
 
-- Commits: 943
+- Commits: 947
 - Branch: work/server-review-fixes
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
@@ -13,9 +13,14 @@ Last regenerated: 2026-12-15 21:02:05 CET
 ## Graph
 
 ```
-*   a41216f9 2026-12-15 alneb  (HEAD -> work/server-review-fixes) Merge main: downloads and loading streams pushed live, origins ranked by who set them
+*   2e8dff13 2026-12-15 alneb  (HEAD -> work/server-review-fixes) Merge main: each playlist remembers its own sort order
 |\  
-* | 80d3d320 2026-12-15 alneb  (origin/work/server-review-fixes) docs: history
+| * 65f73603 2026-12-15 alneb  (origin/work/identification, origin/main, origin/HEAD, main) docs: history
+| * 27eefd9e 2026-12-15 alneb  feat(web): each playlist remembers its own sort order
+* | cf057d2d 2026-12-15 alneb  (origin/work/server-review-fixes) docs: history
+* | a41216f9 2026-12-15 alneb  Merge main: downloads and loading streams pushed live, origins ranked by who set them
+|\| 
+* | 80d3d320 2026-12-15 alneb  docs: history
 * | 68c67508 2026-12-15 alneb  test: clippy's naming and loop lints in the new tests
 * | 2aafe7a9 2026-12-15 alneb  docs: history
 * | 71103a54 2026-12-15 alneb  test(scans): the slot test lets go of the progress channel before the next start
@@ -31,20 +36,16 @@ Last regenerated: 2026-12-15 21:02:05 CET
 | | |\  
 | | |/  
 | |/|   
-| | * cf9dfd2d 2026-12-15 alneb  feat(connect): the session's state machine and its wire types: turns (epochs), acknowledged handoffs, stable device ids (the hub follows)
-| |/  
-|/|   
-| | * 65f73603 2026-12-15 alneb  (origin/work/identification, origin/main, origin/HEAD, main) docs: history
-| | * 27eefd9e 2026-12-15 alneb  feat(web): each playlist remembers its own sort order
-| |/  
-| * c6c85528 2026-12-15 alneb  (origin/work/downloads-review-fixes, work/downloads-review-fixes) docs: history
-| * 6aaae292 2026-12-15 alneb  chore(services): two clippy findings
-| * 06e65715 2026-12-15 alneb  chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
-| * e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
-| * 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
-| * d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
-| * 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
-| * 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
+| * | c6c85528 2026-12-15 alneb  (origin/work/downloads-review-fixes, work/downloads-review-fixes) docs: history
+| * | 6aaae292 2026-12-15 alneb  chore(services): two clippy findings
+| * | 06e65715 2026-12-15 alneb  chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
+| * | e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
+| * | 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
+| * | d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
+| * | 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
+| * | 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
+|/ /  
+| * cf9dfd2d 2026-12-15 alneb  feat(connect): the session's state machine and its wire types: turns (epochs), acknowledged handoffs, stable device ids (the hub follows)
 |/  
 * 139a30e3 2026-12-15 alneb  (worktree-agent-a22e4ed121ac491e6, worktree-agent-a0f2fd6131578d770) docs: history
 * 4c21067a 2026-12-15 alneb  fix(app): chorus's own 502-504 error body passes the bridge through
@@ -1742,10 +1743,45 @@ Last regenerated: 2026-12-15 21:02:05 CET
 
 ## Commits with stats
 
+### 2e8dff13 — Merge main: each playlist remembers its own sort order
+
+- Author: alneb
+- Date: 2026-12-15
+
+### cf057d2d — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 200 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 187 insertions(+), 13 deletions(-)
+
 ### a41216f9 — Merge main: downloads and loading streams pushed live, origins ranked by who set them
 
 - Author: alneb
 - Date: 2026-12-15
+
+### 65f73603 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 1854 +++++++++++++++++++------------------------------------
+ 1 file changed, 633 insertions(+), 1221 deletions(-)
+
+### 27eefd9e — feat(web): each playlist remembers its own sort order
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/REFACTOR-phone-ui.md        |  8 ++++-
+ docs/design/WEB.md               |  2 +-
+ web/src/lib/sortMemory.test.ts   | 35 +++++++++++++++++++++
+ web/src/lib/sortMemory.ts        | 59 +++++++++++++++++++++++++++++++++++
+ web/src/lib/ui/SortBy.svelte     | 11 ++++---
+ web/src/lib/ui/sorting.svelte.ts | 67 +++++++++-------------------------------
+ web/src/pages/Playlist.svelte    |  6 ++--
+ 7 files changed, 126 insertions(+), 62 deletions(-)
 
 ### 80d3d320 — docs: history
 
@@ -16069,6 +16105,6 @@ Last regenerated: 2026-12-15 21:02:05 CET
 ## Working tree status at generation time
 
 ```
-## work/server-review-fixes...origin/work/server-review-fixes [adelante 9]
+## work/server-review-fixes...origin/work/server-review-fixes [adelante 3]
  M docs/HISTORY.md
 ```
