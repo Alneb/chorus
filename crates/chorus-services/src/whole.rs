@@ -515,7 +515,6 @@ impl Whole<'_> {
             .ok_or_else(|| ServiceError::Refused("not a song this server listed".into()))?;
         Ok((self.discover.identify(&wanted.hints).await?, wanted.at))
     }
-
 }
 
 /// A row of an album's page.

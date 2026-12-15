@@ -117,7 +117,10 @@ impl Whole<'_> {
         let complete = list.1 != ListFrom::Ours;
         // Nobody who lists everything knows them (yet): a provider's page has at least the main albums.
         let searches = patience == Patience::Page;
-        if !complete && searches && let Some((from, cards)) = self.provider_artist(&row.name, &ours).await {
+        if !complete
+            && searches
+            && let Some((from, cards)) = self.provider_artist(&row.name, &ours).await
+        {
             list = (cards, ListFrom::Provider(from));
         }
         self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await
@@ -242,4 +245,3 @@ enum Patience {
     /// A background job: the sources get all the time they need; no provider is asked.
     Background,
 }
-

@@ -302,7 +302,11 @@ pub struct CataloguePictures {
 }
 
 impl CataloguePictures {
-    pub fn new(file: Catalogue, agent: &str, interval: Duration) -> Result<Self, chorus_providers::http::ProviderError> {
+    pub fn new(
+        file: Catalogue,
+        agent: &str,
+        interval: Duration,
+    ) -> Result<Self, chorus_providers::http::ProviderError> {
         let web = crate::web::Web::new(Source::Catalogue, "Spotify's image server", agent, interval)?;
         Ok(Self { file, web })
     }
@@ -321,7 +325,9 @@ impl chorus_metadata::picture::PictureSource for CataloguePictures {
 
     async fn front(&self, r: &RecordRef) -> Result<Option<chorus_metadata::picture::Picture>, SourceError> {
         // Only Spotify's image host: a verbatim `image_url` row could name any address.
-        for url in self.file.picture_urls(r.kind, r.external_id()).await?.into_iter().filter(|u| u.starts_with(IMAGE_PREFIX)) {
+        for url in
+            self.file.picture_urls(r.kind, r.external_id()).await?.into_iter().filter(|u| u.starts_with(IMAGE_PREFIX))
+        {
             if let Some(bytes) = self.web.image(&url).await? {
                 let page = r.web_url();
                 return Ok(Some(chorus_metadata::picture::Picture { bytes, page, credit: None, licence: None }));

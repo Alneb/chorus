@@ -77,9 +77,7 @@ impl SignedKind {
     pub(crate) const fn expiry(self, now: UnixMs) -> UnixMs {
         match self {
             Self::Stream | Self::CopyStream => UnixMs(now.0 + URL_TTL_MS),
-            Self::Cover | Self::ArtistImage => {
-                UnixMs((now.0.div_euclid(PICTURE_WINDOW_MS) + 2) * PICTURE_WINDOW_MS)
-            }
+            Self::Cover | Self::ArtistImage => UnixMs((now.0.div_euclid(PICTURE_WINDOW_MS) + 2) * PICTURE_WINDOW_MS),
         }
     }
 }

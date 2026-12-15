@@ -44,7 +44,9 @@ impl WebArgs {
         let assets = Router::new()
             .fallback_service(ServeDir::new(dir.join("assets")).precompressed_gzip())
             .layer(axum::middleware::map_response(keep));
-        let app = ROOT_FILES.iter().fold(app, |app, name| app.route_service(&format!("/{name}"), ServeFile::new(dir.join(name))));
+        let app = ROOT_FILES
+            .iter()
+            .fold(app, |app, name| app.route_service(&format!("/{name}"), ServeFile::new(dir.join(name))));
         Ok(app.nest("/assets", assets).fallback(move |method: Method, uri: Uri| {
             // Read each time: a new build names other assets, and the old page would ask for lost ones.
             let index = index.clone();
