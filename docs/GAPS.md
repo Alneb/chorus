@@ -58,17 +58,17 @@ would belong to.
 | B: discovery (M8 stream tier) | 17 | 18 | 26 | 61 |
 | C: TUI (rest of M3) | 34 | 14 | 21 | 69 |
 | D: web (M6) | 15 | 10 | 25 | 50 |
-| E: clean and complete (M4 + M5) | 8 | 6 | 38 | 52 |
+| E: clean and complete (M4 + M5) | 9 | 6 | 38 | 53 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 108 | 56 | 164 | 328 |
+| **all** | 109 | 56 | 164 | 329 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 15 | 11 | 61 |
-| M4 | 11 | 8 | 19 | 38 |
-| M5 | 1 | 0 | 19 | 20 |
+| M4 | 11 | 8 | 20 | 39 |
+| M5 | 2 | 0 | 18 | 20 |
 | M6 | 11 | 9 | 25 | 45 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 15 | 26 | 58 |
@@ -407,11 +407,12 @@ would belong to.
 | G-408 | missing | M8 | B | Extractor: the sidecar has no cancel for a request past its deadline (its worker stays busy until the provider answers); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
 | G-410 | missing | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there | [API-CURATION](design/API-CURATION.md) |
 | G-411 | missing | M6 | D | The web shows where a copy came from: `CopyDto.service` (Spotify, YouTube Music, Bandcamp…) beside its provenance in the copy list | [IDENTITY](design/IDENTITY.md) |
-| G-412 | missing | M4 | E | Songs chorus downloaded before migration 0007 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none | [IDENTITY](design/IDENTITY.md) |
-| G-413 | missing | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service | [STORE](design/STORE.md) |
+| G-412 | missing | M4 | E | Songs chorus downloaded before migration 0008 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none. The owner can set it by hand since 2026-12-15 | [IDENTITY](design/IDENTITY.md) |
+| G-413 | done | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service **Done (session 020, 2026-12-15):** `Edit::CopyService`, `PATCH /api/library/copies/{id}` `{service}`, kept by `copy.origin_by`; not read from tags. | [STORE](design/STORE.md) |
 | G-420 | missing | M8 | B | The TUI has no Downloads screen: the queue, progress, history, retry and pattern preview are only in the web UI | [DISCOVERY](design/DISCOVERY.md) |
-| G-421 | partial | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and does not read `GET /api/streams` | [DISCOVERY](design/DISCOVERY.md) |
+| G-421 | partial | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and ignores the socket's `streams` | [DISCOVERY](design/DISCOVERY.md) |
 | G-422 | missing | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages | [DISCOVERY](design/DISCOVERY.md) |
+| G-423 | missing | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does | [REFACTOR-downloads-live](REFACTOR-downloads-live.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -456,3 +457,4 @@ _Updated in session-020 — 2026-12-14 (G-380–G-388: the backend half of the o
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-390–G-399: the owner's web feedback: history, sorting, sources, the phone)._
 _Updated in session-020 — 2026-12-14 (G-406–G-408: the robustness review's remaining covers and extractor points)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-410–G-413: the watcher's mount point, a copy's service in the web and older downloads, no service override)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
