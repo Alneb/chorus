@@ -49,6 +49,6 @@ Two messages on `GET /api/events` ([SYNC](design/SYNC.md)); `chorus-api/src/feed
 
 ## Open
 - The number of discs is not known when a download is named, so disc 1 of a two-disc album gets no disc number [G-423].
-- The native apps and the TUI receive the two messages and ignore them [G-420, G-421].
+- The TUI ignores the two messages [G-420, G-421]. The app shows them: its page is the web's, and the core hands it every push.
 
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
