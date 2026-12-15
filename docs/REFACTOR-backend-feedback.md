@@ -77,9 +77,15 @@ the wired picture sources. A missing picture is 404 and remembered. What else:
 * Popularity is not used for any of this (owner: "dont use popularity").
 * **What the robustness review found in the cover path** (`review-covers-connect-extractor-offline-2026-12-14.md` §1):
   - Sidecar pictures are found in any letter case (`Folder.JPG`) and one folder up when the file's
-    folder is a disc's (`Album/CD1/…` looks at `Album/cover.jpg`, never at the library root).
-  - Provider pictures share one reqwest client (`stream/cover.rs`: its pool and resolved names are
-    kept instead of a DNS lookup per picture). A provider answer 404 or 410 is permanent, and a
+    folder is a disc's (`Album/CD1/…` looks at `Album/cover.jpg`, never at the library root). A file
+    lying directly in the library directory has its cover looked up there: that directory is its
+    own folder (the first version skipped it, so a library directory that is one album lost its
+    cover; review of 2026-12-15, B4). Any letter case means listing the folder, so each folder's
+    answer is remembered while its mtime stays the same (`art/sidecar.rs`, COVER-ART.md), and the
+    folder is only looked at when no embedded picture serves (R4).
+  - Provider pictures share one reqwest client (`stream/cover.rs`), built by `provider_client` with
+    the crate's caching resolver. The first version used a plain client: it shared the connection
+    pool, but looked every name up again once a connection had gone idle (R3). A provider answer 404 or 410 is permanent, and a
     permanent miss is remembered for 24 h in `ArtCache` (`miss`/`missed`), so a page shown again
     asks nobody.
   - The API's "no picture" answer (`no_picture`: `/cover`, `/cover/found`, `/artist-image`) is 404
@@ -88,7 +94,7 @@ the wired picture sources. A missing picture is 404 and remembered. What else:
   - Still open: the server doesn't know "no art" before a DTO is built (an unconditional
     `cover_url`/`picture_url` costs a cached 404), the art URL still mixes picture, signature and
     size, the app's media scheme doesn't read `client-core`'s cover cache offline, and the per-request
-    signer lookup and sidecar stats have no memo: G-406, G-407.
+    signer lookup has no memo: G-406, G-407.
 
 ## 3. The extractor and the breakers (live server, 2026-12-14 15:37–15:43)
 
@@ -100,43 +106,116 @@ minutes, twice in six minutes.
 * **A queue in front of the sidecar.** At most as many requests are sent as it has workers
   (`Launch::workers`, 4); the others wait here, and a request's deadline starts when it is sent. Before,
   a dozen searches went in at once and the last ones ran out of time inside the sidecar's own pool.
-* **A hang is a process that stops answering.** Two timeouts in a row send a ping (a `version` request,
-  no network); the process is killed only when the ping goes unanswered too.
-* **The extractor's trouble is no provider's failure.** A restart in flight and the backoff after it are
-  `ExtractError::Busy` → `StreamError::Busy`, which no breaker counts (`trips_breaker`). The supervisor
-  has its own backoff. Breakers still open on what says something about one provider (unavailable,
+* **A hang is a process that stops answering, or whose workers stop finishing.** Two timeouts in a row
+  send a ping, which carries the workers' load; see "Liveness" below.
+* **The extractor's trouble is no provider's failure.** See "Whose failure" below. The supervisor has
+  its own backoff. Breakers still open on what says something about one provider (unavailable,
   timeout, breakage), and still recover by themselves (half-open after five minutes).
 * **No burst from the background.** The day's albums to try read 40 artists; when MusicBrainz was slow,
   each artist of ours fell back to provider searches. `Whole::artist_patiently` waits for the metadata
-  sources and never searches the providers. Background pre-resolves are shed when the extractor is
-  busy (`Extractor::idle`: fewer than two workers free), so a guess at the next song never takes the
-  worker a person's search waits for.
+  sources and never searches the providers. A guess at the next song never takes the worker a person's
+  search waits for; see "Who goes first" below.
 * **One death is booked once.** Every request in flight when the process dies fails as `Crashed`, but
   the first to see it books the restart, the health failure and one backoff step (`Live::book_end`);
   before, six in-flight requests counted six restarts and pushed the next start to the 60 s cap. The
   hang restart books its process the same way.
-* **Workers warm before the handshake** (`extract/…/__main__.py` `warm()`, `handlers.warm()`): after
-  a restart all four threads built their `YoutubeDL`/`YTMusic` on the first request; on a loaded
-  machine cold requests ran past their deadlines and looked like a hang, restarting it again. The
-  warm-up holds the handshake at most 10 s (chorusd waits 15 s).
-* **The ping is answered while the workers are busy.** `version` is handled on the sidecar's stdin
-  reader thread (the liveness lane), not queued behind four slow searches, so a ping tells a hung
-  process from a loaded one.
-* **A half-open probe is given back when its caller goes.** `ProbeTicket` in `stream/guard.rs` drops
-  before its outcome is booked (the caller's future was dropped, or the rate limit sent it back) and
-  releases the probe (`Breaker::abandon_probe`), so the next call probes instead of the breaker
-  refusing every call forever.
-* Still open (G-408): the sidecar has no cancel, so a request past its deadline keeps a worker until
-  the provider answers; `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after
-  the whole line is buffered, an `Out.send` failure in the error branch leaves its request unanswered,
-  and `YTMusic()`'s session timeout is unverified.
+* **Workers warm up at start** (`extract/…/__main__.py` `warm()`, `handlers.warm()`): after a restart
+  all four threads built their `YoutubeDL`/`YTMusic` on the first request; on a loaded machine cold
+  requests ran past their deadlines and looked like a hang, restarting it again. The warm-up is the
+  workers' first task and the handshake doesn't wait for it. (It did at first, up to 10 s of the
+  handshake's 15 s: on the loaded machine it was meant for, the start itself could run out of time.)
+* Still open (G-408): a running request can't be cancelled, so one past its deadline keeps its worker
+  until the provider answers or the process counts as stuck; `log_stderr` stops at the first non-UTF-8
+  byte, `MAX_LINE` is checked after the whole line is buffered, an `Out.send` failure in the error
+  branch leaves its request unanswered, and `YTMusic()`'s session timeout is unverified.
+
+### Redesigned after the review of 2026-12-15
+
+The first version of this work (merged the same day) fixed the incident and left four holes: its ping
+could not see stuck workers, several sidecar failures still opened providers' breakers, its "keep a
+worker free" check did not keep one free, and an abandoned probe was never a failure. Each was replaced
+by a model instead of a patch.
+
+**Liveness: the ping carries the load.** The ping was a `version` request answered on the sidecar's
+stdin reader thread. That thread is almost never stuck, so the ping always answered: four workers
+wedged in a call that never returns meant every request timed out forever, with the status still "ok"
+(B1). Now (protocol 2):
+
+| Part | What it does |
+|---|---|
+| `ping` (reader thread) | answers the number of workers, how long each busy one has been on its request, and how long the oldest queued request has waited |
+| `Load::stuck` (`extract/protocol.rs`) | stuck: *every* worker busy, or a request queued, for longer than `STUCK_AFTER` |
+| `STUCK_AFTER` | three times the longest deadline (45 s): nobody still waits for an answer that old, so killing cuts nothing short, and a loaded process never reaches it |
+| `ping_or_kill` | after two timeouts in a row: no answer, or a stuck load, kills the process; any other answer keeps it |
+| `deadline_ms` on each request | a worker that picks up a request whose deadline has passed answers `busy` without running it, so the queue drains after a stall instead of working for nobody |
+
+One wedged worker out of four does not restart the process: the other three still serve, and a kill
+would fail their requests. The cost is one worker less until the rest wedge too or the process is
+recycled.
+
+**Whose failure.** A breaker is about one provider, so only what a provider did may open it. The
+sidecar announces each request it starts (`started`), which tells "the provider is slow" from "it
+never left the queue":
+
+| What happened | `ExtractError` | For the provider |
+|---|---|---|
+| ran past the deadline | `Timeout` | `Timeout`, counts |
+| never started before the deadline | `Queued` | `Busy`, doesn't count |
+| no worker free, or the process is being replaced | `Busy` | `Busy`, doesn't count |
+| the process died under it | `Crashed` | `Busy`, doesn't count |
+| the process didn't start, or its handshake timed out | `NotStarted` | `Busy`, doesn't count |
+| the provider refused, or its answer made no sense | `Unavailable`, `Extractor`, `Protocol` | counts |
+
+**Who goes first.** `Extractor::idle` was asked once for a whole batch, so three pre-resolves could
+enter on two free workers, and it also shed the song about to play (B2). Now the work says what it is:
+`Discover::prepare` takes `Ahead::Playing` (the current entry, a hit about to be played: an ordinary
+request) or `Ahead::Guess` (the entries after it), which runs under `extract::background`. A
+background request takes a worker only when another stays free, each for itself, and otherwise fails at
+once as `Busy`. The priority is a task-local, so nothing between the queue and the extractor has to
+pass it on. A task *spawned* inside does not inherit it and counts as interactive. With one worker
+there is nothing to keep free, and guesses run when it is idle.
+
+**Probes.** A half-open breaker lets one call out. Three ends are possible besides its outcome, and
+each probe has an id so that a late one settles nothing but itself:
+
+| The probe's caller went away… | Breaker |
+|---|---|
+| before the provider was asked (the rate limit) | the probe is given back; the next call probes |
+| after the provider was asked | a failure: open again for five minutes |
+| after a newer probe went out | ignored |
+
+Before, the second case gave the probe back too, so a provider that hangs let one caller after another
+wait its whole deadline (R2).
+
+**Prior art** (read 2026-12-15; ideas only, no code copied):
+
+- *gunicorn* (`timeout`): the arbiter kills a worker whose heartbeat file goes stale. Workers beat from
+  their own loop, not from a helper thread, which is the property the first ping lacked.
+- *uWSGI* (harakiri): each request records its deadline in shared memory and the master kills the
+  worker past it. `busy since` per worker is the same record; ours are threads, which can't be killed
+  one by one, so the whole process goes and only when all of them are stuck.
+- *resilience4j*: a permission acquired but not used is released (`releasePermission`), one that was
+  used must end in success or error. Those are the first two rows of the probe table. It also caps
+  the time spent half-open; here every call has a deadline, so the ticket's end is that cap.
+- *Music Assistant*'s YouTube Music provider runs yt-dlp inside the server process
+  (`asyncio.to_thread`), with no breaker or restart in that file. The sidecar stays worth its
+  protocol: a wedged extractor can be replaced without restarting the server.
 
 Tests: `extract_sidecar.rs` (slow requests alone never restart a process that answers a ping; a process
 that answers nothing is restarted and requests meanwhile are `Busy`; a broken provider still opens only
-its own breaker; `a_crash_with_requests_in_flight_is_one_restart`), `stream/guard.rs`
-(`an_abandoned_probe_lets_the_next_call_probe`), `art/tests.rs`
-(`sidecars_any_case_and_a_discs_album_folder`), and the sidecar's Python
-`test_a_version_is_answered_while_the_workers_are_busy`.
+its own breaker; `a_crash_with_requests_in_flight_is_one_restart`;
+`stuck_workers_are_restarted_though_the_process_answers_pings`;
+`a_request_queued_behind_busy_workers_is_busy_not_a_provider_timeout`;
+`background_requests_never_take_the_last_free_worker`), `stream/mod.rs`
+(`only_provider_failures_trip_a_breaker`), `stream/guard.rs`
+(`a_probe_that_never_left_lets_the_next_call_probe`,
+`a_probe_dropped_while_the_provider_hangs_opens_the_breaker_again`,
+`a_stale_ticket_does_not_release_a_newer_probe`), `art/tests.rs`
+(`sidecars_any_case_and_a_discs_album_folder`, `a_cover_directly_in_the_library_directory_is_found`),
+and the sidecar's Python tests (`extract/tests/test_protocol.py`; run by hand, not in CI). There,
+`test_a_version_is_answered_while_the_workers_are_busy` now runs with one worker: with the default four
+it passed without the fix, on a free worker. The shared picture client's resolver has no test: reqwest
+doesn't show which resolver a client has.
 
 ## 4. Queries
 
@@ -185,8 +264,9 @@ here from the album title. Test: `a_live_albums_song_lists_its_live_takes_first_
 | G-387 | Recommendations from audio features, later |
 | G-388 | A MusicBrainz artist page's first view fills its pictures in over seconds |
 | G-406 | Covers: DTOs still always send `cover_url`/`picture_url` (no `has_art`), so a coverless item costs a 404 (cached an hour); an owned album's cover never falls back to a provider/archive picture at request time (the metadata pass fills release pictures from the picture sources); the content-addressed `ArtRef` restructuring is not built |
-| G-407 | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB and stats sidecars per request with no memo; an embedded picture changed since the scan is looked up under the scan's old hash until a rescan |
-| G-408 | Extractor: the sidecar has no cancel for a request past its deadline (its worker stays busy until the provider answers); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified |
+| G-407 | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB per request with no memo (the folder listings are remembered now); an embedded picture changed since the scan is looked up under the scan's old hash until a rescan |
+| G-408 | Extractor: a running request can't be cancelled (its worker stays busy until the provider answers or the process counts as stuck; a queued one past its deadline is dropped); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified |
 
 _Updated in session-020 — 2026-12-14 (written)._
 _Updated in session-020 — 2026-12-14 (the robustness review's covers and extractor points; G-406–G-408)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (§2, §3: the review's extractor, breaker and cover findings; prior art)._
