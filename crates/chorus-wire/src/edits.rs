@@ -3,7 +3,7 @@
 //! takes `null` to clear it, so "absent" (leave it) and `null` (clear it) differ: those fields are
 //! `Option<Option<T>>`. Each field present becomes one journal event, undoable alone.
 
-use chorus_domain::asset::Provenance;
+use chorus_domain::asset::{Provenance, Service};
 use chorus_domain::catalog::ArtistKind;
 use chorus_domain::id::{EventUid, ReleaseUid, TrackUid};
 use chorus_domain::release::{PrimaryType, ReleaseStatus};
@@ -72,6 +72,10 @@ pub struct CopyEdit {
     /// Where this copy came from ("this was a CD rip").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Provenance>,
+    /// The service it was downloaded or bought from (`null`: none). Like `provenance`, it makes
+    /// the copy's origin the owner's, which no scan or download replaces.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub service: Option<Option<Service>>,
 }
 
 /// `POST /api/library/{recordings,releases}/{id}/split`: these tracks (with their copies) become

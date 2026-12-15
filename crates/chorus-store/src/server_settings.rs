@@ -20,7 +20,15 @@ fn fill(out: &mut ServerSettings, key: &str, value: &str) -> Result<()> {
     let bad = || corrupt("server_setting", &format!("{key}={value}"));
     let key = ServerSettingKey::parse(key).ok_or_else(bad)?;
     let v: SettingValue = serde_json::from_str(value).map_err(|_| bad())?;
-    out.set(key, v).map_err(|_| bad())
+    match out.set(key, v) {
+        // Written under other rules than today's: the default names the files, and the settings,
+        // the downloads and their page go on.
+        Err(BadSetting::Pattern(why)) => {
+            tracing::warn!(value, "the stored download pattern can't be used; the default is: {why}");
+            Ok(())
+        }
+        other => other.map_err(|_| bad()),
+    }
 }
 
 impl Store {
@@ -271,4 +279,19 @@ fn changes_of(payload: &Value) -> Option<Vec<(ServerSettingKey, SettingValue, Se
         .iter()
         .map(|(k, v)| Some((ServerSettingKey::parse(k)?, value(&v["before"])?, value(&v["after"])?)))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review 2026-12-15 (downloads N4): one stored pattern a newer parser refuses took the whole
+    /// settings page and the downloads down.
+    #[test]
+    fn a_stored_pattern_refused_today_reads_as_the_default() {
+        let mut out = ServerSettings::default();
+        fill(&mut out, "download_pattern", r#""{nope}/{title}""#).unwrap();
+        assert_eq!(out, ServerSettings::default());
+        assert!(fill(&mut out, "download_format", r#""flac""#).is_err(), "anything else is still corrupt");
+    }
 }

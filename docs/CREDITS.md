@@ -116,7 +116,7 @@ LICENSE file at the moment code is copied.
 - **Discovery B1 (session 013; design/DISCOVERY.md §2, §4, §5; REFACTOR-discovery-b1.md):** the `chorus-extract` sidecar runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [yt-dlp-ejs](https://github.com/yt-dlp/ejs) (Unlicense) as libraries and [ytmusicapi](https://github.com/sigma67/ytmusicapi) (MIT) without auth, pinned in `extract/uv.lock`; [uv](https://github.com/astral-sh/uv) (MIT OR Apache-2.0) is the tool that locks them and builds the updater's environments; [bubblewrap](https://github.com/containers/bubblewrap) (LGPL-2.0-or-later, run as a separate program) and `systemd-run` sandbox the sidecar; [sha2](https://github.com/RustCrypto/hashes) (MIT OR Apache-2.0) checks every wheel against PyPI's published digest. Designs learned from, no code copied: the `yt-dlp` Rust crate (GPL-3.0-only) for verifying a release before installing it; A/B system updates (Android, ChromeOS) for canary → atomic swap → watch → rollback; the circuit-breaker pattern (Nygard, *Release It!*) for the per-provider breaker.
 - **Admin and import routes (A6, session 007; design/API-ADMIN.md):** [multer](https://github.com/rwf2/multer) (MIT) streams `POST /api/imports` uploads to disk under our own size limit (the parser inside axum's `Multipart`, used directly to escape the router-wide body limit); [tempfile](https://github.com/Stebalien/tempfile) (MIT OR Apache-2.0) for the spool directories; reqwest's `multipart` feature for client-core's upload call.
 - **The Server page (session 017):** [rustix](https://github.com/bytecodealliance/rustix) 1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) for `statvfs`, the free space per disk, without `unsafe` in chorus (chorus-api `status`). The log on the page is a plain [tracing-subscriber](https://github.com/tokio-rs/tracing) `Layer` (MIT), already a dependency.
-
+- **Live downloads** (session 020, REFACTOR-downloads-live.md, no code copied): Lidarr (GPL-3.0) for telling clients "the queue changed" and letting them read it again; Navidrome (GPL-3.0) for events chosen per user and progress sent whole.
 
 _Updated in session-001 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (M6↔M7)._
@@ -218,3 +218,4 @@ statx(2).
 
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (liveness, half-open probes, lost inotify events)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._

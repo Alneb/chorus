@@ -169,8 +169,8 @@ fn hit(entry: PathBuf) -> Option<PathBuf> {
     })
 }
 
-/// ffmpeg's message without the URLs in it (a provider's are signed for this server).
-fn hide_urls(s: &str) -> String {
+/// A message without the URLs in it (a provider's are signed for this server).
+pub(crate) fn hide_urls(s: &str) -> String {
     s.split_inclusive(char::is_whitespace).map(|w| if w.contains("://") { "<url> " } else { w }).collect()
 }
 

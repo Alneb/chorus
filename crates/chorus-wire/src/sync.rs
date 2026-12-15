@@ -164,4 +164,10 @@ pub enum SyncPush {
     Reviews { open: u64 },
     /// Curators only: a library scan's progress, as it goes; `None` when it ended.
     Scan { progress: Option<crate::curation::ScanProgress> },
+    /// Curators only: the download being made now, as it goes (`None`: none is); `changed`: the
+    /// list (`GET /api/downloads`) changed since the last message, so who shows it reads it again.
+    Downloads { now: Option<crate::downloads::DownloadNowDto>, changed: bool },
+    /// The user's own streams that are loading or just failed, whenever that changes: all of them
+    /// each time (what `GET /api/streams` answers).
+    Streams { items: Vec<crate::streams::StreamActivityDto> },
 }
