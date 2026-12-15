@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 16:49:26 CET
+Last regenerated: 2026-12-15 17:45:28 CET
 
 ## Summary
 
-- Commits: 931
+- Commits: 933
 - Branch: work/server-review-fixes
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
@@ -13,14 +13,18 @@ Last regenerated: 2026-12-15 16:49:26 CET
 ## Graph
 
 ```
-* 71103a54 2026-12-15 alneb  (HEAD -> work/server-review-fixes) test(scans): the slot test lets go of the progress channel before the next start
+* 68c67508 2026-12-15 alneb  (HEAD -> work/server-review-fixes) test: clippy's naming and loop lints in the new tests
+* 2aafe7a9 2026-12-15 alneb  (origin/work/server-review-fixes) docs: history
+* 71103a54 2026-12-15 alneb  test(scans): the slot test lets go of the progress channel before the next start
 * c2f5baf3 2026-12-15 alneb  docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
-* 84219b0d 2026-12-15 alneb  (origin/work/server-review-fixes) fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
+* 84219b0d 2026-12-15 alneb  fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
 * 376d28ac 2026-12-15 alneb  refactor(extract): routing a line is its own function
 * 3b9f0445 2026-12-15 alneb  fix(providers): a probe its caller drops counts as a failure, and only its own
 * f1b58ac6 2026-12-15 alneb  fix(covers): a library directory that is one album has its cover again; folders are listed once
 * 49dd207f 2026-12-15 alneb  fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
-| * 06e65715 2026-12-15 alneb  (origin/work/downloads-review-fixes, work/downloads-review-fixes) chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
+| * c6c85528 2026-12-15 alneb  (origin/work/downloads-review-fixes, work/downloads-review-fixes) docs: history
+| * 6aaae292 2026-12-15 alneb  chore(services): two clippy findings
+| * 06e65715 2026-12-15 alneb  chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
 | * e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
 | * 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
 | * d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
@@ -1722,6 +1726,23 @@ Last regenerated: 2026-12-15 16:49:26 CET
 ```
 
 ## Commits with stats
+
+### 68c67508 — test: clippy's naming and loop lints in the new tests
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-providers/tests/it/extract_sidecar.rs | 12 ++++++------
+ crates/chorus-services/src/scans.rs                 |  4 +++-
+ 2 files changed, 9 insertions(+), 7 deletions(-)
+
+### 2aafe7a9 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 129 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 123 insertions(+), 6 deletions(-)
 
 ### 71103a54 — test(scans): the slot test lets go of the progress channel before the next start
 
@@ -15874,6 +15895,6 @@ Last regenerated: 2026-12-15 16:49:26 CET
 ## Working tree status at generation time
 
 ```
-## work/server-review-fixes...origin/work/server-review-fixes [adelante 2]
+## work/server-review-fixes...origin/work/server-review-fixes [adelante 1]
  M docs/HISTORY.md
 ```
