@@ -4,7 +4,7 @@
 //! format selector) and a **playlist page** (every entry, matched or not). All read the mirror,
 //! so they work offline; the grouping and labels are pure functions with tests.
 
-use chorus_domain::asset::{CopyStatus, Provenance};
+use chorus_domain::asset::{CopyStatus, Provenance, Service};
 use chorus_domain::id::{
     ArtistUid, PlaylistEntryUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid,
 };
@@ -271,6 +271,21 @@ pub fn copy_label(c: &CopyDto) -> String {
     }
 }
 
+/// A service's name as people say it.
+pub const fn service_name(s: Service) -> &'static str {
+    match s {
+        Service::Spotify => "Spotify",
+        Service::YouTubeMusic => "YouTube Music",
+        Service::YouTube => "YouTube",
+        Service::SoundCloud => "SoundCloud",
+        Service::Bandcamp => "Bandcamp",
+        Service::Deezer => "Deezer",
+        Service::Tidal => "Tidal",
+        Service::Qobuz => "Qobuz",
+        Service::ITunes => "iTunes",
+    }
+}
+
 pub async fn copies(mirror: &Mirror, recording: RecordingUid) -> Result<Vec<CopyRow>, ReadError> {
     let list = mirror.recording_copies(recording).await?;
     Ok(list
@@ -282,7 +297,13 @@ pub async fn copies(mirror: &Mirror, recording: RecordingUid) -> Result<Vec<Copy
             origin: c.provider.clone().or_else(|| match c.provenance {
                 // Says nothing a listener can use.
                 Provenance::Unknown => None,
-                known => Some(known.as_str().replace('_', " ")),
+                known => {
+                    let provenance = known.as_str().replace('_', " ");
+                    Some(match c.service {
+                        Some(service) => format!("{provenance} from {}", service_name(service)),
+                        None => provenance,
+                    })
+                }
             }),
             plays_by_default: c.plays_by_default,
             pinned: c.pinned,

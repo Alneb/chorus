@@ -115,9 +115,17 @@ songs are kept.
 
 Every start scans the library (`--scan`; the image's default command), and a person can scan from
 Settings → Server → Music folders → "Scan now" (`chorusd scan` also works). Between those, the
-server watches the folders: a change to a song, cover, lyric or playlist file starts one scan after
-a few seconds of quiet, so a download, a copy or a reorganisation is picked up without touching the
-server. Scans never overlap. Turn the watcher off with `--watch false` (`CHORUS_WATCH=false`).
+server watches the folders: a song, lyric or playlist file written, moved or removed (or a folder
+moved in or out) starts one scan after a few seconds of quiet, so a download, a copy or a
+reorganisation is picked up without touching the server. Scans never overlap. A disk mounted again
+under a library folder is watched again within a minute. Turn the watcher off with `--watch false`
+(`CHORUS_WATCH=false`).
+
+The watcher needs one inotify watch per folder. Older kernels allow 8,192 per user (newer ones scale
+the limit with memory); when the log says it "can't watch a library directory", raise
+`fs.inotify.max_user_watches` on the host (`sysctl fs.inotify.max_user_watches=524288`; a container
+shares the host's limit). Network shares (NFS, SMB) send no events for changes made on
+another machine: scan by hand there.
 
 ## Authentication
 
@@ -219,3 +227,4 @@ _Updated after session-017 — 2026-12-14 (the Last.fm API key from a file)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (release binaries)._
 
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop app as a Flatpak)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher: what it sees, inotify limits, network shares)._

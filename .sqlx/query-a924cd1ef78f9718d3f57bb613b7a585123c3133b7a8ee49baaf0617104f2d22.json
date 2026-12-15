@@ -1,0 +1,93 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"id!: i64\", c.recording_id AS \"rec!: i64\", c.codec AS \"codec!: String\",\n                      c.provenance AS \"provenance!: String\", c.service, f.path AS \"path!: String\",\n                      EXISTS (SELECT 1 FROM user_override o\n                              WHERE o.entity = 'copy' AND o.id = c.id AND o.field = 'provenance') AS \"locked!: bool\"\n               FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE f.dir_id = ? AND c.kind = 'local'",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "rec!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "codec!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "name": "provenance!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provenance"
+          }
+        }
+      },
+      {
+        "name": "service",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "service"
+          }
+        }
+      },
+      {
+        "name": "path!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "locked!: bool",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "a924cd1ef78f9718d3f57bb613b7a585123c3133b7a8ee49baaf0617104f2d22"
+}

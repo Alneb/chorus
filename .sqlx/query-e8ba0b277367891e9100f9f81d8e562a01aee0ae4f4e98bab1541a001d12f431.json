@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT provenance AS \"p!: String\", service FROM copy WHERE recording_id = ? AND kind = 'local'",
+  "describe": {
+    "columns": [
+      {
+        "name": "p!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provenance"
+          }
+        }
+      },
+      {
+        "name": "service",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "service"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "e8ba0b277367891e9100f9f81d8e562a01aee0ae4f4e98bab1541a001d12f431"
+}

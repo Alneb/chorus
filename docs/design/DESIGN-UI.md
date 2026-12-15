@@ -39,7 +39,7 @@ and hurts where they *scan* (a playlist drawn as a scatter of covers failed thei
 2. **An ambient field.** A soft, low-chroma field from the seed (UltraBlur's idea, without blurring the picture into mush), only behind Now Playing and album headers.
 3. **The album as an object.**
    - The tracklist reads like a sleeve: sides or discs from the disc and track data, durations in tabular figures.
-   - A **liner notes** pane holds credits, label, year, format, the source of each file (its tier and asset), and *your history with this record*: first heard, plays, last played.
+   - A **liner notes** pane holds credits, label, year, format, the origin of each file (its provenance and service), and *your history with this record*: first heard, plays, last played.
 4. **Lyrics as typography.**
    - Time-synced, with word-by-word highlighting done by **weight** (Inter variable), not colour alone.
    - Background vocals are smaller; duets alternate sides; a held note swells slowly.

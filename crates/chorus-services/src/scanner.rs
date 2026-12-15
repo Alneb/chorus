@@ -13,6 +13,8 @@
 //!    takes over its row (`moved`).
 //!    **3b, lyrics**: sidecar `.lrc` (and plain `.txt`) files that are new or changed, or whose song was re-read,
 //!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
+//!    **3c, origins**: every copy's origin (rip, download from Spotify…) is read again from its
+//!    path, so a moved file follows its folder; the owner's own choice stays (`settle_origins`).
 //! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
 //!    pairs become review items (chorus-store's `identify`, rules in `chorus_domain::identity`).
 //! 5. **sweep**: only when the walk completed, mark audio files the scan did not see as missing, delete
@@ -33,6 +35,7 @@ use chorus_domain::id::{Isrc, LibraryDirId, Mbid};
 use chorus_domain::key::NameKey;
 use chorus_domain::lyrics::{self as lyrics, Language, LyricsKind, LyricsSource, SidecarMatch, Version};
 use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::playlist::FileFormat;
 use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
@@ -228,6 +231,7 @@ impl Scanner {
         }
 
         self.read_sidecars(scan, sidecars, &known, &songs, &reread, &mut counts).await?;
+        self.settle_origins(dir).await?;
         let identify = self.identify_and_sweep(started_at, scan, &mut counts, walk_errors.is_empty()).await?;
         self.store.finish_scan(scan, counts, None).await?;
         let millis = started.elapsed().as_millis();
@@ -316,6 +320,16 @@ impl Scanner {
             warn!(stage = "sweep", "skipped: the walk was incomplete, so missing files may only be unreadable");
         }
         Ok(found)
+    }
+
+    /// Stage 3c: every copy's origin read again from its path, so a moved file follows its folder
+    /// (`Spotify/` → `CDs/`) and a folder name learned later reaches the files already there.
+    async fn settle_origins(&self, dir: LibraryDirId) -> Result<(), ScanError> {
+        let mut tx = self.store.write().await?;
+        let settled = tx.settle_origins(dir).await?;
+        tx.commit().await?;
+        info!(stage = "read", origins = settled, "copies whose folder now says another origin");
+        Ok(())
     }
 
     /// Stage 3b: sidecars that are new or changed, or whose song was re-read (a retag may have
@@ -443,23 +457,37 @@ fn is_audio(path: &Path) -> bool {
         .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
 }
 
-/// Whether `path`, under the library `root`, is something a scan reads: an audio file, a lyric or
-/// picture beside it, or a playlist file — never a tool's hidden entry (`.stfolder`,
-/// `.tuna-incoming`). The library watcher (`chorus-server`) uses this so a burst of lock files or
-/// editor temp files is not a scan.
-pub fn watched(root: &Path, path: &Path) -> bool {
+/// What the library watcher (`chorus-server`) knows about a changed entry: its kind, from the
+/// event or a look at the disk, never from its name ("Vol. 2", "St. Anger" and "R.E.M." are
+/// folders whose names look like extensions).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entry {
+    /// A directory: a whole tree may have moved in or out with one event.
+    Dir,
+    /// A file, written or moved in or removed.
+    File,
+    /// Gone before anyone looked (moved away): a directory or a file, nothing can tell.
+    Gone,
+}
+
+/// Whether a change to `path`, under the library `root`, is one a scan must see: a directory, an
+/// entry that is gone, or a file a scan reads ([`is_scanned`]); never a tool's hidden entry
+/// (`.stfolder`, `.tuna-incoming`), so a burst of lock or partial files is not a scan.
+pub fn watched(root: &Path, path: &Path, entry: Entry) -> bool {
     let rel = path.strip_prefix(root).unwrap_or(path);
     if rel.components().any(|c| is_hidden(c.as_os_str())) {
         return false;
     }
-    // A directory, or a name without an extension: a file may have moved in before a recursive
-    // watch covered it (a `mv`/`cp -a` of a whole tree creates and fills directories at once).
-    let Some(ext) = path.extension().and_then(|e| e.to_str()) else { return true };
-    is_audio(path)
-        || matches!(
-            ext.to_ascii_lowercase().as_str(),
-            "lrc" | "txt" | "m3u" | "m3u8" | "xspf" | "jspf" | "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "avif"
-        )
+    match entry {
+        Entry::Dir | Entry::Gone => true,
+        Entry::File => is_scanned(path),
+    }
+}
+
+/// A file a scan reads: audio, a lyrics sidecar, or a playlist file (imported after the scan).
+/// Cover images are not: they are looked up on disk when asked for, never indexed.
+fn is_scanned(path: &Path) -> bool {
+    is_audio(path) || is_sidecar(path) || FileFormat::of_path(path).is_some()
 }
 
 fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
@@ -810,189 +838,4 @@ mod moved;
 mod moved_tests;
 
 #[cfg(test)]
-mod tests {
-    use lofty::tag::TagType;
-
-    use super::*;
-
-    fn names(v: &[&str]) -> Vec<String> {
-        v.iter().map(|s| (*s).to_owned()).collect()
-    }
-
-    #[test]
-    fn join_phrases_come_from_the_display_string() {
-        let c =
-            credit(&names(&["Daft Punk feat. Pharrell Williams"]), &names(&["Daft Punk", "Pharrell Williams"]), &[]);
-        assert_eq!(c[0].join, " feat. ");
-        assert_eq!(c[1].join, "");
-        // Names not found in order: fall back to ", " / " & ".
-        let c = credit(&names(&["Various"]), &names(&["A", "B", "C"]), &[]);
-        let joins: Vec<_> = c.iter().map(|p| p.join.as_str()).collect();
-        assert_eq!(joins, [", ", " & ", ""]);
-    }
-
-    #[test]
-    fn hidden_work_in_progress_is_not_walked() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = LibRoot::new(dir.path()).unwrap();
-        std::fs::create_dir_all(dir.path().join("YT/.tuna-incoming")).unwrap();
-        std::fs::write(dir.path().join("YT/.tuna-incoming/a.temp.opus"), b"x").unwrap();
-        std::fs::write(dir.path().join("YT/b.opus"), b"x").unwrap();
-        std::fs::write(dir.path().join("YT/cover.png"), b"x").unwrap();
-        // Real album and band names that start with dots (regressions from the owner's library).
-        std::fs::create_dir_all(dir.path().join("Metallica/...And Justice For All")).unwrap();
-        std::fs::write(dir.path().join("Metallica/...And Justice For All/8.ogg"), b"x").unwrap();
-        std::fs::create_dir_all(dir.path().join(".38 Special")).unwrap();
-        std::fs::write(dir.path().join(".38 Special/a.mp3"), b"x").unwrap();
-        let Walked { audio, errors, .. } = walk(&root);
-        assert_eq!(errors, Vec::<String>::new());
-        let keys: Vec<_> = audio.iter().map(|f| f.key.as_str()).collect();
-        assert_eq!(keys, [".38 Special/a.mp3", "Metallica/...And Justice For All/8.ogg", "YT/b.opus"]);
-    }
-
-    #[test]
-    fn a_change_worth_a_scan_is_a_library_file() {
-        let root = Path::new("/srv/music");
-        for yes in [
-            "Artist/Album/01 Song.flac",
-            "Artist/Album/cover.jpg",
-            "Artist/Album/01 Song.lrc",
-            "Playlists/alneb/Evening.m3u8",
-            "Playlists/alneb/Evening.xspf",
-            ".38 Special/a.mp3",
-            "Metallica/...And Justice For All/8.ogg",
-            // A directory (or a name without an extension): a tree may have moved in whole.
-            "Artist/Album",
-            "Bought",
-        ] {
-            assert!(watched(root, &root.join(yes)), "{yes}");
-        }
-        for no in [
-            "Artist/.stfolder/something.flac",
-            "YT/.tuna-incoming/a.temp.opus",
-            ".DS_Store",
-            "Artist/Album/notes.pdf",
-            "Artist/Album/song.flac.lock",
-            "Artist/.git/index",
-        ] {
-            assert!(!watched(root, &root.join(no)), "{no}");
-        }
-    }
-
-    #[test]
-    fn weak_separators_never_split_in_the_scanner() {
-        for band in ["Simon & Garfunkel", "Black Country, New Road", "Fito y Fitipaldis"] {
-            let c = credit(&names(&[band]), &[], &[]);
-            assert_eq!(c.len(), 1, "{band}");
-            assert_eq!(c[0].name, band);
-        }
-    }
-
-    /// The Spotify downloads write collaborations as one "A; B" field (research/08: 114 files).
-    #[test]
-    fn semicolon_credits_become_several_artists() {
-        let c = credit(&names(&["Al Di Meola; John McLaughlin; Paco de Lucía"]), &[], &[]);
-        let got: Vec<_> = c.iter().map(|p| (p.name.as_str(), p.join.as_str())).collect();
-        assert_eq!(got, [("Al Di Meola", "; "), ("John McLaughlin", "; "), ("Paco de Lucía", "")]);
-    }
-
-    /// Two ARTIST fields and no ARTISTS (Vorbis files in the library do this).
-    #[test]
-    fn repeated_artist_fields_are_several_artists() {
-        let mut tag = Tag::new(TagType::VorbisComments);
-        tag.push(lofty::tag::TagItem::new(ItemKey::TrackArtist, lofty::tag::ItemValue::Text("Alcalá Norte".into())));
-        tag.push(lofty::tag::TagItem::new(ItemKey::TrackArtist, lofty::tag::ItemValue::Text("Sunny Wright IV".into())));
-        let f = facts_from_tag(Some(&tag), &LibPath::existing("Sync/x.ogg").unwrap());
-        let got: Vec<_> = f.artists.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(got, ["Alcalá Norte", "Sunny Wright IV"]);
-    }
-
-    #[test]
-    fn gaps_are_filled_from_the_path() {
-        let rel = LibPath::existing("Sync/OSTs/Hollow Knight/1.04 - Dirtmouth.opus").unwrap();
-        let f = facts_from_tag(None, &rel);
-        assert_eq!(f.title, "1.04 - Dirtmouth");
-        assert_eq!(f.album, "Hollow Knight");
-        assert_eq!(f.artists[0].name, UNKNOWN_ARTIST);
-    }
-
-    /// The edition facts survive every container: the files of `CHORUS_TAGTEST_DIR` (see
-    /// rawtags' `every_format_keeps_unknown_keys`) carry `RELEASETYPE=album; soundtrack`,
-    /// `MEDIA=Digital Media`, `BARCODE` and a disc number.
-    #[test]
-    #[ignore = "needs converted test files"]
-    fn edition_facts_in_every_format() {
-        let dir = std::env::var("CHORUS_TAGTEST_DIR").expect("CHORUS_TAGTEST_DIR");
-        for e in std::fs::read_dir(&dir).unwrap().filter_map(Result::ok) {
-            let p = e.path();
-            let Ok(tagged) = lofty::read_from_path(&p) else { continue };
-            let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
-            let f = facts_from_tag(tag, &LibPath::existing("Sync/x").unwrap());
-            let ed = &f.edition;
-            println!(
-                "{}: {:?} {:?} {:?} {:?} {:?} disc {:?}",
-                p.display(),
-                ed.date,
-                ed.primary_type,
-                ed.secondary_types,
-                ed.media,
-                ed.barcode,
-                f.disc
-            );
-        }
-    }
-
-    /// G-245: several genre fields, and several genres in one field.
-    #[test]
-    fn genres_are_split_and_codes_dropped() {
-        let mut tag = Tag::new(TagType::VorbisComments);
-        for v in ["Dubstep; Ambient", "Pop/Rock", "17"] {
-            tag.push(lofty::tag::TagItem::new(ItemKey::Genre, lofty::tag::ItemValue::Text(v.into())));
-        }
-        let f = facts_from_tag(Some(&tag), &LibPath::existing("Sync/x.ogg").unwrap());
-        assert_eq!(f.genres, ["Dubstep", "Ambient", "Pop/Rock"]);
-    }
-
-    /// Slice 5: the release's facts as taggers write them (Picard's field names).
-    #[test]
-    fn edition_facts_from_tags() {
-        let mut tag = Tag::new(TagType::VorbisComments);
-        tag.insert_text(ItemKey::TrackTitle, "Tubular Bells – Part One".into());
-        tag.insert_text(ItemKey::ReleaseDate, "1973-05-25".into());
-        tag.insert_text(ItemKey::Year, "2009".into());
-        tag.insert_text(ItemKey::MusicBrainzReleaseType, "album; live".into());
-        tag.insert_text(ItemKey::ReleaseCountry, "gb".into());
-        tag.insert_text(ItemKey::Barcode, "5012345678900".into());
-        tag.insert_text(ItemKey::OriginalMediaType, "12\" Vinyl".into());
-        tag.insert_text(ItemKey::SetSubtitle, "Side one".into());
-        tag.insert_text(ItemKey::MusicBrainzReleaseGroupId, "6f0d7d8f-1111-4222-8333-944455566677".into());
-        let f = facts_from_tag(Some(&tag), &LibPath::existing("ORIGINALS/x.flac").unwrap());
-        let e = f.edition;
-        assert_eq!(e.date.map(|d| d.to_string()).as_deref(), Some("1973-05-25"), "the release date wins over YEAR");
-        assert_eq!(
-            (e.primary_type, e.secondary_types),
-            (Some(release::PrimaryType::Album), vec![release::SecondaryType::Live])
-        );
-        assert_eq!((e.country.as_deref(), e.barcode.as_deref()), (Some("GB"), Some("5012345678900")));
-        assert_eq!((e.media, e.disc_title.as_deref()), (Some(release::MediumFormat::Vinyl), Some("Side one")));
-        assert!(e.group_mbid.is_some());
-    }
-
-    #[test]
-    fn numbers_and_years_in_their_usual_shapes() {
-        let mut tag = Tag::new(TagType::VorbisComments);
-        tag.insert_text(ItemKey::TrackTitle, " Archangel ".into());
-        tag.insert_text(ItemKey::TrackArtist, "Burial".into());
-        tag.insert_text(ItemKey::Composer, "William Bevan".into());
-        tag.insert_text(ItemKey::TrackNumber, "02/13".into());
-        tag.insert_text(ItemKey::DiscNumber, "1".into());
-        tag.insert_text(ItemKey::RecordingDate, "2007-10-29".into());
-        tag.insert_text(ItemKey::Isrc, "GB-DCB-07-00002".into());
-        let rel = LibPath::existing("Sync/x.ogg").unwrap();
-        let f = facts_from_tag(Some(&tag), &rel);
-        assert_eq!(f.title, "Archangel");
-        assert_eq!((f.disc, f.track, f.edition.date.map(release::PartialDate::year)), (Some(1), Some(2), Some(2007)));
-        assert_eq!(f.isrcs.iter().map(Isrc::as_str).collect::<Vec<_>>(), ["GBDCB0700002"]);
-        assert_eq!(f.album_artists[0].name, "Burial"); // no album artist tag → track artist
-    }
-}
+mod tests;

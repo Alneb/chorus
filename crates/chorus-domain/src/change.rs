@@ -60,7 +60,7 @@ pub enum Change {
         id: RecordingId,
         op: Op,
     },
-    /// A recording's assets changed (a file appeared, a stream was added): its tier may differ.
+    /// A recording's copies changed (a file appeared, moved or went; a stream was added).
     Assets {
         recording: RecordingId,
     },

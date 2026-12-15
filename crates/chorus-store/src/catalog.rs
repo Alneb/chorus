@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance};
+use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance, Service};
 use chorus_domain::audio::Codec;
 use chorus_domain::catalog::{ArtistKind, ArtistRelationKind, CreditRole, EditionRank, FactSource, HiddenRows};
 use chorus_domain::copy_rule::Network;
@@ -198,6 +198,8 @@ pub struct CopyRow {
     pub channels: Option<u32>,
     pub duration_ms: Option<u64>,
     pub provenance: Provenance,
+    /// The service a download or purchase came from, when known.
+    pub service: Option<Service>,
     pub status: CopyStatus,
     /// `(start, end)` in ms when the copy is a range of its file; `None` end = to the end.
     pub segment: Option<(u64, Option<u64>)>,
@@ -259,11 +261,11 @@ fn u64_of(v: i64) -> u64 {
 }
 
 /// A stored wire name read back through its enum's parser (unknown = corrupt, never a default).
-fn wire<E>(table: &'static str, column: &'static str, s: String, parse: fn(&str) -> Option<E>) -> Result<E> {
+pub(crate) fn wire<E>(table: &'static str, column: &'static str, s: String, parse: fn(&str) -> Option<E>) -> Result<E> {
     parse(&s).ok_or(StoreError::Corrupt { table, column, value: s })
 }
 
-fn opt_wire<E>(
+pub(crate) fn opt_wire<E>(
     table: &'static str,
     column: &'static str,
     s: Option<String>,
@@ -837,7 +839,7 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT c.recording_id AS "rec!: i64", c.id AS "id!: i64", c.uuid AS "uid!: String", c.kind AS "kind!: String",
                       c.media AS "media!: String", c.codec AS "codec!: String", c.codec_known AS "codec_known!: bool", c.lossless AS "lossless!: bool", c.bitrate_kbps,
-                      c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS "provenance!: String",
+                      c.sample_rate, c.bit_depth, c.channels, c.duration_ms, c.provenance AS "provenance!: String", c.service,
                       c.status AS "status!: String", c.segment_start_ms, c.segment_end_ms, f.path AS "path?: String", c.provider, c.playable AS "playable!: bool",
                       t.uuid AS "track_uid?: String", rel.uuid AS "release_uid?: String", c.added_at AS "added!: i64"
                FROM copy c
@@ -881,6 +883,7 @@ impl Store {
                 channels: r.channels.map(u32_of),
                 duration_ms: r.duration_ms.map(u64_of),
                 provenance: wire("copy", "provenance", r.provenance, Provenance::parse)?,
+                service: opt_wire("copy", "service", r.service, Service::parse)?,
                 status,
                 segment,
                 streamable: r.playable,

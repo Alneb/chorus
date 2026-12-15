@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET provenance = ?, service = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "9797146af05ddb6f1d1b6fdb1d17040780c93d59714d1249bb7fb6269fc33cbf"
+}

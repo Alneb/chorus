@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use chorus_domain::asset::Service;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, UserId};
 use chorus_domain::identity::Evidence;
@@ -106,9 +107,9 @@ impl Fetcher {
         let outcome = self.fetch(&next, &allowed).await;
         let mut tx = self.store.write().await?;
         match outcome {
-            Ok(path) => {
-                info!(stage = "download", file = %path.display(), "song filed in the library");
-                tx.download_filed(next.recording, &path.to_string_lossy()).await?;
+            Ok((path, service)) => {
+                info!(stage = "download", file = %path.display(), %service, "song filed in the library");
+                tx.download_filed(next.recording, &path.to_string_lossy(), service).await?;
                 self.unscanned.store(true, Ordering::Relaxed);
             }
             Err(e) => {
@@ -155,7 +156,8 @@ impl Fetcher {
         Ok(())
     }
 
-    async fn fetch(&self, next: &Download, _: &LibraryWrite) -> Result<PathBuf, Trouble> {
+    /// The song's file, filed, and the service its audio came from.
+    async fn fetch(&self, next: &Download, _: &LibraryWrite) -> Result<(PathBuf, Service), Trouble> {
         let song = next.recording;
         let track = self.store.playable_tracks(&[song]).await.map_err(later)?.remove(&song);
         let track = track.ok_or(Trouble::Final("nothing plays this song any more"))?;
@@ -195,7 +197,7 @@ impl Fetcher {
         .map_err(later)
         .and_then(|done| done);
         let _ = tokio::fs::remove_file(&part).await;
-        done.map(|()| target)
+        done.map(|()| (target, Service::from(stream.provider())))
     }
 
     /// The first library directory that is in use and there.

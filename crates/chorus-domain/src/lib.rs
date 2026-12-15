@@ -12,7 +12,7 @@
 //! | [`credit`] | a stored display string drifting from the credited artists; two primary aliases |
 //! | [`name`], [`path`] | a FAT-unsafe filename, or a path escaping the library root |
 //! | [`audio`] | re-encoding a lossy file (Opus is only ever made from a [`audio::LosslessFile`]) |
-//! | [`asset`] | a stored tier disagreeing with the actual sources of a recording |
+//! | [`asset`] | a copy's origin left behind by a move; an owner's provenance overwritten by a guess |
 //! | [`pipeline`] | placing a track that was never reviewed |
 //! | [`why`] | a recommendation or match without an explanation |
 //! | [`time`], [`listen`] | counting seeked-over time as heard; mixing raw events with counted listens; a listen without its origin |

@@ -1,54 +1,19 @@
-//! Where a recording can be played from, and the tier derived from it.
+//! Where a recording can be played from: its copies (`copy`), what they are and where they came
+//! from.
 //!
 //! The key idea of chorus's model: **what a song is** (a `Recording`) is separate from **where it
-//! can be played** (its [`Asset`]s). One recording may have a FLAC in `ORIGINALS/`, an Opus in
-//! `Sync/`, a YouTube Music stream, and a track on a CD in the drive, all at once.
+//! can be played** (its copies). One recording may have a FLAC rip, an Opus transcode, a YouTube
+//! Music stream and a track on a CD in the drive, all at once; "promoting" a discovered track means
+//! acquiring a better copy, nothing else (ADR 0004).
 //!
-//! The library, discovery, the stream tier, captures and CDs are all the same model. "Promoting"
-//! a discovered track means acquiring a better asset, nothing else.
-//!
-//! [`Tier`] is **computed** from the assets by [`tier_of`], never stored. A stored tier could
-//! disagree with the files (a trial file deleted, a stream later downloaded); a derived one
-//! cannot.
-
-use serde::Serialize;
+//! A copy's origin ([`Origin`]) is how it came to be ([`Provenance`]) and, for a download or a
+//! purchase, from which service ([`Service`]). A library file's origin is read from the shape of its
+//! path (`CDs/…`, `Spotify/…`, `Bought/…`) every scan, so a moved file follows its folder; the owner's
+//! own choice (a manual edit) is never replaced.
 
 use crate::audio::Codec;
 use crate::path::{LibPath, Tree};
-use crate::provider::ProviderRef;
-
-/// A MusicBrainz-style disc id (28 characters, base64 variant) identifying a CD's table of
-/// contents. Computed by the CD reader (cdtoc), validated there.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
-pub struct DiscId(pub String);
-
-/// A [`ProviderRef`] proven playable by streaming ([`ProviderRef::is_playable`]). The only
-/// thing an [`Asset::Remote`] can hold, so a Deezer or Discogs id can never become a "stream".
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
-#[serde(transparent)]
-pub struct PlayableRef(ProviderRef);
-
-impl PlayableRef {
-    pub fn new(r: ProviderRef) -> Option<Self> {
-        r.is_playable().then_some(Self(r))
-    }
-
-    pub fn get(&self) -> &ProviderRef {
-        &self.0
-    }
-}
-
-/// One playable source of a recording.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Asset {
-    /// A file in the library.
-    LocalFile { path: LibPath, tree: Tree, codec: Codec },
-    /// A remote stream (YouTube Music, Bandcamp, SoundCloud).
-    Remote { source: PlayableRef },
-    /// A track on a CD currently or previously seen in a drive.
-    CdTrack { disc: DiscId, number: u8 },
-}
+use crate::stream::ProviderId;
 
 crate::wire_enum! {
     /// What a file in the library is (`file.kind`).
@@ -136,129 +101,158 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// The service a downloaded or bought copy came from (`copy.service`): from its folder
+    /// (`Spotify/`, `YTMusic/`, `Bandcamp/`) or from chorus's own download of a stream.
+    pub enum Service {
+        Spotify = "spotify",
+        YouTubeMusic = "ytmusic",
+        YouTube = "youtube",
+        SoundCloud = "soundcloud",
+        Bandcamp = "bandcamp",
+        Deezer = "deezer",
+        Tidal = "tidal",
+        Qobuz = "qobuz",
+        ITunes = "itunes",
+    }
+}
+
+impl From<ProviderId> for Service {
+    fn from(p: ProviderId) -> Self {
+        match p {
+            ProviderId::YtMusic => Self::YouTubeMusic,
+            ProviderId::YouTube => Self::YouTube,
+            ProviderId::SoundCloud => Self::SoundCloud,
+            ProviderId::Bandcamp => Self::Bandcamp,
+        }
+    }
+}
+
 impl Provenance {
-    /// What a copy found in this tree is assumed to be until something says otherwise.
-    pub const fn default_for(tree: Option<Tree>) -> Self {
-        match tree {
-            Some(Tree::Originals) => Self::Rip,
-            Some(Tree::Sync | Tree::Discover) => Self::Download,
-            Some(Tree::Inbox | Tree::Playlists) | None => Self::Unknown,
+    /// What a library root (a top folder, `library_root.default_provenance`) holds until something
+    /// says otherwise: what a lossless file there would be.
+    pub fn default_for(dir: &str) -> Self {
+        match Source::of(dir) {
+            Some(source) => source.origin(true).provenance,
+            None => Tree::parse_loose(dir).map_or(Self::Unknown, |tree| tree_default(tree, true)),
         }
     }
 
-    /// What a library file is, from the shape of its path (REFACTOR-base-schema.md §3): a folder
-    /// naming its source decides first (`…/Spotify/…` → download, `…/Bandcamp/…` → purchase,
-    /// `…/CDs/…` → a rip, or a transcode of one when lossy); then the tree (`Originals` → rip,
-    /// a lossy file in `Sync` → transcode). Folder names match ignoring case and plurals. A
-    /// tag or the owner overrides this later.
+    /// Whether this value can only have come from a path's shape, so a later look at the path may
+    /// correct it. Chorus's own facts (a verified rip, an upload, a capture, a stream) are kept.
+    pub const fn from_path(self) -> bool {
+        matches!(self, Self::Rip | Self::Transcode | Self::Download | Self::Purchase | Self::Unknown)
+    }
+}
+
+/// Where a copy came from: how it came to be, and the service for a download or a purchase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Origin {
+    pub provenance: Provenance,
+    pub service: Option<Service>,
+}
+
+impl Origin {
+    pub const UNKNOWN: Self = Self { provenance: Provenance::Unknown, service: None };
+
+    /// What a library file is, from the shape of its path (REFACTOR-base-schema.md §3). The
+    /// outermost folder naming a source decides (`Spotify/` → a Spotify download, `Bought/` and
+    /// `Bandcamp/` → a purchase, `CDs/` → a rip, or a transcode of one when lossy): the owner's
+    /// layout is `<Source>/<Artist>/<Album>/`, so an artist or album named like a source ("Tidal",
+    /// "Vinyl") deeper down never decides. Without one, the old trees (`ORIGINALS/` → rip, a lossy
+    /// file in `Sync/` → transcode). Folder names match ignoring case, punctuation and plurals.
     pub fn infer(path: &LibPath, codec: Codec) -> Self {
         let lossless = codec.class() == crate::audio::AudioClass::Lossless;
-        let mut tree = None;
-        for part in path.as_path().iter().rev().skip(1) {
-            let Some(name) = part.to_str() else { continue };
-            if let Some(source) = Source::of(name) {
-                return match source {
-                    Source::Download => Self::Download,
-                    Source::Purchase => Self::Purchase,
-                    Source::Disc if lossless => Self::Rip,
-                    Source::Disc => Self::Transcode,
-                };
-            }
-            tree = tree.or_else(|| Tree::parse_loose(name));
+        let folders = || path.as_path().parent().into_iter().flat_map(std::path::Path::iter).filter_map(|p| p.to_str());
+        if let Some(source) = folders().find_map(Source::of) {
+            return source.origin(lossless);
         }
-        match tree {
-            Some(Tree::Sync) if !lossless => Self::Transcode,
-            Some(Tree::Originals) => Self::Rip,
-            Some(Tree::Discover) => Self::Download,
-            _ => Self::Unknown,
+        let tree = folders().find_map(Tree::parse_loose);
+        Self { provenance: tree.map_or(Provenance::Unknown, |t| tree_default(t, lossless)), service: None }
+    }
+
+    /// This copy's origin once its file is at a path that says `found` ([`Self::infer`]): the path
+    /// decides, except that a path naming nothing (`Imports/`) forgets nothing, chorus's own facts
+    /// ([`Provenance::from_path`]) stay, and a folder naming no service (`Downloads/`) keeps the
+    /// service chorus recorded when it downloaded the file itself.
+    #[must_use]
+    pub fn moved_to(self, found: Self) -> Self {
+        if found.provenance == Provenance::Unknown || !self.provenance.from_path() {
+            return self;
         }
+        let service = if found.provenance == self.provenance { found.service.or(self.service) } else { found.service };
+        Self { provenance: found.provenance, service }
+    }
+}
+
+/// What a file in one of the old trees is assumed to be.
+const fn tree_default(tree: Tree, lossless: bool) -> Provenance {
+    match tree {
+        Tree::Originals => Provenance::Rip,
+        Tree::Sync if !lossless => Provenance::Transcode,
+        Tree::Discover => Provenance::Download,
+        Tree::Sync | Tree::Inbox | Tree::Playlists => Provenance::Unknown,
     }
 }
 
 /// The kinds of source a folder name can announce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
-    Download,
-    Purchase,
+    Download(Option<Service>),
+    Purchase(Option<Service>),
     Disc,
 }
 
 impl Source {
-    /// By shape: the folder's letters, lower-cased, without a trailing "s".
+    /// By shape: the folder's letters and digits, lower-cased, without a trailing "s".
     fn of(name: &str) -> Option<Self> {
         let word: String = name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
         let word = word.strip_suffix('s').unwrap_or(&word);
+        let download = |s| Some(Self::Download(Some(s)));
         match word {
-            "spotify"
-            | "ytmusic"
-            | "youtube"
-            | "youtubemusic"
-            | "download"
-            | "soundcloud"
-            | "deezer"
-            | "tidal"
-            | "listenbrainzrecommendation" => Some(Self::Download),
-            "bandcamp" | "qobuz" | "purchase" | "store" | "itune" => Some(Self::Purchase),
+            "spotify" => download(Service::Spotify),
+            "ytmusic" | "youtubemusic" => download(Service::YouTubeMusic),
+            "youtube" => download(Service::YouTube),
+            "soundcloud" => download(Service::SoundCloud),
+            "deezer" => download(Service::Deezer),
+            "tidal" => download(Service::Tidal),
+            "download" | "listenbrainzrecommendation" => Some(Self::Download(None)),
+            "bandcamp" => Some(Self::Purchase(Some(Service::Bandcamp))),
+            "qobuz" => Some(Self::Purchase(Some(Service::Qobuz))),
+            "itune" => Some(Self::Purchase(Some(Service::ITunes))),
+            "purchase" | "store" | "bought" => Some(Self::Purchase(None)),
             "cd" | "rip" | "cdrip" | "vinyl" => Some(Self::Disc),
             _ => None,
         }
     }
-}
 
-/// How "owned" a recording is, from the listener's point of view.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Tier {
-    /// In the curated library (`ORIGINALS/` or `Sync/`), or on a disc you own.
-    Library,
-    /// A file in `Discover/` or still in the inbox: on disk, not yet curated.
-    Trial,
-    /// No file: playable only by streaming.
-    Stream,
-    /// Known (from a scrobble, a recommendation, a capture that could not be resolved) but not
-    /// playable from anywhere.
-    Unavailable,
-}
-
-/// The best tier any of the assets gives. Ordering: Library > Trial > Stream > Unavailable.
-pub fn tier_of(assets: &[Asset]) -> Tier {
-    assets
-        .iter()
-        .map(|a| match a {
-            Asset::LocalFile { tree: Tree::Originals | Tree::Sync, .. } | Asset::CdTrack { .. } => Tier::Library,
-            Asset::LocalFile { tree: Tree::Discover | Tree::Inbox | Tree::Playlists, .. } => Tier::Trial,
-            Asset::Remote { .. } => Tier::Stream,
-        })
-        .min() // `Tier`'s derived Ord puts Library first
-        .unwrap_or(Tier::Unavailable)
+    const fn origin(self, lossless: bool) -> Origin {
+        let (provenance, service) = match self {
+            Self::Download(s) => (Provenance::Download, s),
+            Self::Purchase(s) => (Provenance::Purchase, s),
+            Self::Disc if lossless => (Provenance::Rip, None),
+            Self::Disc => (Provenance::Transcode, None),
+        };
+        Origin { provenance, service }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn file(tree: Tree, p: &str) -> Asset {
-        Asset::LocalFile { path: LibPath::existing(p).unwrap(), tree, codec: Codec::Opus }
+    fn origin(path: &str, codec: Codec) -> Origin {
+        Origin::infer(&LibPath::existing(path).unwrap(), codec)
     }
 
-    #[test]
-    fn tier_is_the_best_asset() {
-        let stream = Asset::Remote { source: PlayableRef::new(ProviderRef::YtmVideo("abcdefghijk".into())).unwrap() };
-        assert!(PlayableRef::new(ProviderRef::DeezerTrack(1)).is_none());
-        assert_eq!(tier_of(&[]), Tier::Unavailable);
-        assert_eq!(tier_of(std::slice::from_ref(&stream)), Tier::Stream);
-        assert_eq!(tier_of(&[stream.clone(), file(Tree::Discover, "Discover/x.opus")]), Tier::Trial);
-        assert_eq!(
-            tier_of(&[stream, file(Tree::Discover, "Discover/x.opus"), file(Tree::Sync, "Sync/x.opus")]),
-            Tier::Library
-        );
+    fn p(path: &str, codec: Codec) -> Provenance {
+        origin(path, codec).provenance
     }
 
-    /// research/08: the owner's trees, on homeserver (`Originals/`, `Sync/`) and on the laptop
+    /// research/08: the owner's old trees, on homeserver (`Originals/`, `Sync/`) and on the laptop
     /// (Sync's folders at the top).
     #[test]
     fn provenance_follows_the_path_shape() {
-        let p = |s: &str, c: Codec| Provenance::infer(&LibPath::existing(s).unwrap(), c);
         assert_eq!(p("Originals/CDs/Jethro Tull - Thick as a Brick/01.flac", Codec::Flac), Provenance::Rip);
         assert_eq!(p("Sync/CDs/Jethro Tull - Thick as a Brick/01.opus", Codec::Opus), Provenance::Transcode);
         assert_eq!(p("CDs/Album/01.opus", Codec::Opus), Provenance::Transcode);
@@ -271,5 +265,55 @@ mod tests {
         assert_eq!(p("SORT/x.flac", Codec::Flac), Provenance::Unknown);
         // A song named like a source is not a folder.
         assert_eq!(p("Originals/A/Spotify.flac", Codec::Flac), Provenance::Rip);
+    }
+
+    /// The owner's reorganisation of 2026-12-14: `<Source>/<Artist>/<Album (year)>/` with Source
+    /// one of CDs, Bought, Downloads, YTMusic and Spotify, plus Imports/ and Playlists/.
+    #[test]
+    fn the_new_layout_says_what_and_from_where() {
+        let o = |provenance, service| Origin { provenance, service };
+        let opus = Codec::Opus;
+        assert_eq!(origin("CDs/Jethro Tull/Aqualung (1971)/01.flac", Codec::Flac), o(Provenance::Rip, None));
+        assert_eq!(origin("CDs/Jethro Tull/Aqualung (1971)/01.opus", opus), o(Provenance::Transcode, None));
+        assert_eq!(origin("Bought/Burial/Untrue (2007)/01.flac", Codec::Flac), o(Provenance::Purchase, None));
+        assert_eq!(origin("Downloads/A/B (2020)/01.opus", opus), o(Provenance::Download, None));
+        let ytm = o(Provenance::Download, Some(Service::YouTubeMusic));
+        assert_eq!(origin("YTMusic/A/B (2020)/01.opus", opus), ytm);
+        let spotify = o(Provenance::Download, Some(Service::Spotify));
+        assert_eq!(origin("Spotify/A/B (2020)/01.ogg", Codec::Vorbis), spotify);
+        assert_eq!(origin("Imports/A/B/01.flac", Codec::Flac), Origin::UNKNOWN);
+        // The outermost source decides: an artist or an album named like one is not a source.
+        assert_eq!(origin("Spotify/Tidal/Vinyl (1999)/01.ogg", Codec::Vorbis), spotify);
+        assert_eq!(origin("CDs/The Downloads/Store (2001)/01.flac", Codec::Flac), o(Provenance::Rip, None));
+        let bandcamp = o(Provenance::Purchase, Some(Service::Bandcamp));
+        assert_eq!(origin("Originals/Bandcamp/A/01.flac", Codec::Flac), bandcamp);
+        assert_eq!(Provenance::default_for("Bought"), Provenance::Purchase);
+        assert_eq!(Provenance::default_for("CDs"), Provenance::Rip);
+        assert_eq!(Provenance::default_for("ORIGINALS"), Provenance::Rip);
+        assert_eq!(Provenance::default_for("Imports"), Provenance::Unknown);
+    }
+
+    /// A moved file follows its new folder, but a folder naming nothing forgets nothing, and what
+    /// chorus itself knows (the service it downloaded from, a verified rip) stays.
+    #[test]
+    fn a_moved_copy_follows_its_folder_without_forgetting() {
+        let o = |provenance, service| Origin { provenance, service };
+        let spotify = o(Provenance::Download, Some(Service::Spotify));
+        assert_eq!(spotify.moved_to(o(Provenance::Rip, None)), o(Provenance::Rip, None), "Spotify/ → CDs/");
+        let ytm = o(Provenance::Download, Some(Service::YouTubeMusic));
+        assert_eq!(spotify.moved_to(ytm), ytm, "Spotify/ → YTMusic/");
+        assert_eq!(spotify.moved_to(Origin::UNKNOWN), spotify, "Spotify/ → Imports/");
+        let generic = o(Provenance::Download, None);
+        assert_eq!(ytm.moved_to(generic), ytm, "chorus's own download, in Downloads/");
+        let verified = o(Provenance::RipVerified, None);
+        assert_eq!(verified.moved_to(o(Provenance::Rip, None)), verified);
+        assert_eq!(o(Provenance::Unknown, None).moved_to(generic), generic);
+    }
+
+    #[test]
+    fn a_stream_provider_is_a_service() {
+        for p in ProviderId::ALL {
+            assert_eq!(Service::from(*p).as_str(), p.as_str(), "the same stored names");
+        }
     }
 }

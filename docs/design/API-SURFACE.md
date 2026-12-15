@@ -79,7 +79,7 @@ Rows marked **no** in every column were built and tested but can't be used by an
 ## What A6 adds
 **Library reads on the new model** (`library`):
 - **Release groups and their editions:** the group page, the edition list, and the default edition with why it was picked.
-- **A recording's copies:** codec, provenance, lossless or not, segment, file, availability. This is the format selector.
+- **A recording's copies:** codec, provenance and service, lossless or not, segment, file, availability. This is the format selector.
 - **Credits as printed versus the linked artists;** aliases; artist relations.
 - **Redirects:** a request for a merged-away uuid answers with the survivor (`308` plus the new uuid in the body), so old links and client caches keep working.
 - **History of one entity:** the events that touched it (`GET /api/library/{kind}/{uuid}/history`).

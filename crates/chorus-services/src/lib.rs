@@ -48,6 +48,8 @@ pub mod settings;
 pub mod sinks;
 pub mod suggestions;
 pub mod sync;
+#[cfg(any(test, feature = "test-util"))]
+pub mod testutil;
 pub mod transcode;
 pub mod whole;
 
