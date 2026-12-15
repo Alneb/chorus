@@ -28,7 +28,7 @@ pub const USER_AGENT: &str = concat!("chorus/", env!("CARGO_PKG_VERSION"));
 /// The one contact chorus gives by itself (module docs).
 const PROJECT_URL: &str = "https://github.com/Alneb/chorus";
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Error texts from services are cut to this many characters (logs and the UI, never bodies).
 const MAX_MESSAGE: usize = 200;
 /// Assumed wait after a 429 that says nothing about when to come back.
