@@ -5,7 +5,7 @@ layer or in client-core: views that reload constantly and covers fetched again i
 albums and artists without pictures (3, and the Discover shelves), streaming matches of the wrong
 version (9), thousands of identification questions (7), Connect from the phone (11), and what the live
 server's logs showed the same afternoon (every provider paused at once, slow statements on Discover).
-The visual parts went to the web UI work in parallel. Open ends are G-380 to G-389 in [GAPS](GAPS.md).
+The visual parts went to the web UI work in parallel. Open ends are registered in [GAPS](GAPS.md).
 
 ## 1. Why everything was fetched again
 
@@ -75,6 +75,20 @@ the wired picture sources. A missing picture is 404 and remembered. What else:
   catalogue album. Now the record's picture is fetched first, in the background (`Whole::pictured`,
   which also warms the cache for the page), and the provider is asked only when no source has one.
 * Popularity is not used for any of this (owner: "dont use popularity").
+* **What the robustness review found in the cover path** (`review-covers-connect-extractor-offline-2026-12-14.md` §1):
+  - Sidecar pictures are found in any letter case (`Folder.JPG`) and one folder up when the file's
+    folder is a disc's (`Album/CD1/…` looks at `Album/cover.jpg`, never at the library root).
+  - Provider pictures share one reqwest client (`stream/cover.rs`: its pool and resolved names are
+    kept instead of a DNS lookup per picture). A provider answer 404 or 410 is permanent, and a
+    permanent miss is remembered for 24 h in `ArtCache` (`miss`/`missed`), so a page shown again
+    asks nobody.
+  - The API's "no picture" answer (`no_picture`: `/cover`, `/cover/found`, `/artist-image`) is 404
+    with `Cache-Control: private, max-age=3600`; the desktop app's media scheme adds its day-long
+    cache only to 2xx answers, so a transient 502 is no longer kept as a placeholder for 24 h.
+  - Still open: the server doesn't know "no art" before a DTO is built (an unconditional
+    `cover_url`/`picture_url` costs a cached 404), the art URL still mixes picture, signature and
+    size, the app's media scheme doesn't read `client-core`'s cover cache offline, and the per-request
+    signer lookup and sidecar stats have no memo: G-406, G-407.
 
 ## 3. The extractor and the breakers (live server, 2026-12-14 15:37–15:43)
 
@@ -94,11 +108,35 @@ minutes, twice in six minutes.
   timeout, breakage), and still recover by themselves (half-open after five minutes).
 * **No burst from the background.** The day's albums to try read 40 artists; when MusicBrainz was slow,
   each artist of ours fell back to provider searches. `Whole::artist_patiently` waits for the metadata
-  sources and never searches the providers.
+  sources and never searches the providers. Background pre-resolves are shed when the extractor is
+  busy (`Extractor::idle`: fewer than two workers free), so a guess at the next song never takes the
+  worker a person's search waits for.
+* **One death is booked once.** Every request in flight when the process dies fails as `Crashed`, but
+  the first to see it books the restart, the health failure and one backoff step (`Live::book_end`);
+  before, six in-flight requests counted six restarts and pushed the next start to the 60 s cap. The
+  hang restart books its process the same way.
+* **Workers warm before the handshake** (`extract/…/__main__.py` `warm()`, `handlers.warm()`): after
+  a restart all four threads built their `YoutubeDL`/`YTMusic` on the first request; on a loaded
+  machine cold requests ran past their deadlines and looked like a hang, restarting it again. The
+  warm-up holds the handshake at most 10 s (chorusd waits 15 s).
+* **The ping is answered while the workers are busy.** `version` is handled on the sidecar's stdin
+  reader thread (the liveness lane), not queued behind four slow searches, so a ping tells a hung
+  process from a loaded one.
+* **A half-open probe is given back when its caller goes.** `ProbeTicket` in `stream/guard.rs` drops
+  before its outcome is booked (the caller's future was dropped, or the rate limit sent it back) and
+  releases the probe (`Breaker::abandon_probe`), so the next call probes instead of the breaker
+  refusing every call forever.
+* Still open (G-408): the sidecar has no cancel, so a request past its deadline keeps a worker until
+  the provider answers; `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after
+  the whole line is buffered, an `Out.send` failure in the error branch leaves its request unanswered,
+  and `YTMusic()`'s session timeout is unverified.
 
 Tests: `extract_sidecar.rs` (slow requests alone never restart a process that answers a ping; a process
 that answers nothing is restarted and requests meanwhile are `Busy`; a broken provider still opens only
-its own breaker).
+its own breaker; `a_crash_with_requests_in_flight_is_one_restart`), `stream/guard.rs`
+(`an_abandoned_probe_lets_the_next_call_probe`), `art/tests.rs`
+(`sidecars_any_case_and_a_discs_album_folder`), and the sidecar's Python
+`test_a_version_is_answered_while_the_workers_are_busy`.
 
 ## 4. Queries
 
@@ -146,5 +184,9 @@ here from the album title. Test: `a_live_albums_song_lists_its_live_takes_first_
 | G-386 | Discover's provider lines (the web UI's part) |
 | G-387 | Recommendations from audio features, later |
 | G-388 | A MusicBrainz artist page's first view fills its pictures in over seconds |
+| G-406 | Covers: DTOs still always send `cover_url`/`picture_url` (no `has_art`), so a coverless item costs a 404 (cached an hour); an owned album's cover never falls back to a provider/archive picture at request time (the metadata pass fills release pictures from the picture sources); the content-addressed `ArtRef` restructuring is not built |
+| G-407 | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB and stats sidecars per request with no memo; an embedded picture changed since the scan is looked up under the scan's old hash until a rescan |
+| G-408 | Extractor: the sidecar has no cancel for a request past its deadline (its worker stays busy until the provider answers); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified |
 
 _Updated in session-020 — 2026-12-14 (written)._
+_Updated in session-020 — 2026-12-14 (the robustness review's covers and extractor points; G-406–G-408)._

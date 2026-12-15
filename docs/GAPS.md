@@ -55,23 +55,23 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 17 | 57 |
-| B: discovery (M8 stream tier) | 17 | 18 | 23 | 58 |
+| B: discovery (M8 stream tier) | 17 | 18 | 24 | 59 |
 | C: TUI (rest of M3) | 34 | 14 | 21 | 69 |
 | D: web (M6) | 15 | 9 | 24 | 48 |
-| E: clean and complete (M4 + M5) | 7 | 6 | 34 | 47 |
+| E: clean and complete (M4 + M5) | 7 | 6 | 36 | 49 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 107 | 55 | 156 | 318 |
+| **all** | 107 | 55 | 159 | 321 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 15 | 11 | 61 |
-| M4 | 10 | 7 | 16 | 33 |
+| M4 | 10 | 7 | 18 | 35 |
 | M5 | 1 | 0 | 18 | 19 |
 | M6 | 11 | 9 | 24 | 44 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 17 | 15 | 23 | 55 |
+| M8 | 17 | 15 | 24 | 56 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
@@ -402,6 +402,9 @@ would belong to.
 | G-403 | missing | M12 | F | Flathub: an app id under a domain the publisher controls (`io.github.alneb.Chorus`, which also renames the GTK id and Android package) and a from-source build with vendored cargo and npm sources | [APP](design/APP.md) |
 | G-404 | missing | M12 | F | An aarch64 desktop app (.deb, .rpm, AppImage, Flatpak): the desktop job builds x86_64 only | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Moving from the .deb/.rpm to the Flatpak keeps nothing: the Flatpak's data folder is its own, so the login and offline music start again | [APP](design/APP.md) |
+| G-406 | missing | M4 | E | Covers: DTOs still always send `cover_url`/`picture_url` because the server doesn't know "no art" before a DTO is built (a coverless item costs a 404, cached an hour now); an owned album's cover never falls back to a provider or archive picture at request time (the metadata pass fills release pictures from the picture sources); content-addressed `ArtRef` URLs are G-101 | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-407 | missing | M4 | E | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB and stats sidecars per request with no memo; an embedded picture changed since the scan is looked up under the scan's old hash until a rescan | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-408 | missing | M8 | B | Extractor: the sidecar has no cancel for a request past its deadline (its worker stays busy until the provider answers); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -444,3 +447,4 @@ _Updated in session-022 — 2026-12-14 (G-369–G-378: one catalogue)._
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (G-400–G-405: the desktop Flatpak)._
 _Updated in session-020 — 2026-12-14 (G-380–G-388: the backend half of the owner's web feedback)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-390–G-399: the owner's web feedback: history, sorting, sources, the phone)._
+_Updated in session-020 — 2026-12-14 (G-406–G-408: the robustness review's remaining covers and extractor points)._
