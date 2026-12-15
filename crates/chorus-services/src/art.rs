@@ -22,7 +22,6 @@ use std::time::UNIX_EPOCH;
 
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::Id;
-use chorus_domain::path::LibPath;
 use chorus_store::{ArtFile, Store, StoreError};
 use image::ImageFormat;
 use lofty::config::{ParseOptions, ParsingMode};
@@ -35,15 +34,13 @@ use tracing::{debug, warn};
 
 use crate::disk_cache;
 
+mod sidecar;
+
 /// The edges live in the domain: clients round their wishes the same way.
 pub use chorus_domain::picture::{THUMB_EDGES, thumb_edge};
 
 /// The image types a cache entry can be (its extension; `ServeFile` derives the content type).
 const ENTRY_EXTS: [&str; 6] = ["jpg", "png", "webp", "gif", "bmp", "avif"];
-
-/// Sidecar names, in precedence order.
-const SIDECAR_STEMS: [&str; 3] = ["cover", "folder", "front"];
-const SIDECAR_EXTS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 
 /// Thumbnails decoded at once: a 3000² cover is 36 MB decoded, and the server's budget is small.
 const THUMB_WORKERS: usize = 2;
@@ -55,6 +52,8 @@ pub struct ArtCache {
     /// The directory's byte budget, its size kept in memory (`disk_cache::Budget`).
     budget: Arc<disk_cache::Budget>,
     thumbs: Arc<Semaphore>,
+    /// Which cover lies in which library folder.
+    folders: Arc<sidecar::Folders>,
 }
 
 /// Where a cover comes from, in precedence order (see the module docs).
@@ -119,64 +118,10 @@ pub fn embedded_candidates(files: &[ArtFile]) -> Vec<Source> {
 /// How long a picture found missing stays missing ([`ArtCache::miss`]).
 const MISS_KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
-/// The image file beside the music: `cover|folder|front` × `jpg|jpeg|png|webp`, any letter case
-/// ("Folder.JPG"), in the folder of one of the release's files, or one level up when that folder is
-/// a disc's ("Album/CD1/…" with "Album/cover.jpg"). Exact-case names in one folder missed both.
-pub async fn sidecar(store: &Store, album: Id<Release>) -> Result<Option<PathBuf>, StoreError> {
-    let Some((root, file)) = store.release_folder_file(album).await? else { return Ok(None) };
-    let Some(folder) = file.as_path().parent() else { return Ok(None) };
-    let mut look = vec![folder];
-    // Never the library's root itself: a cover there isn't this album's.
-    if let Some(up) = folder.parent().filter(|up| is_disc_folder(folder) && !up.as_os_str().is_empty()) {
-        look.push(up);
-    }
-    for dir in look {
-        let Ok(rel) = LibPath::existing(dir) else { continue };
-        if let Some(found) = sidecar_in(&root.join(&rel)).await {
-            return Ok(Some(found));
-        }
-    }
-    Ok(None)
-}
-
-/// The picture in `dir` named like a cover, the best by stem then extension precedence.
-async fn sidecar_in(dir: &Path) -> Option<PathBuf> {
-    let mut entries = tokio::fs::read_dir(dir).await.ok()?;
-    let mut best: Option<((usize, usize), PathBuf)> = None;
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let path = entry.path();
-        let Some(rank) = sidecar_rank(&path) else { continue };
-        if best.as_ref().is_some_and(|(r, _)| *r <= rank) {
-            continue;
-        }
-        if tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
-            best = Some((rank, path));
-        }
-    }
-    best.map(|(_, p)| p)
-}
-
-/// Where a file name stands among the sidecar names (lower is better); `None`: not one.
-fn sidecar_rank(path: &Path) -> Option<(usize, usize)> {
-    let stem = path.file_stem()?.to_str()?.to_lowercase();
-    let ext = path.extension()?.to_str()?.to_lowercase();
-    Some((SIDECAR_STEMS.iter().position(|s| *s == stem)?, SIDECAR_EXTS.iter().position(|e| *e == ext)?))
-}
-
-/// A disc's own folder: "CD1", "Disc 2", "disk-03" (a word, then only a number).
-fn is_disc_folder(folder: &Path) -> bool {
-    let Some(name) = folder.file_name().and_then(|n| n.to_str()) else { return false };
-    let lower = name.to_lowercase();
-    let number = ["cd", "disc", "disk"].iter().find_map(|w| lower.strip_prefix(w));
-    number
-        .map(|n| n.trim_start_matches([' ', '-', '_', '.']))
-        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
 /// The covers the library itself has for `album` (in its files, beside them), in precedence order.
-pub async fn sources(store: &Store, album: Id<Release>) -> Result<Vec<Source>, StoreError> {
+pub async fn sources(store: &Store, art: &ArtCache, album: Id<Release>) -> Result<Vec<Source>, StoreError> {
     let mut out = embedded_candidates(&store.release_art_files(album).await?);
-    out.extend(sidecar(store, album).await?.map(Source::Sidecar));
+    out.extend(art.folders.beside(store, album).await?.map(Source::Sidecar));
     Ok(out)
 }
 
@@ -188,14 +133,18 @@ pub async fn cover(
     album: Id<Release>,
     size: Option<u32>,
 ) -> Result<Option<PathBuf>, StoreError> {
-    let mut all = sources(store, album).await?;
-    all.extend(store.release_pictures(album).await?.into_iter().map(|p| Source::Fetched(p.hash)));
-    for source in all {
-        if let Some(original) = art.original(&source).await {
-            return Ok(Some(art.sized(original, thumb_edge(size)).await));
-        }
+    let size = thumb_edge(size);
+    // Each step only when the one before has nothing: most covers are in the tags, and their
+    // folder is never looked at.
+    if let Some(found) = art.first(embedded_candidates(&store.release_art_files(album).await?), size).await {
+        return Ok(Some(found));
     }
-    Ok(None)
+    let beside = art.folders.beside(store, album).await?.map(Source::Sidecar);
+    if let Some(found) = art.first(beside, size).await {
+        return Ok(Some(found));
+    }
+    let fetched = store.release_pictures(album).await?.into_iter().map(|p| Source::Fetched(p.hash));
+    Ok(art.first(fetched, size).await)
 }
 
 /// `artist`'s portrait as a file in the art cache, or `None` when none was fetched.
@@ -221,7 +170,17 @@ impl ArtCache {
         let dir = dir.into();
         std::fs::create_dir_all(&dir)?;
         let budget = Arc::new(disk_cache::Budget::new(dir.clone(), budget_bytes, "art"));
-        Ok(Self { dir, budget, thumbs: Arc::new(Semaphore::new(THUMB_WORKERS)) })
+        Ok(Self { dir, budget, thumbs: Arc::new(Semaphore::new(THUMB_WORKERS)), folders: Arc::default() })
+    }
+
+    /// The first of `sources` with a usable image, at `edge`.
+    async fn first(&self, sources: impl IntoIterator<Item = Source>, edge: Option<u32>) -> Option<PathBuf> {
+        for source in sources {
+            if let Some(original) = self.original(&source).await {
+                return Some(self.sized(original, edge).await);
+            }
+        }
+        None
     }
 
     pub fn dir(&self) -> &Path {

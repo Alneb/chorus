@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chorus_domain::path::LibRoot;
+use chorus_domain::path::{LibPath, LibRoot};
 use chorus_store::testutil::store_with_lib;
 use chorus_store::{AlbumOrder, Editions};
 use lofty::config::WriteOptions;
@@ -207,6 +207,21 @@ async fn sidecar_then_nothing() {
     assert_eq!(lib.cover("D", None).await, None);
 }
 
+/// A library directory that is one album's folder: the picture lies beside the songs, in the
+/// directory itself (review of 2026-12-15, B4).
+#[tokio::test]
+async fn a_cover_directly_in_the_library_directory_is_found() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let lib = Lib::new().await;
+    let side = png(8, 8, 9);
+    audio(&lib.root.join("01.opus"), "G", 1);
+    std::fs::write(lib.root.join("cover.png"), &side).unwrap();
+    lib.scan().await;
+    assert_eq!(lib.cover("G", None).await, Some(side));
+}
+
 /// A retagged file serves its new picture after the rescan; a removed one stops being a source.
 #[tokio::test]
 async fn changed_and_removed_files_follow_the_scan() {
@@ -273,7 +288,7 @@ async fn real_library_cover_counts() {
     let (mut changed, mut none) = (Vec::new(), Vec::new());
     let dims = |p: &Path| image::image_dimensions(p).map_or_else(|_| "?".to_owned(), |(w, h)| format!("{w}×{h}"));
     for a in &albums {
-        let sources = sources(&store, a.id).await.unwrap();
+        let sources = sources(&store, &art, a.id).await.unwrap();
         let side = sources.iter().find_map(|s| match s {
             Source::Sidecar(p) => Some(p.clone()),
             Source::Embedded { .. } | Source::Fetched(_) => None,
@@ -314,24 +329,4 @@ async fn real_library_cover_counts() {
     }
     println!("still without a cover ({}): {none:?}", none.len());
     assert!(albums.len() > 100, "a real library has hundreds of releases");
-}
-
-/// "Folder.JPG" counts like "folder.jpg", "cover" beats "folder", and a disc's folder ("CD1") looks
-/// one level up; any other folder doesn't (its parent is the artist's, whose picture isn't the album's).
-#[tokio::test]
-async fn sidecars_any_case_and_a_discs_album_folder() {
-    let dir = tempfile::tempdir().unwrap();
-    let album = dir.path().join("Album");
-    std::fs::create_dir_all(album.join("CD1")).unwrap();
-    std::fs::write(album.join("Folder.JPG"), b"x").unwrap();
-    std::fs::write(album.join("COVER.png"), b"x").unwrap();
-    std::fs::write(album.join("notes.txt"), b"x").unwrap();
-    assert_eq!(sidecar_in(&album).await, Some(album.join("COVER.png")));
-    assert_eq!(sidecar_in(&album.join("CD1")).await, None);
-    for disc in ["CD1", "Disc 2", "disk-03", "cd.4"] {
-        assert!(is_disc_folder(std::path::Path::new(disc)), "{disc}");
-    }
-    for other in ["Album", "CDs", "Discography", "cd", "Disc 2 bonus"] {
-        assert!(!is_disc_folder(std::path::Path::new(other)), "{other}");
-    }
 }
