@@ -286,8 +286,10 @@ impl Board {
     /// `song` begins: what stops it.
     fn begin(&self, song: Id<Recording>, at: UnixMs) -> Arc<Notify> {
         let stop = Arc::new(Notify::new());
-        let (step, watch, began) = (Step::Resolving, Watch::Nothing, Instant::now());
-        self.change(|now| *now = Some(Now { song, step, watch, started: at, began, stop: stop.clone() }));
+        let (began, stopped) = (Instant::now(), stop.clone());
+        self.change(|now| {
+            *now = Some(Now { song, step: Step::Resolving, watch: Watch::Nothing, started: at, began, stop: stopped });
+        });
         stop
     }
 
