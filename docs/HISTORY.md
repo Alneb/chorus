@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 21:16:53 CET
+Last regenerated: 2026-12-15 21:21:09 CET
 
 ## Summary
 
-- Commits: 940
+- Commits: 943
 - Branch: work/identification
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
@@ -13,12 +13,15 @@ Last regenerated: 2026-12-15 21:16:53 CET
 ## Graph
 
 ```
-* dcb8e2a6 2026-12-15 alneb  (HEAD -> work/identification) feat(web): Tidy up shows both sides of every question, answers alike ones together, and works by keyboard and on a phone
+* b868de3e 2026-12-15 alneb  (HEAD -> work/identification) docs: identification and matching: why the backlog never ended, the rules, Tidy up, and how others do it
+* 03be85e9 2026-12-15 alneb  feat(web): songs to try show the service mark instead of a cut-off sentence; the store's link tests get a file of their own
+* d150a376 2026-12-15 alneb  (origin/work/identification) docs: history
+* dcb8e2a6 2026-12-15 alneb  feat(web): Tidy up shows both sides of every question, answers alike ones together, and works by keyboard and on a phone
 * 96faaa08 2026-12-15 alneb  feat(curation): "Is this album that MusicBrainz release?" is decided like any other question
 * 1294e064 2026-12-15 alneb  fix(matching): how often a song is played no longer decides, and a concert isn't the studio take
 * feb41f42 2026-12-15 alneb  feat(scrobbles): honest progress for songs played elsewhere
 * e138d5e4 2026-12-15 alneb  fix(scrobbles): the backlog of unidentified songs drains
-* 473d62b8 2026-12-15 alneb  (origin/work/identification) feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
+* 473d62b8 2026-12-15 alneb  feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
 | * b55b8bda 2026-12-15 alneb  (origin/work/server-review-fixes) docs: history
 | *   2e8dff13 2026-12-15 alneb  Merge main: each playlist remembers its own sort order
 | |\  
@@ -1133,6 +1136,47 @@ Last regenerated: 2026-12-15 21:16:53 CET
 ```
 
 ## Commits with stats
+
+### b868de3e — docs: identification and matching: why the backlog never ended, the rules, Tidy up, and how others do it
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/CREDITS.md                                 |  9 ++++
+ docs/GAPS.md                                    |  8 +--
+ docs/INDEX.md                                   |  3 ++
+ docs/REFACTOR-identification.md                 | 68 +++++++++++++++++++++++++
+ docs/design/API-CURATION.md                     |  8 ++-
+ docs/design/SCROBBLES.md                        | 11 ++--
+ docs/design/WEB.md                              |  4 +-
+ docs/research/21-identification-and-matching.md | 33 ++++++++++++
+ 8 files changed, 135 insertions(+), 9 deletions(-)
+
+### 03be85e9 — feat(web): songs to try show the service mark instead of a cut-off sentence; the store's link tests get a file of their own
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-store/src/source_link.rs       | 254 +--------------------------
+ crates/chorus-store/src/source_link_tests.rs | 242 +++++++++++++++++++++++++
+ web/src/lib/ui/ListedSongs.svelte            |   3 +-
+ web/src/lib/ui/Match.svelte                  |   2 +-
+ web/src/lib/ui/Source.svelte                 |   9 +-
+ web/src/lib/ui/StreamRow.svelte              |  17 +-
+ web/src/lib/ui/Streams.svelte                |   2 +-
+ web/src/lib/ui/Versions.svelte               |   2 +-
+ web/src/lib/ui/tidy/Proposal.svelte          |   9 +-
+ web/src/lib/ui/tidy/Question.svelte          |   3 +-
+ web/src/pages/Links.svelte                   |   4 +
+ 11 files changed, 280 insertions(+), 267 deletions(-)
+
+### d150a376 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 185 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 172 insertions(+), 13 deletions(-)
 
 ### dcb8e2a6 — feat(web): Tidy up shows both sides of every question, answers alike ones together, and works by keyboard and on a phone
 
@@ -15491,6 +15535,6 @@ Last regenerated: 2026-12-15 21:16:53 CET
 ## Working tree status at generation time
 
 ```
-## work/identification...origin/work/identification [adelante 5]
+## work/identification...origin/work/identification [adelante 2]
  M docs/HISTORY.md
 ```
