@@ -1,40 +1,27 @@
-// The server's live stream board, polled while a streamed song loads (GET /api/streams).
+// The user's streams that are loading or just failed, as the server pushes them over the event
+// socket (docs/REFACTOR-downloads-live.md): the player's waiting words.
 import { api, type Schemas } from "./api/client";
 import { must } from "./data";
 
 type Activity = Schemas["StreamActivityDto"];
 type TrackId = Schemas["TrackUid"];
 
-class StreamState {
-  /** The current track's entry on the server's board, while it is loading or after a failure. */
-  activity = $state.raw<Activity | undefined>();
-  #track: TrackId | undefined;
+class Streaming {
+  #items: readonly Activity[] = $state.raw([]);
 
-  /** The player's track changed: forget the last one's board entry. */
-  follow(track: TrackId | undefined): void {
-    if (track === this.#track) return;
-    this.#track = track;
-    this.activity = undefined;
+  /** What the server says now: all of them each time. */
+  heard(items: readonly Activity[]): void {
+    this.#items = items;
   }
 
-  async look(track: TrackId): Promise<void> {
-    try {
-      const { items } = must(await api.GET("/api/streams"));
-      if (track === this.#track) this.activity = items.find((a) => a.track === track);
-    } catch {
-      // The player's own words cover an unreachable server.
-    }
-  }
-
-  /** The song is playing now: a successful entry is no longer news. */
-  clear(track: TrackId | undefined): void {
-    if (track === this.#track && this.activity?.phase !== "failed") this.activity = undefined;
+  of(track: TrackId | undefined): Activity | undefined {
+    return this.#items.find((a) => a.track === track);
   }
 }
 
-export const streaming = new StreamState();
+export const streaming = new Streaming();
 
-/** Why the server's last try of `track` failed, when it said (after the audio element's error). */
+/** Why the server's last try of `track` failed, when it said (asked once, after the audio element's error). */
 export async function failureReason(track: TrackId): Promise<string | undefined> {
   try {
     const { items } = must(await api.GET("/api/streams"));
