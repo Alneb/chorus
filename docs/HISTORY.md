@@ -1,51 +1,71 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 21:02:57 CET
+Last regenerated: 2026-12-15 21:42:01 CET
 
 ## Summary
 
-- Commits: 947
-- Branch: work/server-review-fixes
+- Commits: 960
+- Branch: work/connect-offline
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
 
 ## Graph
 
 ```
-*   2e8dff13 2026-12-15 alneb  (HEAD -> work/server-review-fixes) Merge main: each playlist remembers its own sort order
+* 0839f1f7 2026-12-15 alneb  (HEAD -> work/connect-offline) fix(client-core): albums listed without the server also before a default edition is settled; clippy; ci: the phone build keeps Gradle's downloads
+* 29da7e82 2026-12-15 alneb  test(api): a replaced connection is still the player
+* 5d0bb779 2026-12-15 alneb  docs: Connect by turns, the apps without a server, the system's player; prior art; gaps closed
+* f8677d0a 2026-12-15 alneb  refactor(web): what both players show of the queue, once
+*   315c88ba 2026-12-15 alneb  Merge main: the server review's fixes, per-playlist sort memory
 |\  
-| * 65f73603 2026-12-15 alneb  (origin/work/identification, origin/main, origin/HEAD, main) docs: history
-| * 27eefd9e 2026-12-15 alneb  feat(web): each playlist remembers its own sort order
-* | cf057d2d 2026-12-15 alneb  (origin/work/server-review-fixes) docs: history
-* | a41216f9 2026-12-15 alneb  Merge main: downloads and loading streams pushed live, origins ranked by who set them
-|\| 
-* | 80d3d320 2026-12-15 alneb  docs: history
-* | 68c67508 2026-12-15 alneb  test: clippy's naming and loop lints in the new tests
-* | 2aafe7a9 2026-12-15 alneb  docs: history
-* | 71103a54 2026-12-15 alneb  test(scans): the slot test lets go of the progress channel before the next start
-* | c2f5baf3 2026-12-15 alneb  docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
-* | 84219b0d 2026-12-15 alneb  fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
-* | 376d28ac 2026-12-15 alneb  refactor(extract): routing a line is its own function
-* | 3b9f0445 2026-12-15 alneb  fix(providers): a probe its caller drops counts as a failure, and only its own
-* | f1b58ac6 2026-12-15 alneb  fix(covers): a library directory that is one album has its cover again; folders are listed once
-* | 49dd207f 2026-12-15 alneb  fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
-| | * caa26e13 2026-12-15 alneb  (origin/work/connect-offline, work/connect-offline) feat(client-core): Connect by turns: claims and answered handoffs, the queue read on its own (a failing library sync no longer leaves yesterday's song), dead connections noticed, remote edits load nothing here
-| | * 49344e81 2026-12-15 alneb  feat(connect): the hub on the state machine: the old player plays until the new one answers, a broken connection keeps its device for 15 s, stale reports change nothing, a player paused for 10 minutes rests, nothing is dropped from an outbox
-| | *   8cbc6b00 2026-12-15 alneb  Merge branch 'main' into work/connect-offline
-| | |\  
+| * b55b8bda 2026-12-15 alneb  (origin/work/server-review-fixes, origin/main, origin/HEAD, work/server-review-fixes, main) docs: history
+| *   2e8dff13 2026-12-15 alneb  Merge main: each playlist remembers its own sort order
+| |\  
+| * | cf057d2d 2026-12-15 alneb  docs: history
+| * |   a41216f9 2026-12-15 alneb  Merge main: downloads and loading streams pushed live, origins ranked by who set them
+| |\ \  
+| * | | 80d3d320 2026-12-15 alneb  docs: history
+| * | | 68c67508 2026-12-15 alneb  test: clippy's naming and loop lints in the new tests
+| * | | 2aafe7a9 2026-12-15 alneb  docs: history
+| * | | 71103a54 2026-12-15 alneb  test(scans): the slot test lets go of the progress channel before the next start
+| * | | c2f5baf3 2026-12-15 alneb  docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
+| * | | 84219b0d 2026-12-15 alneb  fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
+| * | | 376d28ac 2026-12-15 alneb  refactor(extract): routing a line is its own function
+| * | | 3b9f0445 2026-12-15 alneb  fix(providers): a probe its caller drops counts as a failure, and only its own
+| * | | f1b58ac6 2026-12-15 alneb  fix(covers): a library directory that is one album has its cover again; folders are listed once
+| * | | 49dd207f 2026-12-15 alneb  fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
+* | | | a64375c7 2026-12-15 alneb  (origin/work/connect-offline) feat(web): Connect by turns in the browser and the app's page: claims and answered handoffs, what was asked shown at once, a steady position, failures said; what is kept on this device and its offline states; server: a replaced connection hasn't left
+* | | | 2a9ce45f 2026-12-15 alneb  feat(app): the system's player gets the cover (notification, lock screen, MPRIS) and only what plays here; song, album and artist pages, and covers, without the server; what is kept, pin by pin; a CI workflow that checks the app and builds the phone's
+* | | | 0f69b670 2026-12-15 alneb  feat(client-core): the queue's standing (checking, remembered, current), an awake() that revives a dead connection, tests for yesterday's queue and for handing over and straight back
+* | | | caa26e13 2026-12-15 alneb  feat(client-core): Connect by turns: claims and answered handoffs, the queue read on its own (a failing library sync no longer leaves yesterday's song), dead connections noticed, remote edits load nothing here
+* | | | 49344e81 2026-12-15 alneb  feat(connect): the hub on the state machine: the old player plays until the new one answers, a broken connection keeps its device for 15 s, stale reports change nothing, a player paused for 10 minutes rests, nothing is dropped from an outbox
+* | | |   8cbc6b00 2026-12-15 alneb  Merge branch 'main' into work/connect-offline
+|\ \ \ \  
+| | |/ /  
+| |/| |   
+* | | | cf9dfd2d 2026-12-15 alneb  feat(connect): the session's state machine and its wire types: turns (epochs), acknowledged handoffs, stable device ids (the hub follows)
+| |/ /  
+|/| |   
+| | | * d150a376 2026-12-15 alneb  (origin/work/identification) docs: history
+| | | * dcb8e2a6 2026-12-15 alneb  feat(web): Tidy up shows both sides of every question, answers alike ones together, and works by keyboard and on a phone
+| | | * 96faaa08 2026-12-15 alneb  feat(curation): "Is this album that MusicBrainz release?" is decided like any other question
+| | | * 1294e064 2026-12-15 alneb  fix(matching): how often a song is played no longer decides, and a concert isn't the studio take
+| | | * feb41f42 2026-12-15 alneb  feat(scrobbles): honest progress for songs played elsewhere
+| | | * e138d5e4 2026-12-15 alneb  fix(scrobbles): the backlog of unidentified songs drains
+| | | * 473d62b8 2026-12-15 alneb  feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
 | | |/  
-| |/|   
-| * | c6c85528 2026-12-15 alneb  (origin/work/downloads-review-fixes, work/downloads-review-fixes) docs: history
-| * | 6aaae292 2026-12-15 alneb  chore(services): two clippy findings
-| * | 06e65715 2026-12-15 alneb  chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
-| * | e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
-| * | 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
-| * | d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
-| * | 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
-| * | 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
-|/ /  
-| * cf9dfd2d 2026-12-15 alneb  feat(connect): the session's state machine and its wire types: turns (epochs), acknowledged handoffs, stable device ids (the hub follows)
+| | * 65f73603 2026-12-15 alneb  docs: history
+| | * 27eefd9e 2026-12-15 alneb  feat(web): each playlist remembers its own sort order
+| |/  
+| * c6c85528 2026-12-15 alneb  (origin/work/downloads-review-fixes, work/downloads-review-fixes) docs: history
+| * 6aaae292 2026-12-15 alneb  chore(services): two clippy findings
+| * 06e65715 2026-12-15 alneb  chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
+| * e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
+| * 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
+| * d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
+| * 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
+| * 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
 |/  
 * 139a30e3 2026-12-15 alneb  (worktree-agent-a22e4ed121ac491e6, worktree-agent-a0f2fd6131578d770) docs: history
 * 4c21067a 2026-12-15 alneb  fix(app): chorus's own 502-504 error body passes the bridge through
@@ -1743,6 +1763,142 @@ Last regenerated: 2026-12-15 21:02:57 CET
 
 ## Commits with stats
 
+### 0839f1f7 — fix(client-core): albums listed without the server also before a default edition is settled; clippy; ci: the phone build keeps Gradle's downloads
+
+- Author: alneb
+- Date: 2026-12-15
+
+ .github/workflows/app.yml             |  7 +++++++
+ crates/chorus-api/src/sync.rs         | 11 +++++------
+ crates/chorus-client-core/src/flat.rs | 16 +++++++++-------
+ 3 files changed, 21 insertions(+), 13 deletions(-)
+
+### 29da7e82 — test(api): a replaced connection is still the player
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/tests/it/connect.rs | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+### 5d0bb779 — docs: Connect by turns, the apps without a server, the system's player; prior art; gaps closed
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/CREDITS.md                      |  9 ++++
+ docs/GAPS.md                         | 22 +++++-----
+ docs/INDEX.md                        |  4 +-
+ docs/REFACTOR-connect.md             | 42 +++++++++++++++++++
+ docs/design/APP.md                   | 11 +++--
+ docs/design/CLIENT-CORE.md           | 26 +++++++-----
+ docs/design/CONNECT.md               | 81 ++++++++++++++++++++++--------------
+ docs/design/MIRROR.md                |  8 ++++
+ docs/design/WEB.md                   |  4 +-
+ docs/research/21-connect-sessions.md | 20 +++++++++
+ 10 files changed, 168 insertions(+), 59 deletions(-)
+
+### f8677d0a — refactor(web): what both players show of the queue, once
+
+- Author: alneb
+- Date: 2026-12-15
+
+ web/src/lib/player/browser.svelte.ts | 44 ++++++++++++++++--------------------
+ web/src/lib/player/core.svelte.ts    | 17 ++++----------
+ web/src/lib/player/queued.svelte.ts  | 14 ++++++++++++
+ 3 files changed, 38 insertions(+), 37 deletions(-)
+
+### 315c88ba — Merge main: the server review's fixes, per-playlist sort memory
+
+- Author: alneb
+- Date: 2026-12-15
+
+### a64375c7 — feat(web): Connect by turns in the browser and the app's page: claims and answered handoffs, what was asked shown at once, a steady position, failures said; what is kept on this device and its offline states; server: a replaced connection hasn't left
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/src/sync.rs                 |   3 +
+ crates/chorus-client-core/src/connect/view.rs |   2 +-
+ crates/chorus-services/src/connect.rs         |   4 +-
+ crates/chorus-services/src/connect/session.rs |  21 ++-
+ crates/chorus-services/src/connect/tests.rs   |   3 +-
+ docs/api/openapi.json                         | 231 +++++++++++++++++++++++++-
+ web/src/Shell.svelte                          |   2 +
+ web/src/lib/api/schema.ts                     |  74 ++++++++-
+ web/src/lib/live.svelte.ts                    |  48 +++++-
+ web/src/lib/offline.svelte.ts                 |  30 +++-
+ web/src/lib/player/browser.svelte.ts          | 159 ++++++++++++++----
+ web/src/lib/player/core.svelte.ts             | 110 ++++++++----
+ web/src/lib/player/playhead.test.ts           |  49 ++++++
+ web/src/lib/player/playhead.ts                |  58 +++++++
+ web/src/lib/player/queue.ts                   |  13 +-
+ web/src/lib/player/seat.test.ts               |  33 ++++
+ web/src/lib/player/seat.ts                    |  72 ++++++++
+ web/src/lib/player/types.ts                   |   9 +
+ web/src/lib/player/wish.svelte.ts             |  29 ++++
+ web/src/lib/ui/Load.svelte                    |   7 +-
+ web/src/lib/ui/Offline.svelte                 |  29 ++++
+ web/src/lib/ui/PlayerBar.svelte               |  11 +-
+ web/src/lib/ui/SongTable.svelte               |  11 ++
+ web/src/lib/ui/actions.ts                     |   4 +-
+ web/src/lib/ui/devices.test.ts                |  18 +-
+ web/src/lib/ui/devices.ts                     |  26 ++-
+ web/src/lib/ui/settings/ThisDevice.svelte     |  71 +++++++-
+ web/src/pages/Album.svelte                    |  10 +-
+ web/src/pages/Artist.svelte                   |   2 +-
+ web/src/pages/Now.svelte                      |   6 +-
+ 30 files changed, 1032 insertions(+), 113 deletions(-)
+
+### 2a9ce45f — feat(app): the system's player gets the cover (notification, lock screen, MPRIS) and only what plays here; song, album and artist pages, and covers, without the server; what is kept, pin by pin; a CI workflow that checks the app and builds the phone's
+
+- Author: alneb
+- Date: 2026-12-15
+
+ .github/workflows/app.yml                       |  91 ++++++++++
+ apps/chorus/Cargo.lock                          |  56 ++++++
+ apps/chorus/Cargo.toml                          |   9 +-
+ apps/chorus/android/Native.kt                   |  10 +-
+ apps/chorus/android/PlaybackService.kt          |  59 +++++-
+ apps/chorus/src/android.rs                      | 114 +++++-------
+ apps/chorus/src/bridge.rs                       |  11 +-
+ apps/chorus/src/desktop.rs                      |  40 ++++
+ apps/chorus/src/lib.rs                          |  17 +-
+ apps/chorus/src/media.rs                        |  95 ++++++++--
+ apps/chorus/src/now.rs                          | 201 +++++++++++++++++++++
+ apps/chorus/src/offline.rs                      |  33 +++-
+ apps/chorus/src/player.rs                       | 231 ++++++++++++++++++------
+ crates/chorus-client-core/src/cover.rs          |  86 +++++++--
+ crates/chorus-client-core/src/flat.rs           | 202 +++++++++++++++++++++
+ crates/chorus-client-core/src/lib.rs            |   1 +
+ crates/chorus-client-core/src/mirror.rs         |  14 +-
+ crates/chorus-client-core/src/offline.rs        |  17 ++
+ crates/chorus-client-core/src/offline/worker.rs |  59 +++++-
+ crates/chorus-client-core/src/reads.rs          |  19 +-
+ crates/chorus-client-core/src/session.rs        |   2 +-
+ crates/chorus-client-core/tests/it/parity.rs    |  39 +++-
+ 22 files changed, 1195 insertions(+), 211 deletions(-)
+
+### 0f69b670 — feat(client-core): the queue's standing (checking, remembered, current), an awake() that revives a dead connection, tests for yesterday's queue and for handing over and straight back
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/src/sync.rs                 |  40 ++--
+ crates/chorus-client-core/src/connect.rs      | 265 ++++++++++----------------
+ crates/chorus-client-core/src/connect/view.rs | 117 ++++++++++++
+ crates/chorus-client-core/src/session.rs      |   5 +-
+ crates/chorus-client-core/tests/it/connect.rs |  66 ++++++-
+ 5 files changed, 318 insertions(+), 175 deletions(-)
+
+### b55b8bda — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 74 ++++++++++++++++++++++++++++++++++++++++++---------------
+ 1 file changed, 55 insertions(+), 19 deletions(-)
+
 ### 2e8dff13 — Merge main: each playlist remembers its own sort order
 
 - Author: alneb
@@ -1760,6 +1916,32 @@ Last regenerated: 2026-12-15 21:02:57 CET
 
 - Author: alneb
 - Date: 2026-12-15
+
+### caa26e13 — feat(client-core): Connect by turns: claims and answered handoffs, the queue read on its own (a failing library sync no longer leaves yesterday's song), dead connections noticed, remote edits load nothing here
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-client-core/src/connect.rs           | 673 ++++++++++++++++-----
+ crates/chorus-client-core/src/connect/seat.rs      | 143 +++++
+ crates/chorus-client-core/src/player.rs            |  18 +-
+ crates/chorus-client-core/src/player/edits.rs      |   4 +-
+ .../chorus-client-core/tests/connect-examples.json |  93 +++
+ crates/chorus-wire/src/connect.rs                  |   5 +
+ 6 files changed, 788 insertions(+), 148 deletions(-)
+
+### 49344e81 — feat(connect): the hub on the state machine: the old player plays until the new one answers, a broken connection keeps its device for 15 s, stale reports change nothing, a player paused for 10 minutes rests, nothing is dropped from an outbox
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/src/sync.rs                 |  88 ++--
+ crates/chorus-api/tests/it/connect.rs         |  51 +-
+ crates/chorus-services/src/connect.rs         | 710 ++++++++++++++++----------
+ crates/chorus-services/src/connect/session.rs |  29 +-
+ crates/chorus-services/src/connect/tests.rs   | 369 +++++++++++++
+ crates/chorus-wire/src/lib.rs                 |   4 +-
+ 6 files changed, 933 insertions(+), 318 deletions(-)
 
 ### 65f73603 — docs: history
 
@@ -1782,6 +1964,21 @@ Last regenerated: 2026-12-15 21:02:57 CET
  web/src/lib/ui/sorting.svelte.ts | 67 +++++++++-------------------------------
  web/src/pages/Playlist.svelte    |  6 ++--
  7 files changed, 126 insertions(+), 62 deletions(-)
+
+### 8cbc6b00 — Merge branch 'main' into work/connect-offline
+
+- Author: alneb
+- Date: 2026-12-15
+
+### cf9dfd2d — feat(connect): the session's state machine and its wire types: turns (epochs), acknowledged handoffs, stable device ids (the hub follows)
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-services/src/connect/session.rs | 248 ++++++++++++++++++++++++++
+ crates/chorus-wire/src/connect.rs             | 119 ++++++++++--
+ crates/chorus-wire/src/lib.rs                 |  10 +-
+ 3 files changed, 362 insertions(+), 15 deletions(-)
 
 ### 80d3d320 — docs: history
 
@@ -16105,6 +16302,6 @@ Last regenerated: 2026-12-15 21:02:57 CET
 ## Working tree status at generation time
 
 ```
-## work/server-review-fixes...origin/work/server-review-fixes [adelante 3]
+## work/connect-offline...origin/work/connect-offline [adelante 21]
  M docs/HISTORY.md
 ```
