@@ -19,9 +19,12 @@ Everything else is made by **`bash docs/scripts/icons.sh`** (needs `rsvg-convert
 - `apps/chorus/icons/android/mipmap-*/ic_launcher_foreground.png`: the glyph shrunk to 62/108 of the
   108 dp layer, so it stays inside the 66 dp circle a launcher may mask to; the background is the
   flat colour `#2b1152` (`values/ic_launcher_background.xml`), the tile's middle;
-- `web/src/icons/`: `favicon.svg` (the master), `favicon.ico` (16/32/48) and
-  `apple-touch-icon.png` (180). They sit under `src/` because chorusd serves only `/assets/…` and
-  the page: Vite turns the `<link>`s in `web/index.html` into hashed `/assets/` files.
+- `web/public/`: `favicon.svg` (the master), `favicon.ico` (16/32/48), `apple-touch-icon.png` (180)
+  and `icon-192.png`/`icon-512.png` for `manifest.webmanifest` (a phone's "Add to home screen").
+  Vite copies `public/` as is to the build's root and chorusd serves these names there
+  (`ROOT_FILES` in `crates/chorus-server/src/web_ui.rs`). They first sat under `web/src/icons/`,
+  hashed into `/assets/` by Vite; the owner saw no icon (2026-12-14), and a browser asks for
+  `/favicon.ico` by that name whatever the page links, which chorusd answered with a 404.
 
 Before this, `apps/chorus/.gitignore` kept only `icons/icon.png` and builds regenerated the rest
 with `cargo tauri icon`, which would have overwritten the adaptive foreground with the whole tile on
@@ -45,3 +48,5 @@ size, chosen over rounds), in the owner's colours: orange, yellow, purple.
 The candidates and their generator scripts are kept outside the repository (the owner's notes).
 
 _Written in session-020 — 2026-12-14._
+
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the web icons in web/public, served at the root; the manifest)._

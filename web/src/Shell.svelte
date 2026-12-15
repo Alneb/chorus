@@ -109,7 +109,7 @@
 <div class="shell" class:phone class:pane class:wide={!phone && prefs.layout === "wide"}>
   {#if !phone}<aside class="left panel"><SideBar {me} /></aside>{/if}
   <main class="view" class:panel={!phone} data-view bind:this={view}>
-    {#if route.page === "home"}<Home />
+    {#if route.page === "home"}<Home {me} />
     {:else if route.page === "search"}<Search />
     {:else if route.page === "discover"}<Discover />
     {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
@@ -137,7 +137,7 @@
   </main>
   {#if pane}<aside class="right panel" aria-label="Now playing"><NowPanel /></aside>{/if}
   {#if !phone || route.page !== "now"}<div class="player" class:panel={!phone}><PlayerBar {phone} /></div>{/if}
-  {#if phone}
+  {#if phone && route.page !== "now"}
     <nav class="tabs" aria-label="Places">
       {#each tabs as [to, label, icon] (to)}
         <a href={to} aria-current={tabOn(to) ? "page" : undefined}><Icon name={icon} size={23} />{label}</a>
@@ -195,7 +195,7 @@
   .phone {
     grid-template: "view" minmax(0, 1fr) "player" auto "tabs" auto / minmax(0, 1fr);
     gap: 0;
-    padding: 0 0 env(safe-area-inset-bottom);
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
     background: var(--panel);
   }
   .tabs {
@@ -207,8 +207,10 @@
   .tabs a {
     display: grid;
     justify-items: center;
+    align-content: center;
     gap: 2px;
     min-width: 64px;
+    min-height: 48px;
     color: var(--ink-soft);
     font-size: 12px;
     font-weight: 600;
@@ -226,7 +228,7 @@
     position: fixed;
     z-index: 30;
     left: 50%;
-    bottom: 140px;
+    bottom: calc(140px + var(--safe-bottom));
     max-width: min(90vw, 520px);
     padding: 11px 18px;
     border-radius: 22px;

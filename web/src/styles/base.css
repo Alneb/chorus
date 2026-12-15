@@ -359,18 +359,19 @@ input[type='search']::-webkit-search-cancel-button {
   background: var(--hover);
 }
 
-/* A song's row, in the library's tables and among the streams. */
-.song:hover {
+/* A song's row, in the library's tables, among the streams and in the queue. Its own name, not
+   `.song`: a global `.song` once lit up every box of that name on hover (the player bar's). */
+.song-row:hover {
   background: var(--hover);
 }
-.song.now {
+.song-row.now {
   background: color-mix(in oklab, var(--accent) 14%, transparent);
 }
-.song .title {
+.song-row .title {
   max-width: 100%;
   font-weight: 700;
 }
-.song.now .title {
+.song-row.now .title {
   color: var(--accent);
 }
 
@@ -388,4 +389,32 @@ input[type='search']::-webkit-search-cancel-button {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+
+/* A finger, not a mouse: every control at least 44 px (WCAG 2.5.5, Android's 48 dp rounded down). */
+@media (pointer: coarse) {
+  .round {
+    width: 44px;
+    height: 44px;
+  }
+
+  .small {
+    min-height: 44px;
+  }
+
+  .tabs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .settings .choice {
+    min-height: 44px;
+  }
+
+  /* Nothing on a touch screen waits for a hover; a long press must not select words. */
+  body {
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
 }

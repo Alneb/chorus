@@ -19,11 +19,11 @@
   import Sharing from "../lib/ui/Sharing.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
-  import { arranged, OWN, trackKeys, type Choice } from "../lib/view";
+  import { sorts } from "../lib/ui/sorting.svelte";
+  import { trackKeys } from "../lib/view";
   import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
 
-  let choice: Choice = $state.raw(OWN);
   let room = $state(50);
 
   // Asked again after each change, with the old list on screen until the new one is there.
@@ -43,12 +43,12 @@
 
   /** The songs that play, in the order chosen; they play in the order shown. A best guess is a song
    *  like the others, with its “?”. */
-  function here(entries: readonly Entry[], by: Choice): Row[] {
+  function here(entries: readonly Entry[]): Row[] {
     const held = entries.flatMap((entry) => {
       const track = playing(entry);
       return track === undefined ? [] : [{ entry, track }];
     });
-    return arranged(held, ({ track, entry }) => ({ ...trackKeys(track), added: entry.added_at }), by);
+    return sorts.arrange("playlist", held, ({ track, entry }) => ({ ...trackKeys(track), added: entry.added_at }));
   }
 
   /** The “?” of a row that is the best guess; the answer is kept when the list is one's own. */
@@ -92,10 +92,10 @@
 
 <Load {load}>
   {#snippet children({ playlist: p, entries, members })}
-    {@const rows = here(entries, choice)}
+    {@const rows = here(entries)}
     {@const tracks = rows.map((r) => r.track)}
     {@const mine = editable(p)}
-    {@const ordered = mine && choice.by === "own" && !choice.reversed}
+    {@const ordered = mine && sorts.usual("playlist")}
     {@const ids = tracks.map((t) => t.id)}
     {@const missing = entries.filter((e) => playing(e) === undefined)}
     <PageHead title={p.name}>
@@ -111,9 +111,9 @@
           <Icon name="shuffle" />Shuffle
         </button>
         <KeepHere kind="playlist" {id} title={p.name} />
-        <SortBy list="playlist" {choice} change={(c) => { choice = c; }} />
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
       {/snippet}
+      {#snippet views()}<SortBy view="playlist" />{/snippet}
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
     <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)}>
