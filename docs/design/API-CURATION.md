@@ -59,8 +59,11 @@ device carried `curate` whatever the user, so a non-admin could merge. Now:
 - **Sides are shown as they are today**, not as they were when the item opened: each subject
   uuid is resolved through redirects to its live holder, then titled (primary alias), credited,
   dated and counted. A side that no longer exists is `now: null`; an item whose kind the store
-  can't decide yet (`group_editions`, `merge_artists`, `split_credit`, `link_listen`, `match_mb`,
-  `tag_write`) lists with `decidable: false` and is refused (400) on decide.
+  can't decide yet (`group_editions`, `merge_artists`, `split_credit`, `link_listen`, `tag_write`) lists with `decidable: false` and is refused (400) on decide.
+- **`match_mb` is decided like the others** (2026-12-15): the item carries the proposed records
+  (`candidates`: title, artist, date, songs, picture, page); accept links the first, reject refuses them
+  all, and either is an event that can be undone. Another candidate is chosen with
+  `POST /api/metadata/release/{id}/links`.
 - **Batch = one write transaction.** Every id is resolved first (an unknown id 404s before
   anything is written), then each decision runs in the same `WriteTx`; the first refusal returns
   400 and the transaction is dropped, so nothing is decided. Tested.
@@ -208,3 +211,4 @@ _Updated in session-008 — 2026-12-10 (manual edits slice 1)._
 _Updated in session-008 — 2026-12-10 (artist merge)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher fixed after the review: events, overlap, remounts, stopping, prior art)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (match questions)._

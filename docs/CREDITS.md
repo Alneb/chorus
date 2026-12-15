@@ -209,3 +209,12 @@ real-time monitoring (GPL-2.0-only: behaviour only); no code copied. Design: [de
 
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
+
+## Identification and matching (session 020)
+
+Weights, thresholds and "when not to ask" compared in [research/21](research/21-identification-and-matching.md), no code
+copied: [beets](https://github.com/beetbox/beets) (MIT), [MusicBrainz Picard](https://github.com/metabrainz/picard)
+(GPL-2.0-or-later), [Lidarr](https://github.com/Lidarr/Lidarr) (GPL-3.0), [Navidrome](https://github.com/navidrome/navidrome)
+(GPL-3.0). Taken from beets: an agreeing track list is an answer, an incomplete album never is.
+
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (REFACTOR-identification)._
