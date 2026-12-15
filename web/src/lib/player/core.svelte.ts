@@ -8,9 +8,9 @@ import { live } from "../live.svelte";
 import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
 import { prefs } from "../prefs.svelte";
-import { sections } from "./queue";
 import { Playhead } from "./playhead";
-import type { Device, DeviceId, EntryId, Freshness, Player, Repeat, Shuffler, Source, TrackId } from "./types";
+import { Queued } from "./queued.svelte";
+import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
 import { Wish } from "./wish.svelte";
 
 type Op = Schemas["QueueOp"];
@@ -50,9 +50,8 @@ function seed(): number {
   return (a % 2 ** 21) * 2 ** 32 + b;
 }
 
-export class CorePlayer implements Player {
+export class CorePlayer extends Queued implements Player {
   #view: CoreView | undefined = $state.raw();
-  #queue: Schemas["QueueDto"] | undefined = $state.raw();
   /** The song of `#at`, once its facts are here. */
   #song: Track | undefined = $state.raw();
   #at: Schemas["Entry"] | undefined;
@@ -68,17 +67,11 @@ export class CorePlayer implements Player {
   playing = $derived(this.#turned.over(this.#view?.playing ?? false));
   waiting = $derived(this.#view?.waiting ?? false);
   buffered: number | undefined = undefined;
-  shuffler: Shuffler = $state("spread");
   duration = $derived(this.track?.duration_ms ?? 0);
   volume = $derived(this.#loud.over(this.#view?.volume ?? prefs.volume));
   levelling = $derived(prefs.levelling);
   devices: readonly Device[] = $derived(this.#view?.devices ?? []);
   elsewhere = $derived(this.#view?.elsewhere ?? false);
-  #ahead = $derived(sections(this.#queue));
-  shuffled = $derived(this.#ahead.shuffled);
-  repeat: Repeat = $derived(this.#ahead.repeat);
-  queued = $derived(this.#ahead.queued);
-  following = $derived(this.#ahead.following);
 
   async start(): Promise<void> {
     // The core follows the queue and Connect itself; the page's live channel only spreads the
@@ -204,7 +197,7 @@ export class CorePlayer implements Player {
     const before = this.#view;
     this.#view = view;
     live.connected = view.connected;
-    if (view.queue !== undefined) this.#queue = view.queue;
+    if (view.queue !== undefined) this.queue = view.queue;
     this.#turned.heard(view.playing);
     this.#loud.heard(view.volume);
     for (const p of view.problems) {
@@ -214,7 +207,7 @@ export class CorePlayer implements Player {
       this.#turned.drop();
       this.#loud.drop();
     }
-    const entry = this.#queue?.entries.find((e) => e.id === this.#queue?.current);
+    const entry = this.queue?.entries.find((e) => e.id === this.queue?.current);
     if (entry?.id !== this.#at?.id || entry?.track !== this.#at?.track || (entry !== undefined && this.#song === undefined)) {
       if (entry?.id !== this.#at?.id) this.#head.reset();
       this.#at = entry;
