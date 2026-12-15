@@ -20,9 +20,10 @@
 //! Chorus Connect's messages share this socket (see [`Push`] and `ClientMsg`).
 //!
 //! **Curators** (design/API-CURATION.md) also get the review inbox's open count (on connect, and
-//! re-checked after every commit and every ping, sent only when it changed) and a requested scan's
+//! re-checked after every commit and every [`RECOUNT_EVERY`], sent only when it changed) and a requested scan's
 //! progress as it goes. Downloads and loading streams come from [`Feeds`].
 
+use std::convert::Infallible;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,13 +41,13 @@ use chorus_domain::id::Uid;
 use chorus_domain::rating::Target;
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
-use chorus_services::connect::SavePosition;
+use chorus_services::connect::{Departure, SavePosition};
 use chorus_services::model::ChangeEntry;
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId};
 use chorus_wire::sync::{ChangeDto, Push, SyncChange, SyncPage, SyncPush, TargetUid};
 use serde::Deserialize;
 use tokio::sync::mpsc;
-use tokio::time::{Instant, interval, sleep};
+use tokio::time::{Instant, interval, sleep_until, timeout};
 use tracing::{debug, warn};
 use utoipa::IntoParams;
 use uuid::Uuid;
@@ -62,11 +63,17 @@ const MAX_LIMIT: u32 = 5000;
 const PUSH_COALESCE: Duration = Duration::from_millis(200);
 /// Re-check the socket's credentials at least this often (sessions expire, keys get revoked).
 const REAUTH_EVERY: Duration = Duration::from_secs(60);
-/// Keep-alive pings (reverse proxies drop idle WebSockets after 60 s by default).
-const PING_EVERY: Duration = Duration::from_secs(30);
+/// Keep-alive pings: they also tell a client that its side still works.
+const PING_EVERY: Duration = Duration::from_secs(10);
 /// A socket that sent nothing, not even a pong, for this long is gone: a phone that dozed off or lost
 /// its network closes nothing, and without this it stayed a Connect device nobody could reach.
-const SILENT_LIMIT: Duration = Duration::from_secs(3 * PING_EVERY.as_secs());
+const SILENT_LIMIT: Duration = Duration::from_secs(25);
+/// A frame the client doesn't take for this long: the socket is dead, however full its buffers.
+const SEND_WITHIN: Duration = Duration::from_secs(10);
+/// How often the Connect session is told that time passed (handoff deadlines, lost devices).
+const CONNECT_TICK: Duration = Duration::from_secs(1);
+/// How often a curator's counts are looked at again without a change.
+const RECOUNT_EVERY: Duration = Duration::from_secs(30);
 /// Close code for "your credentials stopped being valid" (4000–4999 are application codes).
 const CLOSE_UNAUTHENTICATED: u16 = 4401;
 
@@ -201,13 +208,13 @@ pub async fn events(
             Principal::Device(d) => Some(d.uid),
             Principal::Session(_) | Principal::Proxy(_) => None,
         };
-        let (endpoint, outbox) = state.connect.join(uid, device);
-        let why = push_loop(socket, &state, auth.principal, &headers, peer, (endpoint, outbox)).await;
+        let (endpoint, outbox) = state.connect.join(uid, device, now());
+        let Err(why) = push_loop(socket, &state, auth.principal, &headers, peer, (endpoint, outbox)).await;
+        let how = if matches!(why, LEFT | UNAUTHENTICATED) { Departure::Closed } else { Departure::Lost };
         // Always leave the room, however the loop ended, so a dead socket never stays "playing".
-        if let Some(SavePosition(ms)) = state.connect.leave(uid, endpoint, now()) {
-            save_position(&state, uid, ms).await;
-        }
-        debug!(%user, why = why.err().unwrap_or("done"), "event socket closed");
+        let save = state.connect.leave(uid, endpoint, how, now());
+        save_position(&state, uid, save).await;
+        debug!(%user, why, "event socket closed");
     })
 }
 
@@ -226,6 +233,9 @@ fn origin_allowed(who: &Principal, headers: &HeaderMap, public_origin: &str) -> 
 
 /// Why the loop ended (logged at debug; none of these are server faults except `store`).
 type Closed = &'static str;
+/// The client said goodbye: it isn't waited for.
+const LEFT: Closed = "client left";
+const UNAUTHENTICATED: Closed = "credentials no longer valid";
 
 async fn push_loop(
     mut socket: WebSocket,
@@ -234,7 +244,7 @@ async fn push_loop(
     headers: &HeaderMap,
     peer: Option<IpAddr>,
     (endpoint, mut outbox): (EndpointId, mpsc::Receiver<ConnectOut>),
-) -> Result<(), Closed> {
+) -> Result<Infallible, Closed> {
     let user = who.user().id;
     let mut logouts = state.logouts.subscribe();
     let mut seqs = state.svc().sync().subscribe();
@@ -244,13 +254,21 @@ async fn push_loop(
     curation.refresh(&mut socket, state, &who).await?;
     let mut feeds = Feeds::new(state);
     let mut ping = interval(PING_EVERY);
+    let mut recount = interval(RECOUNT_EVERY);
+    let mut connect = interval(CONNECT_TICK);
+    // Set by a commit: when to push about it. Waiting happens here, beside everything else, so a
+    // busy scan never holds up a Connect command.
+    let mut due: Option<Instant> = None;
     let mut checked = Instant::now();
     let mut heard = Instant::now();
     loop {
         tokio::select! {
             changed = seqs.changed() => {
                 changed.map_err(|_| "store closed")?;
-                sleep(PUSH_COALESCE).await;
+                due.get_or_insert_with(|| Instant::now() + PUSH_COALESCE);
+            }
+            () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
+                due = None;
                 let latest = *seqs.borrow_and_update();
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                 checked = Instant::now();
@@ -276,22 +294,26 @@ async fn push_loop(
                 if heard.elapsed() >= SILENT_LIMIT {
                     return Err("client silent");
                 }
+                frame(&mut socket, Message::Ping(Vec::new().into())).await?;
+            }
+            _ = recount.tick() => {
                 if checked.elapsed() >= REAUTH_EVERY {
                     who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                     checked = Instant::now();
                 }
-                socket.send(Message::Ping(Vec::new().into())).await.map_err(|_| "send failed")?;
                 // Deciding to keep a pair apart commits no library change: catch it here.
                 curation.refresh(&mut socket, state, &who).await?;
             }
+            _ = connect.tick() => save_position(state, user, state.connect.tick(user, now())).await,
             changed = logouts.changed() => {
                 changed.map_err(|_| "server shutting down")?;
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                 checked = Instant::now();
             }
             out = outbox.recv() => {
-                // The hub holds the sender until we leave, so `None` can't happen while looping.
-                let out = out.ok_or("connect hub gone")?;
+                // The hub lets go of a connection that fell behind, or that its client replaced:
+                // closed, the client comes back to the whole state instead of missing a part.
+                let out = out.ok_or("fell behind, or replaced")?;
                 send(&mut socket, &Push::Connect(out)).await?;
             }
             msg = socket.recv() => {
@@ -312,7 +334,8 @@ async fn received(
     msg: Option<Result<Message, axum::Error>>,
 ) -> Result<(), Closed> {
     match msg {
-        Some(Ok(Message::Close(_)) | Err(_)) | None => Err("client left"),
+        Some(Ok(Message::Close(_))) => Err(LEFT),
+        Some(Err(_)) | None => Err("connection broke"),
         Some(Ok(Message::Text(text))) => {
             if let Err(message) = client_message(state, who, endpoint, &text).await {
                 send(socket, &Push::Sync(SyncPush::Error { message })).await?;
@@ -356,19 +379,15 @@ async fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId,
     }
     let msg: ClientMsg = serde_json::from_str(text).map_err(|e| format!("unreadable message: {e}"))?;
     let user = who.user().id;
-    match state.connect.handle(user, endpoint, msg, now()) {
-        Ok(Some(SavePosition(ms))) => {
-            save_position(state, user, ms).await;
-            Ok(())
-        }
-        Ok(None) => Ok(()),
-        Err(e) => Err(e.to_string()),
-    }
+    let save = state.connect.handle(user, endpoint, msg, now()).map_err(|e| e.to_string())?;
+    save_position(state, user, save).await;
+    Ok(())
 }
 
-/// Persist the player's position (pauses, handoffs, a player leaving). A failure is logged, not
-/// fatal: the live state is in the hub; only a restart would lose the position.
-async fn save_position(state: &ApiState, user: Id<User>, ms: u64) {
+/// Persist the player's position, when there is one to (pauses, handoffs, a player leaving). A
+/// failure is logged, not fatal: the live state is in the hub; only a restart would lose it.
+async fn save_position(state: &ApiState, user: Id<User>, save: Option<SavePosition>) {
+    let Some(SavePosition(ms)) = save else { return };
     if let Err(e) = state.svc().queue().set_queue_position(user, ms).await {
         warn!(error = %e, "could not save the playback position");
     }
@@ -397,12 +416,19 @@ async fn still_allowed(
         CloseFrame { code: CLOSE_UNAUTHENTICATED, reason: Utf8Bytes::from_static("credentials no longer valid") };
     // Best effort: the client may already be gone.
     let _ = socket.send(Message::Close(Some(frame))).await;
-    Err("credentials no longer valid")
+    Err(UNAUTHENTICATED)
 }
 
 async fn send(socket: &mut WebSocket, msg: &Push) -> Result<(), Closed> {
     let text = serde_json::to_string(msg).map_err(|_| "encode failed")?;
-    socket.send(Message::Text(text.into())).await.map_err(|_| "send failed")
+    frame(socket, Message::Text(text.into())).await
+}
+
+async fn frame(socket: &mut WebSocket, frame: Message) -> Result<(), Closed> {
+    match timeout(SEND_WITHIN, socket.send(frame)).await {
+        Ok(sent) => sent.map_err(|_| "send failed"),
+        Err(_) => Err("client takes nothing"),
+    }
 }
 
 #[cfg(test)]

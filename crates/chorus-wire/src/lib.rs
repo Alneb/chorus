@@ -69,7 +69,9 @@ mod tests {
         round_trip(&Push::Sync(SyncPush::Hello { latest: 3 }));
         round_trip(&Push::Sync(SyncPush::Error { message: "no".into() }));
         round_trip(&Push::Connect(ConnectOut::Welcome { endpoint: EndpointId(7) }));
-        for command in [Command::Handoff(Handoff::Stop { epoch: Epoch(2) }), Command::Remote(Remote::Seek { position_ms: 5 })] {
+        for command in
+            [Command::Handoff(Handoff::Stop { epoch: Epoch(2) }), Command::Remote(Remote::Seek { position_ms: 5 })]
+        {
             round_trip(&Push::Connect(ConnectOut::Command { from: EndpointId(1), command }));
         }
         round_trip(&Push::Connect(ConnectOut::Failed { failure: ConnectFailure::NoAnswer { device: "phone".into() } }));

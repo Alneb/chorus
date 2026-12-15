@@ -64,6 +64,45 @@ async fn device(store: &Store, user: Id<User>, name: &str, kind: DeviceKind) -> 
     key.expose().to_owned()
 }
 
+/// The phone's connection breaks (no goodbye) and it comes back: the same device, still the player.
+#[tokio::test]
+async fn a_player_whose_connection_broke_is_the_player_when_it_returns() {
+    let (_dir, addr, _store, [phone_key, tui_key, _]) = serve().await;
+    let hello = json!({"type": "announce", "name": "phone", "can_play": true, "instance": "phone-1"});
+    let mut tui = connect(addr, &tui_key).await;
+    let mut phone = connect(addr, &phone_key).await;
+    let phone_id = expect(&mut phone, "welcome").await["endpoint"].clone();
+    say(&mut phone, hello.clone()).await;
+    say(&mut phone, json!({"type": "claim", "position_ms": 0, "entry": null})).await;
+    let epoch = loop {
+        let p = expect(&mut tui, "player").await;
+        if p["active"] == phone_id {
+            break p["epoch"].clone();
+        }
+    };
+    drop(phone);
+    loop {
+        let d = expect(&mut tui, "devices").await;
+        if d["endpoints"][0]["presence"] == "reconnecting" {
+            break;
+        }
+    }
+    let mut phone = connect(addr, &phone_key).await;
+    let provisional = expect(&mut phone, "welcome").await["endpoint"].clone();
+    assert_ne!(provisional, phone_id);
+    say(&mut phone, hello).await;
+    assert_eq!(expect(&mut phone, "welcome").await["endpoint"], phone_id);
+    say(&mut phone, json!({"type": "state", "epoch": epoch, "playing": true, "position_ms": 5_000, "entry": null}))
+        .await;
+    let p = loop {
+        let p = expect(&mut tui, "player").await;
+        if p["position_ms"].as_u64().unwrap() >= 5_000 {
+            break p;
+        }
+    };
+    assert_eq!((&p["active"], &p["epoch"], &p["playing"]), (&phone_id, &epoch, &json!(true)));
+}
+
 /// A well-formed track uuid that names nothing.
 const STRANGER: &str = "0190f3a4-7b2c-7d3e-8f40-123456789abc";
 
@@ -216,12 +255,20 @@ async fn remote_control_transfer_and_a_player_leaving() {
     say(&mut tui, json!({"type": "command", "target": null, "command": {"kind": "start", "position_ms": 0}})).await;
     assert!(expect(&mut tui, "error").await["message"].as_str().unwrap().contains("unreadable"));
 
-    // "Play here" from the TUI's picker: the phone is told to stop, the TUI to start.
+    // Picked in the TUI's list, the TUI is told to start; the phone plays on until it answered.
     say(&mut tui, json!({"type": "transfer", "to": tui_id, "play": true})).await;
-    assert_eq!(expect(&mut phone, "command").await["command"]["kind"], "stop");
     let start = expect(&mut tui, "command").await;
     assert_eq!(start["command"]["kind"], "start");
     assert!(start["command"]["position_ms"].as_u64().unwrap() >= 10_000);
+    loop {
+        let p = expect(&mut phone, "player").await;
+        assert_eq!(p["active"], phone_id);
+        if p["moving_to"] == tui_id {
+            break;
+        }
+    }
+    say(&mut tui, json!({"type": "ack", "epoch": start["command"]["epoch"]})).await;
+    assert_eq!(expect(&mut phone, "command").await["command"]["kind"], "stop");
 
     // The TUI (now the player) disconnects: the phone sees nothing playing, and the position
     // was saved for resuming.
