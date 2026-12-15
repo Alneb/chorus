@@ -98,6 +98,7 @@ wire_enum_schema!(
     crate::outbox::AccountState,
     crate::settings::ServerSettingKey,
     crate::settings::SettingLock,
+    crate::download::DownloadFormat,
     crate::outbox::DeliveryState,
     crate::outbox::FailureClass,
     crate::playlist::Access,

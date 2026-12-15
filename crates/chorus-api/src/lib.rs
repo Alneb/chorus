@@ -255,13 +255,20 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(snapshot::recordings))
         .routes(routes!(snapshot::recording_copies))
         .routes(routes!(snapshot::artists))
+        .merge(media_routes())
+        .merge(curation_routes())
+        .merge(discover_routes())
+}
+
+/// Media the players fetch by signed URL, and how loading streams are going.
+fn media_routes() -> OpenApiRouter<Arc<ApiState>> {
+    OpenApiRouter::new()
         .routes(routes!(library::stream))
         .routes(routes!(library::stream_copy))
+        .routes(routes!(library::streams))
         .routes(routes!(library::cover))
         .routes(routes!(discover::found_cover))
         .routes(routes!(info::artist_image))
-        .merge(curation_routes())
-        .merge(discover_routes())
 }
 
 /// Discover: searching the providers, suggestions, whole albums and artists from outside the library.
@@ -354,6 +361,8 @@ fn curation_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(curation::reviews))
         .routes(routes!(downloads::downloads, downloads::ask_downloads))
         .routes(routes!(downloads::forget_download))
+        .routes(routes!(downloads::clear_downloads))
+        .routes(routes!(downloads::preview))
         .routes(routes!(curation::review, curation::decide))
         .routes(routes!(curation::decide_batch))
         .routes(routes!(curation::history))

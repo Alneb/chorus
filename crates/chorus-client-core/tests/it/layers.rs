@@ -253,9 +253,11 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.credit_rules().await);
     seen.note(&api.put_credit_rule(&de(json!({"text": "A & B", "parts": []}))).await);
     seen.note(&api.reviews(None, None, 10, 0).await);
+    seen.note(&api.streams().await);
     seen.note(&api.downloads().await);
     seen.note(&api.ask_downloads(vec![rec]).await);
     seen.note(&api.forget_download(rec).await);
+    seen.note(&api.clear_downloads(de(json!("failed"))).await);
     seen.note(&api.review(fake.cast()).await);
     seen.note(&api.decide_review(fake.cast(), de(json!("reject"))).await);
     seen.note(&api.decide_reviews(Vec::new()).await);
@@ -337,6 +339,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);
     seen.note(&granted.admin_sources().await);
     seen.note(&granted.admin_log(Some(chorus_wire::status::LogLevel::Error)).await);
+    seen.note(&granted.preview_download_pattern(&de(json!({"pattern": "{artist}/{title}"}))).await);
     let changed = granted.set_admin_settings(&de(json!({"stream_cache_gb": 7}))).await;
     let change = changed.ok().and_then(|p| p.history.into_iter().next()).expect("the granted key changed a setting");
     seen.note(&granted.undo_admin_setting(&change.id.to_string()).await);

@@ -37,6 +37,7 @@ interface Hears {
   moved: (ms: number) => void;
   playing: (on: boolean) => void;
   waiting: (on: boolean) => void;
+  buffered: (percent: number | undefined) => void;
   ended: () => void;
   failed: () => void;
 }
@@ -65,8 +66,29 @@ export class Deck {
         if (slot === this.#now && slot.url !== undefined) then();
       });
     };
+    const measure = (): void => {
+      if (slot !== this.#now || slot.url === undefined) return;
+      if (!Number.isFinite(sound.duration) || sound.duration <= 0) {
+        this.hears.buffered(undefined);
+        return;
+      }
+      const ranges = sound.buffered;
+      let end = 0;
+      for (let i = 0; i < ranges.length; i++) {
+        if (ranges.start(i) <= sound.currentTime + 1) end = Math.max(end, ranges.end(i));
+      }
+      if (end === 0 && ranges.length > 0) end = ranges.end(0);
+      this.hears.buffered(Math.min(100, (end / sound.duration) * 100));
+    };
     on("timeupdate", () => {
       this.hears.moved(sound.currentTime * 1000);
+      measure();
+    });
+    on("progress", () => {
+      if (slot === this.#now && slot.url !== undefined) measure();
+    });
+    on("durationchange", () => {
+      if (slot === this.#now && slot.url !== undefined) measure();
     });
     on("play", () => {
       this.hears.playing(true);
@@ -79,6 +101,7 @@ export class Deck {
     });
     on("playing", () => {
       this.hears.waiting(false);
+      measure();
     });
     on("ended", () => {
       this.hears.ended();
@@ -122,6 +145,7 @@ export class Deck {
     slot.url = undefined;
     slot.sound.pause();
     slot.sound.removeAttribute("src");
+    if (slot === this.#now) this.hears.buffered(undefined);
   }
 
   async play(): Promise<void> {

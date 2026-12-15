@@ -3,8 +3,10 @@
   import { api, type Schemas } from "../../api/client";
   import { changes } from "../../changes.svelte";
   import { must } from "../../data";
+  import { FORMAT_ORDER, formatOf } from "../../downloads";
   import { ago, count } from "../../format";
   import { notices } from "../../notices.svelte";
+  import { href } from "../../router.svelte";
   import Load from "../Load.svelte";
   type Options = Schemas["ServerSettingsDto"];
   type Key = Schemas["ServerSettingKey"];
@@ -12,8 +14,19 @@
   const NAMES: Record<Key, string> = {
     library_read_only: "Never write in the music folders", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "GB kept of songs you streamed (0: none)",
     playlist_sync_secs: "Seconds between playlist file checks", outbox_interval_secs: "Seconds between scrobble deliveries",
+    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads",
   };
   let page: Schemas["ServerSettingsPage"] | undefined = $state.raw();
+  let patternDraft: string | null = $state(null);
+  let preview: Schemas["PatternPreview"] | undefined = $state.raw();
+
+  async function look(pattern: string, format: Schemas["DownloadFormat"]): Promise<void> {
+    try {
+      preview = must(await api.POST("/api/downloads/preview", { body: { pattern, format } }));
+    } catch {
+      preview = undefined;
+    }
+  }
 
   const load = async (): Promise<void> => { page = must(await api.GET("/api/admin/settings")); };
 
@@ -48,6 +61,17 @@
   const lock = (o: Options, key: Key): string | undefined => o.locked?.find((l) => l.key === key)?.flag;
   const say = (v: Value): string => (v === true ? "on" : v === false ? "off" : v === null ? "unset" : String(v));
   const whole = (text: string): number => Math.max(0, Math.round(Number(text)));
+
+  const patternText = $derived(patternDraft ?? page?.settings.download_pattern ?? "");
+  const formatChoice = (v: string): Schemas["DownloadFormat"] => FORMAT_ORDER.find((f) => f === v) ?? "original";
+  $effect(() => {
+    if (page === undefined) return;
+    const fallback = page.settings.download_pattern_default ?? page.settings.download_pattern ?? "";
+    const pattern = patternText.trim() === "" ? fallback : patternText.trim();
+    const format = page.settings.download_format ?? "original";
+    const timer = setTimeout(() => { look(pattern, format).catch(() => undefined); }, 250);
+    return () => { clearTimeout(timer); };
+  });
 </script>
 
 <fieldset>
@@ -64,6 +88,22 @@
       {#each [["stream_cache_gb", 100000], ["playlist_sync_secs", 86400], ["outbox_interval_secs", 3600]] as const as [key, max] (key)}
         <label class="wide">{NAMES[key]}<input class="field number" type="number" min={key === "outbox_interval_secs" ? 1 : 0} {max} value={o[key]} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
       {/each}
+      <label class="wide">{NAMES.download_dir}
+        <input class="field" value={o.download_dir ?? ""} placeholder="The first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ download_dir: dir === "" ? null : dir })); }} /></label>
+      <label class="wide">{NAMES.download_pattern}
+        <input class="field" value={patternText} placeholder={o.download_pattern_default} spellcheck="false" oninput={(e) => { patternDraft = e.currentTarget.value; }} onchange={(e) => { const pattern = e.currentTarget.value.trim(); notices.attempt(change({ download_pattern: pattern === "" ? null : pattern }).finally(() => { patternDraft = null; })); }} /></label>
+      {#if preview !== undefined}
+        <p class="wide preview" role="status">
+          {#if preview.problem !== null && preview.problem !== undefined}<span class="problem">{preview.problem}</span>
+          {:else if preview.example !== null && preview.example !== undefined}<small>Example: <code>{preview.folder !== null && preview.folder !== undefined ? `${preview.folder}/${preview.example}` : preview.example}</code></small>{/if}
+        </p>
+      {/if}
+      <small class="wide hint">Fields: <code>{"{source}"}</code>, <code>{"{albumartist}"}</code>, <code>{"{artist}"}</code>, <code>{"{album}"}</code>, <code>{"{year}"}</code>, <code>{"{disc}"}</code>, <code>{"{track}"}</code>, <code>{"{title}"}</code>, <code>{"{genre}"}</code>. <code>[…]</code> is left out when empty; a number can pad as <code>{"{track:02}"}</code>.</small>
+      <label class="wide">{NAMES.download_format}
+        <select class="field" value={o.download_format ?? "original"} onchange={(e) => { notices.attempt(change({ download_format: formatChoice(e.currentTarget.value) })); }}>
+          {#each FORMAT_ORDER as f (f)}<option value={f}>{formatOf(f).name}</option>{/each}
+        </select></label>
+      <small class="wide hint">{formatOf(o.download_format).cost} <a href={href({ page: "downloads" })}>See the Downloads page</a>.</small>
       <button type="button" class="quiet" onclick={() => { notices.attempt(sync()); }}>Check the playlist files now</button>
       <form onsubmit={(e) => { notices.attempt(bring(e)); }}>
         <input class="field" aria-label="A folder of playlists on the server" placeholder="Bring in a folder of playlists" spellcheck="false" bind:value={dir} />
@@ -104,5 +144,13 @@
   }
   summary {
     cursor: pointer;
+  }
+  .hint,
+  .preview {
+    color: var(--ink-soft);
+    line-height: 1.4;
+  }
+  .problem {
+    color: var(--accent);
   }
 </style>

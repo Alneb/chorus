@@ -114,6 +114,13 @@ impl StreamCache {
         Some(found)
     }
 
+    /// How far a song on its way here is: bytes written, of how many.
+    pub fn fetched(&self, stream: &StreamRef) -> Option<(u64, u64)> {
+        let running = self.running();
+        let f = running.get(&name_of(stream))?;
+        Some((f.progress.borrow().written, f.total))
+    }
+
     /// Fetch a song to the end, if it is one that is kept.
     pub async fn bring(&self, audio: RemoteAudio) -> Result<Option<Kept>, FetchError> {
         let Some(mut f) = self.filling(&audio).await? else { return Ok(None) };

@@ -8,6 +8,7 @@ import { notices } from "../notices.svelte";
 import { prefs } from "../prefs.svelte";
 import { Deck, levelled, source } from "./deck";
 import { PlayLog } from "./plays";
+import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
 import type { Device, DeviceId, EntryId, Player, Repeat, Shuffler, Source, TrackId } from "./types";
 
@@ -29,6 +30,7 @@ export class BrowserPlayer implements Player {
   position = $state(0);
   #sounding = $state(false);
   waiting = $state(false);
+  buffered = $state<number | undefined>(undefined);
   #shared: Shared | undefined = $state.raw();
 
   /** Another device is the player, so the controls steer it. */
@@ -66,6 +68,9 @@ export class BrowserPlayer implements Player {
     },
     waiting: (on) => {
       this.waiting = on;
+    },
+    buffered: (percent) => {
+      this.buffered = percent;
     },
     ended: () => {
       void this.#finished();
@@ -305,6 +310,8 @@ export class BrowserPlayer implements Player {
       this.#loaded = current.id;
       this.#retried = false;
       this.position = at;
+      this.waiting = true;
+      this.buffered = undefined;
       this.#level();
       this.#deck.put(url, at);
     }
@@ -330,6 +337,8 @@ export class BrowserPlayer implements Player {
     this.#loaded = undefined;
     this.#begun = false;
     this.#sounding = false;
+    this.waiting = false;
+    this.buffered = undefined;
     this.track = undefined;
     this.position = 0;
   }
@@ -370,14 +379,17 @@ export class BrowserPlayer implements Player {
       const fresh = await fetchTrack(track.id, true).catch(() => undefined);
       const url = fresh === undefined ? undefined : source(fresh);
       if (url !== undefined) {
+        this.waiting = true;
         this.#deck.put(url, this.position);
         await this.#sound().catch(() => undefined);
         return;
       }
     }
-    notices.say(`“${track.title}” could not be played.`);
+    const why = await failureReason(track.id);
+    notices.say(why === undefined ? `“${track.title}” could not be played.` : `“${track.title}” could not be played: ${why}`);
     this.#leave("error");
     this.#sounding = false;
+    this.waiting = false;
     this.#report();
   }
 

@@ -1076,11 +1076,48 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The songs asked for, whoever asked, the last first. */
+        /** The queue with the song being fetched now, then the history and the failures. */
         get: operations["downloads"];
         put?: never;
-        /** Fetch these songs into the library as files, in the background. */
+        /**
+         * Fetch these songs into the library as files, in the background. Asking again for a failed
+         *     or finished one tries it again.
+         */
         post: operations["ask_downloads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take the finished downloads of one kind off the list: `done` (the history) or `failed`. */
+        post: operations["clear_downloads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Where a download pattern would put a song (an example), or why it can't be used. */
+        post: operations["preview_download_pattern"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1097,7 +1134,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Take a song off the list. A file it already became stays. */
+        /** Take a song off the list; one being fetched now stops. A file it already became stays. */
         delete: operations["forget_download"];
         options?: never;
         head?: never;
@@ -3038,6 +3075,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /api/streams`: what each playing stream is doing now — resolving at its provider,
+         *     fetching its bytes, or why it failed (the player's waiting words).
+         */
+        get: operations["streams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -3504,6 +3561,7 @@ export interface components {
         ArtistUid: Brand<string, "ArtistUid">;
         /** @description The songs to own. Those with a file here already are left out. */
         AskDownloads: {
+            format?: components["schemas"]["DownloadFormat"] | null;
             recordings: components["schemas"]["RecordingUid"][];
         };
         /** @description What this server offers for signing in, so a client can pick without guessing. */
@@ -3602,6 +3660,11 @@ export interface components {
             source: components["schemas"]["Source"];
             superseded_at?: components["schemas"]["UnixMs"] | null;
             value: string;
+        };
+        /** @description `POST /api/downloads/clear`: take the finished ones of a kind off the list. */
+        ClearDownloads: {
+            /** @description `done` (the history) or `failed`. */
+            state: components["schemas"]["DownloadStateDto"];
         };
         /** @description Client → server. */
         ClientMsg: {
@@ -4078,14 +4141,53 @@ export interface components {
         DownloadDto: {
             /** Format: int64 */
             asked_at: number;
-            /** @description Why the last try failed. */
+            /** Format: int32 */
+            attempts?: number;
+            /**
+             * Format: int64
+             * @description When its last try ended.
+             */
+            finished_at?: number | null;
+            format?: components["schemas"]["DownloadFormat"] | null;
+            /**
+             * Format: int64
+             * @description A waiting one's turn (after a failed try, when it is tried again).
+             */
+            next_at?: number | null;
+            /** @description Where the file went, relative to its library directory. */
+            path?: string | null;
+            /** @description Why the last try failed (a waiting one is tried again at `next_at`). */
             reason?: string | null;
             recording: components["schemas"]["RecordingUid"];
             state: components["schemas"]["DownloadStateDto"];
             track?: components["schemas"]["TrackDto"] | null;
         };
         /** @enum {string} */
+        DownloadFormat: "original" | "opus" | "m4a" | "mp3";
+        /** @description The song being fetched now. */
+        DownloadNowDto: {
+            /**
+             * Format: int64
+             * @description Bytes so far of this step's file.
+             */
+            bytes: number;
+            recording: components["schemas"]["RecordingUid"];
+            /** Format: int64 */
+            started_at: number;
+            step: components["schemas"]["DownloadStepDto"];
+            /**
+             * Format: int64
+             * @description The whole, when known.
+             */
+            total?: number | null;
+        };
+        /** @enum {string} */
         DownloadStateDto: "waiting" | "filed" | "done" | "failed";
+        /**
+         * @description How far the song being fetched is.
+         * @enum {string}
+         */
+        DownloadStepDto: "resolving" | "fetching" | "converting" | "filing";
         DownloadsAsked: {
             /**
              * Format: int32
@@ -4094,8 +4196,11 @@ export interface components {
             waiting: number;
         };
         DownloadsDto: {
-            /** @description The last asked for first. */
+            /** @description What a download is made as when it doesn't say. */
+            format?: components["schemas"]["DownloadFormat"];
+            /** @description Those waiting in their turn's order, then the rest, the last ended first. */
             items: components["schemas"]["DownloadDto"][];
+            now?: components["schemas"]["DownloadNowDto"] | null;
             /** @description The library is read-only, so nothing is fetched until an admin changes that. */
             read_only: boolean;
         };
@@ -5425,6 +5530,17 @@ export interface components {
             password: string;
             username: string;
         };
+        PatternPreview: {
+            /**
+             * @description An example song's file, relative to the download folder; `None` when the pattern is
+             *     refused (see `problem`).
+             */
+            example?: string | null;
+            /** @description The folder the paths start in (absolute, on the server), when there is one. */
+            folder?: string | null;
+            /** @description Why the pattern can't be used. */
+            problem?: string | null;
+        };
         /** @description A pairing waiting for a decision. */
         PendingPairing: {
             /** @description The device asks to manage the server too; approving grants it when you are an admin. */
@@ -5733,6 +5849,12 @@ export interface components {
         } | {
             /** @enum {string} */
             prefer: "stream";
+        };
+        /** @description `POST /api/downloads/preview`: where a pattern would put a song. */
+        PreviewPattern: {
+            format?: components["schemas"]["DownloadFormat"] | null;
+            /** @description `None`: the default pattern. */
+            pattern?: string | null;
         };
         /** @enum {string} */
         PrimaryType: "album" | "single" | "ep" | "broadcast" | "other";
@@ -6349,9 +6471,23 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "download_dir" | "download_pattern" | "download_format";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
+            /**
+             * @description The folder songs are downloaded into (absolute, inside a library directory); `null` is the
+             *     first library directory.
+             */
+            download_dir?: string | null;
+            /** @description What a downloaded song is made as; `original` keeps the stream as it is. */
+            download_format?: components["schemas"]["DownloadFormat"];
+            /**
+             * @description Where in it each download goes: a name pattern (TAGS-AND-RENAMER.md §Name patterns);
+             *     `null` is `download_pattern_default`.
+             */
+            download_pattern?: string | null;
+            /** @description The pattern in force while `download_pattern` is `null`. */
+            download_pattern_default?: string;
             /**
              * @description Read-only library mode: chorus writes nothing under a library directory (the playlist
              *     file mirror pauses; scans and playlist imports still read). `chorusd serve
@@ -6401,6 +6537,11 @@ export interface components {
          *     unsets the playlist folder.
          */
         ServerSettingsPatch: {
+            /** @description An existing folder inside a library directory; `null` unsets it. */
+            download_dir?: string | null;
+            download_format?: components["schemas"]["DownloadFormat"] | null;
+            /** @description Checked (400 with the reason); `null` goes back to the default. */
+            download_pattern?: string | null;
             /** @description Refused (409) while `--read-only-library` locks it on. */
             library_read_only?: boolean | null;
             /** Format: int32 */
@@ -6475,7 +6616,8 @@ export interface components {
         SettingLock: "read_only_library_flag";
         /**
          * @description One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
-         *     a flag, a number, or an optional path (`null` = unset).
+         *     a flag, a number, or an optional text (`null` = unset): a path, a name pattern or a choice,
+         *     by key.
          */
         SettingValue: boolean | number | (string | null);
         /** @description One shelf of the Discover home. */
@@ -6886,12 +7028,38 @@ export interface components {
              */
             database_bytes: number;
         };
+        /** @description One stream on the server. */
+        StreamActivityDto: {
+            /**
+             * Format: int64
+             * @description Bytes fetched so far (of this response or the stream).
+             */
+            bytes: number;
+            phase: components["schemas"]["StreamPhaseDto"];
+            /** @description Why it failed (kept briefly so a player that saw the error can read it). */
+            reason?: string | null;
+            /**
+             * Format: int64
+             * @description The whole stream's length, when the provider said it.
+             */
+            total?: number | null;
+            track: components["schemas"]["TrackUid"];
+        };
         /** @enum {string} */
         StreamLookup: "found" | "unsure" | "no_result" | "no_name" | "failed";
+        /**
+         * @description Where a stream is.
+         * @enum {string}
+         */
+        StreamPhaseDto: "resolving" | "fetching" | "failed";
         /** @description A preset for each network. */
         StreamQuality: {
             mobile: components["schemas"]["Quality"];
             wifi: components["schemas"]["Quality"];
+        };
+        /** @description `GET /api/streams`: the streams running now and recent failures. */
+        StreamsDto: {
+            items: components["schemas"]["StreamActivityDto"][];
         };
         /** @description An album the library doesn't have, by an artist the user plays. */
         SuggestedAlbumDto: {
@@ -7364,6 +7532,7 @@ export type SchemaCandidateDto = components['schemas']['CandidateDto'];
 export type SchemaChangeDto = components['schemas']['ChangeDto'];
 export type SchemaChangePassword = components['schemas']['ChangePassword'];
 export type SchemaClaimDto = components['schemas']['ClaimDto'];
+export type SchemaClearDownloads = components['schemas']['ClearDownloads'];
 export type SchemaClientMsg = components['schemas']['ClientMsg'];
 export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCodecCount = components['schemas']['CodecCount'];
@@ -7418,7 +7587,10 @@ export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
 export type SchemaDiskSpace = components['schemas']['DiskSpace'];
 export type SchemaDismissArtist = components['schemas']['DismissArtist'];
 export type SchemaDownloadDto = components['schemas']['DownloadDto'];
+export type SchemaDownloadFormat = components['schemas']['DownloadFormat'];
+export type SchemaDownloadNowDto = components['schemas']['DownloadNowDto'];
 export type SchemaDownloadStateDto = components['schemas']['DownloadStateDto'];
+export type SchemaDownloadStepDto = components['schemas']['DownloadStepDto'];
 export type SchemaDownloadsAsked = components['schemas']['DownloadsAsked'];
 export type SchemaDownloadsDto = components['schemas']['DownloadsDto'];
 export type SchemaEdit = components['schemas']['Edit'];
@@ -7556,6 +7728,7 @@ export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
 export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
 export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
+export type SchemaPatternPreview = components['schemas']['PatternPreview'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
 export type SchemaPictureDto = components['schemas']['PictureDto'];
 export type SchemaPlayEventIn = components['schemas']['PlayEventIn'];
@@ -7583,6 +7756,7 @@ export type SchemaPlaylistSyncReport = components['schemas']['PlaylistSyncReport
 export type SchemaPlaylistUid = components['schemas']['PlaylistUid'];
 export type SchemaPosition = components['schemas']['Position'];
 export type SchemaPreferDto = components['schemas']['PreferDto'];
+export type SchemaPreviewPattern = components['schemas']['PreviewPattern'];
 export type SchemaPrimaryType = components['schemas']['PrimaryType'];
 export type SchemaProblem = components['schemas']['Problem'];
 export type SchemaProvenance = components['schemas']['Provenance'];
@@ -7707,8 +7881,11 @@ export type SchemaStatedDto = components['schemas']['StatedDto'];
 export type SchemaStatsPoint = components['schemas']['StatsPoint'];
 export type SchemaStatsStep = components['schemas']['StatsStep'];
 export type SchemaStorage = components['schemas']['Storage'];
+export type SchemaStreamActivityDto = components['schemas']['StreamActivityDto'];
 export type SchemaStreamLookup = components['schemas']['StreamLookup'];
+export type SchemaStreamPhaseDto = components['schemas']['StreamPhaseDto'];
 export type SchemaStreamQuality = components['schemas']['StreamQuality'];
+export type SchemaStreamsDto = components['schemas']['StreamsDto'];
 export type SchemaSuggestedAlbumDto = components['schemas']['SuggestedAlbumDto'];
 export type SchemaSuggestedArtistDto = components['schemas']['SuggestedArtistDto'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
@@ -8514,7 +8691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ServerSettingsPage"];
                 };
             };
-            /** @description a value out of range, or a playlist folder that does not exist */
+            /** @description a value out of range, a playlist or download folder that does not exist, or a download pattern that is not one */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10604,6 +10781,77 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    clear_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearDownloads"];
+            };
+        };
+        responses: {
+            /** @description `waiting`: how many went */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadsAsked"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_download_pattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewPattern"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatternPreview"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15750,6 +15998,41 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    streams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamsDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

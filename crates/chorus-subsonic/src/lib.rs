@@ -814,7 +814,10 @@ async fn stream(
         .plan_stream(Media { transcoder: &app.transcoder, discover: &app.discover }, id, user, wish)
         .await
     {
-        Ok(planned) => Ok(playback::http::respond(planned, req).await),
+        Ok(planned) => {
+            let watch = app.discover.streams_board().watch(id);
+            Ok(playback::http::respond(planned, req, Some(watch)).await)
+        }
         Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
         Err(e) => {
             warn!(error = %e, "stream failed");

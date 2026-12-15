@@ -464,6 +464,12 @@ impl Api {
         }
     }
 
+    /// What each playing stream is doing now: resolving at its provider, fetching its bytes,
+    /// or why it failed (the player's waiting words).
+    pub async fn streams(&self) -> Result<chorus_wire::streams::StreamsDto, Failure> {
+        self.get("api/streams").await
+    }
+
     /// The streamed songs being fetched into the library, and what became of them [G-168].
     pub async fn downloads(&self) -> Result<chorus_wire::downloads::DownloadsDto, Failure> {
         self.get("api/downloads").await
@@ -471,7 +477,7 @@ impl Api {
 
     /// Own these songs: the server fetches their files in the background. How many wait now.
     pub async fn ask_downloads(&self, recordings: Vec<RecordingUid>) -> Result<u32, Failure> {
-        let body = chorus_wire::downloads::AskDownloads { recordings };
+        let body = chorus_wire::downloads::AskDownloads { recordings, format: None };
         let asked: chorus_wire::downloads::DownloadsAsked =
             self.send(Method::POST, "api/downloads", Some(&body)).await?;
         Ok(asked.waiting)
@@ -480,6 +486,14 @@ impl Api {
     /// Take a song off that list; a file it already became stays.
     pub async fn forget_download(&self, recording: RecordingUid) -> Result<(), Failure> {
         self.send_empty::<()>(Method::DELETE, &format!("api/downloads/{recording}"), None).await
+    }
+
+    /// Take the finished downloads of one kind off that list (`done` or `failed`). How many went.
+    pub async fn clear_downloads(&self, state: chorus_wire::downloads::DownloadStateDto) -> Result<u32, Failure> {
+        let body = chorus_wire::downloads::ClearDownloads { state };
+        let gone: chorus_wire::downloads::DownloadsAsked =
+            self.send(Method::POST, "api/downloads/clear", Some(&body)).await?;
+        Ok(gone.waiting)
     }
 
     /// The user's copy rules (which copy plays, by format, source or stream; COPY-RULES.md).

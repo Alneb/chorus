@@ -1,0 +1,493 @@
+//! Name patterns: where a song's file goes, made from its facts (docs/design/TAGS-AND-RENAMER.md
+//! §Name patterns). One engine for every writer that names files: the downloads today, the
+//! library reorganiser later (G-193/G-194).
+//!
+//! A pattern is text with fields and optional parts, one folder per `/`:
+//!
+//! ```text
+//! {source}/{albumartist}/{album}[ ({year})]/[{disc}-][{track:02} ]{title}
+//! ```
+//!
+//! * `{field}` is a fact of the song ([`Field`]); `{field:02}` pads a number to two digits.
+//! * `[…]` is left out whole when a field in it has no value (foobar2000's rule): `[ ({year})]`
+//!   gives ` (1997)` or nothing, never ` ()`.
+//! * `/` starts a folder; the last part is the file's name, without its ending.
+//!
+//! Every folder and the name are made safe with [`SafeName`] after the fields are put in, so a
+//! value can never add a folder (`AC/DC` becomes `AC-DC`) and the result is FAT-safe. A pattern
+//! is checked when it is set ([`NamePattern::parse`]): no `..`, no empty folder, known fields
+//! only, a `{title}` in the name, and within the length limits below.
+
+use std::fmt;
+
+use crate::name::SafeName;
+use crate::path::MAX_PATH_UTF16;
+
+/// The longest pattern accepted, in characters.
+pub const MAX_PATTERN_CHARS: usize = 300;
+/// The most folders a pattern may make (the name not counted).
+pub const MAX_FOLDERS: usize = 6;
+/// A folder's longest name, in UTF-16 units (FAT counts so).
+pub const FOLDER_UTF16: usize = 80;
+/// A file name's longest stem: room for an ending and for the `.part` a writer adds meanwhile.
+pub const STEM_UTF16: usize = 72;
+/// What a shortened part keeps at least, when the whole path is too long.
+const SHORTEST: usize = 16;
+/// Room for the file's ending (`.opus`).
+const ENDING: usize = 5;
+/// A field's braces, named so the code's own braces stay balanced for the line-based debt scripts.
+const OPEN: char = '{';
+const CLOSE: char = '}';
+
+crate::wire_enum! {
+    /// A fact a pattern may name. The wire name is what is written between the braces.
+    pub enum Field {
+        /// Where the song came from (a download: its provider's folder, `YTMusic`).
+        Source = "source",
+        /// The album's artist; the song's artist when the album has none.
+        AlbumArtist = "albumartist",
+        Artist = "artist",
+        Album = "album",
+        Title = "title",
+        /// The album's year.
+        Year = "year",
+        /// The disc's number, only on an album of more than one disc.
+        Disc = "disc",
+        /// The song's number on its disc.
+        Track = "track",
+        /// The song's first genre.
+        Genre = "genre",
+    }
+}
+
+impl Field {
+    /// A number, so it can be padded.
+    const fn is_number(self) -> bool {
+        matches!(self, Self::Year | Self::Disc | Self::Track)
+    }
+
+    /// What stands in when a field outside `[…]` has no value (a number stays empty).
+    const fn missing(self) -> &'static str {
+        match self {
+            Self::AlbumArtist | Self::Artist => "Unknown artist",
+            Self::Album => "Unknown album",
+            Self::Title => "Untitled",
+            Self::Source => "Other",
+            Self::Genre => "Unknown genre",
+            Self::Year | Self::Disc | Self::Track => "",
+        }
+    }
+}
+
+/// Why a pattern is refused. Each message says what to change.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PatternError {
+    #[error("the pattern is empty")]
+    Empty,
+    #[error("the pattern is longer than {MAX_PATTERN_CHARS} characters")]
+    TooLong,
+    #[error("the pattern makes more than {MAX_FOLDERS} folders")]
+    TooDeep,
+    #[error("`{{{0}}}` is not a field; use one of {fields}", fields = field_list())]
+    UnknownField(String),
+    #[error("`{0}` is opened and never closed")]
+    Unclosed(char),
+    #[error("`{0}` closes nothing")]
+    Stray(char),
+    #[error("`[…]` can't hold another `[…]` or a `/`")]
+    Nested,
+    #[error("`[…]` needs a field in it, or it is never left out")]
+    GroupWithoutField,
+    #[error("a folder is empty (`//`, or a `/` at the start or the end)")]
+    EmptyFolder,
+    #[error("`.` and `..` are not folder names")]
+    DotFolder,
+    #[error("only a number (year, disc, track) can be padded: `{{{0}:…}}`")]
+    PadOnText(Field),
+    #[error("a padding is one or two digits, as in `{{track:02}}`")]
+    BadPad,
+    #[error("the file's name needs `{{title}}` outside `[…]`, so two songs never share one")]
+    NoTitle,
+}
+
+fn field_list() -> String {
+    Field::ALL.iter().map(|f| format!("{{{f}}}")).collect::<Vec<_>>().join(", ")
+}
+
+/// One piece of a folder or name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Piece {
+    Text(String),
+    Field {
+        field: Field,
+        pad: u8,
+    },
+    /// Left out whole when one of its fields has no value.
+    Optional(Vec<Piece>),
+}
+
+/// A checked pattern. Made only by [`NamePattern::parse`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamePattern {
+    text: String,
+    /// The folders, then the name.
+    parts: Vec<Vec<Piece>>,
+}
+
+/// The facts a pattern is filled with. A `None` or empty value is "no value".
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Facts<'a> {
+    pub source: &'a str,
+    pub album_artist: &'a str,
+    pub artist: &'a str,
+    pub album: &'a str,
+    pub title: &'a str,
+    pub year: Option<u32>,
+    pub disc: Option<u32>,
+    /// How many discs the album has; unknown: a disc above 1 says there are several.
+    pub discs: Option<u32>,
+    pub track: Option<u32>,
+    pub genre: Option<&'a str>,
+}
+
+impl Facts<'_> {
+    /// The value of `field`, `None` when there is none.
+    fn value(&self, field: Field) -> Option<String> {
+        let text = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+        match field {
+            Field::Source => text(self.source),
+            Field::AlbumArtist => text(self.album_artist).or_else(|| text(self.artist)),
+            Field::Artist => text(self.artist),
+            Field::Album => text(self.album),
+            Field::Title => text(self.title),
+            Field::Genre => self.genre.and_then(text),
+            Field::Year => self.year.map(|y| y.to_string()),
+            Field::Track => self.track.map(|n| n.to_string()),
+            Field::Disc => {
+                let several = self.discs.map_or(self.disc.is_some_and(|d| d > 1), |n| n > 1);
+                self.disc.filter(|_| several).map(|d| d.to_string())
+            }
+        }
+    }
+}
+
+/// Where a pattern puts a file: its folders and its name without the ending, each safe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    pub folders: Vec<SafeName>,
+    pub stem: SafeName,
+}
+
+impl Placed {
+    /// As a relative path with `ending`, `/` between the parts (for showing it).
+    pub fn display(&self, ending: &str) -> String {
+        let mut parts: Vec<&str> = self.folders.iter().map(SafeName::as_str).collect();
+        let name = format!("{}.{ending}", self.stem);
+        parts.push(&name);
+        parts.join("/")
+    }
+
+    /// The folders joined, relative.
+    pub fn folder(&self) -> std::path::PathBuf {
+        self.folders.iter().map(SafeName::as_str).collect()
+    }
+
+    /// Shorten the longest parts until the whole path fits [`MAX_PATH_UTF16`] with an ending.
+    fn fit(mut self) -> Self {
+        let length =
+            |p: &Self| p.folders.iter().map(|f| f.utf16_len() + 1).sum::<usize>() + p.stem.utf16_len() + ENDING;
+        while length(&self) > MAX_PATH_UTF16 {
+            let over = length(&self) - MAX_PATH_UTF16;
+            let longest = self.folders.iter_mut().chain(std::iter::once(&mut self.stem)).max_by_key(|p| p.utf16_len());
+            let Some(longest) = longest else { break };
+            let len = longest.utf16_len();
+            if len <= SHORTEST {
+                break;
+            }
+            *longest = longest.truncate_utf16(len.saturating_sub(over).max(SHORTEST));
+        }
+        self
+    }
+}
+
+impl NamePattern {
+    /// Check and take a pattern.
+    ///
+    /// # Errors
+    /// What is wrong with it ([`PatternError`]).
+    pub fn parse(text: &str) -> Result<Self, PatternError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(PatternError::Empty);
+        }
+        if text.chars().count() > MAX_PATTERN_CHARS {
+            return Err(PatternError::TooLong);
+        }
+        let mut reader = Reader { name: Vec::new(), folders: Vec::new(), group: None };
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            reader.take(c, &mut chars)?;
+        }
+        if reader.group.is_some() {
+            return Err(PatternError::Unclosed('['));
+        }
+        let mut parts = reader.folders;
+        parts.push(reader.name);
+        check_parts(&parts)?;
+        Ok(Self { text: text.to_owned(), parts })
+    }
+
+    /// The pattern as written.
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// Where `facts` put a file.
+    pub fn place(&self, facts: &Facts<'_>) -> Placed {
+        let mut parts: Vec<SafeName> = self.parts.iter().map(|p| SafeName::component(&fill(p, facts))).collect();
+        let stem = parts.pop().unwrap_or_else(|| SafeName::component("")).truncate_utf16(STEM_UTF16);
+        let folders = parts.into_iter().map(|f| f.truncate_utf16(FOLDER_UTF16)).collect();
+        Placed { folders, stem }.fit()
+    }
+}
+
+impl fmt::Display for NamePattern {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+/// A pattern read one character at a time.
+struct Reader {
+    /// The part being read (the last one is the name).
+    name: Vec<Piece>,
+    folders: Vec<Vec<Piece>>,
+    /// An open `[`.
+    group: Option<Vec<Piece>>,
+}
+
+type Chars<'a> = std::iter::Peekable<std::str::Chars<'a>>;
+
+impl Reader {
+    fn take(&mut self, c: char, chars: &mut Chars<'_>) -> Result<(), PatternError> {
+        match c {
+            OPEN => self.push(field(chars)?),
+            '[' | '/' if self.group.is_some() => return Err(PatternError::Nested),
+            '[' => self.group = Some(Vec::new()),
+            ']' => {
+                let pieces = self.group.take().ok_or(PatternError::Stray(']'))?;
+                if !pieces.iter().any(|p| matches!(p, Piece::Field { .. })) {
+                    return Err(PatternError::GroupWithoutField);
+                }
+                self.push(Piece::Optional(pieces));
+            }
+            '/' => self.folders.push(std::mem::take(&mut self.name)),
+            CLOSE => return Err(PatternError::Stray(CLOSE)),
+            c => self.push(Piece::Text(c.to_string())),
+        }
+        Ok(())
+    }
+
+    /// Into the open group or the part; a literal character joins the text before it.
+    fn push(&mut self, piece: Piece) {
+        let into = self.group.as_mut().unwrap_or(&mut self.name);
+        if let (Piece::Text(new), Some(Piece::Text(last))) = (&piece, into.last_mut()) {
+            last.push_str(new);
+            return;
+        }
+        into.push(piece);
+    }
+}
+
+/// The rest of a `{field[:pad]}`, after its `{`.
+fn field(chars: &mut Chars<'_>) -> Result<Piece, PatternError> {
+    let mut inside = String::new();
+    loop {
+        match chars.next() {
+            Some(CLOSE) => break,
+            Some(OPEN | '[' | ']' | '/') | None => return Err(PatternError::Unclosed(OPEN)),
+            Some(c) => inside.push(c),
+        }
+    }
+    let (name, pad) = inside.split_once(':').map_or((inside.as_str(), None), |(n, p)| (n, Some(p)));
+    let field = Field::parse(name.trim()).ok_or_else(|| PatternError::UnknownField(name.to_owned()))?;
+    let pad = match pad {
+        None => 0,
+        Some(_) if !field.is_number() => return Err(PatternError::PadOnText(field)),
+        Some(p) if (1..=2).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()) => {
+            p.parse::<u8>().map_err(|_| PatternError::BadPad)?
+        }
+        Some(_) => return Err(PatternError::BadPad),
+    };
+    Ok(Piece::Field { field, pad })
+}
+
+fn check_parts(parts: &[Vec<Piece>]) -> Result<(), PatternError> {
+    if parts.len() > MAX_FOLDERS + 1 {
+        return Err(PatternError::TooDeep);
+    }
+    for part in parts {
+        match part.as_slice() {
+            [] => return Err(PatternError::EmptyFolder),
+            [Piece::Text(t)] if t.trim().is_empty() => return Err(PatternError::EmptyFolder),
+            [Piece::Text(t)] if matches!(t.trim(), "." | "..") => return Err(PatternError::DotFolder),
+            _ => {}
+        }
+    }
+    let name = parts.last().map_or(&[][..], Vec::as_slice);
+    if !name.iter().any(|p| matches!(p, Piece::Field { field: Field::Title, .. })) {
+        return Err(PatternError::NoTitle);
+    }
+    Ok(())
+}
+
+/// One part's text, before it is made safe.
+fn fill(pieces: &[Piece], facts: &Facts<'_>) -> String {
+    let mut out = String::new();
+    for piece in pieces {
+        match piece {
+            Piece::Text(t) => out.push_str(t),
+            Piece::Field { field, pad } => {
+                out.push_str(&facts.value(*field).map_or_else(|| field.missing().to_owned(), |v| padded(&v, *pad)));
+            }
+            Piece::Optional(inner) => {
+                let all = inner.iter().all(|p| match p {
+                    Piece::Field { field, .. } => facts.value(*field).is_some(),
+                    _ => true,
+                });
+                if all {
+                    out.push_str(&fill(inner, facts));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn padded(value: &str, pad: u8) -> String {
+    format!("{value:0>width$}", width = usize::from(pad))
+}
+
+/// A made-up song to show what a pattern does (the settings page's example), on an album of two
+/// discs so `{disc}` shows.
+pub const EXAMPLE: Facts<'static> = Facts {
+    source: "YTMusic",
+    album_artist: "Radiohead",
+    artist: "Radiohead",
+    album: "OK Computer",
+    title: "Exit Music (For a Film)",
+    year: Some(1997),
+    disc: Some(1),
+    discs: Some(2),
+    track: Some(4),
+    genre: Some("Alternative Rock"),
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DEFAULT: &str = "{source}/{albumartist}/{album}[ ({year})]/[{disc}-][{track:02} ]{title}";
+
+    fn song() -> Facts<'static> {
+        Facts {
+            source: "YTMusic",
+            album_artist: "George Harrison",
+            artist: "George Harrison",
+            album: "All Things: Must Pass",
+            title: "What is Life?",
+            year: Some(1970),
+            disc: Some(1),
+            discs: None,
+            track: Some(4),
+            genre: None,
+        }
+    }
+
+    #[test]
+    fn the_default_pattern_files_a_song_as_the_library_is_laid_out() {
+        let p = NamePattern::parse(DEFAULT).unwrap();
+        assert_eq!(
+            p.place(&song()).display("opus"),
+            "YTMusic/George Harrison/All Things- Must Pass (1970)/04 What is Life.opus"
+        );
+        let second = Facts { disc: Some(2), track: Some(1), ..song() };
+        assert_eq!(
+            p.place(&second).display("opus"),
+            "YTMusic/George Harrison/All Things- Must Pass (1970)/2-01 What is Life.opus"
+        );
+        // disc 1 of an album known to have two
+        assert_eq!(
+            p.place(&EXAMPLE).display("m4a"),
+            "YTMusic/Radiohead/OK Computer (1997)/1-04 Exit Music (For a Film).m4a"
+        );
+    }
+
+    #[test]
+    fn an_optional_part_without_its_value_is_left_out_whole() {
+        let p = NamePattern::parse(DEFAULT).unwrap();
+        let bare = Facts { year: None, track: None, disc: None, album_artist: "", ..song() };
+        // the album artist falls back to the song's artist
+        assert_eq!(p.place(&bare).display("m4a"), "YTMusic/George Harrison/All Things- Must Pass/What is Life.m4a");
+        let nothing = Facts { album: "", artist: "", album_artist: "", source: "", ..bare };
+        assert_eq!(p.place(&nothing).display("m4a"), "Other/Unknown artist/Unknown album/What is Life.m4a");
+    }
+
+    #[test]
+    fn a_value_never_makes_a_folder_or_leaves_the_library() {
+        let p = NamePattern::parse("{artist}/{title}").unwrap();
+        let sly = Facts { artist: "../../etc", title: "AC/DC: passwd", ..song() };
+        let placed = p.place(&sly);
+        assert_eq!(placed.folders.len(), 1);
+        assert_eq!(placed.display("mp3"), "..-..-etc/AC-DC- passwd.mp3");
+        let dots = Facts { artist: "..", ..song() };
+        assert_eq!(p.place(&dots).folders[0].as_str(), "_");
+    }
+
+    #[test]
+    fn bad_patterns_are_refused_with_a_reason() {
+        let refused = |text: &str| NamePattern::parse(text).unwrap_err();
+        assert_eq!(refused("  "), PatternError::Empty);
+        assert_eq!(refused("{artist}/../{title}"), PatternError::DotFolder);
+        assert_eq!(refused("/{artist}/{title}"), PatternError::EmptyFolder);
+        assert_eq!(refused("{artist}//{title}"), PatternError::EmptyFolder);
+        assert_eq!(refused("{artist}/{title}/"), PatternError::EmptyFolder);
+        assert_eq!(refused("{band}/{title}"), PatternError::UnknownField("band".into()));
+        assert_eq!(refused("{artist/{title}"), PatternError::Unclosed('{'));
+        assert_eq!(refused("{artist}/[{track} {title}"), PatternError::Unclosed('['));
+        assert_eq!(refused("{artist}/{title}]"), PatternError::Stray(']'));
+        assert_eq!(refused("{artist}}/{title}"), PatternError::Stray('}'));
+        assert_eq!(refused("[{artist}/]{title}"), PatternError::Nested);
+        assert_eq!(refused("[[{year}]]{title}"), PatternError::Nested);
+        assert_eq!(refused("[ - ]{title}"), PatternError::GroupWithoutField);
+        assert_eq!(refused("{artist}/{album}"), PatternError::NoTitle);
+        assert_eq!(refused("{title}/{album}"), PatternError::NoTitle);
+        assert_eq!(refused("{artist}/[{title}]"), PatternError::NoTitle);
+        assert_eq!(refused("{title:02}"), PatternError::PadOnText(Field::Title));
+        assert_eq!(refused("{track:x} {title}"), PatternError::BadPad);
+        assert_eq!(refused("{track:003} {title}"), PatternError::BadPad);
+        assert_eq!(refused(&format!("{}{{title}}", "a/".repeat(7))), PatternError::TooDeep);
+        assert_eq!(refused(&format!("{}{{title}}", "x".repeat(MAX_PATTERN_CHARS))), PatternError::TooLong);
+        assert!(refused("{nope}").to_string().contains("{albumartist}"), "the message lists the fields");
+    }
+
+    #[test]
+    fn a_long_path_is_shortened_to_fit_the_budget() {
+        let p = NamePattern::parse("{artist}/{album}/{album}/{album}/{title}").unwrap();
+        let long = "ü".repeat(200);
+        let huge = Facts { artist: &long, album: &long, title: &long, ..song() };
+        let placed = p.place(&huge);
+        let len = placed.display("opus").encode_utf16().count();
+        assert!(len <= MAX_PATH_UTF16, "{len}");
+        assert!(placed.folders.iter().all(|f| f.as_str().ends_with('…')));
+        assert!(placed.stem.utf16_len() <= STEM_UTF16);
+    }
+
+    #[test]
+    fn a_pattern_keeps_its_text_and_pads_numbers() {
+        let p = NamePattern::parse(" {year:4} {track:3}{title} ").unwrap();
+        assert_eq!(p.as_str(), "{year:4} {track:3}{title}");
+        let early = Facts { year: Some(970), ..song() };
+        assert_eq!(p.place(&early).stem.as_str(), "0970 004What is Life");
+    }
+}

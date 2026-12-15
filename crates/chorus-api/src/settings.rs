@@ -78,6 +78,10 @@ fn server_dto(s: ServerSettings, locks: Vec<SettingLock>) -> ServerSettingsDto {
         library_read_only: s.library_writes.is_read_only(),
         playlist_import_at_scan: s.playlist_import_at_scan,
         stream_cache_gb: s.stream_cache_gb,
+        download_dir: s.download_dir,
+        download_pattern: s.download_pattern.map(|p| p.as_str().to_owned()),
+        download_pattern_default: chorus_domain::download::DEFAULT_PATTERN.to_owned(),
+        download_format: s.download_format,
         locked: locks.into_iter().map(LockedSettingDto::from).collect(),
     }
 }
@@ -130,7 +134,7 @@ pub async fn server_get(
 #[utoipa::path(patch, path = "/api/admin/settings", tag = "admin", operation_id = "set_admin_settings",
     request_body = ServerSettingsPatch,
     security(("device_key" = ["admin"]), ("session" = [])),
-    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range, or a playlist folder that does not exist"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range, a playlist or download folder that does not exist, or a download pattern that is not one"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "a setting locked by a start flag (`--read-only-library`)")))]
 pub async fn server_patch(
     auth: Authed<AdminScope>,
@@ -145,6 +149,12 @@ pub async fn server_patch(
     {
         return Err(ApiError::Invalid(format!("`{d}` is not an existing directory")));
     }
+    // A download folder must be one a scan reaches, or the songs never join the library.
+    let download_dir = body.download_dir.map(|d| d.map(|d| d.trim_end_matches('/').to_owned()));
+    if let Some(Some(d)) = &download_dir {
+        let dirs = state.svc().settings().library_dirs().await.map_err(service_err)?;
+        chorus_services::downloads::folder(&dirs, Some(d)).map_err(|why| ApiError::Invalid(why.to_string()))?;
+    }
     let patch = Patch {
         outbox_interval_secs: body.outbox_interval_secs,
         playlist_sync_secs: body.playlist_sync_secs,
@@ -152,6 +162,9 @@ pub async fn server_patch(
         library_writes: body.library_read_only.map(LibraryWrites::from_read_only),
         playlist_import_at_scan: body.playlist_import_at_scan,
         stream_cache_gb: body.stream_cache_gb,
+        download_dir,
+        download_pattern: body.download_pattern,
+        download_format: body.download_format,
     };
     state.svc().settings().set_server_settings(patch, &actor).await.map_err(service_err)?;
     apply_live(&state).await?;
