@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 17:49:33 CET
+Last regenerated: 2026-12-15 21:16:53 CET
 
 ## Summary
 
-- Commits: 933
+- Commits: 940
 - Branch: work/identification
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
@@ -13,16 +13,35 @@ Last regenerated: 2026-12-15 17:49:33 CET
 ## Graph
 
 ```
-* 27eefd9e 2026-12-15 alneb  (HEAD -> work/identification) feat(web): each playlist remembers its own sort order
-* c6c85528 2026-12-15 alneb  (origin/work/downloads-review-fixes) docs: history
-* 6aaae292 2026-12-15 alneb  chore(services): two clippy findings
-* 06e65715 2026-12-15 alneb  chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
-* e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
-* 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
-* d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
-* 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
-* 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
-| * 2aafe7a9 2026-12-15 alneb  (origin/work/server-review-fixes) docs: history
+* dcb8e2a6 2026-12-15 alneb  (HEAD -> work/identification) feat(web): Tidy up shows both sides of every question, answers alike ones together, and works by keyboard and on a phone
+* 96faaa08 2026-12-15 alneb  feat(curation): "Is this album that MusicBrainz release?" is decided like any other question
+* 1294e064 2026-12-15 alneb  fix(matching): how often a song is played no longer decides, and a concert isn't the studio take
+* feb41f42 2026-12-15 alneb  feat(scrobbles): honest progress for songs played elsewhere
+* e138d5e4 2026-12-15 alneb  fix(scrobbles): the backlog of unidentified songs drains
+* 473d62b8 2026-12-15 alneb  (origin/work/identification) feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
+| * b55b8bda 2026-12-15 alneb  (origin/work/server-review-fixes) docs: history
+| *   2e8dff13 2026-12-15 alneb  Merge main: each playlist remembers its own sort order
+| |\  
+| |/  
+|/|   
+* | 65f73603 2026-12-15 alneb  docs: history
+* | 27eefd9e 2026-12-15 alneb  feat(web): each playlist remembers its own sort order
+| * cf057d2d 2026-12-15 alneb  docs: history
+| *   a41216f9 2026-12-15 alneb  Merge main: downloads and loading streams pushed live, origins ranked by who set them
+| |\  
+| |/  
+|/|   
+* | c6c85528 2026-12-15 alneb  (origin/work/downloads-review-fixes) docs: history
+* | 6aaae292 2026-12-15 alneb  chore(services): two clippy findings
+* | 06e65715 2026-12-15 alneb  chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
+* | e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
+* | 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
+* | d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
+* | 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
+* | 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
+| * 80d3d320 2026-12-15 alneb  docs: history
+| * 68c67508 2026-12-15 alneb  test: clippy's naming and loop lints in the new tests
+| * 2aafe7a9 2026-12-15 alneb  docs: history
 | * 71103a54 2026-12-15 alneb  test(scans): the slot test lets go of the progress channel before the next start
 | * c2f5baf3 2026-12-15 alneb  docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
 | * 84219b0d 2026-12-15 alneb  fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
@@ -1114,6 +1133,146 @@ Last regenerated: 2026-12-15 17:49:33 CET
 ```
 
 ## Commits with stats
+
+### dcb8e2a6 — feat(web): Tidy up shows both sides of every question, answers alike ones together, and works by keyboard and on a phone
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/src/curation.rs    |   7 +-
+ crates/chorus-wire/src/curation.rs   |   2 +
+ docs/api/openapi.json                |   7 ++
+ web/src/lib/api/schema.ts            |   2 +
+ web/src/lib/curation.svelte.ts       |   2 +
+ web/src/lib/questions.test.ts        |  31 ++++++
+ web/src/lib/questions.ts             |  72 +++++++++++++
+ web/src/lib/tidy.ts                  |  10 +-
+ web/src/lib/ui/tidy/Proposal.svelte  |  42 ++++++++
+ web/src/lib/ui/tidy/Question.svelte  |  85 +++++++++++++++
+ web/src/lib/ui/tidy/Questions.svelte | 198 ++++++++++++++++++++++++++---------
+ web/src/lib/ui/tidy/Side.svelte      | 104 ++++++++++++++++++
+ 12 files changed, 502 insertions(+), 60 deletions(-)
+
+### 96faaa08 — feat(curation): "Is this album that MusicBrainz release?" is decided like any other question
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/src/curation.rs        |  27 ++++++--
+ crates/chorus-api/src/metadata.rs        |   2 +-
+ crates/chorus-client-core/src/journal.rs |   7 +-
+ crates/chorus-domain/src/curation.rs     |  10 +++
+ crates/chorus-services/src/model.rs      |   4 +-
+ crates/chorus-store/src/journal.rs       |   8 ++-
+ crates/chorus-store/src/merge.rs         |   1 +
+ crates/chorus-store/src/review.rs        |  62 ++++++++++++++++--
+ crates/chorus-store/src/source_link.rs   |  57 ++++++++++++++--
+ crates/chorus-wire/src/curation.rs       |  28 +++++++-
+ docs/api/openapi.json                    | 108 ++++++++++++++++++++++++++++++-
+ web/src/lib/api/schema.ts                |  42 +++++++++++-
+ 12 files changed, 329 insertions(+), 27 deletions(-)
+
+### 1294e064 — fix(matching): how often a song is played no longer decides, and a concert isn't the studio take
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-domain/src/matching.rs            | 49 +++++++++++++++++++++++--
+ crates/chorus-domain/src/stream_evidence.rs     |  1 -
+ crates/chorus-domain/src/stream_match/mod.rs    | 24 ++++--------
+ crates/chorus-domain/src/stream_match/tests.rs  | 19 ++++------
+ crates/chorus-providers/examples/search_eval.rs |  1 -
+ crates/chorus-services/src/discover/identify.rs |  1 -
+ docs/design/METADATA.md                         |  6 +--
+ 7 files changed, 64 insertions(+), 37 deletions(-)
+
+### feb41f42 — feat(scrobbles): honest progress for songs played elsewhere
+
+- Author: alneb
+- Date: 2026-12-15
+
+ ...d9f13fd0435dfa4855f2432424baf38f1cd4cb1166.json | 47 +++++++++++
+ ...d99233a2dda72f37db15d3a67e8a8b73df52cd439.json} |  6 +-
+ ...6eb6ed17b391d5885f65da000f41d4e476ad76181.json} |  6 +-
+ ...de62d27f5c3f57a4917a18f63c7f858c2a69dd03bf.json | 21 -----
+ crates/chorus-api/src/links.rs                     | 31 +++++--
+ crates/chorus-api/src/playlists.rs                 |  2 +-
+ crates/chorus-api/src/whole.rs                     |  2 +-
+ crates/chorus-api/tests/it/common/mod.rs           |  6 ++
+ crates/chorus-api/tests/it/links.rs                | 19 ++++-
+ crates/chorus-api/tests/it/playlists.rs            |  4 +-
+ crates/chorus-domain/src/link.rs                   | 33 +++++++-
+ crates/chorus-domain/src/openapi.rs                |  1 +
+ crates/chorus-server/src/discover.rs               | 15 ++--
+ crates/chorus-server/src/listens_cmd.rs            |  8 +-
+ crates/chorus-services/src/discover/identify.rs    | 12 ++-
+ crates/chorus-services/src/playlists.rs            |  9 +-
+ crates/chorus-services/src/scrobble/links.rs       | 11 ++-
+ crates/chorus-services/src/scrobble/links_tests.rs |  8 +-
+ crates/chorus-services/src/scrobble/streams.rs     |  1 +
+ crates/chorus-services/src/whole/save.rs           |  2 +-
+ crates/chorus-store/src/lib.rs                     |  2 +-
+ crates/chorus-store/src/links.rs                   | 96 +++++++++++++++++-----
+ crates/chorus-store/src/playlist.rs                | 12 +--
+ crates/chorus-wire/src/links.rs                    | 20 ++++-
+ docs/api/openapi.json                              | 79 +++++++++++++++++-
+ web/src/lib/api/schema.ts                          | 35 +++++++-
+ web/src/pages/Links.svelte                         | 80 ++++++++++++++----
+ 27 files changed, 457 insertions(+), 111 deletions(-)
+
+### e138d5e4 — fix(scrobbles): the backlog of unidentified songs drains
+
+- Author: alneb
+- Date: 2026-12-15
+
+ ...0233c53e4520e4719a4ffd75a71abd15c2effe231.json} |  6 +--
+ ...013cdff1c6062302e343da4a8b135e5a5cf485462.json} |  4 +-
+ crates/chorus-api/tests/it/links.rs                |  6 +--
+ crates/chorus-server/src/discover.rs               |  7 ++-
+ crates/chorus-server/src/musicbrainz.rs            |  9 ++--
+ crates/chorus-services/src/scrobble/links_tests.rs | 52 ++++++++++++++++++++--
+ crates/chorus-services/src/scrobble/musicbrainz.rs |  8 ++++
+ crates/chorus-services/src/scrobble/streams.rs     |  9 ++--
+ crates/chorus-store/src/lib.rs                     |  2 +-
+ crates/chorus-store/src/links.rs                   | 12 ++---
+ crates/chorus-store/src/listen_lookup.rs           | 31 +++++++++----
+ 11 files changed, 109 insertions(+), 37 deletions(-)
+
+### 473d62b8 — feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
+
+- Author: alneb
+- Date: 2026-12-15
+
+ ...acef15f0939ae0a6d38a5d1375b3661a7eac440e3.json} |   8 +-
+ ...572760b4f22a4680d762a602aea4a20eca03787994.json |  12 ++
+ ...ced657809a6a8396829c63fc0515ab9f0b1b605473.json |  33 ++++
+ ...a86c0043757348e036a4dbcb9e98c878e4e6f3cffb.json |  33 ----
+ ...a7d2c218643e1149ba14cab428195f6317773ac1a.json} |  11 +-
+ ...5bbc925d3ed31a16702e6907def351ad8177f2577a.json |  38 ++++
+ crates/chorus-client-core/src/journal.rs           |   2 +
+ crates/chorus-domain/src/identity.rs               | 220 ++++++++++++++++++---
+ crates/chorus-domain/src/stream_match/mod.rs       |  18 +-
+ crates/chorus-domain/src/title.rs                  |  47 ++++-
+ .../chorus-domain/tests/it/catalogue_link_cases.rs |   3 +-
+ crates/chorus-metadata/src/rules/mod.rs            |   7 +-
+ crates/chorus-metadata/src/rules/recording.rs      |   3 +-
+ crates/chorus-metadata/src/rules/release.rs        |  71 +++++--
+ crates/chorus-services/src/metadata/matching.rs    |   2 +
+ crates/chorus-services/src/scanner.rs              |   1 +
+ crates/chorus-store/src/identify.rs                | 192 +++++++++++++++---
+ crates/chorus-store/src/merge.rs                   |  11 +-
+ crates/chorus-store/src/release_facts.rs           |  15 +-
+ crates/chorus-store/src/remote.rs                  |  33 +++-
+ crates/chorus-store/src/source_link.rs             |   4 +-
+ 21 files changed, 621 insertions(+), 143 deletions(-)
+
+### 65f73603 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 1854 +++++++++++++++++++------------------------------------
+ 1 file changed, 633 insertions(+), 1221 deletions(-)
 
 ### 27eefd9e — feat(web): each playlist remembers its own sort order
 
@@ -15332,6 +15491,6 @@ Last regenerated: 2026-12-15 17:49:33 CET
 ## Working tree status at generation time
 
 ```
-## work/identification
+## work/identification...origin/work/identification [adelante 5]
  M docs/HISTORY.md
 ```
