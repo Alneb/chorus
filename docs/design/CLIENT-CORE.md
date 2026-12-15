@@ -92,9 +92,9 @@ Implements SYNC.md's client side. One pass:
    | `Device`, `Listen`, `Playlist`, `AlbumStar`, `ArtistStar`, `Request` | not mirrored in M3: skipped, the cursor still advances (named in the match so each is a decision, not an accident) |
 
    Actions are de-duplicated per page (a scan's 500 `Assets` changes on one album make one request).
-4. **Fetch** the planned objects (at most 8 requests in flight). A 404 on a refetch means "gone since": it becomes a delete.
+4. **Fetch** the planned objects (at most 8 requests in flight). A 404 on a refetch means "gone since": it becomes a delete. A request failing with `Retry` (429, 5xx, a cut connection) is asked again in place (250 ms doubling to 5 s, six times) before the pass gives up: a page's refetch is a burst of documents and can cross a proxy's per-IP rate limit, and failing the page threw its work away and asked for the same cursor again.
 5. **Apply** every write **and the new cursor in one SQLite transaction**. A crash anywhere before the commit leaves the old cursor, so the pass repeats; nothing is half-applied.
-6. `more: true` → go to 2 at once. `reset: true` → record the returned cursor, snapshot, continue.
+6. `more: true` → go to 2 at once; when the mirror is more than 2,000 changes behind (`latest - cursor`) it snapshots instead, because replaying each change refetches its documents one by one while a snapshot copies the library in bulk pages. `reset: true` → record the returned cursor, snapshot, continue.
 
 **The snapshot** is three keyset walks, each in id order and a page (500) per transaction: `GET /api/library/artists?after=`, `/albums?after=`, `/tracks?after=` (`next` names the following page's `after`; absent on the last). On the real library that is about 2 + 2 + 26 requests, where the first design (album lists by offset, then every album page) needed ~830.
 - **Why keyset, not offsets:** with offsets, a row deleted on the server between two pages shifts the next page by one and a row is skipped; if no change names that row's album, nothing ever sends it again. Keyset pages start after an id, so a deletion can't shift them. Test `a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy` deletes a track between the first and second tracks page; mutated to offsets, it fails by missing exactly the predicted track.
@@ -575,3 +575,4 @@ _Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009;
 _Updated after session-017 — 2026-12-12 (genre reads)._
 _Updated after session-017 — 2026-12-13 (the Discover home; albums and artists in full; like_all)._
 _Updated in session-020 — 2026-12-14 (downloads clear and pattern preview; stream loading feedback)._
+_Updated in session-026 — 2026-12-15 (a page's Retry failures are asked again in place; far-behind mirrors snapshot)._
