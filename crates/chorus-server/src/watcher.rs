@@ -1,24 +1,35 @@
 //! The library watcher: a scan follows the files instead of waiting for a restart or a person
-//! (owner, 2026-12-14). Every enabled library directory is watched recursively; a burst of changes
-//! (a download, a move, a reorganisation) becomes one scan after the library has been quiet for a
-//! moment, so a copy of 6,000 files is not 6,000 scans. Scans never overlap: a change seen while one
-//! runs gets one more scan after it, since the walk may have passed the file already.
+//! (owner, 2026-12-14; design/API-CURATION.md §Scans, "Watching the files"). Every enabled library
+//! directory is watched recursively; a burst of changes (a download, a move, a reorganisation)
+//! becomes one scan once the library has been quiet for a moment, so a copy of 6,000 files is not
+//! 6,000 scans. Scans never overlap: a change seen while one runs gets one more after it, since the
+//! walk may have passed the file already.
 //!
-//! The watched set is re-read from the store: an admin adding, removing, pausing or enabling a
-//! directory (or a disk being mounted) is picked up within [`SYNC`] and after every scan.
+//! What counts ([`Scope::signal`]): a file a scan reads once it is closed after writing, moved in or
+//! removed; any directory created, moved or removed (its name says nothing: "Vol. 2" and "R.E.M."
+//! look like extensions); and an overflowed event queue (changes were lost, so a scan finds them).
+//! A file growing, being read or changing its metadata never counts, nor do tools' hidden entries
+//! (`.stfolder`, `.tuna-incoming`) or chorus's own playlist folder, which the mirror writes.
 //!
-//! Only files a scan reads count ([`chorus_services::scanner::watched`]): audio, sidecar lyrics and
-//! pictures, and playlist files, outside tool directories such as `.stfolder` and `.tuna-incoming`.
+//! The watched set follows the store ([`SYNC`], and after every scan): an admin adding, removing,
+//! pausing or enabling a directory. Each directory is watched as the device and inode it was, so a
+//! disk mounted again or a directory made again is watched afresh; one that comes back holding
+//! files gets a scan. Network file systems (NFS, SMB/CIFS) send no events for changes made on other
+//! machines: there, only the start-up scan and the ones a person asks for see them [G-092].
 
-use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
-use chorus_services::scanner::watched;
+use chorus_services::playlist_files::places::Places;
+use chorus_services::scanner::{Entry, watched};
 use chorus_services::scans::Scans;
 use chorus_store::Store;
-use notify::{Event, EventKind, RecursiveMode, Watcher as _};
-use tokio::sync::{mpsc, watch};
+use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 
@@ -26,8 +37,11 @@ use tracing::{debug, info, warn};
 const QUIET: Duration = Duration::from_secs(3);
 /// A burst is not held back longer than this, even while files keep arriving.
 const MOST: Duration = Duration::from_secs(30);
-/// How often the watched directories are checked against the store's enabled ones.
+/// How often the watched directories are checked against the store's enabled ones and the disk.
 const SYNC: Duration = Duration::from_secs(60);
+/// How long stopping waits for the task: setting up a recursive watch of a big library can't be
+/// interrupted, and a server must stop anyway.
+const STOP_WAIT: Duration = Duration::from_secs(10);
 
 /// The library watcher, stopped with the server.
 #[derive(Debug)]
@@ -42,175 +56,485 @@ impl Watcher {
         Self::with_times(store, scans, QUIET, MOST)
     }
 
-    /// [`Self::start`] with the batch and hold-back windows given (tests use short ones).
+    /// [`Self::start`] with the quiet and hold-back windows given (tests use short ones).
     pub(crate) fn with_times(store: Store, scans: Scans, quiet: Duration, most: Duration) -> Self {
         let (stop, stopped) = watch::channel(false);
         let task = tokio::spawn(async move {
-            if let Err(e) = run(store, scans, quiet, most, stopped).await {
+            if let Err(e) = run(store, scans, Times { quiet, most }, stopped).await {
                 warn!(error = %e, "the library watcher stopped");
             }
         });
         Self { stop, task }
     }
 
+    /// Stop watching; a scan already started goes on. Waits at most [`STOP_WAIT`].
     pub async fn stop(self) {
         let _ = self.stop.send(true);
-        let _ = self.task.await;
+        let abort = self.task.abort_handle();
+        if tokio::time::timeout(STOP_WAIT, self.task).await.is_err() {
+            abort.abort();
+            warn!("the library watcher did not stop in time: left behind");
+        }
     }
 }
 
-async fn run(
-    store: Store,
-    scans: Scans,
+#[derive(Debug, Clone, Copy)]
+struct Times {
     quiet: Duration,
     most: Duration,
-    mut stopped: watch::Receiver<bool>,
-) -> anyhow::Result<()> {
-    let (changed, mut events) = mpsc::unbounded_channel::<PathBuf>();
-    let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| match result {
-        Ok(event) if !matches!(event.kind, EventKind::Access(_)) => {
-            for path in event.paths {
-                let _ = changed.send(path);
-            }
-        }
-        Ok(_) => {}
-        Err(e) => warn!(error = %e, "watching the library"),
-    })?;
-    let mut roots = BTreeSet::new();
-    sync(&store, &mut watcher, &mut roots).await;
+}
+
+async fn run(store: Store, scans: Scans, times: Times, mut stopped: watch::Receiver<bool>) -> anyhow::Result<()> {
+    let shared = Arc::new(Shared::default());
+    let handler = {
+        let shared = Arc::clone(&shared);
+        move |event: notify::Result<Event>| shared.take(event)
+    };
+    // Links are not followed: the scan doesn't follow them either.
+    let watcher = RecommendedWatcher::new(handler, notify::Config::default().with_follow_symlinks(false))?;
+    let mut watched_roots = Watches { watcher: Arc::new(Mutex::new(watcher)), roots: BTreeMap::new() };
+    // The start-up scan (`--scan`) covers what is there now.
+    watched_roots.sync(&store, &shared, false).await;
     let mut ticker = tokio::time::interval(SYNC);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     ticker.tick().await; // the first tick is immediate
     loop {
-        tokio::select! {
-            _ = stopped.changed() => break,
-            _ = ticker.tick() => sync(&store, &mut watcher, &mut roots).await,
-            Some(path) = events.recv() => {
-                if !roots.iter().any(|root| watched(root, &path)) {
-                    continue;
-                }
-                debug!(path = %path.display(), "the library changed");
-                batch(&mut events, quiet, most).await;
-                follow(&scans).await;
-            }
+        let due = tokio::select! {
+            _ = stopped.changed() => return Ok(()),
+            _ = ticker.tick() => true,
+            () = shared.wake.notified() => false,
+        };
+        let resync = shared.resync.swap(false, Ordering::AcqRel);
+        if (due || resync) && watched_roots.sync(&store, &shared, resync).await {
+            shared.dirty.store(true, Ordering::Release);
+        }
+        if !shared.dirty.load(Ordering::Acquire) {
+            continue;
+        }
+        if !settle(&shared, times, &mut stopped).await || !scan(&scans, &mut stopped).await {
+            return Ok(());
+        }
+        // A directory may have come or gone while the scan ran.
+        if watched_roots.sync(&store, &shared, false).await {
+            shared.dirty.store(true, Ordering::Release);
         }
     }
-    Ok(())
 }
 
 /// Wait until the burst is over: `quiet` without another change, or `most` since it began.
-async fn batch(events: &mut mpsc::UnboundedReceiver<PathBuf>, quiet: Duration, most: Duration) {
+/// `false`: the watcher was stopped meanwhile.
+async fn settle(shared: &Shared, times: Times, stopped: &mut watch::Receiver<bool>) -> bool {
     let began = Instant::now();
+    shared.dirty.store(false, Ordering::Release);
     loop {
-        let left = most.saturating_sub(began.elapsed());
+        let left = times.most.saturating_sub(began.elapsed());
         if left.is_zero() {
-            return;
+            return true;
         }
-        match tokio::time::timeout(quiet.min(left), events.recv()).await {
-            Ok(Some(_)) => {}
-            Ok(None) | Err(_) => return,
+        tokio::select! {
+            _ = stopped.changed() => return false,
+            () = tokio::time::sleep(times.quiet.min(left)) => {}
+        }
+        if !shared.dirty.swap(false, Ordering::AcqRel) {
+            return true;
         }
     }
 }
 
-/// One scan for this burst. A scan already running is waited out, then one more starts: the
-/// changes may have come after its walk passed them.
-async fn follow(scans: &Scans) {
-    for _ in 0..2 {
-        if scans.start().is_ok() {
+/// One scan for this burst, then wait for it to end. A scan already running (a person's, a
+/// download's) is waited out first: the changes may have come after its walk passed them.
+/// `false`: the watcher was stopped meanwhile.
+async fn scan(scans: &Scans, stopped: &mut watch::Receiver<bool>) -> bool {
+    loop {
+        let started = scans.start().is_ok();
+        if started {
             info!("the library changed: a scan started");
-            return;
         }
-        // Refused (`AlreadyRunning`): wait for that scan, then start one for the changes it missed.
         let mut progress = scans.subscribe();
-        if progress.wait_for(Option::is_none).await.is_err() {
-            return;
+        // Mapped to a bool inside, so the channel's read guard never lives across a wait.
+        let ended = async { progress.wait_for(Option::is_none).await.is_ok() };
+        tokio::select! {
+            _ = stopped.changed() => return false,
+            ok = ended => {
+                if !ok {
+                    return true;
+                }
+            }
+        }
+        if started {
+            return true;
         }
     }
-    warn!("the library changed again while a scan kept starting: the next change will bring one");
 }
 
-/// Make the watches match the enabled library directories (a new, removed, paused or mounted one).
-async fn sync(store: &Store, watcher: &mut notify::RecommendedWatcher, roots: &mut BTreeSet<PathBuf>) {
-    let dirs = match store.library_dirs().await {
-        Ok(dirs) => dirs,
-        Err(e) => {
-            warn!(error = %e, "can't read the library directories to watch");
-            return;
-        }
-    };
-    let wanted: BTreeSet<PathBuf> =
-        dirs.into_iter().filter(|d| d.enabled).map(|d| PathBuf::from(d.path)).filter(|p| p.is_dir()).collect();
-    for gone in roots.difference(&wanted).cloned().collect::<Vec<_>>() {
-        let _ = watcher.unwatch(&gone);
-        roots.remove(&gone);
-        info!(dir = %gone.display(), "not watching a library directory any more");
-    }
-    for new in wanted.difference(roots).cloned().collect::<Vec<_>>() {
-        match watcher.watch(&new, RecursiveMode::Recursive) {
-            Ok(()) => {
-                info!(dir = %new.display(), "watching a library directory");
-                roots.insert(new);
+/// What notify's thread and the loop share.
+#[derive(Debug, Default)]
+struct Shared {
+    /// A change a scan must see came since the last look.
+    dirty: AtomicBool,
+    /// A watched directory itself moved or went away: the watches are checked at once.
+    resync: AtomicBool,
+    wake: Notify,
+    scope: RwLock<Scope>,
+}
+
+impl Shared {
+    /// One event, on notify's thread.
+    fn take(&self, event: notify::Result<Event>) {
+        let event = match event {
+            Ok(e) => e,
+            Err(e) => {
+                warn!(error = %e, "watching the library");
+                return;
             }
-            Err(e) => warn!(dir = %new.display(), error = %e, "can't watch a library directory"),
+        };
+        let signal = self.scope.read().unwrap_or_else(PoisonError::into_inner).signal(&event);
+        match signal {
+            None => return,
+            Some(Signal::Change) => {
+                debug!(paths = ?event.paths, kind = ?event.kind, "the library changed");
+                self.dirty.store(true, Ordering::Release);
+            }
+            Some(Signal::Root) => {
+                info!(paths = ?event.paths, "a library directory moved or went away");
+                self.resync.store(true, Ordering::Release);
+            }
+        }
+        self.wake.notify_one();
+    }
+}
+
+/// What an event asks of the loop; the stronger one wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Signal {
+    /// Something a scan must see changed.
+    Change,
+    /// A watched directory itself moved or went away.
+    Root,
+}
+
+/// What is watched now: the library directories, and the folders inside them that never count.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Scope {
+    roots: Vec<PathBuf>,
+    /// chorus's own playlist folder (`Places::playlists`): the mirror writes there, and a scan's
+    /// playlist import skips it.
+    skip: Vec<PathBuf>,
+}
+
+impl Scope {
+    fn signal(&self, event: &Event) -> Option<Signal> {
+        // The kernel's queue overflowed: changes were lost, and only a scan finds them.
+        if event.need_rescan() {
+            return Some(Signal::Change);
+        }
+        event.paths.iter().filter_map(|p| self.signal_of(event.kind, p)).max()
+    }
+
+    fn signal_of(&self, kind: EventKind, path: &Path) -> Option<Signal> {
+        if self.roots.iter().any(|r| r == path) {
+            let gone = matches!(kind, EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)));
+            return gone.then_some(Signal::Root);
+        }
+        let root = self.roots.iter().find(|r| path.starts_with(r))?;
+        if self.skip.iter().any(|s| path.starts_with(s)) {
+            return None;
+        }
+        watched(root, path, entry_of(kind, path)?).then_some(Signal::Change)
+    }
+}
+
+/// The entry an event is about, or `None` for an event that never needs a scan. A file counts
+/// when it is closed after writing, not when it is created or while it grows, so a slow copy is
+/// not read half-written; a directory counts as soon as it appears or goes.
+fn entry_of(kind: EventKind, path: &Path) -> Option<Entry> {
+    match kind {
+        EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder) => Some(Entry::Dir),
+        EventKind::Remove(RemoveKind::File) | EventKind::Access(AccessKind::Close(AccessMode::Write)) => {
+            Some(Entry::File)
+        }
+        EventKind::Create(CreateKind::File) => None,
+        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) => Some(look(path)),
+        _ => None,
+    }
+}
+
+/// What is at `path` now, without following a link (the scan doesn't).
+fn look(path: &Path) -> Entry {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.is_dir() => Entry::Dir,
+        Ok(_) => Entry::File,
+        Err(_) => Entry::Gone,
+    }
+}
+
+/// A directory as it was watched: its device and inode. A disk mounted again, or a directory
+/// removed and made again, is another one, and its old watch is gone with the old one.
+type Ident = (u64, u64);
+
+#[cfg(unix)]
+fn ident(path: &Path) -> Option<Ident> {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::metadata(path).ok().filter(std::fs::Metadata::is_dir).map(|m| (m.dev(), m.ino()))
+}
+
+#[cfg(not(unix))]
+fn ident(path: &Path) -> Option<Ident> {
+    path.is_dir().then_some((0, 0))
+}
+
+/// The watched library directories.
+struct Watches {
+    watcher: Arc<Mutex<RecommendedWatcher>>,
+    roots: BTreeMap<PathBuf, Ident>,
+}
+
+impl Watches {
+    /// Make the watches match the enabled library directories as the disk has them now; with
+    /// `again`, every directory is watched afresh (one moved or went away: a directory made again
+    /// at once may have the same inode). `true`: a directory came (back) holding files, which a
+    /// scan should see.
+    async fn sync(&mut self, store: &Store, shared: &Shared, again: bool) -> bool {
+        let wanted: Vec<PathBuf> = match store.library_dirs().await {
+            Ok(dirs) => dirs.into_iter().filter(|d| d.enabled).map(|d| PathBuf::from(d.path)).collect(),
+            Err(e) => {
+                warn!(error = %e, "can't read the library directories to watch");
+                return false;
+            }
+        };
+        let skip = match Places::configured(store).await {
+            Ok(places) => places.map(|p| p.playlists().to_path_buf()).into_iter().collect(),
+            Err(e) => {
+                warn!(error = %e, "can't read the playlist folder: changes there count");
+                Vec::new()
+            }
+        };
+        // Stat calls and a recursive watch (one inotify watch per folder) block: off the runtime.
+        let (watcher, mut roots) = (Arc::clone(&self.watcher), std::mem::take(&mut self.roots));
+        let synced = tokio::task::spawn_blocking(move || {
+            let mut watcher = watcher.lock().unwrap_or_else(PoisonError::into_inner);
+            let came = rewatch(&mut *watcher, &mut roots, &wanted, again);
+            (roots, came)
+        })
+        .await;
+        let came = match synced {
+            Ok((roots, came)) => {
+                self.roots = roots;
+                came
+            }
+            // The roots are forgotten: the next sync watches them again.
+            Err(e) => {
+                warn!(error = %e, "syncing the library watches failed");
+                false
+            }
+        };
+        let roots = self.roots.keys().cloned().collect();
+        *shared.scope.write().unwrap_or_else(PoisonError::into_inner) = Scope { roots, skip };
+        came
+    }
+}
+
+/// [`Watches::sync`]'s blocking half: unwatch what isn't wanted or isn't the directory it was
+/// (every one, `again`), watch what is wanted and there. `true`: a directory (re)watched holds files.
+fn rewatch(
+    watcher: &mut impl notify::Watcher,
+    roots: &mut BTreeMap<PathBuf, Ident>,
+    wanted: &[PathBuf],
+    again: bool,
+) -> bool {
+    roots.retain(|dir, _| {
+        let keep = wanted.contains(dir);
+        if !keep {
+            let _ = watcher.unwatch(dir);
+            info!(dir = %dir.display(), "not watching a library directory any more");
+        }
+        keep
+    });
+    let mut came = false;
+    for dir in wanted {
+        let (was, now) = (roots.get(dir).copied(), ident(dir));
+        if now.is_some() && now == was && !again {
+            continue;
+        }
+        if was.is_some() {
+            // notify may have dropped it already (the directory went away): nothing to undo then.
+            let _ = watcher.unwatch(dir);
+            roots.remove(dir);
+            info!(dir = %dir.display(), "a library directory is watched afresh (moved, removed or remounted)");
+        }
+        let Some(now) = now else { continue };
+        match watcher.watch(dir, RecursiveMode::Recursive) {
+            Ok(()) => {
+                info!(dir = %dir.display(), "watching a library directory");
+                came |= std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some());
+                roots.insert(dir.clone(), now);
+            }
+            Err(e) => warn!(dir = %dir.display(), error = %e, "can't watch a library directory"),
         }
     }
+    came
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use chorus_services::hearing::Ears;
     use chorus_services::scans::Scans;
+    use chorus_services::testutil::wav;
     use chorus_store::StoreOptions;
+    use notify::event::{Flag, RenameMode};
 
     use super::*;
 
-    /// A short silent mono WAV (untagged: its facts come from the path).
-    fn wav(path: &Path) {
-        let (rate, data) = (8_000_u32, 1_600_u32);
-        let mut w = Vec::with_capacity(44 + data as usize);
-        w.extend_from_slice(b"RIFF");
-        w.extend_from_slice(&(36 + data).to_le_bytes());
-        w.extend_from_slice(b"WAVEfmt ");
-        w.extend_from_slice(&16_u32.to_le_bytes());
-        w.extend_from_slice(&1_u16.to_le_bytes()); // PCM
-        w.extend_from_slice(&1_u16.to_le_bytes()); // mono
-        w.extend_from_slice(&rate.to_le_bytes());
-        w.extend_from_slice(&(rate * 2).to_le_bytes());
-        w.extend_from_slice(&2_u16.to_le_bytes());
-        w.extend_from_slice(&16_u16.to_le_bytes());
-        w.extend_from_slice(b"data");
-        w.extend_from_slice(&data.to_le_bytes());
-        w.resize(44 + data as usize, 0);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, w).unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_new_song_in_a_watched_directory_is_scanned() {
-        let tmp = tempfile::tempdir().unwrap();
-        let store = Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap();
-        let library = tmp.path().join("Music");
+    /// A store with one library directory, `Music/`, and a scan handle.
+    async fn library(tmp: &Path) -> (Store, Scans, PathBuf) {
+        let store = Store::open(&tmp.join("c.db"), &StoreOptions::default()).await.unwrap();
+        let library = tmp.join("Music");
         std::fs::create_dir_all(&library).unwrap();
         store.seed_library_dir(&library.to_string_lossy()).await.unwrap();
-        let scans = Scans::with_ears(store.clone(), Ears::default());
-        let watcher =
-            Watcher::with_times(store.clone(), scans.clone(), Duration::from_millis(100), Duration::from_secs(2));
-        // Let the recursive watch be installed before the file appears.
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        wav(&library.join("Artist/Album/01 Song.wav"));
-        let found = tokio::time::timeout(Duration::from_secs(20), async {
+        (store.clone(), Scans::with_ears(store, Ears::default()), library)
+    }
+
+    /// The scans that ran, one entry per idle → running change of the progress channel (a scan
+    /// publishes its starting request, then each stage of each directory, all as one).
+    fn record_scans(scans: &Scans) -> Arc<Mutex<Vec<i64>>> {
+        let (seen, mut progress) = (Arc::new(Mutex::new(Vec::new())), scans.subscribe());
+        let out = Arc::clone(&seen);
+        tokio::spawn(async move {
+            let mut running = false;
             loop {
-                if !store.tracks_page(10, 0).await.unwrap().is_empty() {
-                    return true;
+                match *progress.borrow_and_update() {
+                    Some(p) if !running => {
+                        running = true;
+                        out.lock().unwrap().push(p.started_at.0);
+                    }
+                    None => running = false,
+                    Some(_) => {}
                 }
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                if progress.changed().await.is_err() {
+                    return;
+                }
+            }
+        });
+        seen
+    }
+
+    /// Wait (at most 20 s) until the library has `n` songs and no scan runs.
+    async fn until_songs(store: &Store, scans: &Scans, n: usize) {
+        let done = tokio::time::timeout(Duration::from_secs(20), async {
+            while store.tracks_page(100, 0).await.unwrap().len() < n || scans.progress().is_some() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+        assert!(done.is_ok(), "the library never reached {n} songs");
+    }
+
+    /// Review of session 026 (nit on 6b2b072a): a burst of files is one scan once it is quiet,
+    /// and a change during a scan gets one more scan after it, never one beside it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_burst_is_one_scan_and_a_change_during_a_scan_gets_one_more() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, scans, music) = library(tmp.path()).await;
+        std::fs::create_dir_all(music.join("Artist/Album")).unwrap();
+        let ran = record_scans(&scans);
+        let watcher =
+            Watcher::with_times(store.clone(), scans.clone(), Duration::from_millis(1_000), Duration::from_secs(20));
+        tokio::time::sleep(Duration::from_millis(500)).await; // the recursive watch is set up
+
+        // Five files 100 ms apart: well inside the quiet window, so one burst.
+        for name in ["01 Alpha", "02 Bravo", "03 Charlie", "04 Delta", "05 Echo"] {
+            wav(&music.join(format!("Artist/Album/{name}.wav")));
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        until_songs(&store, &scans, 5).await;
+        tokio::time::sleep(Duration::from_millis(1_500)).await; // room for a wrong second scan
+        assert_eq!(ran.lock().unwrap().len(), 1, "one scan for the burst");
+
+        // A scan a person started, and a file written while it runs: the watcher's scan comes after.
+        scans.start().unwrap();
+        wav(&music.join("Artist/Album/06 Foxtrot.wav"));
+        until_songs(&store, &scans, 6).await;
+        let settled = tokio::time::timeout(Duration::from_secs(20), async {
+            while ran.lock().unwrap().len() < 3 || scans.progress().is_some() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
             }
         })
         .await;
         watcher.stop().await;
-        assert!(found.unwrap_or(false), "the new file was not scanned");
+        assert!(settled.is_ok(), "the change during the scan got no scan of its own: {:?}", ran.lock().unwrap());
+        assert_eq!(ran.lock().unwrap().len(), 3, "the person's scan, then exactly one more");
+    }
+
+    /// Review of session 026, risk 4: stopping while a burst settles returns at once.
+    #[tokio::test]
+    async fn stopping_does_not_wait_for_a_burst_to_settle() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, scans, music) = library(tmp.path()).await;
+        let watcher = Watcher::with_times(store, scans, Duration::from_secs(600), Duration::from_secs(600));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        wav(&music.join("Artist/Album/01 Alpha.wav"));
+        tokio::time::sleep(Duration::from_millis(500)).await; // settling now, for ten minutes
+        let stopped = tokio::time::timeout(Duration::from_secs(2), watcher.stop()).await;
+        assert!(stopped.is_ok(), "stopping waited for the quiet window");
+    }
+
+    /// Review of session 026, bugs 2 and risks 5–7: which events start a scan.
+    #[test]
+    fn what_counts_is_decided_by_the_event_and_the_entry_not_the_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Music");
+        let vol = root.join("Artist/Vol. 2");
+        std::fs::create_dir_all(&vol).unwrap();
+        let scope = Scope { roots: vec![root.clone()], skip: vec![root.join("Playlists")] };
+        let at = |kind: EventKind, path: &Path| scope.signal(&Event::new(kind).add_path(path.to_path_buf()));
+        let close = EventKind::Access(AccessKind::Close(AccessMode::Write));
+        let song = root.join("Artist/Album/01 Song.flac");
+
+        // A folder moved in whole, whatever its name.
+        assert_eq!(at(EventKind::Modify(ModifyKind::Name(RenameMode::To)), &vol), Some(Signal::Change));
+        assert_eq!(
+            at(EventKind::Modify(ModifyKind::Name(RenameMode::From)), &root.join("R.E.M.")),
+            Some(Signal::Change)
+        );
+        assert_eq!(at(EventKind::Create(CreateKind::Folder), &root.join("St. Anger")), Some(Signal::Change));
+        // A file counts when written and closed, moved or removed; not when created or while it grows.
+        assert_eq!(at(close, &song), Some(Signal::Change));
+        assert_eq!(at(EventKind::Remove(RemoveKind::File), &song), Some(Signal::Change));
+        assert_eq!(at(EventKind::Create(CreateKind::File), &song), None);
+        assert_eq!(at(EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any)), &song), None);
+        assert_eq!(at(EventKind::Access(AccessKind::Open(notify::event::AccessMode::Any)), &song), None);
+        assert_eq!(at(close, &root.join("Artist/Album/notes.pdf")), None);
+        // chorus's own playlist folder, and anything outside the library.
+        assert_eq!(at(close, &root.join("Playlists/alneb/Evening.m3u8")), None);
+        assert_eq!(at(close, &tmp.path().join("elsewhere.flac")), None);
+        // The directory itself moved or removed: its watch is checked.
+        assert_eq!(at(EventKind::Remove(RemoveKind::Folder), &root), Some(Signal::Root));
+        assert_eq!(at(EventKind::Modify(ModifyKind::Name(RenameMode::From)), &root), Some(Signal::Root));
+        // The kernel's queue overflowed: a scan, with no path at all.
+        assert_eq!(scope.signal(&Event::new(EventKind::Other).set_flag(Flag::Rescan)), Some(Signal::Change));
+    }
+
+    /// Review of session 026, bug 3: a directory made again (or a disk mounted again) is watched
+    /// afresh, and a scan follows when it holds files.
+    #[test]
+    fn a_directory_made_again_is_watched_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("Music");
+        std::fs::create_dir_all(dir.join("A")).unwrap();
+        let mut watcher = notify::recommended_watcher(|_: notify::Result<Event>| {}).unwrap();
+        let (mut roots, wanted) = (BTreeMap::new(), vec![dir.clone()]);
+        assert!(rewatch(&mut watcher, &mut roots, &wanted, false), "watched, holding files");
+        assert!(!rewatch(&mut watcher, &mut roots, &wanted, false), "unchanged: nothing to do");
+        assert!(rewatch(&mut watcher, &mut roots, &wanted, true), "watched afresh when asked");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!rewatch(&mut watcher, &mut roots, &wanted, false), "gone: not watched");
+        assert!(roots.is_empty());
+        std::fs::create_dir_all(dir.join("B")).unwrap();
+        assert!(rewatch(&mut watcher, &mut roots, &wanted, false), "back, holding files");
+        assert!(roots.contains_key(&dir));
+
+        assert!(!rewatch(&mut watcher, &mut roots, &[], false), "no longer wanted");
+        assert!(roots.is_empty());
     }
 }

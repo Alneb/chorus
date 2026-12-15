@@ -188,3 +188,12 @@ _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12
   Last.fm and ListenBrainz for "playing now" over the listens.
 
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the web UI on a phone)._
+
+## The library watcher (session 020)
+
+Events from [notify](https://github.com/notify-rs/notify) (CC0-1.0; inotify on Linux), used as a library. The design
+(a quiet window before one scan, hidden entries skipped) follows Navidrome's folder watcher (GPL-3.0) and Jellyfin's
+real-time monitoring (GPL-2.0-only: behaviour only); no code copied. Design: [design/API-CURATION.md §Scans,
+"Watching the files"](design/API-CURATION.md#watching-the-files).
+
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher)._

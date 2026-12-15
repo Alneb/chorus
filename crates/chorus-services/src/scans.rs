@@ -212,6 +212,9 @@ impl Scans {
 
     async fn run(&self) {
         let inner = &self.inner;
+        // The slot is given back however the scan ends, a panic included: a slot left taken
+        // would refuse every later scan, and the library watcher would wait on it forever.
+        let _slot = Slot(&inner.progress);
         match scan_dirs_and_relink(&inner.store, Some(&inner.progress), &inner.ears).await {
             Ok((reports, linked)) => {
                 let mut summary = IdentifySummary { listens_linked: u64::from(linked), ..IdentifySummary::default() };
@@ -225,7 +228,6 @@ impl Scans {
             }
             Err(e) => warn!(error = %e, "the requested scan failed"),
         }
-        inner.progress.send_replace(None);
     }
 
     /// The running scan's progress.
@@ -244,6 +246,15 @@ impl Scans {
     }
 }
 
+/// The running scan's claim on the progress slot ([`Scans::start`]), released when dropped.
+struct Slot<'a>(&'a watch::Sender<Option<ScanProgress>>);
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.0.send_replace(None);
+    }
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -252,31 +263,29 @@ fn now_ms() -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use chorus_store::StoreOptions;
 
     use super::*;
+    use crate::testutil::wav;
 
-    /// A short silent mono WAV (untagged: its facts come from the path).
-    fn wav(path: &Path) {
-        let (rate, data) = (8_000_u32, 1_600_u32);
-        let mut w = Vec::with_capacity(44 + data as usize);
-        w.extend_from_slice(b"RIFF");
-        w.extend_from_slice(&(36 + data).to_le_bytes());
-        w.extend_from_slice(b"WAVEfmt ");
-        w.extend_from_slice(&16_u32.to_le_bytes());
-        w.extend_from_slice(&1_u16.to_le_bytes()); // PCM
-        w.extend_from_slice(&1_u16.to_le_bytes()); // mono
-        w.extend_from_slice(&rate.to_le_bytes());
-        w.extend_from_slice(&(rate * 2).to_le_bytes());
-        w.extend_from_slice(&2_u16.to_le_bytes());
-        w.extend_from_slice(&16_u16.to_le_bytes());
-        w.extend_from_slice(b"data");
-        w.extend_from_slice(&data.to_le_bytes());
-        w.resize(44 + data as usize, 0);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, w).unwrap();
+    /// Review of session 026, risk 4: a scan that panics gives the slot back, so the next one
+    /// starts (and the library watcher, waiting for the slot, goes on).
+    #[tokio::test]
+    async fn a_panicking_scan_frees_the_slot() {
+        let progress = Arc::new(watch::Sender::new(Some(ScanProgress {
+            started_at: chorus_domain::time::UnixMs(0),
+            stage: chorus_domain::curation::ScanStage::Walk,
+            done: 0,
+            total: None,
+        })));
+        let held = Arc::clone(&progress);
+        let died = tokio::spawn(async move {
+            let _slot = Slot(&held);
+            panic!("a scan's bug");
+        })
+        .await;
+        assert!(died.is_err_and(|e| e.is_panic()));
+        assert_eq!(*progress.borrow(), None, "the slot is free again");
     }
 
     /// SETTINGS.md question 1 (owner, session 012): playlists found by a scan are the oldest
