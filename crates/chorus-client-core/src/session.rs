@@ -220,7 +220,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         pending: Some(Arc::new(mirror.clone())),
     });
     let sync_wake = Arc::new(Notify::new());
-    let offline_parts = offline::Parts { api: api.clone(), mirror: mirror.clone(), files };
+    let offline_parts = offline::Parts { api: api.clone(), mirror: mirror.clone(), files, covers: covers.clone() };
     let (pushes, _) = broadcast::channel(PUSHES_KEPT);
     let (connect, connect_rx, connect_off) = if opts.connect {
         let (handle, view, _task) = connect::spawn(ConnectParts {

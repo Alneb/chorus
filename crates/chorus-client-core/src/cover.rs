@@ -18,7 +18,9 @@
 //!   every later resize and encode costs in proportion to the source (TUI.md §Cover art has the
 //!   timings).
 //! * **Offline:** a cached cover loads without the network; an uncached one is an error the
-//!   caller may retry later (never cached as "none").
+//!   caller may retry later (never cached as "none"). The smaller pictures a page was shown are
+//!   kept too ([`Covers::keep_shown`], `<edition>@<edge>.<ext>`), so what was looked at online
+//!   still has its cover without the server ([`Covers::kept`]).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -40,6 +42,8 @@ pub const MAX_EDGE: u32 = 1024;
 /// The side of the thumbnail the accent is picked from (pixels). Only the accent uses it; it is
 /// never what gets drawn.
 const SAMPLE: u32 = 48;
+/// The sizes a page asks covers at (`COVER_EDGES` in `web/src/lib/view.ts`).
+const EDGES: [u32; 5] = [64, 128, 256, 512, 1024];
 /// The cache's image extensions, in the order a lookup tries them.
 const EXTENSIONS: [&str; 3] = ["jpg", "png", "webp"];
 /// The first cache's extension-less name, renamed to the sniffed extension on first read.
@@ -120,6 +124,25 @@ impl Covers {
         cached_in(&self.dir, of)
     }
 
+    /// Keep the picture a page was just shown, `edge` pixels a side. What isn't an image is not.
+    pub fn keep_shown(&self, edition: ReleaseUid, edge: u32, bytes: &[u8]) -> std::io::Result<()> {
+        let Some(ext) = extension(bytes) else { return Ok(()) };
+        let path = self.dir.join(format!("{edition}@{edge}.{ext}"));
+        // A cover replaced on the server has another length; the same one isn't written again.
+        let same = std::fs::metadata(&path).is_ok_and(|m| m.len() == bytes.len() as u64);
+        if same { Ok(()) } else { write_atomically(&path, bytes) }
+    }
+
+    /// A picture of `edition` there is without the server: at `edge` if it was shown so, else the
+    /// whole cover, else the largest shown.
+    pub fn kept(&self, edition: ReleaseUid, edge: Option<u32>) -> Option<PathBuf> {
+        let shown = |edge: u32| {
+            EXTENSIONS.iter().map(|ext| self.dir.join(format!("{edition}@{edge}.{ext}"))).find(|p| p.is_file())
+        };
+        let whole = || self.cached(Of::Edition(edition)).ok().flatten();
+        edge.and_then(shown).or_else(whole).or_else(|| EDGES.iter().rev().copied().find_map(shown))
+    }
+
     fn none_path(&self, of: Of) -> PathBuf {
         self.dir.join(format!("{of}.none"))
     }
@@ -135,28 +158,34 @@ impl Covers {
         }
     }
 
+    /// The cover's file, undecoded: from the cache, else from the server (then cached).
+    /// `Ok(None)`: there is none.
+    pub async fn file(&self, of: Of) -> Result<Option<(PathBuf, Source)>, CoverError> {
+        if let Some(p) = self.cached(of)? {
+            return Ok(Some((p, Source::Disk)));
+        }
+        if recently(&self.none_path(of)) {
+            return Ok(None);
+        }
+        let Some(b) = self.fetch(of).await? else {
+            write_atomically(&self.none_path(of), b"")?;
+            tracing::debug!(%of, "cover: the server has none");
+            return Ok(None);
+        };
+        // Never cache what isn't an image (an HTML error page from a proxy): a decode error, so
+        // the caller retries later instead of drawing nothing for good.
+        let ext = extension(&b).ok_or_else(|| CoverError::Decode(of, "not a JPEG, PNG or WebP".into()))?;
+        let p = self.dir.join(format!("{of}.{ext}"));
+        write_atomically(&p, &b)?;
+        Ok(Some((p, Source::Server)))
+    }
+
     /// Logs (debug) where it came from and how long each step took.
     async fn load_own(&self, of: Of) -> Result<Option<Cover>, CoverError> {
         let started = Instant::now();
-        let (path, bytes, source) = match self.cached(of)? {
-            Some(p) => {
-                let b = std::fs::read(&p)?;
-                (p, b, Source::Disk)
-            }
-            None if recently(&self.none_path(of)) => return Ok(None),
-            None => {
-                let Some(b) = self.fetch(of).await? else {
-                    write_atomically(&self.none_path(of), b"")?;
-                    tracing::debug!(%of, "cover: the server has none");
-                    return Ok(None);
-                };
-                // Never cache what isn't an image (an HTML error page from a proxy): a decode
-                // error, so the caller retries later instead of drawing nothing for good.
-                let ext = extension(&b).ok_or_else(|| CoverError::Decode(of, "not a JPEG, PNG or WebP".into()))?;
-                let p = self.dir.join(format!("{of}.{ext}"));
-                write_atomically(&p, &b)?;
-                (p, b, Source::Server)
-            }
+        let (path, bytes, source) = match self.file(of).await? {
+            Some((path, source)) => (path.clone(), std::fs::read(&path)?, source),
+            None => return Ok(None),
         };
         let fetched = started.elapsed();
         let size = bytes.len();
@@ -320,6 +349,23 @@ mod tests {
 
     fn png(colour: [u8; 3]) -> Vec<u8> {
         encoded(colour, (8, 8), ImageFormat::Png)
+    }
+
+    #[test]
+    fn what_was_shown_online_is_there_offline() {
+        let dir = tempfile::tempdir().unwrap();
+        let covers = Covers::new(Api::new("http://127.0.0.1:9", "k".into()).unwrap(), dir.path().into());
+        let (a, b) = (ReleaseUid::from_u128(1), ReleaseUid::from_u128(2));
+        assert_eq!(covers.kept(a, Some(128)), None);
+        covers.keep_shown(a, 128, &png([1, 2, 3])).unwrap();
+        covers.keep_shown(a, 512, &png([1, 2, 3])).unwrap();
+        covers.keep_shown(b, 128, b"<html>502</html>").unwrap();
+        let name = |p: Option<PathBuf>| p.unwrap().file_name().unwrap().to_str().unwrap().to_owned();
+        assert_eq!(name(covers.kept(a, Some(128))), format!("{a}@128.png"));
+        assert_eq!(name(covers.kept(a, Some(256))), format!("{a}@512.png"), "the largest shown");
+        assert_eq!(covers.kept(b, None), None, "an error page is no cover");
+        std::fs::write(dir.path().join(format!("{a}.png")), png([1, 2, 3])).unwrap();
+        assert_eq!(name(covers.kept(a, None)), format!("{a}.png"), "the whole cover before a small one");
     }
 
     #[test]

@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -23,7 +25,18 @@ import android.os.SystemClock
  * controls all reach the core through [Native.control].
  */
 class PlaybackService : Service() {
-  data class Showing(val title: String, val artist: String, val playing: Boolean, val positionMs: Long, val durationMs: Long)
+  data class Showing(
+    val title: String,
+    val artist: String,
+    val album: String,
+    /** A picture file of this app. */
+    val cover: String?,
+    /** A song is on the player here, playing or paused. */
+    val loaded: Boolean,
+    val playing: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+  )
 
   private lateinit var session: MediaSession
   private lateinit var awake: PowerManager.WakeLock
@@ -46,7 +59,7 @@ class PlaybackService : Service() {
       })
       isActive = true
     }
-    val first = latest ?: Showing("Chorus", "", true, 0, 0)
+    val first = latest ?: Showing("Chorus", "", "", null, true, true, 0, 0)
     if (Build.VERSION.SDK_INT >= 29) {
       startForeground(NOTIFICATION, notification(first), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
     } else {
@@ -68,15 +81,20 @@ class PlaybackService : Service() {
   }
 
   /** What the core says plays: the session, the notification and the locks follow it. */
+  @Synchronized
   fun show(s: Showing) {
-    session.setMetadata(
-      MediaMetadata.Builder()
-        .putString(MediaMetadata.METADATA_KEY_TITLE, s.title)
-        .putString(MediaMetadata.METADATA_KEY_ARTIST, s.artist)
-        .putLong(MediaMetadata.METADATA_KEY_DURATION, s.durationMs)
-        .build(),
-    )
-    val state = if (s.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+    val metadata = MediaMetadata.Builder()
+      .putString(MediaMetadata.METADATA_KEY_TITLE, s.title)
+      .putString(MediaMetadata.METADATA_KEY_ARTIST, s.artist)
+      .putString(MediaMetadata.METADATA_KEY_ALBUM, s.album)
+      .putLong(MediaMetadata.METADATA_KEY_DURATION, s.durationMs)
+    picture(s.cover)?.let { metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+    session.setMetadata(metadata.build())
+    val state = when {
+      s.playing -> PlaybackState.STATE_PLAYING
+      s.loaded -> PlaybackState.STATE_PAUSED
+      else -> PlaybackState.STATE_STOPPED
+    }
     session.setPlaybackState(
       PlaybackState.Builder()
         .setActions(
@@ -112,6 +130,24 @@ class PlaybackService : Service() {
     Process.killProcess(Process.myPid())
   }
 
+  private var drawn: Pair<String, Bitmap>? = null
+
+  /** The cover, small enough to hand to the system (it goes through a 1 MB parcel). */
+  private fun picture(path: String?): Bitmap? {
+    if (path == null) return null
+    drawn?.let { if (it.first == path) return it.second }
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, size)
+    val options = BitmapFactory.Options()
+    options.inSampleSize = maxOf(1, Integer.highestOneBit(maxOf(1, maxOf(size.outWidth, size.outHeight) / COVER_EDGE)))
+    val whole = BitmapFactory.decodeFile(path, options) ?: return null
+    val edge = maxOf(whole.width, whole.height)
+    val bitmap = if (edge <= COVER_EDGE) whole else
+      Bitmap.createScaledBitmap(whole, maxOf(1, whole.width * COVER_EDGE / edge), maxOf(1, whole.height * COVER_EDGE / edge), true)
+    drawn = path to bitmap
+    return bitmap
+  }
+
   private fun notification(s: Showing): Notification {
     val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
     val stop = PendingIntent.getService(this, 1, Intent(this, PlaybackService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
@@ -119,6 +155,7 @@ class PlaybackService : Service() {
       .setSmallIcon(R.drawable.ic_stat_chorus)
       .setContentTitle(s.title)
       .setContentText(s.artist)
+      .setLargeIcon(picture(s.cover))
       .setContentIntent(open)
       .setDeleteIntent(stop)
       .setOngoing(s.playing)
@@ -129,6 +166,8 @@ class PlaybackService : Service() {
   companion object {
     private const val CHANNEL = "playback"
     private const val NOTIFICATION = 1
+    /** The longest side of the cover the system gets, in pixels. */
+    private const val COVER_EDGE = 320
     private const val STOP = "org.chorus.app.STOP"
     /** A wake lock is never held longer than this without being taken again. */
     private const val HOLD_AT_MOST_MS = 4 * 60 * 60 * 1000L

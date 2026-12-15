@@ -19,7 +19,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::time::Duration;
 
-use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, Uid};
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid, Uid};
 use chorus_wire::catalog::{ArtistProfile, CopyList, CreditPartDto, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, RatingDto, StarDto};
@@ -467,6 +467,18 @@ impl Mirror {
             }
         }
         Ok(None)
+    }
+
+    /// The edition that prints `track`.
+    pub async fn edition_of(&self, track: TrackUid) -> Result<Option<EditionPage>> {
+        // Tracks have no document or index of their own; a search of the text is quick enough for
+        // the one song a player names (no index to keep in step with every sync).
+        let rows = sqlx::query("SELECT id, body FROM doc WHERE kind = 'edition' AND instr(body, ?) > 0")
+            .bind(track.to_string())
+            .fetch_all(&self.pool)
+            .await?;
+        let pages: Vec<EditionPage> = decode_rows(DocKind::Edition, &rows)?;
+        Ok(pages.into_iter().find(|p| p.media.iter().flat_map(|m| &m.tracks).any(|t| t.id == track)))
     }
 
     pub async fn has(&self, key: DocKey) -> Result<bool> {

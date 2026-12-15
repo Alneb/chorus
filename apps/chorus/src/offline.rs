@@ -23,6 +23,12 @@ pub struct PinRef {
     id: String,
 }
 
+impl From<Pin> for PinRef {
+    fn from(p: Pin) -> Self {
+        Self { kind: p.kind(), id: p.id() }
+    }
+}
+
 impl PinRef {
     fn pin(&self) -> Result<Pin, String> {
         let bad = |_| format!("{} is not an id", self.id);
@@ -44,10 +50,23 @@ pub struct Settings {
 }
 
 #[derive(Debug, Serialize)]
+pub struct KeptRow {
+    pin: PinRef,
+    title: String,
+    songs: usize,
+    here: usize,
+    size: String,
+}
+
+#[derive(Debug, Serialize)]
 pub struct View {
     /// "3 pins · 120 songs · 4.1 GB · 12 to download".
     line: String,
     pins: Vec<PinRef>,
+    /// What each pin holds, in the order they were made.
+    kept: Vec<KeptRow>,
+    /// What no pin keeps ("1.2 GB").
+    loose: String,
     /// The songs that play without the server.
     here: Vec<TrackUid>,
     size: String,
@@ -62,7 +81,19 @@ pub struct View {
 fn view(v: &OfflineView) -> View {
     View {
         line: v.line(),
-        pins: v.pins.iter().map(|p| PinRef { kind: p.kind(), id: p.id() }).collect(),
+        pins: v.pins.iter().copied().map(PinRef::from).collect(),
+        kept: v
+            .kept
+            .iter()
+            .map(|k| KeptRow {
+                pin: k.pin.into(),
+                title: k.title.clone(),
+                songs: k.songs,
+                here: k.here,
+                size: size_label(k.bytes),
+            })
+            .collect(),
+        loose: size_label(v.loose_bytes),
         here: v.here.iter().copied().collect(),
         size: size_label(v.bytes),
         waiting: v.waiting,

@@ -124,12 +124,12 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("playlist_history", "who changed a shared playlist: read live, undo needs the server"),
     ("sink_list", "scrobble sinks: online-only"),
     ("search", "server ranking; offline search is local and exempt (MIRROR.md question 3)"),
-    ("albums", "the old album view, retiring (decisions_owner.md)"),
-    ("album", "the old album view, retiring"),
-    ("artists", "the old artist list, retiring"),
-    ("artist", "the old artist page, retiring"),
+    ("albums", "another order than the mirror's lists; offline `flat` derives it"),
+    ("album", "offline `flat` derives it (its loudness needs the server)"),
+    ("artists", "offline `flat` derives it"),
+    ("artist", "offline `flat` derives it"),
     ("tracks", "the old track list, retiring"),
-    ("track", "a freshly signed stream URL: the player's online call"),
+    ("track", "a freshly signed stream URL; offline `flat` names the song without one"),
     ("oidc_login", "browser login"),
     ("oidc_callback", "browser login"),
     ("cover", "media bytes, not data"),
@@ -138,6 +138,33 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("stream", "media bytes, not data"),
     ("stream_copy", "media bytes, not data"),
 ];
+
+/// The flat pages the mirror derives say what the server's do, but for what only it knows.
+async fn flat_pages_agree(api: &Api, mirror: &Mirror) -> Vec<String> {
+    let ids = ids_of(api, &Ids::default()).await;
+    let mut paths: Vec<String> =
+        vec!["/api/library/albums?order=name&limit=60".into(), "/api/library/artists?limit=60".into()];
+    paths.extend(ids.artists.iter().map(|id| format!("/api/library/artists/{id}")));
+    for id in &ids.releases {
+        paths.push(format!("/api/library/albums/{id}"));
+        let page = api.release(*id).await.unwrap();
+        paths.extend(page.media.iter().flat_map(|m| &m.tracks).map(|t| format!("/api/library/tracks/{}", t.id)));
+    }
+    let mut d = Vec::new();
+    for path in paths {
+        let server = api.raw(reqwest::Method::GET, &path, None, Vec::new()).await.unwrap();
+        let server = unsigned(serde_json::from_slice(&server.body).unwrap());
+        let local = match chorus_client_core::flat::answer(mirror, &path).await {
+            None => json!("not routed"),
+            Some(Ok(body)) => unsigned(serde_json::from_slice(&body).unwrap()),
+            Some(Err(e)) => json!(format!("error: {e}")),
+        };
+        if server != local {
+            d.push(format!("{path}:\n  server: {server}\n  local:  {local}"));
+        }
+    }
+    d
+}
 
 /// The `entity` of a change. Exhaustive: a new variant is a compile error here, and then must be
 /// put in [`MUST_OCCUR`] (mirrored, so the fixture makes one) or [`NOT_MIRRORED`].
@@ -395,6 +422,8 @@ async fn the_mirror_answers_like_the_server() {
     assert!(diffs.is_empty(), "after the snapshot:\n{}", diffs.join("\n"));
     let diffs = routes_agree(&api, &mirror, &none).await;
     assert!(diffs.is_empty(), "the offline router after the snapshot:\n{}", diffs.join("\n"));
+    let diffs = flat_pages_agree(&api, &mirror).await;
+    assert!(diffs.is_empty(), "the flat pages after the snapshot:\n{}", diffs.join("\n"));
 
     // Offline search (its own ranking, so no parity): titles, credited names, accents ignored,
     // each word a prefix, every word required.

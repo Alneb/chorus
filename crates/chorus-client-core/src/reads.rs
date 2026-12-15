@@ -30,6 +30,11 @@ const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 500;
 const MAX_LIKES: u32 = 10_000;
 
+/// How many rows a page has when `limit` were asked for.
+pub(crate) fn page_size(limit: Option<u32>) -> u32 {
+    limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT)
+}
+
 #[derive(Debug, Error)]
 pub enum ReadError {
     /// The server says 404, or the mirror holds no such document (it mirrors everything the
@@ -145,7 +150,7 @@ impl Mirror {
 
 impl Reads for Mirror {
     async fn release_groups(&self, offset: u32, limit: Option<u32>) -> ReadResult<Page<ReleaseGroupDto>> {
-        let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+        let limit = page_size(limit);
         let pages: Vec<ReleaseGroupPage> = self.list(DocKind::Group, offset, limit).await?;
         Ok(Page { items: pages.into_iter().map(|p| p.group).collect(), offset, limit, next: None })
     }
@@ -220,24 +225,24 @@ pub async fn answer<R: Reads + Sync>(reads: &R, path_and_query: &str) -> Option<
 }
 
 /// A request's query, as `(name, value)` pairs (the mirrored routes take plain values only).
-struct Query<'a>(Vec<(&'a str, &'a str)>);
+pub(crate) struct Query<'a>(Vec<(&'a str, &'a str)>);
 
 impl<'a> Query<'a> {
-    fn parse(query: &'a str) -> Self {
+    pub(crate) fn parse(query: &'a str) -> Self {
         Self(query.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, ""))).collect())
     }
 
     /// Every parameter is one of `allowed` (another one may change the answer: leave it to the server).
-    fn only(&self, allowed: &[&str]) -> bool {
+    pub(crate) fn only(&self, allowed: &[&str]) -> bool {
         self.0.iter().all(|(k, _)| allowed.contains(k))
     }
 
-    fn get(&self, name: &str) -> Option<&'a str> {
+    pub(crate) fn get(&self, name: &str) -> Option<&'a str> {
         self.0.iter().find(|(k, _)| *k == name).map(|(_, v)| *v)
     }
 
     /// `Ok(None)` when absent, an error when it isn't a number.
-    fn number(&self, name: &str) -> Result<Option<u32>, std::num::ParseIntError> {
+    pub(crate) fn number(&self, name: &str) -> Result<Option<u32>, std::num::ParseIntError> {
         self.get(name).map(str::parse).transpose()
     }
 }
@@ -281,6 +286,6 @@ async fn personal<R: Reads + Sync>(reads: &R, path: &[&str], query: &Query<'_>) 
     })
 }
 
-fn json<T: serde::Serialize>(read: ReadResult<T>) -> Answer {
+pub(crate) fn json<T: serde::Serialize>(read: ReadResult<T>) -> Answer {
     read.and_then(|v| serde_json::to_vec(&v).map_err(|e| ReadError::Mirror(MirrorError::Corrupt(e.to_string()))))
 }

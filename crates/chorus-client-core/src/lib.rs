@@ -40,6 +40,7 @@ pub mod credentials;
 pub mod details;
 pub mod discover;
 pub mod explore;
+pub mod flat;
 pub mod follow;
 pub mod format;
 pub mod gate;

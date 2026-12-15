@@ -28,6 +28,7 @@ use tracing::warn;
 use crate::api::Api;
 use crate::audio::Source;
 use crate::audio::sound::TrackSound;
+use crate::cover::Covers;
 use crate::library::Library;
 use crate::mirror::{Mirror, MirrorError};
 use crate::player::{BoxFuture, CopyChoice, Playable, TrackSource};
@@ -178,11 +179,26 @@ pub fn size_label(bytes: u64) -> String {
     if mb < 1024 { format!("{mb} MB") } else { format!("{}.{} GB", mb / 1024, (mb % 1024) * 10 / 1024) }
 }
 
+/// A pin, and how much of it is here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    pub pin: Pin,
+    pub title: String,
+    pub songs: usize,
+    /// How many of them are here already, and their size.
+    pub here: usize,
+    pub bytes: u64,
+}
+
 /// What a UI shows.
 #[derive(Debug, Clone, Default)]
 pub struct OfflineView {
     pub settings: OfflineSettings,
     pub pins: Vec<Pin>,
+    /// The pins again, with what each holds (a song two pins keep counts in both).
+    pub kept: Vec<Kept>,
+    /// What no pin keeps: the smart cache's part of `bytes`.
+    pub loose_bytes: u64,
     /// The tracks that play without the server.
     pub here: Arc<HashSet<TrackUid>>,
     pub bytes: u64,
@@ -328,6 +344,7 @@ pub(crate) struct Parts {
     pub api: Api,
     pub mirror: Mirror,
     pub files: Files,
+    pub covers: Covers,
 }
 
 #[cfg(test)]

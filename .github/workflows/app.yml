@@ -1,0 +1,91 @@
+# The app (apps/chorus) is its own workspace, outside the gate: here it is checked, tested and, for
+# the phone, built as an unsigned debug APK, whenever it or the core under it changes. The signed
+# APK is android.yml's, the desktop packages are release.yml's.
+name: App
+
+on:
+  push:
+    branches: [main, "work/**"]
+    paths:
+      - "apps/chorus/**"
+      - "crates/chorus-client-core/**"
+      - "crates/chorus-wire/**"
+      - ".github/workflows/app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: short
+
+jobs:
+  desktop:
+    name: App (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/system-libs
+        timeout-minutes: 15
+      - name: Desktop libraries
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: ./.github/actions/rust-cache
+        with:
+          image: ubuntu-24.04
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # tauri's macro reads the built page
+      - run: npm ci --prefix web --no-audit --no-fund && npm --prefix web run build
+      - name: Format
+        run: cargo fmt --manifest-path apps/chorus/Cargo.toml --check
+      - name: Clippy
+        if: success() || failure()
+        run: node docs/scripts/ci-annotate.mjs cargo clippy --manifest-path apps/chorus/Cargo.toml --all-targets -- -D warnings
+      - name: Tests
+        if: success() || failure()
+        run: node docs/scripts/ci-annotate.mjs cargo test --manifest-path apps/chorus/Cargo.toml
+
+  phone:
+    name: App (Android, unsigned)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" > /dev/null
+      - name: Rust for the phone
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install tauri-cli --version "2.11.2" --locked
+      - run: npm ci --prefix web --no-audit --no-fund
+      - name: Build
+        run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/chorus/build.sh aarch64
+      # Installs beside the released app (its own id, org.chorus.app.debug), to try a branch.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chorus-debug-apk
+          path: apps/chorus/gen/android/app/build/outputs/apk/**/*.apk

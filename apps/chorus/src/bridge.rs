@@ -4,11 +4,13 @@
 //! the content type, then the body.
 //!
 //! Without the server, a mirrored GET is answered from the mirror (`reads::answer`, held equal to
-//! the server's answers by the parity test); anything else gets a 503 the page shows.
+//! the server's answers by the parity test), and so are the song, album and artist pages made of
+//! it (`flat::answer`); anything else gets a 503 the page shows.
 
 use std::sync::Arc;
 
 use chorus_client_core::api::{Failure, RawAnswer};
+use chorus_client_core::flat;
 use chorus_client_core::reads::{self, ReadError};
 use reqwest::{Method, StatusCode};
 use tauri::State;
@@ -54,7 +56,12 @@ fn chorus_answered(answer: &RawAnswer) -> bool {
 
 /// Without the server: the mirror answers what it holds, as the server would.
 async fn offline(core: &Core, path: &str) -> RawAnswer {
-    match reads::answer(core.session.client.reads(), path).await {
+    let mirror = core.session.client.reads();
+    let answer = match reads::answer(mirror, path).await {
+        Some(answer) => Some(answer),
+        None => flat::answer(mirror, path).await,
+    };
+    match answer {
         Some(Ok(body)) => RawAnswer { status: StatusCode::OK, content_type: Some("application/json".into()), body },
         Some(Err(ReadError::NotFound)) => refusal(StatusCode::NOT_FOUND, "Not in the library."),
         Some(Err(e)) => refusal(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
