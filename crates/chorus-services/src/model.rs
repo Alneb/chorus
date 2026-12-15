@@ -21,8 +21,8 @@ pub use chorus_store::{
 pub use chorus_store::{Actor, LibraryDirRow, Removed, SettingEvent};
 // curation and edits
 pub use chorus_store::{
-    CreditRuleRow, Decision, Edit, EventFilter, EventRow, LibraryCounts, MbLookupCounts, MergeKind, OutboxCount,
-    ReviewFilter, ReviewOutcome, ReviewRow, ScanRow, Separate, SideFacts,
+    CreditRuleRow, Decision, Edit, EventFilter, EventRow, LibraryCounts, LinkCandidate, MbLookupCounts, MergeKind,
+    OutboxCount, ReviewFilter, ReviewOutcome, ReviewRow, ScanRow, Separate, SideFacts,
 };
 // songs fetched into the library
 pub use chorus_store::{DownloadRow, DownloadState};

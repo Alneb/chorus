@@ -34,6 +34,14 @@ crate::wire_enum! {
 }
 
 impl ReviewKind {
+    /// The library entity an item's subjects are; `None` for kinds no rule opens yet.
+    pub const fn subject(self) -> Option<LibraryEntity> {
+        match self {
+            Self::MatchMb => Some(LibraryEntity::Release),
+            _ => self.merges(),
+        }
+    }
+
     /// The library entity a merge-style item is about; `None` for kinds no rule opens yet.
     pub const fn merges(self) -> Option<LibraryEntity> {
         match self {
@@ -83,6 +91,8 @@ crate::wire_enum! {
         Merged = "merged",
         /// Accepted, but the two were already one.
         AlreadyOne = "already_one",
+        /// The subject was linked to the record proposed (an undoable event).
+        Linked = "linked",
         /// Rejected: never proposed again.
         KeptApart = "kept_apart",
         /// The item confirmed a merge already made; it stands.

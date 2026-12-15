@@ -17,10 +17,12 @@ use chorus_domain::entity::{Artist, Event, Recording, Release, ReleaseGroup, Rev
 use chorus_domain::id::{EventUid, Id, ReviewUid, Uid, UserId};
 use chorus_domain::identity::Evidence;
 use chorus_domain::scope::{AdminScope, CurateScope, LibraryScope};
-use chorus_services::model::{Actor, Decision, EventFilter, EventRow, HasUid, MergeKind, ReviewFilter, ReviewRow};
+use chorus_services::model::{
+    Actor, Decision, EventFilter, EventRow, HasUid, LinkCandidate, MergeKind, ReviewFilter, ReviewRow,
+};
 use chorus_wire::curation::{
     BatchDecided, CodecCount, CuratorDto, Decide, DecideBatch, Decided, EventDto, EventPage, IdentifySummary,
-    JobsStatus, LibraryRef, LibraryStats, MbLookups, MergeRequest, OutboxCountDto, ReviewDto, ReviewPage,
+    JobsStatus, LibraryRef, LibraryStats, MbLookups, MergeRequest, OutboxCountDto, ProposalDto, ReviewDto, ReviewPage,
     ScanReportDto, ScanStatus, SetCurator, SideDto, SideFacts,
 };
 use serde::Deserialize;
@@ -70,9 +72,24 @@ pub struct ReviewQuery {
     pub offset: Option<u32>,
 }
 
+fn proposal_dto(c: &LinkCandidate) -> ProposalDto {
+    let said = |k: &str| c.shown[k].as_str().map(str::to_owned);
+    ProposalDto {
+        record: crate::metadata::record_dto(&c.record),
+        title: said("title"),
+        artist: said("artist"),
+        date: said("date"),
+        country: said("country"),
+        format: said("format"),
+        tracks: c.shown["tracks"].as_u64().and_then(|n| u32::try_from(n).ok()),
+        url: said("url"),
+        confidence: c.confidence,
+    }
+}
+
 async fn review_dto(state: &ApiState, row: ReviewRow) -> Result<ReviewDto, ApiError> {
     let mut sides = Vec::new();
-    if let Some(entity) = row.kind.merges() {
+    if let Some(entity) = row.kind.subject() {
         for subject in &row.subjects {
             let Some(subject_ref) = library_ref(entity, subject) else { continue };
             let now = state.svc().curation().review_side(entity, subject).await.map_err(service_err)?;
@@ -97,6 +114,7 @@ async fn review_dto(state: &ApiState, row: ReviewRow) -> Result<ReviewDto, ApiEr
         kind: row.kind,
         state: row.state,
         sides,
+        candidates: row.candidates.iter().map(proposal_dto).collect(),
         evidence: row.evidence,
         confidence: row.confidence,
         scorer: row.scorer,
@@ -168,7 +186,8 @@ async fn event_uid(state: &ApiState, event: Option<i64>) -> Result<Option<EventU
     }
 }
 
-/// Accept (merge, as the caller) or reject (keep apart for good) one review item.
+/// Accept (merge the two, or link to the first candidate, as the caller) or reject (keep apart for
+/// good) one review item.
 #[utoipa::path(post, path = "/api/reviews/{id}", tag = "curation", operation_id = "decide_review",
     params(("id" = ReviewUid, Path)), request_body = Decide, security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = Decided), (status = 400, body = ErrorBody, description = "already decided, or a kind that can't be decided yet"),
