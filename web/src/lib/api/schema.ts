@@ -2104,7 +2104,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The user's unlinked texts, most listened first. */
+        /** The user's unlinked texts, most listened first, and how far chorus is with all of them. */
         get: operations["unlinked"];
         put?: never;
         post?: never;
@@ -7300,6 +7300,26 @@ export interface components {
             release?: string | null;
             title: string;
         };
+        /**
+         * @description How many of one's scrobbled texts are in each state. They add up to all of them; the look-up is
+         *     done when `waiting` is 0.
+         */
+        TextProgressDto: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            guessed: number;
+            /** Format: int64 */
+            kept: number;
+            /** Format: int64 */
+            linked: number;
+            /** Format: int64 */
+            not_found: number;
+            /** Format: int64 */
+            waiting: number;
+        };
+        /** @enum {string} */
+        TextState: "linked" | "waiting" | "guessed" | "not_found" | "failed" | "kept";
         /** @description Register a new device with a username and password. */
         TokenRequest: {
             /**
@@ -7392,13 +7412,20 @@ export interface components {
             /** Format: int64 */
             listens: number;
             musicbrainz?: components["schemas"]["MusicBrainzDto"] | null;
+            /** @description How far chorus is with it. */
+            state: components["schemas"]["TextState"];
             streams?: components["schemas"]["StreamLookup"] | null;
             text: components["schemas"]["TextDto"];
         };
         /** @description A page of unlinked texts. */
         UnlinkedPage: {
             items: components["schemas"]["UnlinkedDto"][];
-            /** Format: int64 */
+            /** @description All of one's texts, whatever state was asked for. */
+            progress: components["schemas"]["TextProgressDto"];
+            /**
+             * Format: int64
+             * @description Texts in the state asked for (all without a song when none was).
+             */
             total: number;
         };
         /** @description An admin's pin on the active extractor environment. */
@@ -7915,6 +7942,8 @@ export type SchemaTargetKind = components['schemas']['TargetKind'];
 export type SchemaTargetRef = components['schemas']['TargetRef'];
 export type SchemaTargetUid = components['schemas']['TargetUid'];
 export type SchemaTextDto = components['schemas']['TextDto'];
+export type SchemaTextProgressDto = components['schemas']['TextProgressDto'];
+export type SchemaTextState = components['schemas']['TextState'];
 export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
 export type SchemaTrackMove = components['schemas']['TrackMove'];
@@ -13399,6 +13428,8 @@ export interface operations {
     unlinked: {
         parameters: {
             query?: {
+                /** @description Only texts in this state (default: every text without a song). */
+                state?: components["schemas"]["TextState"];
                 /** @description At most this many (default 100, at most 1,000). */
                 limit?: number;
                 offset?: number;

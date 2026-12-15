@@ -525,7 +525,7 @@ async fn an_unsure_playlist_song_keeps_its_best_guess_until_a_person_matches_it(
     let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
     let done = chorus_services::Services::new(&store)
         .playlists()
-        .look_up_entries(with, chorus_domain::time::UnixMs(0), 10, std::time::Duration::ZERO)
+        .look_up_entries(with, common::never_again(), 10, std::time::Duration::ZERO)
         .await
         .unwrap();
     assert_eq!((done.tried, done.found), (3, 1), "{done:?}");
@@ -548,7 +548,7 @@ async fn an_unsure_playlist_song_keeps_its_best_guess_until_a_person_matches_it(
     assert_eq!(song(2), json!({"kind": "unknown", "lookup": "no_result"}));
     let again = chorus_services::Services::new(&store)
         .playlists()
-        .look_up_entries(with, chorus_domain::time::UnixMs(0), 10, std::time::Duration::ZERO)
+        .look_up_entries(with, common::never_again(), 10, std::time::Duration::ZERO)
         .await
         .unwrap();
     assert_eq!(again.tried, 0, "every answer was remembered, the guess too");

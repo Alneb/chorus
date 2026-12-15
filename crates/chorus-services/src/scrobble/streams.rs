@@ -75,6 +75,7 @@ impl Scrobbles {
             FoundEntry::Unsure(_) => StreamLookup::Unsure,
             // Nobody answered: not an answer, so nothing is remembered.
             FoundEntry::NotFound(NotFound::NoProvider) => return Ok(found),
+            FoundEntry::NotFound(NotFound::Partly) => StreamLookup::Failed,
             _ => StreamLookup::NoResult,
         };
         self.note(user, key, outcome).await?;

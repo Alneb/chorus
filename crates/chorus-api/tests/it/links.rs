@@ -136,9 +136,9 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
 
     let now = UnixMs(1_800_000_000_000);
     let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
-    let never = chorus_store::RetryBefore { answered: UnixMs(0), failed: UnixMs(0) };
-    let pass =
-        async |budget| state.scrobbles.look_up_streams(with, never, budget, std::time::Duration::ZERO).await.unwrap();
+    let pass = async |budget| {
+        state.scrobbles.look_up_streams(with, common::never_again(), budget, std::time::Duration::ZERO).await.unwrap()
+    };
     let first = pass(1).await;
     assert_eq!((first.tried, first.found, first.more), (1, 1, true), "the most listened first");
     let rest = pass(10).await;
@@ -170,6 +170,19 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
     };
     assert_eq!(said("Archangel")["streams"], json!("unsure"), "no length and no album: not sure");
     assert_eq!(said("Nobody Has This")["streams"], json!("no_result"));
+    // What was looked for and not found isn't "being identified" for ever: each state has its count.
+    assert_eq!(
+        (said("Archangel")["state"].clone(), said("Nobody Has This")["state"].clone()),
+        (json!("guessed"), json!("not_found"))
+    );
+    let progress = json!({ "linked": 1, "waiting": 0, "guessed": 1, "not_found": 1, "failed": 0, "kept": 0 });
+    assert_eq!((page["total"].clone(), page["progress"].clone()), (json!(2), progress), "{page}");
+    let (_, b) = common::call(&app, req("GET", "/api/listens/unlinked?state=not_found", key, None)).await;
+    let only = json_of(&b);
+    assert_eq!((only["total"].clone(), only["items"].as_array().unwrap().len()), (json!(1), 1), "{only}");
+    assert_eq!(only["items"][0]["text"]["title"], json!("Nobody Has This"));
+    let (_, b) = common::call(&app, req("GET", "/api/listens/unlinked?state=waiting", key, None)).await;
+    assert_eq!(json_of(&b)["items"], json!([]));
 
     let find = |k: &Value| format!("/api/listens/links/{}/find", k.as_str().unwrap());
     let (s, b) = common::call(&app, req("POST", &find(&said("Archangel")["key"]), key, None)).await;

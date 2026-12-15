@@ -107,7 +107,7 @@ impl Whole<'_> {
                     parts.cover = parts.cover.or_else(|| hit_cover(self.key, &id, now));
                     parts.streams.extend(stream_for(open_hit(self.key, &id, now)?, &album));
                 }
-                Identified::NotFound(NotFound::NoProvider) => unanswered = true,
+                Identified::NotFound(NotFound::Partly | NotFound::NoProvider) => unanswered = true,
                 Identified::Unsure(_) | Identified::NotFound(NotFound::NoName | NotFound::NoResult) => {}
             }
         }
