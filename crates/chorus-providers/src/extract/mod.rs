@@ -11,14 +11,23 @@
 //!   version must match);
 //! * restarts it after a crash (the answer pipe closes) or a hang, with exponential backoff
 //!   (1 s → 60 s) so a broken environment doesn't spin; requests meanwhile fail as `Busy`, never
-//!   as a server error. A hang is a process that stops answering, not one slow search: after
-//!   [`HANG_LIMIT`] requests in a row past their deadline it is pinged (a `version` request,
-//!   answered without the network) and killed only when the ping goes unanswered too. On a
-//!   loaded server, killing on slow searches alone failed every provider's requests in flight
-//!   at once and opened all their breakers (live server, 2026-12-14);
+//!   as a server error. A hang is a process whose workers stop making progress, not one slow
+//!   search: after [`HANG_LIMIT`] requests in a row past their deadline it is pinged (`ping`,
+//!   answered on the sidecar's reader thread with every worker's busy age and the queue's), and
+//!   killed when the ping goes unanswered or the load is [`protocol::Load::stuck`]: every worker busy, or a
+//!   request queued, for [`STUCK_AFTER`]. A thread can't be cancelled, so a worker stuck in a call
+//!   that never returns is only freed that way. On a loaded server, killing on slow searches alone
+//!   failed every provider's requests in flight at once and opened all their breakers (live
+//!   server, 2026-12-14); a ping that only proved the reader alive kept a process with every
+//!   worker stuck forever (review 2026-12-15 B1);
+//! * tells the sidecar's failures from the provider's: a request that never left the sidecar's
+//!   queue ([`ExtractError::Queued`]), a process that didn't start ([`ExtractError::NotStarted`])
+//!   or is restarting ([`ExtractError::Busy`]) say nothing about any provider, so no breaker
+//!   counts them; only a request a worker started and that ran past its deadline is the
+//!   provider's [`ExtractError::Timeout`] (the worker announces each start);
 //! * sends at most as many requests as the sidecar has workers ([`Launch::workers`]); the
-//!   others queue here, and a request's deadline starts when it is sent, so a queue inside the
-//!   sidecar is never mistaken for a slow provider or a hang;
+//!   others queue here, and a request's deadline starts when it is sent. Work that can wait
+//!   ([`background`]) never queues: it takes a worker only when another stays free for a person;
 //! * enforces the memory cap by watching the process tree's RSS every few seconds;
 //! * keeps the health ([`ExtractorHealth`]): every answer's warning lines are classified, an
 //!   `extractor`-class error or a failed start counts toward `Broken`;
@@ -46,7 +55,9 @@ use tokio::sync::oneshot;
 use tracing::{debug, info, warn};
 
 pub use launch::{Launch, Sandbox};
-use protocol::{Ask, Envelope, ErrClass, Line, PROTOCOL_VERSION, Version, Versions};
+use protocol::{Ask, Deadline, Envelope, ErrClass, Line, PROTOCOL_VERSION, Ping, Version, Versions};
+
+use crate::stream::guard::Priority;
 
 /// How long a replaced process may finish its in-flight requests.
 pub const DRAIN: Duration = Duration::from_secs(10);
@@ -54,6 +65,26 @@ pub const DRAIN: Duration = Duration::from_secs(10);
 const HANG_LIMIT: u32 = 2;
 /// How long the ping may take: it needs no network, so a live process answers at once.
 const PING_WAIT: Duration = Duration::from_secs(5);
+/// Workers busy (or a request queued) this long are stuck: three times the longest deadline,
+/// so no answer anyone still waits for is cut short.
+pub const STUCK_AFTER: Duration = Duration::from_secs(3 * Deadline::LONGEST.as_secs());
+
+tokio::task_local! {
+    /// Who the requests of the running task are for ([`background`]).
+    static PRIORITY: Priority;
+}
+
+/// Run `work` as work that can wait (a guess at what plays next): its requests take a worker
+/// only when another stays free, and fail at once as [`ExtractError::Busy`] otherwise. A task
+/// marker rather than a parameter, because the requests are made deep in the provider adapters.
+pub async fn background<F: Future>(work: F) -> F::Output {
+    PRIORITY.scope(Priority::Background, work).await
+}
+
+/// The running task's priority ([`background`]); interactive outside one.
+pub fn priority() -> Priority {
+    PRIORITY.try_with(|p| *p).unwrap_or(Priority::Interactive)
+}
 
 /// `extractor`-class failures in a row before health is `Broken`.
 const BROKEN_AFTER: u32 = 3;
@@ -84,9 +115,16 @@ pub enum ExtractError {
     /// The extractor failed in a way that smells like breakage (a changed page).
     #[error("the extractor failed: {0}")]
     Extractor(String),
-    /// No answer within the deadline.
+    /// A worker started the request and it ran past its deadline: the provider is slow.
     #[error("no answer within {0:?}")]
     Timeout(Duration),
+    /// The request waited out its deadline in the sidecar's queue (no worker took it): the
+    /// sidecar's trouble, not the provider's.
+    #[error("waited {0:?} in the extractor's queue")]
+    Queued(Duration),
+    /// The process didn't start (or its handshake ran out of time).
+    #[error("the extractor didn't start: {0}")]
+    NotStarted(String),
     /// The process exited (or was killed) while the request was in flight.
     #[error("the extractor process exited")]
     Crashed,
@@ -101,7 +139,13 @@ impl ExtractError {
     pub const fn counts_against_health(&self) -> bool {
         match self {
             Self::Extractor(_) | Self::Protocol(_) | Self::Crashed => true,
-            Self::BadRequest(_) | Self::NotFound(_) | Self::Unavailable(_) | Self::Busy(_) | Self::Timeout(_) => false,
+            Self::BadRequest(_)
+            | Self::NotFound(_)
+            | Self::Unavailable(_)
+            | Self::Busy(_)
+            | Self::Timeout(_)
+            | Self::Queued(_)
+            | Self::NotStarted(_) => false,
         }
     }
 }
@@ -135,7 +179,15 @@ pub struct Status {
     pub last_error: Option<String>,
 }
 
-type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Line>>>>;
+/// A request sent and not answered yet.
+#[derive(Debug)]
+struct Waiter {
+    answer: oneshot::Sender<Line>,
+    /// A worker announced it started.
+    started: Arc<AtomicBool>,
+}
+
+type Pending = Arc<Mutex<HashMap<u64, Waiter>>>;
 
 /// One running sidecar process.
 #[derive(Debug, Clone)]
@@ -219,6 +271,7 @@ struct Inner {
     /// starts a dozen searches; sent at once, the last ones waited in the sidecar's pool and
     /// ran out of time there.
     slots: tokio::sync::Semaphore,
+    workers: usize,
     /// A ping is out: other timeouts meanwhile wait for its verdict.
     pinging: AtomicBool,
 }
@@ -256,6 +309,7 @@ impl Extractor {
                 next_id: AtomicU64::new(1),
                 state: Mutex::new(HealthState { backoff: BACKOFF_FIRST, ..HealthState::default() }),
                 slots: tokio::sync::Semaphore::new(workers),
+                workers,
                 pinging: AtomicBool::new(false),
             }),
         }
@@ -265,11 +319,20 @@ impl Extractor {
         lock(&self.inner.launch).clone()
     }
 
-    /// Send one request and wait for its answer.
+    /// Send one request and wait for its answer. Inside [`background`] it doesn't wait for a
+    /// worker: see [`Self::spare_slot`].
     pub async fn ask<A: Ask>(&self, req: &A) -> Result<Answered<A::Answer>, ExtractError> {
         let wait = A::DEADLINE.duration();
-        let Ok(Ok(_slot)) = tokio::time::timeout(wait, self.inner.slots.acquire()).await else {
-            return Err(ExtractError::Busy(format!("every worker taken for {}s", wait.as_secs())));
+        let _slot = match priority() {
+            Priority::Interactive => {
+                let Ok(Ok(slot)) = tokio::time::timeout(wait, self.inner.slots.acquire()).await else {
+                    return Err(ExtractError::Busy(format!("every worker taken for {}s", wait.as_secs())));
+                };
+                slot
+            }
+            Priority::Background => {
+                self.spare_slot().ok_or_else(|| ExtractError::Busy("no spare worker for work that can wait".into()))?
+            }
         };
         let live = self.ensure_live().await?;
         let outcome = self.ask_on(&live, req).await;
@@ -284,10 +347,13 @@ impl Extractor {
         outcome
     }
 
-    /// Whether work that can wait may ask now: more than one worker free, so a person's search
-    /// never queues behind it (the pre-resolve of every search's top song filled all four).
-    pub fn idle(&self) -> bool {
-        self.inner.slots.available_permits() > 1
+    /// A worker for work that can wait, taken only when another stays free, so a person's search
+    /// never queues behind it (the pre-resolve of every search's top song filled all four). Each
+    /// background request takes its own: one check for a batch had let three in on two free
+    /// workers (review B2). With a single worker there is nothing to keep free.
+    fn spare_slot(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
+        let slot = self.inner.slots.try_acquire().ok()?;
+        (self.inner.workers == 1 || self.inner.slots.available_permits() > 0).then_some(slot)
     }
 
     /// Start the process now (and run its handshake); later requests reuse it.
@@ -374,7 +440,9 @@ impl Extractor {
                 st.last_error = Some(e.to_string());
                 st.retry_at = Some(Instant::now() + st.backoff);
                 st.backoff = (st.backoff * 2).min(BACKOFF_MAX);
-                Err(ExtractError::Unavailable(format!("the extractor didn't start: {e}")))
+                // The sidecar's trouble, never a provider's: a handshake that ran out of time on
+                // a loaded machine had opened every provider's breaker at once (review R1).
+                Err(ExtractError::NotStarted(e.to_string()))
             }
         }
     }
@@ -429,15 +497,18 @@ impl Extractor {
 
     async fn ask_on<A: Ask>(&self, running: &Live, req: &A) -> Result<Answered<A::Answer>, ExtractError> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
-        let line = serde_json::to_string(&Envelope { id, kind: A::KIND, body: req })
+        let deadline = A::DEADLINE.duration();
+        let deadline_ms = u64::try_from(deadline.as_millis()).unwrap_or(u64::MAX);
+        let line = serde_json::to_string(&Envelope { id, kind: A::KIND, deadline_ms, body: req })
             .map_err(|e| ExtractError::BadRequest(e.to_string()))?;
         let (tx, rx) = oneshot::channel();
-        lock(&running.pending).insert(id, tx);
+        let started = Arc::new(AtomicBool::new(false));
+        lock(&running.pending).insert(id, Waiter { answer: tx, started: started.clone() });
         {
             let mut stdin = running.stdin.lock().await;
             let Some(w) = stdin.as_mut() else {
                 lock(&running.pending).remove(&id);
-                return Err(ExtractError::Unavailable("the extractor is being replaced".into()));
+                return Err(ExtractError::Busy("the extractor is being replaced".into()));
             };
             let wrote = async {
                 w.write_all(line.as_bytes()).await?;
@@ -451,13 +522,16 @@ impl Extractor {
                 return Err(ExtractError::Crashed);
             }
         }
-        let deadline = A::DEADLINE.duration();
         let line = match tokio::time::timeout(deadline, rx).await {
             Ok(Ok(line)) => line,
             Ok(Err(_)) => return Err(ExtractError::Crashed),
             Err(_) => {
                 lock(&running.pending).remove(&id);
-                return Err(ExtractError::Timeout(deadline));
+                return Err(if started.load(Ordering::SeqCst) {
+                    ExtractError::Timeout(deadline)
+                } else {
+                    ExtractError::Queued(deadline)
+                });
             }
         };
         decode::<A::Answer>(line)
@@ -493,7 +567,7 @@ impl Extractor {
                     if e.counts_against_health() && first {
                         st.consecutive_extractor_errors += 1;
                     }
-                    if matches!(e, ExtractError::Timeout(_)) {
+                    if matches!(e, ExtractError::Timeout(_) | ExtractError::Queued(_)) {
                         st.consecutive_timeouts += 1;
                         hung = st.consecutive_timeouts >= HANG_LIMIT;
                     }
@@ -518,18 +592,23 @@ impl Extractor {
         st.backoff = (st.backoff * 2).min(BACKOFF_MAX);
     }
 
-    /// Requests keep running out of time: kill the process only if it doesn't answer a ping
-    /// either (slow providers or a loaded machine are not a hang).
+    /// Requests keep running out of time: kill the process only if it doesn't answer a ping, or
+    /// its answer shows the workers stuck (slow providers or a loaded machine are not a hang).
     async fn ping_or_kill(&self, live: &Live) {
-        let answered = tokio::time::timeout(PING_WAIT, self.ask_on(live, &Version)).await;
-        if let Ok(Ok(_)) = answered {
-            debug!(stage = "health", "requests are slow but the extractor answers; kept");
-            lock(&self.inner.state).consecutive_timeouts = 0;
-            return;
-        }
+        let answered = tokio::time::timeout(PING_WAIT, self.ask_on(live, &Ping)).await;
+        let why = match answered {
+            Ok(Ok(load)) if !load.value.stuck(STUCK_AFTER) => {
+                debug!(stage = "health", load = ?load.value, "requests are slow but the workers make progress; kept");
+                lock(&self.inner.state).consecutive_timeouts = 0;
+                return;
+            }
+            Ok(Ok(load)) => format!("its workers are stuck: {:?}", load.value),
+            Ok(Err(e)) => format!("the ping failed: {e}"),
+            Err(_) => "no answer to a ping".to_owned(),
+        };
         warn!(
             stage = "restart",
-            "the extractor looks hung ({HANG_LIMIT} requests past their deadline, and no answer to a ping); restarting it"
+            why, "the extractor looks hung ({HANG_LIMIT} requests past their deadline); restarting it"
         );
         if live.book_end() {
             Self::back_off(&mut lock(&self.inner.state));
@@ -547,6 +626,7 @@ fn decode<T: serde::de::DeserializeOwned>(line: Line) -> Result<Answered<T>, Ext
             ErrClass::NotFound => ExtractError::NotFound(m),
             ErrClass::Unavailable => ExtractError::Unavailable(m),
             ErrClass::Extractor | ErrClass::Internal => ExtractError::Extractor(m),
+            ErrClass::Busy => ExtractError::Busy(m),
         });
     }
     let ok = line.ok.ok_or_else(|| ExtractError::Protocol("an answer with neither `ok` nor `err`".into()))?;
@@ -566,8 +646,13 @@ async fn read_answers(running: Live, mut out: BufReader<tokio::process::ChildStd
             Ok(_) => match serde_json::from_str::<Line>(buf.trim_end()) {
                 Ok(answer) => {
                     if let Some(id) = answer.id {
-                        if let Some(tx) = lock(&running.pending).remove(&id) {
-                            let _ = tx.send(answer);
+                        let mut pending = lock(&running.pending);
+                        if answer.started {
+                            if let Some(w) = pending.get(&id) {
+                                w.started.store(true, Ordering::SeqCst);
+                            }
+                        } else if let Some(w) = pending.remove(&id) {
+                            let _ = w.answer.send(answer);
                         } else {
                             debug!(stage = "protocol", id, "an answer for a request nobody waits on (timed out)");
                         }
