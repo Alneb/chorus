@@ -32,6 +32,11 @@ pub struct InstanceId(pub String);
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Remote {
     Play,
+    /// Play this entry of the queue from its start: the sender just made it the current one, and
+    /// the player reads the queue again instead of waiting to hear of the edit.
+    PlayEntry {
+        entry: EntryId,
+    },
     Pause,
     Seek {
         position_ms: u64,

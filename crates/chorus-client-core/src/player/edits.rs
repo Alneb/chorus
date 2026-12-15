@@ -140,7 +140,9 @@ impl Actor {
         }
         self.queue = Arc::new(self.qs.local().clone());
         let want = self.queue.current();
-        if let Some(c) = &self.current
+        if self.is_remote() {
+            self.let_go().await;
+        } else if let Some(c) = &self.current
             && Some(c.entry) != want
         {
             let play = c.want_play;

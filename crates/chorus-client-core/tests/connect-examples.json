@@ -1,0 +1,93 @@
+[
+  {
+    "about": "play pressed here, confirmed, then handed away",
+    "steps": [
+      ["played", "claiming", "claim"],
+      [{ "session": { "whose": { "mine": 5 }, "sounding": true } }, { "player": 5 }, null],
+      [{ "stop": 6 }, "remote", "silence"],
+      [{ "session": { "whose": "others", "sounding": false } }, "remote", null]
+    ]
+  },
+  {
+    "about": "handed here: the start is answered, and the old player's last moments change nothing",
+    "steps": [
+      [{ "session": { "whose": "others", "sounding": false } }, "remote", null],
+      [{ "start": 7 }, { "player": 7 }, { "begin": 7 }],
+      [{ "session": { "whose": "arriving", "sounding": false } }, { "player": 7 }, null],
+      ["played", { "player": 7 }, null],
+      [{ "session": { "whose": { "mine": 7 }, "sounding": true } }, { "player": 7 }, null]
+    ]
+  },
+  {
+    "about": "handed here and away again before the song loaded",
+    "steps": [
+      [{ "start": 7 }, { "player": 7 }, { "begin": 7 }],
+      [{ "stop": 8 }, "remote", "silence"],
+      [{ "session": { "whose": "others", "sounding": false } }, "remote", null]
+    ]
+  },
+  {
+    "about": "a stop sent before the server heard play was pressed here is out of date",
+    "steps": [
+      ["played", "claiming", "claim"],
+      [{ "stop": 6 }, "claiming", null],
+      [{ "session": { "whose": "others", "sounding": true } }, "claiming", null],
+      [{ "session": { "whose": { "mine": 7 }, "sounding": true } }, { "player": 7 }, null]
+    ]
+  },
+  {
+    "about": "a stop from an earlier turn is out of date",
+    "steps": [
+      [{ "start": 7 }, { "player": 7 }, { "begin": 7 }],
+      [{ "stop": 6 }, { "player": 7 }, null]
+    ]
+  },
+  {
+    "about": "a handoff that failed comes back in a new turn",
+    "steps": [
+      [{ "session": { "whose": { "mine": 5 }, "sounding": true } }, { "player": 5 }, null],
+      [{ "session": { "whose": { "mine": 9 }, "sounding": true } }, { "player": 9 }, null]
+    ]
+  },
+  {
+    "about": "a short gap in the connection, still playing",
+    "steps": [
+      [{ "start": 7 }, { "player": 7 }, { "begin": 7 }],
+      [{ "back": { "sounding": true } }, { "player": 7 }, "report"],
+      [{ "session": { "whose": { "mine": 7 }, "sounding": true } }, { "player": 7 }, null]
+    ]
+  },
+  {
+    "about": "back from a long gap: another device plays meanwhile, and the server says stop",
+    "steps": [
+      [{ "start": 7 }, { "player": 7 }, { "begin": 7 }],
+      [{ "session": { "whose": "others", "sounding": true } }, { "player": 7 }, "report"],
+      [{ "stop": 12 }, "remote", "silence"]
+    ]
+  },
+  {
+    "about": "a paused player the server no longer knows is a remote, not yesterday's player",
+    "steps": [
+      [{ "start": 7 }, { "player": 7 }, { "begin": 7 }],
+      [{ "back": { "sounding": false } }, { "player": 7 }, null],
+      [{ "session": { "whose": "nobodys", "sounding": false } }, "remote", null],
+      ["played", "claiming", "claim"]
+    ]
+  },
+  {
+    "about": "play pressed without a connection takes over when it is back",
+    "steps": [
+      [{ "start": 7 }, { "player": 7 }, { "begin": 7 }],
+      ["played_offline", "claiming", null],
+      [{ "session": { "whose": "others", "sounding": true } }, "claiming", null],
+      [{ "back": { "sounding": true } }, "claiming", "claim"]
+    ]
+  },
+  {
+    "about": "played and stopped without a connection: nothing to take over",
+    "steps": [
+      ["played_offline", "claiming", null],
+      [{ "back": { "sounding": false } }, "remote", null]
+    ]
+  }
+]

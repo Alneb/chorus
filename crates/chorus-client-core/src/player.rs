@@ -859,9 +859,23 @@ impl Actor {
         }
     }
 
+    /// Another endpoint is the player, and no sound comes (or is about to come) from here.
+    fn is_remote(&self) -> bool {
+        self.other_active && self.current.as_ref().is_none_or(|c| !c.want_play)
+    }
+
+    /// A remote whose queue moved on: a song waiting here, paused, is no longer what is on, and
+    /// loading each next one would only make the server fetch streams nobody hears.
+    async fn let_go(&mut self) {
+        if self.current.as_ref().is_some_and(|c| Some(c.entry) != self.queue.current()) {
+            self.halt(EndReason::Stopped).await;
+            self.transport = Transport::Stopped;
+        }
+    }
+
     async fn edit(&mut self, op: QueueOp) -> Result<(), PlayerError> {
         // A remote (another endpoint plays, nothing here) only edits: the player follows.
-        let remote = self.other_active && self.current.is_none();
+        let remote = self.is_remote();
         let starts =
             matches!(op, QueueOp::Replace { .. } | QueueOp::PlayContext { .. } | QueueOp::Jump { .. }) && !remote;
         let clears = matches!(op, QueueOp::Clear);
@@ -871,6 +885,8 @@ impl Actor {
             self.transport = Transport::Idle;
         } else if starts {
             self.start_or(self.queue.current(), true, EndReason::Skipped, Transport::Idle).await;
+        } else if remote {
+            self.let_go().await;
         } else if let Some(c) = &self.current
             && self.index_of(c.entry).is_none()
         {
