@@ -13,6 +13,7 @@ chorus-services.workspace = true
 # The API ports' report types (`api_ports`).
 chorus-wire.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 clap.workspace = true
@@ -28,6 +29,7 @@ chorus-providers = { path = "../chorus-providers" }
 # The metadata brain and its adapters; only this crate wires them.
 chorus-metadata.workspace = true
 notify.workspace = true
+rustix.workspace = true
 chorus-metadata-sources = { workspace = true, features = ["musicbrainz", "catalogue", "acoustid", "coverart", "fanart", "listenbrainz", "wikidata"] }
 # Dates in `chorusd listens` output (already in the tree through chorus-providers).
 chrono = { version = "0.4", default-features = false, features = ["std"] }

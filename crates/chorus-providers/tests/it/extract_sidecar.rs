@@ -198,7 +198,8 @@ async fn stuck_workers_are_restarted_though_the_process_answers_pings() {
     let starts = dir.path().join("starts");
     let x = Extractor::new(launch_with(dir.path(), &[("FAKE_STARTS", starts.to_str().unwrap())]));
     x.start().await.unwrap();
-    let (a, b) = tokio::join!(x.ask(&search("wedge")), x.ask(&search("wedge")));
+    let wedge = search("wedge");
+    let (a, b) = tokio::join!(x.ask(&wedge), x.ask(&wedge));
     assert!(matches!(a, Err(ExtractError::Timeout(_))), "{a:?}");
     assert!(matches!(b, Err(ExtractError::Timeout(_))), "{b:?}");
     assert_eq!(x.status().counters.restarts, 1, "the ping showed every worker stuck");
@@ -223,7 +224,8 @@ async fn a_request_queued_behind_busy_workers_is_busy_not_a_provider_timeout() {
     let dir = tempfile::tempdir().unwrap();
     let x = Extractor::new(launch(dir.path()));
     x.start().await.unwrap();
-    let (a, b) = tokio::join!(x.ask(&search("stall")), x.ask(&search("stall")));
+    let stall = search("stall");
+    let (a, b) = tokio::join!(x.ask(&stall), x.ask(&stall));
     assert!(matches!((a, b), (Err(ExtractError::Timeout(_)), Err(ExtractError::Timeout(_)))));
     assert_eq!(x.status().counters.restarts, 0, "busy for seconds is not stuck");
     let ytm = YtMusic::new(x.clone());

@@ -38,23 +38,20 @@
 //! still arrive) and is killed after [`DRAIN`] if it hasn't exited.
 
 pub mod launch;
+mod live;
 pub mod proc;
 pub mod protocol;
 pub mod update;
 
-use std::collections::HashMap;
-use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use chorus_domain::stream::ExtractorHealth;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::oneshot;
 use tracing::{debug, info, warn};
 
 pub use launch::{Launch, Sandbox};
+use live::Live;
 use protocol::{Ask, Deadline, Envelope, ErrClass, Line, PROTOCOL_VERSION, Ping, Version, Versions};
 
 use crate::stream::guard::Priority;
@@ -92,9 +89,6 @@ const BROKEN_AFTER: u32 = 3;
 const DEGRADED_FOR: Duration = Duration::from_secs(10 * 60);
 const BACKOFF_FIRST: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
-const MEMORY_POLL: Duration = Duration::from_secs(5);
-/// The longest answer line accepted (an artist page with every section is ~100 KiB).
-const MAX_LINE: usize = 8 * 1024 * 1024;
 
 /// Why a request failed. `Display` texts carry no URL.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -177,93 +171,6 @@ pub struct Status {
     pub sandbox: &'static str,
     pub counters: Counters,
     pub last_error: Option<String>,
-}
-
-/// A request sent and not answered yet.
-#[derive(Debug)]
-struct Waiter {
-    answer: oneshot::Sender<Line>,
-    /// A worker announced it started.
-    started: Arc<AtomicBool>,
-}
-
-type Pending = Arc<Mutex<HashMap<u64, Waiter>>>;
-
-/// One running sidecar process.
-#[derive(Debug, Clone)]
-struct Live {
-    stdin: Arc<tokio::sync::Mutex<Option<ChildStdin>>>,
-    pending: Pending,
-    child: Arc<tokio::sync::Mutex<Child>>,
-    dead: Arc<AtomicBool>,
-    /// Killed on purpose to free its memory (the cap): its in-flight requests are asked again
-    /// on a fresh process, and nothing counts it as the extractor failing.
-    recycled: Arc<AtomicBool>,
-    /// Its end is booked (one restart, one health failure, one backoff step) however many requests
-    /// were in flight: six requests failing with it had counted six restarts and pushed the backoff
-    /// to its cap.
-    booked: Arc<AtomicBool>,
-}
-
-impl Live {
-    /// The first to see this process end books it; `false` for everyone after.
-    fn book_end(&self) -> bool {
-        !self.booked.swap(true, Ordering::SeqCst)
-    }
-
-    fn alive(&self) -> bool {
-        !self.dead.load(Ordering::SeqCst)
-    }
-
-    /// Close its input (it finishes in-flight requests and exits); kill it after `grace`.
-    fn retire(&self, grace: Duration) {
-        let me = self.clone();
-        tokio::spawn(async move {
-            me.dead.store(true, Ordering::SeqCst);
-            drop(me.stdin.lock().await.take());
-            let exited = tokio::time::timeout(grace, async {
-                loop {
-                    if me.pending_count() == 0 {
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                }
-            })
-            .await;
-            if exited.is_err() {
-                warn!(stage = "drain", "the old extractor didn't finish within {grace:?}; killing it");
-            }
-            let _ = me.child.lock().await.start_kill();
-        });
-    }
-
-    /// One line of the sidecar, to the request it is about.
-    fn route(&self, line: Line) {
-        let Some(id) = line.id else {
-            warn!(stage = "protocol", err = ?line.err, "the extractor refused a line");
-            return;
-        };
-        let mut pending = lock(&self.pending);
-        if line.started {
-            if let Some(w) = pending.get(&id) {
-                w.started.store(true, Ordering::SeqCst);
-            }
-        } else if let Some(w) = pending.remove(&id) {
-            let _ = w.answer.send(line);
-        } else {
-            debug!(stage = "protocol", id, "an answer for a request nobody waits on (timed out)");
-        }
-    }
-
-    fn pending_count(&self) -> usize {
-        lock(&self.pending).len()
-    }
-
-    async fn kill(&self) {
-        self.dead.store(true, Ordering::SeqCst);
-        let _ = self.child.lock().await.start_kill();
-        lock(&self.pending).clear();
-    }
 }
 
 #[derive(Debug, Default)]
@@ -354,7 +261,7 @@ impl Extractor {
         };
         let live = self.ensure_live().await?;
         let outcome = self.ask_on(&live, req).await;
-        if matches!(outcome, Err(ExtractError::Crashed)) && live.recycled.load(Ordering::SeqCst) {
+        if matches!(outcome, Err(ExtractError::Crashed)) && live.was_recycled() {
             // Restarted for its memory, not broken: ask once more on the new process.
             let live = self.ensure_live().await?;
             let again = self.ask_on(&live, req).await;
@@ -466,36 +373,7 @@ impl Extractor {
     }
 
     async fn spawn(&self, launch: &Launch) -> Result<(Live, Versions), ExtractError> {
-        std::fs::create_dir_all(&launch.cache_dir)
-            .map_err(|e| ExtractError::Unavailable(format!("cache directory: {e}")))?;
-        let (program, args) = launch.command_line();
-        let mut cmd = Command::new(&program);
-        cmd.args(&args)
-            .env_clear()
-            .envs(launch.command_env())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        let mut child = cmd.spawn().map_err(|e| ExtractError::Unavailable(format!("{}: {e}", program.display())))?;
-        let pid = child.id();
-        let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
-        else {
-            return Err(ExtractError::Unavailable("no pipes to the extractor".into()));
-        };
-        let live = Live {
-            stdin: Arc::new(tokio::sync::Mutex::new(Some(stdin))),
-            pending: Pending::default(),
-            child: Arc::new(tokio::sync::Mutex::new(child)),
-            dead: Arc::new(AtomicBool::new(false)),
-            recycled: Arc::new(AtomicBool::new(false)),
-            booked: Arc::new(AtomicBool::new(false)),
-        };
-        tokio::spawn(read_answers(live.clone(), BufReader::new(stdout)));
-        tokio::spawn(log_stderr(BufReader::new(stderr)));
-        if let Some(pid) = pid {
-            tokio::spawn(watch_memory(live.clone(), pid, launch.memory_cap));
-        }
+        let live = Live::start(launch)?;
         // The handshake: a version answer with the protocol we speak.
         match self.ask_on(&live, &Version).await {
             Ok(a) if a.value.protocol == PROTOCOL_VERSION => Ok((live, a.value)),
@@ -519,40 +397,7 @@ impl Extractor {
         let deadline_ms = u64::try_from(deadline.as_millis()).unwrap_or(u64::MAX);
         let line = serde_json::to_string(&Envelope { id, kind: A::KIND, deadline_ms, body: req })
             .map_err(|e| ExtractError::BadRequest(e.to_string()))?;
-        let (tx, rx) = oneshot::channel();
-        let started = Arc::new(AtomicBool::new(false));
-        lock(&running.pending).insert(id, Waiter { answer: tx, started: started.clone() });
-        {
-            let mut stdin = running.stdin.lock().await;
-            let Some(w) = stdin.as_mut() else {
-                lock(&running.pending).remove(&id);
-                return Err(ExtractError::Busy("the extractor is being replaced".into()));
-            };
-            let wrote = async {
-                w.write_all(line.as_bytes()).await?;
-                w.write_all(b"\n").await?;
-                w.flush().await
-            }
-            .await;
-            if wrote.is_err() {
-                lock(&running.pending).remove(&id);
-                running.dead.store(true, Ordering::SeqCst);
-                return Err(ExtractError::Crashed);
-            }
-        }
-        let line = match tokio::time::timeout(deadline, rx).await {
-            Ok(Ok(line)) => line,
-            Ok(Err(_)) => return Err(ExtractError::Crashed),
-            Err(_) => {
-                lock(&running.pending).remove(&id);
-                return Err(if started.load(Ordering::SeqCst) {
-                    ExtractError::Timeout(deadline)
-                } else {
-                    ExtractError::Queued(deadline)
-                });
-            }
-        };
-        decode::<A::Answer>(line)
+        decode::<A::Answer>(running.exchange(id, &line, deadline).await?)
     }
 
     /// Book one outcome: counters, health, hang detection, backoff reset.
@@ -650,69 +495,4 @@ fn decode<T: serde::de::DeserializeOwned>(line: Line) -> Result<Answered<T>, Ext
     let ok = line.ok.ok_or_else(|| ExtractError::Protocol("an answer with neither `ok` nor `err`".into()))?;
     let value = serde_json::from_value(ok).map_err(|e| ExtractError::Protocol(e.to_string()))?;
     Ok(Answered { value, warnings: line.warnings })
-}
-
-/// The answer reader: routes each line to its request; at end of output, the process is dead
-/// and every waiting request fails as `Crashed` (its sender is dropped).
-async fn read_answers(running: Live, mut out: BufReader<tokio::process::ChildStdout>) {
-    let mut buf = String::new();
-    loop {
-        buf.clear();
-        match out.read_line(&mut buf).await {
-            Ok(0) | Err(_) => break,
-            Ok(n) if n > MAX_LINE => warn!(stage = "protocol", bytes = n, "dropped an oversized answer line"),
-            Ok(_) => match serde_json::from_str::<Line>(buf.trim_end()) {
-                Ok(line) => running.route(line),
-                Err(e) => warn!(stage = "protocol", error = %e, "the extractor wrote a line that isn't an answer"),
-            },
-        }
-    }
-    running.dead.store(true, Ordering::SeqCst);
-    lock(&running.pending).clear();
-    let status = running.child.lock().await.wait().await;
-    match status {
-        Ok(s) if s.success() => info!(stage = "exit", "the extractor exited"),
-        Ok(s) => warn!(stage = "exit", status = %s, "the extractor exited with a failure"),
-        Err(e) => warn!(stage = "exit", error = %e, "the extractor's exit status is unknown"),
-    }
-}
-
-/// The sidecar's stderr goes to the log: tracebacks loudly, the rest at debug.
-async fn log_stderr(mut err: BufReader<tokio::process::ChildStderr>) {
-    let mut buf = String::new();
-    while let Ok(n) = err.read_line(&mut buf).await {
-        if n == 0 {
-            break;
-        }
-        let line = buf.trim_end();
-        if line.contains("Traceback") || line.contains("Error") {
-            warn!(stage = "stderr", "{line}");
-        } else {
-            debug!(stage = "stderr", "{line}");
-        }
-        buf.clear();
-    }
-}
-
-/// The memory cap: kill the process tree when its RSS passes `cap` (the next request restarts it).
-async fn watch_memory(live: Live, pid: u32, cap: u64) {
-    while live.alive() {
-        tokio::time::sleep(MEMORY_POLL).await;
-        match proc::rss_of_tree(pid) {
-            Some(rss) if rss > cap => {
-                warn!(
-                    stage = "memory",
-                    rss, cap, "the extractor passed its memory cap; restarting it (requests in flight are asked again)"
-                );
-                live.recycled.store(true, Ordering::SeqCst);
-                live.kill().await;
-                break;
-            }
-            Some(_) => {}
-            None => {
-                debug!(stage = "memory", "can't read the extractor's memory (no /proc?): the cap is not enforced");
-                break;
-            }
-        }
-    }
 }
