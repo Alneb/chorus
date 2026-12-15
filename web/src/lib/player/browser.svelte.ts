@@ -11,7 +11,10 @@ import { waitsAfter } from "./loading";
 import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
-import type { Device, DeviceId, EntryId, Player, Repeat, Shuffler, Source, TrackId } from "./types";
+import { Playhead } from "./playhead";
+import { next, whose, type Act, type Seat, type SeatEvent } from "./seat";
+import type { Device, DeviceId, EntryId, Freshness, Player, Repeat, Shuffler, Source, TrackId } from "./types";
+import { Wish } from "./wish.svelte";
 
 type Queue = Schemas["QueueDto"];
 type Op = Schemas["QueueOp"];
@@ -30,32 +33,41 @@ export class BrowserPlayer implements Player {
   track: Track | undefined = $state.raw();
   position = $state(0);
   #sounding = $state(false);
+  /** Our part in the session (seat.ts). */
+  #seat: Seat = $state.raw("remote");
+  #head = new Playhead();
+  #turnedThere = new Wish<boolean>();
+  #loudThere = new Wish<number>();
   waiting = $state(false);
   buffered = $state<number | undefined>(undefined);
   #shared: Shared | undefined = $state.raw();
 
   /** Another device is the player, so the controls steer it. */
   elsewhere = $derived(
-    this.#shared?.active !== null && this.#shared?.active !== undefined && this.#shared.active !== live.me,
+    this.#seat === "remote" && this.#shared?.active !== null && this.#shared?.active !== undefined && this.#shared.active !== live.me,
   );
+  movingTo = $derived(live.endpoints.find((e) => e.id === this.#shared?.moving_to)?.name);
+  /** Another device is on a song whose queue edit is still on its way here. */
+  #behind = $derived(this.elsewhere && this.#shared?.entry !== null && this.#shared?.entry !== undefined && this.#shared.entry !== this.#queue?.current);
+  freshness: Freshness = $derived(this.elsewhere && this.#queue === undefined ? "checking" : "current");
   devices: Device[] = $derived(
     live.endpoints
       .filter((e) => e.can_play)
       .map((e) => {
         const here = e.id === live.me;
         const chosen = this.elsewhere ? e.id === this.#shared?.active : here;
-        return { id: e.id, name: here ? "This browser" : e.name, here, chosen };
+        return { id: e.id, name: here ? "This browser" : e.name, here, chosen, reconnecting: e.presence === "reconnecting" };
       }),
   );
-  playing = $derived(this.elsewhere ? (this.#shared?.playing ?? false) : this.#sounding);
-  shuffled = $derived((this.#queue?.state?.shuffle ?? null) !== null);
+  playing = $derived(this.elsewhere ? this.#turnedThere.over(this.#shared?.playing ?? false) : this.#sounding);
   shuffler: Shuffler = $state("spread");
-  repeat: Repeat = $derived(this.#queue?.repeat ?? "off");
   duration = $derived(this.track?.duration_ms ?? 0);
-  volume = $derived(prefs.volume);
+  volume = $derived(this.elsewhere ? this.#loudThere.over(this.#shared?.volume ?? prefs.volume) : prefs.volume);
   levelling = $derived(prefs.levelling);
 
   #ahead = $derived(sections(this.#queue));
+  shuffled = $derived(this.#ahead.shuffled);
+  repeat: Repeat = $derived(this.#ahead.repeat);
   queued = $derived(this.#ahead.queued);
   following = $derived(this.#ahead.following);
   #after = $derived(this.queued[0] ?? this.following[0]);
@@ -95,10 +107,21 @@ export class BrowserPlayer implements Player {
         void this.#refresh().catch(() => undefined);
       },
       command: (order) => {
-        void this.#obey(order);
+        this.#obey(order);
       },
       shared: (view) => {
         this.#share(view);
+      },
+      back: () => {
+        this.#on({ back: { sounding: this.#sounding } });
+        // The queue may have changed meanwhile.
+        void this.#refresh().catch(() => undefined);
+      },
+      refused: (why) => {
+        notices.say(why);
+        // What was just asked may be what failed: show what is true.
+        this.#turnedThere.drop();
+        this.#loudThere.drop();
       },
     });
     this.#mediaKeys();
@@ -166,7 +189,10 @@ export class BrowserPlayer implements Player {
 
   toggle = (): void => {
     if (this.elsewhere) {
-      live.send({ type: "command", command: { kind: this.playing ? "pause" : "play" } });
+      const on = !this.playing;
+      this.#steer({ kind: on ? "play" : "pause" });
+      this.#turnedThere.make(on);
+      this.#head.turned(on, Date.now());
       return;
     }
     if (this.#sounding) this.#deck.pause();
@@ -175,7 +201,7 @@ export class BrowserPlayer implements Player {
 
   next = (): void => {
     if (this.elsewhere) {
-      live.send({ type: "command", command: { kind: "next" } });
+      this.#steer({ kind: "next" });
       return;
     }
     this.#do(() => this.#step("advance"));
@@ -183,7 +209,7 @@ export class BrowserPlayer implements Player {
 
   previous = (): void => {
     if (this.elsewhere) {
-      live.send({ type: "command", command: { kind: "previous" } });
+      this.#steer({ kind: "previous" });
       return;
     }
     if (this.position > 4000) this.seek(0);
@@ -193,7 +219,9 @@ export class BrowserPlayer implements Player {
   seek(ms: number): void {
     const to = Math.round(Math.max(0, Math.min(ms, this.duration)));
     if (this.elsewhere) {
-      live.send({ type: "command", command: { kind: "seek", position_ms: to } });
+      this.#steer({ kind: "seek", position_ms: to });
+      this.#head.went(to, Date.now());
+      this.position = to;
       return;
     }
     if (this.#begun) this.#log.note({ kind: "seeked", from: this.#at(), to });
@@ -220,17 +248,20 @@ export class BrowserPlayer implements Player {
   };
 
   setVolume(percent: number): void {
+    if (this.elsewhere) {
+      this.#steer({ kind: "volume", percent: Math.round(percent) });
+      this.#loudThere.make(Math.round(percent));
+      return;
+    }
     prefs.volume = percent;
-    if (this.elsewhere) live.send({ type: "command", command: { kind: "volume", percent: Math.round(percent) } });
-    else this.#level();
+    this.#level();
+    this.#report();
   }
 
   transfer(to: DeviceId): void {
-    if (to === live.me) {
-      this.#do(() => this.#playHere(this.position));
-      return;
-    }
-    live.send({ type: "transfer", to, play: this.playing });
+    // Here too it goes through the server: the other device plays on until we answer.
+    const play = to === live.me || this.playing;
+    if (this.#connected()) live.send({ type: "transfer", to, play, position_ms: Math.round(this.position) });
   }
 
   setLevelling(on: boolean): void {
@@ -269,7 +300,8 @@ export class BrowserPlayer implements Player {
   async #refresh(resume = false): Promise<void> {
     const before = this.#queue?.version;
     const queue = await this.#read();
-    if (queue.version === before) return;
+    // Nothing new, or an edit made here meanwhile is newer.
+    if (queue.version === before || queue.version < (this.#queue?.version ?? 0)) return;
     this.#queue = queue;
     if (this.#sounding && this.#loaded !== queue.current) await this.#playHere(0);
     else await this.#show(resume || this.#loaded !== queue.current ? queue.position_ms : undefined);
@@ -295,7 +327,8 @@ export class BrowserPlayer implements Player {
   // --- The sound -------------------------------------------------------------------------------
 
   /** Make the sound follow the queue's current entry, from `position` or where it stands. */
-  async #playHere(position?: number): Promise<void> {
+  async #playHere(position?: number, still: () => boolean = () => true): Promise<void> {
+    if (!still()) return;
     const current = this.#current();
     if (current === undefined) {
       this.#silence();
@@ -303,6 +336,7 @@ export class BrowserPlayer implements Player {
     }
     if (this.#loaded !== current.id || position !== undefined) {
       const track = await fetchTrack(current.track);
+      if (!still()) return;
       const url = source(track);
       this.track = track;
       if (url === undefined) throw new Refused(`“${track.title}” has no file or stream to play.`, 404);
@@ -315,9 +349,12 @@ export class BrowserPlayer implements Player {
       this.buffered = undefined;
       this.#level();
       this.#deck.put(url, at);
+    } else if (Math.abs(this.#deck.position - this.position) > 1500) {
+      // Another device played on from where this one left the song.
+      this.#deck.seek(this.position);
     }
     // Claimed before the sound starts: the server tells the other device to stop.
-    this.#shared = undefined;
+    this.#on(live.connected ? "played" : "played_offline");
     await this.#sound();
   }
 
@@ -328,6 +365,8 @@ export class BrowserPlayer implements Player {
       if (e instanceof DOMException && e.name === "AbortError") return;
       if (e instanceof DOMException && e.name === "NotAllowedError") {
         this.waiting = waitsAfter("refused");
+        // We said we would play: the others must see that we wait for the click.
+        this.#report();
         throw new Refused("The browser wants a click before it plays sound. Press play.", 403);
       }
       // The element's own error event deals with the rest.
@@ -435,38 +474,95 @@ export class BrowserPlayer implements Player {
 
   // --- Other devices ---------------------------------------------------------------------------
 
+  #connected(): boolean {
+    if (!live.connected) notices.say("There is no connection to the server right now.");
+    return live.connected;
+  }
+
+  #steer(command: Schemas["Remote"]): void {
+    if (this.#connected()) live.send({ type: "command", command });
+  }
+
+  /** Move our seat, and do what that calls for (what a `start` needs is `#obey`'s). */
+  #on(event: SeatEvent): Act | null {
+    const [seat, act] = next(this.#seat, event);
+    this.#seat = seat;
+    if (act === "claim") live.send({ type: "claim", position_ms: Math.round(this.position), entry: this.#current()?.id ?? null });
+    else if (act === "report") this.#report();
+    else if (act === "silence") this.#deck.pause();
+    else if (act !== null) live.send({ type: "ack", epoch: act.begin });
+    return act;
+  }
+
+  /** Only the player reports, in its turn: anything else the server would take for stale. */
   #report(): void {
+    if (typeof this.#seat !== "object") return;
     this.#reported = Date.now();
     live.send({
       type: "state",
+      epoch: this.#seat.player,
       playing: this.#sounding,
       position_ms: this.#at(),
       entry: this.#current()?.id ?? null,
+      volume: Math.round(prefs.volume),
     });
   }
 
   #share(view: Shared): void {
+    const before = this.elsewhere;
+    if (view.entry !== this.#shared?.entry) this.#head.reset();
     this.#shared = view;
+    this.#on({ session: { whose: whose(view, live.me), sounding: this.#sounding } });
     clearInterval(this.#ticker);
-    if (!this.elsewhere) return;
-    if (this.#sounding) this.#deck.pause();
+    if (!this.elsewhere) {
+      // The other device left: the song waits here, where the server kept it.
+      if (before && this.#seat === "remote") this.position = view.position_ms;
+      return;
+    }
+    this.#turnedThere.heard(view.playing);
+    if (view.volume !== null && view.volume !== undefined) this.#loudThere.heard(view.volume);
+    if (this.#behind) void this.#refresh().catch(() => undefined);
     // The other device reports now and then; in between, the clock runs here.
-    const heard = Date.now();
+    this.#head.said(view.position_ms, view.playing, Date.now());
     const show = (): void => {
-      this.position = view.position_ms + (view.playing ? Date.now() - heard : 0);
+      this.position = Math.min(this.#head.at(Date.now()), this.duration || Infinity);
     };
     show();
     if (view.playing) this.#ticker = setInterval(show, 250);
   }
 
-  async #obey(order: Order): Promise<void> {
+  /** The server hands playback here, in turn `epoch`. */
+  async #begin(epoch: number, position: number, play: boolean): Promise<void> {
+    const still = (): boolean => typeof this.#seat === "object" && this.#seat.player >= epoch;
+    const queue = await this.#read();
+    if (!still()) return;
+    this.#queue = queue;
+    if (play) await this.#playHere(position, still);
+    else {
+      await this.#show();
+      this.position = position;
+    }
+  }
+
+  #obey(order: Order): void {
     switch (order.kind) {
       case "start":
-        this.#queue = await this.#read();
-        if (order.play) this.#do(() => this.#playHere(order.position_ms));
-        else await this.#show(order.position_ms);
+        // Answered at once; the song may take seconds to load.
+        if (this.#on({ start: order.epoch ?? 0 }) !== null) {
+          this.#do(() => this.#begin(order.epoch ?? 0, order.position_ms, order.play));
+        }
         break;
       case "stop":
+        this.#on({ stop: order.epoch ?? Infinity });
+        break;
+      case "play_entry":
+        this.#do(async () => {
+          this.#queue = await this.#read();
+          // The edit's own news may have put the song on already.
+          if (this.#sounding && this.#loaded === this.#queue.current && this.position < 3000) return;
+          await this.#playHere(0, () => this.#seat !== "remote");
+        });
+        break;
       case "pause":
         this.#deck.pause();
         break;
@@ -483,8 +579,7 @@ export class BrowserPlayer implements Player {
         this.previous();
         break;
       case "volume":
-        prefs.volume = order.percent;
-        this.#level();
+        this.setVolume(order.percent);
         break;
     }
   }

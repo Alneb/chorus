@@ -6,19 +6,34 @@ import type { Schemas } from "./api/client";
 import { inApp } from "./app";
 
 export type PinKind = "album" | "artist" | "playlist" | "track" | "loved";
-export interface PinRef {
-  kind: PinKind;
-  id: string;
-}
+/** A pinned album is the album as a whole, whichever edition is open. */
+export type PinRef =
+  | { kind: "album"; id: Schemas["ReleaseGroupUid"] }
+  | { kind: "artist"; id: Schemas["ArtistUid"] }
+  | { kind: "playlist"; id: Schemas["PlaylistUid"] }
+  | { kind: "track"; id: Schemas["TrackUid"] }
+  | { kind: "loved"; id: "" };
 export type Quality = Schemas["Quality"];
 export interface OfflineSettings {
   quality: Quality;
   smart: boolean;
   smart_bytes: number;
 }
+/** What one pin keeps. */
+export interface Kept {
+  pin: PinRef;
+  title: string;
+  songs: number;
+  /** How many of them are here already, and their size. */
+  here: number;
+  size: string;
+}
 interface View {
   line: string;
   pins: PinRef[];
+  kept: Kept[];
+  /** The size of what no pin keeps: the smart cache. */
+  loose: string;
   here: string[];
   size: string;
   waiting: number;
@@ -34,6 +49,8 @@ export const BUDGETS = [1, 2, 5, 10, 20, 50].map((gb) => gb * 2 ** 30);
 class Offline {
   readonly available = inApp;
   view: View | undefined = $state.raw();
+  /** The songs that play without the server. */
+  readonly #here = $derived(new Set(this.view?.here));
   #started = false;
 
   start(): void {
@@ -48,6 +65,11 @@ class Offline {
 
   kept(kind: PinKind, id: string): boolean {
     return this.view?.pins.some((p) => p.kind === kind && p.id === id) ?? false;
+  }
+
+  /** Whether this song plays without the server. */
+  has(track: string): boolean {
+    return this.#here.has(track);
   }
 
   async keep(kind: PinKind, id: string, on: boolean): Promise<void> {

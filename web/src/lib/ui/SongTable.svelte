@@ -11,6 +11,8 @@
   import { curation } from "../curation.svelte";
   import { ownable } from "../downloads";
   import { inApp } from "../app";
+  import { live } from "../live.svelte";
+  import { offline } from "../offline.svelte";
   import { keyAction, type Place, type Subject } from "../actions/model";
   import { all, NONE, pick, target, within, type Selection } from "../actions/selection";
   import { openMenu, runKey } from "./actions";
@@ -229,6 +231,7 @@
       <div
         class="row song-row"
         class:now
+        class:away={offline.available && !live.connected && !offline.has(t.id)}
         class:picked={chosen.picked.has(i)}
         class:dragged={dragged === i}
         role="option"
@@ -264,6 +267,7 @@
           <span class="first">
             <To to={songTo(t.recording)} cut><b class="title">{t.title}</b><Latin text={t.title} /></To>
             {#if !has("format")}<Source streamed={t.streamed} />{/if}
+            {#if offline.has(t.id)}<span class="here-mark" role="img" aria-label="On this device" title="On this device"><Icon name="keep" size={13} /></span>{/if}
           </span>
           {#if has("artist") || has("cover")}
             <small class="cut">
@@ -319,6 +323,13 @@
     inset-inline: 0;
     height: var(--row);
     border-radius: var(--radius-control);
+  }
+  /* Not on this device, and the server can't be reached. */
+  .away {
+    opacity: 0.45;
+  }
+  .here-mark {
+    color: var(--ink-soft);
   }
   .dragged {
     opacity: 0.4;

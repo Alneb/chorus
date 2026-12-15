@@ -14808,7 +14808,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "Show this connection in the device picker.",
+            "description": "Show this connection in the device picker. Without an `instance` (a client from before\nsession 020) every connection is a new device.",
             "required": [
               "name",
               "can_play",
@@ -14817,6 +14817,16 @@
             "properties": {
               "can_play": {
                 "type": "boolean"
+              },
+              "instance": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/InstanceId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "name": {
                 "type": "string"
@@ -14831,7 +14841,7 @@
           },
           {
             "type": "object",
-            "description": "The sender's playback state. From the active endpoint it is the player's state; from\nanother endpoint `playing: true` means the user pressed play there: it takes over.",
+            "description": "The player's report, in the turn it was given (`epoch`). One from an earlier turn changes\nnothing. Without an `epoch` (a client from before session 020) `playing: true` takes over.",
             "required": [
               "playing",
               "position_ms",
@@ -14842,6 +14852,16 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/EntryId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "epoch": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Epoch"
                   },
                   {
                     "type": "null"
@@ -14860,6 +14880,65 @@
                 "type": "string",
                 "enum": [
                   "state"
+                ]
+              },
+              "volume": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "0–100.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user pressed play here: the sender is the player from now on.",
+            "required": [
+              "position_ms",
+              "type"
+            ],
+            "properties": {
+              "entry": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EntryId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "position_ms": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "claim"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A `start` arrived and is being carried out: the old player may stop.",
+            "required": [
+              "epoch",
+              "type"
+            ],
+            "properties": {
+              "epoch": {
+                "$ref": "#/components/schemas/Epoch"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ack"
                 ]
               }
             }
@@ -14904,6 +14983,15 @@
             "properties": {
               "play": {
                 "type": "boolean"
+              },
+              "position_ms": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "Where to start when nothing plays anywhere: the position the sender shows.",
+                "minimum": 0
               },
               "to": {
                 "$ref": "#/components/schemas/EndpointId"
@@ -15004,11 +15092,54 @@
           }
         }
       },
+      "ConnectFailure": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The device picked didn't answer; playback stayed where it was.",
+            "required": [
+              "device",
+              "kind"
+            ],
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "no_answer"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The player's connection broke and it didn't come back.",
+            "required": [
+              "device",
+              "kind"
+            ],
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "player_lost"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Something that happened to the session that the user should hear about."
+      },
       "ConnectOut": {
         "oneOf": [
           {
             "type": "object",
-            "description": "Sent first on every connection: who you are.",
+            "description": "Who you are: first on every connection, and again after an `announce` that named an\ninstance the server knows (the id it had before).",
             "required": [
               "endpoint",
               "type"
@@ -15085,6 +15216,24 @@
                 "type": "string",
                 "enum": [
                   "command"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "failure",
+              "type"
+            ],
+            "properties": {
+              "failure": {
+                "$ref": "#/components/schemas/ConnectFailure"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "failed"
                 ]
               }
             }
@@ -16808,6 +16957,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "presence": {
+            "$ref": "#/components/schemas/Presence"
           }
         }
       },
@@ -17038,6 +17190,12 @@
           "no_result",
           "no_provider"
         ]
+      },
+      "Epoch": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Which turn at being the player a message belongs to. It grows with every handoff, so a report\nor an answer from before the last one is recognised and ignored (CONNECT.md §Session).",
+        "minimum": 0
       },
       "ErrorBody": {
         "type": "object",
@@ -18175,13 +18333,16 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "Become the player: load the queue's current entry at `position_ms`, then play or stay paused.",
+            "description": "Become the player: answer [`ClientMsg::Ack`] at once, load the queue's current entry at\n`position_ms`, then play or stay paused.",
             "required": [
               "position_ms",
               "play",
               "kind"
             ],
             "properties": {
+              "epoch": {
+                "$ref": "#/components/schemas/Epoch"
+              },
               "kind": {
                 "type": "string",
                 "enum": [
@@ -18200,11 +18361,14 @@
           },
           {
             "type": "object",
-            "description": "Another endpoint took over: stop, and become a remote.",
+            "description": "Another endpoint is the player since `epoch`: stop, and become a remote.",
             "required": [
               "kind"
             ],
             "properties": {
+              "epoch": {
+                "$ref": "#/components/schemas/Epoch"
+              },
               "kind": {
                 "type": "string",
                 "enum": [
@@ -18600,6 +18764,10 @@
             "description": "Plain text; paragraphs are separated by newlines."
           }
         }
+      },
+      "InstanceId": {
+        "type": "string",
+        "description": "A running client's own name for itself, made up when it starts. A client that reconnects\nannounces the same one, and is the same device with the same [`EndpointId`] again."
       },
       "JobsStatus": {
         "type": "object",
@@ -21385,13 +21553,37 @@
               }
             ]
           },
+          "epoch": {
+            "$ref": "#/components/schemas/Epoch",
+            "description": "The active endpoint's turn: what it puts in its reports."
+          },
+          "moving_to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EndpointId",
+                "description": "A handoff waits for this endpoint to answer; until then `active` plays on."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "playing": {
             "type": "boolean"
           },
           "position_ms": {
             "type": "integer",
             "format": "int64",
-            "description": "Position when the state was reported, at `at`. Extrapolate while playing.",
+            "description": "Position at `at`, the moment this was sent: extrapolate from its arrival while playing\n(the two clocks may disagree, so don't subtract `at`).",
+            "minimum": 0
+          },
+          "volume": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The player's volume, 0–100, once it said.",
             "minimum": 0
           }
         }
@@ -21942,6 +22134,14 @@
           }
         ],
         "description": "What a copy rule prefers among a track's copies."
+      },
+      "Presence": {
+        "type": "string",
+        "description": "Whether an endpoint can be reached.",
+        "enum": [
+          "online",
+          "reconnecting"
+        ]
       },
       "PreviewPattern": {
         "type": "object",
@@ -23306,6 +23506,25 @@
                 "type": "string",
                 "enum": [
                   "play"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Play this entry of the queue from its start: the sender just made it the current one, and\nthe player reads the queue again instead of waiting to hear of the edit.",
+            "required": [
+              "entry",
+              "kind"
+            ],
+            "properties": {
+              "entry": {
+                "$ref": "#/components/schemas/EntryId"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "play_entry"
                 ]
               }
             }

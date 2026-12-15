@@ -20,7 +20,13 @@ export interface Device {
   readonly here: boolean;
   /** The one the controls act on. */
   readonly chosen: boolean;
+  /** Its connection broke; it is waited for. */
+  readonly reconnecting: boolean;
 }
+
+/** Whether the song shown is what is on now: `checking` while the server is asked (no song is shown
+    then), `remembered` from the last time this device was in touch. */
+export type Freshness = "checking" | "remembered" | "current";
 
 /** What is true now. Implementations keep these reactive: reading one in a screen follows it. */
 export interface Snapshot {
@@ -43,6 +49,9 @@ export interface Snapshot {
   readonly devices: readonly Device[];
   /** Another device plays, so the controls steer that one. */
   readonly elsewhere: boolean;
+  /** The device playback is on its way to. */
+  readonly movingTo: string | undefined;
+  readonly freshness: Freshness;
   /** 0 to 100. */
   readonly volume: number;
   readonly levelling: boolean;

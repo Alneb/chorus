@@ -10,7 +10,7 @@
   import { router } from "../lib/router.svelte";
   import { openMenu, pickDevice } from "../lib/ui/actions";
   import Cover from "../lib/ui/Cover.svelte";
-  import { playingOn } from "../lib/ui/devices";
+  import { whereabouts } from "../lib/ui/devices";
   import Heart from "../lib/ui/Heart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Latin from "../lib/ui/Latin.svelte";
@@ -23,7 +23,7 @@
   import To from "../lib/ui/To.svelte";
   const { phone }: { phone: boolean } = $props();
   const t = $derived(player.track);
-  const where = $derived(playingOn(player.devices, player.elsewhere));
+  const { device: where, said } = $derived(whereabouts(player));
   let below: HTMLElement | undefined = $state();
 
   /** Back where the player was opened from; home when it was opened by its address. */
@@ -41,7 +41,7 @@
 
 {#snippet song()}
   <span class="names">
-    <h1 class:cut={phone}>{#if t === undefined}Nothing playing{:else}<To to={songTo(t.recording)}>{t.title}</To><Latin text={t.title} line />{/if}</h1>
+    <h1 class:cut={phone}>{#if t === undefined}{said ?? "Nothing playing"}{:else}<To to={songTo(t.recording)}>{t.title}</To><Latin text={t.title} line />{/if}</h1>
     {#if t !== undefined}
       <p class:cut={phone}><To to={artistTo(t.artist_id)}>{t.artist}</To>{#if !phone}
         · <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</p>

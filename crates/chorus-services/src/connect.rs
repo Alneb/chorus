@@ -316,8 +316,8 @@ impl Room {
     /// `who` answered its `start` (in turn `epoch`, if it says): the old player stops.
     fn answered(&mut self, who: EndpointId, epoch: Option<Epoch>, now: UnixMs) {
         let Some(seat) = self.session.moving_to().filter(|s| s.who == who) else { return };
-        let Some(old) = self.session.answered(Seat { epoch: epoch.unwrap_or(seat.epoch), ..seat }) else { return };
-        if let Some(old) = old {
+        let Some(taken) = self.session.answered(Seat { epoch: epoch.unwrap_or(seat.epoch), ..seat }) else { return };
+        if let Some(old) = taken.stops {
             self.stop(old, who);
         }
         if let Some(Asked { position_ms, play }) = self.asked.take() {

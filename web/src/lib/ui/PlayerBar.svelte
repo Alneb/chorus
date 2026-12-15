@@ -9,7 +9,7 @@
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
   import { openMenu, pickDevice } from "./actions";
-  import { playingOn } from "./devices";
+  import { whereabouts } from "./devices";
   import { albumTo, artistTo, songTo } from "./links";
   import Source from "./Source.svelte";
   import To from "./To.svelte";
@@ -19,7 +19,7 @@
 
   const { phone }: { phone: boolean } = $props();
   const t = $derived(player.track);
-  const where = $derived(playingOn(player.devices, player.elsewhere));
+  const { device: where, said } = $derived(whereabouts(player));
 
   function panel(to: Panel): void {
     const same = prefs.panel === to;
@@ -33,7 +33,7 @@
   <div class="mini">
     <a class="playing" href="/now">
       <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={44} /></span>
-      <span><b class="cut">{t?.title ?? "Nothing playing"}</b><small class="cut" class:away={player.elsewhere}>{player.elsewhere ? `Playing on ${where}` : (t?.artist ?? "")}</small></span>
+      <span><b class="cut">{t?.title ?? "Nothing playing"}</b><small class="cut" class:away={said !== undefined} aria-live="polite">{said ?? t?.artist ?? ""}</small></span>
     </a>
     <!-- Connect from anywhere on a phone: where it plays, and moving it (owner, 2026-12-14, item 11). -->
     <button type="button" class="round" class:away={player.elsewhere} aria-haspopup="menu" aria-label="Playing on: {where}. Choose where to play" onclick={pickDevice}>
@@ -57,11 +57,12 @@
         <span class="about">
           <span class="title cut"><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></span>
           <small class="cut"><To to={artistTo(t.artist_id)}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></small>
-          <small class="cut faint"><Source streamed={t.streamed} /> {formatFrom(t)}</small>
+          {#if said !== undefined && !player.elsewhere}<small class="cut away" role="status">{said}</small>
+          {:else}<small class="cut faint"><Source streamed={t.streamed} /> {formatFrom(t)}</small>{/if}
         </span>
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
       {:else}
-        <small>Nothing playing</small>
+        <small role="status">{said ?? "Nothing playing"}</small>
       {/if}
     </div>
     <div class="middle">

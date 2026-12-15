@@ -59,13 +59,13 @@
       <p class="soft">
         {[a.year === null || a.year === undefined ? "" : String(a.year), partly === undefined ? count(tracks.length, "song") : `${String(partly.filter(onFile).length)} of ${count(partly.length, "song")} here`, span(a.duration_ms)].filter((x) => x !== "").join(" · ")}
       </p>
-      <Load load={whole}>{#snippet children(of)}<Stars {of} title={a.name} />{/snippet}</Load>
+      <Load extra load={whole}>{#snippet children(of)}<Stars {of} title={a.name} />{/snippet}</Load>
       {#snippet acts()}
         <button type="button" class="go" onclick={() => { start(ids, player.shuffled); }}>
           <Icon name="play" fill />Play
         </button>
         <button type="button" class="quiet" onclick={() => { start(ids, true); }}><Icon name="shuffle" />Shuffle</button>
-        <Load load={whole}>{#snippet children(of)}<Heart {of} title={a.name} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
+        <Load extra load={whole}>{#snippet children(of)}<Heart {of} title={a.name} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
         <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "album", album: { id: a.id, name: a.name, artist: a.artist, artist_id: a.artist_id ?? null } }); }}><Icon name="more" /></button>
       {/snippet}
       {#snippet views()}<SortBy view="album" />{/snippet}
@@ -93,14 +93,14 @@
         {/if}
       {/snippet}
     </Load>
-    <Load load={() => edition(id)}>
+    <Load extra load={() => edition(id)}>
       {#snippet children(p)}
         <Editions edition={p.edition} />
-        <Load load={() => groupInfo(p.edition.group)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
+        <Load extra load={() => groupInfo(p.edition.group)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
       {/snippet}
     </Load>
     {#if by !== null && by !== undefined}
-      <Load load={() => artist(by)}>
+      <Load extra load={() => artist(by)}>
         {#snippet children(p)}
           <Shelf title="More by {p.artist.name}" albums={p.albums.filter((x) => x.id !== id)} />
         {/snippet}

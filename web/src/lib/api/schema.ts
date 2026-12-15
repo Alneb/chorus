@@ -3673,16 +3673,33 @@ export interface components {
         /** @description Client → server. */
         ClientMsg: {
             can_play: boolean;
+            instance?: components["schemas"]["InstanceId"] | null;
             name: string;
             /** @enum {string} */
             type: "announce";
         } | {
             entry?: components["schemas"]["EntryId"] | null;
+            epoch?: components["schemas"]["Epoch"] | null;
             playing: boolean;
             /** Format: int64 */
             position_ms: number;
             /** @enum {string} */
             type: "state";
+            /**
+             * Format: int32
+             * @description 0–100.
+             */
+            volume?: number | null;
+        } | {
+            entry?: components["schemas"]["EntryId"] | null;
+            /** Format: int64 */
+            position_ms: number;
+            /** @enum {string} */
+            type: "claim";
+        } | {
+            epoch: components["schemas"]["Epoch"];
+            /** @enum {string} */
+            type: "ack";
         } | {
             command: components["schemas"]["Remote"];
             target?: components["schemas"]["EndpointId"] | null;
@@ -3690,6 +3707,11 @@ export interface components {
             type: "command";
         } | {
             play: boolean;
+            /**
+             * Format: int64
+             * @description Where to start when nothing plays anywhere: the position the sender shows.
+             */
+            position_ms?: number | null;
             to: components["schemas"]["EndpointId"];
             /** @enum {string} */
             type: "transfer";
@@ -3724,6 +3746,16 @@ export interface components {
             /** Format: int32 */
             songs: number;
         };
+        /** @description Something that happened to the session that the user should hear about. */
+        ConnectFailure: {
+            device: string;
+            /** @enum {string} */
+            kind: "no_answer";
+        } | {
+            device: string;
+            /** @enum {string} */
+            kind: "player_lost";
+        };
         /** @description Server → client. */
         ConnectOut: {
             endpoint: components["schemas"]["EndpointId"];
@@ -3741,6 +3773,10 @@ export interface components {
             from: components["schemas"]["EndpointId"];
             /** @enum {string} */
             type: "command";
+        } | {
+            failure: components["schemas"]["ConnectFailure"];
+            /** @enum {string} */
+            type: "failed";
         };
         /** @description The context layer (see the module docs). */
         Context: {
@@ -4289,6 +4325,7 @@ export interface components {
             device?: components["schemas"]["DeviceUid"] | null;
             id: components["schemas"]["EndpointId"];
             name: string;
+            presence?: components["schemas"]["Presence"];
         };
         /** @description `GET /api/metadata/{kind}/{id}/sources`: one entity's fields and the sources' links. */
         EntitySources: {
@@ -4362,6 +4399,12 @@ export interface components {
          * @enum {string}
          */
         EntryLookup: "found" | "unsure" | "no_name" | "no_result" | "no_provider";
+        /**
+         * Format: int64
+         * @description Which turn at being the player a message belongs to. It grows with every handoff, so a report
+         *     or an answer from before the last one is recognised and ignored (CONNECT.md §Session).
+         */
+        Epoch: number;
         /** @description Every error body: what went wrong and, where it can, how to fix it. */
         ErrorBody: {
             error: string;
@@ -4655,12 +4698,14 @@ export interface components {
         GenreUid: Brand<string, "GenreUid">;
         /** @description The server moving playback between endpoints (see [`Command`]). */
         Handoff: {
+            epoch?: components["schemas"]["Epoch"];
             /** @enum {string} */
             kind: "start";
             play: boolean;
             /** Format: int64 */
             position_ms: number;
         } | {
+            epoch?: components["schemas"]["Epoch"];
             /** @enum {string} */
             kind: "stop";
         };
@@ -4821,6 +4866,11 @@ export interface components {
             /** @description Plain text; paragraphs are separated by newlines. */
             text: string;
         };
+        /**
+         * @description A running client's own name for itself, made up when it starts. A client that reconnects
+         *     announces the same one, and is the same device with the same [`EndpointId`] again.
+         */
+        InstanceId: string;
         /** @description `GET /api/admin/jobs`: the background jobs' state, read-only. */
         JobsStatus: {
             musicbrainz: components["schemas"]["MbLookups"];
@@ -5669,12 +5719,21 @@ export interface components {
             active?: components["schemas"]["EndpointId"] | null;
             at?: components["schemas"]["UnixMs"] | null;
             entry?: components["schemas"]["EntryId"] | null;
+            /** @description The active endpoint's turn: what it puts in its reports. */
+            epoch?: components["schemas"]["Epoch"];
+            moving_to?: components["schemas"]["EndpointId"] | null;
             playing: boolean;
             /**
              * Format: int64
-             * @description Position when the state was reported, at `at`. Extrapolate while playing.
+             * @description Position at `at`, the moment this was sent: extrapolate from its arrival while playing
+             *     (the two clocks may disagree, so don't subtract `at`).
              */
             position_ms: number;
+            /**
+             * Format: int32
+             * @description The player's volume, 0–100, once it said.
+             */
+            volume?: number | null;
         };
         /** @description What the user is playing now, on any client. */
         PlayingNow: {
@@ -5860,6 +5919,11 @@ export interface components {
             /** @enum {string} */
             prefer: "stream";
         };
+        /**
+         * @description Whether an endpoint can be reached.
+         * @enum {string}
+         */
+        Presence: "online" | "reconnecting";
         /** @description `POST /api/downloads/preview`: where a pattern would put a song. */
         PreviewPattern: {
             format?: components["schemas"]["DownloadFormat"] | null;
@@ -6220,6 +6284,10 @@ export interface components {
         Remote: {
             /** @enum {string} */
             kind: "play";
+        } | {
+            entry: components["schemas"]["EntryId"];
+            /** @enum {string} */
+            kind: "play_entry";
         } | {
             /** @enum {string} */
             kind: "pause";
@@ -7557,6 +7625,7 @@ export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCodecCount = components['schemas']['CodecCount'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaComposerDto = components['schemas']['ComposerDto'];
+export type SchemaConnectFailure = components['schemas']['ConnectFailure'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
 export type SchemaContext = components['schemas']['Context'];
 export type SchemaContextRef = components['schemas']['ContextRef'];
@@ -7628,6 +7697,7 @@ export type SchemaEntryFound = components['schemas']['EntryFound'];
 export type SchemaEntryHints = components['schemas']['EntryHints'];
 export type SchemaEntryId = components['schemas']['EntryId'];
 export type SchemaEntryLookup = components['schemas']['EntryLookup'];
+export type SchemaEpoch = components['schemas']['Epoch'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaEventDto = components['schemas']['EventDto'];
 export type SchemaEventKind = components['schemas']['EventKind'];
@@ -7670,6 +7740,7 @@ export type SchemaImportStatus = components['schemas']['ImportStatus'];
 export type SchemaImportUpload = components['schemas']['ImportUpload'];
 export type SchemaInfoDto = components['schemas']['InfoDto'];
 export type SchemaInfoTextDto = components['schemas']['InfoTextDto'];
+export type SchemaInstanceId = components['schemas']['InstanceId'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
 export type SchemaLastFmAppIn = components['schemas']['LastFmAppIn'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
@@ -7775,6 +7846,7 @@ export type SchemaPlaylistSyncReport = components['schemas']['PlaylistSyncReport
 export type SchemaPlaylistUid = components['schemas']['PlaylistUid'];
 export type SchemaPosition = components['schemas']['Position'];
 export type SchemaPreferDto = components['schemas']['PreferDto'];
+export type SchemaPresence = components['schemas']['Presence'];
 export type SchemaPreviewPattern = components['schemas']['PreviewPattern'];
 export type SchemaPrimaryType = components['schemas']['PrimaryType'];
 export type SchemaProblem = components['schemas']['Problem'];

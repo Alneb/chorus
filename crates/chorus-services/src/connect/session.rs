@@ -55,6 +55,13 @@ pub struct Session {
     last: Epoch,
 }
 
+/// A handoff that was carried out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Taken {
+    /// The old player, which must stop now.
+    pub stops: Option<EndpointId>,
+}
+
 impl Session {
     /// Turns grow, also over a restart of the server (a client may hold one from before it):
     /// they start at the clock.
@@ -116,13 +123,13 @@ impl Session {
         (to, dropped)
     }
 
-    /// `seat` answered its `start`: it is the player. Answers who must stop; `None` when nothing
-    /// waits for this answer (it came too late, or twice).
-    pub fn answered(&mut self, seat: Seat) -> Option<Option<EndpointId>> {
+    /// `seat` answered its `start`: it is the player. `None` when nothing waits for this answer
+    /// (it came too late, or twice).
+    pub fn answered(&mut self, seat: Seat) -> Option<Taken> {
         match self.state {
             State::Handing { from, to, .. } if to == seat => {
                 self.state = State::Active(to);
-                Some(from.map(|s| s.who).filter(|&w| w != to.who))
+                Some(Taken { stops: from.map(|s| s.who).filter(|&w| w != to.who) })
             }
             _ => None,
         }
@@ -192,7 +199,7 @@ mod tests {
         let (mut s, a) = playing(A);
         let (b, _) = s.hand(B, after(1));
         assert_eq!((s.player(), s.moving_to()), (Some(a), Some(b)));
-        assert_eq!(s.answered(b), Some(Some(A)), "A stops now");
+        assert_eq!(s.answered(b), Some(Taken { stops: Some(A) }), "A stops now");
         assert_eq!((s.player(), s.moving_to()), (Some(b), None));
         assert_eq!(s.answered(b), None, "an answer counts once");
     }
@@ -219,7 +226,7 @@ mod tests {
         assert_eq!(dropped, Some(B), "B is told to stop");
         assert_eq!(s.answered(b), None, "B's answer is stale");
         assert_eq!(s.player(), Some(a));
-        assert_eq!(s.answered(c), Some(Some(A)));
+        assert_eq!(s.answered(c), Some(Taken { stops: Some(A) }));
     }
 
     #[test]
@@ -240,7 +247,7 @@ mod tests {
         assert_eq!(s.player().unwrap().who, A, "back where it was");
         let (b, _) = s.hand(B, after(4));
         assert_eq!(s.gone(A, after(5)), Gone::Bystander, "the handoff goes on");
-        assert_eq!(s.answered(b), Some(None));
+        assert_eq!(s.answered(b), Some(Taken { stops: None }));
         assert_eq!(s.gone(B, after(6)), Gone::Player);
         assert!(s.is_idle());
     }

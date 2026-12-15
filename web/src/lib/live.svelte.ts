@@ -18,6 +18,10 @@ interface Player {
   queueChanged: () => void;
   command: (order: Order) => void;
   shared: (view: Shared) => void;
+  /** The socket is open again (or for the first time), and this device announced. */
+  back: () => void;
+  /** Something asked of Connect failed. */
+  refused: (why: string) => void;
 }
 
 /** "Firefox on Linux", for the device list. */
@@ -36,11 +40,18 @@ function browserName(): string {
   return `${browser} on ${system}`;
 }
 
+/** Tells the server that a new connection takes this one's place: this device hasn't left. */
+const REPLACED = 4000;
+
 class Live {
+  /** Whether the server can be reached; in the app the core says so. */
   connected = $state(false);
   me: number | undefined = $state();
   endpoints: Endpoint[] = $state.raw([]);
 
+  /** Names this page to the server when its socket breaks and comes back: still the same device. */
+  readonly #instance = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join("-");
+  #retry: ReturnType<typeof setTimeout> | undefined;
   #socket: WebSocket | undefined;
   #player: Player | undefined;
   #cursor: number | undefined;
@@ -55,12 +66,17 @@ class Live {
     this.#player = player;
     if (inApp) {
       // The core holds the socket and is this device on Connect; the page only hears it.
-      this.connected = true;
       onPush((push) => {
         this.#take(push);
       });
     } else {
       this.#open();
+      // Closed cleanly, a page that goes isn't waited for.
+      window.addEventListener("pagehide", () => this.#socket?.close(1000));
+      window.addEventListener("online", this.#now);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && !this.connected) this.#now();
+      });
     }
   }
 
@@ -69,13 +85,24 @@ class Live {
     if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
   }
 
+  /** Another network, or someone is looking: don't wait for the next try. */
+  readonly #now = (): void => {
+    if (this.#socket?.readyState === WebSocket.CONNECTING) return;
+    this.#wait = 1000;
+    this.#open();
+  };
+
   #open(): void {
+    clearTimeout(this.#retry);
+    const before = this.#socket;
     const socket = new WebSocket(`${window.location.origin.replace(/^http/, "ws")}/api/events`);
     this.#socket = socket;
+    before?.close(REPLACED);
     socket.addEventListener("open", () => {
       this.#wait = 1000;
       this.connected = true;
-      this.send({ type: "announce", name: browserName(), can_play: true });
+      this.send({ type: "announce", name: browserName(), can_play: true, instance: this.#instance });
+      this.#player?.back();
     });
     socket.addEventListener("message", (e: MessageEvent<string>) => {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the server writes these from the same types
@@ -83,6 +110,7 @@ class Live {
       this.#take(push);
     });
     socket.addEventListener("close", (e) => {
+      if (this.#socket !== socket) return; // another one took its place
       this.connected = false;
       this.me = undefined;
       if (e.code === 4401) {
@@ -90,7 +118,7 @@ class Live {
         window.location.reload();
         return;
       }
-      setTimeout(() => {
+      this.#retry = setTimeout(() => {
         this.#open();
       }, this.#wait);
       this.#wait = Math.min(this.#wait * 2, 30_000);
@@ -124,6 +152,10 @@ class Live {
         break;
       case "error":
         console.warn("chorus refused a message:", push.message);
+        this.#player?.refused(push.message);
+        break;
+      case "failed":
+        this.#player?.refused(failed(push.failure));
         break;
       case "reviews":
         curation.open = push.open;
@@ -186,6 +218,16 @@ class Live {
       this.#quiet = undefined;
       if (this.#pending !== undefined) this.#library({ all: false, ids: new Set() });
     }, 30_000);
+  }
+}
+
+/** Why a handoff or a player failed, in words (the server's `ConnectFailure`). */
+function failed(failure: Schemas["ConnectFailure"]): string {
+  switch (failure.kind) {
+    case "no_answer":
+      return `${failure.device} didn't answer, so the music stays where it was.`;
+    case "player_lost":
+      return `${failure.device} lost its connection.`;
   }
 }
 
