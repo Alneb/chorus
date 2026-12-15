@@ -136,9 +136,9 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
 
     let now = UnixMs(1_800_000_000_000);
     let with = chorus_services::playlists::Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
-    let pass = async |budget| {
-        state.scrobbles.look_up_streams(with, UnixMs(0), budget, std::time::Duration::ZERO).await.unwrap()
-    };
+    let never = chorus_store::RetryBefore { answered: UnixMs(0), failed: UnixMs(0) };
+    let pass =
+        async |budget| state.scrobbles.look_up_streams(with, never, budget, std::time::Duration::ZERO).await.unwrap();
     let first = pass(1).await;
     assert_eq!((first.tried, first.found, first.more), (1, 1, true), "the most listened first");
     let rest = pass(10).await;

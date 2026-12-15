@@ -17,12 +17,23 @@ pub struct TextToLookUp {
     pub text: ListenText,
 }
 
+/// When a text looked up before is due again: last tried before these.
+#[derive(Debug, Clone, Copy)]
+pub struct RetryBefore {
+    /// It was answered (nothing, or nothing sure).
+    pub answered: UnixMs,
+    /// It broke off, which says nothing about the song.
+    pub failed: UnixMs,
+}
+
 impl Store {
-    /// Unlinked texts of everybody to look a stream up for, the never tried first, then the most
-    /// listened: last tried before `retry_before`, or before MusicBrainz told what the text is (it
-    /// brings the length a sure match needs). Texts a person keeps unlinked are left out.
-    pub async fn texts_to_look_up(&self, retry_before: UnixMs, limit: u32) -> Result<Vec<TextToLookUp>> {
-        let (before, limit) = (retry_before.0, i64::from(limit));
+    /// Unlinked texts of everybody to look a stream up for: never tried, last tried before
+    /// `retry.answered` (before `retry.failed` when the look-up broke off), or tried before
+    /// MusicBrainz told what the text is (it brings the length a sure match needs). The never tried
+    /// come first, of them those MusicBrainz has answered about (the others would be looked up
+    /// twice), then the most listened. Texts a person keeps unlinked are left out.
+    pub async fn texts_to_look_up(&self, retry: RetryBefore, limit: u32) -> Result<Vec<TextToLookUp>> {
+        let (answered, failed, limit) = (retry.answered.0, retry.failed.0, i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT g.user_id AS "user!: i64", g.messy_key AS "messy_key!: String", l.artist, l.title, l.release,
                       l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids,
@@ -33,12 +44,14 @@ impl Store {
                         AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = a.user_id AND b.messy_key = a.messy_key)) g
                JOIN listen l ON l.id = g.latest
                LEFT JOIN listen_lookup t ON t.user_id = g.user_id AND t.messy_key = g.messy_key
-               WHERE t.tried_at IS NULL OR t.tried_at < ?1
+               WHERE t.tried_at IS NULL OR t.tried_at < CASE t.outcome WHEN 'failed' THEN ?3 ELSE ?1 END
                   OR EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key AND m.outcome = 'matched'
                                AND m.looked_up_at > t.tried_at)
-               ORDER BY t.tried_at IS NOT NULL, g.n DESC, g.latest DESC LIMIT ?2"#,
-            before,
-            limit
+               ORDER BY t.tried_at IS NOT NULL, NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key),
+                 g.n DESC, g.latest DESC LIMIT ?2"#,
+            answered,
+            limit,
+            failed
         )
         .fetch_all(self.reader())
         .await?;

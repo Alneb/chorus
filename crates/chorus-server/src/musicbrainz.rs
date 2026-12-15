@@ -103,10 +103,13 @@ pub fn resolving(scrobbles: &Scrobbles, lookup: MbLookup, every: Duration) -> Sw
     Sweeping::start("MusicBrainz listen resolver", every, scrobbles.musicbrainz_wake(), move || {
         let (store, lookup) = (store.clone(), lookup.clone());
         async move {
-            if let Err(e) = sweep(&store, lookup.as_ref(), NETWORK_PER_PASS).await {
-                warn!(error = %e, "MusicBrainz sweep failed; trying again next time");
+            match sweep(&store, lookup.as_ref(), NETWORK_PER_PASS).await {
+                Ok(r) => r.is_full(NETWORK_PER_PASS),
+                Err(e) => {
+                    warn!(error = %e, "MusicBrainz sweep failed; trying again next time");
+                    false
+                }
             }
-            false
         }
     })
 }

@@ -255,7 +255,7 @@ impl Store {
     }
 
     /// `user`'s unlinked keys (not kept unlinked) that MusicBrainz should be asked about at
-    /// `now`: never asked, or a miss whose wait is over. Oldest listen first, one text each.
+    /// `now`: never asked, or a miss whose wait is over. The most listened first, one text each.
     pub async fn mb_work(&self, user: UserId, now: UnixMs, limit: u32) -> Result<Vec<UnlinkedKey>> {
         self.unlinked_by_mb_state(user, now, limit, false).await
     }
@@ -277,15 +277,15 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
                       l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
-               FROM listen l
-               WHERE l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1
+               FROM (SELECT MIN(l2.id) AS id, COUNT(*) AS n FROM listen l2 WHERE l2.user_id = ?1
                                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)
                                 AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)
-                              GROUP BY l2.messy_key)
-                 AND CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key AND m.outcome = 'matched')
+                              GROUP BY l2.messy_key) g
+               JOIN listen l ON l.id = g.id
+               WHERE CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key AND m.outcome = 'matched')
                           ELSE NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key
                                              AND (m.outcome = 'matched' OR m.check_again_at > ?2)) END
-               ORDER BY l.id LIMIT ?4"#,
+               ORDER BY g.n DESC, l.id LIMIT ?4"#,
             u,
             t,
             matched,
