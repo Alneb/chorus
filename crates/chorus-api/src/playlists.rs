@@ -385,7 +385,7 @@ pub(crate) async fn entry_found(
         }
         FoundEntry::NotFound(NotFound::NoName) => ended(EntryLookup::NoName),
         FoundEntry::NotFound(NotFound::NoResult) => ended(EntryLookup::NoResult),
-        FoundEntry::NotFound(NotFound::NoProvider) => ended(EntryLookup::NoProvider),
+        FoundEntry::NotFound(NotFound::Partly | NotFound::NoProvider) => ended(EntryLookup::NoProvider),
     })
 }
 

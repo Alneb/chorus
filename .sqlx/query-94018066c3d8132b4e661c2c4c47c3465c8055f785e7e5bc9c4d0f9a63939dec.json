@@ -1,0 +1,97 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\", r.duration_ms,\n                      (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS \"title?: String\",\n                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS \"artists!: String\",\n                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'isrc') AS \"isrcs!: String\",\n                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'mb') AS \"mbids!: String\",\n                      (SELECT json_group_array(json_object('release', t.release_id, 'disc', m.position, 'number', t.position,\n                                'title', (SELECT a.text FROM release_alias a WHERE a.release_id = t.release_id AND a.is_primary = 1),\n                                'kind', g.primary_type, 'types', json(g.secondary_types),\n                                'others', NOT EXISTS (SELECT 1 FROM artist_credit_part mine JOIN artist_credit_part theirs\n                                  ON theirs.artist_id = mine.artist_id\n                                  WHERE mine.credit_id = r.credit_id AND theirs.credit_id IN (rel.credit_id, g.credit_id))))\n                         FROM track t JOIN medium m ON m.id = t.medium_id JOIN release rel ON rel.id = t.release_id\n                         JOIN release_group g ON g.id = rel.release_group_id\n                        WHERE t.recording_id = r.id) AS \"albums!: String\",\n                      (SELECT group_concat(a.text, ' | ') FROM track t JOIN release_alias a ON a.release_id = t.release_id\n                        WHERE t.recording_id = r.id) AS \"release_titles?: String\"\n               FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)) ORDER BY r.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "title?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "artists!: String",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "isrcs!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "mbids!: String",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "albums!: String",
+        "ordinal": 7,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "release_titles?: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "94018066c3d8132b4e661c2c4c47c3465c8055f785e7e5bc9c4d0f9a63939dec"
+}

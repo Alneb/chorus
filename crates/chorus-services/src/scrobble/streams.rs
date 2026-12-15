@@ -9,8 +9,7 @@ use chorus_domain::id::UserId;
 use chorus_domain::link::{Link, LinkMethod, StreamLookup};
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::playlist::EntryHints;
-use chorus_domain::time::UnixMs;
-use chorus_store::MbCached;
+use chorus_store::{MbCached, RetryBefore};
 use tracing::warn;
 
 use super::Scrobbles;
@@ -76,6 +75,7 @@ impl Scrobbles {
             FoundEntry::Unsure(_) => StreamLookup::Unsure,
             // Nobody answered: not an answer, so nothing is remembered.
             FoundEntry::NotFound(NotFound::NoProvider) => return Ok(found),
+            FoundEntry::NotFound(NotFound::Partly) => StreamLookup::Failed,
             _ => StreamLookup::NoResult,
         };
         self.note(user, key, outcome).await?;
@@ -90,16 +90,16 @@ impl Scrobbles {
     }
 
     /// One pass of the background lookup: up to `budget` texts of everybody, the most listened
-    /// first, never tried or last tried before `retry_before`. `pause` between two keeps the
+    /// first, never tried or due again by `retry`. `pause` between two keeps the
     /// providers' rate limits.
     pub async fn look_up_streams(
         &self,
         with: Finder<'_>,
-        retry_before: UnixMs,
+        retry: RetryBefore,
         budget: u32,
         pause: std::time::Duration,
     ) -> Result<EntryLookups> {
-        let due = self.store.texts_to_look_up(retry_before, budget).await?;
+        let due = self.store.texts_to_look_up(retry, budget).await?;
         let mut done =
             EntryLookups { more: u32::try_from(due.len()).unwrap_or(u32::MAX) >= budget, ..EntryLookups::default() };
         for (i, t) in due.iter().enumerate() {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Listens chorus is not sure about, then those it is still finding or that nobody has.
+  // Listens chorus is not sure about, then those without a song, by how far chorus is with them.
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { must } from "../lib/data";
@@ -12,32 +12,59 @@
   type Text = Schemas["UnlinkedDto"];
   type Suspect = Schemas["SuspectDto"];
   type Recording = Schemas["RecordingUid"];
+  type Open = Exclude<Schemas["TextState"], "linked">;
 
   const SIZE = 50;
   let texts: Text[] = $state.raw([]);
   let total = $state(0);
   let suspects: Suspect[] = $state.raw([]);
   let open: string | undefined = $state();
-  const LOOKED: Record<Schemas["StreamLookup"], string> = {
-    found: "Found", unsure: "Several songs on the streaming services could be it", no_result: "Not on any streaming service", no_name: "No title or artist to look for", failed: "The last look-up broke off; it is tried again",
-  };
+  /** The states a person may look through, and what each means; linked songs are only counted. */
+  const STATES: { state: Open; name: string; about: string }[] = [
+    { state: "waiting", name: "Waiting", about: "Not looked for yet. The most played come first; there is nothing for you to do." },
+    { state: "guessed", name: "Best guess", about: "Several songs could be it. chorus plays the likeliest one with a “?”, and you can choose the right one." },
+    { state: "not_found", name: "Not found", about: "MusicBrainz and the streaming services don’t have it under this name. chorus looks again every two weeks." },
+    { state: "failed", name: "Trying again", about: "A streaming service didn’t answer. chorus asks again within a day." },
+    { state: "kept", name: "Left out", about: "You said these have no song here." },
+  ];
+  let shown: Open = $state("waiting");
+  let progress: Schemas["TextProgressDto"] | undefined = $state();
+  const all = $derived(progress === undefined ? 0 : Object.values(progress).reduce((n, m) => n + m, 0));
+  const about = $derived(STATES.find((s) => s.state === shown)?.about);
+
+  async function page(offset: number): Promise<Text[]> {
+    const got = must(await api.GET("/api/listens/unlinked", { params: { query: { state: shown, limit: SIZE, offset } } }));
+    ({ total, progress } = got);
+    return got.items;
+  }
 
   async function load(): Promise<void> {
-    const page = must(await api.GET("/api/listens/unlinked", { params: { query: { limit: SIZE } } }));
-    texts = page.items;
-    total = page.total;
+    texts = await page(0);
+    // Nothing waits any more: open on the first state that has something to show.
+    const first = STATES.find((s) => (progress?.[s.state] ?? 0) > 0);
+    if (total === 0 && first !== undefined) {
+      shown = first.state;
+      texts = await page(0);
+    }
     suspects = must(await api.GET("/api/listens/suspicious", { params: { query: { limit: 100 } } }));
   }
 
+  async function show(next: Open): Promise<void> {
+    shown = next;
+    open = undefined;
+    texts = await page(0);
+  }
+
   async function more(): Promise<void> {
-    const page = must(await api.GET("/api/listens/unlinked", { params: { query: { limit: SIZE, offset: texts.length } } }));
-    texts = [...texts, ...page.items];
+    texts = [...texts, ...(await page(texts.length))];
   }
 
   function gone(key: string): void {
     const before = texts.length;
     texts = texts.filter((t) => t.key !== key);
-    total -= before - texts.length;
+    const left = before - texts.length;
+    total -= left;
+    if (progress !== undefined && left > 0) progress = { ...progress, [shown]: progress[shown] - left, linked: progress.linked + left };
     suspects = suspects.filter((s) => s.key !== key);
     open = undefined;
     changes.saw("history");
@@ -85,20 +112,31 @@
     </section>
   {/if}
   <section>
-    <h2>Still being identified <small>{count(total, "song")}</small></h2>
-    <p>Songs you played elsewhere. chorus looks them up in MusicBrainz and on the streaming services by itself, the most played first; you don’t have to do anything. <button type="button" class="quiet small" onclick={() => { notices.attempt(again()); }}>Look again</button></p>
+    <h2>Songs you played elsewhere</h2>
+    {#if progress !== undefined}
+      <p>
+        {progress.linked.toLocaleString()} of {count(all, "song")} found{progress.waiting > 0 ? `; ${progress.waiting.toLocaleString()} still to look for` : "; every one was looked for"}.
+        <button type="button" class="quiet small" onclick={() => { notices.attempt(again()); }}>Look again</button>
+      </p>
+      <progress max={all} value={all - progress.waiting} aria-label="Songs looked for"></progress>
+      <div class="states" role="group" aria-label="Show">
+        {#each STATES.filter((s) => s.state === shown || (progress?.[s.state] ?? 0) > 0) as s (s.state)}
+          <button type="button" class="quiet small" aria-pressed={s.state === shown} onclick={() => { notices.attempt(show(s.state)); }}>{s.name} <small>{progress[s.state].toLocaleString()}</small></button>
+        {/each}
+      </div>
+      <p>{about}</p>
+    {/if}
     <ul>
       {#each texts as t (t.key)}
         <li>
           <span class="what"><b class="cut">{t.text.title}</b><small class="cut">{[t.text.artist, t.text.release].filter((x) => typeof x === "string" && x !== "").join(" · ")}</small>
-            {#if t.musicbrainz?.outcome === "matched"}<small class="cut">MusicBrainz knows it as “{t.musicbrainz.title}” by {t.musicbrainz.artist}</small>{/if}
-            {#if t.streams !== null && t.streams !== undefined}<small class="cut">{LOOKED[t.streams]}</small>{/if}</span>
+            {#if t.musicbrainz?.outcome === "matched"}<small class="cut">MusicBrainz knows it as “{t.musicbrainz.title}” by {t.musicbrainz.artist}</small>{/if}</span>
           <small>{count(t.listens, "listen")}, last {ago(t.last_at)}</small>
           <button type="button" class="quiet small" aria-expanded={open === t.key} onclick={() => { open = open === t.key ? undefined : t.key; }}>Choose the song</button>
           {#if open === t.key}<Choose kind="recording" start="{t.text.artist} {t.text.title}" choose={(song) => { if (song.kind === "recording") notices.attempt(link(t.key, song.id)); }} />{/if}
         </li>
       {:else}
-        <li>Every listen has its song.</li>
+        <li>{all === progress?.linked ? "Every listen has its song." : "Nothing here."}</li>
       {/each}
     </ul>
     {#if texts.length < total}<button type="button" class="quiet" onclick={() => { notices.attempt(more()); }}>Show more</button>{/if}
@@ -121,6 +159,22 @@
     min-height: 56px;
     padding: 7px 0;
     border-bottom: 1px solid var(--line);
+  }
+  progress {
+    width: 100%;
+    max-width: 480px;
+    height: 6px;
+    accent-color: var(--accent);
+  }
+  .states {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .states [aria-pressed="true"] {
+    background: color-mix(in oklab, var(--accent) 26%, var(--panel));
+    color: var(--ink);
   }
   .what {
     display: grid;

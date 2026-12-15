@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE review_item SET state = 'expired', decided_at = ? WHERE id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3b69d9978c046e1fc00f3f95de2c3956dee1bc5f438ff8dd04d4f5fe8e9e44f2"
+}

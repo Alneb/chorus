@@ -8,14 +8,22 @@
 //! 3. Judge each pair. Merges are applied per connected group, into one survivor (an MBID'd one
 //!    first, then the oldest); each merged member gets its own journal event with the evidence
 //!    that linked it. Pairs worth a question become review items, once.
-//! 4. Never again: a pair whose merge was undone, or whose review was rejected, is skipped.
+//! 4. An open question the rules no longer ask (they decide it now, or one side went into another
+//!    recording) is closed, so better rules clear the inbox at the next scan. It may be asked again
+//!    when the facts turn doubtful again; a pair nobody judged (a bucket too large) stays open.
+//! 5. Never again: a pair whose merge was undone, or whose review was rejected, is skipped.
 //!
 //! Idempotent: a second run over an unchanged library merges nothing and opens nothing.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use chorus_domain::curation::ReviewKind;
+use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_domain::title::{Title, mentions_remaster};
-use chorus_metadata::rules::{self as identity, Evidence, GroupFacts, RecordingFacts, Verdict};
+use chorus_metadata::rules::{
+    self as identity, AlbumSays, Evidence, GroupFacts, HeardOn, Placement, RecordingFacts, Verdict,
+};
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::merge::{Actor, Decision, MergeKind};
@@ -37,6 +45,8 @@ pub struct IdentifyReport {
     /// Guessed albums (tagless files) joined to their folder's album, each with a review item.
     pub releases_merged: u64,
     pub reviews_opened: u64,
+    /// Open questions the rules don't ask any more.
+    pub reviews_settled: u64,
     pub buckets_skipped: u64,
 }
 
@@ -53,6 +63,34 @@ struct Judged {
     b: usize,
     verdict: Verdict,
     evidence: Vec<Evidence>,
+}
+
+/// What judging the buckets came to.
+#[derive(Default)]
+struct Judging {
+    /// The pairs that are, or may be, one.
+    worth: Vec<Judged>,
+    /// Every pair judged, whatever came of it.
+    seen: HashSet<(usize, usize)>,
+    /// The buckets too large to judge.
+    skipped: Vec<HashSet<usize>>,
+}
+
+impl Judging {
+    /// Whether this pair (uuids; `index` holds the candidates still there) belonged together in a
+    /// bucket but was never judged.
+    fn left_out(&self, index: &HashMap<&str, usize>, pair: &[String]) -> bool {
+        let [a, b] = pair else { return false };
+        let (Some(&a), Some(&b)) = (index.get(a.as_str()), index.get(b.as_str())) else { return false };
+        !self.seen.contains(&(a.min(b), a.max(b))) && self.skipped.iter().any(|s| s.contains(&a) && s.contains(&b))
+    }
+}
+
+/// What judging one kind of thing changed.
+struct Applied {
+    merged: u64,
+    opened: u64,
+    settled: u64,
 }
 
 /// A known recording judged against facts that have no row yet ([`WriteTx::judge_against`]).
@@ -81,6 +119,39 @@ fn texts(json: &str) -> Vec<String> {
     v
 }
 
+/// One track of a recording, with its album, as `recording_candidates` reads them.
+#[derive(Deserialize)]
+struct OnAlbum {
+    release: i64,
+    disc: i64,
+    number: Option<i64>,
+    title: Option<String>,
+    /// Its primary type.
+    kind: Option<String>,
+    types: Vec<String>,
+    others: i64,
+}
+
+fn on_albums(json: &str) -> Result<Vec<OnAlbum>> {
+    serde_json::from_str(json).map_err(|e| crate::merge::corrupt("track", &e))
+}
+
+impl OnAlbum {
+    /// What it says about a song of this title. A single named after the song says nothing: that is
+    /// also what a stream whose service named no album is given (`remote.rs`).
+    fn says(&self, song: &str) -> AlbumSays {
+        let single = self.kind.as_deref() == Some(PrimaryType::Single.as_str());
+        if single && self.types.is_empty() && self.others == 0 && self.title.as_deref() == Some(song) {
+            return AlbumSays::default();
+        }
+        AlbumSays {
+            title: self.title.clone().unwrap_or_default(),
+            types: self.types.iter().filter_map(|t| SecondaryType::parse(t)).collect(),
+            others: self.others != 0,
+        }
+    }
+}
+
 /// The pair's subjects as stored in `review_item` and `match_label`: sorted uuids.
 fn subjects(a: &str, b: &str) -> String {
     let mut v = [a, b];
@@ -104,6 +175,15 @@ impl Components {
         i
     }
 
+    /// The indexes by what they are joined to, each group in order.
+    fn groups(&mut self) -> Vec<Vec<usize>> {
+        let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
+        for i in 0..self.0.len() {
+            members.entry(self.root(i)).or_default().push(i);
+        }
+        members.into_values().collect()
+    }
+
     fn join(&mut self, a: usize, b: usize) {
         let (ra, rb) = (self.root(a), self.root(b));
         if ra != rb {
@@ -118,26 +198,26 @@ fn judge_buckets<F>(
     buckets: impl IntoIterator<Item = Vec<usize>>,
     judge: impl Fn(&F, &F) -> (Verdict, Vec<Evidence>),
     report: &mut IdentifyReport,
-) -> Vec<Judged> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
+) -> Judging {
+    let mut out = Judging::default();
     for bucket in buckets {
         if bucket.len() < 2 {
             continue;
         }
         if bucket.len() > MAX_BUCKET {
             report.buckets_skipped += 1;
+            out.skipped.push(bucket.into_iter().collect());
             continue;
         }
         for (i, &a) in bucket.iter().enumerate() {
             for &b in &bucket[i + 1..] {
                 let pair = (a.min(b), a.max(b));
-                if !seen.insert(pair) {
+                if !out.seen.insert(pair) {
                     continue;
                 }
                 let (verdict, evidence) = judge(&cands[pair.0].facts, &cands[pair.1].facts);
                 if verdict != Verdict::Distinct {
-                    out.push(Judged { a: pair.0, b: pair.1, verdict, evidence });
+                    out.worth.push(Judged { a: pair.0, b: pair.1, verdict, evidence });
                 }
             }
         }
@@ -245,7 +325,15 @@ impl WriteTx {
                       (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS "artists!: String",
                       (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'isrc') AS "isrcs!: String",
                       (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'mb') AS "mbids!: String",
-                      (SELECT json_group_array(t.release_id) FROM track t WHERE t.recording_id = r.id) AS "releases!: String",
+                      (SELECT json_group_array(json_object('release', t.release_id, 'disc', m.position, 'number', t.position,
+                                'title', (SELECT a.text FROM release_alias a WHERE a.release_id = t.release_id AND a.is_primary = 1),
+                                'kind', g.primary_type, 'types', json(g.secondary_types),
+                                'others', NOT EXISTS (SELECT 1 FROM artist_credit_part mine JOIN artist_credit_part theirs
+                                  ON theirs.artist_id = mine.artist_id
+                                  WHERE mine.credit_id = r.credit_id AND theirs.credit_id IN (rel.credit_id, g.credit_id))))
+                         FROM track t JOIN medium m ON m.id = t.medium_id JOIN release rel ON rel.id = t.release_id
+                         JOIN release_group g ON g.id = rel.release_group_id
+                        WHERE t.recording_id = r.id) AS "albums!: String",
                       (SELECT group_concat(a.text, ' | ') FROM track t JOIN release_alias a ON a.release_id = t.release_id
                         WHERE t.recording_id = r.id) AS "release_titles?: String"
                FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)) ORDER BY r.id"#,
@@ -253,25 +341,30 @@ impl WriteTx {
         )
         .fetch_all(self.conn())
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| Candidate {
-                id: r.id,
-                uuid: r.uuid,
-                facts: RecordingFacts {
+        rows.into_iter()
+            .map(|r| {
+                let albums = on_albums(&r.albums)?;
+                let title = r.title.as_deref().unwrap_or_default();
+                let says: Vec<AlbumSays> = albums.iter().map(|a| a.says(title)).collect();
+                let facts = RecordingFacts {
                     mbids: texts(&r.mbids),
                     isrcs: texts(&r.isrcs),
                     artists: ids(&r.artists),
-                    title: Title::parse(r.title.as_deref().unwrap_or_default()),
+                    title: Title::parse(title),
                     duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
-                    releases: ids(&r.releases),
+                    releases: albums
+                        .iter()
+                        .map(|a| Placement { release: a.release, at: a.number.map(|n| (a.disc, n)) })
+                        .collect(),
+                    heard_on: HeardOn::of(&says),
                     remastered: [r.title.as_deref(), r.release_titles.as_deref()]
                         .into_iter()
                         .flatten()
                         .any(mentions_remaster),
-                },
+                };
+                Ok(Candidate { id: r.id, uuid: r.uuid, facts })
             })
-            .collect())
+            .collect()
     }
 
     /// The recordings among `ids` that are (or may be) the one `facts` describe, by the rules the
@@ -313,12 +406,13 @@ impl WriteTx {
             !a.mbids.is_empty() && !b.mbids.is_empty() && !a.mbids.iter().any(|m| b.mbids.contains(m))
         };
         let done = self
-            .apply(MergeKind::Recording, "merge_recordings", &cands, judged, has_mbid, |a, b| {
+            .apply(MergeKind::Recording, ReviewKind::MergeRecordings, &cands, judged, has_mbid, |a, b| {
                 conflict(&a.facts, &b.facts)
             })
             .await?;
-        report.recordings_merged += done.0;
-        report.reviews_opened += done.1;
+        report.recordings_merged += done.merged;
+        report.reviews_opened += done.opened;
+        report.reviews_settled += done.settled;
         Ok(())
     }
 
@@ -360,28 +454,30 @@ impl WriteTx {
         let judged = judge_buckets(&cands, buckets.into_values(), identity::judge_groups, report);
         let has_mbid = |c: &Candidate<GroupFacts>| c.facts.mbid.is_some();
         let conflict = |a: &Candidate<GroupFacts>, b: &Candidate<GroupFacts>| matches!((&a.facts.mbid, &b.facts.mbid), (Some(x), Some(y)) if x != y);
-        let done = self.apply(MergeKind::ReleaseGroup, "group_editions", &cands, judged, has_mbid, conflict).await?;
-        report.groups_merged += done.0;
-        report.reviews_opened += done.1;
+        let done =
+            self.apply(MergeKind::ReleaseGroup, ReviewKind::GroupEditions, &cands, judged, has_mbid, conflict).await?;
+        report.groups_merged += done.merged;
+        report.reviews_opened += done.opened;
+        report.reviews_settled += done.settled;
         Ok(())
     }
 
-    /// Merge connected merge verdicts into one survivor each; open review items for the rest.
-    /// Returns (merged, reviews opened).
+    /// Merge connected merge verdicts into one survivor each; open review items for the rest, and
+    /// close the open ones no rule asks any more.
     async fn apply<F>(
         &mut self,
         kind: MergeKind,
-        review_kind: &str,
+        review_kind: ReviewKind,
         cands: &[Candidate<F>],
-        judged: Vec<Judged>,
+        judging: Judging,
         has_mbid: impl Fn(&Candidate<F>) -> bool,
         conflict: impl Fn(&Candidate<F>, &Candidate<F>) -> bool,
-    ) -> Result<(u64, u64)> {
+    ) -> Result<Applied> {
         let refused = self.refused_pairs().await?;
         let mut comps = Components::new(cands.len());
         let mut link: HashMap<usize, (Vec<Evidence>, f64)> = HashMap::new();
         let mut reviews = Vec::new();
-        for j in judged {
+        for j in &judging.worth {
             if refused.contains(&subjects(&cands[j.a].uuid, &cands[j.b].uuid)) {
                 continue;
             }
@@ -397,13 +493,9 @@ impl WriteTx {
             }
         }
 
-        let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
-        for i in 0..cands.len() {
-            members.entry(comps.root(i)).or_default().push(i);
-        }
         let mut merged_away = BTreeSet::new();
         let mut merged = 0;
-        for group in members.into_values().filter(|g| g.len() > 1) {
+        for group in comps.groups().into_iter().filter(|g| g.len() > 1) {
             // The survivor: one MusicBrainz knows, else the oldest.
             let survivor = group.iter().copied().find(|i| has_mbid(&cands[*i])).unwrap_or(group[0]);
             for &m in group.iter().filter(|m| **m != survivor) {
@@ -426,17 +518,55 @@ impl WriteTx {
         }
 
         let mut opened = 0;
+        let mut asked = HashSet::new();
         for (j, confidence) in reviews {
             if merged_away.contains(&j.a) || merged_away.contains(&j.b) || comps.root(j.a) == comps.root(j.b) {
                 continue;
             }
-            opened +=
-                self.open_review(review_kind, [&cands[j.a].uuid, &cands[j.b].uuid], &j.evidence, confidence).await?;
+            let pair = [cands[j.a].uuid.as_str(), &cands[j.b].uuid];
+            opened += self.open_review(review_kind.as_str(), pair, &j.evidence, confidence).await?;
+            asked.insert(subjects(pair[0], pair[1]));
         }
-        Ok((merged, opened))
+        let index: HashMap<&str, usize> =
+            (0..cands.len()).filter(|i| !merged_away.contains(i)).map(|i| (cands[i].uuid.as_str(), i)).collect();
+        let settled =
+            self.close_unasked(review_kind, |s, pair| !asked.contains(s) && !judging.left_out(&index, pair)).await?;
+        Ok(Applied { merged, opened, settled })
     }
 
-    /// Ask the owner whether two things are one, once per pair (0 when that was asked before).
+    /// Close the open questions of `kind` that are `settled` (given their subjects, as stored and as
+    /// uuids). One that asks to confirm a merge already made is about no pair and stays.
+    async fn close_unasked(&mut self, kind: ReviewKind, settled: impl Fn(&str, &[String]) -> bool) -> Result<u64> {
+        let (kind, now) = (kind.as_str(), self.now().0);
+        let open = sqlx::query!(
+            r#"SELECT id AS "id!: i64", subjects AS "subjects!: String" FROM review_item
+               WHERE kind = ? AND state = 'open' AND event_id IS NULL"#,
+            kind
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let mut close = Vec::new();
+        for q in open {
+            let pair: Vec<String> =
+                serde_json::from_str(&q.subjects).map_err(|e| crate::merge::corrupt("review_item", &e))?;
+            if settled(&q.subjects, &pair) {
+                close.push(q.id);
+            }
+        }
+        let close = crate::browse::id_list(&close)?;
+        Ok(sqlx::query!(
+            "UPDATE review_item SET state = 'expired', decided_at = ? WHERE id IN (SELECT value FROM json_each(?))",
+            now,
+            close
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected())
+    }
+
+    /// Ask the owner whether two things are one, unless that is open or a person has answered it (0
+    /// then). A question that only expired, because the rules decided it or a side was gone, may come
+    /// up again as a new one.
     pub(crate) async fn open_review(
         &mut self,
         kind: &str,
@@ -449,7 +579,8 @@ impl WriteTx {
         let (now, review_uuid) = (self.now().0, crate::library::public_id());
         Ok(sqlx::query!(
             "INSERT INTO review_item (uuid, kind, subjects, evidence, features, scorer, confidence, created_at)
-             SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM review_item WHERE kind = ? AND subjects = ?)",
+             SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
+               (SELECT 1 FROM review_item WHERE kind = ? AND subjects = ? AND state <> 'expired')",
             review_uuid,
             kind,
             subj,
@@ -653,6 +784,122 @@ pub(crate) mod tests {
         assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2);
         assert_eq!(identify(&store).await.recordings_merged, 0);
         assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2);
+    }
+
+    /// Still Fools (owner, 2026-12-15): the song streamed first, with no track number, then its album
+    /// arrived as files. It must be one row, number 1, with both copies on it.
+    #[tokio::test]
+    async fn a_stream_of_an_albums_song_joins_its_track() {
+        let (store, _dir) = store().await;
+        let fools = || vec![artist("Still Fools")];
+        let mut tx = store.write().await.unwrap();
+        tx.materialise_stream(&crate::NewStream {
+            stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+            title: "Lord of Light".into(),
+            artists: fools(),
+            album: Some("Still Fools".into()),
+            year: Some(2016),
+            duration: Some(DurationMs(333_000)),
+            place: crate::TrackPlace::default(),
+        })
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        for (n, title, ms) in [(1, "Lord Of Light", 332_000), (2, "Higher Into The Fire", 344_000)] {
+            let mut f = file(&format!("Bought/Still Fools/{n}.flac"), title, n, Codec::Flac);
+            f.tags.album = "Still Fools".into();
+            f.tags.artists = fools();
+            f.tags.album_artists = fools();
+            f.duration = Some(DurationMs(ms));
+            add_file(&store, &f).await;
+        }
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1, "one album");
+        let before = crate::merge::tests::dump(&store).await;
+        identify(&store).await;
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM track").await, 2, "no second Lord of Light");
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM track WHERE position IS NULL").await, 0, "it kept its number");
+        let copies = "SELECT COUNT(*) FROM copy c JOIN track t ON t.id = c.track_id WHERE t.position = 1";
+        assert_eq!(count(&store, copies).await, 2, "the file and the stream");
+        assert_eq!(identify(&store).await, IdentifyReport::default(), "idempotent");
+        let event = "SELECT id FROM event WHERE kind = 'merge' AND undone_by IS NULL ORDER BY id DESC LIMIT 1";
+        let event = count(&store, event).await;
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(crate::merge::tests::dump(&store).await, before, "taken back whole");
+    }
+
+    /// Open questions from an older rule set go when the rules decide the pair themselves.
+    #[tokio::test]
+    async fn a_question_the_rules_now_decide_is_closed() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("KB/A/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
+        add_file(&store, &kate("KB/B/03.opus", "The Whole Story", "Cloudbusting", 313_000)).await;
+        assert_eq!(identify(&store).await.reviews_opened, 1);
+        rename_album(&store, "The Whole Story", "Greatest Hits").await;
+        let r = identify(&store).await;
+        assert_eq!((r.recordings_merged, r.reviews_opened, r.reviews_settled), (1, 0, 1), "{r:?}");
+        assert_eq!(store.open_reviews().await.unwrap(), 0);
+        let why: String = sqlx::query_scalar("SELECT evidence FROM event WHERE kind = 'merge'")
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert!(why.contains("compilation"), "the journal says why: {why}");
+    }
+
+    async fn rename_album(store: &Store, from: &str, to: &str) {
+        let mut tx = store.write().await.unwrap();
+        sqlx::query("UPDATE release_alias SET text = ? WHERE text = ?")
+            .bind(to)
+            .bind(from)
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// A question the rules closed comes back when the facts turn doubtful again; one a person
+    /// answered never does.
+    #[tokio::test]
+    async fn an_expired_question_is_asked_again_and_a_rejected_one_is_not() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("KB/A/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
+        add_file(&store, &kate("KB/B/03.opus", "The Whole Story", "Cloudbusting", 313_000)).await;
+        assert_eq!(identify(&store).await.reviews_opened, 1);
+        // Taken for a concert, the rules keep it apart by themselves.
+        rename_album(&store, "The Whole Story", "Live in Paris").await;
+        let r = identify(&store).await;
+        assert_eq!((r.recordings_merged, r.reviews_opened, r.reviews_settled), (0, 0, 1), "{r:?}");
+        rename_album(&store, "Live in Paris", "The Whole Story").await;
+        let r = identify(&store).await;
+        assert_eq!((r.reviews_opened, r.reviews_settled), (1, 0), "{r:?}");
+        assert_eq!(store.open_reviews().await.unwrap(), 1);
+        assert_eq!(identify(&store).await.reviews_opened, 0, "asked once");
+
+        let mut tx = store.write().await.unwrap();
+        sqlx::query("UPDATE review_item SET state = 'rejected', decided_at = 1 WHERE state = 'open'")
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(identify(&store).await.reviews_opened, 0, "a person's answer is final");
+    }
+
+    /// A title on more recordings than are judged pair by pair: its open question was not answered,
+    /// so it stays.
+    #[tokio::test]
+    async fn a_question_nobody_judged_stays_open() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("KB/A/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
+        add_file(&store, &kate("KB/B/03.opus", "The Whole Story", "Cloudbusting", 313_000)).await;
+        assert_eq!(identify(&store).await.reviews_opened, 1);
+        for i in 0..u64::try_from(MAX_BUCKET).unwrap() {
+            let f = kate(&format!("KB/more{i}/03.opus"), &format!("Album {i}"), "Cloudbusting", 400_000 + i * 10_000);
+            add_file(&store, &f).await;
+        }
+        let r = identify(&store).await;
+        assert_eq!((r.buckets_skipped, r.reviews_settled), (1, 0), "{r:?}");
+        assert_eq!(store.open_reviews().await.unwrap(), 1);
     }
 
     /// "Untitled" twice on one album stays two songs, however close their lengths.

@@ -144,6 +144,14 @@ pub struct SweepReport {
     pub stopped: Option<String>,
 }
 
+impl SweepReport {
+    /// Whether the pass used its whole `limit`, so there may be more to ask now. Every text asked
+    /// about gets an answer or a wait, so passes that follow each other come to an end.
+    pub fn is_full(&self, limit: u32) -> bool {
+        self.stopped.is_none() && self.looked_up >= limit
+    }
+}
+
 /// Link `key` from MusicBrainz's answers (best first; ties tried in order). Returns whether it
 /// linked, and the hit the cache should keep (the linked one, else the best).
 async fn link_from_hits(

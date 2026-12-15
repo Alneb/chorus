@@ -44,8 +44,39 @@ crate::wire_enum! {
         NoResult = "no_result",
         /// It names no title or no artist to look for (playlist entries only).
         NoName = "no_name",
-        /// It broke off; tried again later.
+        /// It broke off, or a provider gave no answer and the others don't have it; tried again soon.
         Failed = "failed",
+    }
+}
+
+crate::wire_enum! {
+    /// How far chorus is with finding the song a listened text names, as people are told it.
+    pub enum TextState {
+        /// It has its song.
+        Linked = "linked",
+        /// Not looked for at the stream providers yet (or the song it had is gone).
+        Waiting = "waiting",
+        /// Songs that may be it, none sure: the best guess plays, the listen doesn't count for it.
+        Guessed = "guessed",
+        /// Nobody asked has it.
+        NotFound = "not_found",
+        /// The last look-up broke off, or a provider didn't answer; tried again after a day.
+        Failed = "failed",
+        /// A person said it has no song here.
+        Kept = "kept",
+    }
+}
+
+impl TextState {
+    /// The state of a text without a link, by what the stream providers last had for it.
+    pub const fn unlinked(kept: bool, streams: Option<StreamLookup>) -> Self {
+        match streams {
+            _ if kept => Self::Kept,
+            None | Some(StreamLookup::Found) => Self::Waiting,
+            Some(StreamLookup::Unsure) => Self::Guessed,
+            Some(StreamLookup::NoResult | StreamLookup::NoName) => Self::NotFound,
+            Some(StreamLookup::Failed) => Self::Failed,
+        }
     }
 }
 

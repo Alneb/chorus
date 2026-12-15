@@ -1,7 +1,6 @@
 // Words and small rules for the pages that correct the library.
 import type { Schemas } from "./api/client";
 import { album, group, profile, recording } from "./data";
-import { clock } from "./format";
 import { href } from "./router.svelte";
 
 export type Ref = Schemas["LibraryRef"];
@@ -25,7 +24,10 @@ export const source = (s: Schemas["Source"]): string => SOURCES[s] ?? words(s);
 export function evidence(e: Schemas["Evidence"]): string {
   switch (e.kind) {
     case "mbid": return "same MusicBrainz id";
-    case "isrc": return `same ISRC ${e.value}`;
+    case "isrc": return `same recording code ${e.value}`;
+    case "same_album": return "on one album, one of them without a track number";
+    case "compilation": return "one of them is from a compilation";
+    case "live_album": return "only one of them is from a live album";
     case "barcode": return `same barcode ${e.value}`;
     case "text": return `same name “${e.core}”`;
     case "duration": return e.delta_ms === 0 ? "same length" : `lengths ${(Math.abs(e.delta_ms) / 1000).toFixed(1)} s apart`;
@@ -57,9 +59,4 @@ export async function named(ref: Ref): Promise<{ name: string; to: string }> {
       return { name: g.title, to: to === null || to === undefined ? "/albums" : href({ page: "album", id: to }) };
     }
   }
-}
-
-export function side(f: Schemas["SideFacts"]): string {
-  const count = f.id.kind === "recording" ? "" : `${f.count.toLocaleString()} ${f.id.kind === "release" ? "songs" : f.id.kind === "artist" ? "albums" : "editions"}`;
-  return [f.artist ?? "", f.year === null || f.year === undefined ? "" : String(f.year), f.duration_ms === null || f.duration_ms === undefined ? "" : clock(f.duration_ms), count, f.id.kind === "recording" ? f.albums.slice(0, 2).join(", ") : ""].filter((x) => x !== "").join(" · ");
 }

@@ -276,6 +276,7 @@ mod source_link;
 pub(crate) use mark::Journal;
 pub use mark::{Mark, MarkEvent};
 pub use server_settings::SettingEvent;
+pub(crate) use source_link::link_candidates;
 
 pub use source_link::{LinkCandidate, Linked, LookupAnswer, SourceCounts, SourceLink, StoredSourceLink};
 
@@ -342,7 +343,7 @@ fn audited(sql: String) -> sqlx::AssertSqlSafe<String> {
     sqlx::AssertSqlSafe(sql)
 }
 
-fn corrupt(table: &'static str, value: &impl ToString) -> StoreError {
+pub(crate) fn corrupt(table: &'static str, value: &impl ToString) -> StoreError {
     StoreError::Corrupt { table, column: "undo", value: value.to_string() }
 }
 
@@ -660,10 +661,12 @@ impl WriteTx {
         Ok(sqlx::query_scalar(sql).bind(id).fetch_all(self.conn()).await?)
     }
 
-    /// Both recordings on one release: their two tracks become one (copies and plays follow).
+    /// Both recordings on one release: their two tracks become one (copies and plays follow). The one
+    /// with a track number stays, whichever recording survives.
     async fn merge_colliding_tracks(&mut self, from: i64, into: i64, event: i64, steps: &mut Vec<Step>) -> Result<()> {
         let pairs = sqlx::query!(
-            r#"SELECT f.id AS "from!: i64", i.id AS "into!: i64" FROM track f
+            r#"SELECT f.id AS "from!: i64", i.id AS "into!: i64",
+                      (i.position IS NULL AND f.position IS NOT NULL) AS "numbered!: bool" FROM track f
                JOIN track i ON i.release_id = f.release_id AND i.recording_id = ?
                WHERE f.recording_id = ?"#,
             into,
@@ -672,7 +675,8 @@ impl WriteTx {
         .fetch_all(self.conn())
         .await?;
         for p in pairs {
-            self.merge_rows(MergeKind::Track, p.from, p.into, event, steps).await?;
+            let (from, into) = if p.numbered { (p.into, p.from) } else { (p.from, p.into) };
+            self.merge_rows(MergeKind::Track, from, into, event, steps).await?;
         }
         Ok(())
     }

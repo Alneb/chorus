@@ -62,7 +62,7 @@
     {#if mine.length === 0}<h3>Songs</h3>{/if}
     <ul>
       {#each songs as h (ref(h))}
-        <StreamRow title={h.title} artists={h.artists} album={h.album} from={provider(h.provider)} cover={h.cover_url} length={h.duration_ms}
+        <StreamRow title={h.title} artists={h.artists} album={h.album} mark={h.provider} note={provider(h.provider)} cover={h.cover_url} length={h.duration_ms}
           fetch={() => placed(h.hit ?? "")} />
       {:else}
         {#if mine.length === 0}

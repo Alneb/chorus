@@ -127,7 +127,7 @@ One row per **text key** (not per user: MusicBrainz's answer is the same for eve
 
 ### Running it
 - **On by default** (owner, question 17; built session 012). `--musicbrainz false` (env `CHORUS_MUSICBRAINZ=false`) turns it off, a bare `--musicbrainz` still means on; `--musicbrainz-url` (a mirror, or a test's mock), `--musicbrainz-contact <url>` (the User-Agent's contact), `--musicbrainz-interval-ms` (≥ 1000 for musicbrainz.org whatever is given), `--musicbrainz-sweep-secs` (600).
-- **`chorusd serve --musicbrainz`:** a background task sweeps at start, every 10 minutes, and when `POST /api/listens/resolve` wakes it. Per pass and user: every cached match is checked locally, then at most 100 texts are asked about. Never on the request path: a scrobble is stored and answered at once. Stops with the server; a lookup cut off is simply asked again.
+- **`chorusd serve --musicbrainz`:** a background task sweeps at start, every 10 minutes, and when `POST /api/listens/resolve` wakes it. Per pass and user: every cached match is checked locally, then at most 100 texts are asked about, the most listened first; a pass that was full is followed by the next at once, until nothing waits (2026-12-15). Never on the request path: a scrobble is stored and answered at once. Stops with the server; a lookup cut off is simply asked again.
 - **`chorusd listens resolve --musicbrainz [--max-lookups 100]`:** the same for one user, in the foreground, with a report.
 - **The client** (`chorus-providers::musicbrainz`): one request at a time, at least the interval apart (a gate shared by every caller); a 503 is retried after `Retry-After` or a doubling wait, 3 times, then transient; a `Retry-After` over **60 s** (`MAX_INLINE_WAIT`) is not waited out inside the call: the client answers `RateLimited`, logs a warning, and refuses further lookups locally (no request) until then, **clamped to 1 h** (`MAX_RETRY_AFTER`; a 429's `Retry-After` is clamped the same way), so the sweep stops its pass instead of holding the gate; answers are capped at 16 MiB (SINKS-IMPORTS.md §Bounded answers); 404 means "none"; 400 permanent; 3xx is a configuration error; redirects are never followed (the shared client's rule). User-Agent `chorus/<version> ( <contact> )`, without one the project's public address (owner, 2026-12-13; one place: `chorus-providers::http::with_contact`, also used for ListenBrainz, which blocks clients without a contact, and LRCLIB): chorus never puts personal data in it.
 - **Tests never reach musicbrainz.org:** unit tests of the scoring, the client against a local mock (`tests/musicbrainz_client.rs`: query shape, User-Agent, 1-per-interval spacing under concurrent callers, 503 retry, classification), the step against a scripted fake (`scrobble/links_tests.rs`), and the real `chorusd serve --musicbrainz` against a mock in the e2e test.
@@ -444,8 +444,12 @@ Owner, 2026-12-14: "no song found" means not found in the metadata engine and at
   listened first, 40 a pass, 3 s apart. A text is judged like a playlist entry (`discover/identify.rs`);
   where the scrobbler sent no length, MusicBrainz's answer gives it. A sure row gets its place in the
   library and the text is linked (method `provider`), so every listen with it follows.
-- **Remembered** in `listen_lookup` (migration 0003): each text once, again after two weeks, or as soon as
-  MusicBrainz has told what it is. When no provider answers, nothing is remembered.
+- **Remembered** in `listen_lookup` (migration 0003): each text once, again after two weeks (after a day when
+  the look-up failed or only some services answered), or as soon as MusicBrainz has told what it is. Texts
+  MusicBrainz has answered about go first.
+- **Progress** (`GET /api/listens/unlinked`, `chorusd listens unlinked`): how many texts are linked, waiting,
+  guessed, not found, failed or left out; `?state=` lists one of them
+  ([REFACTOR-identification](../REFACTOR-identification.md) §1). When no provider answers, nothing is remembered.
 - **On demand:** `POST /api/listens/links/{key}/find` (History does it on a click, and for the rows on
   screen nobody looked up yet). Nothing unsure is linked by itself.
 - **The best guess is kept** (session 022, owner 2026-12-14: "the best guess with a '?', the answer
@@ -462,3 +466,4 @@ Owner, 2026-12-14: "no song found" means not found in the metadata engine and at
 
 _Updated in session-018 — 2026-12-14 (listens found at the providers)._
 _Updated in session-022 — 2026-12-14 (kept best guesses; every listen says its song)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the backlog and its progress)._

@@ -1,7 +1,7 @@
 //! How listen texts link to library recordings (`/api/listens/links/*`).
 
 use chorus_domain::id::RecordingUid;
-use chorus_domain::link::{LinkMethod, StreamLookup};
+use chorus_domain::link::{LinkMethod, StreamLookup, TextState};
 use chorus_domain::matching::MatchQuality;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,8 @@ pub struct UnlinkedDto {
     pub last_at: UnixMs,
     /// A person unlinked it on purpose: the resolver leaves it alone.
     pub kept_unlinked: bool,
+    /// How far chorus is with it.
+    pub state: TextState,
     pub musicbrainz: Option<MusicBrainzDto>,
     /// What the stream providers had for it; absent while nobody asked them yet (the server
     /// does, the most listened first).
@@ -47,11 +49,27 @@ pub struct UnlinkedDto {
     pub streams: Option<StreamLookup>,
 }
 
+/// How many of one's scrobbled texts are in each state. They add up to all of them; the look-up is
+/// done when `waiting` is 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TextProgressDto {
+    pub linked: u64,
+    pub waiting: u64,
+    pub guessed: u64,
+    pub not_found: u64,
+    pub failed: u64,
+    pub kept: u64,
+}
+
 /// A page of unlinked texts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct UnlinkedPage {
+    /// Texts in the state asked for (all without a song when none was).
     pub total: u64,
+    /// All of one's texts, whatever state was asked for.
+    pub progress: TextProgressDto,
     pub items: Vec<UnlinkedDto>,
 }
 

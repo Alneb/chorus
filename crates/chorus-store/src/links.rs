@@ -11,9 +11,11 @@
 //! * `mb_lookup`: one row per text MusicBrainz was asked about, so it is never asked twice
 //!   (a miss is asked again after a doubling wait, a day to 32 days).
 
+use std::collections::HashMap;
+
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, Mbid, RecordingId, UserId};
-use chorus_domain::link::{Link, LinkMethod, StreamLookup};
+use chorus_domain::link::{Link, LinkMethod, StreamLookup, TextState};
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::matching::MbRecording;
 use chorus_domain::time::{DurationMs, UnixMs};
@@ -47,6 +49,31 @@ pub struct UnlinkedGroup {
     pub musicbrainz: Option<MbCached>,
     /// What the stream providers had for it, if they were asked.
     pub streams: Option<StreamLookup>,
+}
+
+impl UnlinkedGroup {
+    pub fn state(&self) -> TextState {
+        TextState::unlinked(self.kept_unlinked, self.streams)
+    }
+}
+
+/// How many of a user's texts are in each state (the absent ones: none).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TextProgress(HashMap<TextState, u64>);
+
+impl TextProgress {
+    pub fn of(&self, state: TextState) -> u64 {
+        self.0.get(&state).copied().unwrap_or(0)
+    }
+
+    /// Texts with no song.
+    pub fn unlinked(&self) -> u64 {
+        self.0.iter().filter(|(s, _)| **s != TextState::Linked).map(|(_, n)| n).sum()
+    }
+}
+
+fn looked_up(outcome: Option<String>) -> Result<Option<StreamLookup>> {
+    outcome.map(|s| StreamLookup::parse(&s).ok_or_else(|| corrupt("listen_lookup", "outcome", s))).transpose()
 }
 
 /// An automatic link, for review.
@@ -116,19 +143,48 @@ fn mb_cached(
 }
 
 impl Store {
-    /// `user`'s unlinked keys, most listened first, and how many there are in all. The page is
-    /// chosen from the per-key aggregate (read from `listen_by_user_key_time` alone) before the
-    /// newest text and the MusicBrainz answer are joined, so only the page's keys pay for them.
-    pub async fn unlinked_groups(&self, user: UserId, limit: u32, offset: u32) -> Result<(Vec<UnlinkedGroup>, u64)> {
-        let (u, limit, offset) = (user.raw(), i64::from(limit), i64::from(offset));
-        let total = sqlx::query_scalar!(
-            // The link is checked once per key (HAVING), not once per listen.
-            r#"SELECT COUNT(*) AS "n!: i64" FROM (SELECT l.messy_key FROM listen l WHERE l.user_id = ?1 GROUP BY l.messy_key
-                 HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = ?1 AND k.messy_key = l.messy_key))"#,
+    /// How far `user`'s texts are.
+    pub async fn text_progress(&self, user: UserId) -> Result<TextProgress> {
+        let u = user.raw();
+        let rows = sqlx::query!(
+            r#"SELECT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = ?1 AND k.messy_key = g.messy_key) AS "linked!: bool",
+                      EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = ?1 AND b.messy_key = g.messy_key) AS "kept!: bool",
+                      s.outcome AS "streams?: String", COUNT(*) AS "n!: i64"
+               FROM (SELECT DISTINCT messy_key FROM listen WHERE user_id = ?1) g
+               LEFT JOIN listen_lookup s ON s.user_id = ?1 AND s.messy_key = g.messy_key
+               GROUP BY 1, 2, 3"#,
             u
         )
-        .fetch_one(self.reader())
+        .fetch_all(self.reader())
         .await?;
+        let mut progress = TextProgress::default();
+        for r in rows {
+            let state = if r.linked { TextState::Linked } else { TextState::unlinked(r.kept, looked_up(r.streams)?) };
+            *progress.0.entry(state).or_default() += count(r.n);
+        }
+        Ok(progress)
+    }
+
+    /// `user`'s unlinked keys in `state` (`None`: all), most listened first. The page is chosen from
+    /// the per-key aggregate (read from `listen_by_user_key_time` alone) before the newest text and
+    /// the MusicBrainz answer are joined, so only the page's keys pay for them.
+    pub async fn unlinked_groups(
+        &self,
+        user: UserId,
+        state: Option<TextState>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<UnlinkedGroup>> {
+        let (u, limit, offset) = (user.raw(), i64::from(limit), i64::from(offset));
+        let wanted = |s: TextState| state.is_none_or(|w| w == s);
+        // The look-ups a text in `state` may have had; '' is none yet.
+        let lookups = std::iter::once(None).chain(StreamLookup::ALL.iter().copied().map(Some));
+        let lookups: Vec<&str> = lookups
+            .filter(|l| wanted(TextState::unlinked(false, *l)))
+            .map(|l| l.map_or("", StreamLookup::as_str))
+            .collect();
+        let lookups = serde_json::to_string(&lookups).map_err(|_| corrupt("listen_lookup", "outcome", "a list"))?;
+        let kept = wanted(TextState::Kept);
         let rows = sqlx::query!(
             r#"SELECT g.messy_key AS "messy_key!: String", g.n AS "n!: i64", g.first_at AS "first_at!: i64",
                       g.last_at AS "last_at!: i64",
@@ -140,6 +196,9 @@ impl Store {
                FROM (SELECT messy_key, COUNT(*) AS n, MIN(listened_at) AS first_at, MAX(listened_at) AS last_at, MAX(id) AS latest
                      FROM listen l WHERE l.user_id = ?1 GROUP BY messy_key
                      HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = ?1 AND k.messy_key = l.messy_key)
+                        AND CASE WHEN EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = ?1 AND b.messy_key = l.messy_key) THEN ?4
+                            ELSE COALESCE((SELECT o.outcome FROM listen_lookup o WHERE o.user_id = ?1 AND o.messy_key = l.messy_key), '')
+                                 IN (SELECT value FROM json_each(?5)) END
                      ORDER BY n DESC, last_at DESC, messy_key LIMIT ?2 OFFSET ?3) g
                JOIN listen t ON t.id = g.latest
                LEFT JOIN mb_lookup m ON m.messy_key = g.messy_key
@@ -147,18 +206,16 @@ impl Store {
                ORDER BY g.n DESC, g.last_at DESC, g.messy_key"#,
             u,
             limit,
-            offset
+            offset,
+            kept,
+            lookups
         )
         .fetch_all(self.reader())
         .await?;
-        let groups = rows
-            .into_iter()
+        rows.into_iter()
             .map(|r| {
                 let text = raw_text!(r).into_text("listen")?;
-                let streams = r
-                    .streams
-                    .map(|s| StreamLookup::parse(&s).ok_or_else(|| corrupt("listen_lookup", "outcome", s)))
-                    .transpose()?;
+                let streams = looked_up(r.streams)?;
                 Ok(UnlinkedGroup {
                     key: key_of(&r.messy_key)?,
                     text,
@@ -170,8 +227,7 @@ impl Store {
                     streams,
                 })
             })
-            .collect::<Result<_>>()?;
-        Ok((groups, count(total)))
+            .collect()
     }
 
     /// Every link of `user`'s not made by a person, with the newest text of its key and the
@@ -255,7 +311,7 @@ impl Store {
     }
 
     /// `user`'s unlinked keys (not kept unlinked) that MusicBrainz should be asked about at
-    /// `now`: never asked, or a miss whose wait is over. Oldest listen first, one text each.
+    /// `now`: never asked, or a miss whose wait is over. The most listened first, one text each.
     pub async fn mb_work(&self, user: UserId, now: UnixMs, limit: u32) -> Result<Vec<UnlinkedKey>> {
         self.unlinked_by_mb_state(user, now, limit, false).await
     }
@@ -277,15 +333,15 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
                       l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
-               FROM listen l
-               WHERE l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1
+               FROM (SELECT MIN(l2.id) AS id, COUNT(*) AS n FROM listen l2 WHERE l2.user_id = ?1
                                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)
                                 AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)
-                              GROUP BY l2.messy_key)
-                 AND CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key AND m.outcome = 'matched')
+                              GROUP BY l2.messy_key) g
+               JOIN listen l ON l.id = g.id
+               WHERE CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key AND m.outcome = 'matched')
                           ELSE NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key
                                              AND (m.outcome = 'matched' OR m.check_again_at > ?2)) END
-               ORDER BY l.id LIMIT ?4"#,
+               ORDER BY g.n DESC, l.id LIMIT ?4"#,
             u,
             t,
             matched,

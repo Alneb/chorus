@@ -19,7 +19,8 @@ use chorus_domain::why::{Why, WhySource};
 use serde::{Deserialize, Serialize};
 
 pub use chorus_domain::identity::{
-    Evidence, GroupFacts, RecordingFacts, SCORER as RULE_SET, Verdict, best_match, judge_groups, judge_recordings,
+    AlbumSays, Evidence, GroupFacts, HeardOn, Placement, RecordingFacts, SCORER as RULE_SET, Verdict, best_match,
+    judge_groups, judge_recordings,
 };
 pub use length::{LengthFit, LengthProfile};
 
@@ -175,13 +176,16 @@ fn describe(e: &Evidence) -> String {
             format!("lengths {:.1} s apart", std::time::Duration::from_millis(*delta_ms).as_secs_f64())
         }
         Evidence::SharedRecordings { count } => format!("{count} shared recordings"),
-        Evidence::EditionWord => "an edition word".to_owned(),
         Evidence::SameFolder { folder } => format!("same folder \u{201c}{folder}\u{201d}"),
         Evidence::Tracks { agreeing, of } => format!("{agreeing} of {of} tracks agree"),
         Evidence::Barcode { value } => format!("barcode {value}"),
-        Evidence::User => "a person decided".to_owned(),
-        Evidence::Download => "the file was made from its stream".to_owned(),
         Evidence::Claim { source, value } => format!("{source}'s value \u{201c}{value}\u{201d}"),
+        Evidence::EditionWord
+        | Evidence::SameAlbum
+        | Evidence::Compilation
+        | Evidence::LiveAlbum
+        | Evidence::User
+        | Evidence::Download => e.phrase().unwrap_or_default().to_owned(),
     }
 }
 
@@ -199,7 +203,7 @@ mod tests {
         );
         assert_eq!(j.why.source, WhySource::ExactId);
         assert!(j.why.text().contains("MusicBrainz id abc"), "{}", j.why);
-        assert_eq!(j.rule_set, "rules-v1");
+        assert_eq!(j.rule_set, "rules-v2");
         let d = Judgement::new(Purpose::MergeOwned, Verdict::Distinct, vec![], Features::default());
         assert_eq!(d.why.text(), "different");
         assert!(d.confidence().abs() < f64::EPSILON);

@@ -1,6 +1,7 @@
 <script lang="ts">
   // A song that isn't here yet, in the row of any other song. The first time somebody wants it, it
   // gets its place on the server; no file is kept.
+  import type { ComponentProps } from "svelte";
   import type { Track } from "../data";
   import { clock } from "../format";
   import { marks } from "../marks.svelte";
@@ -13,6 +14,7 @@
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
   import { albumTo, songTo } from "./links";
+  import Source from "./Source.svelte";
   import To from "./To.svelte";
   import { router } from "../router.svelte";
 
@@ -20,8 +22,9 @@
     title: string;
     artists: readonly string[];
     album?: string | null | undefined;
-    /** Where it comes from, or what is known about it. */
-    from: string;
+    /** The service it streams from (Source.svelte), and words beside it when the mark doesn’t say all. */
+    mark: ComponentProps<typeof Source>["streamed"];
+    note?: string;
     cover: string | null | undefined;
     length: number | null | undefined;
     /** Its place in the library; nothing when a person still has to choose. */
@@ -35,7 +38,7 @@
     /** It is the best guess: a “?” says so, and shows what else it could be. */
     doubt?: (() => void) | undefined;
   }
-  const { title, artists, album = "", from, cover, length, fetch, placed, number, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
+  const { title, artists, album = "", mark, note, cover, length, fetch, placed, number, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
   let got: Track | undefined = $state.raw();
   let busy = $state(false);
   const t = $derived(placed ?? got);
@@ -71,7 +74,7 @@
     <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
   </span>
   {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{/if}
-  <span class="soft cut from">{busy ? "Getting it ready…" : from}</span>
+  <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
   {#if t === undefined}
     <button type="button" class="round heart" aria-label="Love {title}" disabled={busy} onclick={() => { notices.attempt(use((x) => { marks.love({ kind: "recording", id: x.recording }, true); })); }}><Icon name="heart" size={18} /></button>
   {:else}
@@ -128,6 +131,12 @@
   }
   .soft {
     color: var(--ink-soft);
+  }
+  .from {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
   }
   .time {
     text-align: end;

@@ -26,7 +26,7 @@ use crate::playlist_files::sync::{SyncError, SyncReport, sync_configured};
 use crate::services::{area, pass, pass_write, write};
 use chorus_auth::ServerKey;
 use chorus_domain::link::StreamLookup;
-use chorus_store::KeptGuess;
+use chorus_store::{KeptGuess, RetryBefore};
 
 use crate::art::ArtCache;
 use crate::guess::{best_guess, place};
@@ -77,6 +77,7 @@ impl FoundEntry {
             Self::Plays { kept: false, .. } | Self::Unsure(_) => Some(StreamLookup::Unsure),
             Self::NotFound(NotFound::NoName) => Some(StreamLookup::NoName),
             Self::NotFound(NotFound::NoResult) => Some(StreamLookup::NoResult),
+            Self::NotFound(NotFound::Partly) => Some(StreamLookup::Failed),
             Self::NotFound(NotFound::NoProvider) => None,
         }
     }
@@ -234,19 +235,19 @@ impl Playlists<'_> {
     }
 
     /// One pass of the background stream lookup for playlist songs not in the library: up to
-    /// `budget` unmatched entries, never tried or last tried before `retry_before`, each looked up
+    /// `budget` unmatched entries, never tried or due again by `retry`, each looked up
     /// as its playlist's owner. A sure match is kept (the entry then plays the stream); for an
     /// unsure one the best guess is kept ([`Self::find_entry`]). Every try is remembered, so the next pass moves
     /// on. `pause` between lookups keeps the stream sources' rate limits.
     pub async fn look_up_entries(
         &self,
         with: Finder<'_>,
-        retry_before: UnixMs,
+        retry: RetryBefore,
         budget: u32,
         pause: std::time::Duration,
     ) -> Result<EntryLookups> {
         let mut done = EntryLookups::default();
-        let due = self.store.entries_to_look_up(retry_before, budget).await?;
+        let due = self.store.entries_to_look_up(retry, budget).await?;
         done.more = u32::try_from(due.len()).unwrap_or(u32::MAX) >= budget;
         for (i, e) in due.iter().enumerate() {
             if i > 0 {

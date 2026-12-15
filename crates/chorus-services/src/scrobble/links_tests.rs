@@ -7,13 +7,13 @@ use chorus_domain::audio::Codec;
 use chorus_domain::change::Change;
 use chorus_domain::id::{Id, Isrc, Mbid, RecordingId};
 use chorus_domain::like::{Feeling, LikeTarget};
-use chorus_domain::link::LinkMethod;
+use chorus_domain::link::{LinkMethod, StreamLookup};
 use chorus_domain::matching::MbRecording;
 use chorus_domain::outbox::{Job, Sink};
 use chorus_domain::retry::RetryClass;
-use chorus_domain::time::DurationMs;
+use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::testutil::{add_file, file, store};
-use chorus_store::{ListenRange, MbCached};
+use chorus_store::{ListenRange, MbCached, RetryBefore};
 
 use super::musicbrainz::{LookupError, RecordingLookup, sweep_user};
 use super::*;
@@ -169,6 +169,52 @@ async fn a_miss_is_cached_with_a_backoff_and_a_failure_is_not_cached() {
     assert_eq!(empty.calls().len(), 1, "not asked again before the wait is over");
 }
 
+/// The backlog (owner, 2026-12-15: about 3,000 songs "being identified") is asked about most listened
+/// first, pass after pass, until a pass finds nothing left to ask.
+#[tokio::test]
+async fn a_backlog_drains_the_most_listened_first() {
+    let w = world().await;
+    let store = w.s.store();
+    listen(&w, 1_700_000_000_000, "Band", "Once", None).await;
+    for n in 0..3 {
+        listen(&w, 1_700_000_600_000 + n * 600_000, "Band", "Often", None).await;
+    }
+    listen(&w, 1_700_009_000_000, "Band", "Again", None).await;
+    let mb = FakeMb::new(vec![]);
+    let first = sweep_user(store, &mb, w.user, 2).await.unwrap();
+    assert!(first.is_full(2), "{first:?}");
+    assert!(mb.calls()[0].ends_with("Often"), "{:?}", mb.calls());
+    let second = sweep_user(store, &mb, w.user, 2).await.unwrap();
+    assert_eq!((second.looked_up, second.is_full(2)), (1, false), "nothing left to ask: the sweep waits");
+}
+
+/// A stream look-up waits for MusicBrainz's answer (the length) when others are ready, and one that
+/// broke off is due again long before one that was answered.
+#[tokio::test]
+async fn streams_are_looked_up_after_musicbrainz_and_a_failure_is_retried_sooner() {
+    let w = world().await;
+    let store = w.s.store();
+    let often = listen(&w, 1_700_000_000_000, "Band", "Often", None).await;
+    listen(&w, 1_700_000_600_000, "Band", "Often", None).await;
+    let known = listen(&w, 1_700_001_200_000, "Band", "Known", None).await;
+    let due = async |retry: RetryBefore| {
+        let due = store.texts_to_look_up(retry, 10).await.unwrap();
+        due.into_iter().map(|t| t.key).collect::<Vec<_>>()
+    };
+    let (long_ago, later) = (UnixMs(0), UnixMs(i64::MAX));
+    let mut tx = store.write().await.unwrap();
+    tx.put_mb_miss(&known.key()).await.unwrap();
+    tx.commit().await.unwrap();
+    let never = RetryBefore { answered: long_ago, failed: long_ago };
+    assert_eq!(due(never).await, [known.key(), often.key()]);
+    let mut tx = store.write().await.unwrap();
+    tx.note_text_lookup(w.user, &known.key(), StreamLookup::NoResult).await.unwrap();
+    tx.note_text_lookup(w.user, &often.key(), StreamLookup::Failed).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(due(never).await, [] as [chorus_domain::listen::MessyKey; 0]);
+    assert_eq!(due(RetryBefore { answered: long_ago, failed: later }).await, [often.key()]);
+}
+
 #[tokio::test]
 async fn a_cached_match_links_once_the_library_has_the_recording() {
     let w = world().await;
@@ -197,8 +243,8 @@ async fn a_manual_link_relinks_every_listen_logs_it_and_is_never_overwritten() {
     let store = w.s.store();
     let a = listen(&w, 1_700_000_000_000, "Burial", "Arch Angel", None).await;
     listen(&w, 1_700_000_600_000, "Burial", "Arch Angel", None).await;
-    let (groups, total) = w.s.unlinked(w.user, 10, 0).await.unwrap();
-    assert_eq!((total, groups.len(), groups[0].listens), (1, 1, 2));
+    let (groups, progress) = w.s.unlinked(w.user, None, 10, 0).await.unwrap();
+    assert_eq!((progress.unlinked(), groups.len(), groups[0].listens), (1, 1, 2));
     let seq = *store.subscribe().borrow();
     let done = w.s.link_key(w.user, &a.key(), w.archangel, "owner").await.unwrap().unwrap();
     assert_eq!((done.before, done.listens), (None, 2));
@@ -207,7 +253,7 @@ async fn a_manual_link_relinks_every_listen_logs_it_and_is_never_overwritten() {
     assert_eq!(changes.iter().filter(|c| matches!(c.change, Change::Listen { .. })).count(), 2);
     let listens = store.recent_listens(w.user, ListenRange::Latest, 5).await.unwrap();
     assert!(listens.iter().all(|l| l.recording == Some(w.archangel)));
-    assert_eq!(w.s.unlinked(w.user, 10, 0).await.unwrap().1, 0);
+    assert_eq!(w.s.unlinked(w.user, None, 10, 0).await.unwrap().1.unlinked(), 0);
     // Neither the resolver nor MusicBrainz moves a person's link.
     let mb = FakeMb::new(vec![mb_hit(OTHER_MBID, "Burial", "Arch Angel", 200, None)]);
     sweep_user(store, &mb, w.user, 10).await.unwrap();
@@ -237,7 +283,7 @@ async fn unlinking_can_keep_the_resolver_away_or_let_it_try_again() {
     let r = w.s.resolve_now(w.user).await.unwrap();
     assert_eq!((r.linked, r.musicbrainz), (0, false));
     assert!(store.link_of(w.user, &t.key()).await.unwrap().is_none(), "kept unlinked");
-    let (groups, _) = w.s.unlinked(w.user, 10, 0).await.unwrap();
+    let (groups, _) = w.s.unlinked(w.user, None, 10, 0).await.unwrap();
     assert!(groups[0].kept_unlinked);
     // A new listen of the same text doesn't link either.
     listen(&w, 1_700_001_000_000, "Burial", "Near Dark", None).await;

@@ -1,0 +1,47 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = ?1 AND k.messy_key = g.messy_key) AS \"linked!: bool\",\n                      EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = ?1 AND b.messy_key = g.messy_key) AS \"kept!: bool\",\n                      s.outcome AS \"streams?: String\", COUNT(*) AS \"n!: i64\"\n               FROM (SELECT DISTINCT messy_key FROM listen WHERE user_id = ?1) g\n               LEFT JOIN listen_lookup s ON s.user_id = ?1 AND s.messy_key = g.messy_key\n               GROUP BY 1, 2, 3",
+  "describe": {
+    "columns": [
+      {
+        "name": "linked!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "kept!: bool",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "streams?: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen_lookup",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "19a982fec609bb5b00f8f7d9f13fd0435dfa4855f2432424baf38f1cd4cb1166"
+}

@@ -16,7 +16,7 @@ use chorus_domain::time::UnixMs;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
-use crate::merge::Actor;
+use crate::merge::{Actor, LinkCandidate, link_candidates};
 use crate::{Result, Store, StoreError};
 
 /// Which review items to list.
@@ -38,6 +38,8 @@ pub struct ReviewRow {
     /// The two subjects' uuids, as the item was opened (they may have been merged since).
     pub subjects: Vec<String>,
     pub evidence: Vec<Evidence>,
+    /// The source's records the subject may be, the likeliest first (`match_mb` only).
+    pub candidates: Vec<LinkCandidate>,
     pub confidence: Option<f64>,
     pub scorer: Option<String>,
     pub created_at: UnixMs,
@@ -157,14 +159,16 @@ fn uid<T>(table: &'static str, text: Option<String>) -> Result<Option<Uid<T>>> {
 
 /// The review item columns every review query selects (`r` = `review_item`).
 const REVIEW_COLUMNS: &str = "r.id, r.uuid, r.kind, r.state, r.subjects, r.evidence, r.confidence, r.scorer, \
-     r.created_at, r.decided_at, (SELECT e.uuid FROM event e WHERE e.id = r.event_id) AS event_uuid";
+     r.created_at, r.decided_at, CASE r.kind WHEN 'match_mb' THEN r.features END AS candidates, (SELECT e.uuid FROM event e WHERE e.id = r.event_id) AS event_uuid";
 
 fn review_row(row: &SqliteRow) -> Result<ReviewRow> {
     let kind: String = row.try_get("kind")?;
     let state: String = row.try_get("state")?;
     let subjects: String = row.try_get("subjects")?;
     let uuid: String = row.try_get("uuid")?;
+    let candidates: Option<String> = row.try_get("candidates")?;
     Ok(ReviewRow {
+        candidates: candidates.map_or_else(|| Ok(Vec::new()), |c| link_candidates(&c))?,
         id: Id::from_raw(row.try_get("id")?),
         uid: Uid::parse(&uuid).map_err(|_| corrupt("review_item", "uuid", uuid.clone()))?,
         kind: ReviewKind::parse(&kind).ok_or_else(|| corrupt("review_item", "kind", kind.clone()))?,

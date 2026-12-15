@@ -12,7 +12,6 @@ fn offer<'a>(title: &'a str, artists: &'a [String], secs: u64) -> Offer<'a> {
         duration_ms: Some(secs * 1000),
         version: Title::parse(title).version(),
         kind: OfferKind::Song,
-        plays: None,
     }
 }
 
@@ -57,7 +56,7 @@ fn decorations_feats_and_credits_still_match() {
 }
 
 #[test]
-fn an_unknown_version_is_neutral_and_plays_only_break_ties() {
+fn an_unknown_version_is_neutral_and_a_song_beats_a_video() {
     let a = vec!["Portishead".to_owned()];
     let w = Wanted {
         title: "Glory Box",
@@ -70,11 +69,8 @@ fn an_unknown_version_is_neutral_and_plays_only_break_ties() {
     video.version = RecordingVersion::Unknown;
     video.kind = OfferKind::Video;
     assert_eq!(score(&w, &video).version, VersionAgreement::Neutral);
-    let mut popular = offer("Glory Box", &a, 306);
-    popular.plays = Some(100_000_000);
-    let quiet = offer("Glory Box", &a, 306);
-    assert!(score(&w, &popular).total > score(&w, &quiet).total);
-    assert!(score(&w, &quiet).total > score(&w, &video).total);
+    let song = offer("Glory Box", &a, 306);
+    assert!(score(&w, &song).total > score(&w, &video).total);
 }
 
 #[test]
@@ -411,12 +407,11 @@ fn a_live_albums_song_lists_its_live_takes_first_and_covers_last() {
         origin: SongOrigin::Release,
     };
     let title = "The Court of the Crimson King";
-    // The studio takes are the popular ones.
-    let on = |secs, album, plays| Offer { album: Some(album), plays: Some(plays), ..offer(title, &kc, secs) };
+    let on = |secs, album| Offer { album: Some(album), ..offer(title, &kc, secs) };
     let offers = [
-        on(434, "In the Court of the Crimson King", 50_000_000),
-        on(603, "In the Court of the Crimson King (Expanded Edition)", 5_000_000),
-        on(417, "Radical Action to Unseat the Hold of Monkey Mind (Live)", 2_000),
+        on(434, "In the Court of the Crimson King"),
+        on(603, "In the Court of the Crimson King (Expanded Edition)"),
+        on(417, "Radical Action to Unseat the Hold of Monkey Mind (Live)"),
         Offer {
             kind: OfferKind::Video,
             version: RecordingVersion::Unknown,

@@ -39,7 +39,7 @@
   }
 </script>
 
-<StreamRow title={h.title ?? h.location ?? "Unnamed"} artists={h.artist ? [h.artist] : []} album={h.album} from="Looked up when played" cover={undefined}
+<StreamRow title={h.title ?? h.location ?? "Unnamed"} artists={h.artist ? [h.artist] : []} album={h.album} mark="some" cover={undefined}
   length={h.duration_ms} {fetch} doubt={mine && said !== "" ? () => { open = !open; } : undefined} />
 {#if open}
   <li>

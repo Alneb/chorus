@@ -15,9 +15,10 @@ use chorus_domain::curation::{LibraryEntity, ReviewKind};
 use chorus_domain::entity::Review;
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
+use chorus_metadata::model::{EntityKind, LinkMethod};
 use serde_json::Value;
 
-use crate::merge::{Actor, Decision, MergeKind};
+use crate::merge::{Actor, Decision, MergeKind, SourceLink, link_candidates};
 use crate::{Result, StoreError, WriteTx};
 
 /// What the owner decided (the wire enum lives in chorus-domain).
@@ -30,6 +31,8 @@ pub enum Outcome {
     Merged { event: i64 },
     /// Accepted, but the two were already one (merged since the item was opened).
     AlreadyOne,
+    /// The release was linked to the source's record the item proposed.
+    Linked { event: Option<i64> },
     /// Rejected: never proposed again.
     KeptApart,
     /// The item asked to confirm a merge already made; accepting keeps it.
@@ -53,7 +56,7 @@ pub(crate) const fn merge_kind(kind: ReviewKind) -> Option<MergeKind> {
 
 /// Can items of this kind be accepted or rejected today?
 pub const fn decidable(kind: ReviewKind) -> bool {
-    merge_kind(kind).is_some()
+    matches!(kind, ReviewKind::MatchMb) || merge_kind(kind).is_some()
 }
 
 impl Outcome {
@@ -63,6 +66,7 @@ impl Outcome {
         match self {
             Self::Merged { .. } => W::Merged,
             Self::AlreadyOne => W::AlreadyOne,
+            Self::Linked { .. } => W::Linked,
             Self::KeptApart => W::KeptApart,
             Self::Confirmed { .. } => W::Confirmed,
             Self::Undone { .. } => W::Undone,
@@ -74,6 +78,7 @@ impl Outcome {
     pub const fn event(self) -> Option<i64> {
         match self {
             Self::Merged { event } | Self::Confirmed { event } | Self::Undone { split: event, .. } => Some(event),
+            Self::Linked { event } => event,
             Self::AlreadyOne | Self::KeptApart | Self::Expired => None,
         }
     }
@@ -106,6 +111,9 @@ impl WriteTx {
             column: "kind",
             value: row.kind.clone(),
         })?;
+        if review_kind == ReviewKind::MatchMb {
+            return self.decide_match(item_id, &row.subjects, row.features.as_deref(), verdict, user).await;
+        }
         let kind = merge_kind(review_kind)
             .ok_or_else(|| StoreError::Refused(format!("review kind {} can't be decided yet", row.kind)))?;
         let uuids: Vec<String> = serde_json::from_str(&row.subjects).map_err(|_| StoreError::Corrupt {
@@ -148,10 +156,8 @@ impl WriteTx {
         };
 
         let now = self.now().0;
-        let event = match outcome {
-            Outcome::Merged { event } | Outcome::Confirmed { event } | Outcome::Undone { event, .. } => Some(event),
-            Outcome::AlreadyOne | Outcome::KeptApart | Outcome::Expired => None,
-        };
+        // The item keeps the merge it was about, undone or not.
+        let event = if let Outcome::Undone { event, .. } = outcome { Some(event) } else { outcome.event() };
         sqlx::query!(
             "UPDATE review_item SET state = ?, decided_at = ?, event_id = ? WHERE id = ?",
             state,
@@ -176,6 +182,50 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         }
+        Ok(outcome)
+    }
+
+    /// "Is this album that release of MusicBrainz?": accepting links it to the first candidate (a
+    /// person chooses another by linking it: `link_source`), rejecting refuses them all. Both write
+    /// their training labels where they link and refuse.
+    async fn decide_match(
+        &mut self,
+        item: i64,
+        subjects: &str,
+        features: Option<&str>,
+        verdict: Verdict,
+        user: Id<chorus_domain::entity::User>,
+    ) -> Result<Outcome> {
+        let bad = |column, value: &str| StoreError::Corrupt { table: "review_item", column, value: value.to_owned() };
+        let uuids: Vec<String> = serde_json::from_str(subjects).map_err(|_| bad("subjects", subjects))?;
+        let [uuid] = uuids.as_slice() else { return Err(bad("subjects", subjects)) };
+        let release = self.current_id(MergeKind::Release, uuid).await?;
+        let features = features.unwrap_or_default();
+        let first = link_candidates(features)?.into_iter().next();
+        let actor = Actor::User(user);
+        let (state, outcome) = match (verdict, release, first) {
+            (_, None, _) | (Verdict::Accept, _, None) => ("expired", Outcome::Expired),
+            (Verdict::Reject, Some(id), _) => {
+                self.refuse_candidates(EntityKind::Release, id, &actor).await?;
+                ("rejected", Outcome::KeptApart)
+            }
+            (Verdict::Accept, Some(id), Some(c)) => {
+                let entity = EntityKind::Release;
+                let link = SourceLink { entity, id, record: c.record, method: LinkMethod::User, confidence: 1.0 };
+                let done = self.link_source((entity, id), &[link], &Decision::by_hand(&actor)).await?;
+                ("accepted", Outcome::Linked { event: done.event })
+            }
+        };
+        let (now, event) = (self.now().0, outcome.event());
+        sqlx::query!(
+            "UPDATE review_item SET state = ?, decided_at = ?, event_id = ? WHERE id = ?",
+            state,
+            now,
+            event,
+            item
+        )
+        .execute(self.conn())
+        .await?;
         Ok(outcome)
     }
 

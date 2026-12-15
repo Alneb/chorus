@@ -24,6 +24,7 @@ use chorus_domain::time::UnixMs;
 
 use crate::browse::u32_of;
 use crate::browse::uid_of;
+use crate::listen_lookup::RetryBefore;
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// An entry to add: what matching found, and what the entry said.
@@ -286,18 +287,19 @@ impl Store {
     }
 
     /// Unmatched entries to look a stream up for, oldest first: never tried, or last tried
-    /// before `retry_before`. With the playlist's owner, who the lookup acts as.
-    pub async fn entries_to_look_up(&self, retry_before: UnixMs, limit: u32) -> Result<Vec<EntryToLookUp>> {
-        let (before, limit) = (retry_before.0, i64::from(limit));
+    /// before `retry`. With the playlist's owner, who the lookup acts as.
+    pub async fn entries_to_look_up(&self, retry: RetryBefore, limit: u32) -> Result<Vec<EntryToLookUp>> {
+        let (answered, failed, limit) = (retry.answered.0, retry.failed.0, i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT e.id AS "entry!: i64", e.playlist_id AS "playlist!: i64", p.owner_id AS "owner!: i64"
                FROM playlist_entry e
                JOIN playlist p ON p.id = e.playlist_id
                LEFT JOIN playlist_entry_lookup l ON l.entry_id = e.id
-               WHERE e.resolution <> 'resolved' AND (l.tried_at IS NULL OR l.tried_at < ?)
+               WHERE e.resolution <> 'resolved' AND (l.tried_at IS NULL OR l.tried_at < CASE l.outcome WHEN 'failed' THEN ? ELSE ? END)
                ORDER BY l.tried_at IS NOT NULL, l.tried_at, e.id
                LIMIT ?"#,
-            before,
+            failed,
+            answered,
             limit
         )
         .fetch_all(self.reader())
