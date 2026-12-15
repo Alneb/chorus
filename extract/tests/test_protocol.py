@@ -6,6 +6,7 @@ handlers that talk to providers are replaced by fakes.
 
 import io
 import json
+import threading
 import unittest
 from unittest import mock
 
@@ -119,8 +120,24 @@ class Classify(unittest.TestCase):
 class Loop(unittest.TestCase):
     def run_lines(self, *lines):
         buf = io.StringIO()
-        loop.serve(io.StringIO("\n".join(lines) + "\n"), loop.Out(buf))
+        loop.serve(io.StringIO("\n".join(lines) + "\n"), loop.Out(buf), warm_up=False)
         return [json.loads(l) for l in buf.getvalue().splitlines()]
+
+    def test_a_version_is_answered_while_the_workers_are_busy(self):
+        # The liveness lane: chorusd's ping must not wait behind a slow search.
+        released = threading.Event()
+
+        def fake(req):
+            if isinstance(req, Search):
+                released.wait(0.5)
+            return {"ok": True}
+
+        with mock.patch.object(handlers, "handle", fake):
+            out = self.run_lines(
+                '{"id":1,"kind":"search","provider":"ytmusic","query":"q","scope":"songs"}',
+                '{"id":2,"kind":"version"}',
+            )
+        self.assertEqual([o["id"] for o in out], [2, 1])
 
     def test_answers_carry_ids_warnings_and_errors(self):
         def fake(req):
