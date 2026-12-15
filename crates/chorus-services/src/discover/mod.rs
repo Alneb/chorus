@@ -236,9 +236,14 @@ impl Discover {
     }
 
     /// Resolve these streams in the background, when the server may ([`Self::set_pre_resolve`]):
-    /// a play that starts meanwhile joins the resolve instead of starting its own.
+    /// a play that starts meanwhile joins the resolve instead of starting its own. Shed when the
+    /// extractor is busy: a guess at what plays next never takes a worker a person waits for.
     pub fn prepare(&self, streams: Vec<StreamRef>) {
         if !self.pre_resolve() {
+            return;
+        }
+        if self.extractor().is_some_and(|x| !x.idle()) {
+            tracing::debug!("the extractor is busy: nothing resolved ahead");
             return;
         }
         for stream in streams {

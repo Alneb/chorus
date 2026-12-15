@@ -136,8 +136,37 @@ impl Breaker {
         }
     }
 
+    /// The probe out never answered (its caller gave up, or it never left: the rate limit sent it
+    /// back): the next call probes instead. Without this the breaker waited for it forever.
+    pub fn abandon_probe(&mut self) {
+        if self.state == (BreakerState::HalfOpen { probing: true }) {
+            self.state = BreakerState::HalfOpen { probing: false };
+        }
+    }
+
     pub fn last_failure(&self) -> Option<&str> {
         self.last_failure.as_deref()
+    }
+}
+
+/// The half-open probe's ticket: dropped before its outcome is booked, it gives the probe back
+/// ([`Breaker::abandon_probe`]).
+struct ProbeTicket<'a> {
+    breaker: Option<&'a Mutex<Breaker>>,
+}
+
+impl ProbeTicket<'_> {
+    /// The outcome is booked: nothing to give back.
+    fn booked(mut self) {
+        self.breaker = None;
+    }
+}
+
+impl Drop for ProbeTicket<'_> {
+    fn drop(&mut self) {
+        if let Some(b) = self.breaker {
+            lock(b).abandon_probe();
+        }
     }
 }
 
@@ -285,9 +314,11 @@ impl<P: StreamProvider> Guarded<P> {
     /// Run `call` through the breaker and the bucket.
     async fn guard<T>(&self, call: impl Future<Output = Result<T, StreamError>>) -> Result<T, StreamError> {
         let id = self.shared.inner.id();
-        if let Admit::Refuse { until } = lock(&self.shared.breaker).admit(Instant::now()) {
+        let admitted = lock(&self.shared.breaker).admit(Instant::now());
+        if let Admit::Refuse { until } = admitted {
             return Err(StreamError::CircuitOpen(id, wall(until)));
         }
+        let ticket = ProbeTicket { breaker: (admitted == Admit::Probe).then_some(&self.shared.breaker) };
         let waited_from = Instant::now();
         loop {
             let wait = match lock(&self.shared.bucket).take(Instant::now(), self.priority) {
@@ -306,6 +337,7 @@ impl<P: StreamProvider> Guarded<P> {
             _ => Outcome::Success,
         };
         let why = out.as_ref().err().filter(|e| e.trips_breaker()).map(ToString::to_string);
+        ticket.booked();
         let mut b = lock(&self.shared.breaker);
         b.record(Instant::now(), outcome, why.as_deref());
         if outcome == Outcome::Failure && b.open_until(Instant::now()).is_some() {
@@ -382,6 +414,24 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
 mod tests {
     use super::*;
     use crate::stream::Transport;
+
+    /// A probe nobody answers (its caller dropped it) gives the probe back: the next call probes,
+    /// instead of every call being refused for good.
+    #[test]
+    fn an_abandoned_probe_lets_the_next_call_probe() {
+        let t0 = Instant::now();
+        let policy = BreakerPolicy::default();
+        let mut b = Breaker::new(policy);
+        for _ in 0..policy.failures {
+            b.record(t0, Outcome::Failure, Some("down"));
+        }
+        let later = t0 + policy.open_for + Duration::from_secs(1);
+        assert_eq!(b.admit(later), Admit::Probe);
+        assert!(matches!(b.admit(later), Admit::Refuse { .. }), "one probe at a time");
+        let shared = Mutex::new(b);
+        drop(ProbeTicket { breaker: Some(&shared) });
+        assert_eq!(lock(&shared).admit(later), Admit::Probe);
+    }
 
     #[test]
     fn three_failures_in_a_minute_open_the_breaker_then_one_probe_decides() {

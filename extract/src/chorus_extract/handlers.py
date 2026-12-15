@@ -8,6 +8,7 @@ without auth, made on first use and kept, because building them costs more than 
 from __future__ import annotations
 
 import platform
+import sys
 import threading
 import urllib.parse
 from importlib.metadata import PackageNotFoundError, version
@@ -73,6 +74,17 @@ def _ytm():
         ytm = YTMusic()  # no auth: the owner has no YouTube Music account (DISCOVERY.md A7)
         _local.ytm = ytm
     return ytm
+
+
+def warm() -> None:
+    """Build this thread's YoutubeDL and YTMusic now, before any request needs them: after a restart
+    every worker was cold, and cold requests on a loaded machine ran past their deadlines, which
+    looked like a hang and restarted it again. A failure here is the first request's to report."""
+    try:
+        _ydl()
+        _ytm()
+    except Exception as e:  # noqa: BLE001 - logged; the request that needs it says what broke
+        print(f"warm-up: {type(e).__name__}: {e}"[:300], file=sys.stderr)
 
 
 def classify(e: BaseException) -> ProtocolError:

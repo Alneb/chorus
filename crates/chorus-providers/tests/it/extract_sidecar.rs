@@ -147,6 +147,33 @@ async fn a_crash_fails_the_request_in_flight_and_the_next_one_restarts() {
     x.shutdown().await;
 }
 
+/// Requests in flight when the process dies all fail, but the death is booked once: one restart, one
+/// backoff step (six in flight had counted six and pushed the next start to the backoff's cap).
+#[tokio::test]
+async fn a_crash_with_requests_in_flight_is_one_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut l = launch(dir.path());
+    l.workers = 4;
+    let x = Extractor::new(l);
+    x.start().await.unwrap();
+    let (stall, crash) = (search("hang"), search("crash"));
+    let (both, killed) = tokio::join!(
+        async {
+            let (a, b) = tokio::join!(x.ask(&stall), x.ask(&stall));
+            [a.unwrap_err(), b.unwrap_err()]
+        },
+        async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            x.ask(&crash).await.unwrap_err()
+        },
+    );
+    assert_eq!(both, [ExtractError::Crashed, ExtractError::Crashed]);
+    assert_eq!(killed, ExtractError::Crashed);
+    assert_eq!(x.status().counters.restarts, 1);
+    assert!(!matches!(x.status().health, ExtractorHealth::Broken { .. }), "one death is no broken extractor");
+    x.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_protocol_mismatch_or_a_missing_interpreter_is_broken_health_not_a_panic() {
     let dir = tempfile::tempdir().unwrap();

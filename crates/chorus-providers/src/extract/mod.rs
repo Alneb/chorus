@@ -147,9 +147,18 @@ struct Live {
     /// Killed on purpose to free its memory (the cap): its in-flight requests are asked again
     /// on a fresh process, and nothing counts it as the extractor failing.
     recycled: Arc<AtomicBool>,
+    /// Its end is booked (one restart, one health failure, one backoff step) however many requests
+    /// were in flight: six requests failing with it had counted six restarts and pushed the backoff
+    /// to its cap.
+    booked: Arc<AtomicBool>,
 }
 
 impl Live {
+    /// The first to see this process end books it; `false` for everyone after.
+    fn book_end(&self) -> bool {
+        !self.booked.swap(true, Ordering::SeqCst)
+    }
+
     fn alive(&self) -> bool {
         !self.dead.load(Ordering::SeqCst)
     }
@@ -275,6 +284,12 @@ impl Extractor {
         outcome
     }
 
+    /// Whether work that can wait may ask now: more than one worker free, so a person's search
+    /// never queues behind it (the pre-resolve of every search's top song filled all four).
+    pub fn idle(&self) -> bool {
+        self.inner.slots.available_permits() > 1
+    }
+
     /// Start the process now (and run its handshake); later requests reuse it.
     pub async fn start(&self) -> Result<Versions, ExtractError> {
         self.ensure_live().await?;
@@ -388,6 +403,7 @@ impl Extractor {
             child: Arc::new(tokio::sync::Mutex::new(child)),
             dead: Arc::new(AtomicBool::new(false)),
             recycled: Arc::new(AtomicBool::new(false)),
+            booked: Arc::new(AtomicBool::new(false)),
         };
         tokio::spawn(read_answers(live.clone(), BufReader::new(stdout)));
         tokio::spawn(log_stderr(BufReader::new(stderr)));
@@ -472,14 +488,16 @@ impl Extractor {
                     } else {
                         st.counters.failures += 1;
                     }
-                    if e.counts_against_health() {
+                    let crashed = matches!(e, ExtractError::Crashed);
+                    let first = !crashed || live.book_end();
+                    if e.counts_against_health() && first {
                         st.consecutive_extractor_errors += 1;
                     }
                     if matches!(e, ExtractError::Timeout(_)) {
                         st.consecutive_timeouts += 1;
                         hung = st.consecutive_timeouts >= HANG_LIMIT;
                     }
-                    if matches!(e, ExtractError::Crashed) {
+                    if crashed && first {
                         Self::back_off(&mut st);
                     }
                 }
@@ -513,7 +531,9 @@ impl Extractor {
             stage = "restart",
             "the extractor looks hung ({HANG_LIMIT} requests past their deadline, and no answer to a ping); restarting it"
         );
-        Self::back_off(&mut lock(&self.inner.state));
+        if live.book_end() {
+            Self::back_off(&mut lock(&self.inner.state));
+        }
         live.kill().await;
     }
 }

@@ -14,15 +14,17 @@ import json
 import os
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any, TextIO
 
 from . import handlers
-from .protocol import ProtocolError, Request, parse
+from .protocol import ProtocolError, Request, Version, parse
 
 # Bounded: two resolves and two searches at once is plenty for one household, and every worker
 # holds its own YoutubeDL and YTMusic.
 WORKERS = int(os.environ.get("CHORUS_EXTRACT_WORKERS", "4"))
+# How long the warm-up may hold the handshake (chorusd waits 15 s for it).
+WARM_WAIT = 10.0
 
 
 class Out:
@@ -56,8 +58,26 @@ def answer(out: Out, rid: int, req: Request) -> None:
         )
 
 
-def serve(stdin: TextIO, out: Out) -> None:
-    with ThreadPoolExecutor(max_workers=max(1, WORKERS), thread_name_prefix="extract") as pool:
+def warm(pool: ThreadPoolExecutor, workers: int) -> None:
+    """Every worker builds its instances before the first line is read (so before the handshake
+    answers): a barrier makes each warm-up task take its own thread."""
+    gate = threading.Barrier(workers, timeout=WARM_WAIT)
+
+    def one() -> None:
+        try:
+            gate.wait()
+        except threading.BrokenBarrierError:
+            pass
+        handlers.warm()
+
+    wait([pool.submit(one) for _ in range(workers)], timeout=WARM_WAIT)
+
+
+def serve(stdin: TextIO, out: Out, warm_up: bool = True) -> None:
+    workers = max(1, WORKERS)
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="extract") as pool:
+        if warm_up:
+            warm(pool, workers)
         for raw in stdin:
             raw = raw.strip()
             if not raw:
@@ -76,6 +96,11 @@ def serve(stdin: TextIO, out: Out) -> None:
                         "warnings": [],
                     }
                 )
+                continue
+            if isinstance(req, Version):
+                # The liveness lane: answered here, not behind busy workers, so chorusd's ping
+                # tells a hung process from a loaded one.
+                answer(out, rid, req)
                 continue
             pool.submit(answer, out, rid, req)
 
