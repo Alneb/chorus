@@ -11,47 +11,36 @@ What to do with an entry: delete it, or make it `pub(crate)`/private so rustc wa
 test-only function usually belongs under `#[cfg(test)]` or in the test module. The count is
 in the debt ratchet (docs/DEBT.md).
 
-**5 unused, 28 test-only.** Unused per crate: chorus-store 2, chorus-tui 2, chorus-client-core 1.
+**0 unused, 22 test-only.** Unused per crate: .
 
 ## Unused
 
 | Function | Where | Lines |
 |---|---|---|
-| `QueueSync::base_version` | `crates/chorus-client-core/src/queue_sync.rs:86` | 3 |
-| `Store::key_in_use` | `crates/chorus-store/src/links.rs:260` | 12 |
-| `SinkAccount::to_ref` | `crates/chorus-store/src/sink.rs:61` | 9 |
-| `App::page_mut` | `crates/chorus-tui/src/app.rs:583` | 3 |
-| `Tree::reveal` | `crates/chorus-tui/src/tree.rs:120` | 5 |
 
 ## Called only from tests
 
 | Function | Where | Lines |
 |---|---|---|
-| `Api::set_listenbrainz_token` | `crates/chorus-client-core/src/api.rs:597` | 4 |
-| `Api::set_sink_enabled` | `crates/chorus-client-core/src/api.rs:615` | 5 |
-| `Api::remove_sink` | `crates/chorus-client-core/src/api.rs:622` | 3 |
-| `Api::retry_sink` | `crates/chorus-client-core/src/api.rs:627` | 3 |
-| `Api::start_import` | `crates/chorus-client-core/src/api.rs:635` | 14 |
-| `ConnectHandle::play_here` | `crates/chorus-client-core/src/connect.rs:92` | 3 |
-| `connect::follow_sync` | `crates/chorus-client-core/src/connect.rs:120` | 20 |
-| `Api::unlink_text` | `crates/chorus-client-core/src/listens.rs:57` | 4 |
-| `Api::resolve_listens` | `crates/chorus-client-core/src/listens.rs:63` | 3 |
-| `Server::password_token` | `crates/chorus-client-core/src/login.rs:241` | 19 |
+| `Api::check_extractor` | `crates/chorus-client-core/src/api/admin.rs:74` | 3 |
+| `sound::step_preset` | `crates/chorus-client-core/src/audio/sound.rs:116` | 1 |
+| `sound::equaliser_label` | `crates/chorus-client-core/src/audio/sound.rs:127` | 1 |
+| `sound::step_crossfade` | `crates/chorus-client-core/src/audio/sound.rs:133` | 5 |
+| `PlaylistPage::play_from` | `crates/chorus-client-core/src/explore.rs:346` | 13 |
+| `OfflineSettings::step_smart` | `crates/chorus-client-core/src/offline.rs:157` | 8 |
 | `SyncEngine::with_list_page` | `crates/chorus-client-core/src/sync.rs:284` | 4 |
-| `asset::tier_of` | `crates/chorus-domain/src/asset.rs:224` | 11 |
 | `Uid::new_v7` | `crates/chorus-domain/src/id.rs:121` | 3 |
 | `Uid::cast` | `crates/chorus-domain/src/id.rs:151` | 3 |
 | `AuthMode::reads_remote_user` | `crates/chorus-domain/src/login.rs:46` | 6 |
 | `Line::word_at` | `crates/chorus-domain/src/lyrics.rs:223` | 3 |
 | `RetryClass::cacheable` | `crates/chorus-domain/src/retry.rs:30` | 3 |
-| `Title::is_remaster` | `crates/chorus-domain/src/title.rs:103` | 3 |
-| `lastfm::parse_page` | `crates/chorus-providers/src/import/lastfm.rs:63` | 5 |
+| `Title::is_remaster` | `crates/chorus-domain/src/title.rs:109` | 3 |
 | `lastfm::total_pages` | `crates/chorus-providers/src/import/lastfm.rs:70` | 5 |
 | `LastFm::get_session` | `crates/chorus-providers/src/lastfm.rs:124` | 5 |
 | `LastFm::recent_tracks_page` | `crates/chorus-providers/src/lastfm.rs:143` | 22 |
 | `Weights::importance_max` | `crates/chorus-search/src/model.rs:76` | 3 |
-| `Store::edition_media` | `crates/chorus-store/src/catalog.rs:615` | 3 |
+| `Store::edition_media` | `crates/chorus-store/src/catalog.rs:629` | 3 |
 | `Store::has_lyrics` | `crates/chorus-store/src/lyrics.rs:334` | 3 |
-| `WriteTx::create_generated_playlist` | `crates/chorus-store/src/playlist.rs:457` | 13 |
-| `WriteTx::refresh_generated_playlist` | `crates/chorus-store/src/playlist.rs:473` | 19 |
-| `WriteTx::pending_changes` | `crates/chorus-store/src/write.rs:57` | 3 |
+| `WriteTx::create_generated_playlist` | `crates/chorus-store/src/playlist.rs:534` | 13 |
+| `WriteTx::refresh_generated_playlist` | `crates/chorus-store/src/playlist.rs:550` | 19 |
+| `WriteTx::pending_changes` | `crates/chorus-store/src/write.rs:69` | 3 |

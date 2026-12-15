@@ -72,7 +72,8 @@ ranks hidden editions too (the rule does) but lists only the ones the caller may
 
 ### Copies: the format selector
 `CopyDto` has kind (local, cached, remote…), media (audio/video), codec, lossless, bitrate,
-sample rate, bit depth, channels, duration, provenance, status, the segment (`segment_start_ms`,
+sample rate, bit depth, channels, duration, provenance, service (the download or purchase's
+service, from its folder or chorus's own download), status, the segment (`segment_start_ms`,
 `segment_end_ms`, for CUE-sheet tracks), the file path relative to the library, provider, the
 track and edition whose tags named it (`found_on_*`), `added_at`, `plays_by_default` (the copy the
 plain `/stream/{track}` plays today) and a signed `stream_url`. Order: present first, lossless,

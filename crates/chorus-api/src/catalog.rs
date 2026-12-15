@@ -139,6 +139,7 @@ fn copy_dto(state: &ApiState, urls: &Urls, c: CopyRow) -> CopyDto {
         channels: c.channels,
         duration_ms: c.duration_ms,
         provenance: c.provenance,
+        service: c.service,
         status: c.status,
         segment_start_ms: c.segment.map(|s| s.0),
         segment_end_ms: c.segment.and_then(|s| s.1),

@@ -13,6 +13,8 @@
 //!    takes over its row (`moved`).
 //!    **3b, lyrics**: sidecar `.lrc` (and plain `.txt`) files that are new or changed, or whose song was re-read,
 //!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
+//!    **3c, origins**: every copy's origin (rip, download from Spotify…) is read again from its
+//!    path, so a moved file follows its folder; the owner's own choice stays (`settle_origins`).
 //! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
 //!    pairs become review items (chorus-store's `identify`, rules in `chorus_domain::identity`).
 //! 5. **sweep**: only when the walk completed, mark audio files the scan did not see as missing, delete
@@ -229,6 +231,7 @@ impl Scanner {
         }
 
         self.read_sidecars(scan, sidecars, &known, &songs, &reread, &mut counts).await?;
+        self.settle_origins(dir).await?;
         let identify = self.identify_and_sweep(started_at, scan, &mut counts, walk_errors.is_empty()).await?;
         self.store.finish_scan(scan, counts, None).await?;
         let millis = started.elapsed().as_millis();
@@ -317,6 +320,16 @@ impl Scanner {
             warn!(stage = "sweep", "skipped: the walk was incomplete, so missing files may only be unreadable");
         }
         Ok(found)
+    }
+
+    /// Stage 3c: every copy's origin read again from its path, so a moved file follows its folder
+    /// (`Spotify/` → `CDs/`) and a folder name learned later reaches the files already there.
+    async fn settle_origins(&self, dir: LibraryDirId) -> Result<(), ScanError> {
+        let mut tx = self.store.write().await?;
+        let settled = tx.settle_origins(dir).await?;
+        tx.commit().await?;
+        info!(stage = "read", origins = settled, "copies whose folder now says another origin");
+        Ok(())
     }
 
     /// Stage 3b: sidecars that are new or changed, or whose song was re-read (a retag may have

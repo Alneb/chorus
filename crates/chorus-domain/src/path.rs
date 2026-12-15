@@ -5,9 +5,14 @@
 //!   card readers are the weak link, not exFAT itself). No `..`, no absolute paths, no empty parts.
 //! * [`LibRoot`]: the library's location on this machine. The **only** way to get an absolute
 //!   path to a library file is [`LibRoot::join`], so no code can write outside the library.
-//! * [`Tree`]: which of the library's trees a file lives in. The layout is the one coldstore
-//!   established and the owner approved: `ORIGINALS/` (lossless archive), `Sync/` (lossy copies
-//!   mirrored to devices), `SORT/` (the inbox), plus chorus's `Discover/` for trial tracks.
+//! * [`Tree`]: the library's named top folders. `Playlists/` is chorus's playlist folder (the
+//!   default `playlist_dir`); the others are the layout coldstore established (`ORIGINALS/`, the
+//!   lossless archive; `Sync/`, lossy copies; `SORT/`, the inbox; chorus's `Discover/`). The owner's
+//!   library left that layout on 2026-12-14 for `<Source>/<Artist>/<Album (year)>/` (`CDs/`,
+//!   `Bought/`, `Downloads/`, `YTMusic/`, `Spotify/`, plus `Imports/` and `Playlists/`); the old
+//!   trees only remain a last guess of a file's origin (`asset::Origin::infer`) for libraries
+//!   still laid out that way, and a leading `Sync/` is left out of an imported playlist's folder
+//!   names (`playlist_files::import::folders_of`).
 //!
 //! Paths of files found on disk that are *not* FAT-safe (the 326 messy legacy tracks are fixed in
 //! place, never moved) are represented with [`LibPath::existing`], which checks containment but

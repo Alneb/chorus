@@ -25,7 +25,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use chorus_domain::asset::{CopyKind, FileKind, Provenance};
+use chorus_domain::asset::{CopyKind, FileKind, Origin, Provenance, Service};
 use chorus_domain::audio::Codec;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::{AliasKind, AliasSource};
@@ -33,7 +33,7 @@ use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, Isrc, Mbid};
 use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::listen::normalise;
-use chorus_domain::path::{LibPath, Tree};
+use chorus_domain::path::LibPath;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::title::{Title, album_core};
@@ -282,9 +282,10 @@ impl WriteTx {
         if let Some(raw) = &f.raw_tags {
             self.record_tags(file, raw).await?;
         }
-        // By the path's shape, not the root's default: `Originals/Bandcamp` is a purchase.
-        let provenance = Provenance::infer(&f.path, f.codec);
-        self.upsert_whole_file_copy(f, file, rec, track, provenance).await?;
+        // By the path's shape, not the root's default: `Originals/Bandcamp` is a purchase. A copy
+        // already there keeps its origin here; `settle_origins` reads its (new) path at the scan's end.
+        let origin = Origin::infer(&f.path, f.codec);
+        self.upsert_whole_file_copy(f, file, rec, track, origin).await?;
         self.own(rec, track).await?;
         self.set_composers(rec, &f.tags.composers).await?;
         let rel = release.raw();
@@ -405,7 +406,7 @@ impl WriteTx {
             })?;
             return Ok(Some((r.id, prov)));
         }
-        let prov = Provenance::default_for(Tree::parse_loose(dir));
+        let prov = Provenance::default_for(dir);
         let p = prov.as_str();
         let id = sqlx::query_scalar!(
             r#"INSERT INTO library_root (dir_id, path, label, default_provenance) VALUES (?, ?, ?, ?) RETURNING id AS "id!: i64""#,
@@ -482,7 +483,7 @@ impl WriteTx {
         file: i64,
         recording: i64,
         track: i64,
-        provenance: Provenance,
+        origin: Origin,
     ) -> Result<()> {
         let codec = f.codec.as_str();
         let duration = f.duration.map(|d| u64_to_i64(d.0));
@@ -513,17 +514,19 @@ impl WriteTx {
         if updated > 0 {
             return Ok(());
         }
-        let (uuid, kind, prov, now) = (public_id(), CopyKind::Local.as_str(), provenance.as_str(), self.now().0);
+        let (uuid, kind, now) = (public_id(), CopyKind::Local.as_str(), self.now().0);
+        let (prov, service) = (origin.provenance.as_str(), origin.service.map(Service::as_str));
         sqlx::query!(
-            "INSERT INTO copy (uuid, recording_id, track_id, kind, file_id, provenance, codec, duration_ms,
+            "INSERT INTO copy (uuid, recording_id, track_id, kind, file_id, provenance, service, codec, duration_ms,
                                bitrate_kbps, sample_rate, channels, has_lrc, added_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             uuid,
             recording,
             track,
             kind,
             file,
             prov,
+            service,
             codec,
             duration,
             bitrate,
@@ -1813,6 +1816,19 @@ mod tests {
             let v = p.as_str();
             sqlx::query!("UPDATE copy SET provenance = ?", v).execute(tx.conn()).await.unwrap();
             sqlx::query!("UPDATE library_root SET default_provenance = ?", v).execute(tx.conn()).await.unwrap();
+        }
+        for sv in Service::ALL {
+            let v = sv.as_str();
+            sqlx::query!("UPDATE copy SET service = ?", v).execute(tx.conn()).await.unwrap();
+            sqlx::query!(
+                "INSERT INTO download (recording_id, state, next_at, asked_at, service)
+                 VALUES ((SELECT min(id) FROM recording), 'waiting', 0, 0, ?)
+                 ON CONFLICT (recording_id) DO UPDATE SET service = excluded.service",
+                v
+            )
+            .execute(tx.conn())
+            .await
+            .unwrap();
         }
         for st in chorus_domain::asset::CopyStatus::ALL {
             let v = st.as_str();

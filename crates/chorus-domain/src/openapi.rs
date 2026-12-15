@@ -119,6 +119,7 @@ wire_enum_schema!(
     crate::asset::CopyMedia,
     crate::asset::CopyStatus,
     crate::asset::Provenance,
+    crate::asset::Service,
     crate::lyrics::LyricsKind,
     crate::lyrics::LyricsSource,
     crate::copy_rule::Network,

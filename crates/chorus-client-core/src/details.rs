@@ -12,7 +12,7 @@ use chorus_domain::time::UnixMs;
 use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionDto, RecordingPage, RoleDto};
 
 use crate::client::Client;
-use crate::explore::copy_label;
+use crate::explore::{copy_label, service_name};
 use crate::format::{clock, credit};
 use crate::mirror::Mirror;
 use crate::reads::{ReadError, Reads};
@@ -145,7 +145,11 @@ pub fn copy_facts(c: &CopyDto) -> Vec<Fact> {
     out.push(fact("Format", format.join(" · ")));
     push(&mut out, "Length", c.duration_ms.map(clock));
     out.push(fact("Kind", format!("{} · {}", words(c.kind.as_str()), words(c.media.as_str()))));
-    out.push(fact("Came from", words(c.provenance.as_str())));
+    let came = match c.service {
+        Some(service) => format!("{} from {}", words(c.provenance.as_str()), service_name(service)),
+        None => words(c.provenance.as_str()),
+    };
+    out.push(fact("Came from", came));
     if c.status != CopyStatus::Present {
         out.push(fact("Status", words(c.status.as_str())));
     }
@@ -272,7 +276,7 @@ pub async fn pin_copy(
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::asset::{CopyKind, CopyMedia, Provenance};
+    use chorus_domain::asset::{CopyKind, CopyMedia, Provenance, Service};
     use chorus_domain::audio::Codec;
     use chorus_domain::catalog::CreditRole;
     use chorus_domain::id::Uid;
@@ -294,6 +298,7 @@ mod tests {
             channels: Some(2),
             duration_ms: Some(83_000),
             provenance: Provenance::RipVerified,
+            service: None,
             status: CopyStatus::Present,
             segment_start_ms: None,
             segment_end_ms: None,
@@ -323,6 +328,14 @@ mod tests {
         assert_eq!(value(&f, "Plays"), Some("plays by default"));
         assert_eq!(value(&f, "Status"), None, "a present copy says nothing about its status");
         assert_eq!(value(&f, "Provider"), None, "empty facts are left out");
+    }
+
+    #[test]
+    fn a_download_names_the_service_it_came_from() {
+        let mut c = copy();
+        c.provenance = Provenance::Download;
+        c.service = Some(Service::YouTubeMusic);
+        assert_eq!(value(&copy_facts(&c), "Came from"), Some("download from YouTube Music"));
     }
 
     #[test]

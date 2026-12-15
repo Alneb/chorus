@@ -3,7 +3,7 @@
 //! A [`ProviderRef`] says *which* service and *which* id, in one value. There is no
 //! `(String, String)` pair of "provider name" and "external id" anywhere in chorus: adding a
 //! provider means adding a variant, and every `match` that must handle it stops compiling until
-//! it does. That is how the stream tier (`Asset::Remote`), capture resolution and cross-provider
+//! it does. That is how the stream tier (remote copies), capture resolution and cross-provider
 //! matching stay exhaustive as integrations are added.
 
 use serde::{Deserialize, Serialize};
@@ -72,7 +72,7 @@ impl ProviderRef {
 
     /// Whether this reference can be *played* directly (by streaming), as opposed to being only
     /// a pointer to metadata. Drives the stream tier: only playable references become
-    /// `Asset::Remote`.
+    /// remote copies.
     pub const fn is_playable(&self) -> bool {
         match self {
             Self::YtmVideo(_) | Self::BandcampUrl(_) | Self::SoundCloudUrl(_) => true,
