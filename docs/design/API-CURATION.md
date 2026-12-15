@@ -111,19 +111,26 @@ root or all" arrives with multiple roots.
 #### Watching the files
 The server also watches the enabled library directories (`chorus-server::watcher`; owner,
 2026-12-14), so a download, a copy or a reorganisation is scanned without a restart or a click
-[G-253]. Fixed after the review of session 026's commits (`docs/memory/reviews/`):
+[G-253]. Fixed after two reviews (2026-12-14 and 2026-12-15):
 
-- **What counts.** A file a scan reads (audio, a lyrics sidecar, a playlist file: one list,
-  `scanner::is_scanned`, built from the scanner's own tests) once it is *closed after writing*,
+- **What counts.** A file a scan reads (audio, a lyrics sidecar, a playlist file: one enum,
+  `chorus_domain::library_file::LibraryFile`, which the scanner's walk uses too) once it is *closed after writing*,
   moved in or removed; any directory created, moved or removed, whatever its name (a folder named
   "Vol. 2", "St. Anger" or "R.E.M." was dropped before, its name read as an extension; inotify sends
   one event for a whole tree moved in); a moved-away entry, which nothing can look at any more; an
-  overflowed kernel queue (`need_rescan`: events were lost, a scan finds them). A file being created
+  overflowed kernel queue (below). A file being created
   or growing (`Modify(Data)`) never counts, so a slow copy is read once it is complete instead of
   every 30 s half-written. Cover images don't count: covers are looked up on disk when asked for,
   never indexed. Tools' hidden entries (`.stfolder`, `.tuna-incoming`) and chorus's own playlist
   folder (`Places::playlists()`, which the mirror writes and the playlist import skips) never count.
-  Links are not followed (`with_follow_symlinks(false)`), as the scan doesn't follow them.
+  Links are not followed (`with_follow_symlinks(false)`), as the scan doesn't follow them; a library
+  directory that is *itself* a link works, for the watcher and the scan.
+- **Lost events (an overflow).** inotify's queue holds 16,384 events by default; past that the kernel
+  drops them and says only that it did. notify adds the watch for a new folder when it sees the
+  folder's event, so a folder created meanwhile has none, and changes in it would never be seen
+  again. inotify(7) advises to start over, and so the directory is *watched afresh* (next point), then
+  scanned. In that order: whatever lands in between is either seen by the new watch or found by
+  the scan.
 - **One flag, not a queue.** notify's thread sets a `dirty` flag and wakes the loop; nothing grows
   with the number of events. A burst ends after 3 s without a change, or 30 s after it began.
 - **Scans never overlap.** The watcher starts one scan and waits for it to end; a scan already
@@ -131,22 +138,65 @@ The server also watches the enabled library directories (`chorus-server::watcher
   again, so exactly one more scan follows. A scan that panics gives its slot back
   (`scans::Slot`), so nothing waits on it forever.
 - **The watched set follows the store and the disk.** Every minute and after every scan, the enabled
-  directories are compared with the watched ones, each kept as the device and inode it was watched
-  as: a disk mounted again (another device) or a directory removed and made again is watched afresh,
-  and a scan follows when it comes back holding files. A watched directory that is itself moved or
-  removed (`DELETE_SELF`/`MOVE_SELF`) is re-checked at once. The stat calls and the recursive watch
-  (one inotify watch per folder) run on the blocking pool.
-- **Stopping never hangs.** Every wait (the quiet window, a running scan) also waits for the stop
-  signal, and `Watcher::stop` gives up after 10 s.
+  directories are compared with the watched ones, each kept as the device, inode and **mount** it was
+  watched as. A directory removed and made again has another inode. A disk unmounted and mounted again
+  keeps both device and inode while every watch on it has died, and notify reports no unmount, so only
+  the mount's id tells; a remount inside one minute is caught too. Either way it is watched afresh, and
+  a scan follows when it holds files. A watched directory that is itself moved or removed
+  (`DELETE_SELF`/`MOVE_SELF`) is re-checked at once. The stat calls and the recursive watch (one
+  inotify watch per folder) run on the blocking pool.
+- **Watched afresh means a new watcher.** Each library directory has its own notify watcher (one
+  inotify instance; the usual limit is 128 per user). Starting over drops the old instance whole, so
+  no stale watch is left, and the other directories keep theirs. Removing the old watches one by one
+  instead makes the kernel send an event for each, which could overflow the queue again.
+- **A failed look concludes nothing.** Only "not there" or "not a directory" drops a watch. Any other
+  error (a permission, a network share's hiccup) keeps it; before, one such error dropped the watch and
+  the next check ran a full scan.
+- **Stopping never hangs, and ends the scan.** Every wait (the quiet window, a running scan) also waits
+  for the stop signal, and `Watcher::stop` gives up after 10 s. The server then stops the running scan,
+  whoever started it (`Scans::stop`, at most 8 s): the walk stops at the next entry, the readers at the
+  next file, and the stages between batches. A stopped scan keeps the batches it committed, is recorded
+  as failed ("the scan was stopped") and **marks nothing missing**, since it saw only some of the
+  files. The next scan skips what was already read. Merging recordings at the end can't be interrupted;
+  past the 8 s the process exits and the database rolls the open transaction back.
 - **Network file systems** (NFS, SMB/CIFS) send no events for changes made on another machine;
   there, only the start-up scan and the ones a person asks for see them until a scan schedule
   exists [G-092].
 
+What it still misses:
+
+- **An empty mount point.** A scan of a library directory whose disk is not mounted finds nothing and
+  marks its files missing. The fix (skip it while the index has files there) changes what a scan
+  concludes, so it needs the owner's yes [G-410].
+- **A long copy.** The 30 s cap scans in the middle of it [G-430].
+- **A disk mounted inside a library directory.** Only the library directory's own mount is compared
+  [G-431].
+- **Kernels before 6.8** have no mount id that is never reused (`STATX_MNT_ID_UNIQUE`). They give the
+  older id, which the next mount may get again, so a remount inside one minute can still be missed
+  there. Before 5.8 there is none, and only the device and inode are compared.
+
+**What the first fix claimed.** The message of commit 085b03f5 lists six things its code did not do.
+Where each stands since 2026-12-15:
+
+| Claimed | Now |
+|---|---|
+| one shared extension list in `chorus-domain` | built: `LibraryFile` |
+| symlinked library folders are resolved | no code was needed: notify, the walk and the look all follow a link given as the directory. A test holds it |
+| a rescan after a remount | built for the watcher (the mount id); the empty mount point is open [G-410] |
+| a re-sync after lost events | built (watched afresh, then scanned) |
+| stopping asks a running scan to stop | built (`Scans::stop`) |
+| scans run in `spawn_blocking` | no change, on purpose: the walk and the file reads already did. The rest of a scan waits on the database, which is async work and would gain nothing on a blocking thread |
+
 `--watch false` (`CHORUS_WATCH=false`) leaves only the start-up scan and the ones a person asks for.
 Tests (`watcher.rs`): which events count, by kind and entry, with folder names that look like
 extensions; a burst of five files is one scan, and a file written during a person's scan gets
-exactly one more; stopping during a ten-minute quiet window returns at once; a directory removed and
-made again is watched afresh. `scans.rs`: a panicking scan frees the slot.
+exactly one more; stopping during a ten-minute quiet window returns at once (the test now waits until the
+burst is settling: before, it could pass without any burst); a directory removed and made again is
+watched afresh, and so is the same disk on another mount; an overflow gives a missed folder its watch
+back; a linked library directory is watched and scanned. The mount test injects the look, since a test
+can't mount a disk; another checks that the kernel really names a mount. `scans.rs`: a panicking scan
+frees the slot (through the function every scan starts with: the old test rebuilt that code by hand);
+stopping ends the running scan; a stopped scan marks nothing missing.
 
 ### Jobs
 There is no general job table. `GET /api/admin/jobs` shows what exists: the MusicBrainz lookup
@@ -211,4 +261,5 @@ _Updated in session-008 — 2026-12-10 (manual edits slice 1)._
 _Updated in session-008 — 2026-12-10 (artist merge)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher fixed after the review: events, overlap, remounts, stopping, prior art)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the watcher after its second review: lost events, remounts, stopping a scan, what the first fix claimed)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (match questions)._

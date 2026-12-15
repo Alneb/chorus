@@ -187,16 +187,27 @@ impl WriteTx {
     async fn drop_fetched_pictures(&mut self, entity: EntityKind, id: i64) -> Result<()> {
         if let Some(of) = PictureOf::of(entity, id) {
             let (table, column, id) = of.table();
-            let sql = format!("DELETE FROM {table} WHERE {column} = ? AND source NOT IN ('user', 'folder')");
-            sqlx::query(audited(sql)).bind(id).execute(self.conn()).await?;
+            let sql = format!("DELETE FROM {table} WHERE {column} = ? AND source NOT IN (?, ?)");
+            let [person, beside] = OWN.map(Source::as_str);
+            sqlx::query(audited(sql)).bind(id).bind(person).bind(beside).execute(self.conn()).await?;
         }
         Ok(())
     }
 }
 
-/// A person's choice first, then a file beside the music, then the sources in this order.
-const ORDER: &str = "CASE x.source WHEN 'user' THEN 0 WHEN 'folder' THEN 1 WHEN 'coverart_archive' THEN 2 \
-                     WHEN 'fanart' THEN 3 WHEN 'wikidata' THEN 4 ELSE 5 END";
+/// The library's own pictures: a person's choice, then a file beside the music. Never fetched, so
+/// losing a link doesn't drop them.
+const OWN: [Source; 2] = [Source::User, Source::Sidecar];
+
+/// The fetched ones, the best first; any other source comes after them.
+const FETCHED: [Source; 3] = [Source::CoverArtArchive, Source::Fanart, Source::Wikidata];
+
+/// The order pictures are shown in, as SQL over `x.source`.
+fn order() -> String {
+    let ranked = OWN.iter().chain(&FETCHED).enumerate();
+    let cases: Vec<String> = ranked.map(|(rank, s)| format!("WHEN '{}' THEN {rank}", s.as_str())).collect();
+    format!("CASE x.source {} ELSE {} END", cases.join(" "), OWN.len() + FETCHED.len())
+}
 
 impl Store {
     /// The kept pictures of one thing, the one to show first.
@@ -204,7 +215,8 @@ impl Store {
         let (table, column, id) = of.table();
         let sql = format!(
             "SELECT lower(hex(i.hash)), x.source, i.page, i.credit, i.licence
-             FROM {table} x JOIN image i ON i.hash = x.image_hash WHERE x.{column} = ? ORDER BY {ORDER}, i.hash"
+             FROM {table} x JOIN image i ON i.hash = x.image_hash WHERE x.{column} = ? ORDER BY {}, i.hash",
+            order()
         );
         sqlx::query(audited(sql))
             .bind(id)
@@ -405,6 +417,27 @@ mod tests {
         tx.forget_pictures(&["05".repeat(32)]).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(first(store.pictures(PictureOf::Artist(artist)).await.unwrap()), ["03"]);
+    }
+
+    /// Review of 2026-12-15, N2: the SQL still named `'folder'`, which nothing can store since
+    /// migration 0009, so a picture beside the music ranked last and went with a lifted link.
+    #[tokio::test]
+    async fn a_picture_beside_the_music_comes_before_fetched_ones_and_outlives_a_link() {
+        let (store, _dir) = store().await;
+        let (artist, ..) = library(&store).await;
+        let of = PictureOf::Artist(artist);
+        let mut tx = store.write().await.unwrap();
+        tx.put_picture(of, Source::Fanart, &picture(1)).await.unwrap();
+        tx.put_picture(of, Source::Sidecar, &picture(2)).await.unwrap();
+        tx.put_picture(of, Source::User, &picture(3)).await.unwrap();
+        tx.commit().await.unwrap();
+        let sources =
+            async || -> Vec<Source> { store.pictures(of).await.unwrap().into_iter().map(|p| p.source).collect() };
+        assert_eq!(sources().await, [Source::User, Source::Sidecar, Source::Fanart]);
+        let mut tx = store.write().await.unwrap();
+        tx.drop_derived(EntityKind::Artist, artist.raw(), Source::Wikidata).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(sources().await, [Source::User, Source::Sidecar]);
     }
 
     #[tokio::test]

@@ -30,7 +30,7 @@ fn hidden_work_in_progress_is_not_walked() {
     std::fs::write(dir.path().join("Metallica/...And Justice For All/8.ogg"), b"x").unwrap();
     std::fs::create_dir_all(dir.path().join(".38 Special")).unwrap();
     std::fs::write(dir.path().join(".38 Special/a.mp3"), b"x").unwrap();
-    let Walked { audio, errors, .. } = walk(&root);
+    let Walked { audio, errors, .. } = walk(&root, &CancellationToken::new());
     assert_eq!(errors, Vec::<String>::new());
     let keys: Vec<_> = audio.iter().map(|f| f.key.as_str()).collect();
     assert_eq!(keys, [".38 Special/a.mp3", "Metallica/...And Justice For All/8.ogg", "YT/b.opus"]);

@@ -71,14 +71,16 @@ impl CoverUrl {
     }
 }
 
-/// One client for every picture: its connection pool and resolved names are kept (a client per
-/// picture paid a DNS lookup each, 5 s with a dead first resolver).
+/// One client for every picture: its connection pool is kept, and the names it resolved outlive the
+/// pool's idle connections ([`http::CachingResolver`]; a lookup costs 5 s with a dead first resolver).
 fn pictures_client() -> Result<&'static reqwest::Client, ProviderError> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     if let Some(c) = CLIENT.get() {
         return Ok(c);
     }
-    let c = http::client()?;
+    let builder = reqwest::Client::builder().user_agent(http::USER_AGENT).redirect(reqwest::redirect::Policy::none());
+    let c = http::provider_client(builder, http::REQUEST_TIMEOUT)
+        .map_err(|e| ProviderError::from_transport(&e, "building the HTTP client"))?;
     Ok(CLIENT.get_or_init(|| c))
 }
 

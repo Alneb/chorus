@@ -21,6 +21,10 @@
 //!    the sidecars it did not see, then settle entities left without files. A walk that failed
 //!    part-way changes nothing.
 //!
+//! A scan can be stopped ([`Scanner::with_stop`], the server shutting down): it ends between two
+//! files or batches with [`ScanError::Stopped`], keeps what it committed and sweeps nothing, so
+//! the next scan goes on from there.
+//!
 //! The scanner only *reads* the library. It never writes tags or moves files (that is the
 //! organiser's job, behind the review typestate in chorus-domain's `pipeline`).
 
@@ -33,9 +37,9 @@ use chorus_domain::audio::Codec;
 use chorus_domain::curation::ScanStage;
 use chorus_domain::id::{Isrc, LibraryDirId, Mbid};
 use chorus_domain::key::NameKey;
+use chorus_domain::library_file::{LibraryFile, Sidecar};
 use chorus_domain::lyrics::{self as lyrics, Language, LyricsKind, LyricsSource, SidecarMatch, Version};
 use chorus_domain::path::{LibPath, LibRoot};
-use chorus_domain::playlist::FileFormat;
 use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
@@ -51,6 +55,7 @@ use lofty::tag::{ItemKey, Tag};
 use thiserror::Error;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use crate::hearing::Ears;
@@ -59,17 +64,15 @@ use moved::Lost;
 /// Files per write transaction. Big enough to amortise commits, small enough that progress shows.
 const BATCH: usize = 256;
 
-/// Extensions worth opening. lofty identifies the real format from the content; this list only
-/// keeps the walk from probing cover images, lyrics and playlists.
-const AUDIO_EXTENSIONS: &[&str] =
-    &["flac", "mp3", "ogg", "oga", "opus", "m4a", "mp4", "aac", "wav", "aif", "aiff", "wv", "ape", "mpc", "spx"];
-
 #[derive(Debug, Error)]
 pub enum ScanError {
     #[error("library root {0:?} is not a readable directory")]
     Root(PathBuf),
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// The server is shutting down.
+    #[error("the scan was stopped")]
+    Stopped,
 }
 
 /// The result of a scan, also written to the `scan` table.
@@ -113,12 +116,21 @@ pub struct Scanner {
     progress: Option<watch::Sender<Option<ScanProgress>>>,
     /// Reads the audio of a file that may be one moved and retagged.
     ears: Ears,
+    /// Cancelled when the scan should end early.
+    stop: CancellationToken,
 }
 
 impl Scanner {
     pub fn new(store: Store, root: LibRoot) -> Self {
         let workers = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
-        Self { store, root: Arc::new(root), workers, progress: None, ears: Ears::default() }
+        Self {
+            store,
+            root: Arc::new(root),
+            workers,
+            progress: None,
+            ears: Ears::default(),
+            stop: CancellationToken::new(),
+        }
     }
 
     /// Read audio with `ears` (default: `ffmpeg` from the path).
@@ -135,6 +147,18 @@ impl Scanner {
         self
     }
 
+    /// End the scan early once `stop` is cancelled.
+    #[must_use]
+    pub fn with_stop(mut self, stop: CancellationToken) -> Self {
+        self.stop = stop;
+        self
+    }
+
+    /// Between two steps: whether to take the next one.
+    fn go_on(&self) -> Result<(), ScanError> {
+        if self.stop.is_cancelled() { Err(ScanError::Stopped) } else { Ok(()) }
+    }
+
     fn report(&self, started_at: UnixMs, stage: ScanStage, done: u64, total: Option<u64>) {
         if let Some(p) = &self.progress {
             p.send_replace(Some(ScanProgress { started_at, stage, done, total }));
@@ -143,7 +167,7 @@ impl Scanner {
 
     /// Run a full scan (stages in the module docs).
     pub async fn scan(&self) -> Result<ScanReport, ScanError> {
-        let (started, started_at) = (Instant::now(), now_ms());
+        let started = Instant::now();
         let root = self.root.as_path().to_path_buf();
         if !root.is_dir() {
             return Err(ScanError::Root(root));
@@ -152,13 +176,49 @@ impl Scanner {
         let dir = self.store.seed_library_dir(&root.to_string_lossy()).await?;
         let scan = self.store.begin_scan(dir).await?;
         let mut counts = ScanCounts::default();
+        match self.stages(dir, scan, &mut counts).await {
+            Ok(identify) => {
+                self.store.finish_scan(scan, counts, None).await?;
+                let millis = started.elapsed().as_millis();
+                info!(
+                    stage = "done",
+                    seen = counts.seen,
+                    read = counts.read,
+                    new = counts.new,
+                    gone = counts.gone,
+                    errors = counts.errors,
+                    millis,
+                    "scan finished"
+                );
+                Ok(ScanReport { counts, identify, millis })
+            }
+            Err(e) => {
+                // Best effort: what ended the scan is the error to report.
+                if let Err(unsaved) = self.store.finish_scan(scan, counts, Some(&e.to_string())).await {
+                    warn!(error = %unsaved, "can't record that the scan ended early");
+                }
+                Err(e)
+            }
+        }
+    }
 
+    /// The scan's stages, counting into `counts`; an error leaves what was committed and sweeps nothing.
+    async fn stages(
+        &self,
+        dir: LibraryDirId,
+        scan: ScanId,
+        counts: &mut ScanCounts,
+    ) -> Result<IdentifyReport, ScanError> {
+        let (started_at, root) = (now_ms(), self.root.as_path());
         self.report(started_at, ScanStage::Walk, 0, None);
         info!(stage = "walk", root = %root.display(), "listing audio files");
-        let r = Arc::clone(&self.root);
-        let Walked { audio: found, sidecars, errors: walk_errors } = tokio::task::spawn_blocking(move || walk(&r))
-            .await
-            .unwrap_or_else(|e| Walked { errors: vec![format!("walk task failed: {e}")], ..Walked::default() });
+        let (r, stop) = (Arc::clone(&self.root), self.stop.clone());
+        let Walked { audio: found, sidecars, errors: walk_errors } =
+            tokio::task::spawn_blocking(move || walk(&r, &stop))
+                .await
+                .unwrap_or_else(|e| Walked { errors: vec![format!("walk task failed: {e}")], ..Walked::default() });
+        // A walk cut short saw only some files: nothing may be concluded from it.
+        self.go_on()?;
         for e in &walk_errors {
             warn!(stage = "walk", error = %e, "skipped an entry");
         }
@@ -192,6 +252,8 @@ impl Scanner {
         for (i, batch) in to_read.chunks(BATCH).enumerate() {
             let read_started = Instant::now();
             let read = self.read_batch(batch).await;
+            // A batch cut short isn't written: its files are read by the next scan.
+            self.go_on()?;
             let moved = self.moved(&read, &known, &mut lost).await;
             let read_ms = read_started.elapsed().as_millis();
             let write_started = Instant::now();
@@ -230,22 +292,10 @@ impl Scanner {
             );
         }
 
-        self.read_sidecars(scan, sidecars, &known, &songs, &reread, &mut counts).await?;
+        self.read_sidecars(scan, sidecars, &known, &songs, &reread, counts).await?;
         self.settle_origins(dir).await?;
-        let identify = self.identify_and_sweep(started_at, scan, &mut counts, walk_errors.is_empty()).await?;
-        self.store.finish_scan(scan, counts, None).await?;
-        let millis = started.elapsed().as_millis();
-        info!(
-            stage = "done",
-            seen = counts.seen,
-            read = counts.read,
-            new = counts.new,
-            gone = counts.gone,
-            errors = counts.errors,
-            millis,
-            "scan finished"
-        );
-        Ok(ScanReport { counts, identify, millis })
+        self.go_on()?;
+        self.identify_and_sweep(started_at, scan, counts, walk_errors.is_empty()).await
     }
 
     /// The indexed files the walk didn't find, when some found file is new (else nothing can have
@@ -349,7 +399,7 @@ impl Scanner {
         for f in sidecars {
             let matched = songs.matches(&f.rel, &bare);
             // Not stored and not touched: a `.txt` stored earlier whose song is gone is swept.
-            if matched.is_empty() && is_plain_text(&f.rel) {
+            if matched.is_empty() && is_plain_text(f.rel.as_path()) {
                 continue;
             }
             if known.get(&f.key) != Some(&f.fp) || matched.iter().any(|(song, ..)| reread.contains(&path_key(song))) {
@@ -366,6 +416,7 @@ impl Scanner {
         }
         let (mut attached, mut orphans, mut empty) = (0u64, 0u64, 0u64);
         while !todo.is_empty() {
+            self.go_on()?;
             let batch: Vec<_> = todo.drain(..todo.len().min(BATCH)).collect();
             let root = Arc::clone(&self.root);
             let read = tokio::task::spawn_blocking(move || {
@@ -413,8 +464,11 @@ impl Scanner {
         let mut set = JoinSet::new();
         for (n, part) in batch.chunks(per_worker).enumerate() {
             let part = part.to_vec();
-            let root = Arc::clone(&self.root);
-            set.spawn_blocking(move || (n, part.iter().map(|f| read_file(&root, f)).collect::<Vec<_>>()));
+            let (root, stop) = (Arc::clone(&self.root), self.stop.clone());
+            set.spawn_blocking(move || {
+                let read = part.iter().take_while(|_| !stop.is_cancelled()).map(|f| read_file(&root, f));
+                (n, read.collect::<Vec<_>>())
+            });
         }
         let mut parts = Vec::new();
         while let Some(joined) = set.join_next().await {
@@ -447,12 +501,6 @@ fn is_hidden(name: &std::ffi::OsStr) -> bool {
     name.to_str().is_some_and(chorus_domain::name::looks_hidden)
 }
 
-fn is_audio(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
-}
-
 /// What the library watcher (`chorus-server`) knows about a changed entry: its kind, from the
 /// event or a look at the disk, never from its name ("Vol. 2", "St. Anger" and "R.E.M." are
 /// folders whose names look like extensions).
@@ -467,7 +515,7 @@ pub enum Entry {
 }
 
 /// Whether a change to `path`, under the library `root`, is one a scan must see: a directory, an
-/// entry that is gone, or a file a scan reads ([`is_scanned`]); never a tool's hidden entry
+/// entry that is gone, or a file a scan reads ([`LibraryFile`]); never a tool's hidden entry
 /// (`.stfolder`, `.tuna-incoming`), so a burst of lock or partial files is not a scan.
 pub fn watched(root: &Path, path: &Path, entry: Entry) -> bool {
     let rel = path.strip_prefix(root).unwrap_or(path);
@@ -476,14 +524,8 @@ pub fn watched(root: &Path, path: &Path, entry: Entry) -> bool {
     }
     match entry {
         Entry::Dir | Entry::Gone => true,
-        Entry::File => is_scanned(path),
+        Entry::File => LibraryFile::of_path(path).is_some(),
     }
-}
-
-/// A file a scan reads: audio, a lyrics sidecar, or a playlist file (imported after the scan).
-/// Cover images are not: they are looked up on disk when asked for, never indexed.
-fn is_scanned(path: &Path) -> bool {
-    is_audio(path) || is_sidecar(path) || FileFormat::of_path(path).is_some()
 }
 
 fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
@@ -496,8 +538,8 @@ fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
 }
 
 /// Stage 1: list audio files and lyrics sidecars with their fingerprints, and the entries that
-/// could not be read (each one a log line).
-fn walk(root: &LibRoot) -> Walked {
+/// could not be read (each one a log line). Cut short once `stop` is cancelled.
+fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
     let mut out = Walked::default();
     let Walked { audio: found, sidecars, errors } = &mut out;
     // Hidden entries (".tuna-incoming/", ".stfolder/") are other programs' work in progress:
@@ -506,7 +548,8 @@ fn walk(root: &LibRoot) -> Walked {
     let walker = walkdir::WalkDir::new(root.as_path())
         .follow_links(false)
         .into_iter()
-        .filter_entry(|e| e.depth() == 0 || !is_hidden(e.file_name()));
+        .filter_entry(|e| e.depth() == 0 || !is_hidden(e.file_name()))
+        .take_while(|_| !stop.is_cancelled());
     for entry in walker {
         let entry = match entry {
             Ok(e) => e,
@@ -515,8 +558,13 @@ fn walk(root: &LibRoot) -> Walked {
                 continue;
             }
         };
-        let sidecar = is_sidecar(entry.path());
-        if !entry.file_type().is_file() || !(sidecar || is_audio(entry.path())) {
+        let into = match LibraryFile::of_path(entry.path()) {
+            Some(LibraryFile::Audio) => &mut *found,
+            Some(LibraryFile::Lyrics(_)) => &mut *sidecars,
+            // Playlist files are imported after the scans.
+            Some(LibraryFile::Playlist(_)) | None => continue,
+        };
+        if !entry.file_type().is_file() {
             continue;
         }
         let rel = match root.relativise(entry.path()) {
@@ -533,8 +581,7 @@ fn walk(root: &LibRoot) -> Walked {
         match entry.metadata() {
             Ok(m) => {
                 let key = path_key(&rel);
-                let f = Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } };
-                if sidecar { sidecars.push(f) } else { found.push(f) }
+                into.push(Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } });
             }
             Err(e) => errors.push(format!("{}: {e}", entry.path().display())),
         }
@@ -544,17 +591,9 @@ fn walk(root: &LibRoot) -> Walked {
     out
 }
 
-/// A lyrics sidecar: `.lrc`, or a plain `.txt` (YouTube Music downloaders write the lyrics as
-/// `song.txt`; the parser reads LRC timestamps in either, so the extension only decides what to
-/// collect). A `.txt` is also any note or readme, so one naming no song is dropped quietly
-/// ([`is_plain_text`]), where an orphan `.lrc` is worth a warning.
-fn is_sidecar(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lrc") || e.eq_ignore_ascii_case("txt"))
-}
-
-/// A `.txt` sidecar (see [`is_sidecar`]).
-fn is_plain_text(rel: &LibPath) -> bool {
-    rel.as_path().extension().is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+/// A `.txt` sidecar ([`Sidecar::PlainText`]).
+fn is_plain_text(path: &Path) -> bool {
+    LibraryFile::of_path(path) == Some(LibraryFile::Lyrics(Sidecar::PlainText))
 }
 
 /// A sidecar's folder and stem.

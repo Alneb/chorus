@@ -12,6 +12,7 @@
 //! | [`credit`] | a stored display string drifting from the credited artists; two primary aliases |
 //! | [`name`], [`path`] | a FAT-unsafe filename, or a path escaping the library root |
 //! | [`naming`] | a name pattern that climbs out with `..`, makes an empty folder, or names two songs alike |
+//! | [`library_file`] | the scanner, the watcher and the playlist import disagreeing on which files count |
 //! | [`audio`] | re-encoding a lossy file (Opus is only ever made from a [`audio::LosslessFile`]) |
 //! | [`asset`] | a copy's origin left behind by a move; an owner's provenance overwritten by a guess |
 //! | [`pipeline`] | placing a track that was never reviewed |
@@ -51,6 +52,7 @@ pub mod genre;
 pub mod id;
 pub mod identity;
 pub mod key;
+pub mod library_file;
 pub mod like;
 pub mod link;
 pub mod listen;
