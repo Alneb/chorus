@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 21:53:20 CET
+Last regenerated: 2026-12-15 22:11:42 CET
 
 ## Summary
 
-- Commits: 977
+- Commits: 979
 - Branch: work/connect-offline
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-15 21:53:20 CET
 ## Graph
 
 ```
-*   6a760e5d 2026-12-15 alneb  (HEAD -> work/connect-offline) Merge main: identification and Tidy up
+* 4f91ceb0 2026-12-15 alneb  (HEAD -> work/connect-offline) fix(app): a song picked for another, paused device always starts there, also when it is the song it stood on
+* 70c7f2c8 2026-12-15 alneb  (origin/work/connect-offline) docs: history
+*   6a760e5d 2026-12-15 alneb  Merge main: identification and Tidy up
 |\  
 | * e54d5522 2026-12-15 alneb  (origin/work/identification, origin/main, origin/HEAD, main) docs: history
 | *   6533c520 2026-12-15 alneb  Merge main: the watcher, the extractor and the covers after their review
@@ -31,7 +33,7 @@ Last regenerated: 2026-12-15 21:53:20 CET
 | * | e138d5e4 2026-12-15 alneb  fix(scrobbles): the backlog of unidentified songs drains
 | * | 473d62b8 2026-12-15 alneb  feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
 * | | 605000bf 2026-12-15 alneb  ci: one version of the cache action
-* | | a4dc63cb 2026-12-15 alneb  (origin/work/connect-offline) docs: history
+* | | a4dc63cb 2026-12-15 alneb  docs: history
 * | | 0839f1f7 2026-12-15 alneb  fix(client-core): albums listed without the server also before a default edition is settled; clippy; ci: the phone build keeps Gradle's downloads
 * | | 29da7e82 2026-12-15 alneb  test(api): a replaced connection is still the player
 * | | 5d0bb779 2026-12-15 alneb  docs: Connect by turns, the apps without a server, the system's player; prior art; gaps closed
@@ -1773,6 +1775,22 @@ Last regenerated: 2026-12-15 21:53:20 CET
 ```
 
 ## Commits with stats
+
+### 4f91ceb0 — fix(app): a song picked for another, paused device always starts there, also when it is the song it stood on
+
+- Author: alneb
+- Date: 2026-12-15
+
+ apps/chorus/src/player.rs | 13 ++++++++-----
+ 1 file changed, 8 insertions(+), 5 deletions(-)
+
+### 70c7f2c8 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 2133 ++++++++++++++++++++++++++++++++++++++-----------------
+ 1 file changed, 1476 insertions(+), 657 deletions(-)
 
 ### 6a760e5d — Merge main: identification and Tidy up
 
@@ -16565,6 +16583,6 @@ Last regenerated: 2026-12-15 21:53:20 CET
 ## Working tree status at generation time
 
 ```
-## work/connect-offline...origin/work/connect-offline [adelante 16]
+## work/connect-offline...origin/work/connect-offline [adelante 1]
  M docs/HISTORY.md
 ```
