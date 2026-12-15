@@ -225,14 +225,14 @@ async fn a_request_queued_behind_busy_workers_is_busy_not_a_provider_timeout() {
     let x = Extractor::new(launch(dir.path()));
     x.start().await.unwrap();
     let stall = search("stall");
-    let (a, b) = tokio::join!(x.ask(&stall), x.ask(&stall));
-    assert!(matches!((a, b), (Err(ExtractError::Timeout(_)), Err(ExtractError::Timeout(_)))));
+    let both = tokio::join!(x.ask(&stall), x.ask(&stall));
+    assert!(matches!(both, (Err(ExtractError::Timeout(_)), Err(ExtractError::Timeout(_)))), "{both:?}");
     assert_eq!(x.status().counters.restarts, 0, "busy for seconds is not stuck");
     let ytm = YtMusic::new(x.clone());
-    let q = SearchQuery::new("karma police", 5).unwrap();
-    let e = ytm.search(&q, Kinds::TRACKS).await.unwrap_err();
-    assert!(matches!(e, StreamError::Busy(..)), "{e:?}");
-    assert!(!e.trips_breaker());
+    let query = SearchQuery::new("karma police", 5).unwrap();
+    let refused = ytm.search(&query, Kinds::TRACKS).await.unwrap_err();
+    assert!(matches!(refused, StreamError::Busy(..)), "{refused:?}");
+    assert!(!refused.trips_breaker());
     x.shutdown().await;
 }
 
