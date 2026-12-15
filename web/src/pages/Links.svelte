@@ -172,6 +172,10 @@
     gap: 6px;
     margin-top: 14px;
   }
+  .states [aria-pressed="true"] {
+    background: color-mix(in oklab, var(--accent) 26%, var(--panel));
+    color: var(--ink);
+  }
   .what {
     display: grid;
     flex: 1 1 200px;

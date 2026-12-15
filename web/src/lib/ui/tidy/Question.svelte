@@ -32,7 +32,7 @@
   </div>
   {#if others.length > 0}
     <details>
-      <summary>Or one of {others.length} others</summary>
+      <summary>{others.length === 1 ? "Or this one" : `Or one of these ${String(others.length)}`}</summary>
       {#each others as o (o.record.external_id)}
         <div class="other"><Proposal it={o} /><button type="button" class="quiet small" onclick={() => { take(o.record); }}>This one</button></div>
       {/each}
@@ -79,6 +79,7 @@
   @media (max-width: 720px) {
     .acts .quiet {
       flex: 1 1 auto;
+      justify-content: center;
       min-height: 44px;
     }
   }

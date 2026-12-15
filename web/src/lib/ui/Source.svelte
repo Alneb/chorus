@@ -6,18 +6,19 @@
   import { provider } from "../format";
   import Icon from "./Icon.svelte";
   interface Props {
-    /** The service it streams from; `null`/`undefined` is a file here. */
-    streamed: Schemas["ProviderId"] | null | undefined;
+    /** The service it streams from; `null`/`undefined` is a file here, `"some"` is whichever service has
+     * it, found when it first plays. */
+    streamed: Schemas["ProviderId"] | "some" | null | undefined;
     /** Also the service's name in words, where a row has room (the player, the song page). */
     named?: boolean;
   }
   const { streamed, named = false }: Props = $props();
-  const what = $derived(streamed === null || streamed === undefined ? "A file in your library" : `Streams from ${provider(streamed)}`);
+  const what = $derived(streamed === null || streamed === undefined ? "A file in your library" : streamed === "some" ? "Streams: chorus finds the service when you play it" : `Streams from ${provider(streamed)}`);
 </script>
 
 <span class="source" class:streamed={streamed !== null && streamed !== undefined} title={what} role="img" aria-label={what}>
   <Icon name={streamed === null || streamed === undefined ? "disc" : "stream"} size={14} />
-  {#if named}<span class="cut">{streamed === null || streamed === undefined ? "Your file" : provider(streamed)}</span>{/if}
+  {#if named}<span class="cut">{streamed === null || streamed === undefined ? "Your file" : streamed === "some" ? "Streams" : provider(streamed)}</span>{/if}
 </span>
 
 <style>
