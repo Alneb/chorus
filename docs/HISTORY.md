@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 21:34:23 CET
+Last regenerated: 2026-12-15 21:35:32 CET
 
 ## Summary
 
-- Commits: 946
+- Commits: 961
 - Branch: work/identification
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
@@ -13,37 +13,48 @@ Last regenerated: 2026-12-15 21:34:23 CET
 ## Graph
 
 ```
-* f07e0e27 2026-12-15 alneb  (HEAD -> work/identification) fix(identity): a concert is never merged with a studio take by length; an expired question can be asked again, and one nobody judged stays open
-* 8cada1e4 2026-12-15 alneb  fix(web): a no to a whole group of questions is asked twice, since it can't be undone
-* e00080d8 2026-12-15 alneb  docs: history
-* b868de3e 2026-12-15 alneb  docs: identification and matching: why the backlog never ended, the rules, Tidy up, and how others do it
-* 03be85e9 2026-12-15 alneb  feat(web): songs to try show the service mark instead of a cut-off sentence; the store's link tests get a file of their own
-* d150a376 2026-12-15 alneb  (origin/work/identification) docs: history
-* dcb8e2a6 2026-12-15 alneb  feat(web): Tidy up shows both sides of every question, answers alike ones together, and works by keyboard and on a phone
-* 96faaa08 2026-12-15 alneb  feat(curation): "Is this album that MusicBrainz release?" is decided like any other question
-* 1294e064 2026-12-15 alneb  fix(matching): how often a song is played no longer decides, and a concert isn't the studio take
-* feb41f42 2026-12-15 alneb  feat(scrobbles): honest progress for songs played elsewhere
-* e138d5e4 2026-12-15 alneb  fix(scrobbles): the backlog of unidentified songs drains
-* 473d62b8 2026-12-15 alneb  feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
-| * a64375c7 2026-12-15 alneb  (origin/work/connect-offline) feat(web): Connect by turns in the browser and the app's page: claims and answered handoffs, what was asked shown at once, a steady position, failures said; what is kept on this device and its offline states; server: a replaced connection hasn't left
-| * 2a9ce45f 2026-12-15 alneb  feat(app): the system's player gets the cover (notification, lock screen, MPRIS) and only what plays here; song, album and artist pages, and covers, without the server; what is kept, pin by pin; a CI workflow that checks the app and builds the phone's
-| * 0f69b670 2026-12-15 alneb  feat(client-core): the queue's standing (checking, remembered, current), an awake() that revives a dead connection, tests for yesterday's queue and for handing over and straight back
-| * caa26e13 2026-12-15 alneb  feat(client-core): Connect by turns: claims and answered handoffs, the queue read on its own (a failing library sync no longer leaves yesterday's song), dead connections noticed, remote edits load nothing here
-| * 49344e81 2026-12-15 alneb  feat(connect): the hub on the state machine: the old player plays until the new one answers, a broken connection keeps its device for 15 s, stale reports change nothing, a player paused for 10 minutes rests, nothing is dropped from an outbox
-| *   8cbc6b00 2026-12-15 alneb  Merge branch 'main' into work/connect-offline
+*   6533c520 2026-12-15 alneb  (HEAD -> work/identification) Merge main: the watcher, the extractor and the covers after their review
+|\  
+| * b55b8bda 2026-12-15 alneb  (origin/work/server-review-fixes, origin/main, origin/HEAD) docs: history
+| *   2e8dff13 2026-12-15 alneb  Merge main: each playlist remembers its own sort order
 | |\  
-| * | cf9dfd2d 2026-12-15 alneb  feat(connect): the session's state machine and its wire types: turns (epochs), acknowledged handoffs, stable device ids (the hub follows)
-| | | * b55b8bda 2026-12-15 alneb  (origin/work/server-review-fixes, origin/main, origin/HEAD) docs: history
-| | | *   2e8dff13 2026-12-15 alneb  Merge main: each playlist remembers its own sort order
-| | | |\  
-| |_|_|/  
-|/| | |   
-* | | | 65f73603 2026-12-15 alneb  docs: history
-* | | | 27eefd9e 2026-12-15 alneb  feat(web): each playlist remembers its own sort order
-| |/ /  
+| * | cf057d2d 2026-12-15 alneb  docs: history
+| * |   a41216f9 2026-12-15 alneb  Merge main: downloads and loading streams pushed live, origins ranked by who set them
+| |\ \  
+| * | | 80d3d320 2026-12-15 alneb  docs: history
+| * | | 68c67508 2026-12-15 alneb  test: clippy's naming and loop lints in the new tests
+| * | | 2aafe7a9 2026-12-15 alneb  docs: history
+| * | | 71103a54 2026-12-15 alneb  test(scans): the slot test lets go of the progress channel before the next start
+| * | | c2f5baf3 2026-12-15 alneb  docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
+| * | | 84219b0d 2026-12-15 alneb  fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
+| * | | 376d28ac 2026-12-15 alneb  refactor(extract): routing a line is its own function
+| * | | 3b9f0445 2026-12-15 alneb  fix(providers): a probe its caller drops counts as a failure, and only its own
+| * | | f1b58ac6 2026-12-15 alneb  fix(covers): a library directory that is one album has its cover again; folders are listed once
+| * | | 49dd207f 2026-12-15 alneb  fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
+* | | | f07e0e27 2026-12-15 alneb  fix(identity): a concert is never merged with a studio take by length; an expired question can be asked again, and one nobody judged stays open
+* | | | 8cada1e4 2026-12-15 alneb  fix(web): a no to a whole group of questions is asked twice, since it can't be undone
+* | | | e00080d8 2026-12-15 alneb  docs: history
+* | | | b868de3e 2026-12-15 alneb  docs: identification and matching: why the backlog never ended, the rules, Tidy up, and how others do it
+* | | | 03be85e9 2026-12-15 alneb  feat(web): songs to try show the service mark instead of a cut-off sentence; the store's link tests get a file of their own
+* | | | d150a376 2026-12-15 alneb  (origin/work/identification) docs: history
+* | | | dcb8e2a6 2026-12-15 alneb  feat(web): Tidy up shows both sides of every question, answers alike ones together, and works by keyboard and on a phone
+* | | | 96faaa08 2026-12-15 alneb  feat(curation): "Is this album that MusicBrainz release?" is decided like any other question
+* | | | 1294e064 2026-12-15 alneb  fix(matching): how often a song is played no longer decides, and a concert isn't the studio take
+* | | | feb41f42 2026-12-15 alneb  feat(scrobbles): honest progress for songs played elsewhere
+* | | | e138d5e4 2026-12-15 alneb  fix(scrobbles): the backlog of unidentified songs drains
+* | | | 473d62b8 2026-12-15 alneb  feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
+| |_|/  
 |/| |   
-| | * cf057d2d 2026-12-15 alneb  docs: history
-| | *   a41216f9 2026-12-15 alneb  Merge main: downloads and loading streams pushed live, origins ranked by who set them
+* | | 65f73603 2026-12-15 alneb  docs: history
+* | | 27eefd9e 2026-12-15 alneb  feat(web): each playlist remembers its own sort order
+| |/  
+|/|   
+| | * a64375c7 2026-12-15 alneb  (origin/work/connect-offline) feat(web): Connect by turns in the browser and the app's page: claims and answered handoffs, what was asked shown at once, a steady position, failures said; what is kept on this device and its offline states; server: a replaced connection hasn't left
+| | * 2a9ce45f 2026-12-15 alneb  feat(app): the system's player gets the cover (notification, lock screen, MPRIS) and only what plays here; song, album and artist pages, and covers, without the server; what is kept, pin by pin; a CI workflow that checks the app and builds the phone's
+| | * 0f69b670 2026-12-15 alneb  feat(client-core): the queue's standing (checking, remembered, current), an awake() that revives a dead connection, tests for yesterday's queue and for handing over and straight back
+| | * caa26e13 2026-12-15 alneb  feat(client-core): Connect by turns: claims and answered handoffs, the queue read on its own (a failing library sync no longer leaves yesterday's song), dead connections noticed, remote edits load nothing here
+| | * 49344e81 2026-12-15 alneb  feat(connect): the hub on the state machine: the old player plays until the new one answers, a broken connection keeps its device for 15 s, stale reports change nothing, a player paused for 10 minutes rests, nothing is dropped from an outbox
+| | *   8cbc6b00 2026-12-15 alneb  Merge branch 'main' into work/connect-offline
 | | |\  
 | |_|/  
 |/| |   
@@ -56,16 +67,7 @@ Last regenerated: 2026-12-15 21:34:23 CET
 * | | 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
 * | | 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
 |/ /  
-| * 80d3d320 2026-12-15 alneb  docs: history
-| * 68c67508 2026-12-15 alneb  test: clippy's naming and loop lints in the new tests
-| * 2aafe7a9 2026-12-15 alneb  docs: history
-| * 71103a54 2026-12-15 alneb  test(scans): the slot test lets go of the progress channel before the next start
-| * c2f5baf3 2026-12-15 alneb  docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
-| * 84219b0d 2026-12-15 alneb  fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
-| * 376d28ac 2026-12-15 alneb  refactor(extract): routing a line is its own function
-| * 3b9f0445 2026-12-15 alneb  fix(providers): a probe its caller drops counts as a failure, and only its own
-| * f1b58ac6 2026-12-15 alneb  fix(covers): a library directory that is one album has its cover again; folders are listed once
-| * 49dd207f 2026-12-15 alneb  fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
+| * cf9dfd2d 2026-12-15 alneb  feat(connect): the session's state machine and its wire types: turns (epochs), acknowledged handoffs, stable device ids (the hub follows)
 |/  
 * 139a30e3 2026-12-15 alneb  (main) docs: history
 * 4c21067a 2026-12-15 alneb  fix(app): chorus's own 502-504 error body passes the bridge through
@@ -1151,6 +1153,11 @@ Last regenerated: 2026-12-15 21:34:23 CET
 
 ## Commits with stats
 
+### 6533c520 — Merge main: the watcher, the extractor and the covers after their review
+
+- Author: alneb
+- Date: 2026-12-15
+
 ### f07e0e27 — fix(identity): a concert is never merged with a studio take by length; an expired question can be asked again, and one nobody judged stays open
 
 - Author: alneb
@@ -1323,6 +1330,14 @@ Last regenerated: 2026-12-15 21:34:23 CET
  web/src/pages/Links.svelte                         | 80 ++++++++++++++----
  27 files changed, 457 insertions(+), 111 deletions(-)
 
+### b55b8bda — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 74 ++++++++++++++++++++++++++++++++++++++++++---------------
+ 1 file changed, 55 insertions(+), 19 deletions(-)
+
 ### e138d5e4 — fix(scrobbles): the backlog of unidentified songs drains
 
 - Author: alneb
@@ -1340,6 +1355,24 @@ Last regenerated: 2026-12-15 21:34:23 CET
  crates/chorus-store/src/links.rs                   | 12 ++---
  crates/chorus-store/src/listen_lookup.rs           | 31 +++++++++----
  11 files changed, 109 insertions(+), 37 deletions(-)
+
+### 2e8dff13 — Merge main: each playlist remembers its own sort order
+
+- Author: alneb
+- Date: 2026-12-15
+
+### cf057d2d — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 200 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 187 insertions(+), 13 deletions(-)
+
+### a41216f9 — Merge main: downloads and loading streams pushed live, origins ranked by who set them
+
+- Author: alneb
+- Date: 2026-12-15
 
 ### 473d62b8 — feat(identity): rules-v2: an unnumbered copy joins its album's song, compilations reissue, a lone agreeing song is sure
 
@@ -1391,6 +1424,23 @@ Last regenerated: 2026-12-15 21:34:23 CET
  web/src/pages/Playlist.svelte    |  6 ++--
  7 files changed, 126 insertions(+), 62 deletions(-)
 
+### 80d3d320 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 33 +++++++++++++++++++++++++++------
+ 1 file changed, 27 insertions(+), 6 deletions(-)
+
+### 68c67508 — test: clippy's naming and loop lints in the new tests
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-providers/tests/it/extract_sidecar.rs | 12 ++++++------
+ crates/chorus-services/src/scans.rs                 |  4 +++-
+ 2 files changed, 9 insertions(+), 7 deletions(-)
+
 ### c6c85528 — docs: history
 
 - Author: alneb
@@ -1407,6 +1457,22 @@ Last regenerated: 2026-12-15 21:34:23 CET
  crates/chorus-services/src/downloads.rs     | 6 ++++--
  crates/chorus-services/src/stream_status.rs | 2 +-
  2 files changed, 5 insertions(+), 3 deletions(-)
+
+### 2aafe7a9 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 129 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 123 insertions(+), 6 deletions(-)
+
+### 71103a54 — test(scans): the slot test lets go of the progress channel before the next start
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-services/src/scans.rs | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
 
 ### 06e65715 — chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
 
@@ -1449,6 +1515,19 @@ Last regenerated: 2026-12-15 21:34:23 CET
  .github/actions/system-libs/action.yml | 2 ++
  1 file changed, 2 insertions(+)
 
+### c2f5baf3 — docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/CREDITS.md                   |  12 +++-
+ docs/GAPS.md                      |  15 ++--
+ docs/REFACTOR-backend-feedback.md | 146 +++++++++++++++++++++++++++++---------
+ docs/design/API-CURATION.md       |  79 +++++++++++++++++----
+ docs/design/COVER-ART.md          |  21 +++++-
+ docs/design/DISCOVERY.md          |   6 +-
+ 6 files changed, 222 insertions(+), 57 deletions(-)
+
 ### 3ec636fe — docs: who hears the live downloads
 
 - Author: alneb
@@ -1474,6 +1553,28 @@ Last regenerated: 2026-12-15 21:34:23 CET
  docs/design/STORE.md               |  3 ++-
  docs/design/SYNC.md                |  8 ++++--
  11 files changed, 99 insertions(+), 24 deletions(-)
+
+### 84219b0d — fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
+
+- Author: alneb
+- Date: 2026-12-15
+
+ Cargo.lock                                         |   3 +
+ Cargo.toml                                         |   1 +
+ crates/chorus-domain/src/lib.rs                    |   2 +
+ crates/chorus-domain/src/library_file.rs           |  58 +++
+ crates/chorus-providers/src/extract/live.rs        | 250 +++++++++++++
+ crates/chorus-providers/src/extract/mod.rs         | 230 +-----------
+ .../chorus-providers/tests/it/extract_sidecar.rs   |   6 +-
+ crates/chorus-server/Cargo.toml                    |   2 +
+ crates/chorus-server/src/lib.rs                    |   3 +-
+ crates/chorus-server/src/main.rs                   |  10 +-
+ crates/chorus-server/src/watcher.rs                | 389 ++++++++++++++-------
+ crates/chorus-services/Cargo.toml                  |   1 +
+ crates/chorus-services/src/scanner.rs              | 163 +++++----
+ crates/chorus-services/src/scanner/tests.rs        |   2 +-
+ crates/chorus-services/src/scans.rs                | 121 +++++--
+ 15 files changed, 798 insertions(+), 443 deletions(-)
 
 ### 1f3f281a — feat(web): downloads and loading streams come over the event socket; no timers ask for them
 
@@ -1536,6 +1637,57 @@ Last regenerated: 2026-12-15 21:34:23 CET
  crates/chorus-wire/src/edits.rs                   |   6 +-
  crates/chorus-wire/src/sync.rs                    |   6 +
  33 files changed, 1376 insertions(+), 394 deletions(-)
+
+### 376d28ac — refactor(extract): routing a line is its own function
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-providers/src/extract/mod.rs | 35 ++++++++++++++++--------------
+ 1 file changed, 19 insertions(+), 16 deletions(-)
+
+### 3b9f0445 — fix(providers): a probe its caller drops counts as a failure, and only its own
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-providers/src/stream/guard.rs | 149 +++++++++++++++++++++-------
+ 1 file changed, 113 insertions(+), 36 deletions(-)
+
+### f1b58ac6 — fix(covers): a library directory that is one album has its cover again; folders are listed once
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-providers/src/http.rs             |   2 +-
+ crates/chorus-providers/src/stream/cover.rs     |   8 +-
+ crates/chorus-services/src/art.rs               |  97 ++++---------
+ crates/chorus-services/src/art/sidecar.rs       | 174 ++++++++++++++++++++++++
+ crates/chorus-services/src/art/tests.rs         |  39 +++---
+ crates/chorus-services/src/metadata/pictures.rs |   2 +-
+ crates/chorus-store/src/picture.rs              |  45 +++++-
+ 7 files changed, 265 insertions(+), 102 deletions(-)
+
+### 49dd207f — fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/src/queue.rs                     |  13 +-
+ crates/chorus-providers/src/extract/mod.rs         | 157 ++++++++++++++++-----
+ crates/chorus-providers/src/extract/protocol.rs    |  86 +++++++++--
+ crates/chorus-providers/src/stream/mod.rs          |  19 ++-
+ .../data/extract/fake/chorus_extract/__main__.py   |  67 ++++++++-
+ .../tests/data/extract/version.json                |   2 +-
+ .../chorus-providers/tests/it/extract_sidecar.rs   |  79 ++++++++++-
+ crates/chorus-services/src/discover/hits.rs        |   2 +-
+ crates/chorus-services/src/discover/mod.rs         |  34 +++--
+ crates/chorus-services/src/discover/search.rs      |  31 ++--
+ extract/src/chorus_extract/__init__.py             |   2 +-
+ extract/src/chorus_extract/__main__.py             | 106 ++++++++++++--
+ extract/src/chorus_extract/protocol.py             |  38 ++++-
+ extract/tests/test_protocol.py                     |  80 ++++++++++-
+ 14 files changed, 612 insertions(+), 104 deletions(-)
 
 ### 139a30e3 — docs: history
 
@@ -15594,47 +15746,6 @@ Last regenerated: 2026-12-15 21:34:23 CET
 ## Working tree status at generation time
 
 ```
-## work/identification...origin/work/identification [adelante 5]
-M  Cargo.lock
-M  Cargo.toml
-M  crates/chorus-api/src/queue.rs
-M  crates/chorus-domain/src/lib.rs
-A  crates/chorus-domain/src/library_file.rs
-A  crates/chorus-providers/src/extract/live.rs
-M  crates/chorus-providers/src/extract/mod.rs
-M  crates/chorus-providers/src/extract/protocol.rs
-M  crates/chorus-providers/src/http.rs
-M  crates/chorus-providers/src/stream/cover.rs
-M  crates/chorus-providers/src/stream/guard.rs
-M  crates/chorus-providers/src/stream/mod.rs
-M  crates/chorus-providers/tests/data/extract/fake/chorus_extract/__main__.py
-M  crates/chorus-providers/tests/data/extract/version.json
-M  crates/chorus-providers/tests/it/extract_sidecar.rs
-M  crates/chorus-server/Cargo.toml
-M  crates/chorus-server/src/lib.rs
-M  crates/chorus-server/src/main.rs
-M  crates/chorus-server/src/watcher.rs
-M  crates/chorus-services/Cargo.toml
-M  crates/chorus-services/src/art.rs
-A  crates/chorus-services/src/art/sidecar.rs
-M  crates/chorus-services/src/art/tests.rs
-M  crates/chorus-services/src/discover/hits.rs
-M  crates/chorus-services/src/discover/mod.rs
-M  crates/chorus-services/src/discover/search.rs
-M  crates/chorus-services/src/metadata/pictures.rs
-M  crates/chorus-services/src/scanner.rs
-M  crates/chorus-services/src/scanner/tests.rs
-M  crates/chorus-services/src/scans.rs
-M  crates/chorus-store/src/picture.rs
-M  docs/CREDITS.md
-UU docs/GAPS.md
-UU docs/HISTORY.md
-M  docs/REFACTOR-backend-feedback.md
-UU docs/design/API-CURATION.md
-M  docs/design/COVER-ART.md
-M  docs/design/DISCOVERY.md
-M  extract/src/chorus_extract/__init__.py
-M  extract/src/chorus_extract/__main__.py
-M  extract/src/chorus_extract/protocol.py
-M  extract/tests/test_protocol.py
+## work/identification...origin/work/identification [adelante 20]
+ M docs/HISTORY.md
 ```
