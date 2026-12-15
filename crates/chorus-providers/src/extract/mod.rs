@@ -237,6 +237,24 @@ impl Live {
         });
     }
 
+    /// One line of the sidecar, to the request it is about.
+    fn route(&self, line: Line) {
+        let Some(id) = line.id else {
+            warn!(stage = "protocol", err = ?line.err, "the extractor refused a line");
+            return;
+        };
+        let mut pending = lock(&self.pending);
+        if line.started {
+            if let Some(w) = pending.get(&id) {
+                w.started.store(true, Ordering::SeqCst);
+            }
+        } else if let Some(w) = pending.remove(&id) {
+            let _ = w.answer.send(line);
+        } else {
+            debug!(stage = "protocol", id, "an answer for a request nobody waits on (timed out)");
+        }
+    }
+
     fn pending_count(&self) -> usize {
         lock(&self.pending).len()
     }
@@ -644,22 +662,7 @@ async fn read_answers(running: Live, mut out: BufReader<tokio::process::ChildStd
             Ok(0) | Err(_) => break,
             Ok(n) if n > MAX_LINE => warn!(stage = "protocol", bytes = n, "dropped an oversized answer line"),
             Ok(_) => match serde_json::from_str::<Line>(buf.trim_end()) {
-                Ok(answer) => {
-                    if let Some(id) = answer.id {
-                        let mut pending = lock(&running.pending);
-                        if answer.started {
-                            if let Some(w) = pending.get(&id) {
-                                w.started.store(true, Ordering::SeqCst);
-                            }
-                        } else if let Some(w) = pending.remove(&id) {
-                            let _ = w.answer.send(answer);
-                        } else {
-                            debug!(stage = "protocol", id, "an answer for a request nobody waits on (timed out)");
-                        }
-                    } else {
-                        warn!(stage = "protocol", err = ?answer.err, "the extractor refused a line");
-                    }
-                }
+                Ok(line) => running.route(line),
                 Err(e) => warn!(stage = "protocol", error = %e, "the extractor wrote a line that isn't an answer"),
             },
         }
