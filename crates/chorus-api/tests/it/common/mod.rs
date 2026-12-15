@@ -194,3 +194,9 @@ pub async fn session(store: &Store, user: chorus_domain::id::UserId) -> String {
     tx.commit().await.unwrap();
     format!("chorus_session={}", token.expose())
 }
+
+/// For a look-up pass that tries nothing a second time.
+pub const fn never_again() -> chorus_store::RetryBefore {
+    let long_ago = chorus_domain::time::UnixMs(0);
+    chorus_store::RetryBefore { answered: long_ago, failed: long_ago }
+}

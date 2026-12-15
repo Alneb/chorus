@@ -35,6 +35,8 @@ pub enum NotFound {
     NoName,
     /// Every provider answered, none has it.
     NoResult,
+    /// Those that answered don't have it, but not all did: worth asking again soon.
+    Partly,
     /// No provider could answer: worth asking again later.
     NoProvider,
 }
@@ -99,7 +101,8 @@ impl Discover {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
         let answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
-        if !answer.providers.iter().any(|p| matches!(p.status, SearchStatus::Ok { .. })) {
+        let answered = answer.providers.iter().filter(|p| matches!(p.status, SearchStatus::Ok { .. })).count();
+        if answered == 0 {
             return Ok(Identified::NotFound(NotFound::NoProvider));
         }
         let album = named(&hints.album);
@@ -110,7 +113,12 @@ impl Discover {
             duration_ms: hints.duration_ms,
             origin: SongOrigin::Release,
         };
-        Ok(judge(&wanted, &answer.hits))
+        Ok(match judge(&wanted, &answer.hits) {
+            Identified::NotFound(NotFound::NoResult) if answered < answer.providers.len() => {
+                Identified::NotFound(NotFound::Partly)
+            }
+            found => found,
+        })
     }
 }
 

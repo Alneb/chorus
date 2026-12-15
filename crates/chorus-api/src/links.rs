@@ -21,6 +21,7 @@ use crate::extract::{Path, Query};
 use axum::extract::State;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
+use chorus_domain::link::TextState;
 use chorus_domain::listen::MessyKey;
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
@@ -28,7 +29,9 @@ use chorus_services::model::{MbCached, Relinked};
 use chorus_services::playlists::Finder;
 use chorus_services::scrobble::ScrobbleError;
 use chorus_services::scrobble::links::SUSPICIOUS_BELOW;
-use chorus_wire::links::{LinkIn, LinkOut, MusicBrainzDto, ResolveOut, SuspectDto, TextDto, UnlinkedDto, UnlinkedPage};
+use chorus_wire::links::{
+    LinkIn, LinkOut, MusicBrainzDto, ResolveOut, SuspectDto, TextDto, TextProgressDto, UnlinkedDto, UnlinkedPage,
+};
 use chorus_wire::playlists::EntryFound;
 use serde::Deserialize;
 use tracing::warn;
@@ -59,24 +62,26 @@ fn text_dto(t: &chorus_domain::listen::ListenText) -> TextDto {
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-pub struct PageQuery {
+pub struct UnlinkedQuery {
+    /// Only texts in this state (default: every text without a song).
+    pub state: Option<TextState>,
     /// At most this many (default 100, at most 1,000).
     pub limit: Option<u32>,
     pub offset: Option<u32>,
 }
 
-/// The user's unlinked texts, most listened first.
-#[utoipa::path(get, path = "/api/listens/unlinked", tag = "scrobbles", params(PageQuery),
+/// The user's unlinked texts, most listened first, and how far chorus is with all of them.
+#[utoipa::path(get, path = "/api/listens/unlinked", tag = "scrobbles", params(UnlinkedQuery),
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = UnlinkedPage), (status = 403, body = ErrorBody)))]
 pub async fn unlinked(
     auth: Authed<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
-    Query(q): Query<PageQuery>,
+    Query(q): Query<UnlinkedQuery>,
 ) -> Result<Json<UnlinkedPage>, ApiError> {
     let (limit, offset) = (q.limit.unwrap_or(100).min(1_000), q.offset.unwrap_or(0));
-    let (groups, total) =
-        state.scrobbles.unlinked(auth.principal.user().id, limit, offset).await.map_err(|e| internal(&e))?;
+    let (groups, progress) =
+        state.scrobbles.unlinked(auth.principal.user().id, q.state, limit, offset).await.map_err(|e| internal(&e))?;
     let items = groups
         .into_iter()
         .map(|g| UnlinkedDto {
@@ -86,6 +91,7 @@ pub async fn unlinked(
             first_at: g.first_at,
             last_at: g.last_at,
             kept_unlinked: g.kept_unlinked,
+            state: g.state(),
             streams: g.streams,
             musicbrainz: g.musicbrainz.map(|m| match m {
                 MbCached::Matched { hit, score, why } => MusicBrainzDto::Matched {
@@ -99,7 +105,16 @@ pub async fn unlinked(
             }),
         })
         .collect();
-    Ok(Json(UnlinkedPage { total, items }))
+    let total = q.state.map_or_else(|| progress.unlinked(), |s| progress.of(s));
+    let progress = TextProgressDto {
+        linked: progress.of(TextState::Linked),
+        waiting: progress.of(TextState::Waiting),
+        guessed: progress.of(TextState::Guessed),
+        not_found: progress.of(TextState::NotFound),
+        failed: progress.of(TextState::Failed),
+        kept: progress.of(TextState::Kept),
+    };
+    Ok(Json(UnlinkedPage { total, progress, items }))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

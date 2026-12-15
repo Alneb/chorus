@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT e.id AS \"entry!: i64\", e.playlist_id AS \"playlist!: i64\", p.owner_id AS \"owner!: i64\"\n               FROM playlist_entry e\n               JOIN playlist p ON p.id = e.playlist_id\n               LEFT JOIN playlist_entry_lookup l ON l.entry_id = e.id\n               WHERE e.resolution <> 'resolved' AND (l.tried_at IS NULL OR l.tried_at < ?)\n               ORDER BY l.tried_at IS NOT NULL, l.tried_at, e.id\n               LIMIT ?",
+  "query": "SELECT e.id AS \"entry!: i64\", e.playlist_id AS \"playlist!: i64\", p.owner_id AS \"owner!: i64\"\n               FROM playlist_entry e\n               JOIN playlist p ON p.id = e.playlist_id\n               LEFT JOIN playlist_entry_lookup l ON l.entry_id = e.id\n               WHERE e.resolution <> 'resolved' AND (l.tried_at IS NULL OR l.tried_at < CASE l.outcome WHEN 'failed' THEN ? ELSE ? END)\n               ORDER BY l.tried_at IS NOT NULL, l.tried_at, e.id\n               LIMIT ?",
   "describe": {
     "columns": [
       {
@@ -38,7 +38,7 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false,
@@ -46,5 +46,5 @@
       false
     ]
   },
-  "hash": "b997d312e07369e657db474ba6cf12541a05d3c79a643d17cfdc862c7111db59"
+  "hash": "933aed27df0550dac18dc59d99233a2dda72f37db15d3a67e8a8b73df52cd439"
 }

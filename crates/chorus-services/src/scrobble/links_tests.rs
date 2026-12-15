@@ -243,8 +243,8 @@ async fn a_manual_link_relinks_every_listen_logs_it_and_is_never_overwritten() {
     let store = w.s.store();
     let a = listen(&w, 1_700_000_000_000, "Burial", "Arch Angel", None).await;
     listen(&w, 1_700_000_600_000, "Burial", "Arch Angel", None).await;
-    let (groups, total) = w.s.unlinked(w.user, 10, 0).await.unwrap();
-    assert_eq!((total, groups.len(), groups[0].listens), (1, 1, 2));
+    let (groups, progress) = w.s.unlinked(w.user, None, 10, 0).await.unwrap();
+    assert_eq!((progress.unlinked(), groups.len(), groups[0].listens), (1, 1, 2));
     let seq = *store.subscribe().borrow();
     let done = w.s.link_key(w.user, &a.key(), w.archangel, "owner").await.unwrap().unwrap();
     assert_eq!((done.before, done.listens), (None, 2));
@@ -253,7 +253,7 @@ async fn a_manual_link_relinks_every_listen_logs_it_and_is_never_overwritten() {
     assert_eq!(changes.iter().filter(|c| matches!(c.change, Change::Listen { .. })).count(), 2);
     let listens = store.recent_listens(w.user, ListenRange::Latest, 5).await.unwrap();
     assert!(listens.iter().all(|l| l.recording == Some(w.archangel)));
-    assert_eq!(w.s.unlinked(w.user, 10, 0).await.unwrap().1, 0);
+    assert_eq!(w.s.unlinked(w.user, None, 10, 0).await.unwrap().1.unlinked(), 0);
     // Neither the resolver nor MusicBrainz moves a person's link.
     let mb = FakeMb::new(vec![mb_hit(OTHER_MBID, "Burial", "Arch Angel", 200, None)]);
     sweep_user(store, &mb, w.user, 10).await.unwrap();
@@ -283,7 +283,7 @@ async fn unlinking_can_keep_the_resolver_away_or_let_it_try_again() {
     let r = w.s.resolve_now(w.user).await.unwrap();
     assert_eq!((r.linked, r.musicbrainz), (0, false));
     assert!(store.link_of(w.user, &t.key()).await.unwrap().is_none(), "kept unlinked");
-    let (groups, _) = w.s.unlinked(w.user, 10, 0).await.unwrap();
+    let (groups, _) = w.s.unlinked(w.user, None, 10, 0).await.unwrap();
     assert!(groups[0].kept_unlinked);
     // A new listen of the same text doesn't link either.
     listen(&w, 1_700_001_000_000, "Burial", "Near Dark", None).await;

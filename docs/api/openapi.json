@@ -8492,9 +8492,18 @@
         "tags": [
           "scrobbles"
         ],
-        "summary": "The user's unlinked texts, most listened first.",
+        "summary": "The user's unlinked texts, most listened first, and how far chorus is with all of them.",
         "operationId": "unlinked",
         "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only texts in this state (default: every text without a song).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TextState"
+            }
+          },
           {
             "name": "limit",
             "in": "query",
@@ -26796,6 +26805,61 @@
           }
         }
       },
+      "TextProgressDto": {
+        "type": "object",
+        "description": "How many of one's scrobbled texts are in each state. They add up to all of them; the look-up is\ndone when `waiting` is 0.",
+        "required": [
+          "linked",
+          "waiting",
+          "guessed",
+          "not_found",
+          "failed",
+          "kept"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "guessed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "not_found": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "TextState": {
+        "type": "string",
+        "enum": [
+          "linked",
+          "waiting",
+          "guessed",
+          "not_found",
+          "failed",
+          "kept"
+        ]
+      },
       "TokenRequest": {
         "type": "object",
         "description": "Register a new device with a username and password.",
@@ -27010,7 +27074,8 @@
           "listens",
           "first_at",
           "last_at",
-          "kept_unlinked"
+          "kept_unlinked",
+          "state"
         ],
         "properties": {
           "first_at": {
@@ -27042,6 +27107,10 @@
               }
             ]
           },
+          "state": {
+            "$ref": "#/components/schemas/TextState",
+            "description": "How far chorus is with it."
+          },
           "streams": {
             "oneOf": [
               {
@@ -27063,6 +27132,7 @@
         "description": "A page of unlinked texts.",
         "required": [
           "total",
+          "progress",
           "items"
         ],
         "properties": {
@@ -27072,9 +27142,14 @@
               "$ref": "#/components/schemas/UnlinkedDto"
             }
           },
+          "progress": {
+            "$ref": "#/components/schemas/TextProgressDto",
+            "description": "All of one's texts, whatever state was asked for."
+          },
           "total": {
             "type": "integer",
             "format": "int64",
+            "description": "Texts in the state asked for (all without a song when none was).",
             "minimum": 0
           }
         }
