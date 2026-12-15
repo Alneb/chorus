@@ -225,6 +225,8 @@ fn evidence_word(e: &Evidence) -> String {
         }
         Evidence::SharedRecordings { count } => format!("{count} shared songs"),
         Evidence::EditionWord => "an edition word".to_owned(),
+        Evidence::SameAlbum => "same album, one has no track number".to_owned(),
+        Evidence::Compilation => "one is from a compilation".to_owned(),
         Evidence::SameFolder { .. } => "same folder".to_owned(),
         Evidence::Tracks { agreeing, of } => format!("{agreeing} of {of} tracks agree"),
         Evidence::Barcode { .. } => "same barcode".to_owned(),

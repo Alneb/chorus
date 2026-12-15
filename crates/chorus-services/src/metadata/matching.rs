@@ -202,6 +202,8 @@ impl Metadata {
                 LookupAnswer::Review
             }
             Decision::NoMatch => {
+                // A question an older rule set left open has no candidate any more.
+                tx.open_link_review((EntityKind::Release, ours.release), &[], &[]).await?;
                 report.none += 1;
                 LookupAnswer::NotFound
             }

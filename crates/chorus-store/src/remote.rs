@@ -15,7 +15,7 @@ use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Copy, Recording, Track};
 use chorus_domain::id::Id;
-use chorus_domain::identity::{RecordingFacts, Verdict};
+use chorus_domain::identity::{AlbumSays, HeardOn, Placement, RecordingFacts, Verdict};
 use chorus_domain::key::NameKey;
 use chorus_domain::release::{PartialDate, PrimaryType};
 use chorus_domain::stream::{ProviderId, StreamRef};
@@ -189,6 +189,8 @@ impl WriteTx {
         .await?;
         let near: Vec<i64> =
             rows.into_iter().filter(|r| Title::parse(&r.title).core_key() == core).map(|r| r.id).collect();
+        let releases = self.releases_titled(&near, s.album.as_deref()).await?;
+        let says = s.album.iter().map(|a| AlbumSays { title: a.clone(), ..AlbumSays::default() }).collect::<Vec<_>>();
         let facts = RecordingFacts {
             mbids: Vec::new(),
             isrcs: Vec::new(),
@@ -196,9 +198,31 @@ impl WriteTx {
             remastered: [Some(s.title.as_str()), s.album.as_deref()].into_iter().flatten().any(mentions_remaster),
             title,
             duration_ms: s.duration.map(|d| d.0),
-            releases: Vec::new(),
+            releases,
+            heard_on: HeardOn::of(&says),
         };
         self.judge_against(&near, &facts).await
+    }
+
+    /// The releases of these recordings that are the album the provider names, so a stream of an
+    /// album's song is judged as that song. The provider's track number is no place there: another
+    /// edition may number its songs otherwise.
+    async fn releases_titled(&mut self, recordings: &[i64], album: Option<&str>) -> Result<Vec<Placement>> {
+        let Some(album) = album.map(Title::parse) else { return Ok(Vec::new()) };
+        let list = crate::browse::id_list(recordings)?;
+        let rows = sqlx::query!(
+            r#"SELECT DISTINCT t.release_id AS "release!: i64", a.text AS "title!: String" FROM track t
+               JOIN release_alias a ON a.release_id = t.release_id AND a.is_primary = 1
+               WHERE t.recording_id IN (SELECT value FROM json_each(?))"#,
+            list
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let named = |t: &str| {
+            let t = Title::parse(t);
+            t.core_key() == album.core_key() && t.version() == album.version()
+        };
+        Ok(rows.into_iter().filter(|r| named(&r.title)).map(|r| Placement { release: r.release, at: None }).collect())
     }
 
     /// The track a recording is heard on here: one that can play first, then a visible album's.
@@ -464,13 +488,16 @@ mod tests {
     async fn a_doubtful_match_is_its_own_song_with_a_question() {
         let (store, _dir) = store().await;
         let (rec, _) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
-        let m = take(&store, &hit("4IJI6soiQhI", "Burial", "Archangel", 204_000)).await;
+        let elsewhere = NewStream { album: Some("Tunes".into()), ..hit("4IJI6soiQhI", "Burial", "Archangel", 204_000) };
+        let m = take(&store, &elsewhere).await;
         assert!(m.placed == Placed::New && m.recording != rec);
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM review_item WHERE kind = 'merge_recordings'")
             .fetch_one(store.reader())
             .await
             .unwrap();
         assert_eq!(n, 1);
+        let same = take(&store, &hit("bIOBLlehkpA", "Burial", "Archangel", 204_000)).await;
+        assert_eq!((same.placed, same.recording), (Placed::Attached, rec), "named as its album's, it is that song");
         // Another version is another song, and nobody is asked.
         let live = take(&store, &hit("tIOBLlehkpA", "Burial", "Archangel (Live)", 200_000)).await;
         assert!(live.placed == Placed::New && live.recording != m.recording);

@@ -122,8 +122,37 @@ pub fn mentions_remaster(s: &str) -> bool {
     fold(s).split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with("remaster"))
 }
 
-/// Remove one trailing decoration, if the end of `s` is one.
-/// An album title without the leading noise some rips and downloads add: a bracketed prefix
+/// Whether a title names a concert: a "(Live)" decoration, or "… Live at …", "Live in Paris",
+/// "… Live": the phrase, not the word (an album titled "Live Wire …").
+pub fn mentions_live(s: &str) -> bool {
+    let k = format!(" {} ", crate::stream_match::text_key(s));
+    Title::parse(s).version() == RecordingVersion::Live
+        || k.contains(" live at ")
+        || k.contains(" live in ")
+        || k.ends_with(" live ")
+}
+
+/// Phrases an album of already released songs names itself by, folded (English and Spanish).
+const COMPILATION: &[&str] = &[
+    " greatest ",
+    " best of ",
+    " hits ",
+    " essential ",
+    " anthology ",
+    " collection ",
+    " grandes exitos ",
+    " lo mejor de ",
+    " antologia ",
+    " recopilatorio ",
+];
+
+/// Whether an album's title says it collects songs released before ("Greatest Hits", "Lo mejor de …").
+pub fn names_compilation(album: &str) -> bool {
+    let k = format!(" {} ", crate::stream_match::text_key(album));
+    COMPILATION.iter().any(|p| k.contains(p))
+}
+
+/// An album title without the leading noise without the leading noise some rips and downloads add: a bracketed prefix
 /// ("[1985] Title") and the album artist ("Bob James - Live At Montreux"). Files of one folder
 /// whose titles agree after this are one release (owner decision, session 006). Narrow on
 /// purpose: "Volumes 1 and 2" vs "Volumes 3 and 4" stays two titles.
@@ -144,6 +173,7 @@ pub fn album_core<'a>(album: &'a str, album_artist: &str) -> &'a str {
     s
 }
 
+/// Remove one trailing decoration, if the end of `s` is one.
 fn strip_one(s: &str) -> Option<(String, Decoration)> {
     let s = s.trim_end();
     // A bracketed group at the end: "(…)" or "[…]", matched back to its opening bracket.
@@ -261,6 +291,19 @@ mod tests {
         assert_eq!(core("Glory Box (Remastered 2011)"), core("Glory Box"));
         assert_eq!(core("Get Lucky (feat. Pharrell Williams)"), core("Get Lucky"));
         assert_eq!(core("Get Lucky feat. Pharrell Williams"), core("Get Lucky"));
+    }
+
+    #[test]
+    fn album_titles_say_live_or_compilation() {
+        for t in ["Radical Action (Live)", "Live in Paris", "Nightwatch - Live at the Rainbow", "One Night Live"] {
+            assert!(mentions_live(t) && !names_compilation(t), "{t}");
+        }
+        for t in ["Greatest Hits", "Lo Mejor de Camarón", "The Very Best of Nina Simone", "Grandes Éxitos"] {
+            assert!(names_compilation(t) && !mentions_live(t), "{t}");
+        }
+        for t in ["Live Wire", "Hitsville", "In the Court of the Crimson King", "Alive"] {
+            assert!(!mentions_live(t) && !names_compilation(t), "{t}");
+        }
     }
 
     #[test]
