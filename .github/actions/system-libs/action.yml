@@ -18,6 +18,8 @@ runs:
         mkdir -p ~/.cache/apt-debs
         echo "[apt] $(ls ~/.cache/apt-debs | wc -l) cached .debs"
         sudo cp ~/.cache/apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+        # The runner's own extra repository: nothing here comes from it, and its 403s failed the update.
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
         sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30
         sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o APT::Keep-Downloaded-Packages=true \
           ffmpeg libasound2-dev pkg-config cmake
