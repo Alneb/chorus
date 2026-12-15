@@ -83,7 +83,7 @@ the library untouched:
 **Read-only library mode** (nothing at all is written under a library folder):
 
 ```sh
-# docker run … -e CHORUS_READ_ONLY_LIBRARY=1 …   (or chorusd serve --read-only-library)
+# docker run … -e CHORUS_READ_ONLY_LIBRARY=true …   (or chorusd serve --read-only-library)
 ```
 
 The flag sets the `library_read_only` setting at every start. In this mode the mirror neither

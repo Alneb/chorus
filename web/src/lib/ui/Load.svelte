@@ -11,17 +11,30 @@
   type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string };
   let got: State = $state.raw({ kind: "waiting" });
   let tries = $state(0);
+  /** `on` at the last question: only a new `on` is the same question again (a refresh). */
+  let seen: unknown;
+
+  function same(a: T, b: T): boolean {
+    return a === b || JSON.stringify(a) === JSON.stringify(b);
+  }
 
   $effect(() => {
     void tries;
-    void on;
+    const refresh = seen !== undefined && seen !== on;
+    seen = on;
     let current = true;
     load().then(
       (value) => {
-        if (current) got = { kind: "here", value };
+        if (!current) return;
+        // Most changes are elsewhere: the same answer again draws nothing.
+        if (got.kind === "here" && same(got.value, value)) return;
+        got = { kind: "here", value };
       },
       (e: unknown) => {
-        if (current) got = { kind: "failed", why: messageOf(e) };
+        if (!current) return;
+        // What is on screen is still the best there is; the next change or visit asks again.
+        if (refresh && got.kind === "here") return;
+        got = { kind: "failed", why: messageOf(e) };
       },
     );
     return () => {
