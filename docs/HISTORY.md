@@ -1,23 +1,25 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 22:11:42 CET
+Last regenerated: 2026-12-16 00:34:01 CET
 
 ## Summary
 
-- Commits: 979
-- Branch: work/connect-offline
+- Commits: 981
+- Branch: work/round-2
 - First commit: 2026-12-08
-- Latest commit: 2026-12-15
+- Latest commit: 2026-12-16
 
 ## Graph
 
 ```
-* 4f91ceb0 2026-12-15 alneb  (HEAD -> work/connect-offline) fix(app): a song picked for another, paused device always starts there, also when it is the song it stood on
-* 70c7f2c8 2026-12-15 alneb  (origin/work/connect-offline) docs: history
+* 9cc4456f 2026-12-16 alneb  (HEAD -> work/round-2) fix: a picture that can't be fetched now is asked for again, an empty library folder keeps its songs, a new list replaces the whole queue; the queue shows what played before; the browser starts songs on the device that plays
+* 4d80d1d6 2026-12-15 alneb  (origin/work/connect-offline, origin/main, origin/HEAD, work/connect-offline, main) docs: history
+* 4f91ceb0 2026-12-15 alneb  fix(app): a song picked for another, paused device always starts there, also when it is the song it stood on
+* 70c7f2c8 2026-12-15 alneb  docs: history
 *   6a760e5d 2026-12-15 alneb  Merge main: identification and Tidy up
 |\  
-| * e54d5522 2026-12-15 alneb  (origin/work/identification, origin/main, origin/HEAD, main) docs: history
+| * e54d5522 2026-12-15 alneb  (origin/work/identification) docs: history
 | *   6533c520 2026-12-15 alneb  Merge main: the watcher, the extractor and the covers after their review
 | |\  
 | * | f07e0e27 2026-12-15 alneb  fix(identity): a concert is never merged with a studio take by length; an expired question can be asked again, and one nobody judged stays open
@@ -1775,6 +1777,38 @@ Last regenerated: 2026-12-15 22:11:42 CET
 ```
 
 ## Commits with stats
+
+### 9cc4456f — fix: a picture that can't be fetched now is asked for again, an empty library folder keeps its songs, a new list replaces the whole queue; the queue shows what played before; the browser starts songs on the device that plays
+
+- Author: alneb
+- Date: 2026-12-16
+
+ crates/chorus-domain/src/queue.rs                  | 24 ++++++--
+ crates/chorus-domain/src/queue/tests.rs            | 21 ++++++-
+ crates/chorus-services/src/metadata/pictures.rs    | 69 ++++++++++++++--------
+ .../chorus-services/src/metadata/pictures_tests.rs | 22 +++++++
+ crates/chorus-services/src/scanner.rs              | 11 +++-
+ crates/chorus-services/src/scans.rs                |  5 ++
+ docs/GAPS.md                                       | 10 ++--
+ docs/api/openapi.json                              |  4 +-
+ docs/design/API-CURATION.md                        | 13 ++--
+ docs/design/CONNECT.md                             |  2 +-
+ docs/design/SHUFFLE.md                             | 11 ++--
+ web/src/lib/player/browser.svelte.ts               | 17 +++++-
+ web/src/lib/player/queue.ts                        |  5 +-
+ web/src/lib/player/queued.svelte.ts                |  1 +
+ web/src/lib/player/types.ts                        |  3 +
+ web/src/lib/ui/Cover.svelte                        | 17 +++++-
+ web/src/lib/ui/UpNext.svelte                       | 37 +++++++++++-
+ 17 files changed, 210 insertions(+), 62 deletions(-)
+
+### 4d80d1d6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 28 +++++++++++++++++++++++-----
+ 1 file changed, 23 insertions(+), 5 deletions(-)
 
 ### 4f91ceb0 — fix(app): a song picked for another, paused device always starts there, also when it is the song it stood on
 
@@ -16583,6 +16617,6 @@ Last regenerated: 2026-12-15 22:11:42 CET
 ## Working tree status at generation time
 
 ```
-## work/connect-offline...origin/work/connect-offline [adelante 1]
+## work/round-2
  M docs/HISTORY.md
 ```
