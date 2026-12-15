@@ -14,6 +14,8 @@
 //!   missing on either side is left out and the weights renormalised (Picard skips missing tags).
 //! * **Length** (Picard's `length_score`, with beets' grace): within 3 s is 1.0, then linear down to
 //!   0 at 33 s; **more than 30 s apart vetoes the match** (a live or extended version).
+//! * **Concerts** (owner, 2026-12-15): a listen whose title or album says it is a concert isn't a
+//!   recording whose albums don't, nor the other way round, unless the lengths agree within 3 s.
 //!
 //! A candidate is [`accepted`](Score::accepted) when its weighted score is at least [`ACCEPT`]
 //! and its class is `Medium` or better, or `Low` with the length confirming it (both known,
@@ -28,6 +30,7 @@ use crate::entity::Recording;
 use crate::id::{Isrc, Mbid};
 use crate::listen::{ListenText, normalise};
 use crate::time::DurationMs;
+use crate::title::mentions_live;
 
 /// The weighted score a candidate needs (with a good enough [`MatchQuality`]) to be accepted.
 pub const ACCEPT: f64 = 0.85;
@@ -211,6 +214,15 @@ fn length_score(a: Option<DurationMs>, b: Option<DurationMs>) -> Option<(f64, bo
     Some((s, diff > LENGTH_VETO_MS, diff))
 }
 
+/// Whether a song is a concert's, by its title and its albums; `None`: no album is known and the
+/// title doesn't say.
+fn heard_live<'a>(titles: impl IntoIterator<Item = &'a str>, albums: &[&str]) -> Option<bool> {
+    if titles.into_iter().any(mentions_live) {
+        return Some(true);
+    }
+    (!albums.is_empty()).then(|| albums.iter().all(|a| mentions_live(a)))
+}
+
 fn edits_word(edits: usize, detuned: bool) -> String {
     let base = match edits {
         0 => "exact".to_owned(),
@@ -240,8 +252,13 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
     let value = (parts.iter().map(|(s, w)| s * w).sum::<f64>() / weight).clamp(0.0, 1.0);
 
     let vetoed = length.is_some_and(|(_, v, _)| v);
+    let length_agrees = length.is_some_and(|(_, _, d)| d <= LENGTH_GRACE_MS);
+    let heard = heard_live([text.title()], text.release().as_slice());
+    let held = c.releases.iter().map(String::as_str).collect::<Vec<_>>();
+    let held = heard_live(c.titles.iter().map(String::as_str), &held);
+    let another_take = !length_agrees && heard.zip(held).is_some_and(|(a, b)| a != b);
     let worst = t_edits.max(a_edits);
-    let quality = if vetoed || worst > MEDIUM_MAX_EDITS {
+    let quality = if vetoed || another_take || worst > MEDIUM_MAX_EDITS {
         None
     } else if t_det || a_det {
         Some(MatchQuality::Low)
@@ -252,7 +269,6 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
     } else {
         Some(MatchQuality::Medium)
     };
-    let length_agrees = length.is_some_and(|(_, _, d)| d <= LENGTH_GRACE_MS);
 
     let mut why = vec![
         format!("title {}", if t_edits == usize::MAX { "missing".to_owned() } else { edits_word(t_edits, t_det) }),
@@ -269,7 +285,11 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
         Some(_) => why.push("release differs".to_owned()),
         None => {}
     }
-    let clear = t_edits == 0 && !t_det && a_edits == 0 && length.is_none_or(|(_, _, d)| d <= CLEAR_LENGTH_MS);
+    if another_take {
+        why.push("one is a concert, the other isn't".to_owned());
+    }
+    let clear =
+        !another_take && t_edits == 0 && !t_det && a_edits == 0 && length.is_none_or(|(_, _, d)| d <= CLEAR_LENGTH_MS);
     Score { value, quality, length_agrees, clear, why: why.join(", ") }
 }
 
@@ -298,6 +318,29 @@ mod tests {
             length: secs.map(|s| DurationMs(s * 1000)),
             releases: if release.is_empty() { vec![] } else { vec![release.to_owned()] },
         }
+    }
+
+    /// The owner's case (2026-12-14): a listen of the 2015 concert (6:57) was the 1969 studio take
+    /// (7:14): the title and artist are equal, and 17 s is within the veto.
+    #[test]
+    fn a_concert_is_not_the_studio_recording() {
+        let kc = "King Crimson";
+        let title = "The Court of the Crimson King";
+        let concert = "Radical Action to Unseat the Hold of Monkey Mind (Live)";
+        let heard = text(kc, title, Some(concert), Some(417));
+        let studio = score(&heard, &cand(kc, title, "In the Court of the Crimson King", Some(434)));
+        assert!(!studio.accepted() && !studio.clear, "{studio:?}");
+        assert!(studio.why.contains("concert"), "{}", studio.why);
+        assert!(score(&heard, &cand(kc, title, concert, Some(418))).accepted());
+        // A text that names no album may be either: the names and the length decide, as before.
+        assert!(score(&text(kc, title, None, Some(434)), &cand(kc, title, concert, Some(434))).accepted());
+        assert!(
+            !score(
+                &text(kc, title, Some("In the Court of the Crimson King"), None),
+                &cand(kc, title, concert, Some(417))
+            )
+            .accepted()
+        );
     }
 
     #[test]

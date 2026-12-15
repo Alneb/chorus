@@ -131,7 +131,6 @@ mod tests {
             duration_ms: Some(200_000),
             version: RecordingVersion::Original,
             kind: OfferKind::Song,
-            plays: None,
         };
         let row = ObservedRow {
             stream: &stream,
