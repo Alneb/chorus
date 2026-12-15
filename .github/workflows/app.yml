@@ -83,7 +83,7 @@ jobs:
           cargo install tauri-cli --version "2.11.2" --locked
       - run: npm ci --prefix web --no-audit --no-fund
       # Maven Central answers 429 to a runner that asks for everything again.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
