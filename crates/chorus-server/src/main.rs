@@ -529,6 +529,7 @@ struct Background {
     lyrics: Option<FetchingLyrics>,
     /// Scans the files as they change; `None` with `--watch false`.
     watcher: Option<chorus_server::watcher::Watcher>,
+    scans: chorus_services::scans::Scans,
 }
 
 impl Background {
@@ -557,10 +558,16 @@ impl Background {
             lyrics: lrclib_sweep.map(|(c, every)| FetchingLyrics::start(store.clone(), c, every)),
             // The files as they change (owner, 2026-12-14): a scan after a quiet moment.
             watcher: watch.then(|| chorus_server::watcher::Watcher::start(store.clone(), api.scans.clone())),
+            scans: api.scans.clone(),
         }
     }
 
     async fn stop(self) {
+        // First what may take longest: the watcher, so it starts no other scan, then the running one.
+        if let Some(w) = self.watcher {
+            w.stop().await;
+        }
+        self.scans.stop().await;
         self.housekeeping.stop().await;
         self.forwarding.stop().await;
         self.mirroring.stop().await;
@@ -569,9 +576,6 @@ impl Background {
         }
         if let Some(l) = self.lyrics {
             l.stop().await;
-        }
-        if let Some(w) = self.watcher {
-            w.stop().await;
         }
     }
 }

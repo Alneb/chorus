@@ -99,7 +99,7 @@ impl Discover {
                 let out = p.search(&q, kinds).await;
                 if let Ok(hits) = &out {
                     me.inner.cache.put(key, hits.clone());
-                    me.prepare(top_song(hits).into_iter().collect());
+                    me.prepare(top_song(hits).into_iter().collect(), super::Ahead::Guess);
                 }
                 let took = t.elapsed();
                 debug!(provider = %p.id(), took_ms = took.as_millis(), ok = out.is_ok(), "provider search answered");
@@ -141,6 +141,7 @@ mod tests {
 
     use chorus_domain::stream::{AlbumRef, ArtistRef, VideoId};
     use chorus_domain::title::RecordingVersion;
+    use chorus_providers::stream::guard::Priority;
     use chorus_providers::stream::{
         BoxFuture, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, Resolved, StreamProvider,
     };
@@ -153,7 +154,8 @@ mod tests {
         id: ProviderId,
         delay: Duration,
         fail: bool,
-        resolved: std::sync::atomic::AtomicUsize,
+        /// Who each resolve ran for.
+        resolved: std::sync::Mutex<Vec<Priority>>,
     }
 
     fn hit(id: ProviderId) -> RemoteHit {
@@ -189,8 +191,10 @@ mod tests {
             })
         }
         fn resolve<'a>(&'a self, _: &'a StreamRef) -> BoxFuture<'a, std::result::Result<Resolved, StreamError>> {
-            self.resolved.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            Box::pin(async { Err(StreamError::NotFound) })
+            Box::pin(async {
+                self.resolved.lock().unwrap().push(chorus_providers::extract::priority());
+                Err(StreamError::NotFound)
+            })
         }
         fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, std::result::Result<RemoteAlbum, StreamError>> {
             Box::pin(async { Err(StreamError::NotFound) })
@@ -212,19 +216,19 @@ mod tests {
                     id: ProviderId::YouTube,
                     delay: ms(400),
                     fail: false,
-                    resolved: std::sync::atomic::AtomicUsize::default(),
+                    resolved: std::sync::Mutex::default(),
                 }),
                 Arc::new(Fake {
                     id: ProviderId::YtMusic,
                     delay: ms(10),
                     fail: false,
-                    resolved: std::sync::atomic::AtomicUsize::default(),
+                    resolved: std::sync::Mutex::default(),
                 }),
                 Arc::new(Fake {
                     id: ProviderId::SoundCloud,
                     delay: ms(10),
                     fail: true,
-                    resolved: std::sync::atomic::AtomicUsize::default(),
+                    resolved: std::sync::Mutex::default(),
                 }),
             ],
             None,
@@ -252,23 +256,28 @@ mod tests {
             id: ProviderId::YtMusic,
             delay: ms(1),
             fail: false,
-            resolved: std::sync::atomic::AtomicUsize::default(),
+            resolved: std::sync::Mutex::default(),
         });
         let d = Discover::new(vec![fake.clone()], None);
         d.search("karma police", Kinds::ALL, 5, ms(200)).await.unwrap();
         tokio::time::sleep(ms(20)).await;
-        assert_eq!(fake.resolved.load(std::sync::atomic::Ordering::SeqCst), 0, "off by default");
+        assert_eq!(*fake.resolved.lock().unwrap(), [], "off by default");
         d.set_pre_resolve(true);
         d.search("teardrop", Kinds::ALL, 5, ms(200)).await.unwrap();
         tokio::time::sleep(ms(20)).await;
-        assert_eq!(fake.resolved.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // A guess: shed when no worker is spare. What is about to play never is (review B2).
+        assert_eq!(*fake.resolved.lock().unwrap(), [Priority::Background]);
+        let video = VideoId::parse("4IJI6soiQhI").unwrap();
+        d.prepare(vec![StreamRef::YtMusic(video)], crate::discover::Ahead::Playing);
+        tokio::time::sleep(ms(20)).await;
+        assert_eq!(*fake.resolved.lock().unwrap(), [Priority::Background, Priority::Interactive]);
     }
 
     #[tokio::test]
     async fn a_dead_provider_is_paused_by_its_breaker_and_the_others_keep_answering() {
         use chorus_providers::stream::guard::Guarded;
         let ms = Duration::from_millis;
-        let fake = |id, fail| Fake { id, delay: ms(1), fail, resolved: std::sync::atomic::AtomicUsize::default() };
+        let fake = |id, fail| Fake { id, delay: ms(1), fail, resolved: std::sync::Mutex::default() };
         let d = Discover::new(
             vec![
                 Arc::new(Guarded::new(fake(ProviderId::YtMusic, false))),

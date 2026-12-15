@@ -1,13 +1,14 @@
 <script lang="ts">
-  // The one sort control: the orders of one view (sorting.svelte.ts), under the names every client
-  // gives them. The same order again turns it round. The choice is remembered per view.
+  // The one sort control: the orders of one list (sorting.svelte.ts), under the names every client
+  // gives them. The same order again turns it round. The choice is remembered (sortMemory.ts).
   import { choiceLine, choose, orderName, orders } from "../view";
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
-  import { sorts, VIEWS, type SortView } from "./sorting.svelte";
-  const { view }: { view: SortView } = $props();
+  import { spec as specOf, type SortPlace } from "../sortMemory";
+  import { sorts } from "./sorting.svelte";
+  const { view }: { view: SortPlace } = $props();
   const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-  const spec = $derived(VIEWS[view]);
+  const spec = $derived(specOf(view));
   const choice = $derived(sorts.of(view));
   const name = (by: Parameters<typeof orderName>[1]): string => (by === "own" && spec.own !== undefined ? spec.own : orderName(spec.list, by));
   const line = $derived.by(() => {

@@ -34,6 +34,7 @@ use chorus_domain::path::LibRoot;
 use chorus_services::hearing::Ears;
 use chorus_services::scanner::Scanner;
 use chorus_store::Store;
+use tokio_util::sync::CancellationToken;
 
 /// Read a secret from a file: the first line, trimmed. The value is never logged.
 pub fn read_secret(path: &Path) -> anyhow::Result<String> {
@@ -56,7 +57,7 @@ pub async fn scan_and_relink(store: &Store, root: LibRoot) -> anyhow::Result<()>
 
 /// `chorusd serve --scan`: every enabled library directory, then the relink.
 pub async fn scan_dirs_and_relink(store: &Store, ears: &Ears) -> anyhow::Result<()> {
-    chorus_services::scans::scan_dirs_and_relink(store, None, ears).await?;
+    chorus_services::scans::scan_dirs_and_relink(store, None, ears, &CancellationToken::new()).await?;
     Ok(())
 }
 

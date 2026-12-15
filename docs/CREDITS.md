@@ -198,6 +198,13 @@ reason; Lidarr (GPL-3.0) and Picard (GPL-2.0-or-later) take album art from the C
 release-group front and artist art from fanart.tv, the order the outside pictures follow. The
 circuit-breaker shape (closed, open, half-open probe) was already Hystrix's; what changed is who counts a
 failure. The catalogue's image tables are read as CATALOGUE.md §4 lays them out.
+
+For the extractor's liveness and the breakers' probes (2026-12-15, ideas only):
+[gunicorn](https://github.com/benoitc/gunicorn) (MIT) kills a worker whose heartbeat goes stale;
+[uWSGI](https://uwsgi-docs.readthedocs.io/en/latest/FAQ.html)'s harakiri mode records each request's
+deadline where the master sees it; [resilience4j](https://github.com/resilience4j/resilience4j)
+(Apache-2.0) gives back a half-open permission that was never used. How each maps to chorus:
+REFACTOR-backend-feedback.md §3.
 _Updated in session-020 — 2026-12-14 (pictures, caching, the extractor's queue)._
 
 ## The library watcher (session 020)
@@ -205,7 +212,10 @@ _Updated in session-020 — 2026-12-14 (pictures, caching, the extractor's queue
 Events from [notify](https://github.com/notify-rs/notify) (CC0-1.0; inotify on Linux), used as a library. The design
 (a quiet window before one scan, hidden entries skipped) follows Navidrome's folder watcher (GPL-3.0) and Jellyfin's
 real-time monitoring (GPL-2.0-only: behaviour only); no code copied. Design: [design/API-CURATION.md §Scans,
-"Watching the files"](design/API-CURATION.md#watching-the-files).
+"Watching the files"](design/API-CURATION.md#watching-the-files). Starting over after lost events, and why a
+recursive watch needs it, follow the inotify(7) manual page; telling one mount from the next follows
+statx(2).
 
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (liveness, half-open probes, lost inotify events)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
