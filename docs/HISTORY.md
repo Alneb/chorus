@@ -1,22 +1,37 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 13:41:45 CET
+Last regenerated: 2026-12-15 16:49:26 CET
 
 ## Summary
 
-- Commits: 923
-- Branch: main
+- Commits: 931
+- Branch: work/server-review-fixes
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
 
 ## Graph
 
 ```
-* 4c21067a 2026-12-15 alneb  (HEAD -> main) fix(app): chorus's own 502-504 error body passes the bridge through
+* 71103a54 2026-12-15 alneb  (HEAD -> work/server-review-fixes) test(scans): the slot test lets go of the progress channel before the next start
+* c2f5baf3 2026-12-15 alneb  docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
+* 84219b0d 2026-12-15 alneb  (origin/work/server-review-fixes) fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
+* 376d28ac 2026-12-15 alneb  refactor(extract): routing a line is its own function
+* 3b9f0445 2026-12-15 alneb  fix(providers): a probe its caller drops counts as a failure, and only its own
+* f1b58ac6 2026-12-15 alneb  fix(covers): a library directory that is one album has its cover again; folders are listed once
+* 49dd207f 2026-12-15 alneb  fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
+| * 06e65715 2026-12-15 alneb  (origin/work/downloads-review-fixes, work/downloads-review-fixes) chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
+| * e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
+| * 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
+| * d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
+| * 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
+| * 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
+|/  
+* 139a30e3 2026-12-15 alneb  (origin/main, origin/HEAD, worktree-agent-a22e4ed121ac491e6, worktree-agent-a0f2fd6131578d770, work/connect-offline, main) docs: history
+* 4c21067a 2026-12-15 alneb  fix(app): chorus's own 502-504 error body passes the bridge through
 * dddc37ad 2026-12-15 alneb  fix(client-core): sync retries Retry failures in place and snapshots when far behind
 * 77755a3f 2026-12-15 alneb  fix(store): picture tables take every Source name; a bad source errors
-* 2f9e2f52 2026-12-15 alneb  (origin/main, origin/HEAD) docs: history
+* 2f9e2f52 2026-12-15 alneb  docs: history
 *   5d9df0b0 2026-12-15 alneb  Merge work/downloads: download destination settings, history and queue, Downloads page, stream loading feedback
 |\  
 | * 4ba8ee07 2026-12-15 alneb  (origin/work/downloads, worktree-agent-a59cc6904e7585582) feat(web): Downloads page, download settings with pattern preview, and player stream loading feedback
@@ -1707,6 +1722,108 @@ Last regenerated: 2026-12-15 13:41:45 CET
 ```
 
 ## Commits with stats
+
+### 71103a54 — test(scans): the slot test lets go of the progress channel before the next start
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-services/src/scans.rs | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+### c2f5baf3 — docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/CREDITS.md                   |  12 +++-
+ docs/GAPS.md                      |  15 ++--
+ docs/REFACTOR-backend-feedback.md | 146 +++++++++++++++++++++++++++++---------
+ docs/design/API-CURATION.md       |  79 +++++++++++++++++----
+ docs/design/COVER-ART.md          |  21 +++++-
+ docs/design/DISCOVERY.md          |   6 +-
+ 6 files changed, 222 insertions(+), 57 deletions(-)
+
+### 84219b0d — fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
+
+- Author: alneb
+- Date: 2026-12-15
+
+ Cargo.lock                                         |   3 +
+ Cargo.toml                                         |   1 +
+ crates/chorus-domain/src/lib.rs                    |   2 +
+ crates/chorus-domain/src/library_file.rs           |  58 +++
+ crates/chorus-providers/src/extract/live.rs        | 250 +++++++++++++
+ crates/chorus-providers/src/extract/mod.rs         | 230 +-----------
+ .../chorus-providers/tests/it/extract_sidecar.rs   |   6 +-
+ crates/chorus-server/Cargo.toml                    |   2 +
+ crates/chorus-server/src/lib.rs                    |   3 +-
+ crates/chorus-server/src/main.rs                   |  10 +-
+ crates/chorus-server/src/watcher.rs                | 389 ++++++++++++++-------
+ crates/chorus-services/Cargo.toml                  |   1 +
+ crates/chorus-services/src/scanner.rs              | 163 +++++----
+ crates/chorus-services/src/scanner/tests.rs        |   2 +-
+ crates/chorus-services/src/scans.rs                | 121 +++++--
+ 15 files changed, 798 insertions(+), 443 deletions(-)
+
+### 376d28ac — refactor(extract): routing a line is its own function
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-providers/src/extract/mod.rs | 35 ++++++++++++++++--------------
+ 1 file changed, 19 insertions(+), 16 deletions(-)
+
+### 3b9f0445 — fix(providers): a probe its caller drops counts as a failure, and only its own
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-providers/src/stream/guard.rs | 149 +++++++++++++++++++++-------
+ 1 file changed, 113 insertions(+), 36 deletions(-)
+
+### f1b58ac6 — fix(covers): a library directory that is one album has its cover again; folders are listed once
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-providers/src/http.rs             |   2 +-
+ crates/chorus-providers/src/stream/cover.rs     |   8 +-
+ crates/chorus-services/src/art.rs               |  97 ++++---------
+ crates/chorus-services/src/art/sidecar.rs       | 174 ++++++++++++++++++++++++
+ crates/chorus-services/src/art/tests.rs         |  39 +++---
+ crates/chorus-services/src/metadata/pictures.rs |   2 +-
+ crates/chorus-store/src/picture.rs              |  45 +++++-
+ 7 files changed, 265 insertions(+), 102 deletions(-)
+
+### 49dd207f — fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/src/queue.rs                     |  13 +-
+ crates/chorus-providers/src/extract/mod.rs         | 157 ++++++++++++++++-----
+ crates/chorus-providers/src/extract/protocol.rs    |  86 +++++++++--
+ crates/chorus-providers/src/stream/mod.rs          |  19 ++-
+ .../data/extract/fake/chorus_extract/__main__.py   |  67 ++++++++-
+ .../tests/data/extract/version.json                |   2 +-
+ .../chorus-providers/tests/it/extract_sidecar.rs   |  79 ++++++++++-
+ crates/chorus-services/src/discover/hits.rs        |   2 +-
+ crates/chorus-services/src/discover/mod.rs         |  34 +++--
+ crates/chorus-services/src/discover/search.rs      |  31 ++--
+ extract/src/chorus_extract/__init__.py             |   2 +-
+ extract/src/chorus_extract/__main__.py             | 106 ++++++++++++--
+ extract/src/chorus_extract/protocol.py             |  38 ++++-
+ extract/tests/test_protocol.py                     |  80 ++++++++++-
+ 14 files changed, 612 insertions(+), 104 deletions(-)
+
+### 139a30e3 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 47 +++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 43 insertions(+), 4 deletions(-)
 
 ### 4c21067a — fix(app): chorus's own 502-504 error body passes the bridge through
 
@@ -15757,6 +15874,6 @@ Last regenerated: 2026-12-15 13:41:45 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [ahead 3]
+## work/server-review-fixes...origin/work/server-review-fixes [adelante 2]
  M docs/HISTORY.md
 ```
