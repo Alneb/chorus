@@ -4,8 +4,10 @@ import { inApp, onPush } from "./app";
 import { changes } from "./changes.svelte";
 import { curation } from "./curation.svelte";
 import { must, type Changed } from "./data";
+import { downloading } from "./downloading.svelte";
 import { libraryChange } from "./staleness";
 import { marks } from "./marks.svelte";
+import { streaming } from "./streaming.svelte";
 
 export type Endpoint = Schemas["EndpointView"];
 export type Shared = Extract<Push, { type: "player" }>;
@@ -101,6 +103,9 @@ class Live {
         // After a gap in the connection, everything since the last cursor is read.
         if (this.#cursor === undefined) this.#cursor = push.latest;
         else void this.#read();
+        // Anything moving now is told next; an empty board is not.
+        downloading.connected();
+        streaming.heard([]);
         break;
       case "changed":
         void this.#read();
@@ -125,6 +130,12 @@ class Live {
         break;
       case "scan":
         curation.scanning(push.progress ?? null);
+        break;
+      case "downloads":
+        downloading.heard(push);
+        break;
+      case "streams":
+        streaming.heard(push.items);
         break;
     }
   }

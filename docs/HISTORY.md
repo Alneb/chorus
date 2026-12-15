@@ -1,22 +1,39 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-15 13:41:45 CET
+Last regenerated: 2026-12-15 16:53:02 CET
 
 ## Summary
 
-- Commits: 923
-- Branch: main
+- Commits: 931
+- Branch: work/downloads-review-fixes
 - First commit: 2026-12-08
 - Latest commit: 2026-12-15
 
 ## Graph
 
 ```
-* 4c21067a 2026-12-15 alneb  (HEAD -> main) fix(app): chorus's own 502-504 error body passes the bridge through
+* 6aaae292 2026-12-15 alneb  (HEAD -> work/downloads-review-fixes) chore(services): two clippy findings
+* 06e65715 2026-12-15 alneb  (origin/work/downloads-review-fixes) chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
+* e1316ee6 2026-12-15 alneb  ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
+* 3ec636fe 2026-12-15 alneb  docs: who hears the live downloads
+* d3bd97d6 2026-12-15 alneb  docs: downloads and loading streams pushed live, origins ranked by who set them
+* 1f3f281a 2026-12-15 alneb  feat(web): downloads and loading streams come over the event socket; no timers ask for them
+* 3a0ec47b 2026-12-15 alneb  fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
+| * 2aafe7a9 2026-12-15 alneb  (origin/work/server-review-fixes, work/server-review-fixes) docs: history
+| * 71103a54 2026-12-15 alneb  test(scans): the slot test lets go of the progress channel before the next start
+| * c2f5baf3 2026-12-15 alneb  docs: the extractor's liveness, whose failure a breaker counts, and what the watcher really does
+| * 84219b0d 2026-12-15 alneb  fix(watcher): a lost event or a remount watches the directory afresh; stopping ends the scan
+| * 376d28ac 2026-12-15 alneb  refactor(extract): routing a line is its own function
+| * 3b9f0445 2026-12-15 alneb  fix(providers): a probe its caller drops counts as a failure, and only its own
+| * f1b58ac6 2026-12-15 alneb  fix(covers): a library directory that is one album has its cover again; folders are listed once
+| * 49dd207f 2026-12-15 alneb  fix(extract): a ping carries the workers' load; the sidecar's failures stay off the providers' breakers
+|/  
+* 139a30e3 2026-12-15 alneb  (origin/main, origin/HEAD, worktree-agent-a22e4ed121ac491e6, worktree-agent-a0f2fd6131578d770, work/connect-offline, main) docs: history
+* 4c21067a 2026-12-15 alneb  fix(app): chorus's own 502-504 error body passes the bridge through
 * dddc37ad 2026-12-15 alneb  fix(client-core): sync retries Retry failures in place and snapshots when far behind
 * 77755a3f 2026-12-15 alneb  fix(store): picture tables take every Source name; a bad source errors
-* 2f9e2f52 2026-12-15 alneb  (origin/main, origin/HEAD) docs: history
+* 2f9e2f52 2026-12-15 alneb  docs: history
 *   5d9df0b0 2026-12-15 alneb  Merge work/downloads: download destination settings, history and queue, Downloads page, stream loading feedback
 |\  
 | * 4ba8ee07 2026-12-15 alneb  (origin/work/downloads, worktree-agent-a59cc6904e7585582) feat(web): Downloads page, download settings with pattern preview, and player stream loading feedback
@@ -1707,6 +1724,152 @@ Last regenerated: 2026-12-15 13:41:45 CET
 ```
 
 ## Commits with stats
+
+### 6aaae292 — chore(services): two clippy findings
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-services/src/downloads.rs     | 6 ++++--
+ crates/chorus-services/src/stream_status.rs | 2 +-
+ 2 files changed, 5 insertions(+), 3 deletions(-)
+
+### 06e65715 — chore: generated files (sqlx, OpenAPI, the web client) and what the first full CI run found
+
+- Author: alneb
+- Date: 2026-12-15
+
+ ...ea73aaff960d80be1a22e225bb59b623aca5660296.json | 50 +++++++++++++
+ ...86a05a78516d8a9e78d0805ce5158ab6f1acebcdeb.json | 38 ----------
+ ...f8ae040cd5e2f840487889afef8142393d45222de0.json | 12 ----
+ ...29345c3b09b80c9a4955a08f3fdf48de03164c252.json} | 21 +++---
+ ...5ef5c9dc65dc6a81da09d2d1ae2bf90407020a889d.json | 12 ++++
+ ...72e5303edd5118f8c26565ae029a821f411bc8f607.json | 12 ++++
+ ...808b3c9558660a128efcebded70faee52d0f38fcfd.json | 12 ++++
+ ...870f35d2b0313225ebe015b926bf21dedca387444b.json | 62 +++++++++++++++++
+ ...e44c96f6da0fa1c156fa0b0ba375fc887a6f9d90c5.json | 26 +++++++
+ ...3016e5513ddacba2b85c41b8fa3cdecea6fe3bbbb.json} |  4 +-
+ ...b850e646f2d5751676344f8e64f033d0bc16dad761.json | 62 +++++++++++++++++
+ ...8126ee8c81774060dff202ae3372ed700b1a4f6669.json | 12 ----
+ crates/chorus-api/src/library.rs                   |  6 +-
+ crates/chorus-api/tests/it/sync.rs                 |  4 +-
+ crates/chorus-client-core/src/sync.rs              |  8 +--
+ crates/chorus-client-core/tests/it/sync.rs         | 10 +--
+ crates/chorus-domain/src/asset.rs                  |  2 +-
+ crates/chorus-domain/src/name.rs                   | 10 ++-
+ crates/chorus-domain/src/naming.rs                 |  2 +-
+ crates/chorus-services/src/downloads.rs            |  3 +-
+ crates/chorus-services/src/playback.rs             |  6 +-
+ crates/chorus-services/src/stream_status.rs        |  9 ++-
+ crates/chorus-store/src/download.rs                | 19 +++--
+ crates/chorus-store/src/edit.rs                    |  3 +-
+ docs/api/openapi.json                              | 81 +++++++++++++++++++++-
+ web/src/lib/api/schema.ts                          | 33 ++++++++-
+ 26 files changed, 400 insertions(+), 119 deletions(-)
+
+### e1316ee6 — ci: apt no longer asks Microsoft's repository, which nothing here needs (it answered 403)
+
+- Author: alneb
+- Date: 2026-12-15
+
+ .github/actions/system-libs/action.yml | 2 ++
+ 1 file changed, 2 insertions(+)
+
+### 3ec636fe — docs: who hears the live downloads
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/REFACTOR-downloads-live.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### d3bd97d6 — docs: downloads and loading streams pushed live, origins ranked by who set them
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/tests/it/sync.rs |  5 ++--
+ docs/CREDITS.md                    |  3 ++-
+ docs/GAPS.md                       | 16 ++++++-----
+ docs/INDEX.md                      |  2 ++
+ docs/REFACTOR-downloads-live.md    | 54 ++++++++++++++++++++++++++++++++++++++
+ docs/design/CLIENT-CORE.md         |  5 ++--
+ docs/design/DISCOVERY.md           | 19 +++++++++-----
+ docs/design/IDENTITY.md            |  3 ++-
+ docs/design/MANUAL-EDITS.md        |  5 +++-
+ docs/design/STORE.md               |  3 ++-
+ docs/design/SYNC.md                |  8 ++++--
+ 11 files changed, 99 insertions(+), 24 deletions(-)
+
+### 1f3f281a — feat(web): downloads and loading streams come over the event socket; no timers ask for them
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-store/src/download.rs  | 45 ++++++++++++++++++++++-------------
+ crates/chorus-store/src/origin.rs    | 13 ++++++----
+ web/src/Shell.svelte                 |  2 --
+ web/src/lib/downloading.svelte.ts    | 27 +++++++++++++++++++++
+ web/src/lib/live.svelte.ts           | 11 +++++++++
+ web/src/lib/player/browser.svelte.ts | 14 +++++++----
+ web/src/lib/player/loading.test.ts   | 11 +++++++++
+ web/src/lib/player/loading.ts        | 19 +++++++++++++++
+ web/src/lib/streamProgress.test.ts   | 23 +++++++++++-------
+ web/src/lib/streamProgress.ts        |  7 ++++--
+ web/src/lib/streaming.svelte.ts      | 35 +++++++++------------------
+ web/src/lib/ui/StreamNotice.svelte   |  4 ++--
+ web/src/lib/ui/StreamWatcher.svelte  | 28 ----------------------
+ web/src/lib/ui/server/Options.svelte |  2 +-
+ web/src/pages/Downloads.svelte       | 46 ++++++++++++++++--------------------
+ 15 files changed, 168 insertions(+), 119 deletions(-)
+
+### 3a0ec47b — fix: a copy's origin says who set it, downloads and streams are pushed, sync backs off
+
+- Author: alneb
+- Date: 2026-12-15
+
+ crates/chorus-api/src/downloads.rs                |  51 ++-
+ crates/chorus-api/src/edits.rs                    |   3 +-
+ crates/chorus-api/src/feeds.rs                    | 106 ++++++
+ crates/chorus-api/src/lib.rs                      |   1 +
+ crates/chorus-api/src/library.rs                  |  56 +--
+ crates/chorus-api/src/sync.rs                     |   5 +-
+ crates/chorus-api/tests/it/edits.rs               |   9 +
+ crates/chorus-api/tests/it/sync.rs                |  83 +++++
+ crates/chorus-client-core/src/api.rs              |  51 ++-
+ crates/chorus-client-core/src/connect.rs          |   9 +-
+ crates/chorus-client-core/src/sync.rs             | 110 ++++--
+ crates/chorus-client-core/tests/it/sync.rs        |  27 ++
+ crates/chorus-domain/src/asset.rs                 |  59 ++++
+ crates/chorus-domain/src/download.rs              |  29 +-
+ crates/chorus-domain/src/name.rs                  |  28 ++
+ crates/chorus-domain/src/naming.rs                |  21 +-
+ crates/chorus-server/src/admin_cmd.rs             |   4 +
+ crates/chorus-services/src/downloads.rs           | 395 ++++++++++++++++------
+ crates/chorus-services/src/playback.rs            |  91 +++--
+ crates/chorus-services/src/scanner.rs             |  11 +-
+ crates/chorus-services/src/stream_status.rs       | 243 +++++++++----
+ crates/chorus-services/src/transcode.rs           |   4 +-
+ crates/chorus-store/migrations/0010_origin_by.sql |  27 ++
+ crates/chorus-store/src/download.rs               | 200 ++++++++---
+ crates/chorus-store/src/edit.rs                   |  27 +-
+ crates/chorus-store/src/lib.rs                    |  17 +-
+ crates/chorus-store/src/origin.rs                 |  29 +-
+ crates/chorus-store/src/server_settings.rs        |  25 +-
+ crates/chorus-store/src/write.rs                  |  29 +-
+ crates/chorus-subsonic/src/lib.rs                 |   5 +-
+ crates/chorus-wire/src/downloads.rs               |   3 +
+ crates/chorus-wire/src/edits.rs                   |   6 +-
+ crates/chorus-wire/src/sync.rs                    |   6 +
+ 33 files changed, 1376 insertions(+), 394 deletions(-)
+
+### 139a30e3 — docs: history
+
+- Author: alneb
+- Date: 2026-12-15
+
+ docs/HISTORY.md | 47 +++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 43 insertions(+), 4 deletions(-)
 
 ### 4c21067a — fix(app): chorus's own 502-504 error body passes the bridge through
 
@@ -15757,6 +15920,6 @@ Last regenerated: 2026-12-15 13:41:45 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [ahead 3]
+## work/downloads-review-fixes...origin/work/downloads-review-fixes [adelante 1]
  M docs/HISTORY.md
 ```

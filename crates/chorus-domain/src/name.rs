@@ -95,6 +95,13 @@ impl SafeName {
         &self.0
     }
 
+    /// This name, never hidden: a leading `.` (a tag such as `.hack`) gets a `_` before it, so
+    /// the file shows in file managers and on phones and a scan reads it ([`looks_hidden`]).
+    #[must_use]
+    pub fn visible(self) -> Self {
+        if self.0.starts_with('.') { Self(format!("_{}", self.0)).truncate_utf16(MAX_COMPONENT_UTF16) } else { self }
+    }
+
     /// Length in the units FAT counts.
     pub fn utf16_len(&self) -> usize {
         self.0.encode_utf16().count()
@@ -125,6 +132,17 @@ impl SafeName {
         kept.push('…');
         Self(kept)
     }
+}
+
+/// A tool's hidden entry, by shape, which a library scan skips: a single leading dot, then a
+/// letter, and no spaces (`.tuna-incoming`, `.stfolder`, `.Trash-1000`). A bare leading dot is
+/// not enough: the owner's library has Metallica's "...And Justice For All", and ".38 Special" is
+/// a band.
+pub fn looks_hidden(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next() == Some('.')
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && !name.contains(char::is_whitespace)
 }
 
 /// FAT refuses a trailing dot or space; Windows and Android strip them silently, which would
@@ -160,6 +178,14 @@ mod tests {
         assert_eq!(SafeName::component("???").as_str(), "_");
         assert_eq!(SafeName::component("..").as_str(), "_");
         assert_eq!(SafeName::component("Trailing. ").as_str(), "Trailing");
+    }
+
+    #[test]
+    fn a_name_made_visible_never_starts_with_a_dot() {
+        assert_eq!(SafeName::component(".hack").visible().as_str(), "_.hack");
+        assert_eq!(SafeName::component("...And Justice For All").visible().as_str(), "_...And Justice For All");
+        assert_eq!(SafeName::component("Burial").visible().as_str(), "Burial");
+        assert!(looks_hidden(".stfolder") && !looks_hidden("...And Justice") && !looks_hidden(".38 Special"));
     }
 
     #[test]

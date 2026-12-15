@@ -197,6 +197,15 @@ async fn edits_land_survive_rescans_and_undo() {
     w.rescan().await;
     let list = w.ok("GET", &format!("/api/library/recordings/{rec}/copies"), None).await;
     assert_eq!(list["copies"][0]["provenance"], "rip");
+    // The service it came from too, and `null` takes it back.
+    let path = format!("/api/library/copies/{copy}");
+    let list = w.ok("PATCH", &path, Some(json!({"service": "qobuz"}))).await;
+    assert_eq!(list["copies"][0]["service"], "qobuz");
+    w.rescan().await;
+    let list = w.ok("GET", &format!("/api/library/recordings/{rec}/copies"), None).await;
+    assert_eq!(list["copies"][0]["service"], "qobuz");
+    let list = w.ok("PATCH", &path, Some(json!({"service": null}))).await;
+    assert_eq!(list["copies"][0]["service"], Value::Null);
 
     // Clients hear about it: the edits are in the change log.
     let page = w.ok("GET", "/api/sync?since=0&limit=5000", None).await;

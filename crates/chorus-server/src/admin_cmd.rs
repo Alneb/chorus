@@ -158,6 +158,10 @@ pub async fn settings(store: &Store, cmd: SettingsCmd) -> anyhow::Result<()> {
                 && k.is_folder()
             {
                 anyhow::ensure!(std::path::Path::new(d).is_dir(), "`{d}` is not an existing directory");
+                // As the API checks it: one a scan reaches, links followed.
+                if k == ServerSettingKey::DownloadDir {
+                    chorus_services::downloads::folder(&store.library_dirs().await?, Some(d))?;
+                }
             }
             let actor = admin(store, &by).await?;
             let placed = Places::configured(store).await?;

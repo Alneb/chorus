@@ -185,6 +185,33 @@ async fn an_interrupted_first_snapshot_resumes() {
     assert_eq!(mirror.state().await.unwrap().snapshot_from, None);
 }
 
+/// Review 2026-12-15 (backend B3): a server that changes faster than it is copied made the mirror
+/// copy everything again and again. Far behind, it copies once; then it catches up page by page.
+#[tokio::test]
+async fn far_behind_again_right_after_a_full_copy_is_replayed() {
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let many_changes = async |day: &str| {
+        let kind = chorus_domain::device::DeviceKind::Scrobbler;
+        let mut tx = server.store.write().await.unwrap();
+        for i in 0..2_100 {
+            tx.create_device(server.user, &format!("{day} {i}"), kind, kind.default_scopes(), false).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+    };
+    SyncEngine::new(server.api(), mirror.clone()).pass().await.unwrap();
+
+    // The app starts again a day later.
+    let engine = SyncEngine::new(server.api(), mirror.clone());
+    many_changes("first").await;
+    assert!(engine.pass().await.unwrap().snapshot, "copying is cheaper than replaying a day");
+    many_changes("second").await;
+    let r = engine.pass().await.unwrap();
+    assert!(!r.snapshot && r.changes >= 2_100, "{r:?}");
+    assert_eq!(r.cursor, *server.store.subscribe().borrow());
+}
+
 #[tokio::test]
 async fn an_unreachable_or_revoked_server_is_classified() {
     use chorus_client_core::api::{Admission, Api};

@@ -27,6 +27,7 @@ use chorus_services::model::{
     AlbumOrder, AlbumRow, ArtistRow, Editions, PlaySource, RowSource, TrackOrder, TrackRow, Years,
 };
 use chorus_services::playback::{self, PlaybackError, StreamWish};
+use chorus_services::stream_status::{Phase, Viewer};
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
     AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, SkipDto, TrackDto, WaveformDto,
@@ -577,32 +578,42 @@ pub async fn stream(
         Err(e) => return e.into_response(),
     };
     let planned = state.svc().library().plan_stream(state.media(), track, Some(user), q.wish(device)).await;
-    let watch = state.discover.streams_board().watch(track);
-    respond(planned, "track", req, Some(watch)).await
+    respond(planned, "track", req).await
 }
 
-/// `GET /api/streams`: what each playing stream is doing now — resolving at its provider,
-/// fetching its bytes, or why it failed (the player's waiting words).
+/// `GET /api/streams`: what the caller's streams are doing now — resolving at their provider,
+/// fetching their bytes, or why they failed. An administrator sees everybody's, their own first.
+/// The event socket pushes the same to the listener as it changes.
 #[utoipa::path(get, path = "/api/streams", tag = "media", operation_id = "streams",
     security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = StreamsDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
-pub async fn streams(_: Authed<StreamScope>, State(state): State<Arc<ApiState>>) -> Result<Json<StreamsDto>, ApiError> {
-    let activities = state.discover.streams_board().snapshot();
+pub async fn streams(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<StreamsDto>, ApiError> {
+    let me = auth.principal.user().id;
+    let viewer = if auth.principal.allows(Scope::Admin) { Viewer::Admin(me) } else { Viewer::User(me) };
+    Ok(Json(StreamsDto { items: stream_activities(&state, viewer).await? }))
+}
+
+/// The streams `viewer` may see, as sent.
+pub(crate) async fn stream_activities(state: &ApiState, viewer: Viewer) -> Result<Vec<StreamActivityDto>, ApiError> {
+    let activities = state.discover.streams_board().snapshot(viewer);
+    if activities.is_empty() {
+        return Ok(Vec::new());
+    }
     let ids: Vec<_> = activities.iter().map(|a| a.track).collect();
-    let uids = found::uid_map(&state, &ids).await?;
-    let items = activities
-        .into_iter()
-        .filter_map(|a| {
-            let track = *uids.get(&a.track)?;
-            let phase = match a.phase {
-                chorus_services::stream_status::Phase::Resolving => StreamPhaseDto::Resolving,
-                chorus_services::stream_status::Phase::Fetching => StreamPhaseDto::Fetching,
-                chorus_services::stream_status::Phase::Failed => StreamPhaseDto::Failed,
-            };
-            Some(StreamActivityDto { track, phase, bytes: a.bytes, total: a.total, reason: a.reason })
-        })
-        .collect();
-    Ok(Json(StreamsDto { items }))
+    let uids = found::uid_map(state, &ids).await?;
+    let sent = activities.into_iter().filter_map(|a| {
+        let track = *uids.get(&a.track)?;
+        let phase = match a.phase {
+            Phase::Resolving => StreamPhaseDto::Resolving,
+            Phase::Fetching => StreamPhaseDto::Fetching,
+            Phase::Failed => StreamPhaseDto::Failed,
+        };
+        Some(StreamActivityDto { track, phase, bytes: a.bytes, total: a.total, reason: a.reason })
+    });
+    Ok(sent.collect())
 }
 
 /// `GET /stream/copies/{copy}?s&exp&sig[&format&max_kbps&offset]`: one chosen copy (the format
@@ -628,7 +639,7 @@ pub async fn stream_copy(
         Err(e) => return e.into_response(),
     };
     let planned = state.svc().library().plan_copy(state.media(), copy, Some(user), q.wish(device)).await;
-    respond(planned, "copy", req, None).await
+    respond(planned, "copy", req).await
 }
 
 impl Signed {
@@ -652,14 +663,9 @@ impl Signed {
     }
 }
 
-async fn respond(
-    planned: Result<playback::Planned, PlaybackError>,
-    what: &'static str,
-    req: Request,
-    watch: Option<chorus_services::stream_status::Watch>,
-) -> Response {
+async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'static str, req: Request) -> Response {
     match planned {
-        Ok(planned) => playback::http::respond(planned, req, watch).await,
+        Ok(planned) => playback::http::respond(planned, req).await,
         Err(PlaybackError::NotFound) => ApiError::NotFound(what).into_response(),
         Err(PlaybackError::Stream(e)) => {
             warn!("no stream from the provider: {e}");

@@ -440,15 +440,10 @@ fn path_key(p: &LibPath) -> String {
     p.as_path().to_string_lossy().into_owned()
 }
 
-/// A tool's hidden entry, by shape: a single leading dot, then a letter, and no spaces
-/// (`.tuna-incoming`, `.stfolder`, `.Trash-1000`). A bare leading dot is not enough: the owner's
-/// library has Metallica's "...And Justice For All", and ".38 Special" is a band.
+/// A tool's hidden entry ([`chorus_domain::name::looks_hidden`]), shared with the downloads,
+/// which never name a file so.
 fn is_hidden(name: &std::ffi::OsStr) -> bool {
-    let Some(n) = name.to_str() else { return false };
-    let mut chars = n.chars();
-    chars.next() == Some('.')
-        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && !n.contains(char::is_whitespace)
+    name.to_str().is_some_and(chorus_domain::name::looks_hidden)
 }
 
 fn is_audio(path: &Path) -> bool {

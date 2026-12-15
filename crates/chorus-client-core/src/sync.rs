@@ -10,8 +10,8 @@
 //! documents and its new cursor are written in one mirror transaction.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{ChangeDto, SyncChange as Change};
@@ -41,11 +41,21 @@ const MAX_ROUNDS: u32 = 4;
 /// offline on the real library is about 60,000 changes; a busy proxy's per-IP rate limit turns
 /// that replay into a long series of 429s.)
 const RESNAPSHOT_OVER: i64 = 2000;
-/// A request that failed with [`Admission::Retry`] (a rate limit, a restarting server, a cut
-/// connection) is asked again this many times, waiting [`RETRY_FIRST`] doubling to [`RETRY_MOST`].
-const RETRIES: u32 = 6;
-const RETRY_FIRST: Duration = Duration::from_millis(250);
-const RETRY_MOST: Duration = Duration::from_secs(5);
+/// But not within this long of the last full copy: a server at work (a scan, the loudness job) can
+/// make changes faster than a phone copies the library, and copying it again for being behind
+/// again would never end. Replaying does.
+const RESNAPSHOT_EVERY: Duration = Duration::from_secs(3600);
+/// A request the server answered with [`Admission::Retry`] (a rate limit, a restart) is asked again
+/// this many times, waiting [`RETRY_FIRST`] doubling to [`RETRY_MOST`]: about a minute in all, a
+/// proxy's usual rate window.
+const RETRIES: u32 = 7;
+const RETRY_FIRST: Duration = Duration::from_millis(500);
+const RETRY_MOST: Duration = Duration::from_secs(30);
+/// One that got no answer: once, for a cut connection. A server that can't be reached is the next
+/// pass's to find, not a minute's wait in this one.
+const RETRIES_UNREACHABLE: u32 = 1;
+/// The longest `Retry-After` waited out in place.
+const RETRY_AFTER_MOST: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Error)]
 pub enum SyncError {
@@ -247,8 +257,28 @@ async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
     }
 }
 
-/// One request, tried again while its failure is [`Admission::Retry`]: backs off from
-/// [`RETRY_FIRST`] doubling to [`RETRY_MOST`]. A page's refetch is a burst of documents and can
+/// How long to wait before asking again after the `tries`-th try failed with `e`; `None`: don't.
+/// The server's `Retry-After` counts when it gave one. `roll` (0 to 1) spreads the waits, so that the
+/// requests refused together don't come back together.
+fn again_in(e: &Failure, tries: u32, roll: f64) -> Option<Duration> {
+    let (most, asked) = match e {
+        Failure::Unreachable(_) => (RETRIES_UNREACHABLE, None),
+        Failure::Status { retry_after, .. } => (RETRIES, *retry_after),
+        Failure::BadUrl(_) | Failure::Decode(_) => (RETRIES, None),
+    };
+    if e.admission() != Admission::Retry || tries >= most {
+        return None;
+    }
+    let own = RETRY_FIRST.saturating_mul(2_u32.saturating_pow(tries)).min(RETRY_MOST);
+    Some(asked.map_or_else(|| own.mul_f64(0.5 + roll), |a| a.min(RETRY_AFTER_MOST) + own.mul_f64(roll)))
+}
+
+/// A random number from 0 to 1 (the first bits of a v4 uuid are random).
+fn roll() -> f64 {
+    f64::from(uuid::Uuid::new_v4().as_fields().0) / f64::from(u32::MAX)
+}
+
+/// One request, tried again as [`again_in`] says. A page's refetch is a burst of documents and can
 /// reach a proxy's per-IP rate limit (429); without this the page failed, its refetches were
 /// thrown away, and the next pass asked for the same cursor again.
 async fn retrying<T, F, Fut>(mut attempt: F) -> Result<T, Failure>
@@ -256,18 +286,16 @@ where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, Failure>>,
 {
-    let mut wait = RETRY_FIRST;
     let mut tries = 0;
     loop {
-        match attempt().await {
-            Err(e) if e.admission() == Admission::Retry && tries < RETRIES => {
-                debug!(error = %e, wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX), "sync: request failed; asking again");
-                tokio::time::sleep(wait).await;
-                wait = (wait * 2).min(RETRY_MOST);
-                tries += 1;
-            }
-            other => return other,
-        }
+        let failed = match attempt().await {
+            Ok(got) => return Ok(got),
+            Err(e) => e,
+        };
+        let Some(wait) = again_in(&failed, tries, roll()) else { return Err(failed) };
+        debug!(error = %failed, ?wait, "sync: request failed; asking again");
+        tokio::time::sleep(wait).await;
+        tries += 1;
     }
 }
 
@@ -300,11 +328,13 @@ pub struct SyncEngine {
     mirror: Mirror,
     list_page: u32,
     progress: Arc<watch::Sender<Option<SnapshotProgress>>>,
+    /// When the last full copy ended (see [`RESNAPSHOT_EVERY`]).
+    copied: Arc<Mutex<Option<Instant>>>,
 }
 
 impl SyncEngine {
     pub fn new(api: Api, mirror: Mirror) -> Self {
-        Self { api, mirror, list_page: LIST_PAGE, progress: Arc::new(watch::channel(None).0) }
+        Self { api, mirror, list_page: LIST_PAGE, progress: Arc::new(watch::channel(None).0), copied: Arc::default() }
     }
 
     /// A running snapshot's progress, page by page (`None` outside a snapshot): what a UI shows
@@ -338,6 +368,11 @@ impl SyncEngine {
         Ok(old.unwrap_or_default().show_hidden != new)
     }
 
+    fn copied_lately(&self) -> bool {
+        let copied = *self.copied.lock().unwrap_or_else(PoisonError::into_inner);
+        copied.is_some_and(|at| at.elapsed() < RESNAPSHOT_EVERY)
+    }
+
     /// Bring the mirror up to date: snapshot if needed, then pull pages until none is left.
     pub async fn pass(&self) -> Result<PassReport, SyncError> {
         let mut report = PassReport::default();
@@ -364,7 +399,7 @@ impl SyncEngine {
             let page = retrying(|| self.api.sync(cursor, PAGE)).await?;
             report.pages += 1;
             let behind = page.latest.saturating_sub(cursor);
-            let far_behind = page.more && behind > RESNAPSHOT_OVER;
+            let far_behind = page.more && behind > RESNAPSHOT_OVER && !self.copied_lately();
             if page.reset || far_behind {
                 let from = if page.reset {
                     info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
@@ -498,6 +533,9 @@ impl SyncEngine {
         self.progress.send_replace(Some(SnapshotProgress::default()));
         let done = self.copy_everything(start).await;
         self.progress.send_replace(None);
+        if done.is_ok() {
+            *self.copied.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        }
         done
     }
 
@@ -704,7 +742,29 @@ mod tests {
     }
 
     fn busy(status: reqwest::StatusCode) -> Failure {
-        Failure::Status { status, message: String::new() }
+        Failure::Status { status, message: String::new(), retry_after: None }
+    }
+
+    /// Review 2026-12-15 (backend R5): `Retry-After` was not read, and requests refused together came
+    /// back together.
+    #[test]
+    fn the_wait_is_what_the_server_asked_and_never_in_step() {
+        let asked = |secs| Failure::Status {
+            status: reqwest::StatusCode::TOO_MANY_REQUESTS,
+            message: String::new(),
+            retry_after: Some(Duration::from_secs(secs)),
+        };
+        assert_eq!(again_in(&asked(20), 0, 0.0), Some(Duration::from_secs(20)));
+        assert!(again_in(&asked(20), 0, 1.0) > again_in(&asked(20), 0, 0.0), "spread, never sooner than asked");
+        assert_eq!(again_in(&asked(3600), 0, 0.0), Some(RETRY_AFTER_MOST));
+        let own = busy(reqwest::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(again_in(&own, 0, 0.0), Some(RETRY_FIRST / 2));
+        assert_eq!(again_in(&own, 0, 1.0), Some(RETRY_FIRST * 3 / 2));
+        let whole: Duration = (0..RETRIES).filter_map(|t| again_in(&own, t, 0.5)).sum();
+        assert!(whole >= Duration::from_secs(60), "a minute's rate window is outlasted: {whole:?}");
+        assert_eq!(again_in(&own, RETRIES, 0.5), None);
+        let rolls: Vec<f64> = (0..50).map(|_| roll()).collect();
+        assert!(rolls.iter().all(|r| (0.0..=1.0).contains(r)) && rolls.iter().any(|r| (r - rolls[0]).abs() > 0.01));
     }
 
     #[tokio::test(start_paused = true)]

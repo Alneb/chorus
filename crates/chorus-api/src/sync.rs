@@ -21,7 +21,7 @@
 //!
 //! **Curators** (design/API-CURATION.md) also get the review inbox's open count (on connect, and
 //! re-checked after every commit and every ping, sent only when it changed) and a requested scan's
-//! progress as it goes.
+//! progress as it goes. Downloads and loading streams come from [`Feeds`].
 
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -51,6 +51,7 @@ use tracing::{debug, warn};
 use utoipa::IntoParams;
 use uuid::Uuid;
 
+use crate::feeds::Feeds;
 use crate::service_call::internal;
 use crate::{ApiError, ApiState, Authed, Principal, principal};
 
@@ -241,6 +242,7 @@ async fn push_loop(
     send(&mut socket, &Push::Sync(SyncPush::Hello { latest: pushed })).await?;
     let mut curation = Curation { open: None, scans: state.scans.subscribe() };
     curation.refresh(&mut socket, state, &who).await?;
+    let mut feeds = Feeds::new(state);
     let mut ping = interval(PING_EVERY);
     let mut checked = Instant::now();
     let mut heard = Instant::now();
@@ -269,6 +271,7 @@ async fn push_loop(
                     send(&mut socket, &Push::Sync(SyncPush::Scan { progress })).await?;
                 }
             }
+            push = feeds.next(state, &who) => send(&mut socket, &Push::Sync(push)).await?,
             _ = ping.tick() => {
                 if heard.elapsed() >= SILENT_LIMIT {
                     return Err("client silent");
