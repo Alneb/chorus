@@ -1089,7 +1089,7 @@
             }
           },
           "400": {
-            "description": "a value out of range, or a playlist folder that does not exist",
+            "description": "a value out of range, a playlist or download folder that does not exist, or a download pattern that is not one",
             "content": {
               "application/json": {
                 "schema": {
@@ -3997,7 +3997,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "The songs asked for, whoever asked, the last first.",
+        "summary": "The queue with the song being fetched now, then the history and the failures.",
         "operationId": "downloads",
         "responses": {
           "200": {
@@ -4034,7 +4034,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Fetch these songs into the library as files, in the background.",
+        "summary": "Fetch these songs into the library as files, in the background. Asking again for a failed\nor finished one tries it again.",
         "operationId": "ask_downloads",
         "requestBody": {
           "content": {
@@ -4096,12 +4096,120 @@
         ]
       }
     },
+    "/api/downloads/clear": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Take the finished downloads of one kind off the list: `done` (the history) or `failed`.",
+        "operationId": "clear_downloads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearDownloads"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`waiting`: how many went",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadsAsked"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/downloads/preview": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Where a download pattern would put a song (an example), or why it can't be used.",
+        "operationId": "preview_download_pattern",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewPattern"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternPreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/downloads/{id}": {
       "delete": {
         "tags": [
           "curation"
         ],
-        "summary": "Take a song off the list. A file it already became stays.",
+        "summary": "Take a song off the list; one being fetched now stops. A file it already became stays.",
         "operationId": "forget_download",
         "parameters": [
           {
@@ -12427,6 +12535,54 @@
         ]
       }
     },
+    "/api/streams": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`GET /api/streams`: what each playing stream is doing now — resolving at its provider,\nfetching its bytes, or why it failed (the player's waiting words).",
+        "operationId": "streams",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/sync": {
       "get": {
         "tags": [
@@ -14345,6 +14501,17 @@
           "recordings"
         ],
         "properties": {
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadFormat",
+                "description": "What the files are made as; left out: the server's setting when their turn comes."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recordings": {
             "type": "array",
             "items": {
@@ -14613,6 +14780,20 @@
             "type": "string"
           }
         }
+      },
+      "ClearDownloads": {
+        "type": "object",
+        "description": "`POST /api/downloads/clear`: take the finished ones of a kind off the list.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/DownloadStateDto",
+            "description": "`done` (the history) or `failed`."
+          }
+        },
+        "additionalProperties": false
       },
       "ClientMsg": {
         "oneOf": [
@@ -16151,12 +16332,51 @@
             "type": "integer",
             "format": "int64"
           },
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "finished_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its last try ended."
+          },
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadFormat",
+                "description": "What it is made as; `None`: the server's setting."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A waiting one's turn (after a failed try, when it is tried again)."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the file went, relative to its library directory."
+          },
           "reason": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Why the last try failed."
+            "description": "Why the last try failed (a waiting one is tried again at `next_at`)."
           },
           "recording": {
             "$ref": "#/components/schemas/RecordingUid"
@@ -16177,6 +16397,52 @@
           }
         }
       },
+      "DownloadFormat": {
+        "type": "string",
+        "enum": [
+          "original",
+          "opus",
+          "m4a",
+          "mp3"
+        ]
+      },
+      "DownloadNowDto": {
+        "type": "object",
+        "description": "The song being fetched now.",
+        "required": [
+          "recording",
+          "step",
+          "bytes",
+          "started_at"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes so far of this step's file.",
+            "minimum": 0
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingUid"
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "step": {
+            "$ref": "#/components/schemas/DownloadStepDto"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The whole, when known.",
+            "minimum": 0
+          }
+        }
+      },
       "DownloadStateDto": {
         "type": "string",
         "enum": [
@@ -16184,6 +16450,16 @@
           "filed",
           "done",
           "failed"
+        ]
+      },
+      "DownloadStepDto": {
+        "type": "string",
+        "description": "How far the song being fetched is.",
+        "enum": [
+          "resolving",
+          "fetching",
+          "converting",
+          "filing"
         ]
       },
       "DownloadsAsked": {
@@ -16207,12 +16483,27 @@
           "items"
         ],
         "properties": {
+          "format": {
+            "$ref": "#/components/schemas/DownloadFormat",
+            "description": "What a download is made as when it doesn't say."
+          },
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DownloadDto"
             },
-            "description": "The last asked for first."
+            "description": "Those waiting in their turn's order, then the rest, the last ended first."
+          },
+          "now": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadNowDto",
+                "description": "The one being fetched at this moment."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "read_only": {
             "type": "boolean",
@@ -20634,6 +20925,32 @@
           }
         }
       },
+      "PatternPreview": {
+        "type": "object",
+        "properties": {
+          "example": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An example song's file, relative to the download folder; `None` when the pattern is\nrefused (see `problem`)."
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder the paths start in (absolute, on the server), when there is one."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the pattern can't be used."
+          }
+        }
+      },
       "PendingPairing": {
         "type": "object",
         "description": "A pairing waiting for a decision.",
@@ -21599,6 +21916,31 @@
           }
         ],
         "description": "What a copy rule prefers among a track's copies."
+      },
+      "PreviewPattern": {
+        "type": "object",
+        "description": "`POST /api/downloads/preview`: where a pattern would put a song.",
+        "properties": {
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadFormat",
+                "description": "`None`: the server's setting."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None`: the default pattern."
+          }
+        },
+        "additionalProperties": false
       },
       "PrimaryType": {
         "type": "string",
@@ -23821,7 +24163,10 @@
           "playlist_dir",
           "library_read_only",
           "playlist_import_at_scan",
-          "stream_cache_gb"
+          "stream_cache_gb",
+          "download_dir",
+          "download_pattern",
+          "download_format"
         ]
       },
       "ServerSettingsDto": {
@@ -23834,6 +24179,28 @@
           "playlist_import_at_scan"
         ],
         "properties": {
+          "download_dir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder songs are downloaded into (absolute, inside a library directory); `null` is the\nfirst library directory."
+          },
+          "download_format": {
+            "$ref": "#/components/schemas/DownloadFormat",
+            "description": "What a downloaded song is made as; `original` keeps the stream as it is."
+          },
+          "download_pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where in it each download goes: a name pattern (TAGS-AND-RENAMER.md §Name patterns);\n`null` is `download_pattern_default`."
+          },
+          "download_pattern_default": {
+            "type": "string",
+            "description": "The pattern in force while `download_pattern` is `null`."
+          },
           "library_read_only": {
             "type": "boolean",
             "description": "Read-only library mode: chorus writes nothing under a library directory (the playlist\nfile mirror pauses; scans and playlist imports still read). `chorusd serve\n--read-only-library` turns it on and locks it (see `locked`)."
@@ -23900,6 +24267,30 @@
         "type": "object",
         "description": "A change to some server settings: a field left out stays as it is; `playlist_dir: null`\nunsets the playlist folder.",
         "properties": {
+          "download_dir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An existing folder inside a library directory; `null` unsets it."
+          },
+          "download_format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "download_pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Checked (400 with the reason); `null` goes back to the default."
+          },
           "library_read_only": {
             "type": [
               "boolean",
@@ -24147,7 +24538,7 @@
             ]
           }
         ],
-        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, or an optional path (`null` = unset)."
+        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, or an optional text (`null` = unset): a path, a name pattern or a choice,\nby key."
       },
       "Shelf": {
         "oneOf": [
@@ -25420,6 +25811,45 @@
           }
         }
       },
+      "StreamActivityDto": {
+        "type": "object",
+        "description": "One stream on the server.",
+        "required": [
+          "track",
+          "phase",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes fetched so far (of this response or the stream).",
+            "minimum": 0
+          },
+          "phase": {
+            "$ref": "#/components/schemas/StreamPhaseDto"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed (kept briefly so a player that saw the error can read it)."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The whole stream's length, when the provider said it.",
+            "minimum": 0
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackUid"
+          }
+        }
+      },
       "StreamLookup": {
         "type": "string",
         "enum": [
@@ -25427,6 +25857,15 @@
           "unsure",
           "no_result",
           "no_name",
+          "failed"
+        ]
+      },
+      "StreamPhaseDto": {
+        "type": "string",
+        "description": "Where a stream is.",
+        "enum": [
+          "resolving",
+          "fetching",
           "failed"
         ]
       },
@@ -25443,6 +25882,21 @@
           },
           "wifi": {
             "$ref": "#/components/schemas/Quality"
+          }
+        }
+      },
+      "StreamsDto": {
+        "type": "object",
+        "description": "`GET /api/streams`: the streams running now and recent failures.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StreamActivityDto"
+            }
           }
         }
       },

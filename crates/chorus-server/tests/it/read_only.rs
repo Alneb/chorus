@@ -85,7 +85,7 @@ async fn a_read_only_library_is_byte_identical_after_scan_import_and_edits() {
     mirror_pass(&store).await;
     assert!(matches!(sync_configured(&store).await, Err(SyncError::ReadOnlyLibrary)));
     let elsewhere = lib.join("Elsewhere");
-    set(&store, ServerSettingKey::PlaylistDir, SettingValue::Path(Some(elsewhere.to_string_lossy().into_owned())))
+    set(&store, ServerSettingKey::PlaylistDir, SettingValue::Text(Some(elsewhere.to_string_lossy().into_owned())))
         .await;
     mirror_pass(&store).await;
     // A second scan: the import finds the same file unchanged.

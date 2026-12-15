@@ -79,6 +79,10 @@ const NO_COMMAND: &[(&str, &str)] = &[
     ("admin_log", "the running server's log: the shell reads the log itself"),
     ("admin_storage", "`du` on the data directory"),
     ("admin_empty_cache", "`rm` in the cache directory (caches may be deleted at any time)"),
+    (
+        "preview_download_pattern",
+        "the Server page's live preview while typing; `chorusd settings set download_pattern` checks the pattern",
+    ),
     ("set_lastfm_app", "admin is browser-only"),
 ];
 

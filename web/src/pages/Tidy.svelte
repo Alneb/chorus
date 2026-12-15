@@ -6,7 +6,6 @@
   import PageHead from "../lib/ui/PageHead.svelte";
   import Changes from "../lib/ui/tidy/Changes.svelte";
   import Credits from "../lib/ui/tidy/Credits.svelte";
-  import Downloads from "../lib/ui/tidy/Downloads.svelte";
   import Questions from "../lib/ui/tidy/Questions.svelte";
   import Sources from "../lib/ui/tidy/Sources.svelte";
   const { tab }: { tab: TidyTab } = $props();
@@ -27,7 +26,6 @@
   </nav>
   {#if tab === "todo"}
     <section aria-label="Questions"><Questions /></section>
-    <section aria-label="Downloads"><Downloads /></section>
   {:else if tab === "changes"}
     <p class="soft">Everything chorus or a person changed in the library, newest first. Each change can be taken back.</p>
     <Changes />

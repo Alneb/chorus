@@ -78,6 +78,25 @@ Plexamp and Symfonium keep per-network quality on the client (the Wi-Fi/mobile s
 `stream_cache_gb` (number, 0–100000, default 25): how many GB of streamed songs the server keeps
 ([DISCOVERY](DISCOVERY.md) §7). 0 keeps nothing new. Pinned songs are outside it. A change counts at once.
 
+## Downloads (built in session 020)
+The owner's choices (2026-12-14): the destination is a setting — a folder and a name pattern with a
+preview — and the Downloads page shows the queue with progress and cancel, history and failures with
+their reason and retry, whole albums and playlists, and a format choice that states its cost.
+- **`download_dir`**: an absolute folder inside a library directory, or `null` for the first one.
+  The API refuses a path outside the library directories (400 with the reason).
+- **`download_pattern`**: a name pattern (`chorus_domain::naming::NamePattern`; grammar and fields in
+  [TAGS-AND-RENAMER.md](TAGS-AND-RENAMER.md)); `null` uses the default
+  `{source}/{albumartist}/{album}[ ({year})]/[{disc}-][{track:02} ]{title}`, also shown as
+  `download_pattern_default` so the form can offer it as a placeholder. An invalid pattern is refused
+  with 400 and the reason. `POST /api/downloads/preview` (`PreviewPattern`) returns an example path
+  or the problem for a pattern/format (used by the Server page's live preview).
+- **`download_format`**: `original` (default), `opus`, `m4a`, `mp3`; what a download is made as when
+  its request names none, and the default shown on the Downloads page. The UI shows each format's
+  cost (never re-encoded vs re-encoded at 160/256/320 kbps).
+- All three are in `ServerSettingsDto`/`ServerSettingsPatch`, journaled, undoable and applied to the
+  next download (each new ask reads the settings when its turn comes). The Server → Settings page
+  edits them and previews the pattern.
+
 ## Slice 5: read-only library mode, and playlist import at scan time (built in session 012)
 
 The owner (session 010): **a real read-only mode that disables every write to the library
@@ -207,3 +226,4 @@ _Updated in session-012 — 2026-12-10 (the art cache beside the transcode cache
 _Updated in session-012 — 2026-12-10 (`--read-only-library` locks the mode: `server_setting_lock`, 409, open question 2 closed)._
 _Updated in session-012 — 2026-12-10 (question 1 answered: scanned playlists stay the oldest admin's, and can be handed over)._
 _Updated after session-017 — 2026-12-13 (admin no longer browser-only)._
+_Updated in session-020 — 2026-12-14 (download folder, name pattern with preview, and format settings)._

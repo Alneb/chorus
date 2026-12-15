@@ -18,6 +18,14 @@ impl Api {
         self.send(Method::PATCH, "api/admin/settings", Some(patch)).await
     }
 
+    /// Where a download pattern would put an example song, or why it can't be used (admins).
+    pub async fn preview_download_pattern(
+        &self,
+        body: &chorus_wire::downloads::PreviewPattern,
+    ) -> Result<chorus_wire::downloads::PatternPreview, Failure> {
+        self.send(Method::POST, "api/downloads/preview", Some(body)).await
+    }
+
     /// The server at a glance (admins; docs/design/SERVER-PAGE.md).
     pub async fn admin_overview(&self) -> Result<chorus_wire::status::ServerOverview, Failure> {
         self.get("api/admin/overview").await

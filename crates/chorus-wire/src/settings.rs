@@ -67,6 +67,20 @@ pub struct ServerSettingsDto {
     /// loves or has in a playlist are kept besides.
     #[serde(default)]
     pub stream_cache_gb: u32,
+    /// The folder songs are downloaded into (absolute, inside a library directory); `null` is the
+    /// first library directory.
+    #[serde(default)]
+    pub download_dir: Option<String>,
+    /// Where in it each download goes: a name pattern (TAGS-AND-RENAMER.md §Name patterns);
+    /// `null` is `download_pattern_default`.
+    #[serde(default)]
+    pub download_pattern: Option<String>,
+    /// The pattern in force while `download_pattern` is `null`.
+    #[serde(default)]
+    pub download_pattern_default: String,
+    /// What a downloaded song is made as; `original` keeps the stream as it is.
+    #[serde(default)]
+    pub download_format: chorus_domain::download::DownloadFormat,
     /// Settings a start flag holds: a change away from their value answers 409 until the
     /// server restarts without the flag. Show them disabled, naming the flag.
     #[serde(default)]
@@ -108,6 +122,14 @@ pub struct ServerSettingsPatch {
     pub playlist_import_at_scan: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream_cache_gb: Option<u32>,
+    /// An existing folder inside a library directory; `null` unsets it.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub download_dir: Option<Option<String>>,
+    /// Checked (400 with the reason); `null` goes back to the default.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub download_pattern: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_format: Option<chorus_domain::download::DownloadFormat>,
 }
 
 /// One change to the server settings.

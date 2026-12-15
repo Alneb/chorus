@@ -68,7 +68,10 @@ struct Inner {
     pre_resolve: std::sync::atomic::AtomicBool,
     /// Wakes the search for saved albums' songs (`whole/save.rs`).
     saves: Arc<tokio::sync::Notify>,
-    downloads: Arc<tokio::sync::Notify>,
+    /// The downloads' wake-up and the one being fetched (`crate::downloads`).
+    downloads: crate::downloads::Board,
+    /// The streams being fetched now, for the player's waiting words (`crate::stream_status`).
+    streams: crate::stream_status::Board,
 }
 
 /// A provider's stream, kept on the way when this server keeps them.
@@ -127,7 +130,17 @@ impl Discover {
 
     /// Notified when songs were asked to be fetched into the library.
     pub fn downloads_wake(&self) -> Arc<tokio::sync::Notify> {
-        self.inner.downloads.clone()
+        self.inner.downloads.wake()
+    }
+
+    /// The song being fetched into the library now.
+    pub fn downloads_board(&self) -> &crate::downloads::Board {
+        &self.inner.downloads
+    }
+
+    /// The streams playing now, and recent failures.
+    pub fn streams_board(&self) -> &crate::stream_status::Board {
+        &self.inner.streams
     }
 
     pub fn new(providers: Vec<Arc<dyn StreamProvider>>, extractor: Option<Extractor>) -> Self {
@@ -153,7 +166,8 @@ impl Discover {
                 kept: OnceLock::new(),
                 pre_resolve: std::sync::atomic::AtomicBool::new(false),
                 saves: Arc::default(),
-                downloads: Arc::default(),
+                downloads: crate::downloads::Board::default(),
+                streams: crate::stream_status::Board::default(),
             }),
         }
     }

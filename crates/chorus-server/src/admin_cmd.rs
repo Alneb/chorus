@@ -20,9 +20,11 @@ pub enum SettingsCmd {
     /// `chorusd serve` start's flags (`--read-only-library`) is refused until a start without it.
     Set {
         /// outbox_interval_secs | playlist_sync_secs | playlist_dir | library_read_only |
-        /// playlist_import_at_scan | stream_cache_gb
+        /// playlist_import_at_scan | stream_cache_gb | download_dir | download_pattern |
+        /// download_format
         key: String,
-        /// A number, or for playlist_dir an existing absolute folder (`none` unsets it).
+        /// A number, a flag, for playlist_dir and download_dir an existing absolute folder, a
+        /// name pattern, or a format (`none` unsets it).
         value: String,
         /// The admin the change is recorded as.
         #[arg(long, default_value = "owner")]
@@ -152,7 +154,9 @@ pub async fn settings(store: &Store, cmd: SettingsCmd) -> anyhow::Result<()> {
                 format!("unknown setting `{key}`; use one of {}", all.join(", "))
             })?;
             let value = SettingValue::parse_for(k, &value)?;
-            if let SettingValue::Path(Some(d)) = &value {
+            if let SettingValue::Text(Some(d)) = &value
+                && k.is_folder()
+            {
                 anyhow::ensure!(std::path::Path::new(d).is_dir(), "`{d}` is not an existing directory");
             }
             let actor = admin(store, &by).await?;

@@ -2,6 +2,8 @@
 //! `user_setting` (a missing row is the default), mirrored to every device of the user.
 
 use crate::catalog::HiddenRows;
+use crate::download::DownloadFormat;
+use crate::naming::{NamePattern, PatternError};
 
 crate::wire_enum! {
     /// A setting's key (`user_setting.key`; checked here, not by the schema: audit answer 1).
@@ -68,6 +70,13 @@ crate::wire_enum! {
         PlaylistImportAtScan = "playlist_import_at_scan",
         /// GB of songs played from providers kept on the server; 0 keeps none (DISCOVERY.md §7).
         StreamCacheGb = "stream_cache_gb",
+        /// The folder downloads go into, inside a library directory; unset is the first library
+        /// directory itself (DISCOVERY.md §7).
+        DownloadDir = "download_dir",
+        /// Where in it a download goes ([`NamePattern`]); unset is [`crate::download::DEFAULT_PATTERN`].
+        DownloadPattern = "download_pattern",
+        /// What a download is made as ([`DownloadFormat`]).
+        DownloadFormat = "download_format",
     }
 }
 
@@ -138,14 +147,15 @@ impl SettingLock {
 }
 
 /// One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
-/// a flag, a number, or an optional path (`null` = unset).
+/// a flag, a number, or an optional text (`null` = unset): a path, a name pattern or a choice,
+/// by key.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(untagged)]
 pub enum SettingValue {
     Flag(bool),
     Number(u32),
-    Path(Option<String>),
+    Text(Option<String>),
 }
 
 impl std::fmt::Display for SettingValue {
@@ -153,8 +163,8 @@ impl std::fmt::Display for SettingValue {
         match self {
             Self::Flag(b) => write!(f, "{b}"),
             Self::Number(n) => write!(f, "{n}"),
-            Self::Path(Some(p)) => f.write_str(p),
-            Self::Path(None) => f.write_str("(unset)"),
+            Self::Text(Some(p)) => f.write_str(p),
+            Self::Text(None) => f.write_str("(unset)"),
         }
     }
 }
@@ -164,16 +174,28 @@ impl std::fmt::Display for SettingValue {
 enum ValueKind {
     Flag,
     Number,
+    /// An absolute folder on the server.
     Path,
+    /// A [`NamePattern`].
+    Pattern,
+    /// One of a [`crate::wire_enum!`]'s names.
+    Choice,
 }
 
 impl ServerSettingKey {
     const fn kind(self) -> ValueKind {
         match self {
             Self::OutboxIntervalSecs | Self::PlaylistSyncSecs | Self::StreamCacheGb => ValueKind::Number,
-            Self::PlaylistDir => ValueKind::Path,
+            Self::PlaylistDir | Self::DownloadDir => ValueKind::Path,
             Self::LibraryReadOnly | Self::PlaylistImportAtScan => ValueKind::Flag,
+            Self::DownloadPattern => ValueKind::Pattern,
+            Self::DownloadFormat => ValueKind::Choice,
         }
+    }
+
+    /// The key holds a folder on the server, which has to exist when it is set.
+    pub const fn is_folder(self) -> bool {
+        matches!(self.kind(), ValueKind::Path)
     }
 
     /// The refusal of a value of the wrong kind for this key.
@@ -182,13 +204,14 @@ impl ServerSettingKey {
             ValueKind::Flag => BadSetting::NotAFlag(self),
             ValueKind::Number => BadSetting::NotANumber(self),
             ValueKind::Path => BadSetting::NotAPath(self),
+            ValueKind::Pattern | ValueKind::Choice => BadSetting::NotText(self),
         }
     }
 }
 
 impl SettingValue {
     /// A value typed on a command line for `key`: a flag (`true`/`false`, `on`/`off`), a
-    /// number, or a path (`none` unsets it).
+    /// number, or a text (`none` unsets it).
     ///
     /// # Errors
     /// Text that isn't a flag or a number for such a key.
@@ -200,7 +223,9 @@ impl SettingValue {
                 _ => Err(BadSetting::NotAFlag(key)),
             },
             ValueKind::Number => text.parse().map(Self::Number).map_err(|_| BadSetting::NotANumber(key)),
-            ValueKind::Path => Ok(Self::Path(Some(text).filter(|t| !t.is_empty() && *t != "none").map(str::to_owned))),
+            ValueKind::Path | ValueKind::Pattern | ValueKind::Choice => {
+                Ok(Self::Text(Some(text).filter(|t| !t.is_empty() && *t != "none").map(str::to_owned)))
+            }
         }
     }
 }
@@ -214,6 +239,12 @@ pub enum BadSetting {
     NotANumber(ServerSettingKey),
     #[error("{0} takes a path or null")]
     NotAPath(ServerSettingKey),
+    #[error("{0} takes a text or null")]
+    NotText(ServerSettingKey),
+    #[error("download_pattern: {0}")]
+    Pattern(PatternError),
+    #[error("{key} takes one of {choices}")]
+    NotAChoice { key: ServerSettingKey, choices: String },
     #[error("{0}")]
     OutOfRange(&'static str),
 }
@@ -233,6 +264,11 @@ pub struct ServerSettings {
     pub playlist_import_at_scan: bool,
     /// 0 keeps no streams. Songs people keep are not counted.
     pub stream_cache_gb: u32,
+    /// Absolute, inside a library directory; `None` = the first library directory.
+    pub download_dir: Option<String>,
+    /// `None` = [`crate::download::DEFAULT_PATTERN`].
+    pub download_pattern: Option<NamePattern>,
+    pub download_format: DownloadFormat,
 }
 
 impl Default for ServerSettings {
@@ -244,21 +280,53 @@ impl Default for ServerSettings {
             library_writes: LibraryWrites::Allowed,
             playlist_import_at_scan: true,
             stream_cache_gb: 25,
+            download_dir: None,
+            download_pattern: None,
+            download_format: DownloadFormat::Original,
         }
     }
 }
 
+/// A download pattern from its stored text.
+fn pattern(text: Option<String>) -> Result<Option<NamePattern>, BadSetting> {
+    text.map(|t| NamePattern::parse(&t)).transpose().map_err(BadSetting::Pattern)
+}
+
+/// A download format from its stored name (`None`: the default).
+fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
+    text.map_or(Ok(DownloadFormat::default()), |t| {
+        DownloadFormat::parse(t).ok_or_else(|| BadSetting::NotAChoice {
+            key: ServerSettingKey::DownloadFormat,
+            choices: DownloadFormat::ALL.iter().map(|f| f.as_str()).collect::<Vec<_>>().join(", "),
+        })
+    })
+}
+
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 6] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 9] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(self.playlist_sync_secs)),
-            (ServerSettingKey::PlaylistDir, SettingValue::Path(self.playlist_dir.clone())),
+            (ServerSettingKey::PlaylistDir, SettingValue::Text(self.playlist_dir.clone())),
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(self.library_writes.is_read_only())),
             (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(self.playlist_import_at_scan)),
             (ServerSettingKey::StreamCacheGb, SettingValue::Number(self.stream_cache_gb)),
+            (ServerSettingKey::DownloadDir, SettingValue::Text(self.download_dir.clone())),
+            (
+                ServerSettingKey::DownloadPattern,
+                SettingValue::Text(self.download_pattern.as_ref().map(|p| p.as_str().to_owned())),
+            ),
+            (ServerSettingKey::DownloadFormat, SettingValue::Text(Some(self.download_format.as_str().to_owned()))),
         ]
+    }
+
+    /// The pattern downloads are placed by.
+    pub fn download_pattern(&self) -> NamePattern {
+        self.download_pattern.clone().unwrap_or_else(|| {
+            NamePattern::parse(crate::download::DEFAULT_PATTERN)
+                .unwrap_or_else(|e| unreachable!("the default pattern is checked by a test: {e}"))
+        })
     }
 
     /// Set one value by key.
@@ -269,12 +337,15 @@ impl ServerSettings {
         match (key, value) {
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => self.outbox_interval_secs = n,
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => self.playlist_sync_secs = n,
-            (ServerSettingKey::PlaylistDir, SettingValue::Path(p)) => self.playlist_dir = p,
+            (ServerSettingKey::PlaylistDir, SettingValue::Text(p)) => self.playlist_dir = p,
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
                 self.library_writes = LibraryWrites::from_read_only(b);
             }
             (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => self.playlist_import_at_scan = b,
             (ServerSettingKey::StreamCacheGb, SettingValue::Number(n)) => self.stream_cache_gb = n,
+            (ServerSettingKey::DownloadDir, SettingValue::Text(p)) => self.download_dir = p,
+            (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => self.download_pattern = pattern(t)?,
+            (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => self.download_format = format(t.as_deref())?,
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(())
@@ -296,12 +367,18 @@ impl ServerSettings {
         {
             return Some("playlist_dir is an absolute path, or null");
         }
+        if let Some(d) = &self.download_dir
+            && (!d.starts_with('/') || d.len() < 2)
+        {
+            return Some("download_dir is an absolute path, or null");
+        }
         None
     }
 }
 
 /// A change to some server settings: `None` leaves a setting as it is; `playlist_dir:
-/// Some(None)` unsets it. Every key has a field, so the admin page can set any of them.
+/// Some(None)` unsets it (and so for the other optional texts). Every key has a field, so the
+/// admin page can set any of them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerSettingsPatch {
     pub outbox_interval_secs: Option<u32>,
@@ -310,6 +387,10 @@ pub struct ServerSettingsPatch {
     pub library_writes: Option<LibraryWrites>,
     pub playlist_import_at_scan: Option<bool>,
     pub stream_cache_gb: Option<u32>,
+    pub download_dir: Option<Option<String>>,
+    /// As typed; checked when it is applied.
+    pub download_pattern: Option<Option<String>>,
+    pub download_format: Option<DownloadFormat>,
 }
 
 impl ServerSettingsPatch {
@@ -322,12 +403,17 @@ impl ServerSettingsPatch {
         match (key, value) {
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => p.outbox_interval_secs = Some(n),
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => p.playlist_sync_secs = Some(n),
-            (ServerSettingKey::PlaylistDir, SettingValue::Path(d)) => p.playlist_dir = Some(d),
+            (ServerSettingKey::PlaylistDir, SettingValue::Text(d)) => p.playlist_dir = Some(d),
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
                 p.library_writes = Some(LibraryWrites::from_read_only(b));
             }
             (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => p.playlist_import_at_scan = Some(b),
             (ServerSettingKey::StreamCacheGb, SettingValue::Number(n)) => p.stream_cache_gb = Some(n),
+            (ServerSettingKey::DownloadDir, SettingValue::Text(d)) => p.download_dir = Some(d),
+            (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => p.download_pattern = Some(t),
+            (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => {
+                p.download_format = Some(format(t.as_deref())?);
+            }
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(p)
@@ -336,7 +422,7 @@ impl ServerSettingsPatch {
     /// Apply to `settings`.
     ///
     /// # Errors
-    /// Never today (every field has its kind); kept fallible like [`ServerSettings::set`].
+    /// A download pattern that isn't one.
     pub fn apply(self, settings: &mut ServerSettings) -> Result<(), BadSetting> {
         for (key, value) in self.entries() {
             if let Some(v) = value {
@@ -346,14 +432,18 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 6] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 9] {
+        let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
             (ServerSettingKey::PlaylistSyncSecs, self.playlist_sync_secs.map(SettingValue::Number)),
-            (ServerSettingKey::PlaylistDir, self.playlist_dir.map(SettingValue::Path)),
+            (ServerSettingKey::PlaylistDir, self.playlist_dir.map(SettingValue::Text)),
             (ServerSettingKey::LibraryReadOnly, self.library_writes.map(|w| SettingValue::Flag(w.is_read_only()))),
             (ServerSettingKey::PlaylistImportAtScan, self.playlist_import_at_scan.map(SettingValue::Flag)),
             (ServerSettingKey::StreamCacheGb, self.stream_cache_gb.map(SettingValue::Number)),
+            (ServerSettingKey::DownloadDir, self.download_dir.map(SettingValue::Text)),
+            (ServerSettingKey::DownloadPattern, self.download_pattern.map(SettingValue::Text)),
+            (ServerSettingKey::DownloadFormat, self.download_format.map(format)),
         ]
     }
 }
@@ -387,7 +477,7 @@ mod tests {
         let back: SettingValue = serde_json::from_str("true").unwrap();
         assert_eq!(back, SettingValue::Flag(true));
         let unset: SettingValue = serde_json::from_str("null").unwrap();
-        assert_eq!(unset, SettingValue::Path(None));
+        assert_eq!(unset, SettingValue::Text(None));
         let n: SettingValue = serde_json::from_str("60").unwrap();
         assert_eq!(n, SettingValue::Number(60));
     }
@@ -420,5 +510,31 @@ mod tests {
             ServerSettingsPatch::one(ServerSettingKey::PlaylistImportAtScan, SettingValue::Number(1)),
             Err(BadSetting::NotAFlag(ServerSettingKey::PlaylistImportAtScan))
         );
+    }
+
+    #[test]
+    fn the_download_settings_check_their_pattern_and_format() {
+        let mut s = ServerSettings::default();
+        assert_eq!(s.download_pattern().as_str(), crate::download::DEFAULT_PATTERN);
+        let mine = "Downloads/{artist}/{title}";
+        s.set(ServerSettingKey::DownloadPattern, SettingValue::Text(Some(mine.into()))).unwrap();
+        assert_eq!(s.download_pattern().as_str(), mine);
+        let bad = s.set(ServerSettingKey::DownloadPattern, SettingValue::Text(Some("{artist}/../{title}".into())));
+        assert!(matches!(bad, Err(BadSetting::Pattern(PatternError::DotFolder))), "{bad:?}");
+        s.set(ServerSettingKey::DownloadPattern, SettingValue::Text(None)).unwrap();
+        assert_eq!(s.download_pattern().as_str(), crate::download::DEFAULT_PATTERN, "unset is the default again");
+        s.set(ServerSettingKey::DownloadFormat, SettingValue::Text(Some("opus".into()))).unwrap();
+        assert_eq!(s.download_format, DownloadFormat::Opus);
+        let wrong = s.set(ServerSettingKey::DownloadFormat, SettingValue::Text(Some("flac".into())));
+        assert!(wrong.unwrap_err().to_string().contains("original, opus, m4a, mp3"));
+        // every key round-trips through its stored value
+        let mut back = ServerSettings::default();
+        for (key, value) in s.entries() {
+            back.set(key, value).unwrap();
+        }
+        assert_eq!(back, s);
+        assert!(ServerSettingKey::DownloadDir.is_folder() && !ServerSettingKey::DownloadPattern.is_folder());
+        s.download_dir = Some("music".into());
+        assert_eq!(s.invalid(), Some("download_dir is an absolute path, or null"));
     }
 }

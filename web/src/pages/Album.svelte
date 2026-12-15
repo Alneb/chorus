@@ -3,6 +3,7 @@
   import { changes } from "../lib/changes.svelte";
   import { curation } from "../lib/curation.svelte";
   import { album, artist, edition, fullAlbum, groupInfo, type Track } from "../lib/data";
+  import { FORMAT_ORDER, formatOf } from "../lib/downloads";
   import { count, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { downloadAlbum, onFile, playListed, saveAlbum, type Listed } from "../lib/found";
@@ -30,6 +31,7 @@
   const whole = async (): Promise<{ kind: "release_group"; id: Schemas["ReleaseGroupUid"] }> => ({ kind: "release_group", id: (await edition(id)).edition.group });
   /** Every song of the album, once known: Play and Shuffle take those that aren't here too. */
   let listed: { of: typeof id; tracks: readonly Listed[] } | undefined = $state.raw();
+  let format: Schemas["DownloadFormat"] | "default" = $state("default");
   const partly = $derived(listed?.of === id && !listed.tracks.every(onFile) ? listed.tracks : undefined);
   function start(ids: readonly Track["id"][], shuffled: boolean): void {
     if (partly !== undefined) notices.attempt(playListed(partly, shuffled));
@@ -79,7 +81,13 @@
           <p class="rest">
             {#if w.saving === "looking"}<small role="status">Looking for the songs that are missing…</small>
             {:else}<button type="button" class="quiet small" onclick={() => { notices.attempt(saveAlbum(w.at)); }}>Save the whole album</button>
-              {#if curation.allowed}<button type="button" class="quiet small" onclick={() => { notices.attempt(downloadAlbum(w.at)); }}>Download the rest ({missing})</button>{/if}{/if}
+              {#if curation.allowed}
+                <select class="field small" aria-label="Format for the downloaded songs" bind:value={format}>
+                  <option value="default">Server default format</option>
+                  {#each FORMAT_ORDER as f (f)}<option value={f}>{formatOf(f).name}</option>{/each}
+                </select>
+                <button type="button" class="quiet small" title={format === "default" ? "Uses the server's download format" : formatOf(format).cost} onclick={() => { notices.attempt(downloadAlbum(w.at, format === "default" ? undefined : format)); }}>Download the rest ({missing})</button>
+              {/if}{/if}
           </p>
           <ListedSongs tracks={w.tracks} cover={w.cover_url ?? a.cover_url} />
         {/if}
@@ -104,8 +112,13 @@
 <style>
   .rest {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 10px;
     padding: 0 28px 12px;
+  }
+  .rest .small {
+    max-width: 260px;
   }
   .soft {
     color: var(--ink-soft);
