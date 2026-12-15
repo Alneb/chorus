@@ -2,7 +2,9 @@
   import { search } from "../lib/data";
   import { player } from "../lib/player";
   import { prefs } from "../lib/prefs.svelte";
-  import { href } from "../lib/router.svelte";
+  import { arrangedFor } from "../lib/search";
+  import ArtistCard from "../lib/ui/ArtistCard.svelte";
+  import FoundOne from "../lib/ui/FoundOne.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
   import SearchBox from "../lib/ui/SearchBox.svelte";
@@ -10,12 +12,15 @@
   import SongTable from "../lib/ui/SongTable.svelte";
   import Streams, { type Shared } from "../lib/ui/Streams.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
+  import TopResult from "../lib/ui/TopResult.svelte";
   import { words } from "../lib/ui/words.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
   import { trackKeys } from "../lib/view";
 
   let elsewhere: { q: string; found: Shared } | undefined = $state.raw();
   /** What the services found for these words, unless only the library counts. */
+  /** Songs beside the top result; the rest follow further down. */
+  const FIRST = 4;
   const more = (q: string): Shared => (prefs.ownedOnly || elsewhere?.q !== q ? { albums: [], artists: [] } : elsewhere.found);
 </script>
 
@@ -29,20 +34,30 @@
     {@const q = words.settled}
     <Load load={() => search(q)}>
       {#snippet children(r)}
-        {@const tracks = sorts.arrange("search", r.tracks, trackKeys)}
-        {#if r.artists.length + more(q).artists.length > 0}
+        {@const here = arrangedFor(q, r)}
+        {@const tracks = sorts.arrange("search", here.tracks, trackKeys)}
+        {@const play = (list: typeof tracks, i: number): void => { player.play({ kind: "search", query: q }, list.map((t) => t.id), i); }}
+        {#if here.top !== undefined}
+          <div class="first" class:alone={here.tracks.length === 0}>
+            <section><h2>Top result</h2><TopResult top={here.top} /></section>
+            {#if here.tracks.length > 0}
+              <section class="few"><h2>Songs</h2><SongTable tracks={here.tracks.slice(0, FIRST)} play={(i) => { play(here.tracks, i); }} /></section>
+            {/if}
+          </div>
+        {/if}
+        {#if here.artists.length + more(q).artists.length > 0}
           <section>
             <h2>Artists</h2>
             <div class="artists">
-              {#each r.artists.slice(0, 8) as a (a.id)}<a class="quiet" href={href({ page: "artist", id: a.id })}>{a.name}</a>{/each}
-              {#each more(q).artists.slice(0, 8) as a (a.title)}<a class="quiet else" href={href(a.to)}>{a.title}</a>{/each}
+              {#each here.artists.slice(0, 8) as a (a.id)}<ArtistCard artist={a} />{/each}
+              {#each more(q).artists.slice(0, 8) as a (a.title)}<div class="else"><FoundOne card={a} round /></div>{/each}
             </div>
           </section>
         {/if}
-        <Shelf title="Albums" albums={r.albums} more={more(q).albums} />
-        {#if r.tracks.length > 0}
-          <h2 class="songs">Songs <SortBy view="search" /></h2>
-          <SongTable {tracks} play={(i) => { player.play({ kind: "search", query: q }, tracks.map((t) => t.id), i); }} />
+        <Shelf title="Albums" albums={here.albums} more={more(q).albums} />
+        {#if tracks.length > FIRST}
+          <h2 class="songs">All songs <SortBy view="search" /></h2>
+          <SongTable {tracks} play={(i) => { play(tracks, i); }} />
         {/if}
         {#if !prefs.ownedOnly}
           <Streams {q} mine={r.tracks} artists={r.artists.map((a) => a.name)} choice={sorts.of("search")} share={(found) => { elsewhere = { q, found }; }} />
@@ -56,32 +71,75 @@
 
 <style>
   section {
-    padding: 8px 28px;
+    padding: 14px 0 10px;
+  }
+  h2 {
+    padding: 0 28px;
+    margin-bottom: 12px;
+  }
+  .first {
+    display: grid;
+    grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
+    align-items: stretch;
+  }
+  .first.alone {
+    grid-template-columns: minmax(0, 460px);
+  }
+  .first section:first-child {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    padding-inline-start: 28px;
+  }
+  .first section:first-child h2 {
+    padding: 0;
   }
   .songs {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 28px;
+    margin: 0;
+    padding: 14px 28px 8px;
   }
   .artists {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 138px;
+    gap: 18px;
+    overflow-x: auto;
+    padding: 2px 28px 10px;
+    scrollbar-width: none;
   }
-  .artists .quiet {
-    padding: 0 18px;
-    min-height: 40px;
+  .else {
+    min-width: 0;
+    text-align: center;
   }
   .which {
-    padding: 0 28px 8px;
-  }
-  .artists .else {
-    color: var(--ink-soft);
+    padding: 0 28px 4px;
   }
   .none {
     padding: 8px 28px;
     color: var(--ink-soft);
+  }
+  @media (max-width: 720px) {
+    h2,
+    .which,
+    .none {
+      padding-inline: 18px;
+    }
+    .first,
+    .first.alone {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .first section:first-child {
+      padding-inline: 18px;
+    }
+    .few h2 {
+      margin-bottom: 4px;
+    }
+    .artists {
+      grid-auto-columns: 112px;
+      gap: 14px;
+      padding-inline: 18px;
+    }
   }
 </style>
