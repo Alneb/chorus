@@ -85,7 +85,7 @@ pub async fn artist_image(
     };
     match state.svc().library().portrait(&state.art, id, q.size).await {
         Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
-        Ok(None) => ApiError::NotFound("artist picture").into_response(),
+        Ok(None) => crate::library::no_picture("artist picture"),
         Err(e) => store_err(&e).into_response(),
     }
 }

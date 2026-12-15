@@ -642,6 +642,15 @@ async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'stat
     }
 }
 
+/// "No picture", kept by the browser an hour: the address names the picture, so asking again at
+/// every view only repeated the 404 and flashed the letter each time.
+pub(crate) fn no_picture(what: &'static str) -> Response {
+    let mut answer = ApiError::NotFound(what).into_response();
+    let keep = axum::http::HeaderValue::from_static("private, max-age=3600");
+    answer.headers_mut().insert(axum::http::header::CACHE_CONTROL, keep);
+    answer
+}
+
 /// `GET /cover/{album}?s&exp&sig`.
 #[utoipa::path(get, path = "/cover/{id}", tag = "media", params(("id" = ReleaseUid, Path), Signed), security(()),
     responses((status = 200, description = "the cover image", content_type = "image/*"),
@@ -661,7 +670,7 @@ pub async fn cover(
     };
     match state.svc().library().cover(&state.art, id, q.size).await {
         Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
-        Ok(None) => ApiError::NotFound("cover").into_response(),
+        Ok(None) => no_picture("cover"),
         Err(e) => store_err(&e).into_response(),
     }
 }

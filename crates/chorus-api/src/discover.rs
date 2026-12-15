@@ -184,11 +184,10 @@ pub async fn found_cover(
 ) -> Result<Response, ApiError> {
     let picture = open_found(&state.key, &token).map_err(service_err)?;
     let metadata = state.ports.metadata.as_ref();
-    let path = fetch_found(&state.art, metadata, &picture, q.size)
-        .await
-        .map_err(ApiError::Upstream)?
-        .ok_or(ApiError::NotFound("picture"))?;
-    Ok(playback::http::cover(path, req, Keep::Shared(PICTURE_KEPT)).await)
+    match fetch_found(&state.art, metadata, &picture, q.size).await.map_err(ApiError::Upstream)? {
+        Some(path) => Ok(playback::http::cover(path, req, Keep::Shared(PICTURE_KEPT)).await),
+        None => Ok(crate::library::no_picture("picture")),
+    }
 }
 
 /// How long a browser keeps a picture whose address names it: a week.

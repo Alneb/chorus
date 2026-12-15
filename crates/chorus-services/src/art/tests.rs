@@ -315,3 +315,23 @@ async fn real_library_cover_counts() {
     println!("still without a cover ({}): {none:?}", none.len());
     assert!(albums.len() > 100, "a real library has hundreds of releases");
 }
+
+/// "Folder.JPG" counts like "folder.jpg", "cover" beats "folder", and a disc's folder ("CD1") looks
+/// one level up; any other folder doesn't (its parent is the artist's, whose picture isn't the album's).
+#[tokio::test]
+async fn sidecars_any_case_and_a_discs_album_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let album = dir.path().join("Album");
+    std::fs::create_dir_all(album.join("CD1")).unwrap();
+    std::fs::write(album.join("Folder.JPG"), b"x").unwrap();
+    std::fs::write(album.join("COVER.png"), b"x").unwrap();
+    std::fs::write(album.join("notes.txt"), b"x").unwrap();
+    assert_eq!(sidecar_in(&album).await, Some(album.join("COVER.png")));
+    assert_eq!(sidecar_in(&album.join("CD1")).await, None);
+    for disc in ["CD1", "Disc 2", "disk-03", "cd.4"] {
+        assert!(is_disc_folder(std::path::Path::new(disc)), "{disc}");
+    }
+    for other in ["Album", "CDs", "Discography", "cd", "Disc 2 bonus"] {
+        assert!(!is_disc_folder(std::path::Path::new(other)), "{other}");
+    }
+}

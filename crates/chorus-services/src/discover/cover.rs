@@ -10,6 +10,7 @@ use std::time::Duration;
 use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::entity::{Release, ReleaseGroup};
 use chorus_domain::id::{Id, Mbid};
+use chorus_domain::retry::RetryClass;
 use chorus_domain::source::Source;
 use chorus_domain::stream::ProviderId;
 /// What [`record_path`] names, for the adapters (which reach the metadata model through services).
@@ -160,10 +161,20 @@ pub async fn fetch_found(
     if let Some(kept) = art.remembered(&key) {
         return Ok(Some(kept));
     }
+    if art.missed(&key) {
+        return Ok(None);
+    }
     let cover = CoverUrl::parse(address, *from).ok_or("not a provider's picture")?;
     let cover = edge.map_or(cover.clone(), |px| cover.at(px));
-    let bytes = cover.fetch().await.map_err(|e| e.message)?;
-    art.remember(&key, &bytes).await.map(Some).ok_or_else(|| "not a picture".to_owned())
+    match cover.fetch().await {
+        Ok(bytes) => art.remember(&key, &bytes).await.map(Some).ok_or_else(|| "not a picture".to_owned()),
+        // Gone at the provider: remembered, so it isn't asked again at every page load.
+        Err(e) if e.class == RetryClass::Permanent => {
+            art.miss(&key);
+            Ok(None)
+        }
+        Err(e) => Err(e.message),
+    }
 }
 
 const fn source(p: ProviderId) -> Source {
