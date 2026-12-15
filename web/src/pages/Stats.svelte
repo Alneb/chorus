@@ -67,8 +67,7 @@
 <div class="times" role="group" aria-label="Which time">
   {#each TIMES as [d, name] (name)}<button type="button" class="quiet small" aria-pressed={days === d} onclick={() => { days = d; }}>{name}</button>{/each}
 </div>
-{#key `${String(days)} ${String(changes.history)}`}
-  <Load load={of(days)}>
+  <Load on={changes.history} load={of(days)}>
     {#snippet children(s)}
       <dl>
         <div><dt>Listens</dt><dd>{s.listens.toLocaleString()}</dd></div>
@@ -81,11 +80,10 @@
     {/snippet}
   </Load>
   <div class="tops">
-    <Load load={() => artists(days)}>{#snippet children(all)}{@render ranked("Artists", all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: "", plays: h.plays, cover: faces[h.artist.id] })), true)}{/snippet}</Load>
-    <Load load={async () => must(await api.GET("/api/listens/albums", most(days)))}>{#snippet children(all)}{@render ranked("Albums", all.map((h) => ({ id: h.album.id, to: href({ page: "album", id: h.album.id }), name: h.album.name, by: h.album.artist ?? "", plays: h.plays, cover: h.album.cover_url })))}{/snippet}</Load>
-    <Load load={async () => must(await api.GET("/api/listens/songs", most(days)))}>{#snippet children(all)}{@render ranked("Songs", all.map((h) => ({ id: h.track.id, to: href({ page: "song", id: h.track.recording }), name: h.track.title, by: h.track.artist, plays: h.plays, cover: h.track.cover_url })))}{/snippet}</Load>
+    <Load on={changes.history} load={() => artists(days)}>{#snippet children(all)}{@render ranked("Artists", all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: "", plays: h.plays, cover: faces[h.artist.id] })), true)}{/snippet}</Load>
+    <Load on={changes.history} load={async () => must(await api.GET("/api/listens/albums", most(days)))}>{#snippet children(all)}{@render ranked("Albums", all.map((h) => ({ id: h.album.id, to: href({ page: "album", id: h.album.id }), name: h.album.name, by: h.album.artist ?? "", plays: h.plays, cover: h.album.cover_url })))}{/snippet}</Load>
+    <Load on={changes.history} load={async () => must(await api.GET("/api/listens/songs", most(days)))}>{#snippet children(all)}{@render ranked("Songs", all.map((h) => ({ id: h.track.id, to: href({ page: "song", id: h.track.recording }), name: h.track.title, by: h.track.artist, plays: h.plays, cover: h.track.cover_url })))}{/snippet}</Load>
   </div>
-{/key}
 
 <style>
   .times {

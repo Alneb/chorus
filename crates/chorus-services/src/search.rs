@@ -30,6 +30,9 @@ const POLL: Duration = Duration::from_secs(5);
 const SETTLE: Duration = Duration::from_millis(500);
 /// The longest a busy library may go without a rebuild: a long scan still shows progress.
 const MAX_STALE: Duration = Duration::from_secs(10);
+/// Rebuilds start at least this far apart: background lookups change an artist every second for
+/// hours, and each change rebuilt the whole index.
+const APART: Duration = Duration::from_secs(10);
 
 /// One built index and the library generation it reflects.
 struct Snapshot {
@@ -124,6 +127,7 @@ impl Search {
             error!(error = %e, "first search index build failed; searching answers empty until a rebuild succeeds");
             self.current.send_replace(Some(Arc::new(Snapshot::empty())));
         }
+        let mut built = None::<Instant>;
         loop {
             // Wait for a sign of change: a local write, or the poll interval for other processes.
             tokio::select! {
@@ -139,8 +143,13 @@ impl Search {
                     Ok(Ok(())) => {}      // still writing: wait again
                 }
             }
-            if let Err(e) = self.refresh().await {
-                warn!(error = %e, "search index rebuild failed; keeping the previous one");
+            if let Some(at) = built {
+                tokio::time::sleep(APART.saturating_sub(at.elapsed())).await;
+            }
+            match self.refresh().await {
+                Ok(true) => built = Some(Instant::now()),
+                Ok(false) => {}
+                Err(e) => warn!(error = %e, "search index rebuild failed; keeping the previous one"),
             }
         }
     }
