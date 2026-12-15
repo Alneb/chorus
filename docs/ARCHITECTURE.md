@@ -102,7 +102,8 @@ Every row names a mistake that **does not compile** (or cannot be stored) in cho
 | A FAT-illegal filename reaching the phone | `SafeName` (only constructor sanitises; property-tested) | `name.rs` |
 | Writing outside the library | `LibRoot::join(&LibPath)` is the only absolute path | `path.rs` |
 | Re-encoding a lossy file | the encoder takes `LosslessFile`, obtainable only for lossless codecs | `audio.rs` |
-| A stored tier or "lossless" flag disagreeing with the files | `tier_of(&[Asset])` derives the tier; `copy.lossless` and `copy.pick_rank` are generated columns | `asset.rs`, `0001_schema.sql` |
+| A stored "lossless" flag or rank disagreeing with the files | `copy.lossless` and `copy.pick_rank` are generated columns (no tier is stored: ADR 0004) | `0001_schema.sql` |
+| A copy's origin left behind by a move | `Origin::infer` from the path, settled every scan (`settle_origins`) unless the owner set it | `asset.rs`, `origin.rs` |
 | Placing an unreviewed track | typestate `Arrival → Identified → Approved → Placed` | `pipeline.rs` |
 | A recommendation or match without an explanation | `Match<T>`/`Pick<T>` require a non-blank `Why` | `why.rs` |
 | A seek counted as listening | `HeardMs` is produced only by `PlayAccumulator`; the rule takes `HeardMs` | `time.rs`, `listen.rs` |
@@ -166,3 +167,4 @@ _Updated in session-017 — 2026-12-11 (G-300 built: chorus-metadata)._
 
 _Updated in session-017 — 2026-12-12 (chorus-metadata-sources)._
 _Updated in session-013 — 2026-12-11 (discovery B1: the extractor sidecar, its updater and the stream providers in the crate map; services now depend on providers)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the asset model's dead code removed; a copy's origin follows its file)._

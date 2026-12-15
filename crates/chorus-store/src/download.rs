@@ -1,6 +1,7 @@
 //! Streamed songs on their way into the library as files (`download`, DISCOVERY.md §7 "Owning a
 //! song"). One row per song, whoever asked; the file itself is indexed by a scan like any other.
 
+use chorus_domain::asset::Service;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, UserId};
 use chorus_domain::time::UnixMs;
@@ -81,12 +82,14 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Its file is in its folder, at `path`.
-    pub async fn download_filed(&mut self, song: Id<Recording>, path: &str) -> Result<()> {
-        let song = song.raw();
+    /// Its file is in its folder, at `path`, downloaded from `service`.
+    pub async fn download_filed(&mut self, song: Id<Recording>, path: &str, service: Service) -> Result<()> {
+        let (song, service) = (song.raw(), service.as_str());
         sqlx::query!(
-            "UPDATE download SET state = 'filed', path = ?, next_at = NULL, reason = NULL WHERE recording_id = ?",
+            "UPDATE download SET state = 'filed', path = ?, service = ?, next_at = NULL, reason = NULL
+             WHERE recording_id = ?",
             path,
+            service,
             song
         )
         .execute(self.conn())
@@ -94,9 +97,23 @@ impl WriteTx {
         Ok(())
     }
 
-    /// The library has it.
+    /// The library has it. The copy a scan made of its file is a download from the service it
+    /// streamed from: its folder (`Downloads/`) names none. A service a folder named, or an origin
+    /// the owner set, stays.
     pub async fn download_done(&mut self, song: Id<Recording>) -> Result<()> {
         let song = song.raw();
+        sqlx::query!(
+            "UPDATE copy SET provenance = 'download', service = (SELECT service FROM download WHERE recording_id = ?1)
+             WHERE segment_start_ms IS NULL AND provenance IN ('download', 'unknown') AND service IS NULL
+               AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'copy' AND o.id = copy.id AND o.field = 'provenance')
+               AND file_id = (SELECT f.id FROM download d
+                              JOIN library_dir l ON substr(d.path, 1, length(l.path) + 1) = l.path || '/'
+                              JOIN file f ON f.dir_id = l.id AND f.path = substr(d.path, length(l.path) + 2)
+                              WHERE d.recording_id = ?1)",
+            song
+        )
+        .execute(self.conn())
+        .await?;
         sqlx::query!("UPDATE download SET state = 'done', path = NULL WHERE recording_id = ?", song)
             .execute(self.conn())
             .await?;
@@ -223,7 +240,7 @@ mod tests {
         assert_eq!(store.next_download(far).await.unwrap(), Some(Download { recording: streamed, attempts: 0 }));
         let mut tx = store.write().await.unwrap();
         let path = format!("{}/A/1.opus", store.library_dirs().await.unwrap()[0].path);
-        tx.download_filed(streamed, &path).await.unwrap();
+        tx.download_filed(streamed, &path, Service::YouTubeMusic).await.unwrap();
         assert_eq!(tx.ask_downloads(user, &[streamed]).await.unwrap(), 0, "its file is there already");
         tx.commit().await.unwrap();
         assert_eq!(store.filed_downloads().await.unwrap(), [(streamed, Some(owned))]);
@@ -231,6 +248,16 @@ mod tests {
         tx.download_done(streamed).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(store.filed_downloads().await.unwrap(), []);
+        // Its file's copy says where it came from (the owner, 2026-12-14: "the origin flag").
+        let o = owned.raw();
+        let came = sqlx::query!(
+            r#"SELECT provenance AS "p!: String", service FROM copy WHERE recording_id = ? AND kind = 'local'"#,
+            o
+        )
+        .fetch_one(store.reader())
+        .await
+        .unwrap();
+        assert_eq!((came.p.as_str(), came.service.as_deref()), ("download", Some("ytmusic")));
         let mut tx = store.write().await.unwrap();
         tx.forget_download(streamed).await.unwrap();
         assert!(tx.forget_download(streamed).await.is_err());

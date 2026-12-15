@@ -55,7 +55,7 @@ fn deluxe_flac() -> NewLocalFile {
 }
 
 fn kindred() -> NewLocalFile {
-    let mut f = file("Sync/Burial/Kindred/1.opus", "Kindred", 1, Codec::Opus);
+    let mut f = file("YTMusic/Burial/Kindred/1.opus", "Kindred", 1, Codec::Opus);
     f.tags.album = "Kindred".into();
     f
 }
@@ -211,6 +211,18 @@ async fn a_recordings_copies_are_the_format_selector_and_each_streams() {
     let other = url.replace(copies[0]["id"].as_str().unwrap(), copies[1]["id"].as_str().unwrap());
     let forged = axum::http::Request::get(other).body(axum::body::Body::empty()).unwrap();
     assert_eq!(w.app.clone().oneshot(forged).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+}
+
+/// The owner's reorganisation (`YTMusic/` on top): a copy names the service its folder says.
+#[tokio::test]
+async fn a_copy_names_the_service_its_folder_says() {
+    let w = World::new().await;
+    let kindred = w.group("Kindred").await;
+    let edition = w.ok(&format!("/api/library/releases/{}", kindred["default_edition"].as_str().unwrap())).await;
+    let rec = edition["media"][0]["tracks"][0]["recording"].as_str().unwrap();
+    let list = w.ok(&format!("/api/library/recordings/{rec}/copies")).await;
+    let copy = &list["copies"][0];
+    assert_eq!((copy["provenance"].as_str(), copy["service"].as_str()), (Some("download"), Some("ytmusic")));
 }
 
 #[tokio::test]

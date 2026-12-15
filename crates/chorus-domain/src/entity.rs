@@ -22,7 +22,7 @@ pub enum Recording {}
 #[derive(Debug)]
 pub enum Track {}
 /// One playable source of a recording (a library file, a cached or remote stream, a segment of
-/// a file): the `copy` table, the [`crate::asset::Asset`] model. Named after the table; refer to
+/// a file): the `copy` table, the [`crate::asset`] model. Named after the table; refer to
 /// it by path (`entity::Copy`), since importing it would shadow the `Copy` trait.
 #[derive(Debug)]
 pub enum Copy {}

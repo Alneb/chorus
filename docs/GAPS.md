@@ -57,19 +57,19 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 17 | 57 |
 | B: discovery (M8 stream tier) | 17 | 16 | 20 | 53 |
 | C: TUI (rest of M3) | 34 | 14 | 19 | 67 |
-| D: web (M6) | 15 | 9 | 23 | 47 |
-| E: clean and complete (M4 + M5) | 8 | 6 | 33 | 47 |
+| D: web (M6) | 15 | 9 | 24 | 48 |
+| E: clean and complete (M4 + M5) | 8 | 6 | 35 | 49 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 108 | 53 | 149 | 310 |
+| **all** | 108 | 53 | 152 | 313 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 14 | 11 | 60 |
-| M4 | 11 | 7 | 16 | 34 |
-| M5 | 1 | 0 | 17 | 18 |
-| M6 | 11 | 9 | 22 | 42 |
+| M4 | 11 | 7 | 17 | 35 |
+| M5 | 1 | 0 | 18 | 19 |
+| M6 | 11 | 9 | 23 | 43 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 14 | 19 | 50 |
 | M9 | 0 | 2 | 4 | 6 |
@@ -394,6 +394,9 @@ would belong to.
 | G-404 | missing | M12 | F | An aarch64 desktop app (.deb, .rpm, AppImage, Flatpak): the desktop job builds x86_64 only | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Moving from the .deb/.rpm to the Flatpak keeps nothing: the Flatpak's data folder is its own, so the login and offline music start again | [APP](design/APP.md) |
 | G-410 | missing | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there | [API-CURATION](design/API-CURATION.md) |
+| G-411 | missing | M6 | D | The web shows where a copy came from: `CopyDto.service` (Spotify, YouTube Music, Bandcamp…) beside its provenance in the copy list | [IDENTITY](design/IDENTITY.md) |
+| G-412 | missing | M4 | E | Songs chorus downloaded before migration 0007 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none | [IDENTITY](design/IDENTITY.md) |
+| G-413 | missing | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service | [STORE](design/STORE.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -435,4 +438,4 @@ _Updated after session-017 — 2026-12-13 (G-181, G-183, G-314 partial: REFACTOR
 _Updated in session-022 — 2026-12-14 (G-369–G-378: one catalogue)._
 _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (G-400–G-405: the desktop Flatpak)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-390–G-399: the owner's web feedback: history, sorting, sources, the phone)._
-_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-410: an unmounted library directory)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-410–G-413: the watcher's mount point, a copy's service in the web and older downloads, no service override)._
