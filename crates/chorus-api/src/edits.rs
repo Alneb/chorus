@@ -194,7 +194,8 @@ pub async fn edit_copy(
     Found { id, .. }: Found<Copy>,
     Json(body): Json<CopyEdit>,
 ) -> Result<Json<CopyList>, ApiError> {
-    let edits: Vec<Edit> = body.provenance.map(|p| Edit::CopyProvenance(id, p)).into_iter().collect();
+    let mut edits: Vec<Edit> = body.provenance.map(|p| Edit::CopyProvenance(id, p)).into_iter().collect();
+    edits.extend(body.service.map(|s| Edit::CopyService(id, s)));
     apply(&state, &auth, edits).await?;
     let rec = state.svc().edits().copy_recording(id).await.map_err(service_err)?;
     Ok(Json(copy_list(&state, &View::of(&state, &auth.principal).await?, Id::<Recording>::from_raw(rec)).await?))

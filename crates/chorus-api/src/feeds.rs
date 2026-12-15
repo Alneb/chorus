@@ -1,0 +1,106 @@
+//! What moves by itself, pushed over the event socket (`sync.rs`): the download being made and the
+//! listener's loading streams (docs/REFACTOR-downloads-live.md). The sources tell when something
+//! changed; nobody polls.
+//!
+//! Each socket remembers what it told and sends only what differs, at most every [`GAP`].
+
+use std::collections::VecDeque;
+use std::future::pending;
+use std::time::Duration;
+
+use chorus_domain::scope::Scope;
+use chorus_services::stream_status::Viewer;
+use chorus_wire::downloads::DownloadNowDto;
+use chorus_wire::streams::StreamActivityDto;
+use chorus_wire::sync::SyncPush;
+use tokio::sync::watch;
+use tokio::time::{Instant, sleep, sleep_until};
+
+use crate::{ApiError, ApiState, Principal, downloads, library};
+
+/// The shortest time between two looks: bytes arrive in thousands of pieces.
+const GAP: Duration = Duration::from_millis(500);
+/// How often a running download's bytes are looked at.
+const PROGRESS: Duration = Duration::from_secs(1);
+
+pub(crate) struct Feeds {
+    list: watch::Receiver<u64>,
+    steps: watch::Receiver<u64>,
+    streams: watch::Receiver<u64>,
+    /// Something changed since the last look; the list itself did.
+    stale: bool,
+    listed: bool,
+    due: Instant,
+    /// What the client was told last.
+    now: Option<DownloadNowDto>,
+    playing: Vec<StreamActivityDto>,
+    out: VecDeque<SyncPush>,
+}
+
+impl Feeds {
+    pub(crate) fn new(state: &ApiState) -> Self {
+        Self {
+            list: state.svc().downloads().changes(),
+            steps: state.discover.downloads_board().subscribe(),
+            streams: state.discover.streams_board().subscribe(),
+            // The first look tells a client that connects in the middle of something.
+            stale: true,
+            listed: false,
+            due: Instant::now(),
+            now: None,
+            playing: Vec::new(),
+            out: VecDeque::new(),
+        }
+    }
+
+    /// The next thing to tell `who`. Cancel safe: what was noticed is kept in `self`.
+    pub(crate) async fn next(&mut self, state: &ApiState, who: &Principal) -> SyncPush {
+        loop {
+            if let Some(push) = self.out.pop_front() {
+                return push;
+            }
+            if !self.stale {
+                tokio::select! {
+                    Ok(()) = self.list.changed() => self.listed = true,
+                    Ok(()) = self.steps.changed() => {}
+                    Ok(()) = self.streams.changed() => {}
+                    () = sleep(PROGRESS), if self.now.is_some() => {}
+                    // the server is going away
+                    else => pending().await,
+                }
+                self.stale = true;
+            }
+            sleep_until(self.due).await;
+            if let Err(e) = self.look(state, who).await {
+                tracing::warn!(error = ?e, "event socket: could not read what is moving");
+                self.stale = false;
+            }
+            self.due = Instant::now() + GAP;
+        }
+    }
+
+    async fn look(&mut self, state: &ApiState, who: &Principal) -> Result<(), ApiError> {
+        // Who may read `GET /api/downloads` and `GET /api/streams` is told the same.
+        let now = if who.allows(Scope::Curate) { downloads::now(state).await? } else { None };
+        let playing = if who.allows(Scope::Stream) {
+            library::stream_activities(state, Viewer::User(who.user().id)).await?
+        } else {
+            Vec::new()
+        };
+        let moved = now.as_ref().map(step_of) != self.now.as_ref().map(step_of);
+        if who.allows(Scope::Curate) && (moved || self.listed) {
+            self.out.push_back(SyncPush::Downloads { now: now.clone(), changed: self.listed });
+        }
+        if playing != self.playing {
+            self.out.push_back(SyncPush::Streams { items: playing.clone() });
+        }
+        (self.now, self.playing) = (now, playing);
+        (self.stale, self.listed) = (false, false);
+        Ok(())
+    }
+}
+
+/// `now` without its clock, which alone is no news.
+fn step_of(now: &DownloadNowDto) -> DownloadNowDto {
+    DownloadNowDto { elapsed_ms: 0, ..now.clone() }
+}

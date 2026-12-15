@@ -209,3 +209,86 @@ async fn a_session_socket_needs_the_public_origin_and_closes_at_logout() {
     assert_eq!(http.oneshot(out.body(Body::empty()).unwrap()).await.unwrap().status(), StatusCode::NO_CONTENT);
     assert_eq!(next_text(&mut ws, Duration::from_secs(2)).await, Some(Err(4401)));
 }
+
+/// The next message of `kind`, others skipped; `None` when none came in time.
+async fn next_push<S>(ws: &mut S, kind: &str, wait: Duration) -> Option<Value>
+where
+    S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+{
+    let found = async {
+        while let Some(Ok(msg)) = ws.next().await {
+            if let Message::Text(t) = msg {
+                let v: Value = serde_json::from_str(&t).unwrap();
+                if v["type"] == kind {
+                    return Some(v);
+                }
+            }
+        }
+        None
+    };
+    tokio::time::timeout(wait, found).await.ok().flatten()
+}
+
+/// What moves is pushed (docs/REFACTOR-downloads-live.md): the download list says it changed, and
+/// each listener hears of their own streams, nobody of another's.
+#[tokio::test]
+async fn downloads_and_loading_streams_are_pushed_to_whom_they_concern() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let mut people = Vec::new();
+    for (name, admin) in [("owner", true), ("bob", false)] {
+        let user = tx.create_user(&chorus_domain::user::UserName::parse(name).unwrap(), admin).await.unwrap();
+        let hash = chorus_auth::hash_api_key(name);
+        tx.create_session(&hash, user, chorus_store::SessionMethod::Password, i64::MAX).await.unwrap();
+        people.push(user);
+    }
+    let streamed = tx
+        .materialise_stream(&chorus_store::NewStream {
+            stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+            title: "Near Dark".into(),
+            artists: vec![chorus_store::testutil::artist("Burial")],
+            album: Some("Untrue".into()),
+            year: None,
+            duration: None,
+            place: chorus_store::TrackPlace::default(),
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let [owner, bob] = people[..] else { unreachable!() };
+    let state = state(store.clone(), dir.path());
+    let board = state.discover.streams_board().clone();
+    let app = router(Arc::new(state));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    let socket = async |token: &str| {
+        let mut req = format!("ws://{addr}/api/events").into_client_request().unwrap();
+        req.headers_mut().insert(header::COOKIE, format!("chorus_session={token}").parse().unwrap());
+        req.headers_mut().insert(header::ORIGIN, "http://127.0.0.1:4533".parse().unwrap());
+        tokio_tungstenite::connect_async(req).await.unwrap().0
+    };
+    let (mut owners, mut bobs) = (socket("owner").await, socket("bob").await);
+    let soon = Duration::from_secs(3);
+    assert!(next_push(&mut owners, "hello", soon).await.is_some() && next_push(&mut bobs, "hello", soon).await.is_some());
+
+    let mut tx = store.write().await.unwrap();
+    assert_eq!(tx.ask_downloads(owner, &[streamed.recording], None).await.unwrap(), 1);
+    tx.commit().await.unwrap();
+    let push = next_push(&mut owners, "downloads", soon).await.unwrap();
+    assert_eq!((&push["changed"], &push["now"]), (&Value::Bool(true), &Value::Null));
+
+    let stream = board.watch(Some(bob), streamed.track);
+    let push = next_push(&mut bobs, "streams", soon).await.unwrap();
+    assert_eq!(push["items"][0]["phase"], "resolving");
+    drop(stream);
+    let push = next_push(&mut bobs, "streams", soon).await.unwrap();
+    assert_eq!(push["items"], serde_json::json!([]), "it ended");
+    let quiet = next_push(&mut owners, "streams", Duration::from_secs(1)).await;
+    assert!(quiet.is_none(), "not even an administrator is sent another's streams: {quiet:?}");
+    let curators = next_push(&mut bobs, "downloads", Duration::from_millis(100)).await;
+    assert!(curators.is_none(), "who can't read the list hears nothing of it");
+}
