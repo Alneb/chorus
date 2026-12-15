@@ -1,6 +1,6 @@
 <script lang="ts">
   // What chorus can't decide alone, the questions that are alike together, so one answer can do for
-  // all of them. Every answer can be taken back.
+  // all of them. A yes can be taken back; a no is final, so a no to many asks once more.
   import { tick } from "svelte";
   import { api, type Schemas } from "../../api/client";
   import { changes } from "../../changes.svelte";
@@ -23,6 +23,8 @@
   let shown: Partial<Record<string, number>> = $state({});
   let list: HTMLElement | undefined = $state();
   let busy = $state(false);
+  /** The group whose "no to all" was pressed once. */
+  let sure: string | undefined = $state();
 
   const now = $derived(items.filter((r) => !curation.later.includes(r.id)));
   const groups = $derived(alike(now));
@@ -124,7 +126,7 @@
           {#if open.length > 1}
             <div class="acts">
               <button type="button" class="quiet small" disabled={busy} onclick={() => { run(() => decide(open, "accept")); }}>{answers(g).yes}: all {open.length.toLocaleString()}</button>
-              <button type="button" class="quiet small" disabled={busy} onclick={() => { run(() => decide(open, "reject")); }}>{answers(g).no}: all</button>
+              <button type="button" class="quiet small" disabled={busy} onclick={() => { if (sure !== g.key) { sure = g.key; return; } sure = undefined; run(() => decide(open, "reject")); }} onblur={() => { sure = undefined; }}>{sure === g.key ? `Press again: no to all ${open.length.toLocaleString()}, for good` : `${answers(g).no}: all`}</button>
             </div>
           {/if}
         </header>

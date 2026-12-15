@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 17 | 18 | 26 | 61 |
 | C: TUI (rest of M3) | 34 | 14 | 21 | 69 |
 | D: web (M6) | 15 | 10 | 25 | 50 |
-| E: clean and complete (M4 + M5) | 9 | 7 | 38 | 54 |
+| E: clean and complete (M4 + M5) | 9 | 7 | 39 | 55 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 109 | 57 | 164 | 330 |
+| **all** | 109 | 57 | 165 | 331 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 15 | 11 | 61 |
-| M4 | 11 | 9 | 20 | 40 |
+| M4 | 11 | 9 | 21 | 41 |
 | M5 | 2 | 0 | 18 | 20 |
 | M6 | 11 | 9 | 25 | 45 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -414,6 +414,7 @@ would belong to.
 | G-422 | missing | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages | [DISCOVERY](design/DISCOVERY.md) |
 | G-423 | missing | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does | [REFACTOR-downloads-live](REFACTOR-downloads-live.md) |
 | G-440 | partial | M4 | E | A picture that could not be fetched just now (archive slow or busy) is answered as "no picture" and kept for an hour by browsers; tell a passing failure from "none" and do not let it be cached | [REFACTOR-identification](REFACTOR-identification.md) |
+| G-441 | missing | M4 | E | A rejected question leaves no event, so it cannot be undone from the history; record rejects in the journal with their inverse | [API-CURATION](design/API-CURATION.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

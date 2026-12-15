@@ -52,8 +52,8 @@ album questions from an older rule set are put to MusicBrainz again first.
 
 Questions that are alike stand together under a plain sentence, with one answer for all of them. Each
 shows both sides with picture, artist, album, year, length and a play button. Answers: yes, no, not now
-(until the page is opened again); keys Y, N, L, 1, 2 and the arrows. Whatever was answered can be taken
-back. "Is your album this one?" is decided by the same two calls as every other question
+(until the page is opened again); keys Y, N, L, 1, 2 and the arrows. A yes can be taken back;
+a no can't yet, so a no to a whole group has to be pressed twice [G-441]. "Is your album this one?" is decided by the same two calls as every other question
 (`POST /api/reviews/{id}`, `/api/reviews/batch`), so every client has it.
 
 ## 4. Open
