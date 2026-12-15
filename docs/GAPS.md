@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 17 | 18 | 26 | 61 |
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
 | D: web (M6) | 16 | 9 | 25 | 50 |
-| E: clean and complete (M4 + M5) | 9 | 7 | 41 | 57 |
+| E: clean and complete (M4 + M5) | 11 | 6 | 40 | 57 |
 | F: later milestones (M7, M9–M14) | 3 | 1 | 35 | 39 |
-| **all** | 113 | 56 | 164 | 333 |
+| **all** | 115 | 55 | 163 | 333 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 36 | 15 | 10 | 61 |
-| M4 | 11 | 9 | 23 | 43 |
+| M4 | 13 | 8 | 22 | 43 |
 | M5 | 2 | 0 | 18 | 20 |
 | M6 | 12 | 8 | 25 | 45 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -405,7 +405,7 @@ would belong to.
 | G-406 | missing | M4 | E | Covers: DTOs still always send `cover_url`/`picture_url` because the server doesn't know "no art" before a DTO is built (a coverless item costs a 404, cached an hour now); an owned album's cover never falls back to a provider or archive picture at request time (the metadata pass fills release pictures from the picture sources); content-addressed `ArtRef` URLs are G-101 | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
 | G-407 | missing | M4 | E | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB per request with no memo (folder listings are remembered since 2026-12-15); an embedded picture changed since the scan is looked up under the scan's old hash until a rescan | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
 | G-408 | missing | M8 | B | Extractor: a running request can't be cancelled (its worker stays busy until the provider answers or the process counts as stuck; a queued one past its deadline is dropped since 2026-12-15); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
-| G-410 | missing | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there | [API-CURATION](design/API-CURATION.md) |
+| G-410 | done | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there **Done (session 020):** a directory without a single song left keeps its files | [API-CURATION](design/API-CURATION.md) |
 | G-411 | missing | M6 | D | The web shows where a copy came from: `CopyDto.service` (Spotify, YouTube Music, Bandcamp…) beside its provenance in the copy list | [IDENTITY](design/IDENTITY.md) |
 | G-412 | missing | M4 | E | Songs chorus downloaded before migration 0008 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none. The owner can set it by hand since 2026-12-15 | [IDENTITY](design/IDENTITY.md) |
 | G-413 | done | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service **Done (session 020, 2026-12-15):** `Edit::CopyService`, `PATCH /api/library/copies/{id}` `{service}`, kept by `copy.origin_by`; not read from tags. | [STORE](design/STORE.md) |
@@ -415,7 +415,7 @@ would belong to.
 | G-423 | missing | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does | [REFACTOR-downloads-live](REFACTOR-downloads-live.md) |
 | G-430 | missing | M4 | E | A copy longer than 30 s is scanned while it runs (the watcher's cap on a burst), so a move between file systems is indexed as new files before the old ones vanish, and what a detected move keeps (the copy's service) is lost; skip files younger than the quiet window, or let the cap grow while files keep arriving | [API-CURATION](design/API-CURATION.md) |
 | G-431 | missing | M4 | E | A disk mounted *inside* a library directory is not noticed by the watcher (only the directory itself is compared), so its files wait for a scan and changes on it are not seen until the directory is watched afresh | [API-CURATION](design/API-CURATION.md) |
-| G-440 | partial | M4 | E | A picture that could not be fetched just now (archive slow or busy) is answered as "no picture" and kept for an hour by browsers; tell a passing failure from "none" and do not let it be cached | [REFACTOR-identification](REFACTOR-identification.md) |
+| G-440 | done | M4 | E | A picture that could not be fetched just now (archive slow or busy) is answered as "no picture" and kept for an hour by browsers; tell a passing failure from "none" and do not let it be cached **Done (session 020):** answered 502, not cached, and the page tries again | [REFACTOR-identification](REFACTOR-identification.md) |
 | G-441 | missing | M4 | E | A rejected question leaves no event, so it cannot be undone from the history; record rejects in the journal with their inverse | [API-CURATION](design/API-CURATION.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._

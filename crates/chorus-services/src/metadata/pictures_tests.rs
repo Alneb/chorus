@@ -191,3 +191,25 @@ async fn an_artist_nothing_is_linked_to_is_found_by_name_once_and_gives_way_to_m
     let face = art::portrait(&store, &art, artist, None).await.unwrap().unwrap();
     assert_eq!(std::fs::read(face).unwrap(), png(4));
 }
+
+/// G-440: a source that can't answer now is a failure to try again, never "there is none".
+#[tokio::test]
+async fn a_source_that_is_down_is_not_no_picture() {
+    let (store, dir) = library().await;
+    let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    let album = RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, GROUP).unwrap();
+    let down = Arc::new(Shelf {
+        source: Source::CoverArtArchive,
+        pictures: HashMap::new(),
+        asked: Mutex::default(),
+        down: true,
+    });
+    let failed = gathering(&store, &art, vec![down]).outside_picture(&album).await;
+    assert!(failed.as_ref().is_err_and(super::MetadataError::is_passing), "{failed:?}");
+    let empty = Shelf::new(Source::CoverArtArchive, []);
+    let none = gathering(&store, &art, vec![empty.clone()]).outside_picture(&album).await.unwrap();
+    assert_eq!((none, empty.asked().len()), (None, 1), "asked again after the failure");
+    let full = Shelf::new(Source::CoverArtArchive, [(GROUP, png(1))]);
+    let kept = gathering(&store, &art, vec![full.clone()]).outside_picture(&album).await.unwrap();
+    assert_eq!((kept, full.asked().len()), (None, 0), "a real none is remembered");
+}

@@ -4,8 +4,8 @@
 //! - the **context**: what the user started (an album, a playlist, an artist, a search, a list of
 //!   tracks), a snapshot of its tracks, played in order or in a shuffled order;
 //! - the **user queue** on top: "Play next" puts tracks at its front, "Add to queue" at its end.
-//!   It plays before the rest of the context, survives starting a new context, and is never
-//!   shuffled.
+//!   It plays before the rest of the context, goes when a new context starts (owner,
+//!   2026-12-16), and is never shuffled.
 //!
 //! The owner chose Spotify's model (decisions_owner.md, 2026-12-08): one "now playing" and one
 //! queue per user; devices take turns playing it, so handing off is just "another device becomes
@@ -151,7 +151,7 @@ impl Facts for NoFacts {
 #[serde(tag = "op", rename_all = "snake_case")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum QueueOp {
-    /// Start a context (the user queue stays). With shuffle on, `seed` shuffles it and `start` (if
+    /// Start a context; the user queue is emptied. With shuffle on, `seed` shuffles it and `start` (if
     /// any) plays first; with shuffle off, it plays from `start` (or the first track).
     PlayContext {
         #[serde(default)]
@@ -194,7 +194,8 @@ pub enum QueueOp {
         before: Option<EntryId>,
     },
     /// Make an entry current: a context entry moves the context there; a user entry plays now and
-    /// the user entries before it are dropped (Spotify).
+    /// the user entries before it are dropped (Spotify); one only the history still has plays
+    /// again, then the queue goes on.
     Jump {
         entry: EntryId,
     },
@@ -411,6 +412,11 @@ impl Queue {
         &self.user
     }
 
+    /// What played before the current entry, the last one last.
+    pub fn history(&self) -> impl Iterator<Item = Entry> {
+        self.history.iter().map(|p| p.entry)
+    }
+
     /// The entry that plays now.
     pub fn current(&self) -> Option<EntryId> {
         self.now_entry().map(|e| e.id)
@@ -535,6 +541,8 @@ impl Queue {
             return Err(QueueError::TooLong(tracks.len()));
         }
         self.push_history_now();
+        // Something else is opened: what was queued by hand goes too (owner, 2026-12-16).
+        self.user.clear();
         let entries = self.mint(tracks);
         let mut ctx = Context { source, entries, order: None, position: None };
         let mut applied = Applied::default();
@@ -804,6 +812,14 @@ impl Queue {
             let e = self.user[i];
             self.user.drain(..=i);
             self.now = Some(Now::User { entry: e });
+            return Ok(());
+        }
+        let in_context = self.context.as_ref().is_some_and(|c| c.slot_of(entry).is_some());
+        if !in_context && let Some(played) = self.history.iter().find(|p| p.entry.id == entry).copied() {
+            // Played earlier, from a list that is gone: it plays on its own, then the queue goes on.
+            self.history.retain(|p| p.entry.id != entry);
+            self.push_history_now();
+            self.now = Some(Now::User { entry: played.entry });
             return Ok(());
         }
         let ctx = self.context.as_mut().ok_or(QueueError::UnknownEntry(entry))?;

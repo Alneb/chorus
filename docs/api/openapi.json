@@ -22666,7 +22666,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "Start a context (the user queue stays). With shuffle on, `seed` shuffles it and `start` (if\nany) plays first; with shuffle off, it plays from `start` (or the first track).",
+            "description": "Start a context; the user queue is emptied. With shuffle on, `seed` shuffles it and `start` (if\nany) plays first; with shuffle off, it plays from `start` (or the first track).",
             "required": [
               "tracks",
               "op"
@@ -22852,7 +22852,7 @@
           },
           {
             "type": "object",
-            "description": "Make an entry current: a context entry moves the context there; a user entry plays now and\nthe user entries before it are dropped (Spotify).",
+            "description": "Make an entry current: a context entry moves the context there; a user entry plays now and\nthe user entries before it are dropped (Spotify); one only the history still has plays\nagain, then the queue goes on.",
             "required": [
               "entry",
               "op"

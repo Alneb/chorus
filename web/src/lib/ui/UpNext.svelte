@@ -18,7 +18,10 @@
   let over: EntryId | undefined = $state();
   const mine = $derived(player.queued.slice(0, room));
   const rest = $derived(player.following.slice(0, room - mine.length));
-  const rows = $derived([...mine, ...rest]);
+  /** What played before this song, shown when asked for. */
+  let back = $state(false);
+  const before = $derived(back ? player.played : []);
+  const rows = $derived([...before, ...mine, ...rest]);
   const left = $derived(player.queued.length + player.following.length);
   let known: Map<string, Track> = $state.raw(new Map());
 
@@ -46,6 +49,18 @@
     };
   });
 </script>
+
+{#snippet earlier(e: Schemas["Entry"])}
+  {@const t = known.get(e.track)}
+  <li class="earlier" oncontextmenu={(ev) => { if (t !== undefined) openMenu(ev, { kind: "songs", tracks: [t], place: { in: "list" }, start: () => { player.jump(e.id); } }); }}>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <span class="song" onclick={(ev) => { if (t !== undefined && !onLink(ev)) player.jump(e.id); }}>
+      <button type="button" class="pic" aria-label="Play {t?.title ?? ''} again" disabled={t === undefined} onclick={(ev) => { ev.stopPropagation(); player.jump(e.id); }}><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></button>
+      {#if t === undefined}<b>…</b>{:else}<SongNames {t} album={false} />{/if}
+      <small class="figures">{clock(t?.duration_ms)}</small>
+    </span>
+  </li>
+{/snippet}
 
 {#snippet row(e: Schemas["Entry"])}
   {@const t = known.get(e.track)}
@@ -82,6 +97,10 @@
 
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
+{#if player.played.length > 0}
+  <button type="button" class="back" aria-expanded={back} onclick={() => (back = !back)}><Icon name="history" size={16} />{back ? "Hide what played before" : `Played before (${String(player.played.length)})`}</button>
+  {#if back}<ol>{#each before as e, i (`${String(i)}:${String(e.id)}`)}{@render earlier(e)}{/each}</ol>{/if}
+{/if}
 {#if left === 0}
   <p><small>Nothing after this song. Drag songs here to queue them.</small></p>
 {:else}
@@ -122,6 +141,22 @@
     margin-inline-start: 10px;
     font-weight: 600;
     text-decoration: underline;
+  }
+  .back {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    margin-bottom: 6px;
+    color: var(--ink-soft);
+    font-size: var(--size-small);
+    font-weight: 600;
+  }
+  .back:hover {
+    color: var(--ink);
+  }
+  .earlier {
+    opacity: 0.72;
   }
   .over {
     box-shadow: 0 -2px 0 var(--accent);
