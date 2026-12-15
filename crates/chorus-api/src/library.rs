@@ -663,11 +663,7 @@ impl Signed {
     }
 }
 
-async fn respond(
-    planned: Result<playback::Planned, PlaybackError>,
-    what: &'static str,
-    req: Request,
-) -> Response {
+async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'static str, req: Request) -> Response {
     match planned {
         Ok(planned) => playback::http::respond(planned, req).await,
         Err(PlaybackError::NotFound) => ApiError::NotFound(what).into_response(),

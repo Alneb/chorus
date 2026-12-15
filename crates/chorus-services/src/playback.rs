@@ -69,11 +69,7 @@ pub enum Planned {
     /// `content_type` overrides the guess from the extension (transcodes).
     File { path: PathBuf, content_type: Option<&'static str> },
     /// A live transcode, in chunks.
-    Live {
-        rx: mpsc::Receiver<Result<Vec<u8>, std::io::Error>>,
-        content_type: &'static str,
-        watch: Option<Watch>,
-    },
+    Live { rx: mpsc::Receiver<Result<Vec<u8>, std::io::Error>>, content_type: &'static str, watch: Option<Watch> },
     /// A provider's stream, passed on as it is, with Range support. Boxed: the large one.
     Remote(Box<StreamAudio>, Option<Watch>),
 }

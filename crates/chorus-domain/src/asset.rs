@@ -355,7 +355,7 @@ mod tests {
                 title: "Song",
                 ..crate::naming::EXAMPLE
             };
-            let path = LibPath::existing(&pattern.place(&facts).display("mp3")).unwrap();
+            let path = LibPath::existing(pattern.place(&facts).display("mp3")).unwrap();
             let found = Origin::infer(&path, Codec::Mp3);
             assert_eq!(found, Origin { provenance: Provenance::Download, service: Some(Service::from(*p)) }, "{p}");
         }

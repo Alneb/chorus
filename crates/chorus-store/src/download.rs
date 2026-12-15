@@ -214,12 +214,15 @@ impl WriteTx {
     /// its row, the scan would take its file for another song.
     pub async fn forget_download(&mut self, song: Id<Recording>) -> Result<()> {
         let song = song.raw();
-        let state = sqlx::query_scalar!(r#"SELECT state AS "state!: String" FROM download WHERE recording_id = ?"#, song)
-            .fetch_optional(self.conn())
-            .await?
-            .ok_or(StoreError::NotFound("download"))?;
+        let state =
+            sqlx::query_scalar!(r#"SELECT state AS "state!: String" FROM download WHERE recording_id = ?"#, song)
+                .fetch_optional(self.conn())
+                .await?
+                .ok_or(StoreError::NotFound("download"))?;
         if DownloadState::parse(&state) == Some(DownloadState::Filed) {
-            return Err(StoreError::Refused("its file is there already and joins the library with the next scan".into()));
+            return Err(StoreError::Refused(
+                "its file is there already and joins the library with the next scan".into(),
+            ));
         }
         sqlx::query!("DELETE FROM download WHERE recording_id = ?", song).execute(self.conn()).await?;
         self.touch_downloads();
@@ -370,7 +373,11 @@ mod tests {
         .unwrap();
         assert_eq!((came.p.as_str(), came.service.as_deref()), ("download", Some("ytmusic")));
         let row = store.downloads(10).await.unwrap().remove(0);
-        assert_eq!((row.state, row.path.as_deref()), (DownloadState::Done, Some(at.path.as_str())), "where it went stays");
+        assert_eq!(
+            (row.state, row.path.as_deref()),
+            (DownloadState::Done, Some(at.path.as_str())),
+            "where it went stays"
+        );
         let mut tx = store.write().await.unwrap();
         assert_eq!(tx.clear_downloads(DownloadState::Failed).await.unwrap(), 0);
         tx.commit().await.unwrap();

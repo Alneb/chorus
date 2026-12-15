@@ -334,13 +334,7 @@ pub struct SyncEngine {
 
 impl SyncEngine {
     pub fn new(api: Api, mirror: Mirror) -> Self {
-        Self {
-            api,
-            mirror,
-            list_page: LIST_PAGE,
-            progress: Arc::new(watch::channel(None).0),
-            copied: Arc::default(),
-        }
+        Self { api, mirror, list_page: LIST_PAGE, progress: Arc::new(watch::channel(None).0), copied: Arc::default() }
     }
 
     /// A running snapshot's progress, page by page (`None` outside a snapshot): what a UI shows

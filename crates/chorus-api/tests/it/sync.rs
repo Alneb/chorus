@@ -273,7 +273,9 @@ async fn downloads_and_loading_streams_are_pushed_to_whom_they_concern() {
     };
     let (mut owners, mut bobs) = (socket("owner").await, socket("bob").await);
     let soon = Duration::from_secs(3);
-    assert!(next_push(&mut owners, "hello", soon).await.is_some() && next_push(&mut bobs, "hello", soon).await.is_some());
+    assert!(
+        next_push(&mut owners, "hello", soon).await.is_some() && next_push(&mut bobs, "hello", soon).await.is_some()
+    );
 
     let mut tx = store.write().await.unwrap();
     assert_eq!(tx.ask_downloads(owner, &[streamed.recording], None).await.unwrap(), 1);

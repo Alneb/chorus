@@ -99,11 +99,7 @@ impl SafeName {
     /// the file shows in file managers and on phones and a scan reads it ([`looks_hidden`]).
     #[must_use]
     pub fn visible(self) -> Self {
-        if self.0.starts_with('.') {
-            Self(format!("_{}", self.0)).truncate_utf16(MAX_COMPONENT_UTF16)
-        } else {
-            self
-        }
+        if self.0.starts_with('.') { Self(format!("_{}", self.0)).truncate_utf16(MAX_COMPONENT_UTF16) } else { self }
     }
 
     /// Length in the units FAT counts.
@@ -144,7 +140,9 @@ impl SafeName {
 /// a band.
 pub fn looks_hidden(name: &str) -> bool {
     let mut chars = name.chars();
-    chars.next() == Some('.') && chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && !name.contains(char::is_whitespace)
+    chars.next() == Some('.')
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && !name.contains(char::is_whitespace)
 }
 
 /// FAT refuses a trailing dot or space; Windows and Android strip them silently, which would

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO download (recording_id, user_id, state, next_at, asked_at) VALUES (?, ?, 'waiting', 0, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "667cb1fc2cd5a7750ef5b05ef5c9dc65dc6a81da09d2d1ae2bf90407020a889d"
+}

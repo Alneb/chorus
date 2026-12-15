@@ -4209,7 +4209,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Take a song off the list; one being fetched now stops. A file it already became stays.",
+        "summary": "Take a song off the list; one being fetched now stops. Its file in the library stays. One\nwhose file waits for a scan is refused: without its place here it would join as another song.",
         "operationId": "forget_download",
         "parameters": [
           {
@@ -4223,6 +4223,15 @@
         ],
         "responses": {
           "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "403": {
             "content": {
               "application/json": {
@@ -12540,7 +12549,7 @@
         "tags": [
           "media"
         ],
-        "summary": "`GET /api/streams`: what each playing stream is doing now — resolving at its provider,\nfetching its bytes, or why it failed (the player's waiting words).",
+        "summary": "`GET /api/streams`: what the caller's streams are doing now — resolving at their provider,\nfetching their bytes, or why they failed. An administrator sees everybody's, their own first.\nThe event socket pushes the same to the listener as it changes.",
         "operationId": "streams",
         "responses": {
           "200": {
@@ -15459,6 +15468,17 @@
                 "type": "null"
               }
             ]
+          },
+          "service": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Service",
+                "description": "The service it was downloaded or bought from (`null`: none). Like `provenance`, it makes\nthe copy's origin the owner's, which no scan or download replaces."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -16420,6 +16440,12 @@
             "type": "integer",
             "format": "int64",
             "description": "Bytes so far of this step's file.",
+            "minimum": 0
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Since it started, by the server's clock, when this was sent.",
             "minimum": 0
           },
           "recording": {
@@ -26554,6 +26580,57 @@
                 "type": "string",
                 "enum": [
                   "scan"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Curators only: the download being made now, as it goes (`None`: none is); `changed`: the\nlist (`GET /api/downloads`) changed since the last message, so who shows it reads it again.",
+            "required": [
+              "changed",
+              "type"
+            ],
+            "properties": {
+              "changed": {
+                "type": "boolean"
+              },
+              "now": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DownloadNowDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "downloads"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user's own streams that are loading or just failed, whenever that changes: all of them\neach time (what `GET /api/streams` answers).",
+            "required": [
+              "items",
+              "type"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StreamActivityDto"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "streams"
                 ]
               }
             }
