@@ -248,7 +248,7 @@ impl Metadata {
                 return Ok(());
             }
             // Another edition of this album just found the picture that stands for both.
-            if answered.contains(&r.group.raw()) || !art::sources(&self.store, r.release).await?.is_empty() {
+            if answered.contains(&r.group.raw()) || !art::sources(&self.store, &g.art, r.release).await?.is_empty() {
                 continue;
             }
             let own = r.release_mbid.and_then(|id| RecordRef::new(Source::MusicBrainz, RecordKind::Release, id).ok());
