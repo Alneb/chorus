@@ -5,13 +5,17 @@
 //!   header);
 //! * [`media`]: the `chorus-media` scheme, for covers;
 //! * [`player`]: the core's player behind the page's `Player` interface;
+//! * [`now`]: what plays, for the phone's notification and the desktop's media keys;
 //! * [`offline`]: music kept on this device;
 //! * [`sign_in`]: the stored login, and a new one.
 
 #[cfg(target_os = "android")]
 mod android;
 mod bridge;
+#[cfg(not(target_os = "android"))]
+mod desktop;
 mod media;
+mod now;
 mod offline;
 mod player;
 mod sign_in;
@@ -42,7 +46,7 @@ pub struct Shared {
     /// The app's own folder: the credentials, the mirror, covers, music kept offline, the log.
     files: PathBuf,
     core: RwLock<Option<Core>>,
-    /// What follows the running core outside the page (the phone's playback service).
+    /// What follows the running core outside the page (the system's player).
     follower: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     /// The sign-in waiting for approval, so the screen can cancel it.
     signing: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
@@ -85,18 +89,17 @@ impl Shared {
         self.core.write().await.take()
     }
 
-    #[cfg(target_os = "android")]
     fn follow(&self, core: &Core) {
-        let task = tauri::async_runtime::spawn(android::follow(core.clone()));
+        #[cfg(target_os = "android")]
+        use android::follow;
+        #[cfg(not(target_os = "android"))]
+        use desktop::follow;
+        let task = tauri::async_runtime::spawn(follow(core.clone()));
         let old = self.follower.lock().unwrap_or_else(std::sync::PoisonError::into_inner).replace(task);
         if let Some(old) = old {
             old.abort();
         }
     }
-
-    #[cfg(not(target_os = "android"))]
-    #[expect(clippy::unused_self, reason = "the phone's version uses it")]
-    fn follow(&self, _: &Core) {}
 
     /// At launch: the stored login, if there is one.
     async fn resume(&self) {

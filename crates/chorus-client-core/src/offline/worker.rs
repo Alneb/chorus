@@ -5,7 +5,7 @@
 //! or a retry. A server that can't be reached pauses everything for [`PAUSE`]; a song it refuses
 //! (gone, no `stream` scope) is left alone until the library changes.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,8 +20,9 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
 
-use super::{AHEAD, Offline, OfflineFile, OfflineView, Parts};
+use super::{AHEAD, Kept, Offline, OfflineFile, OfflineView, Parts, Pin};
 use crate::api::{Admission, Failure};
+use crate::cover::Of;
 use crate::library::Library;
 use crate::mirror::MirrorError;
 use crate::player::Snapshot;
@@ -87,7 +88,9 @@ pub(crate) fn spawn(parts: Parts, feeds: Feeds) -> Offline {
             parts,
             view: tx,
             here: HashMap::new(),
+            pins: Vec::new(),
             wanted: Vec::new(),
+            covers: None,
             ahead: Vec::new(),
             skipped: HashSet::new(),
             paused: None,
@@ -106,8 +109,12 @@ struct Worker {
     parts: Parts,
     view: watch::Sender<OfflineView>,
     here: HashMap<TrackUid, OfflineFile>,
+    /// Each pin, its name, and its songs.
+    pins: Vec<(Pin, String, Vec<TrackUid>)>,
     /// What the pins keep, in download order.
     wanted: Vec<TrackUid>,
+    /// Fetching the covers of what the pins keep.
+    covers: Option<tokio::task::JoinHandle<()>>,
     /// The smart cache's next songs (empty while it is off).
     ahead: Vec<TrackUid>,
     skipped: HashSet<TrackUid>,
@@ -192,13 +199,14 @@ impl Worker {
         if reread {
             let pins = self.parts.mirror.pins().await?;
             let settings = self.parts.mirror.offline_settings().await?;
-            self.wanted = if pins.is_empty() {
-                Vec::new()
-            } else {
+            (self.pins, self.wanted) = (Vec::new(), Vec::new());
+            if !pins.is_empty() {
                 let lib = Library::load(&self.parts.mirror).await?;
+                self.pins = pins.iter().map(|p| (*p, p.title(&lib), p.tracks(&lib))).collect();
                 let mut seen = HashSet::new();
-                pins.iter().flat_map(|p| p.tracks(&lib)).filter(|t| seen.insert(*t)).collect()
-            };
+                self.wanted = self.pins.iter().flat_map(|p| &p.2).filter(|t| seen.insert(**t)).copied().collect();
+                self.keep_covers(&lib);
+            }
             self.view.send_modify(|v| (v.pins, v.settings) = (pins, settings));
         }
         let settings = self.view.borrow().settings;
@@ -226,6 +234,34 @@ impl Worker {
             }
         }
         Ok(())
+    }
+
+    /// Fetch the covers the pins need that aren't here, one at a time beside the downloads. One
+    /// that can't be had now is asked for again with the next change.
+    fn keep_covers(&mut self, lib: &Library) {
+        let albums: BTreeSet<_> = self.wanted.iter().filter_map(|t| lib.track(*t)?.album).collect();
+        let editions: Vec<_> = albums.iter().filter_map(|a| lib.album(*a)?.edition).collect();
+        let covers = self.parts.covers.clone();
+        let task = tokio::spawn(async move {
+            for edition in editions {
+                if let Err(e) = covers.file(Of::Edition(edition)).await {
+                    debug!(%edition, error = %e, "offline: no cover now");
+                }
+            }
+        });
+        if let Some(old) = self.covers.replace(task) {
+            old.abort();
+        }
+    }
+
+    /// What each pin holds now.
+    fn kept(&self) -> Vec<Kept> {
+        let kept = |(pin, title, tracks): &(Pin, String, Vec<TrackUid>)| {
+            let here: Vec<u64> = tracks.iter().filter_map(|t| self.here.get(t)).map(|f| f.bytes).collect();
+            let (songs, bytes) = (tracks.len(), here.iter().sum());
+            Kept { pin: *pin, title: title.clone(), songs, here: here.len(), bytes }
+        };
+        self.pins.iter().map(kept).collect()
     }
 
     /// Mark each file as pinned or not, as the pins now say.
@@ -311,13 +347,16 @@ impl Worker {
             .filter(|t| !self.here.contains_key(t) && !self.running.contains(t) && !self.skipped.contains(t))
             .count();
         let bytes = self.here.values().map(|f| f.bytes).sum();
+        let loose = self.here.values().filter(|f| !f.pinned).map(|f| f.bytes).sum();
+        let kept = self.kept();
         self.view.send_if_modified(|v| {
             let same = v.here.len() == self.here.len() && self.here.keys().all(|t| v.here.contains(t));
             if !same {
                 v.here = Arc::new(self.here.keys().copied().collect());
             }
             let now = (bytes, waiting, self.running.len());
-            let moved = now != (v.bytes, v.waiting, v.downloading) || v.problem != self.problem;
+            let moved = now != (v.bytes, v.waiting, v.downloading) || v.problem != self.problem || v.kept != kept;
+            (v.kept, v.loose_bytes) = (kept, loose);
             (v.bytes, v.waiting, v.downloading) = now;
             v.problem.clone_from(&self.problem);
             !same || moved
@@ -353,6 +392,10 @@ async fn download(
     let part = parts.files.part(track);
     let bytes = fetch(parts, &url, &part).await?;
     std::fs::rename(&part, parts.files.path(track))?;
+    // The song is kept without its cover too.
+    if let Err(e) = parts.covers.file(Of::Edition(t.album_id)).await {
+        debug!(%track, error = %e, "offline: no cover now");
+    }
     Ok(OfflineFile { track, bytes, quality, pinned, duration_ms: t.duration_ms, skips, sound, used_at: 0 })
 }
 

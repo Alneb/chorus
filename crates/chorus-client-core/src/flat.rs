@@ -1,0 +1,202 @@
+//! The flat pages (`/api/library/tracks/{id}`, `albums`, `albums/{id}`, `artists`,
+//! `artists/{id}`: [`chorus_wire::library`]) put together from the mirror's modelled documents,
+//! for a page that asks for them without the server (docs/design/MIRROR.md §Flat pages). The
+//! player bar names its song with one, and the album and artist pages are built on them.
+//!
+//! **Not [`crate::reads::Reads`]:** those are mirrored answers, equal to the server's. These are
+//! derived, and say less: no loudness, the codec only when the copy is known, URLs unsigned (a
+//! player takes its sound from [`crate::offline`], the app its covers from [`crate::cover`]).
+
+use chorus_domain::asset::{CopyKind, CopyStatus};
+use chorus_domain::audio::Codec;
+use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
+use chorus_domain::stream::ProviderId;
+use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionPage, EditionTrackDto, MediumDto, ReleaseGroupPage};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
+
+use crate::format::credit;
+use crate::mirror::{DocKey, DocKind, Mirror};
+use crate::reads::{Answer, Query, ReadError, ReadResult, Reads, json, page_size};
+
+/// A flat GET answered from the mirror; `None` for a route or a query this can't answer.
+pub async fn answer(mirror: &Mirror, path_and_query: &str) -> Option<Answer> {
+    let (path, query) = path_and_query.split_once('?').unwrap_or((path_and_query, ""));
+    let query = Query::parse(query);
+    let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+    let ["api", "library", rest @ ..] = segments.as_slice() else { return None };
+    Some(match rest {
+        ["tracks", id] => json(track(mirror, id.parse().ok()?).await),
+        ["albums", id] => json(album(mirror, id.parse().ok()?).await),
+        ["artists", id] => json(artist(mirror, id.parse().ok()?).await),
+        ["albums"] if query.only(&["order", "offset", "limit"]) => {
+            let order = Order::asked(query.get("order"))?;
+            json(albums(mirror, order, query.number("offset").ok()?.unwrap_or(0), query.number("limit").ok()?).await)
+        }
+        ["artists"] if query.only(&["offset", "limit"]) => {
+            json(artists(mirror, query.number("offset").ok()?.unwrap_or(0), query.number("limit").ok()?).await)
+        }
+        _ => return None,
+    })
+}
+
+/// How the album list is ordered. A random one needs no server: any order will do, by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Order {
+    Newest,
+    Name,
+    Artist,
+}
+
+impl Order {
+    fn asked(order: Option<&str>) -> Option<Self> {
+        match order {
+            None | Some("newest") => Some(Self::Newest),
+            Some("name" | "random") => Some(Self::Name),
+            Some("artist") => Some(Self::Artist),
+            Some(_) => None,
+        }
+    }
+}
+
+/// One song, as its edition prints it.
+pub async fn track(mirror: &Mirror, id: TrackUid) -> ReadResult<TrackDto> {
+    let page = mirror.edition_of(id).await?.ok_or(ReadError::NotFound)?;
+    let year = year(mirror, &page).await?;
+    let (medium, printed) =
+        page.media.iter().find_map(|m| Some((m, m.tracks.iter().find(|t| t.id == id)?))).ok_or(ReadError::NotFound)?;
+    song(mirror, &page, year, medium, printed).await
+}
+
+/// One edition with the songs that can play.
+pub async fn album(mirror: &Mirror, id: ReleaseUid) -> ReadResult<AlbumPage> {
+    let page = mirror.release(id).await?;
+    let year = year(mirror, &page).await?;
+    let mut tracks = Vec::new();
+    for medium in &page.media {
+        for printed in medium.tracks.iter().filter(|t| t.playable) {
+            tracks.push(song(mirror, &page, year, medium, printed).await?);
+        }
+    }
+    Ok(AlbumPage { album: head(&page, year), tracks })
+}
+
+/// An artist with their albums, oldest first: those here, or with none here, those only streamed.
+pub async fn artist(mirror: &Mirror, id: ArtistUid) -> ReadResult<ArtistPage> {
+    let profile = mirror.artist_profile(id).await?;
+    let shown = profile.groups.iter().filter(|g| g.owned || !profile.owned);
+    let mut albums = Vec::new();
+    for edition in shown.filter_map(|g| g.default_edition) {
+        albums.extend(front(mirror, edition).await?);
+    }
+    albums.sort_by_key(|a| (a.year, a.name.to_lowercase()));
+    Ok(ArtistPage { artist: artist_dto(&profile), albums })
+}
+
+/// The albums with a file on the server, one edition of each.
+async fn albums(mirror: &Mirror, order: Order, offset: u32, limit: Option<u32>) -> ReadResult<Page<AlbumDto>> {
+    let mut groups: Vec<ReleaseGroupPage> = mirror.list_all(DocKind::Group).await?;
+    groups.retain(|g| g.group.owned);
+    match order {
+        // As the mirror lists them.
+        Order::Name => {}
+        Order::Newest => groups.sort_by_key(|g| std::cmp::Reverse(g.group.added_at)),
+        Order::Artist => groups.sort_by_cached_key(|g| (credit(&g.group.credit).to_lowercase(), g.group.first_year)),
+    }
+    let limit = page_size(limit);
+    let editions = groups.iter().filter_map(|g| g.group.default_edition);
+    let mut items = Vec::new();
+    for edition in editions.skip(offset as usize).take(limit as usize) {
+        items.extend(front(mirror, edition).await?);
+    }
+    Ok(Page { items, offset, limit, next: None })
+}
+
+async fn artists(mirror: &Mirror, offset: u32, limit: Option<u32>) -> ReadResult<Page<ArtistDto>> {
+    let mut all: Vec<ArtistProfile> = mirror.list_all(DocKind::Artist).await?;
+    all.retain(|a| a.owned && a.groups.iter().any(|g| g.owned));
+    all.sort_by_cached_key(|a| a.sort_name.as_ref().unwrap_or(&a.name).to_lowercase());
+    let limit = page_size(limit);
+    let items = all.iter().skip(offset as usize).take(limit as usize).map(artist_dto).collect();
+    Ok(Page { items, offset, limit, next: None })
+}
+
+/// An album's card; `None` when its edition hasn't been mirrored yet.
+async fn front(mirror: &Mirror, edition: ReleaseUid) -> ReadResult<Option<AlbumDto>> {
+    let Some(page) = mirror.get::<EditionPage>(DocKey::Edition(edition)).await? else { return Ok(None) };
+    let year = year(mirror, &page).await?;
+    Ok(Some(head(&page, year)))
+}
+
+fn artist_dto(a: &ArtistProfile) -> ArtistDto {
+    let albums = a.groups.iter().filter(|g| g.owned).count();
+    ArtistDto { id: a.id, name: a.name.clone(), album_count: u32::try_from(albums).unwrap_or(u32::MAX) }
+}
+
+fn head(page: &EditionPage, year: Option<i32>) -> AlbumDto {
+    let plays = || page.media.iter().flat_map(|m| &m.tracks).filter(|t| t.playable);
+    AlbumDto {
+        id: page.edition.id,
+        name: page.edition.title.clone(),
+        artist: credit(&page.edition.credit),
+        artist_id: page.edition.credit.first().map(|c| c.artist),
+        year,
+        track_count: u32::try_from(plays().count()).unwrap_or(u32::MAX),
+        duration_ms: plays().filter_map(|t| t.duration_ms).sum(),
+        cover_url: page.edition.cover_url.clone(),
+    }
+}
+
+/// The edition's own year, else the album's first.
+async fn year(mirror: &Mirror, page: &EditionPage) -> ReadResult<Option<i32>> {
+    let own = page.edition.date.as_deref().and_then(|d| d.get(..4)).and_then(|y| y.parse().ok());
+    if own.is_some() {
+        return Ok(own);
+    }
+    let group: Option<ReleaseGroupPage> = mirror.get(DocKey::Group(page.edition.group)).await?;
+    Ok(group.and_then(|g| g.group.first_year))
+}
+
+async fn song(
+    mirror: &Mirror,
+    page: &EditionPage,
+    year: Option<i32>,
+    medium: &MediumDto,
+    printed: &EditionTrackDto,
+) -> ReadResult<TrackDto> {
+    let copies = match mirror.recording_copies(printed.recording).await {
+        Ok(list) => list.copies,
+        Err(ReadError::NotFound) => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    let plays = copies.iter().find(|c| c.plays_by_default);
+    let plays = plays.or_else(|| copies.iter().find(|c| c.status == CopyStatus::Present));
+    Ok(TrackDto {
+        id: printed.id,
+        recording: printed.recording,
+        title: printed.title.clone(),
+        artist: credit(&printed.credit),
+        artist_id: printed.credit.first().map(|c| c.artist),
+        album: page.edition.title.clone(),
+        album_id: page.edition.id,
+        disc: Some(medium.position),
+        number: printed.position,
+        year,
+        duration_ms: printed.duration_ms,
+        // Without a copy to read it from, a guess, and marked as one.
+        codec: plays.map_or(Codec::Opus, |c| c.codec),
+        codec_known: plays.is_some_and(|c| c.codec_known),
+        bitrate_kbps: plays.and_then(|c| c.bitrate_kbps),
+        streamed: plays.and_then(streamed),
+        loudness: None,
+        cover_url: page.edition.cover_url.clone(),
+        stream_url: printed.stream_url.clone(),
+    })
+}
+
+/// The service a copy streams from; `None` for a file.
+fn streamed(copy: &CopyDto) -> Option<ProviderId> {
+    match copy.kind {
+        CopyKind::Remote | CopyKind::Cached => copy.provider.as_deref().and_then(ProviderId::parse),
+        CopyKind::Local | CopyKind::Cd => None,
+    }
+}
