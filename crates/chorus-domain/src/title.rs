@@ -152,7 +152,7 @@ pub fn names_compilation(album: &str) -> bool {
     COMPILATION.iter().any(|p| k.contains(p))
 }
 
-/// An album title without the leading noise without the leading noise some rips and downloads add: a bracketed prefix
+/// An album title without the leading noise some rips and downloads add: a bracketed prefix
 /// ("[1985] Title") and the album artist ("Bob James - Live At Montreux"). Files of one folder
 /// whose titles agree after this are one release (owner decision, session 006). Narrow on
 /// purpose: "Volumes 1 and 2" vs "Volumes 3 and 4" stays two titles.

@@ -17408,6 +17408,21 @@
           },
           {
             "type": "object",
+            "description": "One of them is only on live albums and the other isn't: what speaks against.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "live_album"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "The same barcode on both releases.",
             "required": [
               "value",

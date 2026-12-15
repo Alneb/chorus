@@ -4447,6 +4447,9 @@ export interface components {
             kind: "compilation";
         } | {
             /** @enum {string} */
+            kind: "live_album";
+        } | {
+            /** @enum {string} */
             kind: "barcode";
             value: string;
         } | {

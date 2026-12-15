@@ -30,7 +30,7 @@ to migrate. `GET /api/listens/unlinked` counts each and filters by it.
 |---|---|
 | On one album, where one of the two has **no track number**, within 5 s: the same song. Two numbered tracks stay two. The numbered one's place is kept | *Still Fools*: "Lord of Light" streamed (5:33, no number) beside track 1 (5:32) |
 | One is only on **compilations**: merged within 2 s though the ISRCs differ, within 5 s when they don't | "The House of the Rising Sun" on two compilations, 3.1 s apart |
-| One is only on **live albums** and the other isn't: never asked about between 2 and 5 s | — |
+| One is only on **live albums** and the other isn't: never merged by name and length, even where a compilation or a remaster would explain differing ISRCs. Within 2 s it is asked, between 2 and 5 s they are two (asked when the other's album isn't known) | "Red" in concert beside the studio one |
 | Anything else between 2 and 5 s is still asked | "Nights" 5:00 and 4:55 |
 
 A stream is judged with the album its service names, so it joins that album's song instead of making a
@@ -45,7 +45,9 @@ not part of it.
 linked to the studio take (*The Court of the Crimson King*, 6:57 and 7:14: the old score was 0.86 where
 0.85 was enough).
 
-**Old questions go away by themselves.** A scan closes the open ones the rules no longer ask, and
+**Old questions go away by themselves.** A scan closes the open ones the rules no longer ask (they come
+back if the facts turn doubtful again; what a person answered doesn't, and a pair that wasn't judged
+because too many songs share its title stays open), and
 album questions from an older rule set are put to MusicBrainz again first.
 
 ## 3. Tidy up
