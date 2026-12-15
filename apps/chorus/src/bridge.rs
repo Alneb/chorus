@@ -31,8 +31,9 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
     };
     let read = method == Method::GET;
     let answer = match core.session.client.api().raw(method, &path, content_type.as_deref(), body).await {
-        // A proxy in front answering for a server that is down counts as no answer.
-        Ok(a) if read && matches!(a.status.as_u16(), 502..=504) => offline(&core, &path).await,
+        // A proxy in front answering for a server that is down counts as no answer; the server's
+        // own 502 (its `{"error": …}`, e.g. a provider that failed) is an answer.
+        Ok(a) if read && matches!(a.status.as_u16(), 502..=504) && !chorus_answered(&a) => offline(&core, &path).await,
         Ok(answer) => answer,
         Err(Failure::Unreachable(e)) => {
             tracing::debug!(%path, error = %e, "the server can't be reached");
@@ -41,6 +42,14 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
         Err(e) => refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
     Ok(Response::new(encode(&answer)))
+}
+
+/// Whether the server itself said this: its errors are the JSON body `{"error": "…"}` (proxies
+/// answer HTML). A 502/503/504 with one is the server's own answer, not a proxy's for a dead one.
+fn chorus_answered(answer: &RawAnswer) -> bool {
+    serde_json::from_slice::<serde_json::Value>(&answer.body)
+        .ok()
+        .is_some_and(|v| v.get("error").is_some_and(serde_json::Value::is_string))
 }
 
 /// Without the server: the mirror answers what it holds, as the server would.
@@ -81,6 +90,23 @@ fn encode(answer: &RawAnswer) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn answer(status: u16, body: &str) -> RawAnswer {
+        RawAnswer {
+            status: StatusCode::from_u16(status).unwrap(),
+            content_type: Some("text/html".into()),
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_server_error_body_is_the_servers_answer_and_a_proxy_page_is_not() {
+        assert!(chorus_answered(&answer(502, r#"{"error":"the provider did not answer"}"#)));
+        assert!(chorus_answered(&answer(503, r#"{"error":"the sign-in service can't be reached right now"}"#)));
+        assert!(!chorus_answered(&answer(502, "<html><head><title>502 Bad Gateway</title>")));
+        assert!(!chorus_answered(&answer(503, "")));
+        assert!(!chorus_answered(&answer(503, r#"{"code":503}"#)));
+    }
 
     #[test]
     fn answers_are_framed_as_the_page_reads_them() {

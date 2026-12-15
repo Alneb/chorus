@@ -34,7 +34,7 @@ In Rust, `bridge.rs` sorts each request into one of the kinds of [WEB](WEB.md) �
 2. **forwarded**: everything else goes to the server with the device key and the gate's header. Offline, it gets a `503` with a reason the page shows.
 3. **queued** writes (the outbox) come in a second step. For now writes are forwarded.
 
-`reads::answer(reads, path)` in client-core is the router for the first kind. It answers only queries the mirror can follow (the album list without sorting or filters), so a sorted list offline is a 503 rather than a wrong order. A proxy's `502`–`504` for a GET counts as no answer too, since a gate in front stays up when chorus is down.
+`reads::answer(reads, path)` in client-core is the router for the first kind. It answers only queries the mirror can follow (the album list without sorting or filters), so a sorted list offline is a 503 rather than a wrong order. A proxy's `502`–`504` for a GET counts as no answer too, since a gate in front stays up when chorus is down — unless its body is chorus's own `{"error": …}`: a 502 from chorus itself (a provider that failed) is an answer and goes to the page.
 
 Routes the browser alone uses (administration, the account pages) are forwarded like the rest. A device key's scopes already refuse what a device may not do.
 
@@ -139,3 +139,4 @@ _Updated in session-018 — 2026-12-14 (CI signs the APK)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the APK released by release.yml with the tag's version)._
 
 _Updated in [session-025](../memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop app as a Flatpak, §8)._
+_Updated in [session-026](../memory/sessions/session-026-2026-12-14.md) — 2026-12-15 (chorus's own 502–504 error body passes through the bridge)._
