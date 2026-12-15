@@ -20,7 +20,7 @@
     {#snippet children(all)}
       <ul>
         {#each all.versions as h (`${h.provider} ${h.provider_ref}`)}
-          <StreamRow title={h.title} artists={h.artists} album={h.album} from={from(h)} cover={h.cover_url} length={h.duration_ms} fetch={() => placed(h.hit ?? "")} />
+          <StreamRow title={h.title} artists={h.artists} album={h.album} mark={h.provider} note={from(h)} cover={h.cover_url} length={h.duration_ms} fetch={() => placed(h.hit ?? "")} />
         {:else}<li class="soft">No other version found.</li>{/each}
       </ul>
       {#if all.silent.length > 0}<p class="soft">{all.silent.map(provider).join(", ")} didn’t answer, so there may be more.</p>{/if}
