@@ -118,7 +118,10 @@ fn field_list() -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Piece {
     Text(String),
-    Field { field: Field, pad: u8 },
+    Field {
+        field: Field,
+        pad: u8,
+    },
     /// Left out whole when one of its fields has no value.
     Optional(Vec<Piece>),
 }
@@ -191,7 +194,8 @@ impl Placed {
 
     /// Shorten the longest parts until the whole path fits [`MAX_PATH_UTF16`] with an ending.
     fn fit(mut self) -> Self {
-        let length = |p: &Self| p.folders.iter().map(|f| f.utf16_len() + 1).sum::<usize>() + p.stem.utf16_len() + ENDING;
+        let length =
+            |p: &Self| p.folders.iter().map(|f| f.utf16_len() + 1).sum::<usize>() + p.stem.utf16_len() + ENDING;
         while length(&self) > MAX_PATH_UTF16 {
             let over = length(&self) - MAX_PATH_UTF16;
             let longest = self.folders.iter_mut().chain(std::iter::once(&mut self.stem)).max_by_key(|p| p.utf16_len());
@@ -268,7 +272,7 @@ impl Reader {
     fn take(&mut self, c: char, chars: &mut Chars<'_>) -> Result<(), PatternError> {
         match c {
             OPEN => self.push(field(chars)?),
-            '[' if self.group.is_some() => return Err(PatternError::Nested),
+            '[' | '/' if self.group.is_some() => return Err(PatternError::Nested),
             '[' => self.group = Some(Vec::new()),
             ']' => {
                 let pieces = self.group.take().ok_or(PatternError::Stray(']'))?;
@@ -277,7 +281,6 @@ impl Reader {
                 }
                 self.push(Piece::Optional(pieces));
             }
-            '/' if self.group.is_some() => return Err(PatternError::Nested),
             '/' => self.folders.push(std::mem::take(&mut self.name)),
             CLOSE => return Err(PatternError::Stray(CLOSE)),
             c => self.push(Piece::Text(c.to_string())),
@@ -404,11 +407,20 @@ mod tests {
     #[test]
     fn the_default_pattern_files_a_song_as_the_library_is_laid_out() {
         let p = NamePattern::parse(DEFAULT).unwrap();
-        assert_eq!(p.place(&song()).display("opus"), "YTMusic/George Harrison/All Things- Must Pass (1970)/04 What is Life.opus");
+        assert_eq!(
+            p.place(&song()).display("opus"),
+            "YTMusic/George Harrison/All Things- Must Pass (1970)/04 What is Life.opus"
+        );
         let second = Facts { disc: Some(2), track: Some(1), ..song() };
-        assert_eq!(p.place(&second).display("opus"), "YTMusic/George Harrison/All Things- Must Pass (1970)/2-01 What is Life.opus");
+        assert_eq!(
+            p.place(&second).display("opus"),
+            "YTMusic/George Harrison/All Things- Must Pass (1970)/2-01 What is Life.opus"
+        );
         // disc 1 of an album known to have two
-        assert_eq!(p.place(&EXAMPLE).display("m4a"), "YTMusic/Radiohead/OK Computer (1997)/1-04 Exit Music (For a Film).m4a");
+        assert_eq!(
+            p.place(&EXAMPLE).display("m4a"),
+            "YTMusic/Radiohead/OK Computer (1997)/1-04 Exit Music (For a Film).m4a"
+        );
     }
 
     #[test]

@@ -25,7 +25,12 @@ INSERT INTO download_new (id, recording_id, user_id, state, path, attempts, next
 SELECT id, recording_id, user_id, state, path, attempts, next_at, reason, asked_at FROM download;
 
 DROP TABLE download;
+-- SQLite re-parses every view on a table rename, and album_front's correlated subquery trips
+-- that parser (`no such column: g.default_release_id` although the view is untouched); legacy
+-- rename skips the rewrite. No view names `download`, so nothing else needs it.
+PRAGMA legacy_alter_table = ON;
 ALTER TABLE download_new RENAME TO download;
+PRAGMA legacy_alter_table = OFF;
 
 CREATE INDEX download_due ON download(next_at) WHERE state = 'waiting';
 CREATE INDEX download_by_user ON download(user_id) WHERE user_id IS NOT NULL;

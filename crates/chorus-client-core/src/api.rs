@@ -464,6 +464,12 @@ impl Api {
         }
     }
 
+    /// What each playing stream is doing now: resolving at its provider, fetching its bytes,
+    /// or why it failed (the player's waiting words).
+    pub async fn streams(&self) -> Result<chorus_wire::streams::StreamsDto, Failure> {
+        self.get("api/streams").await
+    }
+
     /// The streamed songs being fetched into the library, and what became of them [G-168].
     pub async fn downloads(&self) -> Result<chorus_wire::downloads::DownloadsDto, Failure> {
         self.get("api/downloads").await

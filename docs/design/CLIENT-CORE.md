@@ -385,6 +385,9 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `downloads` | `GET /api/downloads` | online | `downloads` [G-168] |
 | `ask_downloads` | `POST /api/downloads` | online | `ask_downloads` (the server fetches in the background) [G-168] |
 | `forget_download` | `DELETE /api/downloads/{id}` | online | `forget_download` [G-168] |
+| `clear_downloads` | `POST /api/downloads/clear` | online | `clear_downloads` [G-168] |
+| `preview_download_pattern` | `POST /api/downloads/preview` | online | `preview_download_pattern` (admin: the server's library folders) [G-168] |
+| `streams` | `GET /api/streams` | online | `streams` (how the playing streams are going now) [G-421] |
 | `logout` | `POST /auth/logout` | online | — (browser only, or a person's own account action) |
 | `logout_everywhere` | `POST /api/me/logout` | online | — (browser only, or a person's own account action) |
 | `match_entry` | `POST /api/playlists/{id}/entries/match` | online | `match_entry` |
@@ -571,3 +574,4 @@ _Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-
 _Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._
 _Updated after session-017 — 2026-12-12 (genre reads)._
 _Updated after session-017 — 2026-12-13 (the Discover home; albums and artists in full; like_all)._
+_Updated in session-020 — 2026-12-14 (downloads clear and pattern preview; stream loading feedback)._

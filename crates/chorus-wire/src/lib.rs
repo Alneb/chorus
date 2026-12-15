@@ -39,6 +39,7 @@ pub mod settings;
 pub mod sinks;
 pub mod song;
 pub mod status;
+pub mod streams;
 pub mod sync;
 pub mod whole;
 

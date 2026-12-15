@@ -385,13 +385,12 @@ impl Fetcher {
         format: DownloadFormat,
     ) -> Result<(Part, Kind), Trouble> {
         let board = self.discover.downloads_board();
-        let kept = match self.discover.kept(stream) {
-            Some(k) => Some(k),
-            None => {
-                let audio = self.discover.audio(stream).await.map_err(later)?;
-                board.step(Step::Fetching, Watch::Stream(stream.clone()));
-                audio.keep().await.map_err(later)?
-            }
+        let kept = if let Some(k) = self.discover.kept(stream) {
+            Some(k)
+        } else {
+            let audio = self.discover.audio(stream).await.map_err(later)?;
+            board.step(Step::Fetching, Watch::Stream(stream.clone()));
+            audio.keep().await.map_err(later)?
         };
         if let Some(k) = kept {
             let kind = match k.content_type {

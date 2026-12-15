@@ -124,9 +124,7 @@ impl WriteTx {
     /// The library has it. Where it went stays, for the history.
     pub async fn download_done(&mut self, song: Id<Recording>) -> Result<()> {
         let song = song.raw();
-        sqlx::query!("UPDATE download SET state = 'done' WHERE recording_id = ?", song)
-            .execute(self.conn())
-            .await?;
+        sqlx::query!("UPDATE download SET state = 'done' WHERE recording_id = ?", song).execute(self.conn()).await?;
         Ok(())
     }
 

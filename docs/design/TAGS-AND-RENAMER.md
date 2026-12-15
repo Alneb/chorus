@@ -38,6 +38,15 @@ will recreate the dir structure"); library-wide changes need the `curate` scope 
   rename but **no fsync** (fixed by the shared helper below).
 - **The journal** (`event`) already allows the kinds `tag_write` and `file_move`; nothing writes
   them yet.
+- **Download name patterns** (built, session 020): `chorus_domain::naming` is the first slice of the
+  template grammar (G-193), used for the `download_pattern` server setting and the Downloads queue
+  (DISCOVERY.md §7). It parses fields `source`, `albumartist`, `artist`, `album`, `title`, `year`,
+  `disc`, `track`, `genre`; conditional groups `[…]` drop when every field inside is missing;
+  numbers pad as `{track:02}`; `[...]` without a field is refused; `SafeName` makes each folder and
+  stem portable (FAT/Windows-safe, UTF-16 limits with a cut `…`, no `.`/`..`, reserved names). The
+  default reproduces the downloader trees' layout:
+  `{source}/{albumartist}/{album}[ ({year})]/[{disc}-][{track:02} ]{title}`. The full template
+  grammar (filters, saved templates, rules, preview/apply of moves) remains G-193/G-194/G-197.
 
 ## Data flow: the database, the file, and who wins
 ```
@@ -555,3 +564,4 @@ usable over the API), G-193 → G-194 (moves), G-198 with them; G-195 when audio
 
 _Written in session-013 — 2026-12-11 (design: the tag writer, renamer and reorganiser, the default template measured on the owner's library, the playlist write toggle)._
 _Updated in session-013 — 2026-12-11 (the owner's answers)._
+_Updated in session-020 — 2026-12-14 (download name patterns: the first slice of the grammar, built)._

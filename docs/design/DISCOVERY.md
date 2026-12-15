@@ -448,7 +448,8 @@ One flag (`hidden`) used to carry three facts. They are separate (owner, 2026-12
   missing songs play from a provider [G-176], and one button saves the album.
 - A song whose file is gone stays reachable. It plays from a provider only when title, artist, version
   and length agree, with a small mark; otherwise the person is asked.
-- A heart never downloads. Downloading is an explicit act of its own [G-168, G-175], not built yet.
+- A heart never downloads. Downloading is an explicit act of its own [G-168, G-175], built in
+  session 020 (below).
 
 ### Saving an album
 The button on an album's page. Its songs with a known stream get their place at once, the others are
@@ -477,17 +478,37 @@ and not owned, so it is under Loved albums and not among the library's own.
 - **Not kept:** streams in pieces (HLS), and answers whose length isn't known.
 
 **Owning a song = a real file in the library** (owner: "should be DOWNLOADED INTO THE NORMAL
-MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`) [G-168, G-175]:
-- **Trigger:** a person's click; or a love, for those who switched on `like_owns` (per user, off by
-  default). It takes the curate scope: the files land in everybody's library.
-- **The list** is the table `download`, one row per song: `waiting` → `filed` → `done`, or `failed` with
-  the reason. A failure that may pass is tried four times, ten minutes apart.
-- **The audio** comes from the cache, else it is fetched through it. ffmpeg copies it into its usual
-  container without re-encoding: Opus into `.opus`, AAC into `.m4a`.
-- **Refused:** a file whose length is off by more than 5 s or 2.5 % (a cut answer, a wrong song).
-- **The place** is `Downloads/<album artist>/<album> (<year>)/<disc>-<nn> <title>.<ext>` in the first
-  library directory that is there, until the renamer has a template (G-134, G-135). The disc is only
-  named from the second on. Names are safe on FAT (`SafeName`), and no file is ever written over.
+MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `naming.rs`) [G-168, G-175]:
+- **Trigger:** a person's click (a song's menu, “Download” on a playlist, “Download the rest” on an
+  album, which saves the album first); or a love, for those who switched on `like_owns` (per user,
+  off by default). It takes the curate scope: the files land in everybody's library.
+- **The list** is the table `download` (migration 0007), one row per song: `waiting` → `filed` →
+  `done`, or `failed` with the reason. A failure that may pass is tried four times, ten minutes apart.
+  Cancelling a waiting one takes it off; a file it already became stays.
+- **The audio** comes from the cache, else it is fetched through it. ffmpeg copies the stream into its
+  usual container without re-encoding (`original`: Opus `.opus`, AAC `.m4a`); a chosen format
+  converts it when the container/codec differs (`opus` 160 kbps, `m4a` AAC 256 kbps, `mp3` 320 kbps;
+  the Downloads page and format pickers state what each costs). **Refused:** a file whose length is
+  off by more than 5 s or 2.5 % (a cut answer, a wrong song).
+- **The place** is the setting `download_pattern` (default
+  `{source}/{albumartist}/{album}[ ({year})]/[{disc}-][{track:02} ]{title}`) under the setting
+  `download_dir` (an existing folder inside a library directory; unset is the first one).
+  `chorus_domain::naming` parses and places the pattern (fields `source`, `albumartist`, `artist`,
+  `album`, `title`, `year`, `disc`, `track`, `genre`; `[…]` dropped when empty; numbers padded
+  `{track:02}`); `{source}` is the provider's folder (`YTMusic`, `SoundCloud`, …). Names are safe on
+  FAT (`SafeName`), and no file is ever written over. `POST /api/downloads/preview` (admin) shows an
+  example base path or why a pattern is refused; the Server page previews it as it is typed.
+- **Format setting:** `download_format` is the server default when an ask names none (`original` by
+  default); a request may name another. Settings are in `GET /api/admin/settings` (journaled and
+  undoable like the rest).
+- **The Downloads page** (web, curate): `GET /api/downloads` returns `read_only`, the queued rows
+  (`waiting`, `filed`), history (`done`), failures with reason and attempts, the current download
+  `now` (step `resolving`/`fetching`/`converting`/`filing`, bytes of total, started at) and the
+  default `format`. It shows elapsed time and a cancel button while live, retries a failure
+  (`POST /api/downloads` with its recording and format), removes a row (`DELETE /api/downloads/{id}`)
+  and clears `done` or `failed` rows (`POST /api/downloads/clear`). Rows link to the song's page. A
+  read-only library shows why the queue waits. The TUI has no Downloads screen yet [G-420], and
+  downloading an artist's whole catalogue in one step is not offered [G-422].
 - **The tags** are the ones Picard writes: title, artists, album, date, numbers, first genre, the front
   cover, and the provider's address as the comment.
 - **One scan** follows when nothing is left to fetch. The file finds its song by its tags; when the scan
@@ -495,6 +516,18 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`) [G-168, G-175]:
   stream", which a person can undo.
 - **Read-only mode** can't write there, so the list waits and says why. The songs are pinned in the cache
   meanwhile.
+
+**Stream loading feedback** (built, `stream_status.rs`, `/api/streams`, web player):
+- While a streamed song loads, the server keeps an in-memory board per stream: `resolving` (asking
+  the provider), `fetching` (bytes so far of the total when known; the stream's length or range),
+  and `failed` with its reason (kept 120 s so a player that just saw the audio fail can read it).
+  Successful streams leave when the body ends; a new request for the same song replaces the entry.
+- `GET /api/streams` returns those activities with track ids. The web player polls it while
+  `waiting` (every 400 ms) and shows “Asking <provider> where the audio is…”, “Fetching <bytes> of
+  <total> (<n>%)…”, then the browser audio element's buffered percentage (“Buffering 42%”), or
+  “Couldn’t play: <reason>” (also the notice when playback fails). The server's stream route and
+  Subsonic's stream handler both feed the board. `Buffering %` from client-core's native player is
+  not exposed yet, and the core/TUI player does not read the board [G-421].
 
 <a id="catalogue"></a>
 ## 8. The catalogue (Spotify metadata)
@@ -1390,3 +1423,4 @@ _Updated in session-017 — 2026-12-12 (B3 as built: hits, streaming, playlist e
 _Updated after session-017 — 2026-12-13 (visiting songs)._
 _Updated after session-017 — 2026-12-13 (`artist_edge`; shared songs)._
 _Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._
+_Updated in session-020 — 2026-12-14 (downloads settings, name patterns, Downloads page, stream loading feedback)._

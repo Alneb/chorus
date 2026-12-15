@@ -411,7 +411,9 @@ impl ServerSettingsPatch {
             (ServerSettingKey::StreamCacheGb, SettingValue::Number(n)) => p.stream_cache_gb = Some(n),
             (ServerSettingKey::DownloadDir, SettingValue::Text(d)) => p.download_dir = Some(d),
             (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => p.download_pattern = Some(t),
-            (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => p.download_format = Some(format(t.as_deref())?),
+            (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => {
+                p.download_format = Some(format(t.as_deref())?);
+            }
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(p)

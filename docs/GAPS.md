@@ -55,23 +55,23 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 33 | 7 | 17 | 57 |
-| B: discovery (M8 stream tier) | 17 | 16 | 20 | 53 |
+| B: discovery (M8 stream tier) | 17 | 16 | 22 | 55 |
 | C: TUI (rest of M3) | 34 | 14 | 19 | 67 |
-| D: web (M6) | 15 | 9 | 23 | 47 |
+| D: web (M6) | 15 | 10 | 23 | 48 |
 | E: clean and complete (M4 + M5) | 7 | 6 | 33 | 46 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 107 | 53 | 149 | 309 |
+| **all** | 107 | 54 | 151 | 312 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 14 | 11 | 60 |
-| M4 | 10 | 7 | 16 | 33 |
+| M4 | 10 | 8 | 16 | 34 |
 | M5 | 1 | 0 | 17 | 18 |
 | M6 | 11 | 9 | 22 | 42 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 17 | 14 | 19 | 50 |
+| M8 | 17 | 14 | 21 | 52 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 2 | 2 |
@@ -393,6 +393,9 @@ would belong to.
 | G-403 | missing | M12 | F | Flathub: an app id under a domain the publisher controls (`io.github.alneb.Chorus`, which also renames the GTK id and Android package) and a from-source build with vendored cargo and npm sources | [APP](design/APP.md) |
 | G-404 | missing | M12 | F | An aarch64 desktop app (.deb, .rpm, AppImage, Flatpak): the desktop job builds x86_64 only | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Moving from the .deb/.rpm to the Flatpak keeps nothing: the Flatpak's data folder is its own, so the login and offline music start again | [APP](design/APP.md) |
+| G-420 | missing | M8 | B | The TUI has no Downloads screen: the queue, progress, history, retry and pattern preview are only in the web UI | [DISCOVERY](design/DISCOVERY.md) |
+| G-421 | partial | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and does not read `GET /api/streams` | [DISCOVERY](design/DISCOVERY.md) |
+| G-422 | missing | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages | [DISCOVERY](design/DISCOVERY.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

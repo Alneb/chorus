@@ -61,7 +61,9 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Play, love or playlist a stream found by a search (the server gives it a track) | `discover_materialise` | n/a (kept streams are ordinary songs) | `materialise`, `note` | `Activate`, `Enqueue`, `PlayNext`, `Love`, `Hate`, `view:Discover` | `Discover` | G-187 |
 | Discover home: artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover_home`, `discover_dismiss_artist` | n/a (no such call) | `discover_home`, `dismiss_artist` | — | `Discover` | G-314, G-183, G-186, G-187 |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `discover_album`, `discover_artist`, `discover_find`, `discover_save_album` | n/a (no such call) | `full_album`, `full_artist`, `find_song`, `save_album` | `OpenWhole`, `StarAlbum`, `Activate`, `view:Discover` | `Found`, `FoundArtist`, `Album`, `Artist` | G-366, G-187 |
-| Own a streamed song: its file comes into the library | `downloads`, `ask_downloads`, `forget_download` | n/a (no such call) | `downloads`, `ask_downloads`, `forget_download` | `Download` | `Tidy` | G-168, G-175 |
+| Own a streamed song: its file comes into the library | `downloads`, `ask_downloads`, `forget_download`, `clear_downloads` | n/a (no such call) | `downloads`, `ask_downloads`, `forget_download`, `clear_downloads` | `Download` | `Downloads`, `Playlist`, `Album`, `Tidy` | G-168, G-175, G-420 |
+| Download folder, name pattern preview and format | `preview_download_pattern` | n/a | `preview_download_pattern` | — | `Server` | G-168 |
+| How a playing stream is loading (resolving, bytes, buffering, failure reason) | `streams` | n/a (its apps see the HTTP stream) | `streams` | — | `Now`, `Songs` | G-421 |
 | Artists related to an artist (bands, members, similar) | `discover_related_artists` | `getArtistInfo2` | `related_artists` | — | — | G-181, G-247, G-187 |
 | Waveform in the position bar | `track_waveform` | n/a (no such call) | `track_waveform` | — | `Now` | G-344 |
 | Skip the parts of a stream that aren't music (SponsorBlock) | `track_skips` | n/a (no such call) | `track_skips` | — | — | G-187 |
@@ -197,3 +199,4 @@ _Updated after session-017 — 2026-12-12 (genre browsing)._
 _Updated after session-017 — 2026-12-12 (artist and album information)._
 _Updated after session-017 — 2026-12-13 (the Discover home, related artists, albums and artists in full)._
 _Updated after session-017 — 2026-12-13 (admin on devices when granted; liking a playlist's songs)._
+_Updated in session-020 — 2026-12-14 (downloads page, pattern preview, stream loading feedback)._
