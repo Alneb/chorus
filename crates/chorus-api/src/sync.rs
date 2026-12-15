@@ -250,12 +250,11 @@ struct Commits {
 impl Commits {
     /// The latest, [`PUSH_COALESCE`] after a burst began. Cancel-safe.
     async fn next(&mut self) -> Result<i64, Closed> {
-        let due = match self.due {
-            Some(due) => due,
-            None => {
-                self.seqs.changed().await.map_err(|_| "store closed")?;
-                *self.due.insert(Instant::now() + PUSH_COALESCE)
-            }
+        let due = if let Some(due) = self.due {
+            due
+        } else {
+            self.seqs.changed().await.map_err(|_| "store closed")?;
+            *self.due.insert(Instant::now() + PUSH_COALESCE)
         };
         sleep_until(due).await;
         self.due = None;

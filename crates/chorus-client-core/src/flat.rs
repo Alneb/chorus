@@ -85,8 +85,10 @@ pub async fn artist(mirror: &Mirror, id: ArtistUid) -> ReadResult<ArtistPage> {
     let profile = mirror.artist_profile(id).await?;
     let shown = profile.groups.iter().filter(|g| g.owned || !profile.owned);
     let mut albums = Vec::new();
-    for edition in shown.filter_map(|g| g.default_edition) {
-        albums.extend(front(mirror, edition).await?);
+    for group in shown {
+        if let Some(page) = mirror.get::<ReleaseGroupPage>(DocKey::Group(group.id)).await? {
+            albums.extend(front(mirror, &page).await?);
+        }
     }
     albums.sort_by_key(|a| (a.year, a.name.to_lowercase()));
     Ok(ArtistPage { artist: artist_dto(&profile), albums })
@@ -103,10 +105,9 @@ async fn albums(mirror: &Mirror, order: Order, offset: u32, limit: Option<u32>) 
         Order::Artist => groups.sort_by_cached_key(|g| (credit(&g.group.credit).to_lowercase(), g.group.first_year)),
     }
     let limit = page_size(limit);
-    let editions = groups.iter().filter_map(|g| g.group.default_edition);
     let mut items = Vec::new();
-    for edition in editions.skip(offset as usize).take(limit as usize) {
-        items.extend(front(mirror, edition).await?);
+    for group in groups.iter().skip(offset as usize).take(limit as usize) {
+        items.extend(front(mirror, group).await?);
     }
     Ok(Page { items, offset, limit, next: None })
 }
@@ -120,8 +121,9 @@ async fn artists(mirror: &Mirror, offset: u32, limit: Option<u32>) -> ReadResult
     Ok(Page { items, offset, limit, next: None })
 }
 
-/// An album's card; `None` when its edition hasn't been mirrored yet.
-async fn front(mirror: &Mirror, edition: ReleaseUid) -> ReadResult<Option<AlbumDto>> {
+/// An album's card, of the edition it shows; `None` when that hasn't been mirrored yet.
+async fn front(mirror: &Mirror, group: &ReleaseGroupPage) -> ReadResult<Option<AlbumDto>> {
+    let edition = group.default.edition.unwrap_or(group.default.rule_pick);
     let Some(page) = mirror.get::<EditionPage>(DocKey::Edition(edition)).await? else { return Ok(None) };
     let year = year(mirror, &page).await?;
     Ok(Some(head(&page, year)))
