@@ -3775,6 +3775,7 @@ export interface components {
              * @description Start of the range of its file, when the copy is one (a CUE-sheet track).
              */
             segment_start_ms?: number | null;
+            service?: components["schemas"]["Service"] | null;
             status: components["schemas"]["CopyStatus"];
             /**
              * @description Signed `/stream/copies/{id}` (same wishes as `/stream`); `None` without `stream`, or
@@ -6417,6 +6418,8 @@ export interface components {
          * @enum {string}
          */
         ServerTab: "library" | "people" | "sources" | "settings" | "activity";
+        /** @enum {string} */
+        Service: "spotify" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp" | "deezer" | "tidal" | "qobuz" | "itunes";
         /** @description Grant or withdraw admin. */
         SetAdmin: {
             admin: boolean;
@@ -7657,6 +7660,7 @@ export type SchemaServerSettingsDto = components['schemas']['ServerSettingsDto']
 export type SchemaServerSettingsPage = components['schemas']['ServerSettingsPage'];
 export type SchemaServerSettingsPatch = components['schemas']['ServerSettingsPatch'];
 export type SchemaServerTab = components['schemas']['ServerTab'];
+export type SchemaService = components['schemas']['Service'];
 export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetDisabled = components['schemas']['SetDisabled'];

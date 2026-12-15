@@ -16,9 +16,9 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Integration-test binaries (one per tests/*.rs) | 11 | 11 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Files doing several unrelated jobs (cohesion split candidates) | 10 | 10 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
-| Copied blocks in production code (jscpd clones) | 67 | 67 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
+| Copied blocks in production code (jscpd clones) | 66 | 66 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
-| Public functions only tests call | 23 | 23 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
+| Public functions only tests call | 22 | 22 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 46 | 46 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,
@@ -101,7 +101,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-server/src/sink_cmd.rs:258 clippy::too_many_arguments`
 - `crates/chorus-services/src/lyrics_fetch.rs:258 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit.rs:368 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:300 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:301 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:1267 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:326 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:513 clippy::expect_used, clippy::missing_panics_doc`
@@ -149,8 +149,8 @@ None.
 - `crates/chorus-domain/src/lyrics.rs:852`
 - `crates/chorus-services/src/rawtags.rs:494`
 - `crates/chorus-services/src/rawtags.rs:528`
-- `crates/chorus-services/src/scanner.rs:923`
 - `crates/chorus-services/src/art/tests.rs:265`
+- `crates/chorus-services/src/scanner/tests.rs:112`
 
 ### unwrap()/expect() in production code (0)
 
@@ -198,10 +198,10 @@ None.
 - `crates/chorus-server/src/main.rs:285 serve (120 lines)`
 - `crates/chorus-server/src/sink_cmd.rs:161 run (88 lines)`
 - `crates/chorus-services/src/playlist_files/sync.rs:127 sync_playlist (86 lines)`
-- `crates/chorus-services/src/scanner.rs:142 scan (104 lines)`
+- `crates/chorus-services/src/scanner.rs:145 scan (105 lines)`
 - `crates/chorus-services/src/transcode.rs:272 open (92 lines)`
-- `crates/chorus-store/src/catalog.rs:697 recording_details (92 lines)`
-- `crates/chorus-store/src/catalog.rs:958 artist_profiles (89 lines)`
+- `crates/chorus-store/src/catalog.rs:699 recording_details (92 lines)`
+- `crates/chorus-store/src/catalog.rs:961 artist_profiles (89 lines)`
 - `crates/chorus-store/src/edit.rs:250 edit_because (85 lines)`
 - `crates/chorus-store/src/merge.rs:488 merge_rows (102 lines)`
 - `crates/chorus-store/src/playlist_mirror.rs:373 apply_file_edit (87 lines)`
@@ -218,8 +218,8 @@ None.
 ### Files over 1000 lines (7)
 
 - `crates/chorus-store/src/auth.rs 1066 lines`
-- `crates/chorus-store/src/catalog.rs 1303 lines`
-- `crates/chorus-store/src/library.rs 1864 lines`
+- `crates/chorus-store/src/catalog.rs 1306 lines`
+- `crates/chorus-store/src/library.rs 1880 lines`
 - `crates/chorus-store/src/merge.rs 1381 lines`
 - `crates/chorus-store/src/playlist.rs 1589 lines`
 - `crates/chorus-store/src/scrobble.rs 1587 lines`
@@ -315,7 +315,7 @@ None.
 
 ### Files doing several unrelated jobs (cohesion split candidates) (10)
 
-- `crates/chorus-store/src/library.rs 1864 lines, 4 big groups, z = 2.6`
+- `crates/chorus-store/src/library.rs 1880 lines, 4 big groups, z = 2.6`
 - `crates/chorus-store/src/playlist.rs 1589 lines, 3 big groups, z = 7.8`
 - `crates/chorus-store/src/scrobble.rs 1587 lines, 3 big groups, z = 4.2`
 - `crates/chorus-client-core/src/api.rs 926 lines, 4 big groups, z = 3.5`
@@ -326,7 +326,7 @@ None.
 - `crates/chorus-metadata-sources/src/musicbrainz/records.rs 641 lines, 2 big groups, z = 4.9`
 - `crates/chorus-lb/src/audioscrobbler.rs 431 lines, 2 big groups, z = 4.2`
 
-### Copied blocks in production code (jscpd clones) (67)
+### Copied blocks in production code (jscpd clones) (66)
 
 | File | Count |
 |---|---:|
@@ -334,15 +334,14 @@ None.
 | `crates/chorus-api/src/per_user.rs` | 5 |
 | `crates/chorus-store/src/playlist.rs` | 4 |
 | `crates/chorus-perf/src/main.rs` | 3 |
-| `crates/chorus-store/src/catalog.rs` | 3 |
 | `crates/chorus-store/src/merge.rs` | 3 |
+| `crates/chorus-store/src/catalog.rs` | 3 |
 | `crates/chorus-providers/src/http.rs` | 3 |
 | `crates/chorus-store/src/jobs.rs` | 2 |
 | `crates/chorus-store/src/library.rs` | 2 |
 | `crates/chorus-store/src/links.rs` | 2 |
 | `crates/chorus-store/src/browse.rs` | 2 |
 | `crates/chorus-store/src/like.rs` | 2 |
-| `crates/chorus-server/src/watcher.rs` | 1 |
 | `crates/chorus-store/src/journal.rs` | 1 |
 | `crates/chorus-lb/src/listenbrainz.rs` | 1 |
 | `web/src/lib/ui/FoundCards.svelte` | 1 |
@@ -374,12 +373,11 @@ None.
 
 <details><summary>every location</summary>
 
-- `crates/chorus-server/src/watcher.rs:165-189 = crates/chorus-services/src/scans.rs:255-280 (25 lines)`
 - `crates/chorus-perf/src/main.rs:623-634 = crates/chorus-perf/src/scrobbles.rs:517-528 (12 lines)`
 - `crates/chorus-store/src/jobs.rs:184-194 = crates/chorus-store/src/scrobble.rs:1112-1122 (11 lines)`
 - `crates/chorus-store/src/journal.rs:293-303 = crates/chorus-store/src/journal.rs:319-329 (11 lines)`
 - `crates/chorus-lb/src/listenbrainz.rs:355-364 = crates/chorus-lb/src/listenbrainz.rs:515-524 (10 lines)`
-- `crates/chorus-store/src/library.rs:428-437 = crates/chorus-store/src/lyrics.rs:154-163 (10 lines)`
+- `crates/chorus-store/src/library.rs:429-438 = crates/chorus-store/src/lyrics.rs:154-163 (10 lines)`
 - `crates/chorus-store/src/playlist.rs:485-494 = crates/chorus-store/src/playlist.rs:646-655 (10 lines)`
 - `crates/chorus-store/src/playlist.rs:738-747 = crates/chorus-store/src/playlist.rs:773-782 (10 lines)`
 - `web/src/lib/ui/FoundCards.svelte:41-50 = web/src/lib/ui/Shelf.svelte:46-55 (10 lines)`
@@ -387,15 +385,15 @@ None.
 - `crates/chorus-metadata-sources/src/coverart.rs:9-17 = crates/chorus-metadata-sources/src/fanart.rs:6-13 (9 lines)`
 - `crates/chorus-services/src/playlist_files/jspf.rs:144-152 = crates/chorus-services/src/playlist_files/xspf.rs:57-65 (9 lines)`
 - `crates/chorus-services/src/scrobble/links.rs:108-116 = crates/chorus-services/src/scrobble/links.rs:135-143 (9 lines)`
-- `crates/chorus-store/src/catalog.rs:193-201 = crates/chorus-wire/src/catalog.rs:226-234 (9 lines)`
 - `crates/chorus-store/src/links.rs:276-284 = crates/chorus-store/src/scrobble.rs:490-498 (9 lines)`
 - `crates/chorus-store/src/merge.rs:615-623 = crates/chorus-store/src/merge.rs:668-676 (9 lines)`
 - `crates/chorus-store/src/playlist.rs:164-172 = crates/chorus-store/src/playlist.rs:399-407 (9 lines)`
 - `crates/chorus-api/src/sinks.rs:192-199 = crates/chorus-api/src/sinks.rs:208-215 (8 lines)`
 - `crates/chorus-client-core/src/mirror.rs:23-30 = crates/chorus-client-core/src/reads.rs:16-23 (8 lines)`
-- `crates/chorus-services/src/scanner.rs:179-186 = crates/chorus-services/src/scanner.rs:346-352 (8 lines)`
+- `crates/chorus-services/src/scanner.rs:182-189 = crates/chorus-services/src/scanner.rs:360-366 (8 lines)`
 - `crates/chorus-store/src/browse.rs:330-337 = crates/chorus-store/src/browse.rs:379-386 (8 lines)`
 - `crates/chorus-store/src/browse.rs:476-483 = crates/chorus-store/src/browse.rs:505-512 (8 lines)`
+- `crates/chorus-store/src/catalog.rs:193-200 = crates/chorus-wire/src/catalog.rs:226-233 (8 lines)`
 - `crates/chorus-store/src/claim.rs:519-526 = crates/chorus-store/src/source_link.rs:685-692 (8 lines)`
 - `crates/chorus-store/src/jobs.rs:211-218 = crates/chorus-store/src/scrobble.rs:342-349 (8 lines)`
 - `crates/chorus-store/src/merge.rs:1020-1027 = crates/chorus-store/src/separate.rs:400-407 (8 lines)`
@@ -415,8 +413,8 @@ None.
 - `crates/chorus-store/src/auth.rs:444-450 = crates/chorus-store/src/auth.rs:461-467 (7 lines)`
 - `crates/chorus-store/src/auth.rs:445-451 = crates/chorus-store/src/auth.rs:476-481 (7 lines)`
 - `crates/chorus-store/src/auth.rs:445-451 = crates/chorus-store/src/auth.rs:492-497 (7 lines)`
-- `crates/chorus-store/src/catalog.rs:637-643 = crates/chorus-store/src/catalog.rs:832-838 (7 lines)`
-- `crates/chorus-store/src/catalog.rs:697-703 = crates/chorus-store/src/catalog.rs:958-964 (7 lines)`
+- `crates/chorus-store/src/catalog.rs:639-645 = crates/chorus-store/src/catalog.rs:834-840 (7 lines)`
+- `crates/chorus-store/src/catalog.rs:699-705 = crates/chorus-store/src/catalog.rs:961-967 (7 lines)`
 - `crates/chorus-store/src/library.rs:237-243 = crates/chorus-store/src/lyrics.rs:47-53 (7 lines)`
 - `crates/chorus-store/src/playlist.rs:236-242 = crates/chorus-store/src/playlist.rs:261-267 (7 lines)`
 - `crates/chorus-api/src/accounts.rs:48-53 = crates/chorus-api/src/accounts.rs:80-85 (6 lines)`
@@ -424,14 +422,14 @@ None.
 - `crates/chorus-api/src/per_user.rs:145-150 = crates/chorus-api/src/per_user.rs:160-165 (6 lines)`
 - `crates/chorus-api/src/per_user.rs:214-219 = crates/chorus-api/src/per_user.rs:230-235 (6 lines)`
 - `crates/chorus-api/src/per_user.rs:287-292 = crates/chorus-api/src/per_user.rs:304-309 (6 lines)`
-- `crates/chorus-client-core/src/cover.rs:223-228 = crates/chorus-services/src/art.rs:373-378 (6 lines)`
+- `crates/chorus-client-core/src/cover.rs:223-228 = crates/chorus-services/src/art.rs:429-434 (6 lines)`
 - `crates/chorus-client-core/src/login.rs:295-300 = crates/chorus-client-core/src/login.rs:340-345 (6 lines)`
 - `crates/chorus-domain/src/id.rs:137-142 = crates/chorus-domain/src/id.rs:248-253 (6 lines)`
 - `crates/chorus-metadata-sources/src/musicbrainz/mod.rs:172-177 = crates/chorus-providers/src/lrclib.rs:80-85 (6 lines)`
 - `crates/chorus-perf/src/main.rs:413-418 = crates/chorus-perf/src/scrobbles.rs:301-306 (6 lines)`
 - `crates/chorus-perf/src/main.rs:413-418 = crates/chorus-perf/src/scrobbles.rs:348-353 (6 lines)`
 - `crates/chorus-providers/src/http.rs:374-379 = crates/chorus-services/src/scrobble/mod.rs:345-350 (6 lines)`
-- `crates/chorus-providers/src/http.rs:374-379 = crates/chorus-store/src/lib.rs:290-295 (6 lines)`
+- `crates/chorus-providers/src/http.rs:374-379 = crates/chorus-store/src/lib.rs:291-296 (6 lines)`
 - `crates/chorus-server/src/discover.rs:568-573 = crates/chorus-server/src/discover.rs:593-598 (6 lines)`
 - `crates/chorus-services/src/playlist_files/places.rs:108-113 = crates/chorus-services/src/playlist_files/places.rs:130-133 (6 lines)`
 - `crates/chorus-services/src/playlists.rs:303-308 = crates/chorus-services/src/playlists.rs:328-333 (6 lines)`
@@ -448,7 +446,7 @@ None.
 
 None.
 
-### Public functions only tests call (23)
+### Public functions only tests call (22)
 
 | File | Count |
 |---|---:|
@@ -461,7 +459,6 @@ None.
 | `PlaylistPage` | 1 |
 | `OfflineSettings` | 1 |
 | `SyncEngine` | 1 |
-| `asset` | 1 |
 | `AuthMode` | 1 |
 | `Line` | 1 |
 | `RetryClass` | 1 |
@@ -475,10 +472,9 @@ None.
 - `sound::step_preset crates/chorus-client-core/src/audio/sound.rs:116`
 - `sound::equaliser_label crates/chorus-client-core/src/audio/sound.rs:127`
 - `sound::step_crossfade crates/chorus-client-core/src/audio/sound.rs:133`
-- `PlaylistPage::play_from crates/chorus-client-core/src/explore.rs:325`
+- `PlaylistPage::play_from crates/chorus-client-core/src/explore.rs:346`
 - `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:157`
 - `SyncEngine::with_list_page crates/chorus-client-core/src/sync.rs:284`
-- `asset::tier_of crates/chorus-domain/src/asset.rs:224`
 - `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
 - `Uid::cast crates/chorus-domain/src/id.rs:151`
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
@@ -489,7 +485,7 @@ None.
 - `LastFm::get_session crates/chorus-providers/src/lastfm.rs:124`
 - `LastFm::recent_tracks_page crates/chorus-providers/src/lastfm.rs:143`
 - `Weights::importance_max crates/chorus-search/src/model.rs:76`
-- `Store::edition_media crates/chorus-store/src/catalog.rs:627`
+- `Store::edition_media crates/chorus-store/src/catalog.rs:629`
 - `Store::has_lyrics crates/chorus-store/src/lyrics.rs:334`
 - `WriteTx::create_generated_playlist crates/chorus-store/src/playlist.rs:534`
 - `WriteTx::refresh_generated_playlist crates/chorus-store/src/playlist.rs:550`

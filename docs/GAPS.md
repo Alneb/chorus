@@ -57,19 +57,19 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 17 | 57 |
 | B: discovery (M8 stream tier) | 17 | 18 | 24 | 59 |
 | C: TUI (rest of M3) | 34 | 14 | 21 | 69 |
-| D: web (M6) | 15 | 9 | 24 | 48 |
-| E: clean and complete (M4 + M5) | 7 | 6 | 36 | 49 |
+| D: web (M6) | 15 | 9 | 25 | 49 |
+| E: clean and complete (M4 + M5) | 8 | 6 | 38 | 52 |
 | F: later milestones (M7, M9–M14) | 1 | 1 | 37 | 39 |
-| **all** | 107 | 55 | 159 | 321 |
+| **all** | 108 | 55 | 162 | 325 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 24 | 41 |
 | M2 | 10 | 1 | 13 | 24 |
 | M3 | 35 | 15 | 11 | 61 |
-| M4 | 10 | 7 | 18 | 35 |
-| M5 | 1 | 0 | 18 | 19 |
-| M6 | 11 | 9 | 24 | 44 |
+| M4 | 11 | 7 | 19 | 37 |
+| M5 | 1 | 0 | 19 | 20 |
+| M6 | 11 | 9 | 25 | 45 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 15 | 24 | 56 |
 | M9 | 0 | 2 | 4 | 6 |
@@ -316,7 +316,7 @@ would belong to.
 | G-250 | partial | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) **Built (session 015):** `getUser` for the caller's own user, roles = the device's scopes (`crates/chorus-subsonic/src/user.rs`); left: other users and the admin calls | [18-inventory](research/18-feature-inventory.md) |
 | G-251 | missing | M1 | F | OpenSubsonic Transcoding extension: `getTranscodeDecision`/`getTranscodeStream` over the device stream quality; the Transcode Offset extension (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-252 | missing | M1 | F | Download an album or playlist as one archive (Subsonic `download` of an album/playlist id; the native API and web) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
-| G-253 | missing | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-253 | done | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) **Built (2026-12-14, fixed after its review):** `chorus-server::watcher`, design/API-CURATION.md §Scans "Watching the files"; network shares still need the scan schedule (G-092). | [18-inventory](research/18-feature-inventory.md), [API-CURATION](design/API-CURATION.md) |
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-255 | missing | M3 | C | Player conveniences in the clients: sleep timer, equalizer, playback speed (Plexamp, Symfonium) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-256 | done | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general"). **Built (session 017):** `chorus_providers::stream::sponsorblock` behind `stream::skips::SkipSource`, the segments cached with the resolve, `--sponsorblock` (off by default). `GET /api/library/tracks/{id}/skips` and client-core's player jump by `skip::skip_target`; DISCOVERY.md §6 | [18-inventory](research/18-feature-inventory.md) |
@@ -405,6 +405,10 @@ would belong to.
 | G-406 | missing | M4 | E | Covers: DTOs still always send `cover_url`/`picture_url` because the server doesn't know "no art" before a DTO is built (a coverless item costs a 404, cached an hour now); an owned album's cover never falls back to a provider or archive picture at request time (the metadata pass fills release pictures from the picture sources); content-addressed `ArtRef` URLs are G-101 | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
 | G-407 | missing | M4 | E | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB and stats sidecars per request with no memo; an embedded picture changed since the scan is looked up under the scan's old hash until a rescan | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
 | G-408 | missing | M8 | B | Extractor: the sidecar has no cancel for a request past its deadline (its worker stays busy until the provider answers); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified | [REFACTOR-backend-feedback](REFACTOR-backend-feedback.md) |
+| G-410 | missing | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there | [API-CURATION](design/API-CURATION.md) |
+| G-411 | missing | M6 | D | The web shows where a copy came from: `CopyDto.service` (Spotify, YouTube Music, Bandcamp…) beside its provenance in the copy list | [IDENTITY](design/IDENTITY.md) |
+| G-412 | missing | M4 | E | Songs chorus downloaded before migration 0007 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none | [IDENTITY](design/IDENTITY.md) |
+| G-413 | missing | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service | [STORE](design/STORE.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -448,3 +452,4 @@ _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12
 _Updated in session-020 — 2026-12-14 (G-380–G-388: the backend half of the owner's web feedback)._
 _Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-390–G-399: the owner's web feedback: history, sorting, sources, the phone)._
 _Updated in session-020 — 2026-12-14 (G-406–G-408: the robustness review's remaining covers and extractor points)._
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (G-410–G-413: the watcher's mount point, a copy's service in the web and older downloads, no service override)._

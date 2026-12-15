@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET service = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "823e95dd7dfe1bcd0b8fd7a5d99375b63c2b051dcc725bb602768a6ff4669905"
+}

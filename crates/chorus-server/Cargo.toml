@@ -37,6 +37,8 @@ tempfile = "3"
 serde_json.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 chorus-store = { workspace = true, features = ["test-util"] }
+# The shared test fixtures (`chorus_services::testutil::wav`).
+chorus-services = { workspace = true, features = ["test-util"] }
 # Writes the tags of the e2e test's synthetic WAV (the scanner reads them back with the same crate).
 lofty.workspace = true
 

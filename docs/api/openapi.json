@@ -15242,6 +15242,17 @@
             "description": "Start of the range of its file, when the copy is one (a CUE-sheet track).",
             "minimum": 0
           },
+          "service": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Service",
+                "description": "The service a download or a purchase came from (its folder, or the stream chorus downloaded\nit from); `null` when not known or not a download."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/CopyStatus"
           },
@@ -23944,6 +23955,20 @@
           "sources",
           "settings",
           "activity"
+        ]
+      },
+      "Service": {
+        "type": "string",
+        "enum": [
+          "spotify",
+          "ytmusic",
+          "youtube",
+          "soundcloud",
+          "bandcamp",
+          "deezer",
+          "tidal",
+          "qobuz",
+          "itunes"
         ]
       },
       "SetAdmin": {

@@ -199,3 +199,12 @@ release-group front and artist art from fanart.tv, the order the outside picture
 circuit-breaker shape (closed, open, half-open probe) was already Hystrix's; what changed is who counts a
 failure. The catalogue's image tables are read as CATALOGUE.md §4 lays them out.
 _Updated in session-020 — 2026-12-14 (pictures, caching, the extractor's queue)._
+
+## The library watcher (session 020)
+
+Events from [notify](https://github.com/notify-rs/notify) (CC0-1.0; inotify on Linux), used as a library. The design
+(a quiet window before one scan, hidden entries skipped) follows Navidrome's folder watcher (GPL-3.0) and Jellyfin's
+real-time monitoring (GPL-2.0-only: behaviour only); no code copied. Design: [design/API-CURATION.md §Scans,
+"Watching the files"](design/API-CURATION.md#watching-the-files).
+
+_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher)._

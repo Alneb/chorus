@@ -7,7 +7,7 @@
 //! Credits travel as their parts: the name as printed **and** the artist it links to, with that
 //! artist's main name, so a client can render "Metric feat. Brie Larson" and link each name.
 
-use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance};
+use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance, Service};
 use chorus_domain::audio::Codec;
 use chorus_domain::catalog::{ArtistKind, ArtistRelationKind, CreditRole, DefaultReason, FactSource};
 use chorus_domain::credit::{AliasKind, AliasSource};
@@ -231,6 +231,10 @@ pub struct CopyDto {
     pub channels: Option<u32>,
     pub duration_ms: Option<u64>,
     pub provenance: Provenance,
+    /// The service a download or a purchase came from (its folder, or the stream chorus downloaded
+    /// it from); `null` when not known or not a download.
+    #[serde(default)]
+    pub service: Option<Service>,
     pub status: CopyStatus,
     /// Start of the range of its file, when the copy is one (a CUE-sheet track).
     pub segment_start_ms: Option<u64>,
