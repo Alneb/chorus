@@ -22,6 +22,8 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
@@ -67,6 +69,17 @@ async fn device(store: &Store, user: Id<User>, name: &str, kind: DeviceKind) -> 
 /// The phone's connection breaks (no goodbye) and it comes back: the same device, still the player.
 #[tokio::test]
 async fn a_player_whose_connection_broke_is_the_player_when_it_returns() {
+    plays_on_after(None).await;
+}
+
+/// A page that opens a new connection in place of its old one says so as it closes it.
+#[tokio::test]
+async fn a_player_that_replaces_its_connection_is_still_the_player() {
+    let frame = CloseFrame { code: CloseCode::from(4000), reason: "".into() };
+    plays_on_after(Some(Message::Close(Some(frame)))).await;
+}
+
+async fn plays_on_after(last_words: Option<Message>) {
     let (_dir, addr, _store, [phone_key, tui_key, _]) = serve().await;
     let hello = json!({"type": "announce", "name": "phone", "can_play": true, "instance": "phone-1"});
     let mut tui = connect(addr, &tui_key).await;
@@ -80,6 +93,9 @@ async fn a_player_whose_connection_broke_is_the_player_when_it_returns() {
             break p["epoch"].clone();
         }
     };
+    if let Some(words) = last_words {
+        phone.send(words).await.unwrap();
+    }
     drop(phone);
     loop {
         let d = expect(&mut tui, "devices").await;
