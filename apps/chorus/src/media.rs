@@ -29,7 +29,11 @@ async fn fetch(shared: &Shared, wanted: Option<String>) -> Response<Vec<u8>> {
             if let Some(ct) = answer.content_type {
                 response = response.header(header::CONTENT_TYPE, ct);
             }
-            response.header(header::CACHE_CONTROL, "max-age=86400").body(answer.body).unwrap_or_default()
+            // Only a picture is kept a day: a 502 or 503 kept as long stuck a letter in its place.
+            if answer.status.is_success() {
+                response = response.header(header::CACHE_CONTROL, "max-age=86400");
+            }
+            response.body(answer.body).unwrap_or_default()
         }
         Err(_) => plain(StatusCode::SERVICE_UNAVAILABLE),
     }
