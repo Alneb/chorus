@@ -16,8 +16,10 @@
 //!   [`LENGTH_FAR_MS`]; beyond [`LENGTH_CONFLICT_MS`] a factor (another edit or version);
 //! * **album** — the cores compared like titles, a small share (editions and compilations
 //!   differ legitimately);
-//! * **kind and plays** — a song row over a video, and a weak popularity prior (log of plays):
-//!   tie-breakers only, never above a text difference.
+//! * **kind** — a song row over a video: a tie-breaker only, never above a text difference.
+//!
+//! How often a row was played says nothing about whether it is the song (owner, 2026-12-15): it is no
+//! part of the score, so the famous studio take can't beat the concert that was asked for.
 //!
 //! **What it decides** ([`StreamScore::pick`]): take the row, take it only once the user confirms
 //! it ([`Pick::Confirm`]), or ask. An own copy needs an [`OwnPermit`], which can't be built from a
@@ -80,13 +82,12 @@ const W_ALBUM: f64 = 0.05;
 const VERSION_CONFLICT_FACTOR: f64 = 0.55;
 /// Applied when the lengths are further apart than [`LENGTH_CONFLICT_MS`].
 const LENGTH_CONFLICT_FACTOR: f64 = 0.6;
-/// Tie-breakers, added after the factors: at most this much in all.
+/// The tie-breaker, added after the factors.
 const W_KIND: f64 = 0.02;
-const W_PLAYS: f64 = 0.03;
 
 /// A score at or above this (with no conflict) is a sure match: the on-play lookup takes it
 /// without asking. Tuned so the eval has no confident-wrong pick (DISCOVERY.md §10).
-pub const AUTO_ACCEPT: f64 = 0.90;
+pub const AUTO_ACCEPT: f64 = 0.92;
 
 /// What is wanted: a library recording, a listen, a playlist entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +116,6 @@ pub struct Offer<'a> {
     pub duration_ms: Option<u64>,
     pub version: RecordingVersion,
     pub kind: OfferKind,
-    pub plays: Option<u64>,
 }
 
 /// How the versions compare.
@@ -141,8 +141,6 @@ pub struct StreamScore {
     pub length_delta_ms: Option<u64>,
     pub wanted_ms: Option<u64>,
     pub kind: OfferKind,
-    /// The popularity prior (0..=1).
-    pub plays: f64,
     /// The strict rules hold: [`same_title`], and an [`ArtistBasis`] other than `Unmatched`. No
     /// edit distance.
     pub exact: bool,
@@ -498,12 +496,7 @@ fn combine(s: &StreamScore, length: Option<f64>) -> f64 {
         total *= LENGTH_CONFLICT_FACTOR;
     }
     let kind = if s.kind == OfferKind::Song { 1.0 } else { 0.0 };
-    total * (1.0 - W_KIND - W_PLAYS) + W_KIND * kind + W_PLAYS * s.plays
-}
-
-fn plays_prior(plays: Option<u64>) -> f64 {
-    // log10: 1 play → 0, 1e9 plays → 1 (and above: `ms_f64` saturates past 4.3e9, still 1).
-    plays.map_or(0.0, |p| (ms_f64(p) + 1.0).log10() / 9.0).min(1.0)
+    total * (1.0 - W_KIND) + W_KIND * kind
 }
 
 /// Score one row, with no alias evidence.
@@ -543,7 +536,6 @@ pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &dyn NameEvidence) -> 
         length_delta_ms: delta.map(|(_, d)| d),
         wanted_ms: delta.map(|(w, _)| w),
         kind: o.kind,
-        plays: plays_prior(o.plays),
         exact,
         basis,
     };
@@ -579,7 +571,7 @@ fn read_as<'a>(w: &Wanted<'a>, r: &'a Reading) -> Option<Wanted<'a>> {
 /// The rows of the same song (same title, the artist's), for a song's "other versions" list: the
 /// wanted version first, then rows that don't say, then other versions, covers last; within each, the
 /// closest length first. The total alone put a studio take above the live one asked for when its
-/// album and plays weighed more than the version (owner, 2026-12-14: Radical Action's "The Court of
+/// album weighed more than the version (owner, 2026-12-14: Radical Action's "The Court of
 /// the Crimson King", 6:57, listed after the 1969 studio takes, 7:14 and 10:03).
 pub fn rank_versions(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, StreamScore)> {
     let mut same: Vec<(usize, StreamScore)> = rank(w, offers).into_iter().filter(|(_, s)| s.exact).collect();
