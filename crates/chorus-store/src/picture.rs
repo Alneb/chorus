@@ -110,8 +110,11 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         let (kind, front) = if table == "release_image" { (", kind", ", 'front'") } else { ("", "") };
-        // The same bytes from another source already: that row stands.
-        let sql = format!("INSERT OR IGNORE INTO {table} ({column}, image_hash, source{kind}) VALUES (?, ?, ?{front})");
+        // The same bytes from another source already: that row stands. Not OR IGNORE: that also
+        // swallows a CHECK failure (a source the table doesn't list), storing nothing silently.
+        let sql = format!(
+            "INSERT INTO {table} ({column}, image_hash, source{kind}) VALUES (?, ?, ?{front}) ON CONFLICT DO NOTHING"
+        );
         sqlx::query(audited(sql)).bind(id).bind(hash).bind(source.as_str()).execute(self.conn()).await?;
         self.record_pictured(of).await
     }
@@ -413,5 +416,26 @@ mod tests {
         tx.put_lookup(Source::CoverArtArchive, "front:release:x", crate::LookupAnswer::NotFound).await.unwrap();
         tx.commit().await.unwrap();
         assert!(!due().await);
+    }
+
+    /// Every name `Source` can have is one the picture tables' CHECK accepts (0009_picture_sources):
+    /// a source outside the list was silently dropped before (`INSERT OR IGNORE` ignores CHECK).
+    #[tokio::test]
+    async fn every_source_a_picture_can_have_is_kept() {
+        let (store, _dir) = store().await;
+        let (artist, group, release) = library(&store).await;
+        let mut tx = store.write().await.unwrap();
+        for (i, source) in Source::ALL.iter().copied().enumerate() {
+            let n = u8::try_from(i + 1).unwrap();
+            tx.put_picture(PictureOf::Release(release), source, &picture(n)).await.unwrap();
+            tx.put_picture(PictureOf::ReleaseGroup(group), source, &picture(n)).await.unwrap();
+            tx.put_picture(PictureOf::Artist(artist), source, &picture(n)).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        assert_eq!(store.pictures(PictureOf::Release(release)).await.unwrap().len(), Source::ALL.len());
+        assert_eq!(store.pictures(PictureOf::ReleaseGroup(group)).await.unwrap().len(), Source::ALL.len());
+        assert_eq!(store.pictures(PictureOf::Artist(artist)).await.unwrap().len(), Source::ALL.len());
+        assert_eq!(store.release_pictures(release).await.unwrap().len(), 2 * Source::ALL.len());
+        assert_eq!(store.releases_to_picture().await.unwrap().len(), 0);
     }
 }
