@@ -1,7 +1,7 @@
 {
  "id": 1,
  "ok": {
-  "protocol": 1,
+  "protocol": 2,
   "python": "3.14.10",
   "yt_dlp": "2026.12.06",
   "ytmusicapi": "1.12.4",

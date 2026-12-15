@@ -16,6 +16,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chorus_domain::queue::Queue;
 use chorus_domain::scope::PlaylistsScope;
+use chorus_services::discover::Ahead;
 use chorus_services::model::{QueueRefusal, StoredQueue};
 
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto, QueueRejected};
@@ -50,14 +51,18 @@ pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>
     Ok(Json(stored_dto(&stored)))
 }
 
-/// Resolve the streams about to play in the background, so they start at once [G-166].
+/// Resolve the streams about to play in the background, so they start at once [G-166]: the
+/// playing entry always, the ones after it as guesses (shed while the extractor has no spare worker).
 fn prepare_next(state: &Arc<ApiState>, user: chorus_domain::id::UserId, queue: &Queue) {
     let next = queue.upcoming(NEXT_RESOLVED);
     let state = state.clone();
     tokio::spawn(async move {
-        match state.svc().library().streams_of(&next, user).await {
-            Ok(streams) => state.discover.prepare(streams),
-            Err(e) => tracing::warn!(error = %e, "could not read what plays next"),
+        let (playing, after) = next.split_at(next.len().min(1));
+        for (tracks, ahead) in [(playing, Ahead::Playing), (after, Ahead::Guess)] {
+            match state.svc().library().streams_of(tracks, user).await {
+                Ok(streams) => state.discover.prepare(streams, ahead),
+                Err(e) => tracing::warn!(error = %e, "could not read what plays next"),
+            }
         }
     });
 }

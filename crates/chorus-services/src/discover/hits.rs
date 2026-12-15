@@ -198,7 +198,7 @@ impl Discover {
         }
         let done = crate::services::write(store, async |tx| tx.materialise_stream(&new).await).await?;
         info!(stream = %new.stream, placed = ?done.placed, "search hit materialised");
-        self.prepare(vec![new.stream]);
+        self.prepare(vec![new.stream], super::Ahead::Playing);
         Ok(done)
     }
 }

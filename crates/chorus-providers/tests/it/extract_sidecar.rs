@@ -9,7 +9,7 @@ use std::time::Duration;
 use chorus_domain::stream::{ExtractorHealth, ProviderId, RemoteKind, StreamRef, VideoId};
 use chorus_providers::extract::launch::{Launch, Sandbox, which};
 use chorus_providers::extract::protocol::{Search, SearchScope, SidecarProvider};
-use chorus_providers::extract::{ExtractError, Extractor};
+use chorus_providers::extract::{self, ExtractError, Extractor};
 use chorus_providers::stream::guard::{BreakerPolicy, Guarded};
 use chorus_providers::stream::youtube;
 use chorus_providers::stream::ytmusic::YtMusic;
@@ -107,9 +107,9 @@ async fn a_process_that_answers_nothing_is_restarted() {
     let starts = dir.path().join("starts");
     let x = Extractor::new(launch_with(dir.path(), &[("FAKE_STARTS", starts.to_str().unwrap())]));
     x.start().await.unwrap();
-    for q in ["freeze", "ok"] {
-        assert!(matches!(x.ask(&search(q)).await, Err(ExtractError::Timeout(_))));
-    }
+    // The frozen request was started; the next one never left the queue.
+    assert!(matches!(x.ask(&search("freeze")).await, Err(ExtractError::Timeout(_))));
+    assert!(matches!(x.ask(&search("ok")).await, Err(ExtractError::Queued(_))));
     assert_eq!(x.status().counters.restarts, 1, "the ping went unanswered");
     // While it backs off, requests are told it is busy (no provider's breaker counts that).
     let mut ok = false;
@@ -178,7 +178,7 @@ async fn a_crash_with_requests_in_flight_is_one_restart() {
 async fn a_protocol_mismatch_or_a_missing_interpreter_is_broken_health_not_a_panic() {
     let dir = tempfile::tempdir().unwrap();
     let x = Extractor::new(launch_with(dir.path(), &[("FAKE_PROTOCOL", "99")]));
-    assert!(matches!(x.start().await, Err(ExtractError::Unavailable(m)) if m.contains("protocol 99")));
+    assert!(matches!(x.start().await, Err(ExtractError::NotStarted(m)) if m.contains("protocol 99")));
     assert!(matches!(x.status().health, ExtractorHealth::Broken { .. }));
     // During the backoff, requests fail fast as Busy: the sidecar's trouble, not a provider's.
     assert!(matches!(x.ask(&search("ok")).await, Err(ExtractError::Busy(_))));
@@ -186,7 +186,74 @@ async fn a_protocol_mismatch_or_a_missing_interpreter_is_broken_health_not_a_pan
     let mut l = launch(dir.path());
     l.python = dir.path().join("no-such-python");
     let x = Extractor::new(l);
-    assert!(matches!(x.start().await, Err(ExtractError::Unavailable(_))));
+    assert!(matches!(x.start().await, Err(ExtractError::NotStarted(_))));
+}
+
+/// Review B1: every worker stuck in a call that never returns, while the reader thread still
+/// answers. The old ping (a `version` on the reader thread) was answered, so the process was
+/// kept and every request after timed out forever; the load in the ping answer gets it killed.
+#[tokio::test]
+async fn stuck_workers_are_restarted_though_the_process_answers_pings() {
+    let dir = tempfile::tempdir().unwrap();
+    let starts = dir.path().join("starts");
+    let x = Extractor::new(launch_with(dir.path(), &[("FAKE_STARTS", starts.to_str().unwrap())]));
+    x.start().await.unwrap();
+    let (a, b) = tokio::join!(x.ask(&search("wedge")), x.ask(&search("wedge")));
+    assert!(matches!(a, Err(ExtractError::Timeout(_))), "{a:?}");
+    assert!(matches!(b, Err(ExtractError::Timeout(_))), "{b:?}");
+    assert_eq!(x.status().counters.restarts, 1, "the ping showed every worker stuck");
+    let mut back = false;
+    for _ in 0..30 {
+        if x.ask(&search("ok")).await.is_ok() {
+            back = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert!(back, "a fresh process answers");
+    assert_eq!(std::fs::read_to_string(&starts).unwrap().lines().count(), 2);
+    x.shutdown().await;
+}
+
+/// Review R6: a request that waited out its deadline behind busy workers is the sidecar's
+/// trouble: `Queued`, which no provider's breaker counts, not the provider's `Timeout`. Workers
+/// busy for seconds are loaded, not stuck: the process is kept.
+#[tokio::test]
+async fn a_request_queued_behind_busy_workers_is_busy_not_a_provider_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    let x = Extractor::new(launch(dir.path()));
+    x.start().await.unwrap();
+    let (a, b) = tokio::join!(x.ask(&search("stall")), x.ask(&search("stall")));
+    assert!(matches!((a, b), (Err(ExtractError::Timeout(_)), Err(ExtractError::Timeout(_)))));
+    assert_eq!(x.status().counters.restarts, 0, "busy for seconds is not stuck");
+    let ytm = YtMusic::new(x.clone());
+    let q = SearchQuery::new("karma police", 5).unwrap();
+    let e = ytm.search(&q, Kinds::TRACKS).await.unwrap_err();
+    assert!(matches!(e, StreamError::Busy(..)), "{e:?}");
+    assert!(!e.trips_breaker());
+    x.shutdown().await;
+}
+
+/// Review B2: work that can wait takes a worker only while another stays free, and fails at
+/// once instead of queueing in front of a person's search.
+#[tokio::test]
+async fn background_requests_never_take_the_last_free_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    let x = Extractor::new(launch(dir.path()));
+    x.start().await.unwrap();
+    assert!(extract::background(x.ask(&search("ok"))).await.is_ok(), "both workers free");
+    let busy = {
+        let x = x.clone();
+        tokio::spawn(async move { x.ask(&search("hang")).await })
+    };
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let t = std::time::Instant::now();
+    let e = extract::background(x.ask(&search("ok"))).await.unwrap_err();
+    assert!(matches!(e, ExtractError::Busy(_)), "{e:?}");
+    assert!(t.elapsed() < Duration::from_secs(1), "refused at once, not queued");
+    assert!(x.ask(&search("ok")).await.is_ok(), "a person still gets the free worker");
+    let _ = busy.await;
+    x.shutdown().await;
 }
 
 #[tokio::test]

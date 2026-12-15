@@ -43,6 +43,15 @@ pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
 
 pub use stream_cache::{Kept, StreamCache};
 
+/// What a resolve ahead ([`Discover::prepare`]) is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ahead {
+    /// About to play: the queue's playing entry, a search hit being played.
+    Playing,
+    /// A guess: a search's top song, the queue's next entries. Shed when no worker is spare.
+    Guess,
+}
+
 /// One per server: the providers and the extractor behind them.
 #[derive(Debug, Clone)]
 pub struct Discover {
@@ -250,22 +259,29 @@ impl Discover {
     }
 
     /// Resolve these streams in the background, when the server may ([`Self::set_pre_resolve`]):
-    /// a play that starts meanwhile joins the resolve instead of starting its own. Shed when the
-    /// extractor is busy: a guess at what plays next never takes a worker a person waits for.
-    pub fn prepare(&self, streams: Vec<StreamRef>) {
+    /// a play that starts meanwhile joins the resolve instead of starting its own. A guess
+    /// ([`Ahead::Guess`]) runs as the extractor's background work: each resolve takes a worker
+    /// only while another stays free for a person, and is shed otherwise. What is about to play
+    /// ([`Ahead::Playing`]) is never shed (review B2: one busy check for a whole batch had let
+    /// guesses queue in front of searches, and shed the playing entry with them).
+    pub fn prepare(&self, streams: Vec<StreamRef>, ahead: Ahead) {
         if !self.pre_resolve() {
-            return;
-        }
-        if self.extractor().is_some_and(|x| !x.idle()) {
-            tracing::debug!("the extractor is busy: nothing resolved ahead");
             return;
         }
         for stream in streams {
             let Ok(p) = self.provider(stream.provider()).cloned() else { continue };
             tokio::spawn(async move {
                 let t = std::time::Instant::now();
-                let ok = p.resolve(&stream).await.is_ok();
-                tracing::debug!(%stream, took_ms = t.elapsed().as_millis(), ok, "stream resolved ahead");
+                let resolve = p.resolve(&stream);
+                let out = match ahead {
+                    Ahead::Playing => resolve.await,
+                    Ahead::Guess => chorus_providers::extract::background(resolve).await,
+                };
+                let took_ms = t.elapsed().as_millis();
+                match out {
+                    Ok(_) => tracing::debug!(%stream, took_ms, ?ahead, "stream resolved ahead"),
+                    Err(e) => tracing::debug!(%stream, took_ms, ?ahead, error = %e, "stream not resolved ahead"),
+                }
             });
         }
     }
