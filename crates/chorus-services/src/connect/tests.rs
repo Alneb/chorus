@@ -1,0 +1,369 @@
+//! The hub without sockets: who is told what, and what a lost phone, a late answer or two
+//! handoffs at once do to the session (the state machine's own tests are in `session`).
+
+use chorus_domain::id::Uid;
+
+use super::session::ANSWER_WITHIN_MS;
+use super::*;
+
+const U: Id<User> = Id::from_raw(1);
+
+/// One client: its connection, its device id, and what it was sent.
+struct Client {
+    conn: EndpointId,
+    id: EndpointId,
+    rx: mpsc::Receiver<ConnectOut>,
+}
+
+impl Client {
+    fn join(hub: &Hub, name: &str, at: i64) -> Self {
+        let (conn, rx) = hub.join(U, Some(Uid::from_u128(10)), UnixMs(at));
+        let mut c = Self { conn, id: conn, rx };
+        let instance = Some(InstanceId(name.into()));
+        c.say(hub, ClientMsg::Announce { name: name.into(), can_play: true, instance }, at);
+        c.id = c
+            .drain()
+            .iter()
+            .filter_map(|m| if let ConnectOut::Welcome { endpoint } = m { Some(*endpoint) } else { None })
+            .next_back()
+            .unwrap();
+        c
+    }
+
+    fn say(&self, hub: &Hub, msg: ClientMsg, at: i64) -> Option<SavePosition> {
+        hub.handle(U, self.conn, msg, UnixMs(at)).unwrap()
+    }
+
+    fn claim(&self, hub: &Hub, at: i64) {
+        self.say(hub, ClientMsg::Claim { position_ms: 0, entry: None }, at);
+    }
+
+    fn report(&self, hub: &Hub, epoch: Epoch, playing: bool, position_ms: u64, at: i64) -> Option<SavePosition> {
+        let msg = ClientMsg::State { epoch: Some(epoch), playing, position_ms, entry: None, volume: None };
+        self.say(hub, msg, at)
+    }
+
+    fn pick(&self, hub: &Hub, to: &Self, at: i64) -> Option<SavePosition> {
+        self.say(hub, ClientMsg::Transfer { to: to.id, play: true, position_ms: None }, at)
+    }
+
+    fn drain(&mut self) -> Vec<ConnectOut> {
+        std::iter::from_fn(|| self.rx.try_recv().ok()).collect()
+    }
+
+    fn commands(&mut self) -> Vec<Command> {
+        let commands = |m| if let ConnectOut::Command { command, .. } = m { Some(command) } else { None };
+        self.drain().into_iter().filter_map(commands).collect()
+    }
+
+    /// The turn the one `start` waiting for this client names.
+    fn started(&mut self) -> Epoch {
+        match self.commands().as_slice() {
+            [Command::Handoff(Handoff::Start { epoch, .. })] => *epoch,
+            other => panic!("not one start: {other:?}"),
+        }
+    }
+
+    fn stopped(&mut self) -> bool {
+        matches!(self.commands().as_slice(), [Command::Handoff(Handoff::Stop { .. })])
+    }
+}
+
+/// What a client that joins now is shown.
+fn view(hub: &Hub, at: i64) -> PlayerView {
+    let (conn, mut rx) = hub.join(U, None, UnixMs(at));
+    let mut seen = None;
+    while let Ok(m) = rx.try_recv() {
+        if let ConnectOut::Player(p) = m {
+            seen = Some(p);
+        }
+    }
+    hub.leave(U, conn, Departure::Closed, UnixMs(at));
+    seen.unwrap()
+}
+
+/// A phone that plays, and a desk.
+fn phone_plays(hub: &Hub) -> (Client, Client, Epoch) {
+    let (mut phone, mut desk) = (Client::join(hub, "phone", 0), Client::join(hub, "desk", 0));
+    phone.claim(hub, 1_000);
+    let epoch = view(hub, 1_000).epoch;
+    (phone.drain(), desk.drain());
+    (phone, desk, epoch)
+}
+
+#[test]
+fn a_new_connection_is_told_who_it_is_and_what_plays_now() {
+    let hub = Hub::new();
+    let (phone, ..) = phone_plays(&hub);
+    let (web, mut rx) = hub.join(U, None, UnixMs(4_000));
+    assert_eq!(rx.try_recv(), Ok(ConnectOut::Welcome { endpoint: web }));
+    let Ok(ConnectOut::Devices { endpoints }) = rx.try_recv() else { panic!() };
+    assert_eq!(endpoints.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["phone", "desk"]);
+    let Ok(ConnectOut::Player(p)) = rx.try_recv() else { panic!() };
+    // The position is true when it is sent, so a client needs no clock but its own.
+    assert_eq!((p.active, p.position_ms, p.at), (Some(phone.id), 3_000, Some(UnixMs(4_000))));
+    // Other users see none of it.
+    let (_, mut other) = hub.join(Id::from_raw(2), None, UnixMs(4_000));
+    other.try_recv().unwrap();
+    assert_eq!(other.try_recv(), Ok(ConnectOut::Devices { endpoints: vec![] }));
+}
+
+#[test]
+fn remote_control_reaches_the_player_only() {
+    let hub = Hub::new();
+    let (mut phone, mut desk) = (Client::join(&hub, "phone", 0), Client::join(&hub, "desk", 0));
+    let pause = ClientMsg::Command { target: None, command: Remote::Pause };
+    assert_eq!(hub.handle(U, desk.conn, pause.clone(), UnixMs(0)), Err(ConnectError::NoActivePlayer));
+    phone.claim(&hub, 1);
+    let epoch = view(&hub, 1).epoch;
+    phone.drain();
+    desk.say(&hub, pause, 2);
+    assert_eq!(phone.commands(), [Command::Remote(Remote::Pause)]);
+    assert_eq!(desk.commands(), []);
+    assert_eq!(phone.report(&hub, epoch, false, 42, 9), Some(SavePosition(42)), "a pause is worth saving");
+}
+
+#[test]
+fn a_handoff_stops_the_old_player_once_the_new_one_answered() {
+    let hub = Hub::new();
+    let (mut phone, mut desk, _) = phone_plays(&hub);
+    assert_eq!(phone.pick(&hub, &desk, 4_000), Some(SavePosition(3_000)));
+    let start = desk.drain().into_iter().find_map(|m| match m {
+        ConnectOut::Command { command: Command::Handoff(h @ Handoff::Start { .. }), .. } => Some(h),
+        _ => None,
+    });
+    let Some(Handoff::Start { epoch, position_ms: 3_000, play: true }) = start else { panic!("{start:?}") };
+    let p = view(&hub, 4_000);
+    assert_eq!((p.active, p.moving_to, p.playing), (Some(phone.id), Some(desk.id), true));
+    assert_eq!(phone.commands(), [], "the music goes on");
+    desk.say(&hub, ClientMsg::Ack { epoch }, 4_100);
+    assert!(phone.stopped());
+    let p = view(&hub, 4_100);
+    assert_eq!((p.active, p.moving_to, p.epoch, p.playing), (Some(desk.id), None, epoch, true));
+}
+
+/// The owner's report (2026-12-14, item 11): handed to the browser and at once back, the browser
+/// still loading, its late "playing" took the music away from the phone again.
+#[test]
+fn a_late_report_never_takes_playback_back() {
+    let hub = Hub::new();
+    let (mut phone, mut web, _) = phone_plays(&hub);
+    phone.pick(&hub, &web, 2_000);
+    let first = web.started();
+    web.say(&hub, ClientMsg::Ack { epoch: first }, 2_001);
+    phone.drain();
+    phone.pick(&hub, &phone, 2_100);
+    let back = phone.started();
+    phone.say(&hub, ClientMsg::Ack { epoch: back }, 2_101);
+    assert!(web.stopped());
+    web.report(&hub, first, true, 0, 2_200);
+    assert_eq!(view(&hub, 2_200).active, Some(phone.id));
+    assert_eq!(phone.commands(), [], "the phone plays on");
+    assert!(web.stopped(), "and the browser is told again");
+}
+
+#[test]
+fn two_handoffs_at_once_leave_one_player() {
+    let hub = Hub::new();
+    let (mut phone, mut desk, _) = phone_plays(&hub);
+    let mut web = Client::join(&hub, "web", 1_500);
+    phone.pick(&hub, &desk, 2_000);
+    web.pick(&hub, &web, 2_001);
+    let (to_desk, to_web) = (desk.drain(), web.started());
+    let mut orders = to_desk.iter().filter_map(|m| match m {
+        ConnectOut::Command { command: Command::Handoff(h), .. } => Some(h),
+        _ => None,
+    });
+    let Some(Handoff::Start { epoch: stale, .. }) = orders.next() else { panic!("{to_desk:?}") };
+    assert!(matches!(orders.next(), Some(Handoff::Stop { epoch }) if epoch >= stale), "{to_desk:?}");
+    // The answers arrive in the wrong order.
+    desk.say(&hub, ClientMsg::Ack { epoch: *stale }, 2_010);
+    assert_eq!(view(&hub, 2_010).active, Some(phone.id));
+    web.say(&hub, ClientMsg::Ack { epoch: to_web }, 2_020);
+    assert!(phone.stopped());
+    assert_eq!(view(&hub, 2_020).active, Some(web.id));
+}
+
+#[test]
+fn a_device_that_does_not_answer_leaves_playback_where_it_was() {
+    let hub = Hub::new();
+    let (mut phone, desk, _) = phone_plays(&hub);
+    phone.pick(&hub, &desk, 2_000);
+    hub.tick(U, UnixMs(2_000 + ANSWER_WITHIN_MS - 1));
+    assert_eq!(view(&hub, 2_500).moving_to, Some(desk.id));
+    hub.tick(U, UnixMs(2_000 + ANSWER_WITHIN_MS));
+    let told = phone.drain();
+    let failure = ConnectFailure::NoAnswer { device: "desk".into() };
+    assert!(told.contains(&ConnectOut::Failed { failure }), "{told:?}");
+    let p = view(&hub, 8_000);
+    assert_eq!((p.active, p.moving_to, p.playing), (Some(phone.id), None, true));
+}
+
+#[test]
+fn picking_the_player_again_calls_a_handoff_off_without_a_gap() {
+    let hub = Hub::new();
+    let (mut phone, mut desk, _) = phone_plays(&hub);
+    phone.pick(&hub, &desk, 2_000);
+    let epoch = desk.started();
+    phone.pick(&hub, &phone, 2_100);
+    assert!(desk.stopped());
+    assert_eq!(phone.commands(), [], "it never stopped");
+    desk.say(&hub, ClientMsg::Ack { epoch }, 2_200);
+    assert_eq!(view(&hub, 2_200).active, Some(phone.id));
+}
+
+#[test]
+fn pressing_play_takes_over_and_an_idle_device_does_not() {
+    let hub = Hub::new();
+    let (mut phone, mut desk, epoch) = phone_plays(&hub);
+    assert_eq!(desk.report(&hub, Epoch(7), false, 0, 1_100), None);
+    assert_eq!(view(&hub, 1_100).active, Some(phone.id));
+    desk.claim(&hub, 1_200);
+    assert!(phone.stopped());
+    assert_eq!(view(&hub, 1_200).active, Some(desk.id));
+    desk.drain();
+    phone.report(&hub, epoch, false, 5, 1_300);
+    assert_eq!(view(&hub, 1_300).active, Some(desk.id));
+    // A browser that never announced can't play, so it can't be picked.
+    let (web, _rx) = hub.join(U, None, UnixMs(1_400));
+    let to_web = ClientMsg::Transfer { to: web, play: true, position_ms: None };
+    assert_eq!(hub.handle(U, desk.conn, to_web, UnixMs(1_400)), Err(ConnectError::UnknownEndpoint(web)));
+}
+
+#[test]
+fn a_phone_changing_networks_stays_the_player() {
+    let hub = Hub::new();
+    let (phone, mut desk, epoch) = phone_plays(&hub);
+    assert_eq!(hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000)), Some(SavePosition(4_000)));
+    let told = desk.drain();
+    let Some(ConnectOut::Devices { endpoints }) = told.last() else { panic!("{told:?}") };
+    assert_eq!(endpoints[0].presence, Presence::Reconnecting);
+    let pause = ClientMsg::Command { target: None, command: Remote::Pause };
+    assert_eq!(
+        hub.handle(U, desk.conn, pause, UnixMs(5_001)),
+        Err(ConnectError::Unreachable("phone".into())),
+        "a command isn't lost in silence"
+    );
+    hub.tick(U, UnixMs(5_000 + GRACE_MS - 1));
+    let again = Client::join(&hub, "phone", 19_000);
+    assert_ne!(again.conn, phone.conn);
+    assert_eq!(again.id, phone.id, "the same device");
+    again.report(&hub, epoch, true, 18_500, 19_001);
+    let p = view(&hub, 19_001);
+    assert_eq!((p.active, p.epoch, p.position_ms), (Some(phone.id), epoch, 18_500));
+}
+
+#[test]
+fn a_phone_that_does_not_come_back_is_dropped() {
+    let hub = Hub::new();
+    let (phone, mut desk, _) = phone_plays(&hub);
+    hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000));
+    desk.drain();
+    assert_eq!(hub.tick(U, UnixMs(5_000 + GRACE_MS)), Some(SavePosition(4_000)), "where it was when it went");
+    let told = desk.drain();
+    let failure = ConnectFailure::PlayerLost { device: "phone".into() };
+    assert!(told.contains(&ConnectOut::Failed { failure }), "{told:?}");
+    let p = view(&hub, 21_000);
+    assert_eq!((p.active, p.playing, p.position_ms), (None, false, 4_000));
+}
+
+#[test]
+fn a_phone_back_after_playback_moved_on_is_stopped() {
+    let hub = Hub::new();
+    let (phone, mut desk, epoch) = phone_plays(&hub);
+    hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000));
+    desk.claim(&hub, 6_000);
+    desk.drain();
+    let mut again = Client::join(&hub, "phone", 7_000);
+    again.report(&hub, epoch, true, 6_000, 7_001);
+    assert!(again.stopped());
+    assert_eq!(view(&hub, 7_001).active, Some(desk.id));
+}
+
+/// After a restart the server knows of no player; one that still plays is it.
+#[test]
+fn a_device_that_kept_playing_over_a_restart_is_the_player_again() {
+    let hub = Hub::new();
+    let phone = Client::join(&hub, "phone", 1_000);
+    phone.report(&hub, Epoch(77), false, 5, 1_001);
+    assert_eq!(view(&hub, 1_001).active, None, "a paused one isn't: that is yesterday's song");
+    phone.report(&hub, Epoch(77), true, 5, 1_002);
+    let p = view(&hub, 1_002);
+    assert_eq!((p.active, p.playing), (Some(phone.id), true));
+    assert!(p.epoch > Epoch(77));
+}
+
+/// The owner's report (2026-12-15): the app showed yesterday's song.
+#[test]
+fn a_player_paused_long_ago_is_no_longer_the_player() {
+    let hub = Hub::new();
+    let (phone, _desk, epoch) = phone_plays(&hub);
+    phone.report(&hub, epoch, false, 900, 2_000);
+    // Saying so again and again doesn't make the pause younger.
+    phone.report(&hub, epoch, false, 900, 2_000 + PAUSED_FOR_MS / 2);
+    assert_eq!(hub.tick(U, UnixMs(2_000 + PAUSED_FOR_MS - 1)), None);
+    assert_eq!(hub.tick(U, UnixMs(2_000 + PAUSED_FOR_MS)), Some(SavePosition(900)));
+    assert_eq!(view(&hub, 2_000 + PAUSED_FOR_MS).active, None);
+}
+
+#[test]
+fn a_closed_tab_is_not_waited_for() {
+    let hub = Hub::new();
+    let (phone, mut desk, _) = phone_plays(&hub);
+    assert_eq!(hub.leave(U, phone.conn, Departure::Closed, UnixMs(2_500)), Some(SavePosition(1_500)));
+    let told = desk.drain();
+    assert!(matches!(told.last(), Some(ConnectOut::Devices { endpoints }) if endpoints.len() == 1), "{told:?}");
+    assert_eq!(view(&hub, 2_500).active, None);
+    assert_eq!(hub.connections(U), 1);
+}
+
+#[test]
+fn a_connection_that_cannot_keep_up_is_closed_not_thinned_out() {
+    let hub = Hub::new();
+    let (phone, mut desk, _) = phone_plays(&hub);
+    for i in 0..OUTBOX + 10 {
+        phone.say(&hub, ClientMsg::Claim { position_ms: 0, entry: None }, 2_000 + i64::try_from(i).unwrap());
+    }
+    assert_eq!(desk.drain().len(), OUTBOX, "everything up to the full outbox");
+    assert!(matches!(desk.rx.try_recv(), Err(mpsc::error::TryRecvError::Disconnected)));
+}
+
+#[test]
+fn clients_from_before_epochs_still_work() {
+    let hub = Hub::new();
+    let (mut old, mut desk) = (Client::join(&hub, "old phone", 0), Client::join(&hub, "desk", 0));
+    let state = |playing| ClientMsg::State { epoch: None, playing, position_ms: 0, entry: None, volume: None };
+    old.say(&hub, state(true), 1);
+    assert_eq!(view(&hub, 1).active, Some(old.id), "playing takes over");
+    old.drain();
+    old.pick(&hub, &desk, 2);
+    let epoch = desk.started();
+    desk.say(&hub, ClientMsg::Ack { epoch }, 3);
+    assert!(old.stopped());
+    desk.pick(&hub, &old, 4);
+    old.started();
+    old.say(&hub, state(true), 5);
+    assert_eq!(view(&hub, 5).active, Some(old.id), "its first report answers the handoff");
+}
+
+#[test]
+fn clients_cannot_send_start_or_stop() {
+    let forged = r#"{"type":"command","target":null,"command":{"kind":"start","position_ms":0,"play":true}}"#;
+    assert!(serde_json::from_str::<ClientMsg>(forged).is_err());
+    let ok = r#"{"type":"command","target":3,"command":{"kind":"seek","position_ms":9000}}"#;
+    assert_eq!(
+        serde_json::from_str::<ClientMsg>(ok).unwrap(),
+        ClientMsg::Command { target: Some(EndpointId(3)), command: Remote::Seek { position_ms: 9000 } }
+    );
+}
+
+/// The exact bytes: `kind` once. A tagged `Remote` variant wrote it twice
+/// (`{"kind":"remote","kind":"pause"}`), which lenient parsers hide and strict ones reject.
+#[test]
+fn relayed_commands_carry_one_kind() {
+    let json = |c: Command| serde_json::to_string(&c).unwrap();
+    assert_eq!(json(Command::Remote(Remote::Seek { position_ms: 5 })), r#"{"kind":"seek","position_ms":5}"#);
+    assert_eq!(json(Command::Handoff(Handoff::Stop { epoch: Epoch(2) })), r#"{"kind":"stop","epoch":2}"#);
+    let start = Command::Handoff(Handoff::Start { epoch: Epoch(3), position_ms: 7, play: false });
+    assert_eq!(json(start), r#"{"kind":"start","epoch":3,"position_ms":7,"play":false}"#);
+}

@@ -1,49 +1,68 @@
-//! Chorus Connect: which of a user's devices is playing, and remote control between them.
+//! Chorus Connect: which of a user's devices is playing, and remote control between them
+//! (docs/design/CONNECT.md).
 //!
-//! The owner's choices (decisions_owner.md, 2026-12-08): **one queue per user**, Spotify-style,
-//! and **nothing jumps devices by surprise**. Another device shows "Playing on <device>" with
-//! remote controls; playback moves only when the user presses play there or picks a device.
+//! The owner's choices (2026-12-08): **one queue per user**, Spotify-style, and **nothing jumps
+//! devices by surprise**. Another device shows "Playing on <device>" with remote controls;
+//! playback moves only when the user presses play there or picks a device.
 //!
 //! The queue itself lives in the store (versioned, edited over REST). This module is the *live*
 //! part, kept in memory, because it only means something while devices are connected:
-//! * **presence**: every open event socket is a connection; one that `announce`s itself is an
-//!   *endpoint* that shows in the device picker;
-//! * **the player**: which endpoint is active, and its last reported state (playing, position,
-//!   entry). After a restart nothing is active, which is the truth.
-//! * **commands**: remote control is forwarded to the target endpoint, which executes it and
-//!   reports its new state. The player stays the authority on transport; the server only relays.
+//! * **presence**: a connection that `announce`s itself is a *device* in the picker. The device
+//!   outlives its connection by [`GRACE_MS`], so a phone changing from Wi-Fi to mobile data comes
+//!   back as the same one, still the player;
+//! * **the session** ([`session`]): which device is the player, and a handoff on its way;
+//! * **what the player last said**: playing, position, entry, volume;
+//! * **commands**: remote control is forwarded to the player, which executes it and reports its
+//!   new state. The player stays the authority on transport; the server only relays.
 //!
-//! [`Hub`] is a plain state machine behind a mutex. Every operation returns, or sends, the
-//! messages it causes, so it is tested without sockets (see the tests). Messages to a connection
-//! go through a bounded channel with `try_send`: a stuck client loses messages rather than
-//! growing server memory. Most messages are snapshots (`devices`, `player`), so the next one
-//! repairs a gap.
+//! [`Hub`] is a plain state machine behind a mutex, told the time, so it is tested without
+//! sockets. Nothing sent to a connection is ever dropped: one that can't keep up (its outbox is
+//! full) is closed, and gets the whole state again when it reconnects.
+
+mod session;
+#[cfg(test)]
+mod tests;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use chorus_domain::entity::User;
 use chorus_domain::id::{DeviceUid, Id};
+use chorus_domain::queue::EntryId;
 use chorus_domain::time::UnixMs;
 /// The messages themselves are wire types (chorus-wire), shared with the clients.
-pub use chorus_wire::connect::{ClientMsg, Command, ConnectOut, EndpointId, EndpointView, Handoff, PlayerView, Remote};
+pub use chorus_wire::connect::{
+    ClientMsg, Command, ConnectFailure, ConnectOut, EndpointId, EndpointView, Epoch, Handoff, InstanceId, PlayerView,
+    Presence, Remote,
+};
 use thiserror::Error;
 use tokio::sync::mpsc;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
-/// Messages a connection can hold before it is considered stuck and starts losing them.
-const OUTBOX: usize = 64;
+use session::{Gone, Seat, Session};
+
+/// Messages a connection can hold before it counts as stuck and is closed.
+const OUTBOX: usize = 256;
+/// How long a device whose connection broke is waited for.
+pub const GRACE_MS: i64 = 15_000;
+/// A player paused this long ago stops being the player: otherwise the phone that was paused
+/// yesterday is "what plays now" today, and every other device's play button starts it.
+pub const PAUSED_FOR_MS: i64 = 10 * 60_000;
+/// Names are shown, not parsed; capped so one client can't bloat every `devices` message.
+const NAME_CHARS: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ConnectError {
-    #[error("no endpoint {0:?} is connected for this user")]
+    #[error("that device is no longer connected")]
     UnknownEndpoint(EndpointId),
-    #[error("endpoint {0:?} can't play audio")]
+    #[error("that device can't play audio")]
     CannotPlay(EndpointId),
     #[error("nothing is playing; pick a device first")]
     NoActivePlayer,
-    #[error("only the active endpoint or one that can play may report playback state")]
+    #[error("a device that can't play may not be the player")]
     NotAPlayer,
+    #[error("{0} isn't answering right now")]
+    Unreachable(String),
 }
 
 /// A position worth saving to the store (pauses, handoffs, a player leaving), so resuming after
@@ -51,64 +70,365 @@ pub enum ConnectError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SavePosition(pub u64);
 
+/// How a connection ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Departure {
+    /// The client closed it: a tab or an app was shut.
+    Closed,
+    /// It broke, or went silent: the client may come back.
+    Lost,
+}
+
 #[derive(Debug)]
 struct Conn {
-    tx: mpsc::Sender<ConnectOut>,
-    device: Option<DeviceUid>,
-    /// Set by `announce`.
-    endpoint: Option<(String, bool)>,
+    /// `None` once it couldn't keep up: the receiver ends, which closes the socket.
+    tx: Option<mpsc::Sender<ConnectOut>>,
+    registered: Option<DeviceUid>,
+    /// The device it speaks for, once announced.
+    device: Option<EndpointId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Link {
+    /// Through this connection.
+    Up(EndpointId),
+    Down {
+        since: UnixMs,
+    },
+}
+
+#[derive(Debug)]
+struct Device {
+    name: String,
+    can_play: bool,
+    registered: Option<DeviceUid>,
+    instance: Option<InstanceId>,
+    link: Link,
+}
+
+/// What the player said last, at `at`.
+#[derive(Debug, Clone, Copy)]
+struct Heard {
+    playing: bool,
+    position_ms: u64,
+    at: UnixMs,
+    entry: Option<EntryId>,
+    volume: Option<u8>,
+    /// Not playing since.
+    paused: UnixMs,
+}
+
+impl Default for Heard {
+    fn default() -> Self {
+        let never = UnixMs(0);
+        Self { playing: false, position_ms: 0, at: never, entry: None, volume: None, paused: never }
+    }
+}
+
+impl Heard {
+    /// Where the player is at `now`, if it played on.
+    fn position(&self, now: UnixMs) -> u64 {
+        let since = if self.playing { u64::try_from(now.0 - self.at.0).unwrap_or(0) } else { 0 };
+        self.position_ms + since
+    }
+}
+
+/// What a handoff asked for, until it is answered.
+#[derive(Debug, Clone, Copy)]
+struct Asked {
+    position_ms: u64,
+    play: bool,
 }
 
 #[derive(Debug, Default)]
 struct Room {
     conns: BTreeMap<EndpointId, Conn>,
-    player: PlayerView,
+    devices: BTreeMap<EndpointId, Device>,
+    session: Session,
+    heard: Heard,
+    asked: Option<Asked>,
 }
 
 impl Room {
-    fn send(&self, to: EndpointId, msg: ConnectOut) {
-        if let Some(c) = self.conns.get(&to)
-            && let Err(e) = c.tx.try_send(msg)
+    // ---- telling ----
+
+    fn send(&mut self, conn: EndpointId, msg: ConnectOut) {
+        let Some(c) = self.conns.get_mut(&conn) else { return };
+        if let Some(Err(e)) = c.tx.as_ref().map(|tx| tx.try_send(msg)) {
+            debug!(conn = conn.0, error = %e, "connect: a connection can't keep up; closing it");
+            c.tx = None;
+        }
+    }
+
+    fn tell(&mut self, device: EndpointId, msg: ConnectOut) {
+        if let Some(Link::Up(conn)) = self.devices.get(&device).map(|d| d.link) {
+            self.send(conn, msg);
+        }
+    }
+
+    fn broadcast(&mut self, msg: &ConnectOut) {
+        let conns: Vec<_> = self.conns.keys().copied().collect();
+        for conn in conns {
+            self.send(conn, msg.clone());
+        }
+    }
+
+    fn tell_player(&mut self, now: UnixMs) {
+        let view = ConnectOut::Player(self.player(now));
+        self.broadcast(&view);
+    }
+
+    fn tell_devices(&mut self) {
+        let devices = self.device_list();
+        self.broadcast(&devices);
+    }
+
+    fn order(&mut self, to: EndpointId, from: EndpointId, command: Command) {
+        self.tell(to, ConnectOut::Command { from, command });
+    }
+
+    fn stop(&mut self, who: EndpointId, from: EndpointId) {
+        let epoch = self.session.latest();
+        self.order(who, from, Command::Handoff(Handoff::Stop { epoch }));
+    }
+
+    // ---- what there is ----
+
+    fn device_list(&self) -> ConnectOut {
+        let view = |(&id, d): (&EndpointId, &Device)| EndpointView {
+            id,
+            name: d.name.clone(),
+            device: d.registered,
+            can_play: d.can_play,
+            presence: match d.link {
+                Link::Up(_) => Presence::Online,
+                Link::Down { .. } => Presence::Reconnecting,
+            },
+        };
+        ConnectOut::Devices { endpoints: self.devices.iter().map(view).collect() }
+    }
+
+    fn player(&self, now: UnixMs) -> PlayerView {
+        let seat = self.session.player();
+        let playing = seat.is_some() && self.heard.playing;
+        PlayerView {
+            active: seat.map(|s| s.who),
+            playing,
+            position_ms: self.heard.position(now),
+            at: Some(now),
+            entry: self.heard.entry,
+            epoch: seat.map(|s| s.epoch).unwrap_or_default(),
+            moving_to: self.session.moving_to().map(|s| s.who),
+            volume: self.heard.volume,
+        }
+    }
+
+    /// The announced device behind a connection, if it can play.
+    fn speaker(&self, conn: EndpointId) -> Result<EndpointId, ConnectError> {
+        let id = self.conns.get(&conn).and_then(|c| c.device).ok_or(ConnectError::NotAPlayer)?;
+        self.reachable(id).map_err(|_| ConnectError::NotAPlayer)
+    }
+
+    /// `id`, when it can play and be told to.
+    fn reachable(&self, id: EndpointId) -> Result<EndpointId, ConnectError> {
+        let d = self.devices.get(&id).ok_or(ConnectError::UnknownEndpoint(id))?;
+        match d.link {
+            _ if !d.can_play => Err(ConnectError::CannotPlay(id)),
+            Link::Down { .. } => Err(ConnectError::Unreachable(d.name.clone())),
+            Link::Up(_) => Ok(id),
+        }
+    }
+
+    fn name(&self, id: EndpointId) -> String {
+        self.devices.get(&id).map(|d| d.name.clone()).unwrap_or_default()
+    }
+
+    /// Hold the position where it is now, not playing.
+    fn rest_at(&mut self, now: UnixMs) -> SavePosition {
+        let position_ms = self.heard.position(now);
+        self.heard = Heard { playing: false, position_ms, at: now, paused: now, ..self.heard };
+        SavePosition(position_ms)
+    }
+
+    // ---- what happens ----
+
+    fn announce(&mut self, conn: EndpointId, mut device: Device, now: UnixMs) -> Result<(), ConnectError> {
+        let c = self.conns.get(&conn).ok_or(ConnectError::UnknownEndpoint(conn))?;
+        device.registered = c.registered;
+        let same = |d: &Device| d.instance.is_some() && d.instance == device.instance;
+        let known = c.device.or_else(|| self.devices.iter().find(|(_, d)| same(d)).map(|(&id, _)| id));
+        let id = known.unwrap_or(conn);
+        // Its connection from before may not have noticed yet that it broke: this one replaces it.
+        if let Some(Link::Up(old)) = self.devices.get(&id).map(|d| d.link).filter(|&l| l != Link::Up(conn))
+            && let Some(old) = self.conns.get_mut(&old)
         {
-            // Full: the client is stuck; closed: it is leaving. Either way, drop it.
-            debug!(endpoint = to.0, error = %e, "connect message dropped");
+            (old.tx, old.device) = (None, None);
+        }
+        self.devices.insert(id, device);
+        if let Some(c) = self.conns.get_mut(&conn) {
+            c.device = Some(id);
+        }
+        if id != conn {
+            self.send(conn, ConnectOut::Welcome { endpoint: id });
+            self.send(conn, ConnectOut::Player(self.player(now)));
+        }
+        self.tell_devices();
+        Ok(())
+    }
+
+    /// The player's own report `said`, made in turn `epoch`.
+    fn report(&mut self, who: EndpointId, epoch: Option<Epoch>, said: Heard, now: UnixMs) -> Option<SavePosition> {
+        // A client from before epochs speaks for whatever turn it has.
+        let mine = |seat: Option<Seat>| seat.is_some_and(|s| s.who == who && epoch.is_none_or(|e| e == s.epoch));
+        if mine(self.session.moving_to()) {
+            // The first report answers the handoff, when the `ack` is still to come.
+            self.answered(who, None, now);
+        }
+        if !mine(self.session.player()) {
+            let takes_over = epoch.is_none() || self.session.is_idle();
+            if !said.playing {
+                return None;
+            }
+            if !takes_over {
+                // It plays, and it isn't its turn (it was away while playback moved).
+                let elsewhere = [self.session.player(), self.session.moving_to()];
+                if elsewhere.into_iter().flatten().all(|s| s.who != who) {
+                    self.stop(who, who);
+                }
+                return None;
+            }
+            self.claim(who, now);
+        }
+        let paused_now = self.heard.playing && !said.playing;
+        let paused = if paused_now || said.playing { now } else { self.heard.paused };
+        self.heard = Heard { volume: said.volume.or(self.heard.volume), paused, ..said };
+        self.tell_player(now);
+        paused_now.then_some(SavePosition(said.position_ms))
+    }
+
+    fn claim(&mut self, who: EndpointId, now: UnixMs) {
+        self.asked = None;
+        for other in self.session.claim(who, now) {
+            self.stop(other, who);
         }
     }
 
-    fn broadcast(&self, msg: &ConnectOut) {
-        for &id in self.conns.keys() {
-            self.send(id, msg.clone());
+    /// `who` answered its `start` (in turn `epoch`, if it says): the old player stops.
+    fn answered(&mut self, who: EndpointId, epoch: Option<Epoch>, now: UnixMs) {
+        let Some(seat) = self.session.moving_to().filter(|s| s.who == who) else { return };
+        let Some(old) = self.session.answered(Seat { epoch: epoch.unwrap_or(seat.epoch), ..seat }) else { return };
+        if let Some(old) = old {
+            self.stop(old, who);
+        }
+        if let Some(Asked { position_ms, play }) = self.asked.take() {
+            self.heard = Heard { playing: play, position_ms, at: now, paused: now, volume: None, ..self.heard };
+        }
+        self.tell_player(now);
+    }
+
+    fn transfer(
+        &mut self,
+        by: EndpointId,
+        to: EndpointId,
+        asked: Asked,
+        now: UnixMs,
+    ) -> Result<Option<SavePosition>, ConnectError> {
+        self.reachable(to)?;
+        if self.session.player().is_some_and(|s| s.who == to) {
+            // Already there. Picking it while the music is on its way elsewhere keeps it there.
+            if let Some(other) = self.session.call_off(now) {
+                self.asked = None;
+                self.stop(other, by);
+                self.tell_player(now);
+            }
+            if asked.play && !self.heard.playing {
+                self.order(to, by, Command::Remote(Remote::Play));
+            }
+            return Ok(None);
+        }
+        let position_ms = if self.session.is_idle() { asked.position_ms } else { self.heard.position(now) };
+        let (seat, dropped) = self.session.hand(to, now);
+        if let Some(d) = dropped {
+            self.stop(d, by);
+        }
+        self.asked = Some(Asked { position_ms, play: asked.play });
+        let start = Handoff::Start { epoch: seat.epoch, position_ms, play: asked.play };
+        self.order(to, by, Command::Handoff(start));
+        self.tell_player(now);
+        Ok(Some(SavePosition(position_ms)))
+    }
+
+    /// A device's connection ended.
+    fn departed(&mut self, id: EndpointId, how: Departure, now: UnixMs) -> Option<SavePosition> {
+        let was_player = self.session.player().is_some_and(|s| s.who == id);
+        let save = was_player.then(|| SavePosition(self.heard.position(now)));
+        if self.session.moving_to().is_some_and(|s| s.who == id) {
+            self.no_answer(now);
+        }
+        match how {
+            Departure::Closed => self.forget(id, now),
+            Departure::Lost => {
+                if let Some(d) = self.devices.get_mut(&id) {
+                    d.link = Link::Down { since: now };
+                }
+            }
+        }
+        self.tell_devices();
+        save
+    }
+
+    /// `id` is gone for good, last heard of at `at`.
+    fn forget(&mut self, id: EndpointId, at: UnixMs) {
+        self.devices.remove(&id);
+        if self.session.gone(id, at) == Gone::Player {
+            self.rest_at(at);
+            self.tell_player(at);
         }
     }
 
-    fn devices(&self) -> ConnectOut {
-        let endpoints = self
-            .conns
-            .iter()
-            .filter_map(|(&id, c)| {
-                c.endpoint.as_ref().map(|(name, can_play)| EndpointView {
-                    id,
-                    name: name.clone(),
-                    device: c.device,
-                    can_play: *can_play,
-                })
-            })
-            .collect();
-        ConnectOut::Devices { endpoints }
+    /// The device a handoff waited for didn't answer: playback stays where it was.
+    fn no_answer(&mut self, now: UnixMs) {
+        let Some(asked) = self.session.call_off(now) else { return };
+        self.asked = None;
+        self.stop(asked, asked);
+        let failure = ConnectFailure::NoAnswer { device: self.name(asked) };
+        info!(%failure, "connect: a handoff failed");
+        self.broadcast(&ConnectOut::Failed { failure });
+        self.tell_player(now);
     }
 
-    fn can_play(&self, id: EndpointId) -> Result<bool, ConnectError> {
-        let c = self.conns.get(&id).ok_or(ConnectError::UnknownEndpoint(id))?;
-        Ok(c.endpoint.as_ref().is_some_and(|(_, p)| *p))
-    }
-
-    /// Where the player is now, extrapolating a playing position to `now`.
-    fn position_at(&self, now: UnixMs) -> u64 {
-        let p = &self.player;
-        match p.at {
-            Some(at) if p.playing => p.position_ms + u64::try_from(now.0 - at.0).unwrap_or(0),
-            _ => p.position_ms,
+    /// What time alone changes: see [`Hub::tick`].
+    fn tick(&mut self, now: UnixMs) -> Option<SavePosition> {
+        if self.session.is_overdue(now) {
+            self.no_answer(now);
         }
+        let overdue = |d: &Device| match d.link {
+            Link::Down { since } if now.0 - since.0 >= GRACE_MS => Some(since),
+            Link::Up(_) | Link::Down { .. } => None,
+        };
+        let lost: Vec<_> = self.devices.iter().filter_map(|(&id, d)| Some((id, overdue(d)?))).collect();
+        let mut save = None;
+        for &(id, since) in &lost {
+            let player = self.session.player().is_some_and(|s| s.who == id);
+            let (device, playing) = (self.name(id), self.heard.playing);
+            self.forget(id, since);
+            if player {
+                save = Some(SavePosition(self.heard.position_ms));
+                if playing {
+                    self.broadcast(&ConnectOut::Failed { failure: ConnectFailure::PlayerLost { device } });
+                }
+            }
+        }
+        if !lost.is_empty() {
+            self.tell_devices();
+        }
+        let idle_for = now.0 - self.heard.paused.0;
+        if self.session.is_settled() && !self.heard.playing && idle_for >= PAUSED_FOR_MS {
+            self.session.rest();
+            save = Some(self.rest_at(now));
+            self.tell_player(now);
+        }
+        save
     }
 }
 
@@ -126,100 +446,94 @@ impl Hub {
 
     fn rooms(&self) -> std::sync::MutexGuard<'_, HashMap<Id<User>, Room>> {
         // A panic while holding the lock can't leave a room half-updated in a way that matters
-        // (every field is a snapshot), so a poisoned lock is recovered rather than propagated.
+        // (the next report or tick settles it), so a poisoned lock is recovered, not propagated.
         self.rooms.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// A new connection for `user`. It receives `welcome`, then the current devices and player.
-    pub fn join(&self, user: Id<User>, device: Option<DeviceUid>) -> (EndpointId, mpsc::Receiver<ConnectOut>) {
+    /// The receiver ends when the connection couldn't keep up, or was replaced by a newer one of
+    /// the same client: close the socket then.
+    pub fn join(
+        &self,
+        user: Id<User>,
+        registered: Option<DeviceUid>,
+        now: UnixMs,
+    ) -> (EndpointId, mpsc::Receiver<ConnectOut>) {
         let id = EndpointId(self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         let (tx, rx) = mpsc::channel(OUTBOX);
         let mut rooms = self.rooms();
         let room = rooms.entry(user).or_default();
-        room.conns.insert(id, Conn { tx, device, endpoint: None });
+        // Nobody may have been here to notice the time passing.
+        room.tick(now);
+        room.conns.insert(id, Conn { tx: Some(tx), registered, device: None });
         room.send(id, ConnectOut::Welcome { endpoint: id });
-        room.send(id, room.devices());
-        room.send(id, ConnectOut::Player(room.player));
+        room.send(id, room.device_list());
+        room.send(id, ConnectOut::Player(room.player(now)));
         (id, rx)
     }
 
-    /// A connection closed. If it was the player, playback stops (nobody is playing any more)
-    /// and its last position is returned for saving.
-    pub fn leave(&self, user: Id<User>, id: EndpointId, now: UnixMs) -> Option<SavePosition> {
+    /// A connection ended. Answers the player's position, if the player it was.
+    pub fn leave(&self, user: Id<User>, conn: EndpointId, how: Departure, now: UnixMs) -> Option<SavePosition> {
         let mut rooms = self.rooms();
         let room = rooms.get_mut(&user)?;
-        let announced = room.conns.remove(&id).is_some_and(|c| c.endpoint.is_some());
-        let mut save = None;
-        if room.player.active == Some(id) {
-            let position_ms = room.position_at(now);
-            room.player = PlayerView { active: None, playing: false, position_ms, at: Some(now), ..room.player };
-            save = Some(SavePosition(position_ms));
-            room.broadcast(&ConnectOut::Player(room.player));
-        }
-        if announced {
-            room.broadcast(&room.devices());
-        }
-        if room.conns.is_empty() {
+        let device = room.conns.remove(&conn)?.device;
+        let save = device.and_then(|id| room.departed(id, how, now));
+        if room.conns.is_empty() && room.devices.is_empty() {
             rooms.remove(&user);
         }
         save
     }
 
-    /// Handle a client message from connection `from`.
+    /// Time passed: handoffs nobody answered are called off, devices that didn't come back are
+    /// dropped, a player paused long ago is no longer the player. Call it about once a second.
+    pub fn tick(&self, user: Id<User>, now: UnixMs) -> Option<SavePosition> {
+        self.rooms().get_mut(&user)?.tick(now)
+    }
+
+    /// Handle a client message from connection `conn`.
     pub fn handle(
         &self,
         user: Id<User>,
-        from: EndpointId,
+        conn: EndpointId,
         msg: ClientMsg,
         now: UnixMs,
     ) -> Result<Option<SavePosition>, ConnectError> {
         let mut rooms = self.rooms();
-        let room = rooms.get_mut(&user).ok_or(ConnectError::UnknownEndpoint(from))?;
+        let room = rooms.get_mut(&user).ok_or(ConnectError::UnknownEndpoint(conn))?;
         match msg {
-            ClientMsg::Announce { name, can_play } => {
-                let c = room.conns.get_mut(&from).ok_or(ConnectError::UnknownEndpoint(from))?;
-                // Names are shown to the user, not parsed; cap them so one client can't bloat
-                // every `devices` message.
-                c.endpoint = Some((name.chars().take(64).collect(), can_play));
-                room.broadcast(&room.devices());
+            ClientMsg::Announce { name, can_play, instance } => {
+                let name = name.chars().take(NAME_CHARS).collect();
+                let instance = instance.filter(|i| i.0.len() <= NAME_CHARS);
+                let device = Device { name, can_play, registered: None, instance, link: Link::Up(conn) };
+                room.announce(conn, device, now)?;
                 Ok(None)
             }
-            ClientMsg::State { playing, position_ms, entry } => {
-                if room.player.active != Some(from) {
-                    // Pressing play on a non-active player is "play here" (the Spotify rule).
-                    if !(playing && room.can_play(from)?) {
-                        return Err(ConnectError::NotAPlayer);
-                    }
-                    if let Some(old) = room.player.active {
-                        room.send(old, ConnectOut::Command { from, command: Command::Handoff(Handoff::Stop) });
-                    }
-                }
-                let paused_now = room.player.playing && !playing;
-                room.player = PlayerView { active: Some(from), playing, position_ms, at: Some(now), entry };
-                room.broadcast(&ConnectOut::Player(room.player));
-                Ok(paused_now.then_some(SavePosition(position_ms)))
+            ClientMsg::State { epoch, playing, position_ms, entry, volume } => {
+                let who = room.speaker(conn)?;
+                let said = Heard { playing, position_ms, at: now, entry, volume, paused: now };
+                Ok(room.report(who, epoch, said, now))
+            }
+            ClientMsg::Claim { position_ms, entry } => {
+                let who = room.speaker(conn)?;
+                room.claim(who, now);
+                room.heard = Heard { playing: true, position_ms, at: now, entry, volume: None, paused: now };
+                room.tell_player(now);
+                Ok(Some(SavePosition(position_ms)))
+            }
+            ClientMsg::Ack { epoch } => {
+                let who = room.speaker(conn)?;
+                room.answered(who, Some(epoch), now);
+                Ok(None)
             }
             ClientMsg::Command { target, command } => {
-                let to = target.or(room.player.active).ok_or(ConnectError::NoActivePlayer)?;
-                room.can_play(to)?;
-                room.send(to, ConnectOut::Command { from, command: Command::Remote(command) });
+                let current = room.session.player().or(room.session.moving_to()).map(|s| s.who);
+                let to = room.reachable(target.or(current).ok_or(ConnectError::NoActivePlayer)?)?;
+                room.order(to, conn, Command::Remote(command));
                 Ok(None)
             }
-            ClientMsg::Transfer { to, play } => {
-                if !room.can_play(to)? {
-                    return Err(ConnectError::CannotPlay(to));
-                }
-                let position_ms = room.position_at(now);
-                if let Some(old) = room.player.active.filter(|&old| old != to) {
-                    room.send(old, ConnectOut::Command { from, command: Command::Handoff(Handoff::Stop) });
-                }
-                room.send(
-                    to,
-                    ConnectOut::Command { from, command: Command::Handoff(Handoff::Start { position_ms, play }) },
-                );
-                room.player = PlayerView { active: Some(to), playing: play, position_ms, at: Some(now), ..room.player };
-                room.broadcast(&ConnectOut::Player(room.player));
-                Ok(Some(SavePosition(position_ms)))
+            ClientMsg::Transfer { to, play, position_ms } => {
+                let position_ms = position_ms.unwrap_or(room.heard.position_ms);
+                room.transfer(conn, to, Asked { position_ms, play }, now)
             }
         }
     }
@@ -236,155 +550,5 @@ impl Drop for Hub {
         if open > 0 {
             warn!(open, "connect hub dropped with connections still open");
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const U: Id<User> = Id::from_raw(1);
-
-    fn drain(rx: &mut mpsc::Receiver<ConnectOut>) -> Vec<ConnectOut> {
-        std::iter::from_fn(|| rx.try_recv().ok()).collect()
-    }
-
-    fn commands(msgs: &[ConnectOut]) -> Vec<Command> {
-        msgs.iter()
-            .filter_map(|m| match m {
-                ConnectOut::Command { command, .. } => Some(*command),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn last_player(msgs: &[ConnectOut]) -> PlayerView {
-        msgs.iter()
-            .rev()
-            .find_map(|m| match m {
-                ConnectOut::Player(p) => Some(*p),
-                _ => None,
-            })
-            .unwrap()
-    }
-
-    /// A phone and a TUI, both announced as players.
-    fn two_players(hub: &Hub) -> ((EndpointId, mpsc::Receiver<ConnectOut>), (EndpointId, mpsc::Receiver<ConnectOut>)) {
-        let (phone, mut prx) = hub.join(U, Some(chorus_domain::id::Uid::from_u128(10)));
-        let (tui, mut trx) = hub.join(U, Some(chorus_domain::id::Uid::from_u128(11)));
-        let t0 = UnixMs(0);
-        hub.handle(U, phone, ClientMsg::Announce { name: "phone".into(), can_play: true }, t0).unwrap();
-        hub.handle(U, tui, ClientMsg::Announce { name: "tui".into(), can_play: true }, t0).unwrap();
-        drain(&mut prx);
-        drain(&mut trx);
-        ((phone, prx), (tui, trx))
-    }
-
-    #[test]
-    fn a_new_connection_is_told_who_it_is_and_what_is_playing() {
-        let hub = Hub::new();
-        let ((phone, _), _) = two_players(&hub);
-        hub.handle(U, phone, ClientMsg::State { playing: true, position_ms: 5_000, entry: None }, UnixMs(1_000))
-            .unwrap();
-        let (web, mut wrx) = hub.join(U, None);
-        let msgs = drain(&mut wrx);
-        assert_eq!(msgs[0], ConnectOut::Welcome { endpoint: web });
-        let ConnectOut::Devices { endpoints } = &msgs[1] else { panic!("{msgs:?}") };
-        assert_eq!(endpoints.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["phone", "tui"]);
-        assert_eq!(last_player(&msgs).active, Some(phone));
-        // Other users see none of it.
-        let (_, mut other) = hub.join(Id::from_raw(2), None);
-        let ConnectOut::Devices { endpoints } = &drain(&mut other)[1] else { panic!() };
-        assert_eq!(endpoints.len(), 0);
-    }
-
-    #[test]
-    fn remote_control_reaches_the_active_player_only() {
-        let hub = Hub::new();
-        let ((phone, mut prx), (tui, mut trx)) = two_players(&hub);
-        let pause = ClientMsg::Command { target: None, command: Remote::Pause };
-        assert_eq!(hub.handle(U, tui, pause.clone(), UnixMs(0)), Err(ConnectError::NoActivePlayer));
-        hub.handle(U, phone, ClientMsg::State { playing: true, position_ms: 0, entry: None }, UnixMs(0)).unwrap();
-        drain(&mut prx);
-        hub.handle(U, tui, pause, UnixMs(0)).unwrap();
-        assert_eq!(commands(&drain(&mut prx)), [Command::Remote(Remote::Pause)]);
-        assert_eq!(commands(&drain(&mut trx)).len(), 0);
-        // A paused report is worth saving.
-        let save = hub.handle(U, phone, ClientMsg::State { playing: false, position_ms: 42, entry: None }, UnixMs(9));
-        assert_eq!(save, Ok(Some(SavePosition(42))));
-    }
-
-    #[test]
-    fn transfer_stops_the_old_player_and_starts_the_new_one_where_it_was() {
-        let hub = Hub::new();
-        let ((phone, mut prx), (tui, mut trx)) = two_players(&hub);
-        hub.handle(U, phone, ClientMsg::State { playing: true, position_ms: 10_000, entry: None }, UnixMs(0)).unwrap();
-        // 3 s later the user picks the TUI on the phone's device picker.
-        let save = hub.handle(U, phone, ClientMsg::Transfer { to: tui, play: true }, UnixMs(3_000)).unwrap();
-        assert_eq!(save, Some(SavePosition(13_000)));
-        let p = drain(&mut prx);
-        assert_eq!(commands(&p), [Command::Handoff(Handoff::Stop)]);
-        let t = drain(&mut trx);
-        assert_eq!(commands(&t), [Command::Handoff(Handoff::Start { position_ms: 13_000, play: true })]);
-        assert_eq!(last_player(&t).active, Some(tui));
-    }
-
-    #[test]
-    fn pressing_play_on_another_device_takes_over_but_nothing_moves_by_itself() {
-        let hub = Hub::new();
-        let ((phone, mut prx), (tui, _)) = two_players(&hub);
-        hub.handle(U, phone, ClientMsg::State { playing: true, position_ms: 0, entry: None }, UnixMs(0)).unwrap();
-        drain(&mut prx);
-        // A paused report from a non-active device is not a takeover.
-        let idle = ClientMsg::State { playing: false, position_ms: 0, entry: None };
-        assert_eq!(hub.handle(U, tui, idle, UnixMs(1)), Err(ConnectError::NotAPlayer));
-        // Pressing play on the TUI is "play here".
-        hub.handle(U, tui, ClientMsg::State { playing: true, position_ms: 0, entry: None }, UnixMs(2)).unwrap();
-        let p = drain(&mut prx);
-        assert_eq!(commands(&p), [Command::Handoff(Handoff::Stop)]);
-        assert_eq!(last_player(&p).active, Some(tui));
-        // A browser that never announced can't play, so it can't be a transfer target.
-        let (web, _) = hub.join(U, None);
-        assert_eq!(
-            hub.handle(U, tui, ClientMsg::Transfer { to: web, play: true }, UnixMs(3)),
-            Err(ConnectError::CannotPlay(web))
-        );
-    }
-
-    #[test]
-    fn the_player_leaving_stops_playback_and_saves_its_position() {
-        let hub = Hub::new();
-        let ((phone, _), (_, mut trx)) = two_players(&hub);
-        hub.handle(U, phone, ClientMsg::State { playing: true, position_ms: 1_000, entry: None }, UnixMs(0)).unwrap();
-        drain(&mut trx);
-        assert_eq!(hub.leave(U, phone, UnixMs(500)), Some(SavePosition(1_500)));
-        let t = drain(&mut trx);
-        let p = last_player(&t);
-        assert_eq!((p.active, p.playing, p.position_ms), (None, false, 1_500));
-        assert!(matches!(t.last(), Some(ConnectOut::Devices { endpoints }) if endpoints.len() == 1));
-        assert_eq!(hub.connections(U), 1);
-    }
-
-    #[test]
-    fn clients_cannot_send_start_or_stop() {
-        let forged = r#"{"type":"command","target":null,"command":{"kind":"start","position_ms":0,"play":true}}"#;
-        assert!(serde_json::from_str::<ClientMsg>(forged).is_err());
-        let ok = r#"{"type":"command","target":3,"command":{"kind":"seek","position_ms":9000}}"#;
-        assert_eq!(
-            serde_json::from_str::<ClientMsg>(ok).unwrap(),
-            ClientMsg::Command { target: Some(EndpointId(3)), command: Remote::Seek { position_ms: 9000 } }
-        );
-    }
-
-    /// The exact bytes: `kind` once. A tagged `Remote` variant wrote it twice
-    /// (`{"kind":"remote","kind":"pause"}`), which lenient parsers hide and strict ones reject.
-    /// Start carries its fields beside the tag.
-    #[test]
-    fn relayed_commands_carry_one_kind() {
-        let c = Command::Remote(Remote::Seek { position_ms: 5 });
-        assert_eq!(serde_json::to_string(&c).unwrap(), r#"{"kind":"seek","position_ms":5}"#);
-        assert_eq!(serde_json::to_string(&Command::Handoff(Handoff::Stop)).unwrap(), r#"{"kind":"stop"}"#);
-        let start = Command::Handoff(Handoff::Start { position_ms: 7, play: false });
-        assert_eq!(serde_json::to_string(&start).unwrap(), r#"{"kind":"start","position_ms":7,"play":false}"#);
     }
 }

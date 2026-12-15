@@ -32,7 +32,11 @@ enum State {
     Idle,
     Active(Seat),
     /// `to` was told to start. `from` plays on until `to` answers.
-    Handing { from: Option<Seat>, to: Seat, deadline: UnixMs },
+    Handing {
+        from: Option<Seat>,
+        to: Seat,
+        deadline: UnixMs,
+    },
 }
 
 /// What a device that left was to the session.
@@ -80,6 +84,16 @@ impl Session {
         self.state == State::Idle
     }
 
+    /// One player, no handoff running.
+    pub fn is_settled(&self) -> bool {
+        matches!(self.state, State::Active(_))
+    }
+
+    /// The device a handoff waits for let its deadline pass: call it off.
+    pub fn is_overdue(&self, now: UnixMs) -> bool {
+        matches!(self.state, State::Handing { deadline, .. } if now >= deadline)
+    }
+
     /// The last turn given out: at least as new as any a client may hold.
     pub fn latest(&self) -> Epoch {
         self.last
@@ -125,14 +139,6 @@ impl Session {
             self.last = Epoch(self.last.0 + 1);
         }
         Some(to.who)
-    }
-
-    /// Call the handoff off if its deadline passed.
-    pub fn overdue(&mut self, now: UnixMs) -> Option<EndpointId> {
-        match self.state {
-            State::Handing { deadline, .. } if now >= deadline => self.call_off(now),
-            _ => None,
-        }
     }
 
     /// `who` is gone for good.
@@ -195,8 +201,9 @@ mod tests {
     fn a_handoff_nobody_answers_goes_back_and_a_late_answer_is_stale() {
         let (mut s, a) = playing(A);
         let (b, _) = s.hand(B, after(0));
-        assert_eq!(s.overdue(after(ANSWER_WITHIN_MS - 1)), None);
-        assert_eq!(s.overdue(after(ANSWER_WITHIN_MS)), Some(B));
+        assert!(!s.is_overdue(after(ANSWER_WITHIN_MS - 1)));
+        assert!(s.is_overdue(after(ANSWER_WITHIN_MS)));
+        assert_eq!(s.call_off(after(ANSWER_WITHIN_MS)), Some(B));
         let back = s.player().unwrap();
         assert_eq!(back.who, A);
         assert!(back.epoch > b.epoch && b.epoch > a.epoch);
