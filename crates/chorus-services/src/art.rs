@@ -116,21 +116,61 @@ pub fn embedded_candidates(files: &[ArtFile]) -> Vec<Source> {
     out
 }
 
-/// The image file beside the music: the first of `cover|folder|front` × `jpg|jpeg|png|webp` in the
-/// folder of one of the release's files.
+/// How long a picture found missing stays missing ([`ArtCache::miss`]).
+const MISS_KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+/// The image file beside the music: `cover|folder|front` × `jpg|jpeg|png|webp`, any letter case
+/// ("Folder.JPG"), in the folder of one of the release's files, or one level up when that folder is
+/// a disc's ("Album/CD1/…" with "Album/cover.jpg"). Exact-case names in one folder missed both.
 pub async fn sidecar(store: &Store, album: Id<Release>) -> Result<Option<PathBuf>, StoreError> {
     let Some((root, file)) = store.release_folder_file(album).await? else { return Ok(None) };
     let Some(folder) = file.as_path().parent() else { return Ok(None) };
-    for stem in SIDECAR_STEMS {
-        for ext in SIDECAR_EXTS {
-            let Ok(rel) = LibPath::existing(folder.join(format!("{stem}.{ext}"))) else { continue };
-            let abs = root.join(&rel);
-            if tokio::fs::metadata(&abs).await.is_ok_and(|m| m.is_file()) {
-                return Ok(Some(abs));
-            }
+    let mut look = vec![folder];
+    // Never the library's root itself: a cover there isn't this album's.
+    if let Some(up) = folder.parent().filter(|up| is_disc_folder(folder) && !up.as_os_str().is_empty()) {
+        look.push(up);
+    }
+    for dir in look {
+        let Ok(rel) = LibPath::existing(dir) else { continue };
+        if let Some(found) = sidecar_in(&root.join(&rel)).await {
+            return Ok(Some(found));
         }
     }
     Ok(None)
+}
+
+/// The picture in `dir` named like a cover, the best by stem then extension precedence.
+async fn sidecar_in(dir: &Path) -> Option<PathBuf> {
+    let mut entries = tokio::fs::read_dir(dir).await.ok()?;
+    let mut best: Option<((usize, usize), PathBuf)> = None;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let path = entry.path();
+        let Some(rank) = sidecar_rank(&path) else { continue };
+        if best.as_ref().is_some_and(|(r, _)| *r <= rank) {
+            continue;
+        }
+        if tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
+            best = Some((rank, path));
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
+/// Where a file name stands among the sidecar names (lower is better); `None`: not one.
+fn sidecar_rank(path: &Path) -> Option<(usize, usize)> {
+    let stem = path.file_stem()?.to_str()?.to_lowercase();
+    let ext = path.extension()?.to_str()?.to_lowercase();
+    Some((SIDECAR_STEMS.iter().position(|s| *s == stem)?, SIDECAR_EXTS.iter().position(|e| *e == ext)?))
+}
+
+/// A disc's own folder: "CD1", "Disc 2", "disk-03" (a word, then only a number).
+fn is_disc_folder(folder: &Path) -> bool {
+    let Some(name) = folder.file_name().and_then(|n| n.to_str()) else { return false };
+    let lower = name.to_lowercase();
+    let number = ["cd", "disc", "disk"].iter().find_map(|w| lower.strip_prefix(w));
+    number
+        .map(|n| n.trim_start_matches([' ', '-', '_', '.']))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The covers the library itself has for `album` (in its files, beside them), in precedence order.
@@ -236,6 +276,22 @@ impl ArtCache {
     pub async fn remember(&self, key: &str, bytes: &[u8]) -> Option<PathBuf> {
         let ext = sniff(bytes)?;
         self.put(&remembered_stem(key), ext, bytes).await
+    }
+
+    /// Whether `key` was found to have no picture less than `MISS_KEPT` ago ([`ArtCache::miss`]).
+    pub fn missed(&self, key: &str) -> bool {
+        let marker = self.dir.join(format!("{}.miss", remembered_stem(key)));
+        let age = std::fs::metadata(&marker).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        age.is_some_and(|a| a < MISS_KEPT)
+    }
+
+    /// Remember that `key` has no picture (its server said it's gone), so a page shown again asks
+    /// nobody for a day. An empty marker file: it costs no budget.
+    pub fn miss(&self, key: &str) {
+        let marker = self.dir.join(format!("{}.miss", remembered_stem(key)));
+        if let Err(e) = std::fs::write(&marker, b"") {
+            warn!(entry = %marker.display(), error = %e, "art cache: the miss marker can't be written");
+        }
     }
 
     /// The entry named `stem` (any image extension), marked as used.

@@ -1,6 +1,8 @@
 //! The pictures stream providers name with their songs: from their own servers only, at the size of a
 //! cover.
 
+use std::sync::OnceLock;
+
 use chorus_domain::stream::ProviderId;
 use reqwest::Url;
 
@@ -56,13 +58,28 @@ impl CoverUrl {
 
     pub async fn fetch(&self) -> Result<Vec<u8>, ProviderError> {
         const WHAT: &str = "the cover";
-        let got = http::client()?.get(self.url.clone()).send().await;
+        let got = pictures_client()?.get(self.url.clone()).send().await;
         let answer = got.map_err(|e| ProviderError::from_transport(&e, WHAT))?;
-        if !answer.status().is_success() {
-            return Err(ProviderError::transient(format!("{WHAT}: its server answered {}", answer.status())));
+        let status = answer.status();
+        if !status.is_success() {
+            let message = format!("{WHAT}: its server answered {status}");
+            // Gone for good (404, 410): worth remembering; anything else may pass.
+            let gone = matches!(status.as_u16(), 404 | 410);
+            return Err(if gone { ProviderError::permanent(message) } else { ProviderError::transient(message) });
         }
         http::read_bytes(answer, Answer::Image, WHAT).await
     }
+}
+
+/// One client for every picture: its connection pool and resolved names are kept (a client per
+/// picture paid a DNS lookup each, 5 s with a dead first resolver).
+fn pictures_client() -> Result<&'static reqwest::Client, ProviderError> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c);
+    }
+    let c = http::client()?;
+    Ok(CLIENT.get_or_init(|| c))
 }
 
 /// Google's pictures say their size at the end of the address (`=w120-h120-l90-rj`).
