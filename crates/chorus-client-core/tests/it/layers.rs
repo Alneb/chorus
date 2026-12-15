@@ -253,6 +253,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.credit_rules().await);
     seen.note(&api.put_credit_rule(&de(json!({"text": "A & B", "parts": []}))).await);
     seen.note(&api.reviews(None, None, 10, 0).await);
+    seen.note(&api.streams().await);
     seen.note(&api.downloads().await);
     seen.note(&api.ask_downloads(vec![rec]).await);
     seen.note(&api.forget_download(rec).await);

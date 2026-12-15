@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.recording_id AS \"song!: i64\", d.state AS \"state!: String\", d.reason, d.asked_at AS \"asked!: i64\",\n                      d.finished_at, d.path, d.format, d.attempts AS \"attempts!: i64\", d.next_at\n               FROM download d\n               ORDER BY d.state <> 'waiting', iif(d.state = 'waiting', d.next_at, -coalesce(d.finished_at, d.asked_at)), d.id\n               LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "song!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "state!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "name": "asked!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "asked_at"
+          }
+        }
+      },
+      {
+        "name": "finished_at",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "finished_at"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "format",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "name": "attempts!: i64",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "name": "next_at",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "download",
+            "name": "next_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "1a0da904932995116f2fa42a5af02004e15f839e11fc931b46c5a3cb81903f32"
+}

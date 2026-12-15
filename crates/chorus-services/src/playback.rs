@@ -20,6 +20,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 
 use crate::discover::{Discover, StreamAudio, StreamError, Transport};
+use crate::stream_status::Watch;
 use crate::transcode::{
     Delivery, Profile, Source, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested,
 };
@@ -94,7 +95,15 @@ pub async fn plan(
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
     let file = store.best_source(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
-    deliver(store, media, &file, user, wish).await
+    let watch = matches!(file, PlaySource::Stream(_)).then(|| media.discover.streams_board().watch(track));
+    if let Some(w) = &watch {
+        w.begin();
+    }
+    let result = deliver(store, media, &file, user, wish, watch.as_ref()).await;
+    if let (Some(w), Err(e)) = (&watch, &result) {
+        w.fail(e.to_string());
+    }
+    result
 }
 
 /// Plan the delivery of one chosen copy (the format selector), with the same wishes and rules.
@@ -106,7 +115,7 @@ pub async fn plan_copy(
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
     let file = store.copy_source(copy).await?.ok_or(PlaybackError::NotFound)?;
-    deliver(store, media, &file, user, wish).await
+    deliver(store, media, &file, user, wish, None).await
 }
 
 /// The original or a transcode of `source`: as the request says, else as the listener's stream
@@ -117,6 +126,7 @@ async fn deliver(
     source: &PlaySource,
     user: Option<UserId>,
     wish: StreamWish<'_>,
+    watch: Option<&Watch>,
 ) -> Result<Planned, PlaybackError> {
     let preset = match user {
         Some(u) if !wish.says_how() => Some(store.stream_quality(u, wish.device).await?.on(wish.preset_network)),
@@ -132,7 +142,9 @@ async fn deliver(
             let opened = media.transcoder.open(Source::File(&abs), key, profile, wish.offset_secs)?;
             Ok(transcoded(opened, profile))
         }
-        (PlaySource::Stream(s), delivery) => deliver_stream(store, media, &s.stream, delivery, wish.offset_secs).await,
+        (PlaySource::Stream(s), delivery) => {
+            deliver_stream(store, media, &s.stream, delivery, wish.offset_secs, watch).await
+        }
     }
 }
 
@@ -152,6 +164,7 @@ async fn deliver_stream(
     stream: &StreamRef,
     delivery: Delivery,
     offset_secs: Option<u32>,
+    watch: Option<&Watch>,
 ) -> Result<Planned, PlaybackError> {
     // A stream's content doesn't change under its id: the id is the whole key.
     let name = stream.to_string();
@@ -173,6 +186,9 @@ async fn deliver_stream(
         });
     }
     let audio = media.discover.audio(stream).await?;
+    if let Some(w) = watch {
+        w.fetching(None);
+    }
     let sent = audio.resolved();
     if let Some(codec) = sent.codec.as_deref().and_then(Codec::of_stream) {
         store.note_stream_quality(stream, codec, sent.bitrate_kbps).await?;
@@ -218,19 +234,24 @@ pub mod http {
 
     use super::Planned;
     use crate::discover::{ByteRange, FetchError, StreamAudio};
+    use crate::stream_status::Watch;
 
     /// Serve a cover image (an art cache entry, `art`), cacheable for a day: art only changes
     /// with a rescan.
     pub async fn cover(path: std::path::PathBuf, req: Request) -> Response {
-        let mut resp = respond(Planned::File { path, content_type: None }, req).await;
+        let mut resp = respond(Planned::File { path, content_type: None }, req, None).await;
         resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400"));
         resp
     }
 
     /// Turn a plan into a response. `req` supplies Range and conditional headers for files.
-    pub async fn respond(planned: Planned, req: Request) -> Response {
+    /// `watch` tells the player's waiting words how the stream goes.
+    pub async fn respond(planned: Planned, req: Request, watch: Option<Watch>) -> Response {
         match planned {
             Planned::File { path, content_type } => {
+                if let Some(w) = watch {
+                    w.finish();
+                }
                 let mut resp = match ServeFile::new(path).oneshot(req).await {
                     Ok(r) => r.into_response(),
                     Err(never) => match never {},
@@ -241,18 +262,57 @@ pub mod http {
                 resp
             }
             Planned::Live { rx, content_type } => {
-                let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
+                if let Some(w) = &watch {
+                    w.fetching(None);
+                }
+                let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(watched(rx, watch)));
                 ([(header::CONTENT_TYPE, HeaderValue::from_static(content_type))], body).into_response()
             }
             Planned::Remote(audio) => {
                 let asked = req.headers().get(header::RANGE).and_then(|v| ByteRange::parse(v.to_str().ok()?));
-                remote(*audio, asked).await
+                remote(*audio, asked, watch).await
             }
         }
     }
 
+    /// Forward a body's pieces while telling `watch` how many bytes went by (and why it broke).
+    fn watched<T: AsRef<[u8]> + Send + 'static>(
+        mut rx: tokio::sync::mpsc::Receiver<std::io::Result<T>>,
+        watch: Option<Watch>,
+    ) -> tokio::sync::mpsc::Receiver<std::io::Result<T>> {
+        let (tx, out) = tokio::sync::mpsc::channel(16);
+        tokio::spawn(async move {
+            while let Some(piece) = rx.recv().await {
+                match piece {
+                    Ok(bytes) => {
+                        if let Some(w) = &watch {
+                            w.add(bytes.as_ref().len() as u64, None);
+                        }
+                        if tx.send(Ok(bytes)).await.is_err() {
+                            if let Some(w) = &watch {
+                                w.finish();
+                            }
+                            return;
+                        }
+                    }
+                    Err(e) => {
+                        if let Some(w) = &watch {
+                            w.fail(e.to_string());
+                        }
+                        let _ = tx.send(Err(e)).await;
+                        return;
+                    }
+                }
+            }
+            if let Some(w) = &watch {
+                w.finish();
+            }
+        });
+        out
+    }
+
     /// A provider's stream as an HTTP answer: 200, or 206 for a `Range` request.
-    async fn remote(audio: StreamAudio, asked: Option<ByteRange>) -> Response {
+    async fn remote(audio: StreamAudio, asked: Option<ByteRange>, watch: Option<Watch>) -> Response {
         let stream = audio.resolved().stream.clone();
         let o = match audio.open(asked.unwrap_or(ByteRange::WHOLE)).await {
             Ok(o) => o,
@@ -263,10 +323,16 @@ pub mod http {
             }
             Err(e) => {
                 tracing::warn!(%stream, "the provider's stream did not open: {e}");
+                if let Some(w) = &watch {
+                    w.fail(e.to_string());
+                }
                 return (StatusCode::BAD_GATEWAY, "the provider did not give the stream").into_response();
             }
         };
-        let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(o.body));
+        if let Some(w) = &watch {
+            w.fetching(o.total.or_else(|| o.end.map(|e| e.saturating_sub(o.start))));
+        }
+        let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(watched(o.body, watch)));
         let mut resp = ([(header::CONTENT_TYPE, HeaderValue::from_static(o.content_type))], body).into_response();
         let headers = resp.headers_mut();
         headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));

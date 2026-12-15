@@ -70,6 +70,8 @@ struct Inner {
     saves: Arc<tokio::sync::Notify>,
     /// The downloads' wake-up and the one being fetched (`crate::downloads`).
     downloads: crate::downloads::Board,
+    /// The streams being fetched now, for the player's waiting words (`crate::stream_status`).
+    streams: crate::stream_status::Board,
 }
 
 /// A provider's stream, kept on the way when this server keeps them.
@@ -136,6 +138,11 @@ impl Discover {
         &self.inner.downloads
     }
 
+    /// The streams playing now, and recent failures.
+    pub fn streams_board(&self) -> &crate::stream_status::Board {
+        &self.inner.streams
+    }
+
     pub fn new(providers: Vec<Arc<dyn StreamProvider>>, extractor: Option<Extractor>) -> Self {
         Self::with_updater(providers, extractor, None)
     }
@@ -160,6 +167,7 @@ impl Discover {
                 pre_resolve: std::sync::atomic::AtomicBool::new(false),
                 saves: Arc::default(),
                 downloads: crate::downloads::Board::default(),
+                streams: crate::stream_status::Board::default(),
             }),
         }
     }
