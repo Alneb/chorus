@@ -425,7 +425,7 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 
 
 
-| G-442 | missing | M1 | F | An account that may listen but neither see the owner's library nor download to the server: for a friend, on the same server (owner, 2026-12-15: "i dont want two servers") | [ROADMAP](ROADMAP.md) |
+| G-442 | missing | M1 | F | An account that may listen but neither see the owner's library nor download to the server: for a friend, on the same server (owner, 2026-12-15: "i dont want two servers") Designed (2026-12-16): refused everywhere unless an operation opens itself; songs by id and the copy that plays are the two leaks to close. | [LISTENERS](design/LISTENERS.md) |
 | G-443 | missing | M4 | E | Parts of the schema nothing uses and no feature is planned in detail for: `mb_redirect`, `file.content_hash`, `library_root.scan_rules`, `medium.disc_id`: use them or drop them | [STATUS](reports/STATUS.md) |
 | G-444 | done | M6 | D | The browser's player doesn't skip the parts of a video that aren't music; the apps' player does (`track_skips`) **Built (2026-12-16):** `player/skips.ts`, by the apps' rules. | [STATUS](reports/STATUS.md) |
 | G-445 | done | M4 | E | Changing an album's artist: there is no edit for it, so an old tag can't be corrected in chorus (owner, 2026-12-16). Writing it to the files is G-190 to G-199, also wanted (owner, 2026-12-16) **Built (2026-12-16):** `artists` on the album's edit, undoable. | [ROADMAP](ROADMAP.md) |
