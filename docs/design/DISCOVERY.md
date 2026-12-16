@@ -291,6 +291,10 @@ pub trait StreamProvider: Send + Sync {
   on the live server. The supervisor queues requests for the sidecar's workers and restarts it only
   when a ping goes unanswered too, or its answer shows every worker stuck (REFACTOR-backend-feedback.md
   §3). A half-open probe whose caller gave up after the provider was asked counts as a failure.
+  Playing has a breaker of its own beside the catalogue's (search, albums, artists): YouTube asks for
+  a sign-in at single videos while its search goes on answering, and neither stops the other.
+- **Part of an answer:** when only some providers answered a song's search and the answers decide
+  nothing, the song isn't written off as "not found": it is kept as failed and asked again a day later.
 - **Rate:** one bucket per provider (YouTube Music 5 req/s, the others 2 req/s), shared by every
   user, so a discovery job can't starve interactive search. Interactive requests take priority
   over jobs.
@@ -1437,3 +1441,4 @@ _Updated in session-020 — 2026-12-14 (the extractor's queue; `Busy` trips no b
 _Updated in session-020 — 2026-12-14 (downloads settings, name patterns, Downloads page, stream loading feedback)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the extractor's liveness and whose failure a breaker counts)._
 _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-16 (playing has its own breaker; partial answers)._

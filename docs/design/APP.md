@@ -64,6 +64,11 @@ Each login is written to a file of its own (`credentials.new.json`) and renamed 
 
 **Tested** (2026-12-13): the core's ways in `crates/chorus-client-core/tests/it/sign_in.rs`. These cover offers on a local server; a login page answering 200 HTML, 401 HTML and a cross-origin 302; a pasted key stored with its device; a wrong key and a wrong password refused with nothing stored; and a password making a new device. The screen was driven in the desktop app through tauri-driver: address, login page, ways, a pairing code and cancel, a wrong password, then the right one into the library.
 
+**The stored login is waited for.** The window opens beside starting the core with the stored login,
+and the page may ask who is signed in before that is done. The question then waits for it, and a
+login that didn't start is tried again, then an error with a button to try again, never "signed
+out": only a key the server refuses, or no stored login, leads to the connect screen.
+
 ## 6. Android specifics
 
 - `PlaybackService` is a foreground service of type `mediaPlayback` that holds a `MediaSession`.
@@ -78,7 +83,7 @@ Each login is written to a file of its own (`credentials.new.json`) and renamed 
 - Kept offline: the core's `offline` module (pins, and the smart cache, on by default with 2 GB: what played lately and what plays next, owned or streamed). Downloads run on Wi-Fi only unless the user says otherwise.
 - Distribution: a signed APK on GitHub releases. **One release key, the same for every build** (owner, 2026-12-13). Android installs an update only over an app signed with the same key, so a lost or changed key means uninstalling and losing the app's downloads.
   - The keystore is made once and backed up by the owner, and never goes in the repository.
-  - CI signs with it (`.github/workflows/android.yml`: called by `release.yml` on a version tag, which publishes the APK with the other packages and stamps the tag's version into it (`CHORUS_APP_VERSION`: Android's version code comes from it, and an update must have a higher one); or by hand) from the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` (`ANDROID_KEY_ALIAS` when it is not `chorus`). Without them the run stops instead of signing with another key.
+  - CI signs with it (`.github/workflows/android.yml`: called by `release.yml` on a version tag, which publishes the APK with the other packages and stamps the tag's version into it (`CHORUS_APP_VERSION`: Android's version code comes from it, and an update must not have a lower one; `build.sh` makes it 100000 + major × 1000000 + minor × 1000 + patch, above what builds before the first release had); or by hand) from the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` (`ANDROID_KEY_ALIAS` when it is not `chorus`). Without them the run stops instead of signing with another key.
   - Making the key, once: `keytool -genkeypair -keystore chorus-release.jks -storetype PKCS12 -alias chorus -keyalg RSA -keysize 4096 -validity 36500`, then `base64 -w0 chorus-release.jks | gh secret set ANDROID_KEYSTORE_BASE64` and `gh secret set ANDROID_KEYSTORE_PASSWORD`.
   - Debug builds keep Android's debug key and a different app id (`org.chorus.app.debug`), so both can be installed at once.
 
@@ -147,3 +152,4 @@ _Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026
 _Updated in [session-025](../memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop app as a Flatpak, §8)._
 _Updated in [session-026](../memory/sessions/session-026-2026-12-14.md) — 2026-12-15 (chorus's own 502–504 error body passes through the bridge)._
 _Updated in session-020 — 2026-12-15 (covers in the system's player, MPRIS, pages and covers without the server; `.github/workflows/app.yml` checks the app and builds a debug APK)._
+_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-16 (waiting for the stored login; version codes)._

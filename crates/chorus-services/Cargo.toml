@@ -29,6 +29,8 @@ blake3.workspace = true
 bytes.workspace = true
 # Cover art: sniffing picture types and thumbnails (`art`). The features the TUI also uses.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+# libwebp: `image` writes only lossless WebP, several times larger for a cover.
+webp = { version = "0.3", default-features = false }
 serde_json.workspace = true
 # Dates in playlist files (JSPF `added_at`).
 chrono = { version = "0.4", default-features = false, features = ["std"] }

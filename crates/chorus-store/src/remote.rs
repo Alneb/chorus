@@ -20,7 +20,7 @@ use chorus_domain::key::NameKey;
 use chorus_domain::release::{PartialDate, PrimaryType};
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::DurationMs;
-use chorus_domain::title::{Title, mentions_remaster};
+use chorus_domain::title::{Title, album_key, mentions_remaster};
 
 use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts, public_id};
 use crate::{Result, Store, StoreError, WriteTx};
@@ -200,6 +200,8 @@ impl WriteTx {
             duration_ms: s.duration.map(|d| d.0),
             releases,
             heard_on: HeardOn::of(&says),
+            // Without an album it is filed as a single named after it.
+            albums: vec![album_key(s.album.as_deref().unwrap_or(&s.title))],
         };
         self.judge_against(&near, &facts).await
     }

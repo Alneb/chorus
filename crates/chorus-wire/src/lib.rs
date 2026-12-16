@@ -13,6 +13,7 @@
 
 pub mod accounts;
 pub mod alerts;
+pub mod batch;
 pub mod catalog;
 pub mod connect;
 pub mod curation;

@@ -1735,6 +1735,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/shuffled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The whole library shuffled for the caller, as ids: the mix of `random-tracks` without its limit
+         *     and without the songs' details, for a queue that goes on as long as the library. `size` caps it.
+         */
+        get: operations["shuffled"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/stats": {
         parameters: {
             query?: never;
@@ -6767,6 +6787,16 @@ export interface components {
             seed: components["schemas"]["Seed"];
             slots: number[];
         };
+        /**
+         * @description The whole library shuffled (`GET /api/library/shuffled`): like [`RandomTracks`], but only which
+         *     songs, so that a queue can hold all of them.
+         */
+        Shuffled: {
+            algorithm: components["schemas"]["Algorithm"];
+            seed: components["schemas"]["Seed"];
+            /** @description In the order they play; at most as many as a queue holds. */
+            tracks: components["schemas"]["TrackUid"][];
+        };
         /** @description One side of a review item, as the library holds it today. */
         SideDto: {
             now?: components["schemas"]["SideFacts"] | null;
@@ -8006,6 +8036,7 @@ export type SchemaSettingLock = components['schemas']['SettingLock'];
 export type SchemaSettingValue = components['schemas']['SettingValue'];
 export type SchemaShelf = components['schemas']['Shelf'];
 export type SchemaShuffleOrder = components['schemas']['ShuffleOrder'];
+export type SchemaShuffled = components['schemas']['Shuffled'];
 export type SchemaSideDto = components['schemas']['SideDto'];
 export type SchemaSideFacts = components['schemas']['SideFacts'];
 export type SchemaSink = components['schemas']['Sink'];
@@ -12007,7 +12038,7 @@ export interface operations {
     random_tracks: {
         parameters: {
             query?: {
-                /** @description How many tracks; default 50, capped at 500. */
+                /** @description How many tracks; `random-tracks`: default 50, capped at 500; `shuffled`: all that fit a queue. */
                 size?: number;
                 /** @description Only releases from this year on (undated ones are left out when a year is given). */
                 from_year?: number;
@@ -12691,6 +12722,52 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    shuffled: {
+        parameters: {
+            query?: {
+                /** @description How many tracks; `random-tracks`: default 50, capped at 500; `shuffled`: all that fit a queue. */
+                size?: number;
+                /** @description Only releases from this year on (undated ones are left out when a year is given). */
+                from_year?: number;
+                /** @description Only releases up to this year. */
+                to_year?: number;
+                /** @description Only songs of this genre (an id of `GET /api/genres`). */
+                genre?: components["schemas"]["GenreUid"];
+                /** @description Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn. */
+                seed?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shuffled"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

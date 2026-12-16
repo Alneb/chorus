@@ -5,8 +5,8 @@ import { changes } from "./changes.svelte";
 import { curation } from "./curation.svelte";
 import { must, type Changed } from "./data";
 import { downloading } from "./downloading.svelte";
-import { libraryChange } from "./staleness";
-import { marks } from "./marks.svelte";
+import { libraryChange, merged } from "./staleness";
+import { marks, type Mark } from "./marks.svelte";
 import { streaming } from "./streaming.svelte";
 
 export type Endpoint = Schemas["EndpointView"];
@@ -201,9 +201,32 @@ class Live {
   #spread(entities: Set<string>, all: boolean): void {
     const any = (...names: string[]): boolean => all || names.some((n) => entities.has(n));
     if (any("queue")) this.#player?.queueChanged();
-    if (any("like", "rating", "album_star", "artist_star", "exclusion")) void marks.load().catch(() => undefined);
-    if (any("listen")) changes.heard("history");
-    if (any("playlist")) changes.heard("playlists");
+    const theirs: readonly [Mark, boolean][] = [["like", any("like")], ["rating", any("rating")], ["star", any("album_star", "artist_star")], ["exclusion", any("exclusion")]];
+    const which = theirs.flatMap(([mark, changed]) => (changed ? [mark] : []));
+    if (which.length > 0) this.#seen("marks", () => { void marks.load(which).catch(() => undefined); });
+    if (any("listen")) this.#seen("history", () => { changes.heard("history"); });
+    if (any("playlist")) this.#seen("playlists", () => { changes.heard("playlists"); });
+  }
+
+  /** What the pages were not told while nobody looked at them, by kind: once each when somebody does. */
+  readonly #unseen = new Map<string, () => void>();
+
+  #seen(kind: string, tell: () => void): void {
+    if (document.visibilityState === "visible") {
+      tell();
+      return;
+    }
+    if (this.#unseen.size === 0) {
+      const look = (): void => {
+        if (document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", look);
+        const waiting = [...this.#unseen.values()];
+        this.#unseen.clear();
+        for (const say of waiting) say();
+      };
+      document.addEventListener("visibilitychange", look);
+    }
+    this.#unseen.set(kind, tell);
   }
 
   /** Measuring loudness or fetching lyrics changes song after song for hours: tell the pages at
@@ -211,12 +234,14 @@ class Live {
   #library(changed: Changed): void {
     this.#pending = merged(this.#pending, changed);
     if (this.#quiet !== undefined) return;
-    const now = this.#pending;
-    this.#pending = undefined;
-    changes.heard("library", now);
+    this.#seen("library", () => {
+      const now = this.#pending;
+      this.#pending = undefined;
+      if (now !== undefined) changes.heard("library", now);
+    });
     this.#quiet = setTimeout(() => {
       this.#quiet = undefined;
-      if (this.#pending !== undefined) this.#library({ all: false, ids: new Set() });
+      if (this.#pending !== undefined) this.#library({ all: false, ids: new Set(), files: true });
     }, 30_000);
   }
 }
@@ -229,12 +254,6 @@ function failed(failure: Schemas["ConnectFailure"]): string {
     case "player_lost":
       return `${failure.device} lost its connection.`;
   }
-}
-
-function merged(a: Changed | undefined, b: Changed): Changed {
-  if (a === undefined) return b;
-  if (a.all || b.all) return { all: true };
-  return { all: false, ids: new Set([...a.ids, ...b.ids]) };
 }
 
 export const live = new Live();

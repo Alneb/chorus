@@ -248,7 +248,27 @@ async fn changed_and_removed_files_follow_the_scan() {
     assert_eq!(lib.cover("E", None).await, Some(side), "track 2 has no picture: the folder image");
 }
 
-/// `size` serves a cached JPEG no larger than the edge; a small cover is its own thumbnail.
+/// A picture kept in passing gets lighter, unless it is lighter as it is.
+#[tokio::test]
+async fn a_passing_picture_is_kept_as_webp_when_that_is_smaller() {
+    let dir = tempfile::tempdir().unwrap();
+    let art = ArtCache::new(dir.path(), 1 << 20).unwrap();
+    let photo = image::RgbImage::from_fn(1400, 1400, |x, y| {
+        image::Rgb([(x * 7 % 251) as u8, (y * 13 % 241) as u8, ((x * y) % 239) as u8])
+    });
+    let mut big = std::io::Cursor::new(Vec::new());
+    photo.write_to(&mut big, ImageFormat::Png).unwrap();
+    let big = big.into_inner();
+    let kept = std::fs::read(art.remember("big", &big).await.unwrap()).unwrap();
+    assert_eq!(image::guess_format(&kept).unwrap(), ImageFormat::WebP);
+    assert_eq!(image::load_from_memory(&kept).unwrap().width(), 1000);
+    assert!(kept.len() < big.len());
+    let tiny = png(2, 2, 1);
+    let kept = art.remember("tiny", &tiny).await.unwrap();
+    assert!(std::fs::read(kept).unwrap().len() <= tiny.len());
+}
+
+/// `size` serves a cached WebP no larger than the edge; a small cover is its own thumbnail.
 #[tokio::test]
 async fn thumbnails_shrink_and_are_cached() {
     if !has_ffmpeg() {
@@ -261,7 +281,7 @@ async fn thumbnails_shrink_and_are_cached() {
     lib.scan().await;
     let thumb = lib.cover("F", Some(100)).await.unwrap();
     let img = image::load_from_memory(&thumb).unwrap();
-    assert_eq!(image::guess_format(&thumb).unwrap(), ImageFormat::Jpeg);
+    assert_eq!(image::guess_format(&thumb).unwrap(), ImageFormat::WebP);
     assert_eq!((img.width(), img.height()), (128, 85));
     assert_eq!(lib.cover("F", Some(100)).await, Some(thumb), "the same entry again");
     assert_eq!(lib.cover("F", Some(512)).await, Some(big.clone()), "never upscaled");

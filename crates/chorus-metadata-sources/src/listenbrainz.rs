@@ -37,8 +37,9 @@ impl SimilarArtists {
 
 #[derive(Debug, Deserialize)]
 struct Row {
-    artist_mbid: String,
-    name: String,
+    /// `null` in some rows, as the name is: those say nothing, the others still do.
+    artist_mbid: Option<String>,
+    name: Option<String>,
     score: u32,
 }
 
@@ -71,8 +72,8 @@ impl MetadataSource for SimilarArtists {
             .filter_map(|r| {
                 Some(RelatedRecord {
                     relation: Related::Similar,
-                    reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, r.artist_mbid).ok()?,
-                    name: r.name,
+                    reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, r.artist_mbid?).ok()?,
+                    name: r.name?,
                     credited_as: None,
                     share: Share::of(r.score, best),
                 })

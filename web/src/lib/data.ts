@@ -63,7 +63,7 @@ interface Held<T> {
   shows?: ReadonlySet<string>;
 }
 
-const forgetters: { kind: Kind; forget: (changed: Changed) => void }[] = [];
+const forgetters: { kind: Kind; forget: (changed: Changed) => boolean }[] = [];
 
 /** One request per key until `forget(kind)` drops it; a failed one is asked again next time.
     `listing`: the answer lists what exists, so new rows make it stale (see `stale`). */
@@ -72,7 +72,11 @@ function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, lis
   forgetters.push({
     kind,
     forget: (changed) => {
-      for (const [key, h] of held) if (stale(key, h.shows, listing, changed)) held.delete(key);
+      let dropped = false;
+      for (const [key, h] of held) {
+        if (stale(key, h.shows, listing, changed)) dropped = held.delete(key) || dropped;
+      }
+      return dropped;
     },
   });
   return (key) => {
@@ -93,8 +97,11 @@ function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, lis
   };
 }
 
-export function forget(kind: Kind, changed: Changed = EVERYTHING): void {
-  for (const f of forgetters) if (f.kind === kind) f.forget(changed);
+/** Whether any kept answer was dropped. */
+export function forget(kind: Kind, changed: Changed = EVERYTHING): boolean {
+  let dropped = false;
+  for (const f of forgetters) if (f.kind === kind) dropped = f.forget(changed) || dropped;
+  return dropped;
 }
 
 export const album = kept("library", async (id: Schemas["ReleaseUid"]) =>
@@ -159,8 +166,18 @@ export const genres = (): Promise<Schemas["GenreDto"][]> => genreLists("all");
 const composerLists = kept<"all", Schemas["ComposerDto"][]>("library", async () => must(await api.GET("/api/composers")), true);
 export const composers = (): Promise<Schemas["ComposerDto"][]> => composerLists("all");
 
-export const randomTracks = async (size: number): Promise<Track[]> =>
-  must(await api.GET("/api/library/random-tracks", { params: { query: { size } } })).items;
+/** Every song there is (or of one genre), shuffled, for a queue that goes on. */
+export const everything = async (genre?: Schemas["GenreUid"]): Promise<Schemas["TrackUid"][]> =>
+  must(await api.GET("/api/library/shuffled", { params: { query: genre === undefined ? {} : { genre } } })).tracks;
+
+/** The library's songs in this order, and where `song` is among them: a queue that goes on past the
+    rows read so far. `from`: how many rows come before it. */
+export async function around(song: Schemas["TrackUid"], from: number, order: Exclude<Order, "random">): Promise<{ tracks: Schemas["TrackUid"][]; at: number } | undefined> {
+  const got = await api.GET("/api/library/track-ids", { params: { query: { order, offset: Math.max(0, from - 1000) } } }).catch(() => undefined);
+  const tracks = got?.data?.tracks ?? [];
+  const at = tracks.indexOf(song);
+  return at < 0 ? undefined : { tracks, at };
+}
 
 const playlistLists = kept<"all", Schemas["PlaylistList"]>("playlists", async () => must(await api.GET("/api/playlists")));
 export const playlists = (): Promise<Schemas["PlaylistList"]> => playlistLists("all");

@@ -6,7 +6,8 @@
 //! Without the server, a mirrored GET is answered from the mirror (`reads::answer`, held equal to
 //! the server's answers by the parity test), and so are the song, album and artist pages made of
 //! it (`flat::answer`). A change that can wait (`Op::asked`: hearts, stars, ratings, hides, songs in
-//! and out of a playlist) is queued and answered with a 202. Anything else gets a 503 the page shows.
+//! and out of a playlist) is queued and answered with a 202. A batch of reads (`/api/batch`) goes as it
+//! is; without the server each of its paths is answered from the mirror like a read by itself. Anything else gets a 503 the page shows.
 
 use std::sync::Arc;
 
@@ -14,6 +15,7 @@ use chorus_client_core::api::{Failure, RawAnswer};
 use chorus_client_core::flat;
 use chorus_client_core::reads::{self, ReadError};
 use chorus_client_core::writes::Op;
+use chorus_wire::batch::Batch;
 use reqwest::{Method, StatusCode};
 use tauri::State;
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -33,6 +35,9 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
     let Some(core) = shared.core().await else {
         return Ok(Response::new(encode(&refusal(StatusCode::UNAUTHORIZED, "This app isn't signed in."))));
     };
+    if path == BATCH {
+        return Ok(Response::new(encode(&batch(&core, content_type.as_deref(), body).await)));
+    }
     let read = method == Method::GET;
     if !read && let Some(op) = Op::asked(&method, &path, &body) {
         return Ok(Response::new(encode(&change(&core, op, (method, &path, content_type.as_deref(), body)).await)));
@@ -49,6 +54,29 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
         Err(e) => refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
     Ok(Response::new(encode(&answer)))
+}
+
+/// Many reads in one request (docs/design/API.md).
+const BATCH: &str = "/api/batch";
+
+async fn batch(core: &Core, kind: Option<&str>, body: Vec<u8>) -> RawAnswer {
+    match core.session.client.api().raw(Method::POST, BATCH, kind, body.clone()).await {
+        Ok(a) if matches!(a.status.as_u16(), 502..=504) && !chorus_answered(&a) => {}
+        Ok(answer) => return answer,
+        Err(Failure::Unreachable(e)) => tracing::debug!(error = %e, "the server can't be reached"),
+        Err(e) => return refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
+    }
+    let Ok(ask) = serde_json::from_slice::<Batch>(&body) else {
+        return refusal(StatusCode::BAD_REQUEST, "not a batch");
+    };
+    let mut lines = Vec::new();
+    for (i, path) in ask.get.iter().enumerate() {
+        let one = offline(core, path).await;
+        lines.extend(format!("{{\"i\":{i},\"status\":{},\"body\":", one.status.as_u16()).into_bytes());
+        lines.extend(if one.body.is_empty() { b"null".to_vec() } else { one.body });
+        lines.extend(b"}\n");
+    }
+    RawAnswer { status: StatusCode::OK, content_type: Some("application/x-ndjson".into()), body: lines }
 }
 
 /// A change that can wait: sent now, or queued when the server can't be reached. With others still

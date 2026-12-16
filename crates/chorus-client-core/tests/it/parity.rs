@@ -106,6 +106,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("album_years", "clients with a mirror count the years of its albums"),
     ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
     ("release_group_info", "see artist_info"),
+    ("track_ids", "the library in the server's order, for a long queue: online-only"),
+    ("shuffled", "the library in the server's shuffled order: online-only"),
     ("random_tracks", "a random mix is drawn from the whole library by the server: online-only"),
     ("entity_sources", "the sources explorer: claim lists are large, online-only (METADATA.md §17 Q7)"),
     ("metadata_sources", "the sources explorer: live server state"),

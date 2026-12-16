@@ -15,7 +15,8 @@ use chorus_wire::song::SongIs;
 
 use crate::discover::hit_dto;
 use crate::found::uid_map;
-use crate::library::{Urls, track_dto};
+use crate::library::track_dto;
+use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState};
 

@@ -21,8 +21,9 @@ mod player;
 mod sign_in;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use anyhow::Context as _;
 use chorus_client_core::connect::ConnectView;
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::session::{self, Account, Audio, Options, Session};
@@ -44,8 +45,14 @@ pub struct Core {
 /// What every command shares.
 pub struct Shared {
     /// The app's own folder: the credentials, the mirror, covers, music kept offline, the log.
-    files: PathBuf,
+    /// Set before `launched`.
+    files: OnceLock<PathBuf>,
     core: RwLock<Option<Core>>,
+    /// Whether the launch is over: the stored login started, failed to, or isn't there. The window
+    /// opens before that, and a page told "no core" in between asked for a login it didn't need.
+    launched: watch::Sender<bool>,
+    /// Held while the stored login starts, so two pages asking don't start it twice.
+    resuming: tokio::sync::Mutex<()>,
     /// What follows the running core outside the page (the system's player).
     follower: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     /// The sign-in waiting for approval, so the screen can cancel it.
@@ -53,17 +60,34 @@ pub struct Shared {
 }
 
 impl Shared {
-    fn credentials(&self) -> PathBuf {
-        self.files.join("credentials.json")
+    fn new() -> Self {
+        Self {
+            files: OnceLock::new(),
+            core: RwLock::new(None),
+            launched: watch::Sender::new(false),
+            resuming: tokio::sync::Mutex::new(()),
+            follower: Mutex::new(None),
+            signing: Mutex::new(None),
+        }
     }
 
+    fn files(&self) -> PathBuf {
+        self.files.get().cloned().unwrap_or_default()
+    }
+
+    fn credentials(&self) -> PathBuf {
+        self.files().join("credentials.json")
+    }
+
+    /// The running core, once the launch is over; `None` without a login.
     pub async fn core(&self) -> Option<Core> {
+        let _ = self.launched.subscribe().wait_for(|over| *over).await;
         self.core.read().await.clone()
     }
 
     /// Start the core for `account`, replacing any running one.
     async fn start(&self, account: Account) -> anyhow::Result<()> {
-        let options = Options { audio: audio(), connect: true, data_dir: self.files.clone() };
+        let options = Options { audio: audio(), connect: true, data_dir: self.files() };
         let (session, streams) = session::start(&account, &options).await?;
         let (problem_tx, problem) = watch::channel(None);
         let mut problems = streams.problems;
@@ -101,16 +125,19 @@ impl Shared {
         }
     }
 
-    /// At launch: the stored login, if there is one.
-    async fn resume(&self) {
-        match sign_in::stored(&self.credentials()) {
-            Ok(Some(account)) => {
-                if let Err(e) = self.start(account).await {
-                    tracing::error!(error = format!("{e:#}"), "the core could not start");
-                }
+    /// Start the stored login unless it runs already; nothing happens without one. An error is not
+    /// "signed out": the login is still there and the next try may work.
+    async fn resume(&self) -> anyhow::Result<()> {
+        let _one = self.resuming.lock().await;
+        if self.core.read().await.is_some() {
+            return Ok(());
+        }
+        match sign_in::stored(&self.credentials()).context("the stored login can't be read")? {
+            Some(account) => self.start(account).await.context("the app could not start"),
+            None => {
+                tracing::info!("no login yet: the page asks for one");
+                Ok(())
             }
-            Ok(None) => tracing::info!("no login yet: the page asks for one"),
-            Err(e) => tracing::error!(error = format!("{e:#}"), "the stored login can't be read"),
         }
     }
 }
@@ -168,6 +195,8 @@ fn log_to(files: &Path) -> anyhow::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Before the window exists: its page calls commands before `setup` has run.
+        .manage(Arc::new(Shared::new()))
         .register_asynchronous_uri_scheme_protocol("chorus-media", media::serve)
         .invoke_handler(tauri::generate_handler![
             bridge::api,
@@ -188,16 +217,17 @@ pub fn run() {
             let files = files_dir(app)?;
             log_to(&files)?;
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "chorus app starting");
-            let shared = Arc::new(Shared {
-                files,
-                core: RwLock::new(None),
-                follower: Mutex::new(None),
-                signing: std::sync::Mutex::new(None),
-            });
-            app.manage(shared.clone());
+            let shared = app.state::<Arc<Shared>>().inner().clone();
+            let _ = shared.files.set(files);
             #[cfg(target_os = "android")]
             android::attach(shared.clone());
-            tauri::async_runtime::block_on(shared.resume());
+            // Beside the window, which draws meanwhile; whatever the page asks waits for it.
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = shared.resume().await {
+                    tracing::error!(error = format!("{e:#}"), "the stored login didn't start");
+                }
+                shared.launched.send_replace(true);
+            });
             Ok(())
         })
         .build(tauri::generate_context!())

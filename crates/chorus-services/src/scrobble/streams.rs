@@ -2,12 +2,13 @@
 //! §"Texts not in the library"): the same judgement as a playlist entry's
 //! ([`crate::discover::identify`]), so a song somebody only ever streamed is a song like any other.
 //! The text and what MusicBrainz said it is (its length above all) are matched against the
-//! providers' rows; a sure row gets its place in the library and the text is linked to it. Without a
+//! providers' rows, then MusicBrainz's own spelling of it ("Koji Kondo" for "Kōji Kondō"); a sure row gets its place in the library and the text is linked to it. Without a
 //! sure one, the best guess gets its place and is kept for the text (never linked: it doesn't count).
 
 use chorus_domain::id::UserId;
 use chorus_domain::link::{Link, LinkMethod, StreamLookup};
 use chorus_domain::listen::{ListenText, MessyKey};
+use chorus_domain::matching::fold;
 use chorus_domain::playlist::EntryHints;
 use chorus_store::{MbCached, RetryBefore};
 use tracing::warn;
@@ -34,6 +35,17 @@ fn hints(text: &ListenText, known: Option<&MbCached>) -> EntryHints {
     }
 }
 
+/// The same under MusicBrainz's names for it, when they are others.
+fn renamed(hints: &EntryHints, known: Option<&MbCached>) -> Option<EntryHints> {
+    let Some(MbCached::Matched { hit, .. }) = known else { return None };
+    let same = |a: &Option<String>, b: &str| a.as_deref().is_some_and(|a| fold(a) == fold(b));
+    (!same(&hints.title, &hit.title) || !same(&hints.artist, &hit.artist)).then(|| EntryHints {
+        title: Some(hit.title.clone()),
+        artist: Some(hit.artist.clone()),
+        ..hints.clone()
+    })
+}
+
 impl Scrobbles {
     /// Find the stream `user`'s text `key` names; a sure one is linked, for every listen with the
     /// text. `None`: the user has nothing with that key.
@@ -47,7 +59,17 @@ impl Scrobbles {
 
     async fn look_up(&self, user: UserId, key: &MessyKey, text: &ListenText, with: Finder<'_>) -> Result<FoundEntry> {
         let known = self.store.mb_cached(key).await?;
-        let found = match with.discover.identify(&hints(text, known.as_ref())).await? {
+        let asked = hints(text, known.as_ref());
+        let mut found = with.discover.identify(&asked).await?;
+        if !matches!(found, Identified::Sure(_) | Identified::NotFound(NotFound::NoProvider))
+            && let Some(other) = renamed(&asked, known.as_ref())
+        {
+            let again = with.discover.identify(&other).await?;
+            if matches!(again, Identified::Sure(_)) || matches!(found, Identified::NotFound(NotFound::NoResult)) {
+                found = again;
+            }
+        }
+        let found = match found {
             Identified::Sure(hit) => {
                 let recording = place(&self.store, with, &hit)
                     .await?
@@ -61,10 +83,10 @@ impl Scrobbles {
                 tx.commit().await?;
                 return Ok(FoundEntry::Plays { recording, kept });
             }
-            Identified::Unsure(hits) => FoundEntry::Unsure(hits),
+            Identified::Unsure { hits, partly } => FoundEntry::Unsure { hits, partly },
             Identified::NotFound(why) => FoundEntry::NotFound(why),
         };
-        if let FoundEntry::Unsure(hits) = &found
+        if let FoundEntry::Unsure { hits, .. } = &found
             && let Some(guess) = best_guess(&self.store, with, hits).await?
         {
             let mut tx = self.store.write().await?;
@@ -72,10 +94,10 @@ impl Scrobbles {
             tx.commit().await?;
         }
         let outcome = match found {
-            FoundEntry::Unsure(_) => StreamLookup::Unsure,
             // Nobody answered: not an answer, so nothing is remembered.
             FoundEntry::NotFound(NotFound::NoProvider) => return Ok(found),
-            FoundEntry::NotFound(NotFound::Partly) => StreamLookup::Failed,
+            FoundEntry::Unsure { partly: true, .. } | FoundEntry::NotFound(NotFound::Partly) => StreamLookup::Failed,
+            FoundEntry::Unsure { .. } => StreamLookup::Unsure,
             _ => StreamLookup::NoResult,
         };
         self.note(user, key, outcome).await?;
@@ -113,7 +135,7 @@ impl Scrobbles {
                     done.more = false;
                     break;
                 }
-                Ok(FoundEntry::Unsure(_) | FoundEntry::NotFound(_)) => {}
+                Ok(FoundEntry::Unsure { .. } | FoundEntry::NotFound(_)) => {}
                 Err(e) => {
                     warn!(key = t.key.as_str(), error = %e, "looking up a listen's song failed");
                     self.note(t.user, &t.key, StreamLookup::Failed).await?;

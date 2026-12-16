@@ -20,7 +20,8 @@
 //!   operator configures (a project or instance URL); chorus never fills in personal data, so
 //!   without one it says `no contact configured`;
 //! * a rate-limited request is answered **503**: retried after `Retry-After` (or a doubling wait)
-//!   up to [`MAX_RETRIES`] times, then reported transient. A `Retry-After` longer than
+//!   up to [`MAX_RETRIES`] times, then reported, and nothing more is asked for
+//!   [`OVERLOADED`] (or the wait it named). A `Retry-After` longer than
 //!   [`MAX_INLINE_WAIT`] is not waited out inside the call (that would hold the gate and the
 //!   sweep): the client answers `RateLimited` and refuses further calls locally until then,
 //!   clamped to [`MAX_RETRY_AFTER`] so a nonsense header can't stop lookups for days.
@@ -49,8 +50,12 @@ mod records;
 
 /// The public instance.
 pub const DEFAULT_BASE_URL: &str = "https://musicbrainz.org";
-/// MusicBrainz's limit: one request per second.
-pub const MIN_INTERVAL: Duration = Duration::from_secs(1);
+/// MusicBrainz's limit is one request per second; a tenth more, since it counts arrivals and two sent
+/// exactly a second apart can reach it closer together.
+pub const MIN_INTERVAL: Duration = Duration::from_millis(1100);
+/// How long it is left alone after every retry of a call was refused: it is overloaded, and the next
+/// call would only be refused too.
+const OVERLOADED: Duration = Duration::from_secs(120);
 /// Retries of a 503 (rate limited or overloaded) before the call is reported transient.
 pub const MAX_RETRIES: u32 = 3;
 /// The longest `Retry-After` waited out inside a call (holding the one-at-a-time gate).
@@ -59,6 +64,8 @@ pub const MAX_INLINE_WAIT: Duration = Duration::from_secs(60);
 pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
 /// Search hits asked for: enough for MusicBrainz's duplicates of one song, few enough to read.
 pub const SEARCH_LIMIT: u32 = 10;
+/// Recordings asked for by id in one request (a search answers at most 100).
+pub const IDS_ASKED: usize = 50;
 /// Web pages asked about in one request.
 const PAGES_ASKED: usize = 25;
 /// Release titles kept per recording (a hit on 200 compilations needs only a few to compare).
@@ -104,6 +111,19 @@ impl MusicBrainz {
             Some(body) => Ok(parse::<WsRecording>(&body)?.into_domain()),
             None => Ok(None),
         }
+    }
+
+    /// The recordings with these MBIDs, up to [`IDS_ASKED`] in one request. One merged into another is
+    /// missing: [`Self::recording`] finds it.
+    pub async fn recordings(&self, mbids: &[Mbid<Recording>]) -> Result<Vec<MbRecording>, ProviderError> {
+        let mut found = Vec::new();
+        for some in mbids.chunks(IDS_ASKED) {
+            let ids = some.iter().map(ToString::to_string).collect::<Vec<_>>().join(" OR ");
+            let limit = u32::try_from(some.len()).unwrap_or(SEARCH_LIMIT);
+            let page: SearchPage = parse(&self.find("recording", &format!("rid:({ids})"), limit).await?)?;
+            found.extend(page.recordings.into_iter().filter_map(WsRecording::into_domain));
+        }
+        Ok(found)
     }
 
     /// Recordings with this ISRC (none if MusicBrainz doesn't know it).
@@ -176,15 +196,17 @@ impl MusicBrainz {
             return Err(ProviderError::rate_limited(until, format!("{SERVICE}: asked to wait (Retry-After)")));
         }
         let mut attempt = 0;
+        let mut req = req;
+        let mut moved = false;
         loop {
             if let Some(t) = *last {
                 tokio::time::sleep_until(t + self.interval).await;
             }
             *last = Some(Instant::now());
-            let req = req
+            let sent = req
                 .try_clone()
                 .ok_or_else(|| ProviderError::permanent(format!("{SERVICE}: request can't be repeated")))?;
-            let resp = req.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+            let resp = sent.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
             let status = resp.status().as_u16();
             let headers = resp.headers().clone();
             let body = http::read_body(resp, Answer::Catalogue, SERVICE).await?;
@@ -194,6 +216,11 @@ impl MusicBrainz {
             match status {
                 200..=299 => return Ok(Some(body)),
                 404 => return Ok(None),
+                // An id merged into another leads to the survivor, on the same server only.
+                301 | 302 | 307 | 308 if !moved && let Some(to) = self.survivor(&headers) => {
+                    moved = true;
+                    req = self.http.get(to);
+                }
                 300..=399 => return Err(http::redirected(SERVICE, status)),
                 503 if attempt < MAX_RETRIES => {
                     attempt += 1;
@@ -206,6 +233,10 @@ impl MusicBrainz {
                     let wait = asked.unwrap_or(self.interval * 2u32.pow(attempt));
                     debug!(attempt, wait_ms = wait.as_millis(), "MusicBrainz answered 503; waiting");
                     tokio::time::sleep(wait).await;
+                }
+                503 => {
+                    let at = now();
+                    return Err(self.block(at, asked_wait(&headers, at).unwrap_or(OVERLOADED)));
                 }
                 _ => {
                     let at = now();
@@ -223,6 +254,14 @@ impl MusicBrainz {
 }
 
 impl MusicBrainz {
+    /// Where a redirect leads, when that is this same server.
+    fn survivor(&self, headers: &reqwest::header::HeaderMap) -> Option<reqwest::Url> {
+        let to = headers.get(reqwest::header::LOCATION)?.to_str().ok()?;
+        let base = reqwest::Url::parse(&self.base).ok()?;
+        let to = base.join(to).ok()?;
+        (to.host_str() == base.host_str() && to.scheme() == base.scheme() && to.port() == base.port()).then_some(to)
+    }
+
     fn blocked(&self) -> Option<UnixMs> {
         *self.blocked_until.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }

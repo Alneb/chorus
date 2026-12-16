@@ -28,13 +28,20 @@
 //!    service named no album may be the concert);
 //! 7. within [`REVIEW_LENGTH_MS`] when one of them is only on compilations and no ISRCs differ →
 //!    merge (owner, 2026-12-15: "The House of the Rising Sun" on two of them, 3.1 s apart);
-//! 8. within [`REVIEW_LENGTH_MS`], or a length unknown → review; further apart → distinct
-//!    (*Red* 388 s vs 375 s are different mixes).
+//! 8. within [`REVIEW_LENGTH_MS`] when no ISRCs differ and the albums agree too → merge (owner,
+//!    2026-12-16: "decide by itself when several signs agree"): both are on an album of one name, or
+//!    one is only on a single named after the song, which is how an upload is filed;
+//! 9. otherwise within [`REVIEW_LENGTH_MS`] → review; further apart → distinct (*Red* 388 s vs
+//!    375 s are different mixes);
+//! 10. a length unknown (Bandcamp tells none): on an album of one name → merge, on others →
+//!     distinct. Nobody can answer without hearing both, and most were concerts and covers (39 of the
+//!     owner's 63 questions). With no album known either → review.
 //!
 //! **Release groups** (editions of one album): a shared release-group MBID merges, two different
 //! ones never do; otherwise the album artists and title cores must agree, and then shared
-//! recordings or an edition word merge, a lone "(Live)" or two plain equal titles go to review
-//! ("Peter Gabriel" is four different albums).
+//! recordings or an edition word merge. Another version ("(Live)", "(… Remix)", "(Taylor's Version)")
+//! without either is another album. Two plain equal titles go to review ("Peter Gabriel" is four
+//! different albums).
 
 use serde::{Deserialize, Serialize};
 
@@ -48,7 +55,7 @@ pub const REVIEW_LENGTH_MS: u64 = 5_000;
 
 /// Which version of these rules produced a confidence (stored with every decision, so the
 /// learned scorer of M5 can tell its training data apart).
-pub const SCORER: &str = "rules-v2";
+pub const SCORER: &str = "rules-v3";
 
 /// Why two things are thought to be one (stored as JSON in `event.evidence`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -85,6 +92,10 @@ pub enum Evidence {
     },
     /// Both are on one album, where one of them has no track number.
     SameAlbum,
+    /// Both are on an album of this name, whichever edition.
+    AlbumTitle,
+    /// One of them is only on a single named after it, as uploads are filed.
+    Single,
     /// One of them is only on compilations, which reissue songs.
     Compilation,
     /// One of them is only on live albums and the other isn't: what speaks against.
@@ -109,6 +120,8 @@ impl Evidence {
         match self {
             Self::EditionWord => Some("an edition word"),
             Self::SameAlbum => Some("one album, one of them without a track number"),
+            Self::AlbumTitle => Some("an album of the same name"),
+            Self::Single => Some("one of them is a single or an upload of its own"),
             Self::Compilation => Some("one of them is from a compilation"),
             Self::LiveAlbum => Some("only one of them is from a live album"),
             Self::User => Some("a person decided"),
@@ -194,8 +207,18 @@ pub struct RecordingFacts<A = i64> {
     /// library song against the catalogue anyway).
     pub releases: Vec<Placement>,
     pub heard_on: HeardOn,
+    /// The names of its albums ([`crate::title::album_key`]). Empty when its source tells none.
+    pub albums: Vec<String>,
     /// A remaster word in its title or one of its releases' titles ([`crate::title::mentions_remaster`]).
     pub remastered: bool,
+}
+
+impl<A> RecordingFacts<A> {
+    /// On nothing but a release named after the song.
+    fn is_single(&self) -> bool {
+        let core = self.title.core_key();
+        !self.albums.is_empty() && self.albums.iter().all(|a| a == core.as_str())
+    }
 }
 
 fn shared<'a, T: PartialEq>(a: &'a [T], b: &'a [T]) -> Option<&'a T> {
@@ -252,7 +275,13 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         Together::Nowhere => false,
     };
     let Some(d) = delta(a.duration_ms, b.duration_ms) else {
-        return (Verdict::Review { confidence: 0.5 }, vec![text]);
+        return if shared(&a.albums, &b.albums).is_some() {
+            (Verdict::Merge { confidence: 0.8 }, vec![text, Evidence::AlbumTitle])
+        } else if a.albums.is_empty() || b.albums.is_empty() {
+            (Verdict::Review { confidence: 0.5 }, vec![text])
+        } else {
+            (Verdict::Distinct, Vec::new())
+        };
     };
     if d > REVIEW_LENGTH_MS {
         return (Verdict::Distinct, Vec::new());
@@ -283,7 +312,7 @@ fn beside_a_live_one<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, d: u64) ->
     }
 }
 
-/// Equal in name and `d` apart, at most [`REVIEW_LENGTH_MS`] (rules 5, 7 and 8).
+/// Equal in name and `d` apart, at most [`REVIEW_LENGTH_MS`] (rules 5 and 7 to 9).
 fn by_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, d: u64) -> (Verdict, Option<Evidence>) {
     let close = d <= SAME_LENGTH_MS;
     let isrcs_differ = !a.isrcs.is_empty() && !b.isrcs.is_empty();
@@ -292,6 +321,10 @@ fn by_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, d: u64) -> (Verdic
         (Verdict::Merge { confidence: 0.9 }, None)
     } else if compiled && (close || !isrcs_differ) {
         (Verdict::Merge { confidence: 0.85 }, Some(Evidence::Compilation))
+    } else if !isrcs_differ && shared(&a.albums, &b.albums).is_some() {
+        (Verdict::Merge { confidence: 0.85 }, Some(Evidence::AlbumTitle))
+    } else if !isrcs_differ && (a.is_single() || b.is_single()) {
+        (Verdict::Merge { confidence: 0.8 }, Some(Evidence::Single))
     } else {
         (Verdict::Review { confidence: if close { 0.7 } else { 0.6 } }, None)
     }
@@ -353,12 +386,14 @@ pub fn judge_groups(a: &GroupFacts, b: &GroupFacts) -> (Verdict, Vec<Evidence>) 
     if common > 0 {
         return (Verdict::Merge { confidence: 0.95 }, vec![text, Evidence::SharedRecordings { count: common }]);
     }
-    let live = |t: &Title| t.version() == RecordingVersion::Live;
-    if live(&a.title) != live(&b.title) {
+    let (one, other) = (a.title.version(), b.title.version());
+    let live = [one, other].contains(&RecordingVersion::Live);
+    let edition = a.title.has_edition_word() || b.title.has_edition_word();
+    if one != other && (live || !edition) {
         // "Radical Action … (Live)" beside the studio album: only shared recordings would say so.
-        return (Verdict::Review { confidence: 0.4 }, vec![text]);
+        return (Verdict::Distinct, Vec::new());
     }
-    if a.title.has_edition_word() || b.title.has_edition_word() {
+    if edition {
         return (Verdict::Merge { confidence: 0.85 }, vec![text, Evidence::EditionWord]);
     }
     (Verdict::Review { confidence: 0.5 }, vec![text])
@@ -377,8 +412,34 @@ mod tests {
             duration_ms: ms,
             releases: vec![],
             heard_on: HeardOn::Unknown,
+            albums: vec![],
             remastered: crate::title::mentions_remaster(title),
         }
+    }
+
+    fn on(title: &str, ms: Option<u64>, album: &str) -> RecordingFacts {
+        RecordingFacts { albums: vec![crate::title::album_key(album)], ..rec(title, ms) }
+    }
+
+    /// The owner's questions of 2026-12-16: an upload a few seconds off, and Bandcamp's rows, which
+    /// have no length.
+    #[test]
+    fn albums_that_agree_decide_what_a_length_leaves_open() {
+        let owned = on("Echoes", Some(438_000), "Breathless");
+        let edition = on("Echoes (Remastered 2023)", Some(441_500), "Breathless (2023 Remastered & Expanded Edition)");
+        assert!(matches!(verdict(&owned, &edition), Verdict::Merge { .. }), "one album, two editions");
+        let upload = on("Echoes", Some(441_500), "Echoes");
+        assert!(matches!(verdict(&owned, &upload), Verdict::Merge { .. }), "an upload filed as a single");
+        let sessions = on("Echoes", Some(441_500), "The Barn Sessions");
+        assert!(matches!(verdict(&owned, &sessions), Verdict::Review { .. }), "another album: another take?");
+        let coded = |r: &RecordingFacts, i: &str| RecordingFacts { isrcs: vec![i.into()], ..r.clone() };
+        let (a, b) = (coded(&owned, "A"), coded(&on("Echoes", Some(441_500), "Breathless"), "B"));
+        assert!(matches!(verdict(&a, &b), Verdict::Review { .. }), "different ISRCs: another mix?");
+
+        assert!(matches!(verdict(&owned, &on("Echoes", None, "Breathless")), Verdict::Merge { .. }));
+        assert_eq!(verdict(&owned, &on("Echoes", None, "Live at the Barn")), Verdict::Distinct);
+        assert_eq!(verdict(&owned, &on("Echoes", None, "Breathless (Live)")), Verdict::Distinct);
+        assert_eq!(verdict(&owned, &on("Echoes", None, "Echoes")), Verdict::Distinct);
     }
 
     fn verdict(a: &RecordingFacts, b: &RecordingFacts) -> Verdict {
@@ -457,6 +518,7 @@ mod tests {
             duration_ms: Some(200_000),
             releases: vec![],
             heard_on: HeardOn::Unknown,
+            albums: vec![],
             remastered: false,
         };
         let one = keyed("Cloudbusting", "Kate Bush");
@@ -592,7 +654,12 @@ mod tests {
         let plain = group("Meliora", &[1, 2]);
         assert!(matches!(judge_groups(&plain, &group("Meliora (Deluxe Edition)", &[8, 9])).0, Verdict::Merge { .. }));
         let live = group("Radical Action (Live)", &[5]);
-        assert!(matches!(judge_groups(&group("Radical Action", &[6]), &live).0, Verdict::Review { .. }));
+        assert_eq!(judge_groups(&group("Radical Action", &[6]), &live).0, Verdict::Distinct);
+        for other in ["Meliora (Dark Remix)", "Meliora (Taylor's Version)", "Meliora (Acoustic Version)"] {
+            assert_eq!(judge_groups(&plain, &group(other, &[7])).0, Verdict::Distinct, "{other}");
+        }
+        let remixed = group("Meliora (2004 Remix / Expanded Edition)", &[7]);
+        assert!(matches!(judge_groups(&plain, &remixed).0, Verdict::Merge { .. }), "an edition, remixed");
         assert!(matches!(judge_groups(&group("Radical Action", &[5]), &live).0, Verdict::Merge { .. }));
         assert!(
             matches!(

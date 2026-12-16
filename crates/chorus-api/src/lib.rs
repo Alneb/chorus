@@ -12,6 +12,7 @@
 
 pub mod accounts;
 mod alerts;
+mod batch;
 pub mod catalog;
 pub mod client_addr;
 mod composers;
@@ -34,7 +35,9 @@ pub mod likes;
 pub mod links;
 pub mod login;
 pub mod lyrics;
+mod media;
 pub mod metadata;
+mod mixes;
 pub mod mode;
 pub mod openapi;
 pub mod pairing;
@@ -172,49 +175,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(pairing::device_deny))
         .routes(routes!(pairing::device_token))
         .routes(routes!(pairing::oidc_device_exchange))
-        .routes(routes!(library::artists))
-        .routes(routes!(library::artist, edits::edit_artist))
-        .routes(routes!(library::albums))
-        .routes(routes!(library::album))
-        .routes(routes!(library::tracks))
-        .routes(routes!(library::track))
-        .routes(routes!(library::track_skips))
-        .routes(routes!(library::track_waveform))
-        .routes(routes!(library::random_tracks))
-        .routes(routes!(genres::genres))
-        .routes(routes!(genres::genre_tracks))
-        .routes(routes!(genres::genre_albums))
-        .routes(routes!(composers::composers))
-        .routes(routes!(composers::composer_tracks))
-        .routes(routes!(library::album_years))
-        .routes(routes!(info::artist_info))
-        .routes(routes!(info::release_group_info))
-        .routes(routes!(library::search))
-        // library model (A6): release groups, editions, recordings, copies, artist profiles
-        .routes(routes!(catalog::release_groups))
-        .routes(routes!(catalog::release_group, edits::edit_release_group))
-        .routes(routes!(catalog::release, edits::edit_release))
-        .routes(routes!(catalog::recording, edits::edit_recording))
-        .routes(routes!(catalog::recording_copies))
-        .routes(routes!(catalog::recording_versions))
-        .routes(routes!(lyrics::recording_lyrics))
-        .routes(routes!(lyrics::fetch_recording_lyrics))
-        // the sources explorer (METADATA.md §11)
-        .routes(routes!(metadata::entity_sources))
-        .routes(routes!(metadata::link_entity_source))
-        .routes(routes!(metadata::unlink_entity_source))
-        .routes(routes!(metadata::use_entity_claim))
-        .routes(routes!(metadata::metadata_sources))
-        .routes(routes!(metadata::metadata_record))
-        .routes(routes!(metadata::metadata_lookup))
-        .routes(routes!(catalog::artist_profile))
-        // manual edits (MANUAL-EDITS.md)
-        .routes(routes!(edits::edit_copy))
-        .routes(routes!(edits::move_track))
-        .routes(routes!(edits::split_recording))
-        .routes(routes!(edits::split_release))
-        .routes(routes!(edits::split_release_group))
-        .routes(routes!(edits::credit_rules, edits::put_credit_rule))
+        .merge(library_routes())
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
@@ -249,6 +210,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(romanise::romanise))
         .routes(routes!(links::resolve))
         .routes(routes!(sync::changes))
+        .routes(routes!(batch::batch))
         .routes(routes!(sync::events))
         // bulk snapshots for client mirrors (MIRROR.md)
         .routes(routes!(snapshot::release_groups))
@@ -261,13 +223,63 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .merge(discover_routes())
 }
 
+/// Browsing the library, where its facts come from, and correcting them by hand.
+fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
+    OpenApiRouter::new()
+        .routes(routes!(library::artists))
+        .routes(routes!(library::artist, edits::edit_artist))
+        .routes(routes!(library::albums))
+        .routes(routes!(library::album))
+        .routes(routes!(library::tracks))
+        .routes(routes!(library::track))
+        .routes(routes!(library::track_skips))
+        .routes(routes!(library::track_waveform))
+        .routes(routes!(mixes::random_tracks))
+        .routes(routes!(mixes::shuffled))
+        .routes(routes!(mixes::track_ids))
+        .routes(routes!(genres::genres))
+        .routes(routes!(genres::genre_tracks))
+        .routes(routes!(genres::genre_albums))
+        .routes(routes!(composers::composers))
+        .routes(routes!(composers::composer_tracks))
+        .routes(routes!(library::album_years))
+        .routes(routes!(info::artist_info))
+        .routes(routes!(info::release_group_info))
+        .routes(routes!(library::search))
+        // library model (A6): release groups, editions, recordings, copies, artist profiles
+        .routes(routes!(catalog::release_groups))
+        .routes(routes!(catalog::release_group, edits::edit_release_group))
+        .routes(routes!(catalog::release, edits::edit_release))
+        .routes(routes!(catalog::recording, edits::edit_recording))
+        .routes(routes!(catalog::recording_copies))
+        .routes(routes!(catalog::recording_versions))
+        .routes(routes!(lyrics::recording_lyrics))
+        .routes(routes!(lyrics::fetch_recording_lyrics))
+        // the sources explorer (METADATA.md §11)
+        .routes(routes!(metadata::entity_sources))
+        .routes(routes!(metadata::link_entity_source))
+        .routes(routes!(metadata::unlink_entity_source))
+        .routes(routes!(metadata::use_entity_claim))
+        .routes(routes!(metadata::metadata_sources))
+        .routes(routes!(metadata::metadata_record))
+        .routes(routes!(metadata::metadata_lookup))
+        .routes(routes!(catalog::artist_profile))
+        // manual edits (MANUAL-EDITS.md)
+        .routes(routes!(edits::edit_copy))
+        .routes(routes!(edits::move_track))
+        .routes(routes!(edits::split_recording))
+        .routes(routes!(edits::split_release))
+        .routes(routes!(edits::split_release_group))
+        .routes(routes!(edits::credit_rules, edits::put_credit_rule))
+}
+
 /// Media the players fetch by signed URL, and how loading streams are going.
 fn media_routes() -> OpenApiRouter<Arc<ApiState>> {
     OpenApiRouter::new()
-        .routes(routes!(library::stream))
-        .routes(routes!(library::stream_copy))
-        .routes(routes!(library::streams))
-        .routes(routes!(library::cover))
+        .routes(routes!(media::stream))
+        .routes(routes!(media::stream_copy))
+        .routes(routes!(media::streams))
+        .routes(routes!(media::cover))
         .routes(routes!(discover::found_cover))
         .routes(routes!(info::artist_image))
 }
@@ -393,7 +405,9 @@ pub fn router(state: Arc<ApiState>) -> Router {
         let json = json.clone();
         async move { ([(header::CONTENT_TYPE, "application/json")], json) }
     });
-    router.route("/api/openapi.json", spec_route).with_state(state)
+    let router = router.route("/api/openapi.json", spec_route).with_state(state);
+    // What a batch reads from is this same router, without the means to batch again.
+    router.clone().route_layer(axum::Extension(batch::Reads(router)))
 }
 
 /// Who is calling.

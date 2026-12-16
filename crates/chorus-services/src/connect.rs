@@ -37,7 +37,7 @@ pub use chorus_wire::connect::{
 };
 use thiserror::Error;
 use tokio::sync::mpsc;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 use session::{Gone, Seat, Session};
 
@@ -548,7 +548,8 @@ impl Drop for Hub {
     fn drop(&mut self) {
         let open: usize = self.rooms().values().map(|r| r.conns.len()).sum();
         if open > 0 {
-            warn!(open, "connect hub dropped with connections still open");
+            // Every stop of the server with a page open.
+            debug!(open, "connect hub dropped with connections still open");
         }
     }
 }

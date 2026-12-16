@@ -33,7 +33,8 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::extract::Json;
-use crate::library::{Urls, track_dto};
+use crate::library::track_dto;
+use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -186,7 +187,7 @@ pub async fn found_cover(
     let metadata = state.ports.metadata.as_ref();
     match fetch_found(&state.art, metadata, &picture, q.size).await.map_err(ApiError::Upstream)? {
         Some(path) => Ok(playback::http::cover(path, req, Keep::Shared(PICTURE_KEPT)).await),
-        None => Ok(crate::library::no_picture("picture")),
+        None => Ok(crate::media::no_picture("picture")),
     }
 }
 

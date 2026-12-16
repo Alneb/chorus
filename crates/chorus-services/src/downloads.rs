@@ -17,7 +17,7 @@ use std::time::Instant;
 
 use chorus_domain::asset::Service;
 use chorus_domain::download::{DownloadFormat, Kind, Making, source_folder};
-use chorus_domain::entity::Recording;
+use chorus_domain::entity::{Recording, Release};
 use chorus_domain::id::{Id, LibraryDirId, UserId};
 use chorus_domain::identity::Evidence;
 use chorus_domain::name::looks_hidden;
@@ -535,11 +535,11 @@ impl Fetcher {
     /// Tag the song's file and move it into its folder: the file, and how a scan will name it.
     async fn file(&self, ready: Ready) -> Result<(PathBuf, FiledAt), Trouble> {
         self.discover.downloads_board().step(Step::Filing, Watch::Nothing);
-        let cover = art::cover(&self.store, &self.art, ready.track.album_id, None).await.ok().flatten();
+        let cover = self.cover(ready.track.album_id).await;
         tokio::task::spawn_blocking(move || {
             let Ready { part, kind, folder, into, placed, track, album_artist, stream } = ready;
             check_length(&part.0, track.duration_ms)?;
-            tag(&part.0, &track, &album_artist, stream.web_url(), cover.as_deref())?;
+            tag(&part.0, &track, &album_artist, stream.web_url(), cover)?;
             let file = claim(&into, &placed, kind.ending())?;
             let filed = std::fs::rename(&part.0, &file).map_err(later);
             let at = filed.and_then(|()| folder.filed(&file, Service::from(stream.provider())));
@@ -550,6 +550,15 @@ impl Fetcher {
         })
         .await
         .map_err(later)?
+    }
+
+    /// The picture that goes into the file: the largest its provider has, else the cover it shows.
+    async fn cover(&self, album: Id<Release>) -> Option<Vec<u8>> {
+        if let Some(best) = crate::discover::cover::best(&self.store, &self.art, album).await {
+            return Some(best);
+        }
+        let shown = art::cover(&self.store, &self.art, album, None).await.ok().flatten()?;
+        tokio::fs::read(shown).await.ok()
     }
 
     /// The song's audio made as `format`, untagged, as a hidden file in `folder`.
@@ -624,7 +633,7 @@ fn tag(
     t: &TrackRow,
     album_artist: &str,
     web: Option<String>,
-    cover: Option<&Path>,
+    cover: Option<Vec<u8>>,
 ) -> Result<(), Trouble> {
     let kind = read(path)?.primary_tag_type();
     let mut tag = Tag::new(kind);
@@ -645,7 +654,7 @@ fn tag(
             tag.insert_text(key, v);
         }
     }
-    if let Some(bytes) = cover.and_then(|c| std::fs::read(c).ok())
+    if let Some(bytes) = cover
         && let Some(mime) = art::mime_of(&bytes)
     {
         let picture = Picture::unchecked(bytes).pic_type(PictureType::CoverFront).mime_type(MimeType::from_str(mime));

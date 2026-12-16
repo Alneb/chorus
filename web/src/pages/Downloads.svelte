@@ -4,10 +4,10 @@
   // when the list changed (lib/downloading); nothing is asked for on a timer.
   import { api, type Schemas } from "../lib/api/client";
   import { must } from "../lib/data";
-  import { again, clear, formatLabel, formatOf, forget, STATES, STEPS } from "../lib/downloads";
+  import { again, clear, formatLabel, forget, STATES, STEPS } from "../lib/downloads";
   import { amount, elapsed, progress } from "../lib/downloadProgress";
   import { downloading } from "../lib/downloading.svelte";
-  import { ago, count } from "../lib/format";
+  import { ago } from "../lib/format";
   import { live } from "../lib/live.svelte";
   import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
@@ -50,9 +50,7 @@
   }
 </script>
 
-<PageHead title="Downloads">
-  <p class="soft">Streamed songs on their way into the library as files. The folder and name pattern are set in Server settings.</p>
-</PageHead>
+<PageHead title="Downloads" />
 <div class="settings downloads">
   <Load on={key} {load}>
     {#snippet children(all)}
@@ -60,9 +58,8 @@
       {@const queue = all.items.filter((d) => (d.state === "waiting" && d.recording !== now?.recording) || d.state === "filed")}
       {@const failed = all.items.filter((d) => d.state === "failed")}
       {@const done = all.items.filter((d) => d.state === "done")}
-      <p class="soft">New downloads use the server's format: <b>{formatOf(all.format).name}</b>. {formatOf(all.format).cost}</p>
       {#if all.read_only}
-        <p role="status" class="warn">The music folders are read-only, so downloads wait until an administrator changes that under Server.</p>
+        <p role="status" class="warn">Waiting: the music folders are read-only (Server settings).</p>
       {/if}
       {#if now !== undefined}
         {@const row = all.items.find((d) => d.recording === now.recording)}
@@ -90,8 +87,7 @@
               <li>
                 <span class="what">
                   <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
-                  <small>{[d.track?.artist ?? "", STATES[d.state], formatLabel(d.format), (d.attempts ?? 0) > 0 ? `${count(d.attempts ?? 0, "try", "tries")} so far` : "", d.state === "waiting" && d.next_at !== null && d.next_at !== undefined ? `next try ${new Date(d.next_at).toLocaleTimeString()}` : "", d.reason ?? ""].filter((x) => x !== "").join(" · ")}</small>
-                  {#if d.path !== null && d.path !== undefined}<small class="cut faint">{d.path}</small>{/if}
+                  <small title={d.reason ?? ""}>{[d.track?.artist ?? "", d.state === "waiting" ? "" : STATES[d.state], d.state === "waiting" && (d.attempts ?? 0) > 0 && d.next_at !== null && d.next_at !== undefined ? `next try ${new Date(d.next_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""].filter((x) => x !== "").join(" · ")}</small>
                 </span>
                 {#if d.state === "waiting"}
                   {#if (d.attempts ?? 0) > 0}<button type="button" class="quiet" onclick={() => { notices.attempt(retry(d)); }}>Try now</button>{/if}
@@ -106,14 +102,14 @@
         <section aria-label="Failed downloads">
           <div class="head">
             <h2>Failed ({failed.length.toLocaleString()})</h2>
-            <button type="button" class="quiet small" onclick={() => { notices.attempt(wipe("failed")); }}>Clear failures</button>
+            <button type="button" class="quiet small" onclick={() => { notices.attempt(wipe("failed")); }}>Clear</button>
           </div>
           <ul>
             {#each failed as d (d.recording)}
               <li>
                 <span class="what">
                   <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
-                  <small>{[d.track?.artist ?? "", formatLabel(d.format), d.finished_at !== null && d.finished_at !== undefined ? ago(d.finished_at) : "", count(d.attempts ?? 0, "try", "tries")].filter((x) => x !== "").join(" · ")}</small>
+                  <small>{[d.track?.artist ?? "", d.finished_at !== null && d.finished_at !== undefined ? ago(d.finished_at) : ""].filter((x) => x !== "").join(" · ")}</small>
                   {#if d.reason !== null && d.reason !== undefined}<small class="reason">{d.reason}</small>{/if}
                 </span>
                 {#if d.track !== null && d.track !== undefined}<button type="button" class="quiet" onclick={() => { notices.attempt(retry(d)); }}>Try again</button>{/if}
@@ -127,23 +123,23 @@
         <section aria-label="Download history">
           <div class="head">
             <h2>In the library ({done.length.toLocaleString()})</h2>
-            <button type="button" class="quiet small" onclick={() => { notices.attempt(wipe("done")); }}>Clear history</button>
+            <button type="button" class="quiet small" onclick={() => { notices.attempt(wipe("done")); }}>Clear</button>
           </div>
           <ul>
             {#each done as d (d.recording)}
               <li>
                 <span class="what">
                   <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
-                  <small>{[d.track?.artist ?? "", formatLabel(d.format), d.finished_at !== null && d.finished_at !== undefined ? ago(d.finished_at) : "", d.path ?? ""].filter((x) => x !== "").join(" · ")}</small>
+                  <small title={d.path ?? ""}>{[d.track?.artist ?? "", formatLabel(d.format), d.finished_at !== null && d.finished_at !== undefined ? ago(d.finished_at) : ""].filter((x) => x !== "").join(" · ")}</small>
                 </span>
-                <button type="button" class="quiet" onclick={() => { notices.attempt(takeOff(d.recording)); }}>Remove from list</button>
+                <button type="button" class="quiet" onclick={() => { notices.attempt(takeOff(d.recording)); }}>Remove</button>
               </li>
             {/each}
           </ul>
         </section>
       {/if}
       {#if now === undefined && all.items.length === 0}
-        <p class="soft empty">Nothing is downloading. Use “Download” on a playlist, “Download the rest” on an album, or a song’s menu.</p>
+        <p class="soft empty">Nothing is downloading.</p>
       {/if}
     {/snippet}
   </Load>
@@ -213,9 +209,6 @@
   }
   .reason {
     color: var(--accent);
-  }
-  .faint {
-    opacity: 0.85;
   }
   ul {
     margin: 0;

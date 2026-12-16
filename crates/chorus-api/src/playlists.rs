@@ -33,7 +33,8 @@ use utoipa::IntoParams;
 
 use crate::discover::hit_dto;
 use crate::found::{Found, live, uid_map};
-use crate::library::{Urls, track_dto};
+use crate::library::track_dto;
+use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::song::Songs;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
@@ -379,7 +380,7 @@ pub(crate) async fn entry_found(
             let track = tracks.get(&recording).map(|t| track_dto(state, &urls, t));
             EntryFound { track, kept, ..ended(EntryLookup::Found) }
         }
-        FoundEntry::Unsure(hits) => {
+        FoundEntry::Unsure { hits, .. } => {
             let offers = hits.iter().map(|h| hit_dto(h, &state.key, now)).collect();
             EntryFound { offers, ..ended(EntryLookup::Unsure) }
         }

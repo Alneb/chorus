@@ -13,7 +13,9 @@
 //! embedded picture's entry is named by the blake3 hash the scan recorded, a sidecar's by its path,
 //! size and mtime: a changed file names a new entry, a removed file is no longer a candidate, and
 //! stale entries age out of the byte budget (least recently used first, [`crate::disk_cache`]).
-//! Thumbnails (`size`) are cached beside their original, one per edge in [`THUMB_EDGES`].
+//! Thumbnails (`size`) are WebP, cached beside their original, one per edge in [`THUMB_EDGES`].
+//! A picture for something that isn't in the library is kept as WebP too. A library's own covers stay
+//! as they came: a downloaded song's file gets one of them.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -41,6 +43,13 @@ pub use chorus_domain::picture::{THUMB_EDGES, thumb_edge};
 
 /// The image types a cache entry can be (its extension; `ServeFile` derives the content type).
 const ENTRY_EXTS: [&str; 6] = ["jpg", "png", "webp", "gif", "bmp", "avif"];
+
+/// The quality of the WebP copies (0–100). At 80 a cover looks like the JPEG of 85 it replaced, in
+/// about two thirds of the bytes.
+const WEBP_QUALITY: f32 = 80.0;
+
+/// The longest side of a picture kept for a page about something that isn't in the library.
+const PASSING_EDGE: u32 = 1000;
 
 /// Thumbnails decoded at once: a 3000² cover is 36 MB decoded, and the server's budget is small.
 const THUMB_WORKERS: usize = 2;
@@ -234,7 +243,12 @@ impl ArtCache {
     /// browser shows, or it can't be written (logged).
     pub async fn remember(&self, key: &str, bytes: &[u8]) -> Option<PathBuf> {
         let ext = sniff(bytes)?;
-        self.put(&remembered_stem(key), ext, bytes).await
+        let owned = bytes.to_vec();
+        let light = tokio::task::spawn_blocking(move || lighter(&owned)).await.ok().flatten();
+        match light {
+            Some(webp) => self.put(&remembered_stem(key), "webp", &webp).await,
+            None => self.put(&remembered_stem(key), ext, bytes).await,
+        }
     }
 
     /// Whether `key` was found to have no picture less than `MISS_KEPT` ago ([`ArtCache::miss`]).
@@ -325,8 +339,8 @@ impl ArtCache {
         let Ok(_permit) = self.thumbs.acquire().await else { return original };
         let src = original.clone();
         let made = tokio::task::spawn_blocking(move || thumbnail(&src, edge)).await.ok().flatten();
-        if let Some(jpeg) = made {
-            return self.put(&stem, "jpg", &jpeg).await.unwrap_or(original);
+        if let Some(webp) = made {
+            return self.put(&stem, "webp", &webp).await.unwrap_or(original);
         }
         self.alias(&original, &stem).unwrap_or(original)
     }
@@ -418,24 +432,39 @@ fn sidecar_ext(path: &Path) -> Option<&'static str> {
     }
 }
 
-/// A JPEG of `original` with longest side `edge`; `None` when it is already that small or can't
+/// A WebP of `original` with longest side `edge`; `None` when it is already that small or can't
 /// be decoded (then the original serves).
 fn thumbnail(original: &Path, edge: u32) -> Option<Vec<u8>> {
     let bytes = std::fs::read(original).ok()?;
-    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    let img =
+        decoded(&bytes).map_err(|e| debug!(file = %original.display(), error = %e, "cover not decodable")).ok()?;
+    (img.width().max(img.height()) > edge).then(|| as_webp(&img, edge))?
+}
+
+/// A picture that only passes by (`ArtCache::remember`), as a WebP no larger than [`PASSING_EDGE`].
+/// `None` when that saves nothing, or it can't be decoded.
+fn lighter(bytes: &[u8]) -> Option<Vec<u8>> {
+    let webp = as_webp(&decoded(bytes).ok()?, PASSING_EDGE)?;
+    (webp.len() < bytes.len()).then_some(webp)
+}
+
+fn decoded(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(256 * 1024 * 1024);
     reader.limits(limits);
-    let img =
-        reader.decode().map_err(|e| debug!(file = %original.display(), error = %e, "cover not decodable")).ok()?;
-    if img.width().max(img.height()) <= edge {
-        return None;
-    }
-    let small =
-        image::DynamicImage::ImageRgb8(img.resize(edge, edge, image::imageops::FilterType::CatmullRom).to_rgb8());
-    let mut out = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85).encode_image(&small).ok()?;
-    Some(out)
+    reader.decode().map_err(|e| e.to_string())
+}
+
+/// `img` as a WebP with its longest side at most `edge`.
+fn as_webp(img: &image::DynamicImage, edge: u32) -> Option<Vec<u8>> {
+    let small = if img.width().max(img.height()) > edge {
+        img.resize(edge, edge, image::imageops::FilterType::CatmullRom).to_rgb8()
+    } else {
+        img.to_rgb8()
+    };
+    let made = webp::Encoder::from_rgb(&small, small.width(), small.height()).encode(WEBP_QUALITY);
+    (!made.is_empty()).then(|| made.to_vec())
 }
 
 #[cfg(test)]

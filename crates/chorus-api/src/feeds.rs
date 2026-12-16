@@ -16,7 +16,7 @@ use chorus_wire::sync::SyncPush;
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep, sleep_until};
 
-use crate::{ApiError, ApiState, Principal, downloads, library};
+use crate::{ApiError, ApiState, Principal, downloads, media};
 
 /// The shortest time between two looks: bytes arrive in thousands of pieces.
 const GAP: Duration = Duration::from_millis(500);
@@ -83,7 +83,7 @@ impl Feeds {
         // Who may read `GET /api/downloads` and `GET /api/streams` is told the same.
         let now = if who.allows(Scope::Curate) { downloads::now(state).await? } else { None };
         let playing = if who.allows(Scope::Stream) {
-            library::stream_activities(state, Viewer::User(who.user().id)).await?
+            media::stream_activities(state, Viewer::User(who.user().id)).await?
         } else {
             Vec::new()
         };

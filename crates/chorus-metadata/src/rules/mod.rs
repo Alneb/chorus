@@ -182,6 +182,8 @@ fn describe(e: &Evidence) -> String {
         Evidence::Claim { source, value } => format!("{source}'s value \u{201c}{value}\u{201d}"),
         Evidence::EditionWord
         | Evidence::SameAlbum
+        | Evidence::AlbumTitle
+        | Evidence::Single
         | Evidence::Compilation
         | Evidence::LiveAlbum
         | Evidence::User

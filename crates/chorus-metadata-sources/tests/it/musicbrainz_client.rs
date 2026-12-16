@@ -81,7 +81,7 @@ async fn requests_are_spaced_by_the_interval() {
 }
 
 #[tokio::test]
-async fn a_503_is_retried_then_reported_transient() {
+async fn a_503_is_retried_then_left_alone_for_a_while() {
     let calls = Arc::new(Mutex::new(0u32));
     let n = calls.clone();
     let m = Mock::start(move |_| {
@@ -99,7 +99,7 @@ async fn a_503_is_retried_then_reported_transient() {
 
     let always = Mock::start(|_| (StatusCode::SERVICE_UNAVAILABLE, Vec::new(), String::new())).await;
     let e = mb(&always, 0).search("a", "b").await.unwrap_err();
-    assert_eq!(e.class, RetryClass::Transient);
+    assert!(matches!(e.class, RetryClass::RateLimited { .. }), "{e:?}");
     assert_eq!(always.seen().len(), 1 + MAX_RETRIES as usize, "{e}");
 }
 
@@ -153,4 +153,27 @@ async fn an_oversized_musicbrainz_answer_is_permanent() {
     let e = c.recording(Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap()).await.unwrap_err();
     assert_eq!(e.class, RetryClass::Permanent, "{e}");
     assert!(e.message.contains("larger than 16384 KiB"), "{e}");
+}
+
+/// An id merged into another answers with a redirect to the survivor (14 of them in a night's log).
+#[tokio::test]
+async fn a_merged_id_leads_to_the_survivor_and_many_ids_are_one_request() {
+    let old = "00000000-0000-4000-8000-000000000001";
+    let m = Mock::start(move |s| {
+        if s.path.ends_with(old) {
+            let to = "/ws/2/recording/4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e?inc=isrcs&fmt=json".to_owned();
+            return (StatusCode::MOVED_PERMANENTLY, vec![("location", to)], String::new());
+        }
+        if s.path == "/ws/2/recording" {
+            return ok(&format!(r#"{{"recordings":[{ARCHANGEL}]}}"#));
+        }
+        ok(ARCHANGEL)
+    })
+    .await;
+    let c = mb(&m, 0);
+    assert_eq!(c.recording(Mbid::parse(old).unwrap()).await.unwrap().unwrap().title, "Archangel");
+    let ids = [Mbid::parse(old).unwrap(), Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap()];
+    assert_eq!(c.recordings(&ids).await.unwrap().len(), 1);
+    let last = m.seen().pop().unwrap();
+    assert_eq!(last.param("query").unwrap(), format!("rid:({} OR {})", ids[0], ids[1]));
 }

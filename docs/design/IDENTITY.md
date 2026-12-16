@@ -48,7 +48,7 @@ What was missing when this proposal was written, and how it was solved:
   1. **same MBID or a shared ISRC: built.** ISRC is **positive-only, and a recording can have many** (§13 correction): all of them are `external_id` rows; `recording.isrc` is only a lookup cache of the first one. Two different ISRCs prove nothing: they merge only within 2 s when a title says remaster, otherwise review.
   2. **same audio fingerprint** (AcoustID/Chromaprint; also proves a transcode is of *this* master): **stored, not compared yet.** `copy.fingerprint` and `file.audio_hash` are filled in the background, and AcoustID answers on demand ([FINGERPRINTS](FINGERPRINTS.md)); no merge uses them. [G-017, G-072]
   3. **same release + disc/number:** built as part of the tag key (the track position is in the recording's key, so "Untitled" tracks on one album don't merge).
-  4. **normalised artists + title core + version, duration within 2 s:** built (`judge_recordings`); within 5 s, or a length unknown, goes to review.
+  4. **normalised artists + title core + version, duration within 2 s:** built (`judge_recordings`); within 5 s the albums decide (an album of the same name on both, or one is only a single or an upload named after the song), else it goes to review; with a length unknown (Bandcamp) the album names alone decide.
 
   Each merge stores its evidence and confidence; low confidence goes to review (§6).
 - **Different versions stay different** (built): a live take, a radio edit, a remix and a re-recording are different *recordings*, with `recording.version` (`original`, `live`, `edit`, `remix`, `demo`, `re_recording`, `acoustic`, `instrumental`, `a_cappella`, `karaoke`, `dj_mix`, `other`) parsed from title decorations (`Title::parse`).

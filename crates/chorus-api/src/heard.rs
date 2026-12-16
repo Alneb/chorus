@@ -11,7 +11,8 @@ use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::extract::{Json, Query};
-use crate::library::{Urls, album_dto, artist_dto, store_err, track_dto};
+use crate::library::{album_dto, artist_dto, store_err, track_dto};
+use crate::media::Urls;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 const DAY_MS: i64 = 86_400_000;

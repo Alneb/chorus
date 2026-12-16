@@ -72,6 +72,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use chorus_domain::time::UnixMs;
+use sqlx::ConnectOptions;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
 use thiserror::Error;
 use tokio::sync::watch;
@@ -220,7 +221,9 @@ impl Store {
             .busy_timeout(Duration::from_secs(5))
             .pragma("mmap_size", opts.mmap_size.to_string())
             .pragma("temp_store", "memory")
-            .pragma("cache_size", "-16000"); // 16 MB page cache per connection
+            .pragma("cache_size", "-16000") // 16 MB page cache per connection
+            // Not a warning: the Server page lists those, and nobody reading it can do anything here.
+            .log_slow_statements(log::LevelFilter::Info, Duration::from_secs(1));
 
         let writer = SqlitePoolOptions::new()
             .max_connections(1)

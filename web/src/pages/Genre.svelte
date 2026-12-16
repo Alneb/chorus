@@ -1,7 +1,7 @@
 <script lang="ts">
   // A genre, or what a composer wrote.
   import { api, type Schemas } from "../lib/api/client";
-  import { composers, genres, learn, must, type Track } from "../lib/data";
+  import { composers, everything, genres, must, type Track } from "../lib/data";
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
@@ -36,9 +36,7 @@
   }
 
   async function mix(genre: Schemas["GenreUid"]): Promise<void> {
-    const { items } = must(await api.GET("/api/library/random-tracks", { params: { query: { size: 200, genre } } }));
-    learn(items);
-    player.play({ kind: "mix" }, items.map((t) => t.id));
+    player.play({ kind: "mix" }, await everything(genre));
   }
 
   const named = async (): Promise<{ name: string; songs: number; albums: number }> => {

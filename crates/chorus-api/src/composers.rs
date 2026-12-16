@@ -12,7 +12,8 @@ use chorus_wire::library::{Page, TrackDto};
 use crate::extract::{Json, Query};
 use crate::found::Found;
 use crate::genres::PageOf;
-use crate::library::{Urls, store_err, track_dto};
+use crate::library::{store_err, track_dto};
+use crate::media::Urls;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// Everyone who wrote a song of the library, by name.

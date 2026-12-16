@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { albumShelf, heardAlbums, learn, monthsSongs, randomTracks } from "../lib/data";
+  import { albumShelf, everything, heardAlbums, learn, monthsSongs } from "../lib/data";
   import { ago, count } from "../lib/format";
   import { missed, week } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
@@ -24,9 +24,7 @@
   const t = $derived(player.track);
 
   async function mix(): Promise<void> {
-    const tracks = await randomTracks(200);
-    learn(tracks);
-    player.play({ kind: "mix" }, tracks.map((x) => x.id));
+    player.play({ kind: "mix" }, await everything());
   }
 
   async function onRepeat(): Promise<void> {

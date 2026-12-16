@@ -14,7 +14,8 @@ use utoipa::IntoParams;
 
 use crate::extract::{Json, Query};
 use crate::found::Found;
-use crate::library::{Urls, album_dto, store_err, track_dto};
+use crate::library::{album_dto, store_err, track_dto};
+use crate::media::Urls;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// One page of a genre's or a composer's songs or albums.
