@@ -110,7 +110,7 @@
     <input class="field seek" type="search" placeholder="Find a playlist" aria-label="Find a playlist" autofocus bind:value={words} onkeydown={(e) => { if (e.key === "Escape") { seeking = false; words = ""; } }} />
   {/if}
   <div class="lists">
-    <Load load={lists}>
+    <Load load={lists} last={playlists.last}>
       {#snippet children(all)}
         {#if words.trim() !== "" || !prefs.playlistFolders}
           {#each all.playlists.filter(matches).toSorted((a, b) => a.name.localeCompare(b.name)) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}

@@ -1,6 +1,8 @@
 // How the web UI gets a signed-in user: ask `/api/me`; without a session, ask the server what it
 // offers (`/api/auth/methods`, which depends on the deployment mode) and act on it.
 import { api, type Schemas } from "./api/client";
+import { forgetLasting, lastingFor } from "./lasting";
+import { readStored, writeStored } from "./stored";
 
 export type Me = Schemas["Me"];
 export type AuthMethods = Schemas["AuthMethods"];
@@ -47,10 +49,23 @@ export function entryFor(m: AuthMethods, returnTo?: string): Entry {
   return { kind: "problem", message: `This server (mode ${m.mode}) offers no browser login.` };
 }
 
+const LAST = "chorus.me";
+
+/** Who was signed in the last time. The app opens as them at once and without the server, which is asked
+    all the same; a browser waits, as its session may be somebody else's by now. */
+export function lastSignedIn(): Me | undefined {
+  const { user, via, admin, curate, manage, device } = readStored(LAST);
+  if (typeof user !== "string" || via !== "device") return undefined;
+  void lastingFor(user);
+  return { user, via, admin: admin === true, curate: curate === true, manage: manage === true, device: typeof device === "string" ? device : null };
+}
+
 /** Find out who is signed in, or what to do about it; a login comes back to `returnTo`. */
 export async function resolveEntry(returnTo?: string): Promise<Entry> {
   const me = await api.GET("/api/me");
   if (me.data !== undefined) {
+    void lastingFor(me.data.user);
+    writeStored(LAST, me.data);
     return { kind: "signed-in", me: me.data };
   }
   if (me.response.status !== 401) {
@@ -73,6 +88,8 @@ export const SIGNED_OUT = "/signed-out";
  */
 export async function signOut(): Promise<void> {
   const { inApp } = await import("./app");
+  await forgetLasting();
+  writeStored(LAST, {});
   if (inApp) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("sign_out");

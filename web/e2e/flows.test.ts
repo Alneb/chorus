@@ -51,6 +51,7 @@ async function flow(name: string, on: typeof DESK | typeof PHONE, steps: (page: 
 async function ask<T>(page: Page, path: string): Promise<T> {
   const answer = await page.context().request.get(path);
   assert.equal(answer.status(), 200, path);
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the caller names the shape
   const body: T = await answer.json();
   return body;
 }
@@ -106,6 +107,7 @@ async function withAStream(page: Page): Promise<void> {
   assert.ok(calm !== undefined);
   await page.route("**/api/discover/album?*", async (route) => {
     const answer = await route.fetch();
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the album's page
     const body: { tracks: { title: string; play: object }[] } = await answer.json();
     for (const t of body.tracks) if (t.title === "Noon") t.play = { kind: "hit", id: "a-stream" };
     await route.fulfill({ response: answer, json: body });
@@ -170,6 +172,54 @@ void test("an album's artist is put right", () =>
     }
     assert.fail("the album keeps its old artist");
   }));
+
+void test("a page opens with what it showed last time, while the server is slow", () =>
+  flow("again", PHONE, async (page) => {
+    await openAlbum(page, "First Light");
+    await page.getByText("4 songs").first().waitFor();
+    let slow = 0;
+    await page.route(/\/api\/(library|discover|batch)/, async (route) => {
+      slow++;
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await route.continue().catch(() => undefined); // the page may be gone
+    });
+    await page.reload();
+    await row(page, "Evening").waitFor({ timeout: 3000 });
+    assert.ok(slow > 0, "the server was asked all the same");
+  }));
+
+/** The app's bridge (lib/app.ts) with no connection: every request gets the app's own 503. */
+function unreachable(): void {
+  const body = new TextEncoder().encode('{"error":"The server can\'t be reached."}');
+  const type = new TextEncoder().encode("application/json");
+  const answer = new Uint8Array([503 >> 8, 503 & 255, type.length, ...type, ...body]).buffer;
+  let calls = 0;
+  Object.assign(window, {
+    __TAURI_INTERNALS__: {
+      transformCallback: () => ++calls,
+      unregisterCallback: () => undefined,
+      convertFileSrc: (path: string) => path,
+      invoke: (command: string) => Promise.resolve(command === "api" ? answer : command === "account" ? { user: "tester", server: "http://chorus" } : null),
+    },
+  });
+}
+
+void test("the app opens without a connection, as who was signed in", async () => {
+  const context = await browser.newContext({ ...PHONE, baseURL: URL });
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(unreachable);
+    await page.addInitScript(() => { localStorage.setItem("chorus.me", JSON.stringify({ user: "tester", via: "device", admin: true })); });
+    await page.goto("/");
+    await page.getByRole("heading", { name: "What shall we play?" }).waitFor({ timeout: 8000 });
+    await page.waitForTimeout(1000);
+    assert.equal(await page.getByText("answered 503").count(), 0);
+  } finally {
+    await mkdir(SHOTS, { recursive: true });
+    await page.screenshot({ path: `${SHOTS}/no-connection.png` });
+    await context.close();
+  }
+});
 
 void test("every page opens, on a desktop and on a phone", async () => {
   const pages = [

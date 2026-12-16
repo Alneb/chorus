@@ -10,7 +10,7 @@
 </script>
 
 <!-- Nobody can tell, or nobody answers: the page is whole without it. -->
-<Load extra load={() => artistSongs(at).catch(() => undefined)}>
+<Load extra load={() => artistSongs(at).catch(() => undefined)} last={() => artistSongs.last(at)}>
   {#snippet children(known)}
     {#if known !== undefined && known.songs.length > 0}
       <section>

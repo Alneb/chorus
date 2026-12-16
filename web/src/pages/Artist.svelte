@@ -29,7 +29,10 @@
     const mine = id;
     elsewhere = [];
     // Without the services the library's own albums still make the page.
-    fullArtist(`chorus:${mine}`).then((w) => { if (mine === id) elsewhere = others(w.albums); }, () => undefined);
+    let answered = false;
+    const show = (w: Schemas["FullArtistDto"]): void => { if (mine === id) elsewhere = others(w.albums); };
+    void fullArtist.last(`chorus:${mine}`).then((w) => { if (w !== undefined && !answered) show(w); });
+    fullArtist(`chorus:${mine}`).then((w) => { answered = true; show(w); }, () => undefined);
   });
 
   async function play(albums: readonly Mine[], shuffled: boolean): Promise<void> {
@@ -53,7 +56,7 @@
   }
 </script>
 
-<Load load={() => profile(id)}>
+<Load load={() => profile(id)} last={() => profile.last(id)}>
   {#snippet children(a)}
     {@const owned = mine(a.groups)}
     {@const playing = sorts.arrange("artist", owned, (x) => ({ title: x.title, year: x.year, added: x.added }))}
@@ -72,7 +75,7 @@
         </PageHead>
     {/snippet}
     <!-- The name and the buttons don't wait for the picture's address. -->
-    <Load load={() => artistInfo(id).catch(() => undefined)}>
+    <Load load={() => artistInfo(id).catch(() => undefined)} last={() => artistInfo.last(id)}>
       {#snippet meanwhile()}{@render head(undefined)}{/snippet}
       {#snippet children(info)}{@render head(info?.picture?.url)}{/snippet}
     </Load>
@@ -87,10 +90,10 @@
         {/each}
       </dl>
     {/if}
-    <Load extra load={() => relatedArtists(id).catch(() => [])}>
+    <Load extra load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>
       {#snippet children(near)}<FoundCards title="Related artists" cards={near.map((r) => artistCard(r.artist))} row round />{/snippet}
     </Load>
-    <Load extra load={() => artistInfo(id)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
+    <Load extra load={() => artistInfo(id)} last={() => artistInfo.last(id)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
   {/snippet}
 </Load>
 

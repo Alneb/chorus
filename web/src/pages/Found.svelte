@@ -23,7 +23,7 @@
   }
 </script>
 
-<Load on={changes.library} {load} waiting="Opening the album…">
+<Load on={changes.library} {load} last={() => fullAlbum.last(at)} waiting="Opening the album…">
   {#snippet children(a)}
     <PageHead title={a.title}>
       {#snippet picture()}<Cover url={a.cover_url} name={a.title} size={216} />{/snippet}

@@ -1,6 +1,7 @@
 // What the screens read from the server, each kept until the sync stream says it changed.
 import { api, type Schemas } from "./api/client";
 import { EVERYTHING, stale, idsIn, type Changed } from "./staleness";
+import { keepLast, lastOf } from "./lasting";
 import { coverEdge } from "./view";
 
 export { EVERYTHING, type Changed } from "./staleness";
@@ -63,11 +64,19 @@ interface Held<T> {
   shows?: ReadonlySet<string>;
 }
 
+/** `last`: what this device was told the last time, for a page to show until the answer is here. It may
+    be days old: nothing that edits may start from it. */
+interface Kept<K extends string, T> {
+  (key: K): Promise<T>;
+  last: (key: K) => Promise<T | undefined>;
+}
+
 const forgetters: { kind: Kind; forget: (changed: Changed) => boolean }[] = [];
 
 /** One request per key until `forget(kind)` drops it; a failed one is asked again next time.
-    `listing`: the answer lists what exists, so new rows make it stale (see `stale`). */
-function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, listing = false): (key: K) => Promise<T> {
+    `listing`: the answer lists what exists, so new rows make it stale (see `stale`).
+    `lasting`: a name under which the last answers stay on this device, for `last`. */
+function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, { listing = false, lasting }: { listing?: boolean; lasting?: string } = {}): Kept<K, T> {
   const held = new Map<K, Held<T>>();
   forgetters.push({
     kind,
@@ -79,7 +88,7 @@ function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, lis
       return dropped;
     },
   });
-  return (key) => {
+  const ask = (key: K): Promise<T> => {
     const before = held.get(key);
     if (before !== undefined) return before.answer;
     const asked = load(key);
@@ -88,6 +97,7 @@ function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, lis
     asked.then(
       (value) => {
         h.shows = idsIn(value);
+        if (lasting !== undefined) keepLast(`${lasting} ${key}`, value);
       },
       () => {
         if (held.get(key) === h) held.delete(key);
@@ -95,6 +105,7 @@ function kept<K extends string, T>(kind: Kind, load: (key: K) => Promise<T>, lis
     );
     return asked;
   };
+  return Object.assign(ask, { last: (key: K) => (lasting === undefined ? Promise.resolve(undefined) : lastOf<T>(`${lasting} ${key}`)) });
 }
 
 /** Whether any kept answer was dropped. */
@@ -106,15 +117,18 @@ export function forget(kind: Kind, changed: Changed = EVERYTHING): boolean {
 
 export const album = kept("library", async (id: Schemas["ReleaseUid"]) =>
   must(await api.GET("/api/library/albums/{id}", { params: { path: { id } } })),
+  { lasting: "album" },
 );
 
 export const artist = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/library/artists/{id}", { params: { path: { id } } })),
+  { lasting: "artist" },
 );
 
 /** One edition, with the release group (the album as a whole) it belongs to. */
 export const edition = kept("library", async (id: Schemas["ReleaseUid"]) =>
   must(await api.GET("/api/library/releases/{id}", { params: { path: { id } } })),
+  { lasting: "edition" },
 );
 
 export const group = kept("library", async (id: Schemas["ReleaseGroupUid"]) =>
@@ -123,14 +137,17 @@ export const group = kept("library", async (id: Schemas["ReleaseGroupUid"]) =>
 
 export const groupInfo = kept("library", async (id: Schemas["ReleaseGroupUid"]) =>
   must(await api.GET("/api/library/release-groups/{id}/info", { params: { path: { id } } })),
+  { lasting: "groupInfo" },
 );
 
 export const profile = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/library/artists/{id}/profile", { params: { path: { id } } })),
+  { lasting: "profile" },
 );
 
 export const artistInfo = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/library/artists/{id}/info", { params: { path: { id } } })),
+  { lasting: "artistInfo" },
 );
 
 export const copies = kept("library", async (id: Schemas["RecordingUid"]) =>
@@ -149,28 +166,29 @@ export const waveform = kept("library", async (id: Schemas["TrackUid"]) =>
 export const albumShelf = kept(
   "library",
   async (order: Order) => must(await api.GET("/api/library/albums", { params: { query: { order, limit: 24 } } })).items,
-  true,
+  { listing: true, lasting: "albumShelf" },
 );
 
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
-export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })));
-export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })));
+export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })), { lasting: "fullAlbum" });
+export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist" });
 /** Bands and members first, then who the same people play; most aren't here. */
 export const relatedArtists = kept("library", async (id: Schemas["ArtistUid"]) =>
   must(await api.GET("/api/discover/artists/{id}/related", { params: { path: { id }, query: { limit: 20 } } })),
+  { lasting: "relatedArtists" },
 );
 
 /** The songs an artist is known for, the best known first. */
-export const artistSongs = kept("library", async (at: string) => must(await api.GET("/api/discover/artist/songs", { params: { query: { at } } })));
+export const artistSongs = kept("library", async (at: string) => must(await api.GET("/api/discover/artist/songs", { params: { query: { at } } })), { lasting: "artistSongs" });
 
 /** A song on the streaming services: asked of every provider, so kept until the song changes. */
 export const versions = kept("library", async (id: Schemas["RecordingUid"]) =>
   must(await api.GET("/api/library/recordings/{id}/versions", { params: { path: { id } } })),
 );
 
-const genreLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres")), true);
+const genreLists = kept<"all", Schemas["GenreDto"][]>("library", async () => must(await api.GET("/api/genres")), { listing: true });
 export const genres = (): Promise<Schemas["GenreDto"][]> => genreLists("all");
-const composerLists = kept<"all", Schemas["ComposerDto"][]>("library", async () => must(await api.GET("/api/composers")), true);
+const composerLists = kept<"all", Schemas["ComposerDto"][]>("library", async () => must(await api.GET("/api/composers")), { listing: true });
 export const composers = (): Promise<Schemas["ComposerDto"][]> => composerLists("all");
 
 /** Every song there is (or of one genre), shuffled, for a queue that goes on. */
@@ -186,11 +204,12 @@ export async function around(song: Schemas["TrackUid"], from: number, order: Exc
   return at < 0 ? undefined : { tracks, at };
 }
 
-const playlistLists = kept<"all", Schemas["PlaylistList"]>("playlists", async () => must(await api.GET("/api/playlists")));
-export const playlists = (): Promise<Schemas["PlaylistList"]> => playlistLists("all");
+const playlistLists = kept<"all", Schemas["PlaylistList"]>("playlists", async () => must(await api.GET("/api/playlists")), { lasting: "playlistLists" });
+export const playlists = Object.assign((): Promise<Schemas["PlaylistList"]> => playlistLists("all"), { last: () => playlistLists.last("all") });
 
 export const playlist = kept("playlists", async (id: Schemas["PlaylistUid"]) =>
   must(await api.GET("/api/playlists/{id}", { params: { path: { id } } })),
+  { lasting: "playlist" },
 );
 
 const listenLists = kept<"recent", Schemas["ListenDto"][]>("history", async () =>
@@ -212,7 +231,7 @@ export const heardAlbums = kept("history", async (which: "recent" | "month" | "e
     ever: { by: "most", limit: 200 },
   } as const;
   return must(await api.GET("/api/listens/albums", { params: { query: query[which] } }));
-});
+}, { lasting: "heardAlbums" });
 
 const monthSongs = kept<"month", Schemas["HeardSong"][]>("history", async () =>
   must(await api.GET("/api/listens/songs", { params: { query: { by: "most", days: 30, limit: 50 } } })),

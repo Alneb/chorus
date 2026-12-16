@@ -6,7 +6,7 @@
   import { messageOf } from "./lib/data";
   import PasswordLogin from "./lib/PasswordLogin.svelte";
   import { prefs } from "./lib/prefs.svelte";
-  import { resolveEntry, SIGNED_OUT, type Entry } from "./lib/session";
+  import { lastSignedIn, resolveEntry, SIGNED_OUT, type Entry } from "./lib/session";
   import SignInFrame from "./lib/SignInFrame.svelte";
   import Shell from "./Shell.svelte";
 
@@ -33,20 +33,25 @@
 
   async function enter(): Promise<void> {
     const here = window.location.pathname;
+    // Without this the app showed nothing but "chorus answered 503" when it was opened without a connection.
+    const before = inApp ? lastSignedIn() : undefined;
+    if (before !== undefined) entry = { kind: "signed-in", me: before };
     await resolveEntry(here === SIGNED_OUT ? undefined : here).then(
       (e) => {
         // OIDC modes: no chorus login page, straight to the identity provider; but not right
         // after signing out, or the provider's still-open session signs the person back in.
         if (inApp && (e.kind === "redirect" || e.kind === "password-form")) {
           // The server no longer takes this app's key: the app's own sign-in, not a browser's.
+          entry = undefined;
           appSignIn = true;
           return;
         }
+        if (e.kind === "problem" && before !== undefined) return;
         if (e.kind === "redirect" && window.location.pathname !== SIGNED_OUT) window.location.assign(e.to);
         entry = e;
       },
       (e: unknown) => {
-        entry = { kind: "problem", message: messageOf(e) };
+        if (before === undefined) entry = { kind: "problem", message: messageOf(e) };
       },
     );
   }

@@ -118,7 +118,7 @@
   }
 </script>
 
-<Load {load}>
+<Load {load} last={() => playlist.last(id)}>
   {#snippet children({ playlist: p, entries, members })}
     {@const rows = placed?.of === entries ? placed.rows : here(entries)}
     {@const tracks = rows.map((r) => r.track)}

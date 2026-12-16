@@ -22,7 +22,7 @@
   }
 </script>
 
-<Load on={changes.library} {load} waiting="Opening the artist…">
+<Load on={changes.library} {load} last={() => fullArtist.last(at)} waiting="Opening the artist…">
   {#snippet children(a)}
     {#snippet portrait()}<Cover url={a.picture_url} name={a.name} size={216} round />{/snippet}
     <PageHead title={a.name} picture={portrait}><p>{count(a.albums.length, "album")}{a.complete ? "" : ", and maybe more"}</p></PageHead>

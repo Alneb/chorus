@@ -58,7 +58,7 @@
 </header>
 
 <div class="pair">
-  <Load on={changes.history} load={() => heardAlbums("recent")}>
+  <Load on={changes.history} load={() => heardAlbums("recent")} last={() => heardAlbums.last("recent")}>
     {#snippet children(heard)}
       {#if heard.length > 0}
         <section>
@@ -94,7 +94,7 @@
     {/snippet}
   </Load>
 </div>
-<Load on={changes.history} load={() => heardAlbums("month")}>
+<Load on={changes.history} load={() => heardAlbums("month")} last={() => heardAlbums.last("month")}>
   {#snippet children(heard)}
     <Shelf title="Most played" note="in the last 30 days" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")}>
       {#snippet act()}
@@ -109,7 +109,7 @@
   {/snippet}
 </Load>
 
-<Load on={changes.library} load={() => albumShelf("newest")}>
+<Load on={changes.library} load={() => albumShelf("newest")} last={() => albumShelf.last("newest")}>
   {#snippet children(albums)}<Shelf title="Newly added" {albums} />{/snippet}
 </Load>
 <Load load={() => albumShelf("random")}>

@@ -78,7 +78,7 @@
   <button type="button" class="quiet" onclick={() => { notices.attempt(askFolder(at ?? null)); }}>New folder</button>
   <button type="button" class="quiet" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" />New playlist</button>
 </LibraryHead>
-<Load {load}>
+<Load {load} last={playlists.last}>
   {#snippet children(all)}
     {@const here = at === undefined ? all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) : all.playlists.filter((p) => p.folder === at)}
     {@const inner = foldersIn(all.folders, at ?? null)}

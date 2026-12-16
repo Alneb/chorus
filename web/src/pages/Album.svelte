@@ -38,15 +38,24 @@
     else player.play({ kind: "album", id }, ids, 0);
   }
   /** The whole album, the songs that aren't here included; only what is here when nobody knows more. */
-  async function full(): Promise<{ of: typeof id; whole: Schemas["FullAlbumDto"] | undefined }> {
+  interface Full { of: typeof id; whole: Schemas["FullAlbumDto"] | undefined }
+  async function full(): Promise<Full> {
     const of = id;
-    const got = { of, whole: await fullAlbum(`chorus:${of}`).catch(() => undefined) };
-    listed = { of, at: got.whole?.at, tracks: got.whole?.tracks ?? [] };
+    return heard({ of, whole: await fullAlbum(`chorus:${of}`).catch(() => undefined) });
+  }
+  /** What it was the last time, until then. */
+  async function fullBefore(): Promise<Full | undefined> {
+    const of = id;
+    const whole = await fullAlbum.last(`chorus:${of}`);
+    return whole === undefined || listed?.of === of ? undefined : heard({ of, whole });
+  }
+  function heard(got: Full): Full {
+    listed = { of: got.of, at: got.whole?.at, tracks: got.whole?.tracks ?? [] };
     return got;
   }
 </script>
 
-<Load on={changes.library} load={() => album(id)}>
+<Load on={changes.library} load={() => album(id)} last={() => album.last(id)}>
   {#snippet children({ album: a, tracks: inOrder })}
     {@const tracks = sorts.arrange("album", inOrder, trackKeys)}
     {@const ids = tracks.map((t) => t.id)}
@@ -73,7 +82,7 @@
       {#snippet views()}<SortBy view="album" />{/snippet}
     </PageHead>
     {#snippet here()}<SongTable {tracks} numbered={sorts.usual("album")} columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />{/snippet}
-    <Load on={changes.library} load={full} meanwhile={here}>
+    <Load on={changes.library} load={full} last={fullBefore} meanwhile={here}>
       {#snippet children(got)}
         {@const w = got.of === id ? got.whole : undefined}
         {@const missing = w?.tracks.filter((t) => !onFile(t)).length ?? 0}
@@ -85,14 +94,14 @@
         {/if}
       {/snippet}
     </Load>
-    <Load extra load={() => edition(id)}>
+    <Load extra load={() => edition(id)} last={() => edition.last(id)}>
       {#snippet children(p)}
         <Editions edition={p.edition} />
-        <Load extra load={() => groupInfo(p.edition.group)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
+        <Load extra load={() => groupInfo(p.edition.group)} last={() => groupInfo.last(p.edition.group)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
       {/snippet}
     </Load>
     {#if by !== null && by !== undefined}
-      <Load extra load={() => artist(by)}>
+      <Load extra load={() => artist(by)} last={() => artist.last(by)}>
         {#snippet children(p)}
           <Shelf title="More by {p.artist.name}" albums={p.albums.filter((x) => x.id !== id)} />
         {/snippet}

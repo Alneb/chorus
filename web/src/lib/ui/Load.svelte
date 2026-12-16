@@ -5,14 +5,17 @@
   import { messageOf } from "../data";
   import { live } from "../live.svelte";
   /** `waiting`: said for an answer that takes seconds; a quick one needs no words. `meanwhile`: shown until then.
+      `last`: what this device was told the last time, shown until the answer is here.
       `extra`: the page is whole without it, so without the server it is simply left out. */
-  const { load, on, waiting, meanwhile, extra = false, children }: { load: () => Promise<T>; on?: unknown; waiting?: string; meanwhile?: Snippet; extra?: boolean; children: Snippet<[T]> } = $props();
+  // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- `T` is the caller's, not `unknown`
+  const { load, last, on, waiting, meanwhile, extra = false, children }: { load: () => Promise<T>; last?: () => Promise<T | undefined>; on?: unknown; waiting?: string; meanwhile?: Snippet; extra?: boolean; children: Snippet<[T]> } = $props();
 
   type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string };
   let got: State = $state.raw({ kind: "waiting" });
   let tries = $state(0);
   /** `on` at the last question: only a new `on` is the same question again (a refresh). */
   let seen: unknown;
+  let first = true;
 
   function same(a: T, b: T): boolean {
     return a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -23,8 +26,20 @@
     const refresh = seen !== undefined && seen !== on;
     seen = on;
     let current = true;
+    let answered = false;
+    let old = false;
+    // Only before anything is shown: later it would undo, for a moment, what was just changed.
+    if (first && last !== undefined) {
+      last().then((value) => {
+        if (!current || answered || value === undefined) return;
+        old = true;
+        got = { kind: "here", value };
+      }, () => undefined);
+    }
+    first = false;
     load().then(
       (value) => {
+        answered = true;
         if (!current) return;
         // Most changes are elsewhere: the same answer again draws nothing.
         if (got.kind === "here" && same(got.value, value)) return;
@@ -33,7 +48,8 @@
       (e: unknown) => {
         if (!current) return;
         // What is on screen is still the best there is; the next change or visit asks again.
-        if (refresh && got.kind === "here") return;
+        if ((refresh || old) && got.kind === "here") return;
+        answered = true;
         got = { kind: "failed", why: messageOf(e) };
       },
     );
