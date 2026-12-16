@@ -69,7 +69,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | `streams` | n/a (its apps see the HTTP stream) | `streams` | — | `Now`, `Songs` | G-421 |
 | Artists related to an artist (bands, members, similar) | `discover_related_artists` | `getArtistInfo2` | `related_artists` | — | `Artist` | G-181, G-247, G-187 |
 | Waveform in the position bar | `track_waveform` | n/a (no such call) | `track_waveform` | — | `Now` | G-344 |
-| Skip the parts of a stream that aren't music (SponsorBlock) | `track_skips` | n/a (no such call) | `track_skips` | — | `player/skips.ts` | G-187 |
+| Skip the parts of a stream that aren't music (SponsorBlock) | `track_skips` | n/a (no such call) | `track_skips` | — | `Now` | G-187 |
 | Stream provider and extractor health | `discover_providers` | n/a (no such call) | `discover_providers`, `providers`, `providers_line` | `ShowDiscover`, `view:Discover` | — | G-187 |
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | `Songs`, `Now` | G-201 |
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | — | G-201 |
