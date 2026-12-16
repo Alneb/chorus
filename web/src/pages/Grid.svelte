@@ -2,12 +2,11 @@
   // Albums or artists in a grid, more as you scroll.
   import { api } from "../lib/api/client";
   import { must, type Album, type Artist, type Order } from "../lib/data";
-  import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
-  import { href } from "../lib/router.svelte";
-  import { openMenu } from "../lib/ui/actions";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
+  import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import Icon from "../lib/ui/Icon.svelte";
+  import { Pages } from "../lib/pages";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Sort from "../lib/ui/Sort.svelte";
   import Years from "../lib/ui/Years.svelte";
@@ -19,10 +18,9 @@
   let saved = $state(false);
   /** Only these years, the latest first. */
   let span: { from: number; to: number } | null = $state(null);
-  let albums: Album[] = $state.raw([]);
-  let artists: Artist[] = $state.raw([]);
+  let albums: readonly Album[] = $state.raw([]);
+  let artists: readonly Artist[] = $state.raw([]);
   let done = $state(false);
-  let loading = false;
   let end: HTMLElement | undefined = $state();
 
   function asked(): { saved: boolean } | { from: number; to: number } | { order: Order } {
@@ -30,23 +28,22 @@
     return span ?? { order };
   }
 
-  async function more(): Promise<void> {
-    if (loading || done) return;
-    loading = true;
-    try {
-      if (kind === "albums") {
-        const { items } = must(await api.GET("/api/library/albums", { params: { query: { ...asked(), limit: SIZE, offset: albums.length } } }));
-        albums = [...albums, ...items];
-        done = items.length < SIZE || (order === "random" && !saved && span === null);
-      } else {
-        const { items } = must(await api.GET("/api/library/artists", { params: { query: { limit: SIZE, offset: artists.length } } }));
-        artists = [...artists, ...items];
-        done = items.length < SIZE;
-      }
-    } finally {
-      loading = false;
-    }
-  }
+  const page = (offset: number): { limit: number; offset: number } => ({ limit: SIZE, offset });
+  const ofAlbums = new Pages<Album>({
+    read: async (offset) => {
+      const { items } = must(await api.GET("/api/library/albums", { params: { query: { ...asked(), ...page(offset) } } }));
+      return { items, last: items.length < SIZE || (order === "random" && !saved && span === null) };
+    },
+    show: (items, all) => { [albums, done] = [items, all]; },
+  });
+  const ofArtists = new Pages<Artist>({
+    read: async (offset) => {
+      const { items } = must(await api.GET("/api/library/artists", { params: { query: page(offset) } }));
+      return { items, last: items.length < SIZE };
+    },
+    show: (items, all) => { [artists, done] = [items, all]; },
+  });
+  const pages = $derived(kind === "albums" ? ofAlbums : ofArtists);
 
   function sortBy(o: Order): void {
     order = o;
@@ -54,23 +51,14 @@
   }
 
   function again(): void {
-    albums = [];
     done = false;
-    notices.attempt(more());
+    notices.attempt(ofAlbums.again());
   }
 
   $effect(() => {
     if (end === undefined) return;
-    let near = false;
     const seen = new IntersectionObserver(
-      (entries) => {
-        near = entries.some((e) => e.isIntersecting);
-        // A tall window may need several pages before the end leaves it.
-        const fill = async (): Promise<void> => {
-          while (near && !done) await more();
-        };
-        if (near) notices.attempt(fill());
-      },
+      (entries) => { notices.attempt(pages.near(entries.at(-1)?.isIntersecting === true)); },
       { root: end.closest("[data-view]"), rootMargin: "600px" },
     );
     seen.observe(end);
@@ -91,12 +79,7 @@
   {#if kind === "albums"}
     {#each albums as a (a.id)}<AlbumCard album={a} />{/each}
   {:else}
-    {#each artists as a (a.id)}
-      <a class="artist" href={href({ page: "artist", id: a.id })} oncontextmenu={(e) => { openMenu(e, { kind: "artist", artist: a }); }}>
-        <span aria-hidden="true">{a.name.charAt(0).toUpperCase()}</span>
-        <b class="cut">{a.name}</b><small>{count(a.album_count, "album")}</small>
-      </a>
-    {/each}
+    {#each artists as a (a.id)}<ArtistCard artist={a} />{/each}
   {/if}
 </div>
 {#if done && saved && albums.length === 0}<p>No saved albums yet. Open an album you don’t have and press Save album.</p>
@@ -104,22 +87,6 @@
 <div bind:this={end}></div>
 
 <style>
-  .artist {
-    text-align: center;
-  }
-  .artist span {
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
-    margin-bottom: 9px;
-    border-radius: 50%;
-    background: color-mix(in oklab, var(--accent) 18%, var(--panel));
-    color: var(--accent);
-    font: var(--weight-title) 46px/1 var(--font-title);
-  }
-  .artist:hover span {
-    background: color-mix(in oklab, var(--accent) 28%, var(--panel));
-  }
   p {
     padding: 0 28px;
   }
