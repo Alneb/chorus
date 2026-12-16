@@ -77,6 +77,24 @@ def js_available() -> list[str]:
     return [n for n in js_preference() if shutil.which(JS_EXECUTABLES[n])]
 
 
+def light_youtube_args() -> dict[str, list[str]]:
+    """yt-dlp's arguments for asking YouTube only as the clients that need no JavaScript.
+
+    Its default asks several clients and solves a challenge for each song: six requests and ~2.7 s,
+    against two requests and ~1 s here (2026-12-16). Which clients those are is yt-dlp's own list, so
+    its updates keep it right (no client lasts: ``android_vr`` was the one until August 2026). Without
+    the list, ``default``: whatever yt-dlp does by itself. A client it doesn't know, it ignores.
+    """
+    try:
+        from yt_dlp.extractor.youtube import YoutubeIE
+
+        clients = [c for c in YoutubeIE._DEFAULT_JSLESS_CLIENTS if isinstance(c, str)]  # noqa: SLF001
+    except (ImportError, AttributeError, TypeError):
+        clients = []
+    # The HLS list is one more request, for formats chorus never picks here.
+    return {"player_client": clients or ["default"], "skip": ["hls"]}
+
+
 def ydl_options(log: WarningLog) -> dict[str, Any]:
     """The options of every ``YoutubeDL`` the sidecar makes."""
     runtimes = js_available() or js_preference()

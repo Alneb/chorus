@@ -36,6 +36,7 @@ GONE = (
     "drm protected",  # SoundCloud's label tracks: playable only in its own apps
     "http error 404",
     "video unavailable",
+    "this video is unavailable",
     "this video is not available",
     "private video",
     "has been removed",
@@ -204,9 +205,28 @@ def _expiry(url: str) -> int | None:
         return None
 
 
+def _video(url: str) -> dict[str, Any]:
+    """A video's page through yt-dlp: the light way first (``options.light_youtube_args``), then
+    yt-dlp's own default for what that can't play. Not after a bot check or a rate limit: YouTube is
+    turning this address away, and asking six more times makes it worse."""
+    ydl = _ydl()
+    saved = ydl.params.get("extractor_args")
+    ydl.params["extractor_args"] = {**(saved or {}), "youtube": options.light_youtube_args()}
+    try:
+        return ydl.extract_info(url, download=False) or {}
+    except Exception as e:  # noqa: BLE001 - the second try reports what is really wrong
+        if classify(e).cls == "unavailable":
+            raise
+        print(f"the light way failed, trying yt-dlp's default: {e}"[:300], file=sys.stderr)
+    finally:
+        ydl.params["extractor_args"] = saved or {}
+    LOG.start()  # the first try's lines say nothing about this answer
+    return ydl.extract_info(url, download=False) or {}
+
+
 def resolve(r: Resolve) -> dict[str, Any]:
     host = "music.youtube.com" if r.provider == "ytmusic" else "www.youtube.com"
-    info = _ydl().extract_info(f"https://{host}/watch?v={r.video_id}", download=False)
+    info = _video(f"https://{host}/watch?v={r.video_id}")
     if not info:
         raise ProtocolError("extractor", "yt-dlp answered nothing")
     fmt = (info.get("requested_formats") or [info])[0]

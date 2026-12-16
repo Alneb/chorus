@@ -271,7 +271,7 @@ pub trait StreamProvider: Send + Sync {
 
 | Provider | Search | Resolve | Format served | Notes |
 |---|---|---|---|---|
-| YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process (p50 2.6 s with deno; a URL cache until 10 min before expiry; the top song pre-resolved) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
+| YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process: first only as the clients its own list says need no JavaScript (`visionos` in December 2026; 2 requests, ~1 s), then its default for what those can't play (6 requests, p50 2.6 s with deno), never after a bot check (a URL cache until 10 min before expiry; the top song pre-resolved) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
 | YouTube | yt-dlp `ytsearchN:`, the last tier only | same | Opus 251 | uploads that aren't on YouTube Music (rips, live sets); ranked below songs |
 | SoundCloud | its search API through yt-dlp's extractor in the sidecar (0.2–0.35 s warm, B2) | in-process (0.7–1.2 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
 | Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | native: the track page's `data-tralbum` (1.1 s); yt-dlp as the fallback | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |

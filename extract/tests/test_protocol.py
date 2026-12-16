@@ -117,6 +117,51 @@ class Classify(unittest.TestCase):
         self.assertEqual(handlers.classify(Exception("ERROR: [youtube] x: Video unavailable")).cls, "not_found")
         self.assertEqual(handlers.classify(Exception("HTTP Error 429: Too Many Requests")).cls, "unavailable")
         self.assertEqual(handlers.classify(KeyError("musicShelfRenderer")).cls, "extractor")
+        gone = handlers.classify(Exception("ERROR: [youtube] x: This video is unavailable"))
+        self.assertEqual(gone.cls, "not_found", "a deleted video is no breakage")
+
+
+class LightFirst(unittest.TestCase):
+    """A video is asked the light way, then yt-dlp's own, unless YouTube turned us away."""
+
+    def ask(self, *outcomes):
+        asked = []
+
+        class Ydl:
+            def __init__(self):
+                self.params = {}
+
+            def extract_info(self, url, download):
+                asked.append(dict(self.params.get("extractor_args") or {}))
+                out = outcomes[len(asked) - 1]
+                if isinstance(out, Exception):
+                    raise out
+                return out
+
+        args = {"player_client": ["visionos"], "skip": ["hls"]}
+        with (
+            mock.patch.object(handlers, "_ydl", return_value=Ydl()) as made,
+            mock.patch.object(handlers.options, "light_youtube_args", return_value=args),
+        ):
+            try:
+                answer = handlers._video("https://www.youtube.com/watch?v=4IJI6soiQhI")
+            except Exception as e:  # noqa: BLE001
+                answer = e
+            self.assertEqual(made.return_value.params["extractor_args"], {}, "the next search is not limited")
+        return answer, asked, {"youtube": args}
+
+    def test_a_played_song_is_asked_once(self):
+        answer, asked, light = self.ask({"url": "u"})
+        self.assertEqual((answer, asked), ({"url": "u"}, [light]))
+
+    def test_what_the_light_clients_cannot_play_is_asked_yt_dlps_way(self):
+        answer, asked, light = self.ask(Exception("This video is not available"), {"url": "u"})
+        self.assertEqual((answer, asked), ({"url": "u"}, [light, {}]))
+
+    def test_a_bot_check_is_not_asked_again(self):
+        refused = Exception("Sign in to confirm you’re not a bot")
+        answer, asked, light = self.ask(refused)
+        self.assertEqual((answer, asked), (refused, [light]))
 
 
 class Loop(unittest.TestCase):
