@@ -34,6 +34,7 @@
 //! | [`title`] | a remaster counted as another recording; a real title suffix ("Part One") cut away as decoration |
 //! | [`identity`] | a merge without typed evidence; two MusicBrainz-split recordings merged on their names |
 //! | [`catalog`] | a default edition shown without the reason the rule picked it; a read that forgets hidden rows exist |
+//! | [`tags`] | a tag field written where no player reads it; two fields in one place |
 //! | [`source`] | a value whose source can't be named ("some provider"); a narrow source list drifting from the one vocabulary |
 //! | [`wire`] | an enum spelled one way in SQL and another in JSON |
 //! | `openapi` (feature) | a generated client whose ids are interchangeable integers |
@@ -87,6 +88,7 @@ pub mod split;
 pub mod stream;
 pub mod stream_evidence;
 pub mod stream_match;
+pub mod tags;
 pub mod time;
 pub mod title;
 pub mod upload;

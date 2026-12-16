@@ -1,0 +1,482 @@
+//! Reading and changing a file's tags in the container's own format (docs/design/TAGS-AND-RENAMER.md
+//! §A minimal diff). Never through lofty's generic `Tag`, which drops what it has no name for:
+//! only the asked fields change, everything else in the tag is written back as it was.
+//!
+//! Files are read **strictly** here, unlike by the scanner: a lenient reader skips a malformed item,
+//! and writing back what it returned would delete that item unseen.
+
+use std::borrow::Cow;
+use std::fs::File;
+use std::path::Path;
+
+use chorus_domain::tags::{NativeKey, Part, Place, TagField, TagFormat, TagKind};
+use lofty::TextEncoding;
+use lofty::config::{ParseOptions, ParsingMode, WriteOptions};
+use lofty::file::{AudioFile, FileType};
+use lofty::flac::FlacFile;
+use lofty::id3::v2::{
+    CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, TextInformationFrame, TimestampFrame,
+    UniqueFileIdentifierFrame,
+};
+use lofty::iff::aiff::AiffFile;
+use lofty::iff::wav::WavFile;
+use lofty::mp4::{Atom, AtomData, AtomIdent, Ilst, Mp4File};
+use lofty::mpeg::MpegFile;
+use lofty::ogg::tag::VorbisComments;
+use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
+use lofty::probe::Probe;
+use lofty::tag::items::Timestamp;
+use lofty::tag::{Accessor, TagExt};
+
+/// Room left in the tag for a later edit.
+const PADDING: u32 = 4096;
+
+/// The tag format chorus writes into this container; `None`: it writes none.
+pub const fn format_of(file: FileType) -> Option<TagFormat> {
+    match file {
+        FileType::Mpeg | FileType::Wav | FileType::Aiff => Some(TagFormat::Id3),
+        FileType::Flac | FileType::Opus | FileType::Vorbis => Some(TagFormat::Vorbis),
+        FileType::Mp4 => Some(TagFormat::Mp4),
+        _ => None,
+    }
+}
+
+/// What the container at `path` is, by its content.
+pub fn type_of(path: &Path) -> Result<FileType, String> {
+    let probe = Probe::open(path).map_err(|e| e.to_string())?.guess_file_type().map_err(|e| e.to_string())?;
+    probe.file_type().ok_or_else(|| "not an audio file chorus knows".into())
+}
+
+/// A file's main tag, to be read, changed and saved.
+#[derive(Debug, Clone)]
+pub enum NativeTags {
+    Id3(Id3v2Tag),
+    Vorbis(VorbisComments),
+    Mp4(Ilst),
+}
+
+impl NativeTags {
+    /// The tag of the file at `path` (an empty one when it has none).
+    ///
+    /// # Errors
+    /// It can't be read to the last item, or chorus writes no tags into this kind of file.
+    pub fn read(path: &Path, file: FileType) -> Result<Self, String> {
+        let mut f = File::open(path).map_err(|e| e.to_string())?;
+        let f = &mut f;
+        let opts = ParseOptions::new().read_properties(false).read_cover_art(true).parsing_mode(ParsingMode::Strict);
+        let err = |e: &dyn std::fmt::Display| format!("its tags can't be read in full: {e}");
+        Ok(match file {
+            FileType::Mpeg => {
+                let file = MpegFile::read_from(f, opts).map_err(|e| err(&e))?;
+                Self::Id3(file.id3v2().cloned().unwrap_or_default())
+            }
+            FileType::Wav => {
+                Self::Id3(WavFile::read_from(f, opts).map_err(|e| err(&e))?.id3v2().cloned().unwrap_or_default())
+            }
+            FileType::Aiff => {
+                Self::Id3(AiffFile::read_from(f, opts).map_err(|e| err(&e))?.id3v2().cloned().unwrap_or_default())
+            }
+            FileType::Flac => {
+                let file = FlacFile::read_from(f, opts).map_err(|e| err(&e))?;
+                let mut tag = file.vorbis_comments().cloned().unwrap_or_default();
+                // FLAC keeps pictures beside the comments, and saving the comments rewrites both.
+                for (picture, info) in file.pictures() {
+                    tag.insert_picture(picture.clone(), Some(*info)).map_err(|e| err(&e))?;
+                }
+                Self::Vorbis(tag)
+            }
+            FileType::Opus => {
+                Self::Vorbis(OpusFile::read_from(f, opts).map_err(|e| err(&e))?.vorbis_comments().clone())
+            }
+            FileType::Vorbis => {
+                Self::Vorbis(VorbisFile::read_from(f, opts).map_err(|e| err(&e))?.vorbis_comments().clone())
+            }
+            FileType::Mp4 => {
+                Self::Mp4(Mp4File::read_from(f, opts).map_err(|e| err(&e))?.ilst().cloned().unwrap_or_default())
+            }
+            _ => return Err("chorus doesn't write tags into this kind of file".into()),
+        })
+    }
+
+    pub const fn format(&self) -> TagFormat {
+        match self {
+            Self::Id3(_) => TagFormat::Id3,
+            Self::Vorbis(_) => TagFormat::Vorbis,
+            Self::Mp4(_) => TagFormat::Mp4,
+        }
+    }
+
+    /// The field's values as the tag holds them (none: not there).
+    pub fn get(&self, field: TagField) -> Vec<String> {
+        let key = field.native(self.format());
+        let values = match self {
+            Self::Id3(t) => id3_get(t, key),
+            Self::Vorbis(t) => vorbis_get(t, key),
+            Self::Mp4(t) => mp4_get(t, key),
+        };
+        values.into_iter().filter(|v| !v.is_empty()).collect()
+    }
+
+    /// Replace the field's values; none removes it. `values` passed `TagField::check`.
+    ///
+    /// # Errors
+    /// The format can't hold them.
+    pub fn set(&mut self, field: TagField, values: &[String]) -> Result<(), String> {
+        let key = field.native(self.format());
+        match self {
+            Self::Id3(t) => id3_set(t, key, values),
+            Self::Vorbis(t) => {
+                vorbis_set(t, key, values);
+                Ok(())
+            }
+            Self::Mp4(t) => mp4_set(t, field, key, values),
+        }
+    }
+
+    /// Write the tag into the file at `path`, which must be a copy: a failure half-way leaves it
+    /// broken. Fails rather than lose a character or cut a value.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        let mut f = File::options().read(true).write(true).open(path).map_err(|e| e.to_string())?;
+        let mut opts = WriteOptions::new().preferred_padding(PADDING).remove_others(false).respect_read_only(true);
+        opts = opts.use_id3v23(false);
+        opts = opts.lossy_text_encoding(false);
+        opts = opts.implicit_truncation(false);
+        match self {
+            Self::Id3(t) => t.save_to(&mut f, opts),
+            Self::Vorbis(t) => t.save_to(&mut f, opts),
+            Self::Mp4(t) => t.save_to(&mut f, opts),
+        }
+        .map_err(|e| format!("the tags can't be written: {e}"))
+    }
+}
+
+/// "3/12" apart.
+fn pair(text: &str) -> (Option<String>, Option<String>) {
+    let some = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+    match text.split_once('/') {
+        Some((n, total)) => (some(n), some(total)),
+        None => (some(text), None),
+    }
+}
+
+/// `held` with one part replaced.
+fn with_part(
+    held: (Option<String>, Option<String>),
+    part: Part,
+    value: Option<String>,
+) -> (Option<String>, Option<String>) {
+    match part {
+        Part::Number => (value, held.1),
+        Part::Total => (held.0, value),
+    }
+}
+
+fn pick(held: (Option<String>, Option<String>), part: Part) -> Vec<String> {
+    match part {
+        Part::Number => held.0,
+        Part::Total => held.1,
+    }
+    .into_iter()
+    .collect()
+}
+
+const fn frame(id: &'static str) -> FrameId<'static> {
+    FrameId::Valid(Cow::Borrowed(id))
+}
+
+/// Whether a frame is the one `key` names.
+fn is_frame(f: &Frame<'_>, key: NativeKey) -> bool {
+    match (key, f) {
+        (NativeKey::Frame(id), f) => f.id_str() == id,
+        (NativeKey::Position(place, _), f) => f.id_str() == place.frame(),
+        (NativeKey::UserText(d), Frame::UserText(t)) => t.description.eq_ignore_ascii_case(d),
+        (NativeKey::FileId(owner), Frame::UniqueFileIdentifier(u)) => u.owner == owner,
+        (NativeKey::CommentFrame, Frame::Comment(c)) => c.description.is_empty(),
+        _ => false,
+    }
+}
+
+fn id3_get(t: &Id3v2Tag, key: NativeKey) -> Vec<String> {
+    let mut out = Vec::new();
+    for f in t.into_iter().filter(|f| is_frame(f, key)) {
+        let text: Cow<'_, str> = match f {
+            Frame::Text(f) => Cow::Borrowed(&f.value),
+            Frame::UserText(f) => Cow::Borrowed(&f.content),
+            Frame::Comment(f) => Cow::Borrowed(&f.content),
+            Frame::Timestamp(f) => Cow::Owned(f.timestamp.to_string()),
+            Frame::UniqueFileIdentifier(f) => String::from_utf8_lossy(&f.identifier),
+            _ => continue,
+        };
+        match key {
+            NativeKey::Position(_, part) => out.extend(pick(pair(&text), part)),
+            _ => out.extend(text.split('\0').map(str::to_owned)),
+        }
+    }
+    out
+}
+
+fn id3_set(t: &mut Id3v2Tag, key: NativeKey, values: &[String]) -> Result<(), String> {
+    // What the old frame said besides its value stays: its spelling, its language.
+    let old = (&*t).into_iter().find(|f| is_frame(f, key)).cloned();
+    let text = match key {
+        NativeKey::Position(place, part) => {
+            let held = t.get_text(&frame(place.frame())).map_or((None, None), pair);
+            match with_part(held, part, values.first().cloned()) {
+                (n, None) => n.unwrap_or_default(),
+                (n, Some(total)) => format!("{}/{total}", n.unwrap_or_default()),
+            }
+        }
+        _ => values.join("\0"),
+    };
+    let new = if text.is_empty() { None } else { Some(id3_frame(key, old.as_ref(), text)?) };
+    t.retain(|f| !is_frame(f, key));
+    if let Some(new) = new {
+        t.insert(new);
+    }
+    Ok(())
+}
+
+/// The frame that holds `text` under `key`, spelt as `old` was.
+fn id3_frame(key: NativeKey, old: Option<&Frame<'_>>, text: String) -> Result<Frame<'static>, String> {
+    const UTF8: TextEncoding = TextEncoding::UTF8;
+    Ok(match key {
+        NativeKey::Frame(id @ ("TDRC" | "TDOR")) => {
+            let at = text.parse::<Timestamp>().map_err(|e| format!("{text:?} is no date: {e}"))?;
+            Frame::Timestamp(TimestampFrame::new(frame(id), UTF8, at))
+        }
+        NativeKey::Frame(id) => Frame::Text(TextInformationFrame::new(frame(id), UTF8, text)),
+        NativeKey::Position(place, _) => Frame::Text(TextInformationFrame::new(frame(place.frame()), UTF8, text)),
+        NativeKey::UserText(name) => {
+            let spelt = match old {
+                Some(Frame::UserText(f)) => f.description.clone().into_owned(),
+                _ => name.to_owned(),
+            };
+            Frame::UserText(ExtendedTextFrame::new(UTF8, spelt, text))
+        }
+        NativeKey::FileId(owner) => {
+            Frame::UniqueFileIdentifier(UniqueFileIdentifierFrame::new(owner, text.into_bytes()))
+        }
+        NativeKey::CommentFrame => {
+            let language = match old {
+                Some(Frame::Comment(f)) => f.language,
+                _ => *b"eng",
+            };
+            Frame::Comment(CommentFrame::new(UTF8, language, "", text))
+        }
+        NativeKey::Vorbis(_) | NativeKey::Atom(_) | NativeKey::Freeform(..) => return Err("not an ID3 field".into()),
+    })
+}
+
+fn vorbis_get(t: &VorbisComments, key: NativeKey) -> Vec<String> {
+    let all = |name: &str| -> Vec<String> {
+        t.items().filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_owned()).collect()
+    };
+    match key {
+        NativeKey::Vorbis(name) => all(name),
+        NativeKey::Position(place, part) => pick(vorbis_position(t, place), part),
+        _ => Vec::new(),
+    }
+}
+
+/// A track's or disc's number and total, whichever way the file spells them.
+fn vorbis_position(t: &VorbisComments, place: Place) -> (Option<String>, Option<String>) {
+    let first = |name: &str| t.items().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_owned());
+    let [number, total, other] = place.vorbis();
+    let held = first(number).map_or((None, None), |v| pair(&v));
+    (held.0, first(total).or_else(|| first(other)).or(held.1))
+}
+
+fn vorbis_set(t: &mut VorbisComments, key: NativeKey, values: &[String]) {
+    match key {
+        NativeKey::Vorbis(name) => vorbis_replace(t, name, values),
+        NativeKey::Position(place, part) => {
+            let [number, total, other] = place.vorbis();
+            let (n, of) = with_part(vorbis_position(t, place), part, values.first().cloned());
+            let has = |t: &VorbisComments, name: &str| t.items().any(|(k, _)| k.eq_ignore_ascii_case(name));
+            // The file's own way of writing totals stays; Picard's name when it has none.
+            let (total_there, other_there) = (has(t, total), has(t, other));
+            vorbis_replace(t, number, n.as_slice());
+            if total_there || !other_there {
+                vorbis_replace(t, total, of.as_slice());
+            }
+            if other_there {
+                vorbis_replace(t, other, of.as_slice());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Put `values` where the first comment named `name` was, in the file's own spelling of it.
+fn vorbis_replace(t: &mut VorbisComments, name: &str, values: &[String]) {
+    let items: Vec<(String, String)> = t.take_items().collect();
+    let spelt = items.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map_or(name, |(k, _)| k).to_owned();
+    let mut left = Some(values);
+    for (k, v) in &items {
+        if !k.eq_ignore_ascii_case(name) {
+            t.push(k.clone(), v.clone());
+            continue;
+        }
+        for v in left.take().unwrap_or_default() {
+            t.push(spelt.clone(), v.clone());
+        }
+    }
+    for v in left.unwrap_or_default() {
+        t.push(spelt.clone(), v.clone());
+    }
+}
+
+fn is_atom(a: &Atom<'_>, key: NativeKey) -> bool {
+    match (key, a.ident()) {
+        (NativeKey::Atom(code), AtomIdent::Fourcc(c)) => *c == code,
+        (NativeKey::Freeform(m, n), AtomIdent::Freeform { mean, name }) => *mean == m && name.eq_ignore_ascii_case(n),
+        _ => false,
+    }
+}
+
+fn mp4_get(t: &Ilst, key: NativeKey) -> Vec<String> {
+    if let NativeKey::Position(place, part) = key {
+        // 0 is the format's way to say "not given".
+        let n = match (place, part) {
+            (Place::Track, Part::Number) => t.track(),
+            (Place::Track, Part::Total) => t.track_total(),
+            (Place::Disc, Part::Number) => t.disk(),
+            (Place::Disc, Part::Total) => t.disk_total(),
+        };
+        return n.filter(|n| *n > 0).map(|n| n.to_string()).into_iter().collect();
+    }
+    let mut out = Vec::new();
+    for data in t.into_iter().filter(|a| is_atom(a, key)).flat_map(Atom::data) {
+        match data {
+            AtomData::UTF8(s) | AtomData::UTF16(s) => out.push(s.clone()),
+            AtomData::SignedInteger(n) => out.push(n.to_string()),
+            AtomData::UnsignedInteger(n) => out.push(n.to_string()),
+            AtomData::Bool(true) => out.push("1".into()),
+            AtomData::Bool(false) | AtomData::Picture(_) | AtomData::Unknown { .. } => {}
+        }
+    }
+    out
+}
+
+fn mp4_set(t: &mut Ilst, field: TagField, key: NativeKey, values: &[String]) -> Result<(), String> {
+    let number = |v: &str| v.parse::<u16>().map_err(|_| format!("{v:?} is no number"));
+    let ident = match key {
+        NativeKey::Position(place, part) => {
+            let n = values.first().map(|v| number(v)).transpose()?.map(u32::from);
+            mp4_position(t, place, part, n);
+            return Ok(());
+        }
+        NativeKey::Atom(code) => AtomIdent::Fourcc(code),
+        NativeKey::Freeform(mean, name) => AtomIdent::Freeform { mean: Cow::Borrowed(mean), name: Cow::Borrowed(name) },
+        NativeKey::Frame(_)
+        | NativeKey::UserText(_)
+        | NativeKey::FileId(_)
+        | NativeKey::CommentFrame
+        | NativeKey::Vorbis(_) => return Err("not an MP4 field".into()),
+    };
+    let data = values
+        .iter()
+        .map(|v| {
+            Ok(match field.kind() {
+                TagKind::Flag => AtomData::Bool(true),
+                TagKind::Number => AtomData::SignedInteger(i32::from(number(v)?)),
+                _ => AtomData::UTF8(v.clone()),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    t.retain(|a| !is_atom(a, key));
+    if let Some(atom) = Atom::from_collection(ident, data) {
+        t.insert(atom);
+    }
+    Ok(())
+}
+
+fn mp4_position(t: &mut Ilst, place: Place, part: Part, n: Option<u32>) {
+    match (place, part, n) {
+        (Place::Track, Part::Number, Some(n)) => t.set_track(n),
+        (Place::Track, Part::Total, Some(n)) => t.set_track_total(n),
+        (Place::Disc, Part::Number, Some(n)) => t.set_disk(n),
+        (Place::Disc, Part::Total, Some(n)) => t.set_disk_total(n),
+        (Place::Track, Part::Total, None) => t.remove_track_total(),
+        (Place::Disc, Part::Total, None) => t.remove_disk_total(),
+        // Removing the number alone keeps the total (lofty removes both).
+        (Place::Track, Part::Number, None) => match t.track_total().filter(|n| *n > 0) {
+            Some(_) => t.set_track(0),
+            None => t.remove_track(),
+        },
+        (Place::Disc, Part::Number, None) => match t.disk_total().filter(|n| *n > 0) {
+            Some(_) => t.set_disk(0),
+            None => t.remove_disk(),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vals(v: &[&str]) -> Vec<String> {
+        v.iter().map(|v| (*v).to_owned()).collect()
+    }
+
+    /// A value of each field's kind.
+    fn sample(field: TagField) -> Vec<String> {
+        match field.kind() {
+            TagKind::Text => vals(&["Árbol ♪"]),
+            TagKind::Texts => vals(&["one", "two"]),
+            TagKind::Number => vals(&["7"]),
+            TagKind::Date => vals(&["2007-11-05"]),
+            TagKind::Year => vals(&["2007"]),
+            TagKind::Uuid => vals(&["5b11f4ce-a62d-471e-81fc-a69a8278c7da"]),
+            TagKind::Uuids => vals(&["5b11f4ce-a62d-471e-81fc-a69a8278c7da", "11111111-1111-4111-8111-111111111111"]),
+            TagKind::Isrcs => vals(&["GBBKS0700586"]),
+            TagKind::Flag => vals(&["1"]),
+        }
+    }
+
+    #[test]
+    fn every_field_reads_back_and_goes_in_every_format() {
+        for empty in [
+            NativeTags::Id3(Id3v2Tag::default()),
+            NativeTags::Vorbis(VorbisComments::default()),
+            NativeTags::Mp4(Ilst::default()),
+        ] {
+            let mut t = empty;
+            for &f in TagField::ALL {
+                t.set(f, &sample(f)).unwrap();
+            }
+            for &f in TagField::ALL {
+                assert_eq!(t.get(f), sample(f), "{f} in {:?}", t.format());
+            }
+            for &f in TagField::ALL {
+                t.set(f, &[]).unwrap();
+                assert_eq!(t.get(f), Vec::<String>::new(), "{f} removed from {:?}", t.format());
+            }
+        }
+    }
+
+    #[test]
+    fn a_vorbis_comment_keeps_its_place_and_spelling() {
+        let mut t = VorbisComments::default();
+        for (k, v) in [("artist", "old"), ("spotifyid", "x"), ("artist", "older"), ("TRACKNUMBER", "3/12")] {
+            t.push(k.into(), v.into());
+        }
+        let mut t = NativeTags::Vorbis(t);
+        t.set(TagField::Artist, &vals(&["new"])).unwrap();
+        assert_eq!((t.get(TagField::TrackNumber), t.get(TagField::TrackTotal)), (vals(&["3"]), vals(&["12"])));
+        t.set(TagField::TrackNumber, &vals(&["4"])).unwrap();
+        let NativeTags::Vorbis(v) = &t else { panic!("vorbis") };
+        let items: Vec<_> = v.items().collect();
+        assert_eq!(items, [("artist", "new"), ("spotifyid", "x"), ("TRACKNUMBER", "4"), ("TRACKTOTAL", "12")]);
+    }
+
+    #[test]
+    fn an_id3_total_keeps_the_number() {
+        let mut t = NativeTags::Id3(Id3v2Tag::default());
+        t.set(TagField::TrackNumber, &vals(&["3"])).unwrap();
+        t.set(TagField::TrackTotal, &vals(&["12"])).unwrap();
+        assert_eq!(t.get(TagField::TrackNumber), vals(&["3"]));
+        t.set(TagField::TrackNumber, &[]).unwrap();
+        assert_eq!(t.get(TagField::TrackTotal), vals(&["12"]));
+    }
+}

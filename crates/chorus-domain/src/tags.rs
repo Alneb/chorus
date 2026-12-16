@@ -1,0 +1,404 @@
+//! The tags chorus can write into a file, and where each one lives in each tag format
+//! (docs/design/TAGS-AND-RENAMER.md §The mapping). Picard's names throughout, so other programs
+//! read them back. One exhaustive table: a field can't be added without saying where it goes.
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::id::Isrc;
+use crate::release::PartialDate;
+
+/// The tag formats chorus writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TagFormat {
+    /// `ID3v2`, always written as 2.4 (MP3, WAV, AIFF).
+    Id3,
+    /// Vorbis comments (FLAC, Ogg Vorbis, Opus).
+    Vorbis,
+    /// iTunes atoms (MP4, M4A).
+    Mp4,
+}
+
+crate::wire_enum! {
+    /// One field of a file's tags.
+    pub enum TagField {
+        Title = "title",
+        TitleSort = "title_sort",
+        /// The credit as printed.
+        Artist = "artist",
+        /// The credited names, one value each.
+        Artists = "artists",
+        ArtistSort = "artist_sort",
+        Album = "album",
+        AlbumSort = "album_sort",
+        AlbumArtist = "album_artist",
+        AlbumArtistSort = "album_artist_sort",
+        TrackNumber = "track_number",
+        TrackTotal = "track_total",
+        DiscNumber = "disc_number",
+        DiscTotal = "disc_total",
+        DiscSubtitle = "disc_subtitle",
+        Date = "date",
+        OriginalDate = "original_date",
+        OriginalYear = "original_year",
+        ReleaseType = "release_type",
+        ReleaseStatus = "release_status",
+        ReleaseCountry = "release_country",
+        Media = "media",
+        Label = "label",
+        CatalogNumber = "catalog_number",
+        Barcode = "barcode",
+        Isrc = "isrc",
+        Script = "script",
+        Language = "language",
+        Composer = "composer",
+        Lyricist = "lyricist",
+        Conductor = "conductor",
+        Remixer = "remixer",
+        Grouping = "grouping",
+        Genre = "genre",
+        Mood = "mood",
+        Bpm = "bpm",
+        Key = "key",
+        Compilation = "compilation",
+        Comment = "comment",
+        Copyright = "copyright",
+        EncodedBy = "encoded_by",
+        RecordingMbid = "recording_mbid",
+        TrackMbid = "track_mbid",
+        ReleaseMbid = "release_mbid",
+        ReleaseGroupMbid = "release_group_mbid",
+        ArtistMbids = "artist_mbids",
+        AlbumArtistMbids = "album_artist_mbids",
+        WorkMbids = "work_mbids",
+        /// chorus's own id of the song, so a file moved outside chorus is followed by it.
+        ChorusRecording = "chorus_recording",
+    }
+}
+
+/// What a field's values look like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TagKind {
+    Text,
+    /// Several values.
+    Texts,
+    Number,
+    Date,
+    Year,
+    Uuid,
+    Uuids,
+    Isrcs,
+    Flag,
+}
+
+/// The two counted places a track has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Track,
+    Disc,
+}
+
+/// A number, or of how many.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Number,
+    Total,
+}
+
+/// Where a field lives in one format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeKey {
+    /// An `ID3v2` text frame.
+    Frame(&'static str),
+    /// An `ID3v2` `TXXX` frame with this description.
+    UserText(&'static str),
+    /// An `ID3v2` `UFID` frame with this owner.
+    FileId(&'static str),
+    /// The `ID3v2` `COMM` frame without a description.
+    CommentFrame,
+    /// A Vorbis comment.
+    Vorbis(&'static str),
+    /// An MP4 atom's four-character code.
+    Atom([u8; 4]),
+    /// An MP4 `----` item: its mean and name.
+    Freeform(&'static str, &'static str),
+    /// A number and its total kept as one value in some formats (`TRCK` "3/12", `trkn`).
+    Position(Place, Part),
+}
+
+/// The mean of the freeform atoms every tagger uses.
+const ITUNES: &str = "com.apple.iTunes";
+/// Who issues MusicBrainz's `UFID`.
+const MB_OWNER: &str = "http://musicbrainz.org";
+
+struct Spec(TagKind, NativeKey, &'static str, NativeKey);
+
+impl TagField {
+    /// (values, ID3, Vorbis comment, MP4). A position has no Vorbis name here: see [`Place`].
+    const fn spec(self) -> Spec {
+        use NativeKey::{Atom, CommentFrame, FileId, Frame, Freeform, Position, UserText};
+        use TagKind::{Date, Flag, Isrcs, Number, Text, Texts, Uuid, Uuids, Year};
+        const fn free(name: &'static str) -> NativeKey {
+            Freeform(ITUNES, name)
+        }
+        const fn at(place: Place, part: Part) -> Spec {
+            Spec(Number, Position(place, part), "", Position(place, part))
+        }
+        match self {
+            Self::Title => Spec(Text, Frame("TIT2"), "TITLE", Atom(*b"\xa9nam")),
+            Self::TitleSort => Spec(Text, Frame("TSOT"), "TITLESORT", Atom(*b"sonm")),
+            Self::Artist => Spec(Text, Frame("TPE1"), "ARTIST", Atom(*b"\xa9ART")),
+            Self::Artists => Spec(Texts, UserText("ARTISTS"), "ARTISTS", free("ARTISTS")),
+            Self::ArtistSort => Spec(Text, Frame("TSOP"), "ARTISTSORT", Atom(*b"soar")),
+            Self::Album => Spec(Text, Frame("TALB"), "ALBUM", Atom(*b"\xa9alb")),
+            Self::AlbumSort => Spec(Text, Frame("TSOA"), "ALBUMSORT", Atom(*b"soal")),
+            Self::AlbumArtist => Spec(Text, Frame("TPE2"), "ALBUMARTIST", Atom(*b"aART")),
+            Self::AlbumArtistSort => Spec(Text, Frame("TSO2"), "ALBUMARTISTSORT", Atom(*b"soaa")),
+            Self::TrackNumber => at(Place::Track, Part::Number),
+            Self::TrackTotal => at(Place::Track, Part::Total),
+            Self::DiscNumber => at(Place::Disc, Part::Number),
+            Self::DiscTotal => at(Place::Disc, Part::Total),
+            Self::DiscSubtitle => Spec(Text, Frame("TSST"), "DISCSUBTITLE", free("DISCSUBTITLE")),
+            Self::Date => Spec(Date, Frame("TDRC"), "DATE", Atom(*b"\xa9day")),
+            Self::OriginalDate => Spec(Date, Frame("TDOR"), "ORIGINALDATE", free("ORIGINALDATE")),
+            Self::OriginalYear => Spec(Year, UserText("originalyear"), "ORIGINALYEAR", free("ORIGINALYEAR")),
+            Self::ReleaseType => {
+                Spec(Texts, UserText("MusicBrainz Album Type"), "RELEASETYPE", free("MusicBrainz Album Type"))
+            }
+            Self::ReleaseStatus => {
+                Spec(Text, UserText("MusicBrainz Album Status"), "RELEASESTATUS", free("MusicBrainz Album Status"))
+            }
+            Self::ReleaseCountry => Spec(
+                Text,
+                UserText("MusicBrainz Album Release Country"),
+                "RELEASECOUNTRY",
+                free("MusicBrainz Album Release Country"),
+            ),
+            Self::Media => Spec(Text, Frame("TMED"), "MEDIA", free("MEDIA")),
+            Self::Label => Spec(Texts, Frame("TPUB"), "LABEL", free("LABEL")),
+            Self::CatalogNumber => Spec(Texts, UserText("CATALOGNUMBER"), "CATALOGNUMBER", free("CATALOGNUMBER")),
+            Self::Barcode => Spec(Text, UserText("BARCODE"), "BARCODE", free("BARCODE")),
+            Self::Isrc => Spec(Isrcs, Frame("TSRC"), "ISRC", free("ISRC")),
+            Self::Script => Spec(Text, UserText("SCRIPT"), "SCRIPT", free("SCRIPT")),
+            Self::Language => Spec(Text, Frame("TLAN"), "LANGUAGE", free("LANGUAGE")),
+            Self::Composer => Spec(Texts, Frame("TCOM"), "COMPOSER", Atom(*b"\xa9wrt")),
+            Self::Lyricist => Spec(Texts, Frame("TEXT"), "LYRICIST", free("LYRICIST")),
+            Self::Conductor => Spec(Texts, Frame("TPE3"), "CONDUCTOR", free("CONDUCTOR")),
+            Self::Remixer => Spec(Texts, Frame("TPE4"), "REMIXER", free("REMIXER")),
+            Self::Grouping => Spec(Text, Frame("TIT1"), "GROUPING", Atom(*b"\xa9grp")),
+            Self::Genre => Spec(Texts, Frame("TCON"), "GENRE", Atom(*b"\xa9gen")),
+            Self::Mood => Spec(Text, Frame("TMOO"), "MOOD", free("MOOD")),
+            Self::Bpm => Spec(Number, Frame("TBPM"), "BPM", Atom(*b"tmpo")),
+            Self::Key => Spec(Text, Frame("TKEY"), "KEY", free("initialkey")),
+            Self::Compilation => Spec(Flag, Frame("TCMP"), "COMPILATION", Atom(*b"cpil")),
+            Self::Comment => Spec(Text, CommentFrame, "COMMENT", Atom(*b"\xa9cmt")),
+            Self::Copyright => Spec(Text, Frame("TCOP"), "COPYRIGHT", Atom(*b"cprt")),
+            Self::EncodedBy => Spec(Text, Frame("TENC"), "ENCODEDBY", Atom(*b"\xa9too")),
+            Self::RecordingMbid => Spec(Uuid, FileId(MB_OWNER), "MUSICBRAINZ_TRACKID", free("MusicBrainz Track Id")),
+            Self::TrackMbid => Spec(
+                Uuid,
+                UserText("MusicBrainz Release Track Id"),
+                "MUSICBRAINZ_RELEASETRACKID",
+                free("MusicBrainz Release Track Id"),
+            ),
+            Self::ReleaseMbid => {
+                Spec(Uuid, UserText("MusicBrainz Album Id"), "MUSICBRAINZ_ALBUMID", free("MusicBrainz Album Id"))
+            }
+            Self::ReleaseGroupMbid => Spec(
+                Uuid,
+                UserText("MusicBrainz Release Group Id"),
+                "MUSICBRAINZ_RELEASEGROUPID",
+                free("MusicBrainz Release Group Id"),
+            ),
+            Self::ArtistMbids => {
+                Spec(Uuids, UserText("MusicBrainz Artist Id"), "MUSICBRAINZ_ARTISTID", free("MusicBrainz Artist Id"))
+            }
+            Self::AlbumArtistMbids => Spec(
+                Uuids,
+                UserText("MusicBrainz Album Artist Id"),
+                "MUSICBRAINZ_ALBUMARTISTID",
+                free("MusicBrainz Album Artist Id"),
+            ),
+            Self::WorkMbids => {
+                Spec(Uuids, UserText("MusicBrainz Work Id"), "MUSICBRAINZ_WORKID", free("MusicBrainz Work Id"))
+            }
+            Self::ChorusRecording => Spec(
+                Uuid,
+                UserText("CHORUS_RECORDING_ID"),
+                "CHORUS_RECORDING_ID",
+                Freeform("org.chorus", "recording_id"),
+            ),
+        }
+    }
+
+    pub const fn kind(self) -> TagKind {
+        self.spec().0
+    }
+
+    /// Where the field lives in `format`.
+    pub const fn native(self, format: TagFormat) -> NativeKey {
+        let Spec(_, id3, vorbis, mp4) = self.spec();
+        match format {
+            TagFormat::Id3 => id3,
+            TagFormat::Mp4 => mp4,
+            // A position is the same question in every format.
+            TagFormat::Vorbis => match id3 {
+                NativeKey::Position(..) => id3,
+                _ => NativeKey::Vorbis(vorbis),
+            },
+        }
+    }
+
+    /// Values a person or the library gives, as they are written: trimmed, blanks left out (no
+    /// value removes the field).
+    ///
+    /// # Errors
+    /// A value that isn't of the field's kind, or several for a field that holds one.
+    pub fn check(self, values: &[String]) -> Result<Vec<String>, BadTag> {
+        let values: Vec<String> = values.iter().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()).collect();
+        let bad = |why| BadTag { field: self, why };
+        // A NUL separates values in ID3: one inside a value would make two.
+        if values.iter().any(|v| v.contains('\0')) {
+            return Err(bad("a value can't hold a NUL character"));
+        }
+        let many = matches!(self.kind(), TagKind::Texts | TagKind::Uuids | TagKind::Isrcs);
+        if values.len() > 1 && !many {
+            return Err(bad("holds one value"));
+        }
+        let every = |ok: fn(&str) -> bool| values.iter().all(|v| ok(v));
+        let (ok, why) = match self.kind() {
+            TagKind::Text | TagKind::Texts => (true, ""),
+            TagKind::Number => (every(|v| v.parse::<u16>().is_ok()), "takes a number"),
+            TagKind::Date => (
+                every(|v| PartialDate::parse(v).is_some_and(|d| d.to_string() == v)),
+                "takes YYYY, YYYY-MM or YYYY-MM-DD",
+            ),
+            TagKind::Year => (every(|v| v.len() == 4 && v.parse::<u16>().is_ok()), "takes a year"),
+            TagKind::Uuid | TagKind::Uuids => (every(|v| uuid::Uuid::parse_str(v).is_ok()), "takes a uuid"),
+            TagKind::Isrcs => (every(|v| Isrc::parse(v).is_ok()), "takes an ISRC"),
+            TagKind::Flag => (every(|v| v == "1"), "takes 1, or nothing"),
+        };
+        if ok { Ok(values) } else { Err(bad(why)) }
+    }
+}
+
+/// One field of one file: what it holds, and what it will.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TagChange {
+    pub field: TagField,
+    /// Empty: the field isn't there.
+    pub before: Vec<String>,
+    /// Empty: the field goes.
+    pub after: Vec<String>,
+}
+
+/// A value a field can't take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("{field} {why}")]
+pub struct BadTag {
+    pub field: TagField,
+    pub why: &'static str,
+}
+
+impl Place {
+    /// The Vorbis names: the number, the total, and the other spelling of the total.
+    pub const fn vorbis(self) -> [&'static str; 3] {
+        match self {
+            Self::Track => ["TRACKNUMBER", "TRACKTOTAL", "TOTALTRACKS"],
+            Self::Disc => ["DISCNUMBER", "DISCTOTAL", "TOTALDISCS"],
+        }
+    }
+
+    pub const fn frame(self) -> &'static str {
+        match self {
+            Self::Track => "TRCK",
+            Self::Disc => "TPOS",
+        }
+    }
+
+    pub const fn atom(self) -> [u8; 4] {
+        match self {
+            Self::Track => *b"trkn",
+            Self::Disc => *b"disk",
+        }
+    }
+}
+
+impl NativeKey {
+    /// Whether an item of the raw tags (`file_tags`: its key and description) is this one.
+    pub fn is(self, format: TagFormat, key: &str, desc: Option<&str>) -> bool {
+        let code = |c: [u8; 4]| key.chars().eq(c.iter().map(|&b| char::from(b)));
+        match self {
+            Self::Frame(id) => key == id,
+            Self::UserText(d) => key == "TXXX" && desc.is_some_and(|x| x.eq_ignore_ascii_case(d)),
+            Self::FileId(owner) => key == "UFID" && desc == Some(owner),
+            Self::CommentFrame => key == "COMM" && desc.is_none(),
+            Self::Vorbis(name) => key.eq_ignore_ascii_case(name),
+            Self::Atom(c) => code(c),
+            Self::Freeform(mean, name) => key
+                .strip_prefix("----:")
+                .and_then(|k| k.strip_prefix(mean))
+                .and_then(|k| k.strip_prefix(':'))
+                .is_some_and(|n| n.eq_ignore_ascii_case(name)),
+            Self::Position(place, _) => match format {
+                TagFormat::Id3 => key == place.frame(),
+                TagFormat::Vorbis => place.vorbis().iter().any(|n| key.eq_ignore_ascii_case(n)),
+                TagFormat::Mp4 => code(place.atom()),
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(field: TagField, values: &[&str]) -> Result<Vec<String>, BadTag> {
+        field.check(&values.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>())
+    }
+
+    /// Two fields in one place would overwrite each other.
+    #[test]
+    fn no_two_fields_share_a_place() {
+        for format in [TagFormat::Id3, TagFormat::Vorbis, TagFormat::Mp4] {
+            for (i, a) in TagField::ALL.iter().enumerate() {
+                for b in &TagField::ALL[i + 1..] {
+                    assert_ne!(a.native(format), b.native(format), "{a} and {b} in {format:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn values_are_checked_by_kind() {
+        assert_eq!(check(TagField::Title, &[" Archangel "]).unwrap(), ["Archangel"]);
+        assert_eq!(check(TagField::Title, &["", " "]).unwrap(), Vec::<String>::new(), "nothing: the field goes");
+        assert!(check(TagField::Title, &["a", "b"]).is_err());
+        assert_eq!(check(TagField::Artists, &["a", "b"]).unwrap().len(), 2);
+        assert!(check(TagField::Artists, &["a\0b"]).is_err());
+        for (field, good, bad) in [
+            (TagField::TrackNumber, "3", "3/12"),
+            (TagField::Date, "2007-11-05", "5/11/2007"),
+            (TagField::Date, "2007", "2007-13"),
+            (TagField::OriginalYear, "2007", "07"),
+            (TagField::Compilation, "1", "yes"),
+            (TagField::ReleaseMbid, "5b11f4ce-a62d-471e-81fc-a69a8278c7da", "5b11"),
+        ] {
+            assert!(check(field, &[good]).is_ok(), "{field} {good}");
+            assert!(check(field, &[bad]).is_err(), "{field} {bad}");
+        }
+    }
+
+    #[test]
+    fn raw_items_are_recognised() {
+        let of = |f: TagField, format, key: &str, desc| f.native(format).is(format, key, desc);
+        assert!(of(TagField::Title, TagFormat::Mp4, "©nam", None));
+        assert!(of(TagField::Artist, TagFormat::Vorbis, "artist", None), "any spelling");
+        assert!(of(TagField::Barcode, TagFormat::Id3, "TXXX", Some("barcode")));
+        assert!(!of(TagField::Barcode, TagFormat::Id3, "TXXX", Some("spotifyid")));
+        assert!(of(TagField::TrackTotal, TagFormat::Vorbis, "TOTALTRACKS", None));
+        assert!(of(TagField::Media, TagFormat::Mp4, "----:com.apple.iTunes:MEDIA", None));
+        assert!(!of(TagField::Comment, TagFormat::Id3, "COMM", Some("iTunNORM")));
+    }
+}

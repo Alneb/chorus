@@ -92,6 +92,7 @@ wire_enum_schema!(
     crate::link::StreamLookup,
     crate::link::TextState,
     crate::source::Source,
+    crate::tags::TagField,
     crate::genre::TagSource,
     crate::matching::MatchQuality,
     crate::like::Feeling,

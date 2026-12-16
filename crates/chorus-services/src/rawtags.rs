@@ -302,6 +302,7 @@ fn id3v2(raw: &mut RawTags, t: &Id3v2Tag) {
                 let lang = String::from_utf8_lossy(&f.language).into_owned();
                 items.push(id, Some(&f.description), Some(lang), Some(&f.content));
             }
+            Frame::Timestamp(f) => items.text(id, &f.timestamp.to_string()),
             Frame::Url(f) => items.text(id, f.url()),
             Frame::UserUrl(f) => items.push(id, Some(&f.description), None, Some(&f.content)),
             Frame::KeyValue(f) => {

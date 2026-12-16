@@ -45,7 +45,7 @@ jobs:
           rustup target add aarch64-linux-android
           cargo install tauri-cli --version "2.11.2" --locked
       # The app's build on main (app.yml) keeps them: Maven refused a release's downloads with "too many
-      # requests" (0.0.4, 2026-12-16).
+      # requests" (0.0.4, 2026-12-16). They are the debug build's: the release asks for a few more.
       - name: Gradle's downloads
         uses: actions/cache/restore@v6
         with:
@@ -60,7 +60,15 @@ jobs:
           CHORUS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           CHORUS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'chorus' }}
           CHORUS_APP_VERSION: ${{ inputs.version }}
-        run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/chorus/build.sh --release aarch64
+        # Maven refuses a runner now and then (0.0.4 and 0.0.6): what was fetched stays, so a later try
+        # needs less. An error of ours fails the same way each time, some minutes later.
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          for pause in 60 180 300 0; do
+            if bash apps/chorus/build.sh --release aarch64; then exit 0; fi
+            [ "$pause" = 0 ] || { echo "::warning::the build failed; trying again in $pause s"; sleep "$pause"; }
+          done
+          exit 1
       - name: Check the signature
         run: |
           apk=$(find apps/chorus/gen/android/app/build/outputs/apk -name '*.apk' | head -1)

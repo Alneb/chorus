@@ -30,7 +30,7 @@ use chorus_store::{Desired, NewEntry, PlaylistFileRow, Store, StoreError};
 
 use super::places::Places;
 use super::{Doc, DocEntry, Format};
-use crate::library_writes::{LibraryWrite, permit};
+use crate::library_writes::{self, LibraryWrite, permit};
 use crate::scrobble::ScrobbleError;
 use crate::scrobble::resolve::FindCache;
 
@@ -290,14 +290,13 @@ async fn read_if_exists(abs: &Path) -> Result<Option<Vec<u8>>, SyncError> {
 }
 
 /// Write beside the target and rename over it: a reader sees the old file or the new one.
-async fn write_atomic(_: &LibraryWrite, abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
+async fn write_atomic(permit: &LibraryWrite, abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
     let dir = abs.parent().unwrap_or(Path::new("."));
     tokio::fs::create_dir_all(dir).await.map_err(io(dir))?;
     let name = abs.file_name().map_or_else(Default::default, |n| n.to_string_lossy().into_owned());
     let tmp = dir.join(format!(".{name}.chorus-tmp"));
     tokio::fs::write(&tmp, bytes).await.map_err(io(&tmp))?;
-    tokio::fs::rename(&tmp, abs).await.map_err(io(abs))?;
-    Ok(())
+    library_writes::replace(permit, &tmp, abs).await.map_err(io(abs))
 }
 
 /// Delete a file chorus wrote, only if it still holds what chorus wrote.

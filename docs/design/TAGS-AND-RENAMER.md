@@ -1,6 +1,6 @@
 # Tag writer, renamer and folder reorganiser
 
-**Status: design (session 013), nothing built.** Umbrella gaps: the tagger [G-134] and the
+**Status: design (session 013). Built (session 020): the tag table and the safe write of one file (`chorus_domain::tags`, `chorus-services/src/library_files/`); nothing calls it yet.** Umbrella gaps: the tagger [G-134] and the
 library reorganisation [G-135]; this document's own gaps are G-190–G-199 (§Build plan). Prior art
 and the measurements behind the defaults: [research/15](../research/15-tag-writing-renaming.md).
 

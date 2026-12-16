@@ -58,9 +58,9 @@ would belong to.
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
-| E: clean and complete (M4 + M5) | 12 | 7 | 41 | 60 |
+| E: clean and complete (M4 + M5) | 12 | 9 | 39 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 5 | 34 | 43 |
-| **all** | 123 | 63 | 159 | 345 |
+| **all** | 123 | 65 | 157 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -68,7 +68,7 @@ would belong to.
 | M2 | 11 | 1 | 12 | 24 |
 | M3 | 36 | 15 | 10 | 61 |
 | M4 | 14 | 9 | 23 | 46 |
-| M5 | 2 | 0 | 18 | 20 |
+| M5 | 2 | 2 | 16 | 20 |
 | M6 | 16 | 10 | 22 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 16 | 26 | 59 |
@@ -226,8 +226,8 @@ would belong to.
 | G-156 | done | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) **Done (session 017):** `chorusd shuffle-metrics --user NAME [--runs N] [--seed S]` (read-only) over `chorus_domain::shuffle::metrics`; on a scan of the owner's library it reproduces the Python simulation's numbers (SHUFFLE.md §Measured). | [SHUFFLE](design/SHUFFLE.md) |
 | G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-158 | done | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) **Built (session 016):** client-core `imports` (`files_at`: a file or a folder's visible files, the 1 GiB limit checked first; `import_line`/`import_detail`; `step_format`), TUI `imports.rs` + `overlay::imports` from Settings (← → format, path box with paste, re-read every 2 s while running), render test `mix_and_imports` | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-190 | missing | M5 | E | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write over lofty that keeps every unplanned item An unfinished start, never compiled, is on the local branch `metadata-wip` (2026-12-14): finish it here rather than merge it. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-191 | missing | M5 | E | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory fsync; one shared `replace_atomic` that the playlist mirror uses too (it has no fsync today) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-190 | partial | M5 | E | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write over lofty that keeps every unplanned item An unfinished start, never compiled, is on the local branch `metadata-wip` (2026-12-14): finish it here rather than merge it. **Built (2026-12-16), no way to ask for it yet:** `chorus_domain::tags` (the table) and `library_files/native.rs`, for FLAC, MP3, WAV, AIFF, Opus, Ogg and MP4. Left: APE, credit roles, loudness and cover fields | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-191 | partial | M5 | E | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory fsync; one shared `replace_atomic` that the playlist mirror uses too (it has no fsync today) **Built (2026-12-16):** `library_files/rewrite.rs` and `library_writes::replace`, tested on real files of five formats. Left: the free-space check before the copy | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-192 | missing | M5 | E | The library-op intent log (`library_op`, `library_op_item`), start-up crash recovery, `tag_write` journal events and their undo (all-or-nothing check, `?files=` for a part) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-193 | missing | M5 | E | Path templates: the typed grammar (rules, fields, filters, optional groups), sanitiser profiles, saved named templates, the default that reproduces the owner's layout, and its regression test (≥ 2,336 of 2,738 files) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-194 | missing | M5 | E | Renamer/reorganiser: move planner and dry-run preview with typed refusals, ordering, sidecars (`.lrc`, covers), chorus' playlist rewrites, apply as `file_move` events with file rows updated in place, cross-device moves, undo, the per-directory scan lock (only chorus' own playlist files are rewritten; imported ones never, owner 2026-12-11) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
