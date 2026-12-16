@@ -1,4 +1,4 @@
-//! Layer parity, API ↔ wire (docs/design/API-FINISH.md §The layer parity check). Every schema
+//! Layer parity, API ↔ wire (docs/history/API-FINISH.md §The layer parity check). Every schema
 //! the OpenAPI document names is declared in `chorus-wire` (the DTOs every client shares) or in
 //! `chorus-domain` (ids and enums that cross the wire as they are): a type declared only in
 //! `chorus-api` would reach the web client's generated types but not client-core's, and the two

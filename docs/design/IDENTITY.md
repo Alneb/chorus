@@ -1,6 +1,6 @@
 # Identity: one song, one album, one artist, however many copies and names
 
-**Status:** mostly implemented (A1–A6, sessions 005–009). This started as a proposal (session 005, 2026-12-09) from the owner's request below. The design was then corrected by the prior-art survey ([research/09](../research/09-identity-prior-art.md)) and turned into the base schema ([REFACTOR-base-schema.md](../REFACTOR-base-schema.md)), whose §13 corrections are applied here. Each section below says what is **built**, what is **tables only** (the schema is ready, nothing fills it yet) and what is **design only**. The store side, in detail: [STORE.md](STORE.md) §"Identity from tags, and merging" and §"The journal".
+**Status:** mostly implemented (A1–A6, sessions 005–009). This started as a proposal (session 005, 2026-12-09) from the owner's request below. The design was then corrected by the prior-art survey ([research/09](../research/09-identity-prior-art.md)) and turned into the base schema ([REFACTOR-base-schema.md](../history/REFACTOR-base-schema.md)), whose §13 corrections are applied here. Each section below says what is **built**, what is **tables only** (the schema is ready, nothing fills it yet) and what is **design only**. The store side, in detail: [STORE.md](STORE.md) §"Identity from tags, and merging" and §"The journal".
 
 ## The owner's request
 > "same songs, same albums, but different formats should be the same song, with a format selector on the UI, or automatic: the original ripped FLAC, a transcoded Opus, and a downloaded Opus from Spotify or YouTube. Detect different releases of the same album and group them together. Be smart about artists: group them, no duplicates. Relations between artists: A Silver Mt. Zion has a zillion slightly different names, and they are related to GY!BE and other spinoffs; Extremoduro, Robe, Extrechinato…"
@@ -117,20 +117,11 @@ What was missing when this proposal was written, and how it was solved:
 - **M5 (acquire and organise):** the learned scorer, automatic tag writes, the cleanup suggestion for old copies, the want-list from editions.
 - **M3/M6 clients:** the format selector in the UI, and the delivery setting per device (its schema is being added now).
 - **M9:** the family radio and family stats.
-- The schema needs no further change for any of these: the tables exist (§1–§5; [SCHEMA-AUDIT.md](SCHEMA-AUDIT.md)).
+- The schema needs no further change for any of these: the tables exist (§1–§5; [SCHEMA-AUDIT.md](../history/SCHEMA-AUDIT.md)).
 
-_Updated in session-005 — 2026-12-09 (proposal, from the owner's request)._
-_Updated in session-010 — 2026-12-10 (A7: marked what is built, tables only or design only; REFACTOR-base-schema.md §13's corrections applied; private host name removed)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
-_Updated in session-012 — 2026-12-11 (owner-request audit: old-copy cleanup tracked as G-135)._
 
 ## Gap found 2026-12-11
 The owned library is never matched to MusicBrainz: the scanner keeps the MBIDs and ISRCs the files
 already carry, and the MusicBrainz client only looks up listens the library can't link
 (SCROBBLES.md). Matching releases, recordings and artists of the library itself is [G-235].
-
-_Updated in session-013 — 2026-12-11 (G-235)._
-_Updated after session-017 — 2026-12-12 (fingerprints, moved files)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (`copy.service`: where a download came from)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._

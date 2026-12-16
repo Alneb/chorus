@@ -7,6 +7,8 @@ export interface Sections {
   queued: QueueEntry[];
   /** The rest of the list, in play order. */
   following: QueueEntry[];
+  /** With repeat on, the list from its start, up to the current song (a shuffled list mixes anew). */
+  again: QueueEntry[];
   /** What played before the current song, the last one last. */
   played: QueueEntry[];
   shuffled: boolean;
@@ -14,14 +16,17 @@ export interface Sections {
 }
 
 export function sections(queue: Schemas["QueueDto"] | undefined): Sections {
-  if (queue === undefined) return { queued: [], following: [], played: [], shuffled: false, repeat: "off" };
+  if (queue === undefined) return { queued: [], following: [], again: [], played: [], shuffled: false, repeat: "off" };
   const asked = new Set((queue.state?.user ?? []).map((e) => e.id));
-  const ahead = queue.entries.slice(queue.entries.findIndex((e) => e.id === queue.current) + 1);
+  const at = queue.entries.findIndex((e) => e.id === queue.current);
+  const ahead = queue.entries.slice(at + 1);
+  const shuffled = (queue.state?.shuffle ?? null) !== null;
   return {
     queued: ahead.filter((e) => asked.has(e.id)),
     following: ahead.filter((e) => !asked.has(e.id)),
+    again: queue.repeat === "all" && !shuffled ? queue.entries.slice(0, Math.max(0, at)) : [],
     played: (queue.state?.history ?? []).map((p) => p.entry),
-    shuffled: (queue.state?.shuffle ?? null) !== null,
+    shuffled,
     repeat: queue.repeat,
   };
 }

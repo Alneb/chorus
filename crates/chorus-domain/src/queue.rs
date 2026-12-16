@@ -182,6 +182,15 @@ pub enum QueueOp {
         after: EntryId,
         tracks: Vec<TrackUid>,
     },
+    /// Put tracks where the context's list has them, right before or after one of its entries, played
+    /// already or not: an album's song found while the album plays (owner, 2026-12-16). What plays
+    /// stays; one put before it comes round with repeat.
+    Fill {
+        tracks: Vec<TrackUid>,
+        beside: EntryId,
+        #[serde(default)]
+        after: bool,
+    },
     /// Remove entries, from either layer. If the current one goes, what would play next starts.
     Remove {
         entries: Vec<EntryId>,
@@ -502,6 +511,7 @@ impl Queue {
             QueueOp::Append { tracks } => self.queue(self.user.len(), &tracks, facts)?,
             QueueOp::PlayNext { tracks } => self.queue(0, &tracks, facts)?,
             QueueOp::Insert { after, tracks } => self.insert(after, &tracks)?,
+            QueueOp::Fill { tracks, beside, after } => self.fill(&tracks, beside, after)?,
             QueueOp::Remove { entries } => self.remove(&entries, facts)?,
             QueueOp::Move { entry, before } => self.move_entry(entry, before)?,
             QueueOp::Arrange { entries, beside, after } => self.arrange(&entries, beside, after)?,

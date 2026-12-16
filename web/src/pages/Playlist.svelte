@@ -9,7 +9,8 @@
   import { player } from "../lib/player";
   import { add, editable, find, match, move } from "../lib/playlists";
   import { openMenu } from "../lib/ui/actions";
-  import DownloadAll from "../lib/ui/DownloadAll.svelte";
+  import { download, ownable } from "../lib/downloads";
+  import Fetch from "../lib/ui/Fetch.svelte";
   import { songDrop } from "../lib/ui/drag.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { sharing } from "../lib/ui/sharing.svelte";
@@ -138,7 +139,7 @@
           <Icon name="shuffle" />Shuffle
         </button>
         <KeepHere kind="playlist" {id} title={p.name} />
-        <DownloadAll tracks={tracks} />
+        <Fetch title={p.name} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
       {/snippet}
       {#snippet views()}<SortBy view={{ playlist: id }} />{/snippet}

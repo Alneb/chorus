@@ -1,0 +1,116 @@
+//! Another service's row of the same song, when the one it plays from refuses (YouTube's bot check,
+//! a video taken down). Only a sure match plays in its place, and it keeps the place for a while:
+//! a player asks for a song's bytes in parts, and all must come from one recording.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef};
+use chorus_domain::stream_match::{SongOrigin, Wanted};
+use chorus_providers::stream::{Kinds, RemoteHit, StreamError};
+
+use super::Discover;
+use super::identify::{Identified, judge};
+
+/// Longer than any one song plays with a few pauses.
+const KEEPS_FOR: Duration = Duration::from_secs(3 * 3600);
+/// Somebody waits for the song.
+const DEADLINE: Duration = Duration::from_secs(5);
+const ROWS: u8 = 10;
+
+/// The song somebody wants to hear.
+#[derive(Debug, Clone, Copy)]
+pub struct Song<'a> {
+    pub title: &'a str,
+    pub artist: &'a str,
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct StandIns(Mutex<HashMap<StreamRef, (StreamRef, Instant)>>);
+
+impl StandIns {
+    fn get(&self, of: &StreamRef) -> Option<StreamRef> {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|_, (_, since)| since.elapsed() < KEEPS_FOR);
+        all.get(of).map(|(s, _)| s.clone())
+    }
+
+    fn put(&self, of: StreamRef, by: StreamRef) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(of, (by, Instant::now()));
+    }
+}
+
+/// The two YouTubes are one service: what one refuses the other does too.
+const fn house(p: ProviderId) -> ProviderId {
+    match p {
+        ProviderId::YtMusic => ProviderId::YouTube,
+        p => p,
+    }
+}
+
+/// Whether another service can help: not when the request itself was wrong.
+pub const fn helps(e: &StreamError) -> bool {
+    !matches!(e, StreamError::BadRequest(_) | StreamError::Unsupported(..))
+}
+
+impl Discover {
+    /// What plays in `stream`'s place now.
+    pub fn stand_in(&self, stream: &StreamRef) -> Option<StreamRef> {
+        self.inner.stand_ins.get(stream)
+    }
+
+    /// Look for `song` at the services other than the one that refused `stream`.
+    pub async fn find_stand_in(&self, stream: &StreamRef, song: Song<'_>) -> Option<StreamRef> {
+        let wanted = Wanted {
+            title: song.title,
+            artist: song.artist,
+            album: None,
+            duration_ms: song.duration_ms,
+            origin: SongOrigin::Release,
+        };
+        // Without its length another recording of it can't be told apart.
+        wanted.duration_ms?;
+        let words = format!("{} {}", song.artist, song.title);
+        let answer = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await.ok()?;
+        let others: Vec<RemoteHit> =
+            answer.hits.into_iter().filter(|h| house(h.target.provider()) != house(stream.provider())).collect();
+        let Identified::Sure(hit) = judge(&wanted, &others) else { return None };
+        let RemoteRef::Track { stream: by, .. } = hit.target else { return None };
+        self.inner.stand_ins.put(stream.clone(), by.clone());
+        Some(by)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use chorus_domain::stream::TrackKind;
+    use chorus_providers::stream::canned::Canned;
+
+    use super::*;
+
+    const fn song(ms: u64) -> Song<'static> {
+        Song { title: "Karma Police", artist: "Radiohead", duration_ms: Some(ms) }
+    }
+
+    #[tokio::test]
+    async fn another_service_plays_the_same_recording_and_keeps_its_place() {
+        let youtube = Canned::ytmusic(&[("4IJI6soiQhI", "Karma Police", "Radiohead", 264)]);
+        let mut cloud = youtube.clone();
+        cloud.id = ProviderId::SoundCloud;
+        let by = StreamRef::parse(ProviderId::SoundCloud, "12345").unwrap();
+        cloud.rows[0].target = RemoteRef::Track { stream: by.clone(), kind: TrackKind::Song };
+        let refused = StreamRef::parse(ProviderId::YouTube, "tIOBLlehkpA").unwrap();
+
+        let alone = Discover::new(vec![Arc::new(youtube.clone())], None);
+        assert_eq!(alone.find_stand_in(&refused, song(264_000)).await, None, "YouTube Music is YouTube");
+        let both = Discover::new(vec![Arc::new(youtube), Arc::new(cloud)], None);
+        assert_eq!(both.find_stand_in(&refused, song(400_000)).await, None, "another recording");
+        assert_eq!(both.stand_in(&refused), None);
+        assert_eq!(both.find_stand_in(&refused, song(264_500)).await, Some(by.clone()));
+        assert_eq!(both.stand_in(&refused), Some(by));
+    }
+}

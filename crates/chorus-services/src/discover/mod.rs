@@ -20,6 +20,7 @@ pub mod extractor_state;
 pub mod hits;
 pub mod identify;
 pub mod search;
+pub mod stand_in;
 pub mod stream_cache;
 
 use std::sync::{Arc, OnceLock};
@@ -81,6 +82,8 @@ struct Inner {
     downloads: crate::downloads::Board,
     /// The streams being fetched now, for the player's waiting words (`crate::stream_status`).
     streams: crate::stream_status::Board,
+    /// Other services' rows that play for refused ones.
+    stand_ins: stand_in::StandIns,
 }
 
 /// A provider's stream, kept on the way when this server keeps them.
@@ -177,6 +180,7 @@ impl Discover {
                 saves: Arc::default(),
                 downloads: crate::downloads::Board::default(),
                 streams: crate::stream_status::Board::default(),
+                stand_ins: stand_in::StandIns::default(),
             }),
         }
     }
@@ -255,6 +259,10 @@ impl Discover {
 
     /// The parts of a stream to skip while it plays (empty when no source knows any).
     pub async fn skips(&self, stream: &StreamRef) -> Result<Vec<SkipSegment>, StreamError> {
+        // They are the video's: another service's recording has none of its talk.
+        if self.stand_in(stream).is_some() {
+            return Ok(Vec::new());
+        }
         Ok(self.provider(stream.provider())?.resolve(stream).await?.skips)
     }
 

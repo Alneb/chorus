@@ -84,5 +84,3 @@ Unverified items are marked._
 - **Design:** the followed set (library + top listened artists) → poll LB daily → diff MusicBrainz weekly → dedup by release-group MBID → a playlist, the inbox, optional RSS.
 
 **Not verified:** the troi and Funkwhale LICENSE files, the AudioMuse model licence text, muspy's activity, Deezer's own docs.
-
-_Updated in session-001 — 2026-12-08._

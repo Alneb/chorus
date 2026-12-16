@@ -496,20 +496,7 @@ Registered in [GAPS.md](../GAPS.md), which has the details and what the code sho
 - Sorting is easy to find and the same in every list [G-320].
 - Tracks, copies, releases and recordings show their details (codec, bitrate, source) where one browses [G-321].
 
-_Updated in session-004 — 2026-12-09 (M3 design)._
-_Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
-_Updated in session-010 — 2026-12-10 (first usable slice: as built, prior art taken, tui-demo.sh)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-_Updated in session-012 — 2026-12-10 (TUI redesign: cover column, player bar, hints, popups, touch, explore, settings, MPRIS)._
-_Updated in session-012 — 2026-12-10 (cover column hides below 90 columns; `c` toggles it)._
-_Updated in session-012 — 2026-12-10 (the server side of "this device's quality": a device key may now set its own)._
-_Updated in session-012 — 2026-12-10 (cover art: Konsole sixel detection with reasons, timings, work limits, MPRIS art; lyrics and visualiser space on Now playing)._
-_Updated in session-012 — 2026-12-10 (synced lyrics on Now playing: follow rules, blank when none)._
-_Updated in session-012 — 2026-12-10 (the coverless albums: fixed on the server, COVER-ART.md)._
 
-_Updated in session-012 — 2026-12-11 (owner-request audit: the review inbox and editing views registered, G-132 and G-133; Enter on a track answered; the paused visualiser)._
-_Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
-_Updated in session-013 — 2026-12-11 (rate, star album, hide keys)._
 
 ## Owner requests after trying the TUI on ~/Music (2026-12-11)
 - **Now view and help** [G-222]: the title, artist and album appear three times (header, under
@@ -538,24 +525,3 @@ _Updated in session-013 — 2026-12-11 (rate, star album, hide keys)._
   (client-core `playing::shuffle_all`: one track per song, a `PlayContext` with
   `ContextRef::Library`, sampled down to the queue's 10 000 entries by the seed when larger).
 - **The library needs more control** [G-226]: filters and sort options on the Library view.
-
-_Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
-_Updated in session-013 — 2026-12-11 (G-222 Now view and help built; G-224 shuffle controls built)._
-
-_Updated in session-015 — 2026-12-11 (the TUI song page)._
-
-_Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215; listen imports G-158, library control G-226, play a mix G-259)._
-
-_Updated in session-017 — 2026-12-12 (scans, deleted imports, copy pins, lyrics by hand, the sleep timer)._
-_Updated in session-017 — 2026-12-12 (the Sources popup, G-304)._
-_Updated in session-017 — 2026-12-12 (play a chosen copy once, G-213)._
-_Updated in session-017 — 2026-12-12 (the Journal popup, G-132)._
-_Updated in session-017 — 2026-12-12 (source records and statuses, G-304; popup sizing; the Queue view's sections, G-154; edition pins and the copy preference, G-212)._
-_Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
-_Updated in session-017 — 2026-12-12 (Discover rows play)._
-_Updated after session-017 — 2026-12-13 (albums and artists in full)._
-_Updated after session-017 — 2026-12-12 (marked rows, G-091)._
-_Updated after session-017 — 2026-12-12 (owner requests, G-314–G-320)._
-_Updated after session-017 — 2026-12-12 (the Genres popup; composers)._
-_Updated after session-017 — 2026-12-12 (the information popup)._
-_Updated after session-017 — 2026-12-13 (the Discover home)._

@@ -129,6 +129,3 @@ and hurts where they *scan* (a playlist drawn as a scatter of covers failed thei
   - **Library:** artists → albums → tracks columns;
   - **Compact:** one dense list and a mini player;
   - **Curator:** inbox, discovery review and requests side by side.
-
-_Updated in session-001 — 2026-12-08._
-_Updated after session-017 — 2026-12-12 (partly replaced by WEB.md)._

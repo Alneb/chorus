@@ -893,12 +893,6 @@ plus the existing ones this plan schedules:
 
 _Written in session-016 — 2026-12-11 (MD0: the metadata brain, the code inventory on main, catalogue and discovery, the crate, claims and consensus, the rules, the discovery contract, MD1–MD8, questions)._
 
-_Updated in session-016 — 2026-12-11._
-_Updated in session-017 — 2026-12-11 (MD1.2 done)._
-_Updated in session-017 — 2026-12-12 (MD1.3 done; MD1.4–MD1.7 built, real-data checks left)._
-_Updated after session-017 — 2026-12-12 (MD4 begun: genres)._
-_Updated after session-017 — 2026-12-12 (MD2 built: pictures, texts, links)._
-_Updated after session-017 — 2026-12-12 (fingerprints, moved files)._
 
 ## Romanised names (session 018, 2026-12-14)
 
@@ -918,5 +912,3 @@ nothing showed it.
 - **Shown:** `POST /api/romanise` takes a page's texts at once; the web's `Latin.svelte` puts the
   reading beside titles and under lines of lyrics.
 - **Not built:** sorting by a generated reading (aliases from sources do sort) [G-368], the TUI's hint [G-367].
-
-_Updated in session-018 — 2026-12-14 (romanised names)._

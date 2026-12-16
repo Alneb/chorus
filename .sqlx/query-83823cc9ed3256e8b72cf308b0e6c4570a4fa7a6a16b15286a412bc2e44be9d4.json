@@ -1,0 +1,69 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\", t.title, t.recording_id AS \"recording!: i64\",\n                      ifnull(t.duration_ms, c.duration_ms) AS \"duration: i64\"\n               FROM track t JOIN release r ON r.id = t.release_id AND r.owned = 0\n               JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1\n               JOIN copy c ON c.id = (SELECT o.id FROM copy o WHERE o.track_id = t.id AND o.kind = 'remote' AND o.playable = 1\n                                      ORDER BY o.pick_rank DESC, o.id LIMIT 1)\n               WHERE t.credit_id IN (\n                 SELECT p.credit_id FROM artist_alias a JOIN artist_credit_part p ON p.artist_id = a.artist_id WHERE a.key = ?)\n                 AND lower(n.text) = lower(t.title)\n               ORDER BY t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "provider!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "key!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider_ref"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "recording!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "duration: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "83823cc9ed3256e8b72cf308b0e6c4570a4fa7a6a16b15286a412bc2e44be9d4"
+}

@@ -48,5 +48,3 @@ size, chosen over rounds), in the owner's colours: orange, yellow, purple.
 The candidates and their generator scripts are kept outside the repository (the owner's notes).
 
 _Written in session-020 — 2026-12-14._
-
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the web icons in web/public, served at the root; the manifest)._

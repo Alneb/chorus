@@ -30,6 +30,8 @@ pub const DEFAULT_BASE_URL: &str = "https://lrclib.net";
 pub const MIN_INTERVAL: Duration = Duration::from_secs(1);
 /// The longest `Retry-After` honoured; longer values are clamped to it.
 pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
+/// It answers 400 to a longer song (tried 2026-12-16).
+const LONGEST_SECS: u64 = 3600;
 const SERVICE: &str = "LRCLIB";
 
 /// What to ask about: the song as the library knows it.
@@ -77,6 +79,9 @@ impl Lrclib {
 
     /// `GET /api/get`.
     pub async fn get(&self, q: &Query<'_>) -> Result<Found, ProviderError> {
+        if q.duration_secs > LONGEST_SECS {
+            return Ok(Found::NotFound);
+        }
         let mut last = self.gate.lock().await;
         if let Some(until) = self.blocked()
             && until > now()

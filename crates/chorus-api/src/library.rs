@@ -322,12 +322,11 @@ pub async fn track_waveform(
 }
 
 /// What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
-/// [G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving
+/// [G-256]. Empty for a file, when no source is on or knows any, and when the provider doesn't answer. May take as long as resolving
 /// the stream; ask while it plays.
 #[utoipa::path(get, path = "/api/library/tracks/{id}/skips", tag = "library", operation_id = "track_skips",
     params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
-    responses((status = 200, body = Vec<SkipDto>), (status = 404, body = ErrorBody),
-        (status = 502, body = ErrorBody, description = "the provider didn't answer")))]
+    responses((status = 200, body = Vec<SkipDto>), (status = 404, body = ErrorBody)))]
 pub async fn track_skips(
     auth: Authed<StreamScope>,
     State(state): State<Arc<ApiState>>,
@@ -336,7 +335,8 @@ pub async fn track_skips(
     let source =
         state.svc().library().source_of(id, Some(auth.principal.user().id)).await.map_err(|e| store_err(&e))?;
     let Some(PlaySource::Stream(s)) = source else { return Ok(Json(Vec::new())) };
-    let skips = state.discover.skips(&s.stream).await.map_err(|e| ApiError::Upstream(e.to_string()))?;
+    // Playing it says what is wrong; nothing to skip is no error.
+    let skips = state.discover.skips(&s.stream).await.unwrap_or_default();
     Ok(Json(skips.into_iter().map(Into::into).collect()))
 }
 

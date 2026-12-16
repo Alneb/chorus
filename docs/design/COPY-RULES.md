@@ -68,7 +68,3 @@ choose by format or source, never one exact file, so they don't cover it.
   gain `pinned_on`: the editions this copy is pinned on (`pinned` stays the every-edition pin).
 - **Client:** `Api::set_copy_pin(recording, edition, copy)`. Sync is unchanged: a `copy_pin`
   change of the recording.
-
-_Updated in session-009 — 2026-12-10 (per-edition pins)._
-
-_Updated in session-008 — 2026-12-10 (designed from the owner's answers)._

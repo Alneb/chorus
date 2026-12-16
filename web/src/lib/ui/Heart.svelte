@@ -1,7 +1,8 @@
 <script lang="ts">
   import { marks, type Target } from "../marks.svelte";
   import Icon from "./Icon.svelte";
-  const { of, title }: { of: Target; title: string } = $props();
+  /** `also`: done when it is loved (an album's songs that aren't here yet are looked for). */
+  const { of, title, also }: { of: Target; title: string; also?: (() => void) | undefined } = $props();
   const loved = $derived(marks.loved(of));
 </script>
 
@@ -13,6 +14,7 @@
   aria-label="Love {title}"
   onclick={(e) => {
     e.stopPropagation();
+    if (!loved) also?.();
     marks.love(of, !loved);
   }}
 >

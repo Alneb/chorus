@@ -526,4 +526,3 @@ Open question for the owner: is a full rescan of an unchanged library expected t
 run; if scans are triggered by every Syncthing change, they move to the top.
 
 _Written in session-013 — 2026-12-11 (cold static performance review)._
-_Updated in session-013 — 2026-12-11 (status: the cheap wins done)._

@@ -1,7 +1,7 @@
 # Playing on several devices: how others keep one session
 
 Asked 2026-12-15: Connect was flaky, and the phone showed yesterday's song as today's. The design that
-follows is [REFACTOR-connect](../REFACTOR-connect.md). Read: public documentation and search results. **No
+follows is [REFACTOR-connect](../history/REFACTOR-connect.md). Read: public documentation and search results. **No
 code was read for this survey and none is reused.**
 
 | System | What it does | For chorus |
@@ -16,5 +16,3 @@ code was read for this survey and none is reused.**
 ## What none of them told us
 How long to wait for a device whose connection broke. The numbers in CONNECT.md (10 s between pings, 25 s of
 silence, 15 s to come back) are our own, to be judged on a real phone.
-
-_Updated in session-020 — 2026-12-15._

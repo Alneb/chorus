@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Entry, EntryId, MAX_ENTRIES, NoFacts, Now, Queue, QueueError, to_u32};
+use super::{Entry, EntryId, MAX_ENTRIES, NoFacts, Now, Queue, QueueError, TrackUid, to_u32};
 
 impl Queue {
     /// Entries as the context's slots from `at`, played from `place` of its order on (unshuffled,
@@ -76,6 +76,20 @@ impl Queue {
             all.extend(c.play_order().into_iter().skip(self.next_place()).map(|s| (c.entries[s].id, c.entries[s])));
         }
         all
+    }
+
+    pub(super) fn fill(&mut self, tracks: &[TrackUid], beside: EntryId, after: bool) -> Result<(), QueueError> {
+        let place = self.place_of(beside).ok_or(QueueError::UnknownEntry(beside))? + usize::from(after);
+        let new = self.mint(tracks);
+        let n = new.len();
+        self.arrange_in_context(new, beside, after)?;
+        // What has played grew: the position still names the same entry.
+        if let Some(p) = self.context.as_mut().and_then(|c| c.position.as_mut())
+            && place <= *p as usize
+        {
+            *p += to_u32(n);
+        }
+        Ok(())
     }
 
     fn arrange_in_context(&mut self, moved: Vec<Entry>, beside: EntryId, after: bool) -> Result<(), QueueError> {

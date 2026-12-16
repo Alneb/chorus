@@ -6,7 +6,7 @@
 into a stage, in order. Reports keep naming the M milestones (the owner's standing rule); the
 stages here are an ordering inside them.
 
-It replaces the earlier roadmaps (kept in [design/plan-history/](design/plan-history/)), and it
+It replaces the earlier roadmaps (kept in [design/plan-history/](history/)), and it
 folds in every decision in memory/decisions_owner.md up to
 2026-12-11 and the owner's requests from trying the TUI that day.
 
@@ -50,9 +50,9 @@ folds in every decision in memory/decisions_owner.md up to
 
 | # | When | The order | What changed it |
 |---|---|---|---|
-| v1–v4 | session 001, 2026-12-08 ([plan-history](design/plan-history/)) | M0 foundations → M1 server → M2 scrobbles → M3 client-core + TUI → M4 metadata → M5 acquire → M6 web → M7 capture → M8 discovery → M9 radio → M10 radar → M11 Android → M12 desktop → M13 CD → M14 extras | The original linear plan: a server for every player first, then our own clients. |
+| v1–v4 | session 001, 2026-12-08 ([plan-history](history/)) | M0 foundations → M1 server → M2 scrobbles → M3 client-core + TUI → M4 metadata → M5 acquire → M6 web → M7 capture → M8 discovery → M9 radio → M10 radar → M11 Android → M12 desktop → M13 CD → M14 extras | The original linear plan: a server for every player first, then our own clients. |
 | v4.1 | session 004 | the same, M5 designed from scratch, M6 ↔ M7 swapped | coldstore's pipeline quality unknown; the web before the capture plugin. |
-| v5 | session 005, 2026-12-09 ([old ROADMAP](design/plan-history/roadmap-2026-12-09-to-12-11.md)) | **phases A–F:** A base schema → B discovery (M8's stream tier pulled forward) → C TUI → D web (a PWA phone client first) → E clean and complete (M4 + M5) → F the rest; deploy after C | **What makes the owner switch:** the owned library and streaming discovery *in one app*; the schema had to be right before any deploy. |
+| v5 | session 005, 2026-12-09 ([old ROADMAP](history/roadmap-2026-12-09-to-12-11.md)) | **phases A–F:** A base schema → B discovery (M8's stream tier pulled forward) → C TUI → D web (a PWA phone client first) → E clean and complete (M4 + M5) → F the rest; deploy after C | **What makes the owner switch:** the owned library and streaming discovery *in one app*; the schema had to be right before any deploy. |
 | v5.1 | sessions 007–010 | A extended: API surface, parity checks, mirror redesign, manual edits, settings in the DB, the services refactor; the TUI started early, in parallel; lyrics (C2) pulled forward | "Schema first, then clients"; "every feature with its API and clients in the same change"; the owner tried the TUI and wanted it slick. |
 | v5.2 | session 012, 2026-12-11 | **debt first** → shuffle + two-layer queue → offline downloads → sort → recently/most played → smart playlists; phase B *designed* now, built after the debt, "in parallel"; vanilla-parity features registered | The owner's pains (slow builds and tests, half-done features across layers, docs vs reality) and the audit of everything ever asked (167 rows). |
 | **v6** | **session 013, 2026-12-11 (this file)** | below | The owner used the TUI on the real library and found daily-use problems; the server holds every key; tags/renamer and discovery answers; one roadmap instead of four drifting order lists. |
@@ -97,23 +97,25 @@ folds in every decision in memory/decisions_owner.md up to
 - **Nothing is pushed, deployed or written to the owner's files without an explicit yes.**
 - Prior art first for anything new; credit reuse in CREDITS.md.
 
-## 3. Where we are (2026-12-11)
+## 3. Where we are (2026-12-16)
+
+The numbers are generated, so they aren't repeated here: [GAPS.md](GAPS.md) (what is missing),
+[STATUS.md](reports/STATUS.md) (the schema and the API, and who uses them), [DEBT.md](reports/DEBT.md).
 
 | Milestone | State |
 |---|---|
-| M0 foundations | Done. |
-| M1 server core | Done, except the 100k perf run on the final schema and the budgets (stage 7), `chorusd.toml` (stage 7), small debt items (stage 1). |
-| M2 scrobbles | Core done (ingress, resolver, outbox, LB + Last.fm, imports, resumable imports, alerts in part). Left: stage 6. |
-| Phase A base schema | Done (A1–A6; A7's docs written; its perf run is in stage 7). |
-| M3 client-core + TUI | client-core broad; TUI usable: library, queue (two layers), playback, lyrics, art, Connect, marks, settings. Left: stages 2–5. |
-| Phase B discovery (M8) | Designed (research/13, DISCOVERY.md with the owner's two rounds of answers). Stage 8. |
-| M6 web | Login and pairing only. Stage 9. |
-| M4, M5 | Designed in part (LYRICS.md, TAGS-AND-RENAMER.md with answers). Stage 10. |
-| M7, M9–M14 | Not started; stages 8 and 11. |
+| M0 foundations, M1 server | In daily use since the first deploy. Left: an account without the library (G-442), real-log findings (G-451). |
+| M2 scrobbles | In use: ListenBrainz, Last.fm, imports, history. Left: better matching of old listens. |
+| M3 client-core + TUI | In use. The TUI lacks screens for downloads, offline and sound settings. |
+| M4 metadata, M5 tags and renaming | MusicBrainz and the catalogue fill the library. Left: more sources (G-447), an album's artist (G-445), and all of the tag writer and renamer (G-190 to G-199). |
+| M6 web | In use: library, player, queue, playlists, history, server pages. Left: the artist page (G-446). |
+| M8 discovery and streams | In use. Left: the radar, requests, merging search results. |
+| M9, M10 recommendations, radar | A first recommender; no radar. |
+| M11 phone, M12 desktop | Released since 0.0.1 from one web UI. The phone is the weakest client (G-449); a native one is planned (G-448). |
+| M7, M14 | Not started. |
 
-Debt now ([DEBT.md](DEBT.md)): 55 clippy allows, 0 TODOs, 6 ignored tests, 0 unwraps in
-production code, 26 functions over 80 lines, 7 files over 1,000 lines, 57 layer exemptions,
-8 test binaries, 0 capability-matrix gaps.
+Order now (2026-12-16): 0.0.4; the artist page and an album's artist; the phone; the tag writer; the
+account for a friend; Discogs and fingerprints; the native Android app. The stages below are the older plan.
 
 ## 4. The stages
 
@@ -228,7 +230,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 |---|---|---|---|
 | G-232 | missing | M1 | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking… |
 | G-223 | missing | M1 | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups;… |
-| G-110 | partial | — | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing… |
+| G-110 | partial | — | Debt measured: a generated `docs/reports/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing… |
 | G-111 | partial | — | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test… |
 | G-058 | missing | M1 | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error |
 | G-061 | missing | M1 | `retired_uid` triggers for tracks and copies |
@@ -471,7 +473,3 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-136 | missing | — | CI with the clients: Windows and macOS jobs, an ARM image (native runner), client binaries published in GitHub releases (owner, session 009: all… |
 
 _Written in session-013 — 2026-12-11 (v6: one roadmap from the history of v1–v5.2, the owner's 2026-12-11 answers and TUI feedback; every open gap placed)._
-_Updated in session-013 — 2026-12-11 (G-220 done)._
-_Updated in session-014 — 2026-12-11 (two lines: A main line with the TUI first, B discovery + metadata + clean and complete by agents)._
-_Updated in session-016 — 2026-12-11 (MD0 written: design/METADATA.md; G-300–G-308 placed)._
-_Updated after session-017 — 2026-12-13 (G-181 partial: catalogue co-credits)._

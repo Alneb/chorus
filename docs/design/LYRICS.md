@@ -287,8 +287,6 @@ none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: t
   switch), NetEase/QQ word-synced lyrics.
 - [G-034] the per-copy timing offset (`lyrics_offset`) and a user's nudge.
 
-_Updated in session-012 — 2026-12-10 (new: the lyrics design)._
-_Updated in session-012 — 2026-12-10 (as built: lookup table, permanent errors, the client cache, the TUI view)._
 
 ## Owner requests after trying the TUI (2026-12-11)
 - **Plain `.txt` sidecars are read** (built, session 013): YouTube Music downloaders save lyrics as
@@ -306,8 +304,3 @@ _Updated in session-012 — 2026-12-10 (as built: lookup table, permanent errors
   (`lyrics::line_start`, the inverse of `current_line`, so the line that lights is the one
   picked, lead and offset included). Esc, playing from a line, or the next song follows again. Lyrics
   without times can be scrolled the same way, but have nothing to seek to.
-
-_Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
-_Updated in session-013 — 2026-12-11 (on-demand lookup and the new sweep gate, as built)._
-
-_Updated in session-017 — 2026-12-12 (clickable lyrics built: G-221)._

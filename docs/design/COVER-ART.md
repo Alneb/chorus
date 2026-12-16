@@ -259,9 +259,3 @@ through the cache.
   1.5× the pixels" (one `image_dimensions` per release on a cache miss).
 
 _Written in session-012 — 2026-12-10 (embedded cover art, the art cache, thumbnails)._
-_Updated in session-012 — 2026-12-11 (owner: embedded always wins)._
-_Updated after session-017 — 2026-12-12 (fetched covers and portraits: G-102)._
-_Updated after session-017 — 2026-12-13 (covers of streams)._
-_Updated after session-017 — 2026-12-13 (artists found by name; Wikimedia on by default)._
-_Updated in session-020 — 2026-12-14 (found pictures cached; the catalogue's pictures; records' pictures through the picture sources)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the image file beside the music: where it is looked for, remembered by the folder's time)._

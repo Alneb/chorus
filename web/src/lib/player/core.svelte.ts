@@ -112,6 +112,13 @@ export class CorePlayer extends Queued implements Player {
     this.#ask({ kind: "edit", op: { op: "append", tracks: [...tracks] } }, "Added to the queue");
   }
 
+  fill(track: TrackId, beside: TrackId, after: boolean): boolean {
+    const entry = this.entryOf(beside);
+    if (entry === undefined) return false;
+    this.#ask({ kind: "edit", op: { op: "fill", tracks: [track], beside: entry, after } });
+    return true;
+  }
+
   jump(entry: EntryId): void {
     this.#ask({ kind: "edit", op: { op: "jump", entry } });
   }

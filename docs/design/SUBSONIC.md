@@ -89,9 +89,6 @@ Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's a
 - `tests/http.rs`: in-process HTTP over a real store and files.
   Covers ping, a wrong password, the album list, the album page, an empty-query search, a Range stream (206, 100 bytes), cover art, a typed-id mismatch (70), an unknown method (404), and the XML default.
 
-_Updated in session-001 — 2026-12-08._
-_Updated in session-004 — 2026-12-08 (scrobble)._
-_Updated in session-004 — 2026-12-08 (star/unstar, getStarred2, starred fields)._
 
 ## One music folder, by design (session 010)
 `getMusicFolders` answers one folder even with several library directories. Chorus merges a
@@ -101,14 +98,3 @@ would split albums the library shows as one. Directories are also storage, not i
 files will be reorganised on disk). `musicFolderId` is therefore ignored. Per-user folder access
 (a later `user_library_dir` table) is the case that would revisit this: then the folder list
 becomes "what this person may see", still one entry per person.
-
-_Updated in session-010 — 2026-12-10 (one virtual music folder, by design)._
-_Updated in session-012 — 2026-12-10 (lyrics: getLyricsBySongId with songLyrics, getLyrics)._
-_Updated in session-012 — 2026-12-10 (getCoverArt: embedded art first, the art cache, `size` thumbnails)._
-_Updated in session-016 — 2026-12-11 (getAlbumList, search2, search: G-244)._
-_Updated in session-016 — 2026-12-11 (getRandomSongs: G-246)._
-
-_Updated in session-017 — 2026-12-12 (startScan and getScanStatus: G-218)._
-_Updated in session-017 — 2026-12-12 (the play queue: G-153)._
-_Updated after session-017 — 2026-12-12 (genres: G-245)._
-_Updated after session-017 — 2026-12-12 (artist and album info, portraits)._

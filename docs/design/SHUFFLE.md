@@ -707,9 +707,6 @@ the body above has been changed to match.
 | G-156 | A read-only `chorusd` dev command that prints this document's metrics for a real database (the Python simulation made permanent) |
 
 _Written in session-012 — 2026-12-11 (shuffle design)._
-_Updated in session-013 — 2026-12-11 (the owner's answers written in: skip/completion factor P, main-artist exclusion, all-excluded plays in order)._
-_Updated in session-013 — 2026-12-11 (G-150 built: chorus-domain::shuffle)._
-_Updated in session-013 — 2026-12-11 (the two-layer queue built in chorus-domain; what is left)._
 
 ## Owner requests after trying the TUI (2026-12-11)
 - **Controls** [G-224]: `r` turns shuffle on and off (it cycled the algorithms); the algorithm
@@ -724,8 +721,6 @@ _Updated in session-013 — 2026-12-11 (the two-layer queue built in chorus-doma
   — instead of played lazily from the server's library; the web and Subsonic don't have the
   controls yet (G-155, G-153).
 
-_Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
-_Updated in session-013 — 2026-12-11 (G-224 controls built; the lazy library context still open)._
 
 ## Random mixes (G-246, session 016)
 
@@ -748,8 +743,6 @@ instead of `ORDER BY random()` (owner, 2026-12-11: "your shuffler"):
   sample should be taken before the shuffle, so spread still applies.
 - **Genre:** the candidates are only the songs of that genre, by the fallback of [GENRES](GENRES.md). A genre the library lacks answers no songs.
 
-_Updated in session-016 — 2026-12-11 (random mixes)._
-_Updated in session-017 — 2026-12-12 (Subsonic play queue built: G-153)._
 
 ## The Queue view's sections, as built (session 017) [G-154]
 client-core `queue_view::rows(&Queue)` cuts the flat view (`Queue::entries`) into sections in
@@ -762,7 +755,6 @@ not built: the Played section covers this pass, and the history list (the last 1
 reader yet. The TUI selects over these rows and never lands on a heading (`page::step_selectable`,
 shared with the album and song pages); after an edit the selection stays on its entry.
 
-_Updated in session-017 — 2026-12-12 (G-154: the Queue view's sections)._
 
 ## The player advances (session 017) [G-151]
 client-core's player moves on with `QueueOp::Advance { from }` when a track completes, on Next
@@ -785,7 +777,6 @@ rule) instead of jumping back to the old first entry. Choices made (overnight, n
   is not affected: it `Jump`s to what already plays.
 Test: `player::tests::a_repeat_all_wrap_draws_the_next_shuffled_pass`.
 
-_Updated in session-017 — 2026-12-12 (G-151: the player advances)._
 
 ## Recency and play-through, as built (session 017) [G-152]
 `chorus_domain::shuffle::Taste` gained `heard_ago_ms`, `done` and `skips`, and `weight()` is now
@@ -804,7 +795,6 @@ completion a year old left out; a listen a minute ago brings the weight under 0.
 figure was deleted; a fresh scan has no listens). The three sub-selects use `play_by_recording`
 and `listen_link_by_recording`.
 
-_Updated in session-017 — 2026-12-12 (G-152: R and P built)._
 
 ## The metrics command (session 017) [G-156]
 `chorusd --db <db> shuffle-metrics --user <name> [--runs 100] [--seed 1]` is read-only. It shuffles
@@ -832,6 +822,3 @@ windows; spread 0.0 adjacent, gap 0.90 and 0.1 % of windows; album key 0.4 adjac
 shufflers behave as designed on real data. Weighted keeps artists from playing back to back (the
 no-adjacent pass) but doesn't spread them otherwise, as designed. The scratch database was
 deleted after the run.
-
-_Updated in session-017 — 2026-12-12 (G-156: the metrics command and its first run)._
-_Updated after session-017 — 2026-12-12 (the genre filter)._

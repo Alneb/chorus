@@ -43,7 +43,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 |---|---|---|---|---|---|---|
 | Love / hate a song | `put`, `delete`, `list` | `star`, `unstar`, `getStarred2` | `set_like`, `likes` | `Love`, `Hate` | `Song`, `Songs` | G-203 |
 | Rate a song, album or artist (a song's rating wins over love/hate) | `rate`, `unrate`, `ratings` | `setRating` | `set_rating`, `ratings`, `rate`, `rating` | `Rate1`, `Rate2`, `Rate3`, `Rate4`, `Rate5`, `Unrate` | `Song`, `Album`, `Artist` | G-203 |
-| This device's stream quality | `device_stream_quality`, `set_device_stream_quality` | n/a (a Subsonic app is a device; its key's override applies) | `device_stream_quality`, `set_device_stream_quality` | `view:Settings` | — | G-205 |
+| This device's stream quality | `device_stream_quality`, `set_device_stream_quality` | n/a (a Subsonic app is a device; its key's override applies) | `device_stream_quality`, `set_device_stream_quality` | `view:Settings` | `Settings` | G-205 |
 | Alerts (an account needing credentials) | `alerts` | n/a | `alerts` | `view:Settings` | — | G-033 |
 | Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import`, `files_at`, `import_line` | `view:Settings` | `Settings` | G-131 |
 | Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | `MemberOwner` | `Playlist` | G-131, G-202 |
@@ -76,7 +76,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Cover art | `cover`, `artist_image`, `found_cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | `Album`, `Now` | G-200 |
 | Artist and album information | `artist_info`, `release_group_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `info_lines` | `Info` | `Artist`, `Album` | G-200, G-333 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | `Now` | G-201 |
-| Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | — | G-201 |
+| Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | `Now` | G-201 |
 | Where each value came from: every source's claims and the links (sources explorer) | `entity_sources` | n/a (no such concept) | `entity_sources` | `Sources` | `Edit` | G-305 |
 | Link a song, album, edition or artist to a source's record by hand | `link_entity_source` | n/a (no such concept) | `link_entity_source` | `Activate` | `Edit` | G-305 |
 | "This match is wrong": unlink from a source for good | `unlink_entity_source` | n/a (no such concept) | `unlink_entity_source` | `SourceUnlink` | `Edit` | G-305 |
@@ -179,27 +179,3 @@ inbox + journal, with editing last):
 6. Playlist editing and library editing (G-133, G-217), then the queue's Subsonic mapping with the
    two-layer queue (G-153).
 7. The web, area by area, in phase D (G-200–G-206).
-
-_Updated in session-013 — 2026-12-11 (rows for every API operation, G-200–G-218 registered, the per-layer counts)._
-_Updated in session-013 — 2026-12-11 (discovery B1: provider search and health, the extractor's admin routes)._
-_Updated in session-013 — 2026-12-11 (on-demand lyrics lookup row, G-220)._
-
-_Updated in session-015 — 2026-12-11 (the TUI song page)._
-
-_Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
-_Updated in session-016 — 2026-12-11 (G-244, G-246; TUI imports, library control and mixes)._
-
-_Updated in session-017 — 2026-12-12 (scans, deleted imports and copy pins reach the TUI; scans reach Subsonic. The counts above are session 013's)._
-_Updated in session-017 — 2026-12-12 (the sources explorer rows, MD1.8a)._
-_Updated in session-017 — 2026-12-12 (play one chosen copy: client-core and TUI, G-213)._
-_Updated in session-017 — 2026-12-12 (the TUI Journal: my changes, library history, review inbox, G-132)._
-_Updated in session-017 — 2026-12-12 (TUI playlist editing, G-133 parts 1–5; the Subsonic play queue, G-153)._
-_Updated in session-017 — 2026-12-12 (the TUI's source records and sources' status, G-304)._
-_Updated in session-016 — 2026-12-11._
-_Updated in session-017 — 2026-12-12 (discover_materialise, track_skips)._
-_Updated in session-017 — 2026-12-12 (copy pins per edition and the copy preference in the TUI, G-212)._
-_Updated after session-017 — 2026-12-12 (genre browsing)._
-_Updated after session-017 — 2026-12-12 (artist and album information)._
-_Updated after session-017 — 2026-12-13 (the Discover home, related artists, albums and artists in full)._
-_Updated after session-017 — 2026-12-13 (admin on devices when granted; liking a playlist's songs)._
-_Updated in session-020 — 2026-12-14 (downloads page, pattern preview, stream loading feedback)._

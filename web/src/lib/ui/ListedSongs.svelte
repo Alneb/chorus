@@ -6,8 +6,10 @@
   import { best, placed, playListed, type Listed, type Offer } from "../found";
   import { changes } from "../changes.svelte";
   import { notices } from "../notices.svelte";
+  import type { Source } from "../player";
   import StreamRow from "./StreamRow.svelte";
-  const { tracks, cover }: { tracks: readonly Listed[]; cover: string | null | undefined } = $props();
+  /** `source`: the album, when it is here. */
+  const { tracks, cover, source = { kind: "tracks" } }: { tracks: readonly Listed[]; cover: string | null | undefined; source?: Source } = $props();
 
   /** `open`: a person is choosing. Closed, only the row's “?” tells there is something to choose. */
   interface Choice { offers: readonly Offer[]; said: string; open: boolean }
@@ -40,7 +42,7 @@
   }
 
   function play(from: number): void {
-    notices.attempt(playListed(tracks.slice(from), false, (t, others) => { guessed(key(t, tracks.indexOf(t)), others); }));
+    notices.attempt(playListed(tracks, { source, from, guessed: (t, others) => { guessed(key(t, tracks.indexOf(t)), others); } }));
   }
 
   async function take(o: Offer): Promise<void> {

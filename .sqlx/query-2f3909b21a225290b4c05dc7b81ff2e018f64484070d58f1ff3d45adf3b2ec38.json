@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET track_id = ? WHERE track_id = ? AND provider_ref = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "2f3909b21a225290b4c05dc7b81ff2e018f64484070d58f1ff3d45adf3b2ec38"
+}

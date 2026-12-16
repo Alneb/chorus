@@ -16,5 +16,3 @@
 - **Rejected:**
   - **rusqlite with a dedicated thread:** simpler for a single writer, but it is not the owner's chosen sqlx stack, and we would lose the compile-time query checks.
   - **Runtime-checked queries only:** a typo in SQL would surface as a test failure at best.
-
-_Updated in session-001 — 2026-12-08._

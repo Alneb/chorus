@@ -25,7 +25,7 @@ Static, never builds; reads crates/*/src. Deterministic: functions are visited i
 
   python3 docs/scripts/cohesion.py                # the split candidates
   python3 docs/scripts/cohesion.py --file PATH    # every group of one file
-  python3 docs/scripts/cohesion.py --write        # also regenerate docs/COHESION.md
+  python3 docs/scripts/cohesion.py --write        # also regenerate docs/reports/COHESION.md
   python3 docs/scripts/cohesion.py --count        # print the number of split candidates
   python3 docs/scripts/cohesion.py --self-test    # the lexer, fn spans and clustering on known inputs
 """
@@ -42,7 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rustscan import FIELD_RE, ROOT, FileScan, Fn, module_of, resolve, scan_file, strip_code  # noqa: E402
 
-OUT = ROOT / "docs/COHESION.md"
+OUT = ROOT / "docs/reports/COHESION.md"
 MIN_FILE_LINES = 300  # shorter files are cheap to read whatever their cohesion
 HUB_SHARE = 0.5  # a callee, field or item more than this share of a file's functions use links nothing
 MIN_HUB_FNS = 6  # files with fewer functions have no hubs

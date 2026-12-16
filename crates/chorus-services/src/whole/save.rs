@@ -6,16 +6,18 @@ use std::time::Duration;
 
 use chorus_domain::entity::Release;
 use chorus_domain::id::{Id, ReleaseUid, UserId};
+use chorus_domain::key::NameKey;
 use chorus_domain::release::PartialDate;
-use chorus_domain::time::UnixMs;
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_domain::title::Title;
 use chorus_providers::stream::cover::CoverUrl;
-use chorus_store::{AlbumSave, NewStream};
+use chorus_store::{AlbumSave, LoneStream, NewStream, RowSource, TrackPlace};
 use tracing::{info, warn};
 
-use super::{AlbumAt, FullAlbum, PlayWith, Whole};
+use super::{AlbumAt, FullAlbum, FullTrack, PlayWith, Whole};
 use crate::discover::cover::Picture;
 use crate::discover::cover::keep_cover_soon;
-use crate::discover::hits::{hit_cover, open_hit, sign_listed};
+use crate::discover::hits::{credit, hit_cover, open_hit, sign_listed};
 use crate::discover::identify::{Identified, NotFound};
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
@@ -130,7 +132,7 @@ impl Whole<'_> {
             Some(Picture::Provider { from, address }) => CoverUrl::parse(address, *from),
             Some(Picture::CoverArt { .. } | Picture::Catalogue { .. } | Picture::Record { .. }) | None => None,
         };
-        let mut parts = Parts { streams: Vec::new(), wanted: Vec::new(), here, cover };
+        let mut parts = Parts { streams: self.alone(album).await?, wanted: Vec::new(), here, cover };
         for t in &album.tracks {
             match &t.play {
                 PlayWith::Ours(row) => {
@@ -145,6 +147,56 @@ impl Whole<'_> {
             }
         }
         Ok(parts)
+    }
+
+    /// Songs of an album of ours that stand alone, as singles of their own name, join it. `false`: none did.
+    pub(super) async fn gather(&self, album: &FullAlbum) -> Result<bool> {
+        let alone = self.alone(album).await?;
+        if alone.is_empty() {
+            return Ok(false);
+        }
+        let mut tx = self.store.write().await?;
+        for stream in &alone {
+            tx.materialise_stream(stream).await?;
+        }
+        tx.settle_library().await?;
+        tx.commit().await?;
+        info!(songs = alone.len(), album = album.title, "songs filed alone joined their album");
+        Ok(true)
+    }
+
+    /// The streams of this album's songs that are filed as singles of their own name: the listed song
+    /// itself, or one with its title, version and length (an album's list often names no stream).
+    async fn alone(&self, album: &FullAlbum) -> Result<Vec<NewStream>> {
+        let Some((artist, _)) = album.artists.first() else { return Ok(Vec::new()) };
+        // A single is where its song stands alone.
+        if album.tracks.len() < 2 {
+            return Ok(Vec::new());
+        }
+        let mut lone = self.store.lone_streams(&NameKey::artist(artist)).await?;
+        let mut out = Vec::new();
+        for t in album.tracks.iter().filter(|t| t.number.is_some()) {
+            let here = match &t.play {
+                PlayWith::Ours(row) if album_key(&row.album) == album_key(&album.title) => continue,
+                PlayWith::Ours(row) if !matches!(row.source, RowSource::Stream(_)) => continue,
+                PlayWith::Ours(row) => Some(row.recording),
+                PlayWith::Hit(_) | PlayWith::Find(_) => None,
+            };
+            let Some(i) = lone.iter().position(|l| here.map_or_else(|| is_listed(l, t), |r| r == l.recording)) else {
+                continue;
+            };
+            let l = lone.swap_remove(i);
+            out.push(NewStream {
+                stream: l.stream,
+                title: l.title,
+                artists: credit(std::slice::from_ref(artist)),
+                album: Some(album.title.clone()),
+                year: album.date.map(PartialDate::year),
+                duration: l.duration_ms.map(DurationMs),
+                place: TrackPlace { disc: t.disc, number: t.number },
+            });
+        }
+        Ok(out)
     }
 
     /// Give the streams their place, in one step, and love the album they are on if `love`.
@@ -172,6 +224,16 @@ impl Whole<'_> {
         }
         Ok(here)
     }
+}
+
+/// The same recording may be cut a little differently on a single.
+const SAME_LENGTH_MS: u64 = 3000;
+
+/// Whether the song that stands alone is the listed one.
+fn is_listed(l: &LoneStream, t: &FullTrack) -> bool {
+    let (a, b) = (Title::parse(&l.title), Title::parse(&t.title));
+    let near = l.duration_ms.zip(t.duration_ms).is_some_and(|(a, b)| a.abs_diff(b) <= SAME_LENGTH_MS);
+    near && a.core_key() == b.core_key() && a.version() == b.version()
 }
 
 /// What looking for a saved album's songs came to.

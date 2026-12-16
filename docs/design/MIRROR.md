@@ -158,12 +158,3 @@ The app's player bar and its album and artist pages read the flat routes (`/api/
 together from the mirror's documents. They are derived, not mirrored, and say less: no loudness, and URLs without a
 signature. `flat_pages_agree` in the parity test holds them to the server's answers. Sorted or filtered lists still need
 the server.
-
-_Updated in session-008 — 2026-12-10 (as built)._
-_Updated in session-008 — 2026-12-10 (outbox and client)._
-_Updated in session-008 — 2026-12-10 (offline search)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-
-_Updated in session-012 — 2026-12-11 (owner-request audit: the three questions answered; the owner confirmed the defaults)._
-_Updated in session-012 — 2026-12-10 (first sync: batched snapshot pages, totals, progressive display)._
-_Updated in session-020 — 2026-12-15 (flat pages)._

@@ -75,5 +75,3 @@ _A web research pass made in session 001. Authelia details come from its docs an
 - Flows: BFF / loopback / device code / AppAuth, plus device pairing by QR.
 - Gate modes: `none`, `authelia`, `authelia-strict`.
 - Signed stream URLs.
-
-_Updated in session-001 — 2026-12-08._

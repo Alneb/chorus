@@ -1,7 +1,7 @@
 # chorus: the merged plan (v1 + v2 + v3 + v4)
 
 _This is the working plan. v4 (approved 2026-12-08) is the body. §13 brings back everything from v1 and v2 that v4 had left out.
-The originals are kept unchanged in [design/plan-history/](design/plan-history/): v1 (session c25864f3) and v4 (session c6fb2963).
+The originals are kept unchanged in [design/plan-history/](history/): v1 (session c25864f3) and v4 (session c6fb2963).
 v2 and v3 were drafts in between and are summarised in §13.5._
 
 _Continues session c25864f3. Sources: five research passes on 2026-12-08:
@@ -517,15 +517,3 @@ Deployment follows server-config's model:
 | UI rules and tokens | `atlas/docs/guides/UI-STYLE.md`, `atlas/ui/`, `fileparty/docs/REFACTOR-atlas-ui.md` |
 | Capture hook API | `atlas/docs/guides/PLUGIN-API.md`, `atlas/docs/guides/CAPTURE.md` |
 | Deployment | `server-config/modules/service.nix`, `docs/MODULES.md`, `services/apps/jellyfin.nix` |
-
-_Updated in session-001 — 2026-12-08._
-_Updated in session-004 — 2026-12-08 (M5 from scratch, M6↔M7 swapped)._
-_Updated in session-004 — 2026-12-08 (deployment modes)._
-_Updated in session-004 — 2026-12-08 (M2 core status)._
-_Updated in session-004 — 2026-12-08 (M2 forwarding wired)._
-_Updated in session-004 — 2026-12-08 (M2 likes and deletes)._
-_Updated in session-004 — 2026-12-09 (M2 matching and link management)._
-_Updated in session-004 — 2026-12-09 (M3 started)._
-_Updated in session-004 — 2026-12-09 (M3 progress)._
-_Updated in session-005 — 2026-12-09 (milestones reordered by the owner)._
-_Updated in session-013 — 2026-12-11 (ROADMAP v6 is the one order document)._

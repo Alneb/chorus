@@ -24,6 +24,8 @@ pub struct Housekeeping {
 pub struct Swept {
     pub sessions: u64,
     pub entries_matched: u32,
+    /// Songs found at YouTube or SoundCloud whose title and artist were swapped.
+    pub renamed: u32,
 }
 
 /// One pass.
@@ -32,7 +34,8 @@ pub async fn pass(store: &Store) -> anyhow::Result<Swept> {
     let sessions = tx.purge_sessions().await?;
     tx.commit().await?;
     let entries_matched = chorus_services::playlist_files::sync::rematch_unmatched(store).await?;
-    Ok(Swept { sessions, entries_matched })
+    let renamed = chorus_services::upload_names::repair(store).await?;
+    Ok(Swept { sessions, entries_matched, renamed })
 }
 
 async fn lighten(art: &ArtCache) {
@@ -52,7 +55,8 @@ impl Housekeeping {
                     Ok(s) => info!(
                         sessions = s.sessions,
                         entries = s.entries_matched,
-                        "housekeeping: sessions purged, playlist entries matched"
+                        renamed = s.renamed,
+                        "housekeeping: sessions purged, playlist entries matched, swapped names put right"
                     ),
                     Err(e) => warn!(error = %e, "housekeeping failed; trying again next time"),
                 }

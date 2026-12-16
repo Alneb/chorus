@@ -1,5 +1,5 @@
 //! The playlist routes (`/api/playlists`, `/api/playlist-folders`) as typed [`Api`] calls.
-//! Bodies are chorus-wire's playlist types; design and access rules: docs/design/API-SURFACE.md
+//! Bodies are chorus-wire's playlist types; design and access rules: docs/history/API-SURFACE.md
 //! §Playlist routes.
 
 use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};

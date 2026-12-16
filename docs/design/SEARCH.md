@@ -140,5 +140,3 @@ albums by name, tracks by id.
 ## Measurements
 
 See PERF.md § "In-memory search".
-
-_Updated in session-003 — 2026-12-08._

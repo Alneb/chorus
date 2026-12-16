@@ -163,10 +163,3 @@ The owner's call: a **history per playlist**; anyone who can edit it can undo an
 - Test: `chorus-api/tests/playlists.rs::playlist_edits_show_in_its_history_and_undo`.
 
 _Written in session-008 — 2026-12-10._
-_Updated in session-008 — 2026-12-10 (slice 1 as built)._
-_Updated in session-008 — 2026-12-10 (pin, artist merge)._
-_Updated in session-008 — 2026-12-10 (move a track, credit rules, settle fix)._
-_Updated in session-010 — 2026-12-10 (splitting what the scanner joined)._
-_Updated in session-010 — 2026-12-10 (a playlist's history and undo)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._

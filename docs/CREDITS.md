@@ -66,7 +66,7 @@ LICENSE file at the moment code is copied.
 - Koito's history importers (MIT, `internal/importer/*.go`): the input shapes and Spotify field names for chorus's importers; its whole-file decodes, integer `listened_at` and `trackdone`-only Spotify rule were deliberately not followed (docs/design/SINKS-IMPORTS.md §Prior art).
 - File formats read at their source, no code copied: listenbrainz-server's `background/export.py` (GPL-2.0-or-later; the export zip and line format), Maloja's `export.py` / `sqldb.py` (GPL-3.0; the export keys).
 - Per-user sink credentials (docs/design/SCROBBLES.md §"Sink accounts"), session 004: Navidrome (GPL-3.0) `core/agents/session_keys.go` + `adapters/lastfm/agent.go`: credentials per user in a properties table, and dropping a rejected Last.fm session key only if it is still the current one (compare-and-delete); chorus keeps the idea as an account *generation* and seals the credential instead of storing it plain. multi-scrobbler (MIT): the Last.fm web-auth flow and its notes on free API keys and the two-week scrobble window.
-- Playlist hand-over (docs/design/API-SURFACE.md §Handing a playlist over), session 012: Google Drive's ownership transfer (the previous owner stays an editor); Navidrome (GPL-3.0) admins changing a playlist's owner; Nextcloud's `occ files:transfer-ownership`. Config-locked settings (docs/design/SETTINGS.md §The flag locks the mode): GitLab's settings locked by an instance administrator, shown disabled naming who locked them; Grafana's database settings silently overriding its config file, as the failure avoided.
+- Playlist hand-over (docs/history/API-SURFACE.md §Handing a playlist over), session 012: Google Drive's ownership transfer (the previous owner stays an editor); Navidrome (GPL-3.0) admins changing a playlist's owner; Nextcloud's `occ files:transfer-ownership`. Config-locked settings (docs/design/SETTINGS.md §The flag locks the mode): GitLab's settings locked by an instance administrator, shown disabled naming who locked them; Grafana's database settings silently overriding its config file, as the failure avoided.
 - pylast (Apache-2.0): cross-check of Last.fm's error codes and which are retryable; rustfm-scrobble (MIT): `format` stays out of the Last.fm signature.
 
 - **M3 client-core and TUI** (research/07, 2026-12-09; no code copied): the outbox **admission policy** as an exhaustive match on the API error (the owner's ferrowarden, `docs/REFACTOR-offline-writes.md`); `Silent`/`Wav` audio outputs for headless checks (the owner's nitro-saga `poke-audio`); one action table behind the keymap file, help page and palette (spotify-player, MIT; jellyfin-tui's keymap semantics, GPL-3.0; rmpc, BSD-3-Clause); tuna's views, keys and lessons (the owner's project).
@@ -118,55 +118,15 @@ LICENSE file at the moment code is copied.
 - **The Server page (session 017):** [rustix](https://github.com/bytecodealliance/rustix) 1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) for `statvfs`, the free space per disk, without `unsafe` in chorus (chorus-api `status`). The log on the page is a plain [tracing-subscriber](https://github.com/tokio-rs/tracing) `Layer` (MIT), already a dependency.
 - **Live downloads** (session 020, REFACTOR-downloads-live.md, no code copied): Lidarr (GPL-3.0) for telling clients "the queue changed" and letting them read it again; Navidrome (GPL-3.0) for events chosen per user and progress sent whole.
 
-_Updated in session-001 — 2026-12-08._
-_Updated in session-004 — 2026-12-08 (M6↔M7)._
-_Updated in session-004 — 2026-12-08 (auth crates and designs)._
-_Updated in session-004 — 2026-12-08 (device logins)._
-_Updated in session-004 — 2026-12-08 (M2 scrobbles)._
-_Updated in session-004 — 2026-12-08 (client address walk from fileparty)._
-_Updated in session-004 — 2026-12-08 (scrobble sinks and importers)._
-_Updated in session-004 — 2026-12-08 (chacha20poly1305; Navidrome and multi-scrobbler sink credentials)._
-_Updated in session-004 — 2026-12-08 (likes and deletes)._
-_Updated in session-004 — 2026-12-09 (matching prior art, strsim)._
-_Updated in session-004 — 2026-12-09 (M3 client-core crates and designs)._
-_Updated in session-004 — 2026-12-09 (tokio-tungstenite in client-core)._
-_Updated in session-004 — 2026-12-09 (audio engine crates)._
-_Updated in session-005 — 2026-12-09 (caseless, splitter)._
-_Updated in session-006 — 2026-12-09 (xspf, fractional_index)._
-_Updated in session-007 — 2026-12-09 (per-user routes, Subsonic playlists, library-model reads, curation, multer)._
-_Updated in session-009 — 2026-12-10 (Atlas CI)._
-_Updated in session-010 — 2026-12-10 (TUI crates and designs)._
-_Updated in session-012 — 2026-12-10 (TUI redesign: ratatui-image, image, souvlaki, toml; prior art for covers, popups, touch)._
-_Updated in session-012 — 2026-12-10 (cover art fixes: Konsole detection, timings, MPRIS art; lyrics/visualiser space)._
-_Updated in session-012 — 2026-12-10 (synced lyrics: designs learned from, specifications, lofty for lyrics tags)._
-_Updated in session-012 — 2026-12-10 (server cover art: embedded pictures, the art cache, thumbnails)._
-_Updated in session-012 — 2026-12-10 (playlist hand-over and config-locked settings: designs learned from)._
-_Updated in session-012 — 2026-12-10 (first sync: designs learned from)._
-_Updated in session-013 — 2026-12-11 (shuffle design credits)._
-_Updated in session-013 — 2026-12-11 (tag writer, renamer and reorganiser: designs learned from)._
-_Updated in session-013 — 2026-12-11 (phase B: planned sources and designs learned from)._
-_Updated in session-013 — 2026-12-11 (discovery B1: the sidecar's libraries, uv, bubblewrap, the coldstore ytm_helper port)._
 - **Discovery speed (session 014; research/19-stream-speed.md):** `stream::innertube` ports ytmusicapi's (MIT) search request (the `WEB_REMIX` context, the filter params, the `SOCS` consent cookie) and its row-parsing rules, rewritten as a shape-based parser; [ytmapi-rs](https://github.com/nick42d/youtui) (MIT), `yt-dlp` (GPL-3.0-only) and `youtube_dl` (MIT) crates measured, not used. The stream matcher (`chorus_domain::stream_match`) reuses chorus's ListenBrainz-derived folding and beets/Picard-style weighting.
-_Updated in session-014 — 2026-12-11 (native search, QuickJS-ng, the stream matcher)._
 - **Discovery B2 (session 014; REFACTOR-discovery-b2.md):** SoundCloud through [yt-dlp](https://github.com/yt-dlp/yt-dlp)'s SoundCloud extractor (Unlicense; its client-id handling used as a library); the Bandcamp reader learned from yt-dlp's `BandcampIE` (reading the page's `data-tralbum`; re-written, no code copied).
 - **SponsorBlock (session 017; design/DISCOVERY.md §6):** [SponsorBlock](https://sponsor.ajay.app)'s API and community data (CC BY-NC-SA 4.0), asked at run time only when the admin turns it on, never bundled; yt-dlp's `SponsorBlockPP` (Unlicense) was the reference for the hash-prefix request and the categories (no code copied).
-_Updated in session-014 — 2026-12-11 (B2)._
-_Updated in session-015 — 2026-12-11 (cohesion measure: LCOM4, Louvain)._
-_Updated in session-016 — 2026-12-11 (metadata design credits)._
-_Updated in session-013 — 2026-12-11 (the catalogue preparation's libraries)._
-_Updated in session-017 — 2026-12-11 (G-256: SponsorBlock, the server half)._
-_Updated after session-017 — 2026-12-12 (genres)._
-_Updated after session-017 — 2026-12-12 (artist information and picture sources)._
-_Updated after session-017 — 2026-12-12 (Chromaprint, AcoustID)._
-- **Web UI (design/WEB.md, design/STYLE.md):** the fonts [Figtree](https://github.com/erikdkennedy/figtree) and [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) (SIL OFL 1.1), packaged by [Fontsource](https://fontsource.org) and served by chorusd itself; [openapi-fetch](https://github.com/openapi-ts/openapi-typescript) (MIT) as the typed client; [Bits UI](https://bits-ui.com) (MIT) for the keys, focus and placement of menus, dialogs and the command palette. The interaction design (one menu per kind of thing, the same for right click and "…", selection with Ctrl and Shift, songs dragged onto a playlist) follows Spotify, Feishin, Supersonic (GPL-3.0) and foobar2000, studied, not copied (docs/REFACTOR-ui-interactions.md §2).
-_Updated after session-017 — 2026-12-12 (the web UI's fonts and client)._
-_Updated after session-017 — 2026-12-13 (rustix)._
+- **Web UI (design/WEB.md, design/STYLE.md):** the fonts [Figtree](https://github.com/erikdkennedy/figtree) and [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) (SIL OFL 1.1), packaged by [Fontsource](https://fontsource.org) and served by chorusd itself; [openapi-fetch](https://github.com/openapi-ts/openapi-typescript) (MIT) as the typed client; [Bits UI](https://bits-ui.com) (MIT) for the keys, focus and placement of menus, dialogs and the command palette. The interaction design (one menu per kind of thing, the same for right click and "…", selection with Ctrl and Shift, songs dragged onto a playlist) follows Spotify, Feishin, Supersonic (GPL-3.0) and foobar2000, studied, not copied (docs/history/REFACTOR-ui-interactions.md §2).
 
 ## Romanised names (session 018)
 
 `kakasi` (GPL-3.0, Theta-Dev; its dictionary from pykakasi) and `any_ascii` (ISC, Hunter WB) are used as
 libraries by `crates/chorus-search/src/romanise.rs`.
-_Updated in session-023 — 2026-12-14 (web interactions: prior art)._
 
 ## The desktop Flatpak (session 025)
 
@@ -178,7 +138,6 @@ in [Flathub's image](https://github.com/flathub-infra/actions-images) with `--in
 [flatpak/flatpak-github-actions](https://github.com/flatpak/flatpak-github-actions) (MIT, studied, not used). No code
 copied beyond the manifest shape. Design: [design/APP.md §8](design/APP.md#8-the-desktop-app-as-a-flatpak).
 
-_Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop Flatpak)._
 
 - **The web UI on a phone and the owner's notes of 2026-12-14** (design/WEB.md §6, REFACTOR-phone-ui.md; no code copied):
   Spotify, YouTube Music and Finamp for the full-screen phone player, bottom-sheet menus and the
@@ -187,11 +146,10 @@ _Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12
   Symfonium (proprietary: behaviour only) for a per-row source mark and the device in history;
   Last.fm and ListenBrainz for "playing now" over the listens.
 
-_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the web UI on a phone)._
 
 ## The owner's web feedback, backend half (session 020)
 
-Studied, not copied (docs/REFACTOR-backend-feedback.md): Navidrome (GPL-3.0) serves cover art with a
+Studied, not copied (docs/history/REFACTOR-backend-feedback.md): Navidrome (GPL-3.0) serves cover art with a
 long `Cache-Control` under URLs that change only with the picture, which is what the windowed picture
 URLs do; Jellyfin (GPL-2.0-only, inspiration only) keys image URLs by a tag of the picture for the same
 reason; Lidarr (GPL-3.0) and Picard (GPL-2.0-or-later) take album art from the Cover Art Archive's
@@ -205,7 +163,6 @@ For the extractor's liveness and the breakers' probes (2026-12-15, ideas only):
 deadline where the master sees it; [resilience4j](https://github.com/resilience4j/resilience4j)
 (Apache-2.0) gives back a half-open permission that was never used. How each maps to chorus:
 REFACTOR-backend-feedback.md §3.
-_Updated in session-020 — 2026-12-14 (pictures, caching, the extractor's queue)._
 
 ## The library watcher (session 020)
 
@@ -216,9 +173,6 @@ real-time monitoring (GPL-2.0-only: behaviour only); no code copied. Design: [de
 recursive watch needs it, follow the inotify(7) manual page; telling one mount from the next follows
 statx(2).
 
-_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher)._
-_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (liveness, half-open probes, lost inotify events)._
-_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
 
 ## Connect by turns (session 020)
 
@@ -227,7 +181,6 @@ Google Cast (a number per playback session, a reason when one ends), Jellyfin Sy
 members say when they are ready), Music Assistant (moving a queue), the MPRIS specification (clients run the position on
 between reports) and Android's media session guide (the cover as a small bitmap). Survey:
 [research/22](research/22-connect-sessions.md); design: [design/CONNECT.md](design/CONNECT.md).
-_Updated in session-020 — 2026-12-15._
 
 ## Identification and matching (session 020)
 
@@ -235,5 +188,3 @@ Weights, thresholds and "when not to ask" compared in [research/21](research/21-
 copied: [beets](https://github.com/beetbox/beets) (MIT), [MusicBrainz Picard](https://github.com/metabrainz/picard)
 (GPL-2.0-or-later), [Lidarr](https://github.com/Lidarr/Lidarr) (GPL-3.0), [Navidrome](https://github.com/navidrome/navidrome)
 (GPL-3.0). Taken from beets: an agreeing track list is an answer, an incomplete album never is.
-
-_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (REFACTOR-identification)._

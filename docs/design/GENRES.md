@@ -69,5 +69,3 @@ counts depend on every song and move with every source refresh. An offline devic
 ## Licence of the data
 MusicBrainz's genres and votes are supplementary data under CC BY-NC-SA 3.0. Each server fetches them
 for its own use (METADATA.md §17 Q8); chorus ships none.
-
-_Updated after session-017 — 2026-12-12 (written with the first build: G-245)._

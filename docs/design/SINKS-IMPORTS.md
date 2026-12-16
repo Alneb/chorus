@@ -40,7 +40,7 @@ pub struct SinkListen { pub at: UnixMs, pub text: ListenText }       // start ti
 - `ListenText` is the core's validated text; MBIDs, ISRC, track number, duration and the client name travel with it.
 
 ### How the core calls it (for the outbox worker in chorus-services)
-The core (main, commit fa5ef4d) defines its own port, `chorus_services::scrobble::outbox::ScrobbleSink`: `submit(user, &[OutgoingListen]) -> Vec<Outcome>` and `now_playing(user, &ListenText) -> Result<(), RetryClass>`, one sink object **per service serving every user** (since session 009: per protocol serving every account, `submit(account, …)`; [REFACTOR-scrobble-accounts.md](../REFACTOR-scrobble-accounts.md)). The clients here are **per account** (one token / session key each). They compose without changes on either side: a small adapter in `chorus-server` (the wiring crate, which may depend on both) implements the core's trait by looking up the user's client and forwarding: `OutgoingListen { at, text, .. }` → `SinkListen { at, text }`, `ProviderError` → its `class`; a user without credentials gets `Refused { class: Auth }`. **Built (session 004, M2 wiring):** `chorus-server/src/sinks.rs` (`AccountSink`), with the credentials sealed in the database (`sink_account`, migration 0003); scheduling, the `chorusd sink` and `chorusd import` commands and the end-to-end test are described in [SCROBBLES.md §"Sink accounts and forwarding"](SCROBBLES.md#sink-accounts-and-forwarding). The steps below are what it does.
+The core (main, commit fa5ef4d) defines its own port, `chorus_services::scrobble::outbox::ScrobbleSink`: `submit(user, &[OutgoingListen]) -> Vec<Outcome>` and `now_playing(user, &ListenText) -> Result<(), RetryClass>`, one sink object **per service serving every user** (since session 009: per protocol serving every account, `submit(account, …)`; [REFACTOR-scrobble-accounts.md](../history/REFACTOR-scrobble-accounts.md)). The clients here are **per account** (one token / session key each). They compose without changes on either side: a small adapter in `chorus-server` (the wiring crate, which may depend on both) implements the core's trait by looking up the user's client and forwarding: `OutgoingListen { at, text, .. }` → `SinkListen { at, text }`, `ProviderError` → its `class`; a user without credentials gets `Refused { class: Auth }`. **Built (session 004, M2 wiring):** `chorus-server/src/sinks.rs` (`AccountSink`), with the credentials sealed in the database (`sink_account`, migration 0003); scheduling, the `chorusd sink` and `chorusd import` commands and the end-to-end test are described in [SCROBBLES.md §"Sink accounts and forwarding"](SCROBBLES.md#sink-accounts-and-forwarding). The steps below are what it does.
 1. Load the user's sink settings (LB token, Last.fm session key) from secrets; build `ListenBrainz::new(base, token)` / `LastFm::new(base, auth_url, account, Some(sk))` once per user and keep it (the LB client remembers its rate-limit window).
 2. Pick due deliveries for one sink, at most `Sink::max_batch()` (1,000 / 50), oldest first; call `submit`; for each listen apply `Delivery::after(outcome, now)`.
 3. Now-playing: call once when a play starts; ignore failures except logging (Last.fm says not to retry them).
@@ -135,18 +135,7 @@ _Trimmed in session 004 (M2 wiring): former 1 (Spotify rows of unknown length) a
 3. ~~**Maloja's `"Main • Feature"` artist strings:**~~ **Decided (owner delegated): split on `" • "` at import** (main artist + featured). Was:  split on `" • "` during import (Koito does), or leave to the core's normaliser for all sources? **Built in session 017** [G-138]: `import::maloja::names` splits track and album artists, and lists each name once ("Main • Feature" beside "Feature").
 4. ~~**Last.fm's "timestamp too old" window**~~ **Answered: just mark them failed** (no warning); they stay in chorus and LB. Was:  (ignored code 3): multi-scrobbler reports it as about **2 weeks** (not documented by Last.fm, confirmed on its forums). Listens held longer than that (an outage, a revoked session nobody renewed) end up `failed`. Acceptable as "failed, shown in the UI", or should chorus warn when a Last.fm backlog gets older than ~10 days?
 
-_Updated in session-004 — 2026-12-08 (scrobble sinks and history importers, new)._
-_Updated in session-004 — 2026-12-08 (adapter built, free API keys, open questions trimmed)._
-_Updated in session-004 — 2026-12-08 (find_msid; question 2 answered conservatively)._
-_Updated in session-004 — 2026-12-09 (likes linked after the fact)._
-_Updated in session-004 — 2026-12-09 (night hardening: bounded answers, item cap in imports)._
-_Updated in session-005 — 2026-12-09 (question 2 answered)._
-_Updated in session-005 — 2026-12-09 (owner answers, batch 3)._
-_Updated in session-005 — 2026-12-09 (owner answers, batch 4)._
-_Updated in session-009 — 2026-12-10 (the port is per protocol, submit per account)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
-_Updated in session-012 — 2026-12-11 (owner-request audit: the Maloja split is not built, G-138)._
 
 ## Last.fm without Pro (2026-12-11)
 Since 2026-12-01 Last.fm answers most read methods, and loves, with error 33 "Pro Required"
@@ -157,9 +146,3 @@ free, while `track.love`/`unlove` and `user.getRecentTracks` need Pro. So **scro
 keeps working with the owner's own key**; loves and the API backfill don't [G-234]. Borrowing
 another app's key (Pano Scrobbler embeds its own) is against Last.fm's API terms and is not an
 option.
-
-_Updated in session-013 — 2026-12-11 (Last.fm Pro change)._
-
-_Updated in session-017 — 2026-12-12 (the Maloja split: G-138)._
-
-_Updated in session-021 — 2026-12-14 (long sorted lists cut; what a non-JSON 2xx was)._

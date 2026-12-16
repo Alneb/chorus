@@ -6,8 +6,8 @@ measuring half [G-110]. It is static (reads sources, never builds), fast enough 
 Slow measurements (coverage, cargo-deny, cargo-machete, npm audit) are a separate --full pass that
 records numbers in DEBT.md without ratcheting them yet, because they need tools and network.
 
-  python3 docs/scripts/debt.py --write   # regenerate docs/DEBT.md and lower the baseline where it fell
-  python3 docs/scripts/debt.py --check   # gate: fail if any metric rose above docs/debt-baseline.json
+  python3 docs/scripts/debt.py --write   # regenerate docs/reports/DEBT.md and lower the baseline where it fell
+  python3 docs/scripts/debt.py --check   # gate: fail if any metric rose above docs/reports/debt-baseline.json
   python3 docs/scripts/debt.py --accept            # add a baseline for new metrics only
   python3 docs/scripts/debt.py --accept KEY [KEY …] # raise those metrics to today's numbers (a reason in the commit)
   A bare --accept never raises an existing metric: it once hid a new copied block behind a new metric.
@@ -29,8 +29,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BASELINE = ROOT / "docs" / "debt-baseline.json"
-REPORT = ROOT / "docs" / "DEBT.md"
+BASELINE = ROOT / "docs" / "reports" / "debt-baseline.json"
+REPORT = ROOT / "docs" / "reports" / "DEBT.md"
 
 # Thresholds: a function longer than this many lines, or a file longer than this, is debt.
 LONG_FN = 80
@@ -219,28 +219,28 @@ def measure() -> list[Metric]:
             covered |= set(cells[2].split("`")[1::2])
     m_caps.where = [op for op in ops if op not in covered]
 
-    # Cohesion [G-236]: files whose functions fall into well-separated groups (docs/COHESION.md).
+    # Cohesion [G-236]: files whose functions fall into well-separated groups (docs/reports/COHESION.md).
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import cohesion  # noqa: E402 (a sibling script)
 
     m_split = Metric("split_candidates", "Files doing several unrelated jobs (cohesion split candidates)",
                      "functions that fall into groups sharing almost no calls, fields, types or tables, "
                      "far more than chance gives: each group is a module waiting to be cut out "
-                     "(docs/scripts/cohesion.py; the groups are in docs/COHESION.md)")
+                     "(docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md)")
     for r in sorted((r for r in cohesion.measure() if r.split), key=lambda r: -r.lines):
         m_split.where.append(f"{r.file} {r.lines} lines, {len(r.big())} big groups, z = {r.z:.1f}")
 
-    # Copied code [G-237]: jscpd clones in production code (docs/DUPLICATES.md).
+    # Copied code [G-237]: jscpd clones in production code (docs/reports/DUPLICATES.md).
     import duplicates  # noqa: E402 (a sibling script)
 
     m_dupes = Metric("duplicate_blocks", "Copied blocks in production code (jscpd clones)",
                      "the same 50+ tokens written twice: a fix made in one copy misses the other; each is a "
                      "shared helper waiting to be written (docs/scripts/duplicates.py; both places in "
-                     "docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart)")
+                     "docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart)")
     clones, _ = duplicates.measure()
     m_dupes.where = [f"{c.a} = {c.b} ({c.lines} lines)" for c in clones if not c.test]
 
-    # Unused public functions: rustc's dead_code stops at `pub` (docs/UNUSED.md).
+    # Unused public functions: rustc's dead_code stops at `pub` (docs/reports/UNUSED.md).
     import unused  # noqa: E402 (a sibling script)
 
     dead, test_only = unused.measure()
@@ -253,7 +253,7 @@ def measure() -> list[Metric]:
                         "wired up (in client-core: a TUI screen not written yet)")
     m_testonly.where = [f"{f.key} {f.file}:{f.start}" for f in test_only]
 
-    # Cyclomatic complexity [G-241] (docs/COMPLEXITY.md).
+    # Cyclomatic complexity [G-241] (docs/reports/COMPLEXITY.md).
     import complexity  # noqa: E402 (a sibling script)
 
     m_ccn = Metric("complex_functions", f"Functions with cyclomatic complexity over {complexity.LIMIT}",
@@ -261,8 +261,19 @@ def measure() -> list[Metric]:
                    "functions (docs/scripts/complexity.py, lizard's counting rules)")
     m_ccn.where = [f"{f.key} {f.file}:{f.start} (CCN {c})" for c, f in complexity.measure() if c > complexity.LIMIT]
 
+    # What exists and nothing uses or tries (docs/reports/STATUS.md).
+    import drift  # noqa: E402 (a sibling script)
+
+    m_idle = Metric("idle_schema", "Tables and columns the code doesn't use",
+                    "kept ready for a later feature (each with its gap); they can be wrong without anybody noticing "
+                    "(docs/scripts/drift.py)")
+    m_idle.where = sorted(drift.RESERVED_TABLES.keys() | drift.RESERVED_COLUMNS.keys())
+    m_untried = Metric("untested_operations", "API operations no test reaches with a good answer",
+                       "a route that can break without a test failing (docs/scripts/drift.py)")
+    m_untried.where = drift.untested(drift.operations())
+
     return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split, m_dupes,
-            m_unused, m_testonly, m_ccn]
+            m_unused, m_testonly, m_ccn, m_idle, m_untried]
 
 
 def full_measurements() -> list[str]:
@@ -290,7 +301,7 @@ def render(metrics: list[Metric], base: dict[str, int], full: list[str] | None) 
         "# Technical debt (generated)",
         "",
         "Generated by `docs/scripts/debt.py --write`; do not edit by hand. The gate runs `debt.py --check`:",
-        "**no number may rise** above `docs/debt-baseline.json` (owner, 2026-12-11: measure the debt, ratchet",
+        "**no number may rise** above `docs/reports/debt-baseline.json` (owner, 2026-12-11: measure the debt, ratchet",
         "it, pay it before new features). When a number falls, `--write` lowers the baseline with it.",
         "",
         "| Metric | Now | Baseline | Why it is debt |",
@@ -298,7 +309,7 @@ def render(metrics: list[Metric], base: dict[str, int], full: list[str] | None) 
     ]
     for m in metrics:
         lines.append(f"| {m.title} | {m.value} | {base.get(m.key, '—')} | {m.why} |")
-    lines += ["", "Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,",
+    lines += ["", "Not measured here (yet): test coverage (cargo-llvm-cov),",
               "operations missing from the Subsonic parity list, fmt",
               "drift (the gate's rustfmt stage already fails on any).", ""]
     if full is not None:

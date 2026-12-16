@@ -4,11 +4,11 @@
   import { changes } from "../lib/changes.svelte";
   import { fullAlbum } from "../lib/data";
   import { count, source } from "../lib/format";
-  import { downloadAlbum, playListed, saveAlbum } from "../lib/found";
-  import { curation } from "../lib/curation.svelte";
+  import { downloadAlbum, onFile, playListed, saveAlbum } from "../lib/found";
   import { notices } from "../lib/notices.svelte";
   import { href, router } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
+  import Fetch from "../lib/ui/Fetch.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import ListedSongs from "../lib/ui/ListedSongs.svelte";
   import Load from "../lib/ui/Load.svelte";
@@ -33,8 +33,8 @@
       {:else if a.saving === "nothing"}<p class="soft" role="status">None of its songs could be found for sure, so it isn’t saved yet. Choose them below.</p>{/if}
       {#snippet acts()}
         <button type="button" class="go" onclick={() => { notices.attempt(playListed(a.tracks)); }}><Icon name="play" fill />Play</button>
-        {#if a.saving !== "looking"}<button type="button" class="quiet" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={18} />Save album</button>
-          {#if curation.allowed}<button type="button" class="quiet" onclick={() => { notices.attempt(downloadAlbum(a.at)); }}><Icon name="down" size={18} />Download album</button>{/if}{/if}
+        {#if a.saving !== "looking"}<button type="button" class="round" aria-label="Save {a.title}" title="Save the album" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={24} /></button>{/if}
+        <Fetch title={a.title} songs={a.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={a.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(a.at, format)} />
       {/snippet}
     </PageHead>
     <ListedSongs tracks={a.tracks} cover={a.cover_url} />

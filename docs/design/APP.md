@@ -142,14 +142,3 @@ There is no file access and no Downloads folder. The login, the mirror, covers a
 **Checked locally (2026-12-14, session 025).** flatpak-builder 1.4 on Fedora 44 built the manifest unchanged except `sdk:`, which was set to the GNOME 51 Platform because the 51 SDK (2.5 GB) isn't installed here. The input was a .deb made with `dpkg-deb` from a stripped debug build of `chorus-app`. Both validators passed, and so did appstream compose and the export of the launcher, icon and metainfo. The bundle was 7.8 MB. Installed with `--user`, it showed the permissions above and `ldd` found every library. It started headless (GTK's Broadway backend, no window on the desktop): "chorus app starting", the sign-in page in WebKit, and its data in `~/.var/app/org.chorus.app/data/org.chorus.app/`. It was then uninstalled with its data. **Not checked:** the CI job itself, sound in the sandbox, and the real Tauri .deb's layout. The script fails loudly if the .deb has no `usr/bin/` program or more than one.
 
 _Written in session-017 — 2026-12-13._
-
-_Updated after session-017 — 2026-12-13 (the connect screen: every way in)._
-
-_Updated in session-018 — 2026-12-14 (CI signs the APK)._
-
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the APK released by release.yml with the tag's version)._
-
-_Updated in [session-025](../memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop app as a Flatpak, §8)._
-_Updated in [session-026](../memory/sessions/session-026-2026-12-14.md) — 2026-12-15 (chorus's own 502–504 error body passes through the bridge)._
-_Updated in session-020 — 2026-12-15 (covers in the system's player, MPRIS, pages and covers without the server; `.github/workflows/app.yml` checks the app and builds a debug APK)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-16 (waiting for the stored login; version codes)._

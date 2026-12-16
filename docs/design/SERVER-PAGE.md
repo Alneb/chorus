@@ -82,5 +82,3 @@ The fields are what the log file shows; they never carry secrets (chorus never l
 - **Reading the systemd journal:** chorus runs in a container, without the journal; its own layer
   works everywhere.
 - **Persisting health:** a restart is rare, and a stale "failing" after a fix would mislead.
-
-_Updated in session-017 — 2026-12-13 (new: the Server page's design)._

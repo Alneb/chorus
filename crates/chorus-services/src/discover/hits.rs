@@ -9,6 +9,7 @@ use std::time::Duration;
 use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_domain::upload::{as_wanted, as_written};
 use chorus_providers::stream::RemoteHit;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{Materialised, NewStream, Store, TagArtist, TrackPlace};
@@ -44,6 +45,9 @@ struct Claims {
     c: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     n: Option<u32>,
+    /// The title and the artists are the song's own, not an upload's text and its channel.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    o: bool,
     /// Issued at (Unix ms).
     i: i64,
 }
@@ -51,6 +55,22 @@ struct Claims {
 /// The signed id of a playable row; `None` for albums and artists, which are opened, not played.
 pub fn sign_hit(key: &ServerKey, h: &RemoteHit, now: UnixMs) -> Option<String> {
     sign_listed(key, h, &Listing::default(), now)
+}
+
+/// [`sign_hit`] for a row found for the song `title` by `artist`: an upload's text is read as that
+/// song, whichever way round it is written ([`chorus_domain::upload`]).
+pub(crate) fn sign_found(key: &ServerKey, h: &RemoteHit, wanted: Wished<'_>, now: UnixMs) -> Option<String> {
+    let mut claims = claims_of(h, &Listing::default(), now)?;
+    let (title, artists) = names(claims.k, claims.t, claims.a, Some(wanted));
+    (claims.t, claims.a, claims.o) = (title, artists, true);
+    Some(sign_token(key, PURPOSE, &serde_json::to_vec(&claims).ok()?))
+}
+
+/// The song somebody looked for.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Wished<'a> {
+    pub title: &'a str,
+    pub artist: &'a str,
 }
 
 /// Where an album's page lists a song. A row taken for it belongs there, whatever album its provider
@@ -82,6 +102,7 @@ fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
         p: h.thumbnail.clone(),
         c: at.disc,
         n: at.number,
+        o: false,
         i: now.0,
     })
 }
@@ -121,7 +142,7 @@ pub fn kept_hits(json: &str) -> Vec<RemoteHit> {
 pub fn open_hit(key: &ServerKey, id: &str, now: UnixMs) -> Result<NewStream> {
     let claims = claims(key, id, now)?;
     let stream = stream_of(&claims)?;
-    let (title, artists) = names(claims.k, claims.t, claims.a);
+    let (title, artists) = if claims.o { (claims.t, claims.a) } else { names(claims.k, claims.t, claims.a, None) };
     Ok(NewStream {
         stream,
         title,
@@ -155,20 +176,23 @@ fn claims(key: &ServerKey, id: &str, now: UnixMs) -> Result<Claims> {
 }
 
 /// The song's title and artists. A song row's are the label's. A video's or upload's "artist" is
-/// the channel, and the uploaders' convention is "Artist - Title" (the owner's rule: a channel is
-/// no artist alias), so a title of that shape names the artist itself.
-fn names(kind: TrackKind, title: String, artists: Vec<String>) -> (String, Vec<String>) {
-    match (kind, title.split_once(" - ")) {
-        (TrackKind::Video | TrackKind::Upload, Some((who, what)))
-            if !who.trim().is_empty() && !what.trim().is_empty() =>
-        {
-            (what.trim().to_owned(), vec![who.trim().to_owned()])
-        }
-        _ => (title, artists),
+/// the channel (the owner's rule: a channel is no artist alias), and its text often names both.
+pub(crate) fn names(
+    kind: TrackKind,
+    title: String,
+    artists: Vec<String>,
+    wanted: Option<Wished<'_>>,
+) -> (String, Vec<String>) {
+    if kind == TrackKind::Song {
+        return (title, artists);
+    }
+    match wanted.and_then(|w| as_wanted(&title, w.title, w.artist)).or_else(|| as_written(&title, &artists)) {
+        Some(named) => (named.title, vec![named.artist]),
+        None => (title, artists),
     }
 }
 
-fn credit(names: &[String]) -> Vec<TagArtist> {
+pub(crate) fn credit(names: &[String]) -> Vec<TagArtist> {
     let names: Vec<&str> = names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()).collect();
     let last = names.len().saturating_sub(1);
     names
@@ -273,9 +297,20 @@ mod tests {
     }
 
     #[test]
+    fn a_found_upload_is_the_song_that_was_looked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = ServerKey::load_or_create(&dir.path().join("a")).unwrap();
+        let row = hit(TrackKind::Video, "Touch Off - UVERworld [Opening]", "SomeChannel");
+        let wanted = Wished { title: "Touch off", artist: "UVERworld" };
+        let id = sign_found(&key, &row, wanted, UnixMs(5)).unwrap();
+        let s = open_hit(&key, &id, UnixMs(6)).unwrap();
+        assert_eq!((s.title.as_str(), s.artists[0].name.as_str()), ("Touch Off [Opening]", "UVERworld"));
+    }
+
+    #[test]
     fn an_uploads_title_names_the_artist_not_its_channel() {
         let own = |v: &str| v.to_owned();
-        let of = |k, t: &str| names(k, own(t), vec![own("SomeChannel")]);
+        let of = |k, t: &str| names(k, own(t), vec![own("SomeChannel")], None);
         assert_eq!(of(TrackKind::Video, "Radiohead - Karma Police"), (own("Karma Police"), vec![own("Radiohead")]));
         assert_eq!(of(TrackKind::Video, "Karma Police"), (own("Karma Police"), vec![own("SomeChannel")]));
         assert_eq!(of(TrackKind::Song, "Suite - Part 1"), (own("Suite - Part 1"), vec![own("SomeChannel")]));

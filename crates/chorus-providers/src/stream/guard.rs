@@ -7,7 +7,7 @@
 //!   fail at once with [`StreamError::CircuitOpen`] and merged search reports the provider as
 //!   paused. Only failures that say something about the provider count
 //!   ([`StreamError::trips_breaker`]): a "not found" is an answer.
-//!   Playing a stream has a breaker of its own: YouTube asks for a sign-in at single videos while its
+//!   Playing a stream has a breaker of its own, open for a minute: YouTube asks for a sign-in at single videos while its
 //!   search goes on answering, and songs were searched without it for as long.
 //! * **Rate:** one token bucket per provider (YouTube Music 5 requests/s, the others 2/s), shared
 //!   by every user. Interactive calls may spend every token; background jobs
@@ -268,6 +268,10 @@ impl RateBucket {
     }
 }
 
+/// Playing pauses no longer than this: somebody pressed play, and YouTube's bot check often lets the
+/// next song through.
+const PLAYS_AGAIN: Duration = Duration::from_secs(60);
+
 /// How long an interactive call waits for a token before giving up.
 const MAX_RATE_WAIT: Duration = Duration::from_secs(2);
 
@@ -322,7 +326,10 @@ impl<P: StreamProvider> Guarded<P> {
             shared: Arc::new(Shared {
                 inner,
                 breaker: Mutex::new(Breaker::new(policy)),
-                playing: Mutex::new(Breaker::new(policy)),
+                playing: Mutex::new(Breaker::new(BreakerPolicy {
+                    open_for: policy.open_for.min(PLAYS_AGAIN),
+                    ..policy
+                })),
                 bucket: Mutex::new(RateBucket::new(per_second, Instant::now())),
                 urls: ResolveCache::default(),
             }),

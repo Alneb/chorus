@@ -1,6 +1,6 @@
 # Per-user routes: stars, ratings, exclusions, preferences, and Subsonic playlists (A6)
 
-Part of ROADMAP A6, the plan in [API-SURFACE.md](API-SURFACE.md). This file covers what a user keeps for themselves:
+Part of ROADMAP A6, the plan in [API-SURFACE.md](../history/API-SURFACE.md). This file covers what a user keeps for themselves:
 - album and artist **stars**;
 - **ratings**;
 - **shuffle/radio exclusions**;
@@ -127,4 +127,3 @@ No schema change.
 3. **Should stars be listed with album details** (name, artist) in `/api/stars`, so a "starred albums" page needs one call, or stay ids only, with the client joining against its synced library (as now)?
 
 _Written in session-007 — 2026-12-09._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

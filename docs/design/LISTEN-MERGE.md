@@ -109,5 +109,3 @@ with `build.sh` (rebuilds `built/` from `raw/`, deterministic) and a `MANIFEST.s
 - The merged file is the input for a **fresh** import. Importing it on top of separately imported sources
   still relies on the importer's own dedup.
 - Privacy: Spotify's `ip_addr`, user agent and username are never copied.
-
-_Updated in session-014 — 2026-12-11._

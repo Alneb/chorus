@@ -169,4 +169,3 @@ learned and handed over:
 - **Popularity is lagging and per-source**: the rescue exists because of it.
 
 _Written in session-013 — 2026-12-11 (the catalogue's format and search reference for the lookup layer; G-172)._
-_Updated in session-013 — 2026-12-11 (final-file latencies for both tiers)._
