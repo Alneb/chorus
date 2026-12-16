@@ -153,7 +153,7 @@
   {#if pane}<aside class="right panel" aria-label="Now playing"><NowPanel /></aside>{/if}
   {#if !phone || (route.page !== "now" && !silent)}<div class="player" class:panel={!phone}><PlayerBar {phone} /></div>{/if}
   {#if phone && route.page !== "now"}
-    <nav class="tabs" aria-label="Places">
+    <nav class="places" aria-label="Places">
       {#each tabs as [to, label, icon] (to)}
         <a href={to} aria-current={tabOn(to) ? "page" : undefined}><span><Icon name={icon} size={23} /></span>{label}</a>
       {/each}
@@ -208,18 +208,18 @@
     grid-area: player;
   }
   .phone {
-    grid-template: "view" minmax(0, 1fr) "player" auto "tabs" auto / minmax(0, 1fr);
+    grid-template: "view" minmax(0, 1fr) "player" auto "places" auto / minmax(0, 1fr);
     gap: 0;
     padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
     background: var(--panel);
   }
-  .tabs {
-    grid-area: tabs;
+  .places {
+    grid-area: places;
     display: flex;
     justify-content: space-around;
     padding: 6px 24px 8px;
   }
-  .tabs a {
+  .places a {
     display: grid;
     justify-items: center;
     align-content: center;
@@ -231,7 +231,7 @@
     font-weight: 600;
   }
   /* Android's own: a pill behind the icon of the place you are in. */
-  .tabs span {
+  .places span {
     display: grid;
     place-items: center;
     width: 58px;
@@ -239,13 +239,13 @@
     border-radius: 15px;
     transition: background-color 0.18s;
   }
-  .tabs a:active span {
+  .places a:active span {
     background: var(--hover);
   }
-  .tabs [aria-current] {
+  .places [aria-current] {
     color: var(--ink);
   }
-  .tabs [aria-current] span {
+  .places [aria-current] span {
     background: color-mix(in oklab, var(--accent) 24%, transparent);
     color: var(--accent);
   }
