@@ -81,6 +81,24 @@ impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
     /// [`MAX_DEADLINE`]). `limit` rows per provider and kind.
     pub async fn search(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
+        self.search_for(text, kinds, limit, deadline, false).await
+    }
+
+    /// [`Self::search`] for a person who may play what it finds: the top song is resolved ahead.
+    /// chorus's own look-ups never are: each resolve counts against the server's address, and
+    /// hundreds a day nobody played brought YouTube's bot check on the plays too.
+    pub async fn search_to_play(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
+        self.search_for(text, kinds, limit, deadline, true).await
+    }
+
+    async fn search_for(
+        &self,
+        text: &str,
+        kinds: Kinds,
+        limit: u8,
+        deadline: Duration,
+        to_play: bool,
+    ) -> Result<SearchAnswer> {
         let q = SearchQuery::new(text, limit).ok_or_else(|| ServiceError::Refused("the query is empty".into()))?;
         let until = Instant::now() + deadline.min(MAX_DEADLINE);
         // Start everything first, so the providers run in parallel.
@@ -99,7 +117,9 @@ impl Discover {
                 let out = p.search(&q, kinds).await;
                 if let Ok(hits) = &out {
                     me.inner.cache.put(key, hits.clone());
-                    me.prepare(top_song(hits).into_iter().collect(), super::Ahead::Guess);
+                    if to_play {
+                        me.prepare(top_song(hits).into_iter().collect(), super::Ahead::Guess);
+                    }
                 }
                 let took = t.elapsed();
                 debug!(provider = %p.id(), took_ms = took.as_millis(), ok = out.is_ok(), "provider search answered");
@@ -259,11 +279,14 @@ mod tests {
             resolved: std::sync::Mutex::default(),
         });
         let d = Discover::new(vec![fake.clone()], None);
-        d.search("karma police", Kinds::ALL, 5, ms(200)).await.unwrap();
+        d.search_to_play("karma police", Kinds::ALL, 5, ms(200)).await.unwrap();
         tokio::time::sleep(ms(20)).await;
         assert_eq!(*fake.resolved.lock().unwrap(), [], "off by default");
         d.set_pre_resolve(true);
-        d.search("teardrop", Kinds::ALL, 5, ms(200)).await.unwrap();
+        d.search("angel", Kinds::ALL, 5, ms(200)).await.unwrap();
+        tokio::time::sleep(ms(20)).await;
+        assert_eq!(*fake.resolved.lock().unwrap(), [], "nobody is about to play a look-up's rows");
+        d.search_to_play("teardrop", Kinds::ALL, 5, ms(200)).await.unwrap();
         tokio::time::sleep(ms(20)).await;
         // A guess: shed when no worker is spare. What is about to play never is (review B2).
         assert_eq!(*fake.resolved.lock().unwrap(), [Priority::Background]);

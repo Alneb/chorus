@@ -183,8 +183,8 @@ fn credit(names: &[String]) -> Vec<TagArtist> {
 }
 
 impl Discover {
-    /// Give a hit its place in the library and start resolving it (it is about to be played, or
-    /// at least wanted). Idempotent: the same hit is the same copy.
+    /// Give a hit its place in the library. Idempotent: the same hit is the same copy. It is not
+    /// resolved here: most are placed by look-ups nobody plays (`Library::materialise` resolves).
     pub(crate) async fn materialise(
         &self,
         store: &Store,
@@ -198,7 +198,6 @@ impl Discover {
         }
         let done = crate::services::write(store, async |tx| tx.materialise_stream(&new).await).await?;
         info!(stream = %new.stream, placed = ?done.placed, "search hit materialised");
-        self.prepare(vec![new.stream], super::Ahead::Playing);
         Ok(done)
     }
 }

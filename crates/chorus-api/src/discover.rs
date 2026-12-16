@@ -82,7 +82,7 @@ pub async fn search(
 ) -> Result<Json<DiscoverSearch>, ApiError> {
     let kinds = kinds(q.kinds.as_deref())?;
     let wait = Duration::from_millis(u64::from(q.wait_ms.unwrap_or(1500).clamp(100, 10_000)));
-    let answer = state.discover.search(&q.q, kinds, q.limit.unwrap_or(20), wait).await.map_err(service_err)?;
+    let answer = state.discover.search_to_play(&q.q, kinds, q.limit.unwrap_or(20), wait).await.map_err(service_err)?;
     let now = UnixMs(crate::now_ms());
     Ok(Json(search_dto(answer, &state.key, now)))
 }
