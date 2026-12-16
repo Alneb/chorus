@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM playlist ORDER BY id",
+  "query": "SELECT p.id AS \"id!: i64\" FROM playlist p JOIN user u ON u.id = p.owner_id WHERE u.guest = 0 ORDER BY p.id",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "4bba1e2416858b35768209aca2ed44dfdc3be28be99c331b945e97b9ad66082d"
+  "hash": "e45dfe44b2e001180a6352f3028a108368be566ea25e988f6799d5317360c85a"
 }

@@ -21,7 +21,7 @@ use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
     SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, set_hold,
 };
-use chorus_services::model::{GuestSong, RowSource, TrackRow};
+use chorus_services::model::RowSource;
 use chorus_services::playback::{self, http::Keep};
 use chorus_wire::alerts::{AlertDto, ExtractorUpdateEvent};
 use chorus_wire::discover::{
@@ -33,11 +33,11 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::extract::Json;
+use crate::guests;
 use crate::library::track_dto;
-use crate::media::{SignedKind, Urls};
+use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal};
-use chorus_wire::library::TrackDto;
 
 /// What to search for.
 #[derive(Debug, Deserialize, IntoParams)]
@@ -124,7 +124,7 @@ pub async fn materialise(
     Json(body): Json<Materialise>,
 ) -> Result<Json<Materialised>, ApiError> {
     let now = UnixMs(crate::now_ms());
-    if principal.user().standing.is_guest() {
+    if guests::guest(&principal).is_some() {
         return materialise_for_guest(&state, &principal, &body.hit, now).await.map(Json);
     }
     let m =
@@ -142,44 +142,22 @@ pub async fn materialise(
     }))
 }
 
-/// A guest's song: the rows it got may be the library's own, so the answer is made of what the
-/// provider said and of ids that open nothing to a guest.
+/// A guest's song: the rows it got may be the library's own, so it is shown as their lists show it.
 async fn materialise_for_guest(
     state: &ApiState,
     principal: &Principal,
     hit: &str,
     now: UnixMs,
 ) -> Result<Materialised, ApiError> {
-    let library = state.svc().library();
-    let guest = principal.user().id;
-    let (placed, song) =
-        library.materialise_for_guest(&state.discover, &state.key, hit, now, guest).await.map_err(service_err)?;
-    let row = library.track(placed.track).await.map_err(service_err)?.ok_or(ApiError::NotFound("track"))?;
-    Ok(Materialised { owned_song: false, track: guest_track(state, &Urls::for_guest(principal), &row, song) })
-}
-
-fn guest_track(state: &ApiState, urls: &Urls, ids: &TrackRow, song: GuestSong) -> TrackDto {
-    let cover = song.picture.and_then(|p| found_path(&state.key, &Picture::provider(song.provider, p)));
-    TrackDto {
-        id: ids.uid,
-        recording: ids.recording_uid,
-        album: song.album.unwrap_or_else(|| song.title.clone()),
-        title: song.title,
-        artist: song.artist,
-        artist_id: None,
-        album_id: ids.album_uid,
-        disc: None,
-        number: None,
-        year: song.year,
-        duration_ms: song.duration_ms,
-        codec: song.provider.usual_codec(),
-        codec_known: false,
-        bitrate_kbps: None,
-        streamed: Some(song.provider),
-        loudness: None,
-        cover_url: cover,
-        stream_url: urls.signed(state, SignedKind::Stream, ids.uid),
-    }
+    let placed = state
+        .svc()
+        .library()
+        .materialise_for_guest(&state.discover, &state.key, hit, now, principal.user().id)
+        .await
+        .map_err(service_err)?;
+    let mut tracks = guests::tracks_for(state, &Urls::for_principal(principal), &[placed.recording]).await?;
+    let track = tracks.remove(&placed.recording).ok_or(ApiError::NotFound("track"))?;
+    Ok(Materialised { owned_song: false, track })
 }
 
 pub(crate) fn hit_dto(h: &RemoteHit, key: &ServerKey, now: UnixMs) -> RemoteHitDto {

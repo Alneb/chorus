@@ -216,7 +216,7 @@ impl WriteTx {
         if queue.version() != expect {
             return Ok(Err(QueueRefusal::Stale(Box::new(queue))));
         }
-        let missing = self.missing_tracks(&op).await?;
+        let missing = self.missing_tracks(user, &op).await?;
         if !missing.is_empty() {
             return Ok(Err(QueueRefusal::UnknownTracks(missing)));
         }
@@ -304,7 +304,8 @@ impl WriteTx {
     }
 
     /// The op's track ids that name no track.
-    async fn missing_tracks(&mut self, op: &QueueOp) -> Result<Vec<Uid<Track>>> {
+    /// The tracks `op` names that aren't there, or that this guest never reached.
+    async fn missing_tracks(&mut self, user: Id<User>, op: &QueueOp) -> Result<Vec<Uid<Track>>> {
         let tracks = match op {
             QueueOp::PlayContext { tracks, .. }
             | QueueOp::Replace { tracks, .. }
@@ -336,10 +337,27 @@ impl WriteTx {
             "SELECT DISTINCT value FROM json_each(?) WHERE value NOT IN (SELECT uuid FROM track)
                AND value NOT IN (SELECT old_uuid FROM redirect WHERE entity = 'track')",
         )
-        .bind(ids)
+        .bind(&ids)
         .fetch_all(self.conn())
         .await?;
+        let missing =
+            if missing.is_empty() && self.is_guest(user).await? { self.unreached(user, &ids).await? } else { missing };
         missing.into_iter().map(|u| crate::browse::uid_of("track", u)).collect()
+    }
+
+    /// Of these tracks (a JSON uuid list), those whose song the guest never reached.
+    async fn unreached(&mut self, guest: Id<User>, ids: &str) -> Result<Vec<String>> {
+        let g = guest.raw();
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT value FROM json_each(?1) WHERE value NOT IN (
+               SELECT t.uuid FROM guest_song g JOIN track t ON t.recording_id = g.recording_id WHERE g.user_id = ?2
+               UNION SELECT r.old_uuid FROM guest_song g JOIN track t ON t.recording_id = g.recording_id
+                     JOIN redirect r ON r.entity = 'track' AND r.new_id = t.id WHERE g.user_id = ?2)",
+        )
+        .bind(ids)
+        .bind(g)
+        .fetch_all(self.conn())
+        .await?)
     }
 }
 

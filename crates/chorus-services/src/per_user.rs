@@ -5,14 +5,15 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::id::{ArtistId, ListenId, ReleaseGroupId, ReleaseId, TrackId, UserId};
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{ArtistId, Id, ListenId, ReleaseGroupId, ReleaseId, TrackId, UserId};
 use chorus_domain::link::StreamLookup;
 use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    AlbumRow, ArtistRow, Heard, HeardQuery, KeptGuess, ListenDelivery, ListenRange, ListenStats, Mark, MarkEvent,
-    Personal, StatsQuery, StoredLike, StoredListen, TrackRow,
+    AlbumRow, ArtistRow, GuestTrack, Heard, HeardQuery, KeptGuess, ListenDelivery, ListenRange, ListenStats, Mark,
+    MarkEvent, Personal, StatsQuery, StoredLike, StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -63,6 +64,8 @@ impl PerUser<'_> {
         fn ratings(user: UserId) -> Vec<(Target, Stars, UnixMs)>;
         fn exclusions(user: UserId, scope: ExclusionScope) -> Vec<Target>;
         fn likes(user: UserId, limit: u32) -> Vec<StoredLike>;
+        /// Those of these songs a guest reached, as they play for them.
+        fn guest_tracks(guest: UserId, recordings: &[Id<Recording>]) -> HashMap<Id<Recording>, GuestTrack>;
         /// The albums the user played, recently or most [G-116].
         fn heard_albums(user: UserId, q: HeardQuery) -> Vec<Heard<AlbumRow>>;
         fn heard_songs(user: UserId, q: HeardQuery) -> Vec<Heard<TrackRow>>;

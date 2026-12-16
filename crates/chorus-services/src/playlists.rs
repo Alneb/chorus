@@ -10,7 +10,7 @@ use std::path::Path;
 
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, UserId};
-use chorus_domain::playlist::{Access, EntryMatch, FolderContents, Role};
+use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, Role};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
     DeletedImport, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow, PlaylistRow,
@@ -181,6 +181,25 @@ impl Playlists<'_> {
             .map(|r| NewEntry {
                 matched: EntryMatch::Resolved(*r),
                 hints: facts.get(r).map(EntryFacts::hints).unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    /// [`Self::new_entries`] of a guest's, described in the names they know.
+    pub async fn new_entries_of_guest(&self, guest: UserId, recordings: &[RecordingId]) -> Result<Vec<NewEntry>> {
+        let known = self.store.guest_tracks(guest, recordings).await?;
+        Ok(recordings
+            .iter()
+            .filter_map(|r| {
+                let song = known.get(r)?.song.clone();
+                let hints = EntryHints {
+                    title: Some(song.title),
+                    artist: Some(song.artist),
+                    album: song.album,
+                    duration_ms: song.duration_ms,
+                    ..EntryHints::default()
+                };
+                Some(NewEntry { matched: EntryMatch::Resolved(*r), hints })
             })
             .collect())
     }

@@ -13,8 +13,8 @@ use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GuestSong, Keyset, Materialised, PlaySource, TrackOrder,
-    TrackRow, YearRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, Keyset, Materialised, PlaySource, TrackOrder, TrackRow,
+    YearRow, Years,
 };
 use tracing::warn;
 
@@ -90,7 +90,7 @@ impl Library<'_> {
         hit: &str,
         now: UnixMs,
         guest: UserId,
-    ) -> Result<(Materialised, GuestSong)> {
+    ) -> Result<Materialised> {
         let song = guest_song(key, hit, now)?;
         let known = self.store.guest_has(guest, &open_hit(key, hit, now)?.stream).await?;
         let hour_ago = UnixMs(now.0 - 3_600_000);
@@ -99,7 +99,7 @@ impl Library<'_> {
         }
         let done = self.materialise(discover, key, hit, now).await?;
         write(self.store, async |tx| tx.add_guest_song(guest, done.recording, &song).await).await?;
-        Ok((done, song))
+        Ok(done)
     }
 
     /// What `track` plays from for `user`, on any network.

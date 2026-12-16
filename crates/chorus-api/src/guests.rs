@@ -1,0 +1,73 @@
+//! What a list shows of its songs, by who reads it (docs/design/GUESTS.md). To a member a song is the
+//! library's row; to a guest it is what the provider called it when they found it, and a song they
+//! never reached isn't there.
+
+use std::collections::HashMap;
+
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Id, UserId};
+use chorus_services::discover::cover::{Picture, found_path};
+use chorus_services::model::GuestTrack;
+use chorus_wire::library::TrackDto;
+
+use crate::library::track_dto;
+use crate::media::{SignedKind, Urls};
+use crate::service_call::service_err;
+use crate::{ApiError, ApiState, Principal};
+
+/// The user, when they are a guest.
+pub(crate) fn guest(p: &Principal) -> Option<UserId> {
+    let user = p.user();
+    user.standing.is_guest().then_some(user.id)
+}
+
+/// The track each of `recordings` plays as, for the caller `urls` signs for. One that plays nothing for
+/// them is absent.
+pub(crate) async fn tracks_for(
+    state: &ApiState,
+    urls: &Urls,
+    recordings: &[Id<Recording>],
+) -> Result<HashMap<Id<Recording>, TrackDto>, ApiError> {
+    if let Some(guest) = urls.guest() {
+        let rows = state.svc().per_user().guest_tracks(guest, recordings).await.map_err(service_err)?;
+        return Ok(rows.into_iter().map(|(r, t)| (r, guest_track(state, urls, t))).collect());
+    }
+    let rows = state.svc().playlists().playable_tracks(recordings).await.map_err(service_err)?;
+    Ok(rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect())
+}
+
+/// Refuse a guest a song they never reached, as one that doesn't exist.
+pub(crate) async fn within_reach(
+    state: &ApiState,
+    caller: &Principal,
+    recordings: &[Id<Recording>],
+) -> Result<(), ApiError> {
+    let Some(guest) = guest(caller) else { return Ok(()) };
+    let reached = state.svc().per_user().guest_tracks(guest, recordings).await.map_err(service_err)?;
+    if recordings.iter().all(|r| reached.contains_key(r)) { Ok(()) } else { Err(ApiError::NotFound("recording")) }
+}
+
+fn guest_track(state: &ApiState, urls: &Urls, at: GuestTrack) -> TrackDto {
+    let GuestTrack { track, recording, release, song } = at;
+    let cover = song.picture.and_then(|p| found_path(&state.key, &Picture::provider(song.provider, p)));
+    TrackDto {
+        id: track,
+        recording,
+        album: song.album.unwrap_or_else(|| song.title.clone()),
+        title: song.title,
+        artist: song.artist,
+        artist_id: None,
+        album_id: release,
+        disc: None,
+        number: None,
+        year: song.year,
+        duration_ms: song.duration_ms,
+        codec: song.provider.usual_codec(),
+        codec_known: false,
+        bitrate_kbps: None,
+        streamed: Some(song.provider),
+        loudness: None,
+        cover_url: cover,
+        stream_url: urls.signed(state, SignedKind::Stream, track),
+    }
+}

@@ -489,10 +489,12 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT DISTINCT c.provider AS "provider!: String", c.provider_ref AS "key!: String" FROM copy c
                WHERE c.kind = 'remote' AND c.status = 'present' AND c.provider IS NOT NULL AND c.provider_ref IS NOT NULL
-                 AND (c.recording_id IN (SELECT recording_id FROM liked WHERE feeling = 'love')
-                      OR c.recording_id IN (SELECT recording_id FROM playlist_entry)
+                 AND (c.recording_id IN (SELECT recording_id FROM liked WHERE feeling = 'love' AND user_id NOT IN (SELECT id FROM user WHERE guest = 1))
+                      OR c.recording_id IN (SELECT e.recording_id FROM playlist_entry e JOIN playlist p ON p.id = e.playlist_id
+                                            JOIN user u ON u.id = p.owner_id WHERE u.guest = 0 AND e.recording_id IS NOT NULL)
                       OR c.recording_id IN (SELECT recording_id FROM download WHERE state = 'waiting')
-                      OR c.track_id IN (SELECT t.id FROM star s JOIN release r ON r.release_group_id = s.release_group_id
+                      OR c.track_id IN (SELECT t.id FROM star s JOIN user u ON u.id = s.user_id AND u.guest = 0
+                                        JOIN release r ON r.release_group_id = s.release_group_id
                                         JOIN track t ON t.release_id = r.id))"#
         )
         .fetch_all(self.reader())

@@ -15,9 +15,8 @@ use chorus_wire::song::SongIs;
 
 use crate::discover::hit_dto;
 use crate::found::uid_map;
-use crate::library::track_dto;
+use crate::guests;
 use crate::media::Urls;
-use crate::service_call::service_err;
 use crate::{ApiError, ApiState};
 
 /// What a page of rows needs to answer each: the tracks that play the recordings it names (linked
@@ -39,10 +38,11 @@ impl<'a> Songs<'a> {
         let mut named: Vec<Id<Recording>> = recordings.into_iter().collect();
         named.sort_unstable();
         named.dedup();
-        let rows = state.svc().playlists().playable_tracks(&named).await.map_err(service_err)?;
-        let silent: Vec<_> = named.iter().copied().filter(|r| !rows.contains_key(r)).collect();
+        let tracks = guests::tracks_for(state, urls, &named).await?;
+        // A song a guest never reached stays unknown, not "there but silent".
+        let silent: Vec<_> =
+            named.iter().copied().filter(|r| urls.guest().is_none() && !tracks.contains_key(r)).collect();
         let uids = uid_map(state, &silent).await?;
-        let tracks = rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect();
         Ok(Self { state, tracks, uids, now: UnixMs(crate::now_ms()) })
     }
 

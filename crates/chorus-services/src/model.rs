@@ -11,7 +11,7 @@ pub use chorus_store::{
     TrackOrder, TrackRow, Years,
 };
 // accounts
-pub use chorus_store::{DeviceRow, Disabled, GuestSong, PasswordRow, SessionMethod, SessionRow, UserRow, UserSummary};
+pub use chorus_store::{DeviceRow, Disabled, GuestTrack, PasswordRow, SessionMethod, SessionRow, UserRow, UserSummary};
 // catalogue
 pub use chorus_store::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,

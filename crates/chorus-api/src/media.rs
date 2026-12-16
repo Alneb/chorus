@@ -7,7 +7,7 @@ use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
 use chorus_domain::entity::Release;
-use chorus_domain::id::{CopyUid, ReleaseUid, TrackUid, Uid};
+use chorus_domain::id::{CopyUid, ReleaseUid, TrackUid, Uid, UserId};
 use chorus_domain::scope::{Scope, StreamScope};
 use chorus_domain::time::UnixMs;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
@@ -19,6 +19,7 @@ use utoipa::IntoParams;
 
 use crate::extract::{Json, Path, Query};
 use crate::found::{self, live};
+use crate::guests;
 use crate::library::store_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
 use chorus_services::model::UserRow;
@@ -70,29 +71,31 @@ impl SignedKind {
 /// Signs URLs for one caller.
 pub(crate) struct Urls {
     signer: Option<Signer>,
+    guest: Option<UserId>,
     now: UnixMs,
 }
 
 impl Urls {
+    /// Reached by an operation the caller's account is open to ([`crate::Authed`], or [`crate::Open`] for
+    /// guests), so only the credential's `stream` is asked.
     pub(crate) fn for_principal(p: &Principal) -> Self {
-        Self::signed_by(p, p.allows(Scope::Stream))
-    }
-
-    /// For a caller an [`crate::Open`] operation let in: sign [`SignedKind::Stream`] only, the one kind
-    /// a guest's URL is accepted for ([`check_signed`]).
-    pub(crate) fn for_guest(p: &Principal) -> Self {
-        Self::signed_by(p, true)
-    }
-
-    fn signed_by(p: &Principal, may: bool) -> Self {
-        let signer = may.then(|| match p {
+        let signer = p.holds(Scope::Stream).then(|| match p {
             Principal::Device(d) => Signer::device(d),
             Principal::Session(u) | Principal::Proxy(u) => Signer::user(u),
         });
-        Self { signer, now: UnixMs(now_ms()) }
+        Self { signer, guest: guests::guest(p), now: UnixMs(now_ms()) }
     }
 
+    /// The caller, when they are a guest: shown only what they reached ([`guests::tracks_for`]).
+    pub(crate) const fn guest(&self) -> Option<UserId> {
+        self.guest
+    }
+
+    /// `None` as well for what a guest may not open ([`check_signed`] refuses it too).
     pub(crate) fn signed<T>(&self, state: &ApiState, kind: SignedKind, id: Uid<T>) -> Option<String> {
+        if self.guest.is_some() && !matches!(kind, SignedKind::Stream) {
+            return None;
+        }
         let signer = self.signer.as_ref()?;
         let resource = kind.resource(id);
         let exp = kind.expiry(self.now);

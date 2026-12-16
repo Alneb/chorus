@@ -135,6 +135,10 @@ fn taken(e: StoreError) -> StoreError {
     if e.is_unique_violation() { StoreError::Refused("a folder with that name is already there".into()) } else { e }
 }
 
+/// A playlist names its owner's songs, which a guest doesn't see (design/GUESTS.md). What was shared with
+/// them before they became one is hidden, and back when they are a member again.
+const NOT_WITH_A_GUEST: &str = "a playlist can't be shared with a guest account";
+
 /// The access a user has, from the owner and the membership role.
 fn access_of(user: UserId, owner: i64, role: Option<&str>) -> Result<Option<Access>> {
     if owner == user.raw() {
@@ -165,7 +169,8 @@ impl Store {
     pub async fn playlist_access(&self, user: UserId, playlist: PlaylistId) -> Result<Option<Access>> {
         let (u, p) = (user.raw(), playlist.raw());
         let row = sqlx::query!(
-            r#"SELECT p.owner_id, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
+            r#"SELECT p.owner_id, (SELECT role FROM playlist_member m JOIN user g ON g.id = m.user_id AND g.guest = 0
+                                   WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
                FROM playlist p WHERE p.id = ?"#,
             u,
             p
@@ -198,7 +203,8 @@ impl Store {
                       (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "first_added: i64",
                       (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "last_added: i64"
                FROM playlist p JOIN user o ON o.id = p.owner_id
-               WHERE (p.owner_id = ?1 OR p.id IN (SELECT playlist_id FROM playlist_member WHERE user_id = ?1))
+               WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m JOIN user g ON g.id = m.user_id
+                                                           WHERE m.user_id = ?1 AND g.guest = 0))
                  AND iif(?2 IS NULL, p.retired = 0, p.id = ?2)
                ORDER BY p.name COLLATE NOCASE, p.id"#,
             u,
@@ -401,7 +407,8 @@ impl WriteTx {
     async fn require(&mut self, user: UserId, playlist: PlaylistId, enough: fn(Access) -> bool) -> Result<Access> {
         let (u, p) = (user.raw(), playlist.raw());
         let row = sqlx::query!(
-            r#"SELECT p.owner_id, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
+            r#"SELECT p.owner_id, (SELECT role FROM playlist_member m JOIN user g ON g.id = m.user_id AND g.guest = 0
+                                   WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
                FROM playlist p WHERE p.id = ?"#,
             u,
             p
@@ -867,6 +874,9 @@ impl WriteTx {
         if member == user {
             return Err(StoreError::Refused("the owner is not a member of their own playlist".into()));
         }
+        if role.is_some() && self.is_guest(member).await? {
+            return Err(StoreError::Refused(NOT_WITH_A_GUEST.into()));
+        }
         let (p, m, now) = (playlist.raw(), member.raw(), self.now().0);
         let changed = if let Some(role) = role {
             let r = role.as_str();
@@ -932,6 +942,9 @@ impl WriteTx {
             None => return Err(StoreError::NotFound("user")),
             Some(false) => return Err(StoreError::Refused("that account is disabled".into())),
             Some(true) => {}
+        }
+        if self.is_guest(to).await? {
+            return Err(StoreError::Refused(NOT_WITH_A_GUEST.into()));
         }
         sqlx::query!("UPDATE playlist SET owner_id = ?, folder_id = NULL WHERE id = ?", t, p)
             .execute(self.conn())

@@ -26,6 +26,7 @@ pub mod extract;
 mod feeds;
 pub mod found;
 mod genres;
+mod guests;
 mod heard;
 pub mod imports;
 mod info;

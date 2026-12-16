@@ -21,15 +21,35 @@ use crate::discover;
 use crate::scopes::{self, Cred};
 
 /// What a guest may call that others need a right for: their account, their settings and those of
-/// their own devices, finding songs at the providers and playing them.
-const OPEN: [&str; 7] = [
+/// their own devices, finding songs at the providers and playing them, and
+/// their own playlists, loves and queue.
+const OPEN: [&str; 26] = [
+    "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
+    "DELETE /api/playlist-folders/00000000-0000-4000-8000-000000000001",
+    "DELETE /api/playlists/00000000-0000-4000-8000-000000000001",
     "GET /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
     "GET /api/discover/search",
+    "GET /api/likes",
     "GET /api/me",
     "GET /api/me/settings",
+    "GET /api/playlists",
+    "GET /api/playlists/00000000-0000-4000-8000-000000000001",
+    "GET /api/playlists/00000000-0000-4000-8000-000000000001/history",
+    "GET /api/queue",
     "PATCH /api/me/settings",
+    "PATCH /api/playlist-folders/00000000-0000-4000-8000-000000000001",
+    "PATCH /api/playlists/00000000-0000-4000-8000-000000000001",
     "POST /api/discover/materialise",
+    "POST /api/playlist-folders",
+    "POST /api/playlists",
+    "POST /api/playlists/00000000-0000-4000-8000-000000000001/copy",
+    "POST /api/playlists/00000000-0000-4000-8000-000000000001/entries",
+    "POST /api/playlists/00000000-0000-4000-8000-000000000001/entries/move",
+    "POST /api/playlists/00000000-0000-4000-8000-000000000001/entries/remove",
+    "POST /api/playlists/00000000-0000-4000-8000-000000000001/history/00000000-0000-4000-8000-000000000001/undo",
+    "POST /api/queue",
     "PUT /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
+    "PUT /api/likes/00000000-0000-4000-8000-000000000001",
 ];
 
 #[tokio::test]
@@ -144,4 +164,97 @@ async fn a_song_the_owner_has_is_only_a_stream_to_a_guest() {
     tx.commit().await.unwrap();
     assert_eq!(play(cover).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(play(&before["track"]["stream_url"]).await, (StatusCode::OK, bytes));
+}
+
+/// A guest's lists hold the songs they found, under the names they know, and nothing else.
+#[tokio::test]
+async fn a_guests_lists_hold_only_what_they_found() {
+    let (store, dir) = store().await;
+    let theirs_only = add_file(&store, &file("Sync/Burial/Untrue/04.opus", "Ghost Hardware", 4, Codec::Opus)).await;
+    let (hidden, hidden_track) =
+        (store.uid_of(theirs_only.0).await.unwrap().unwrap(), store.uid_of(theirs_only.1).await.unwrap().unwrap());
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
+    let friend = tx.create_user(&UserName::parse("friend").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let (owner, guest) = (common::session(&store, owner).await, common::session(&store, friend).await);
+
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let canned = Canned::ytmusic(&[("4IJI6soiQhI", "Karma Police", "Radiohead", 264)]);
+    state.discover = Discover::new(vec![Arc::new(canned)], None);
+    let app = router(Arc::new(state));
+    let ask = async |who: &str, method: &str, uri: &str, body: Option<Value>| {
+        let (status, text) = common::call(&app, req(method, uri, who, body.as_ref())).await;
+        (status, if text.is_empty() { Value::Null } else { common::json_of(&text) })
+    };
+    let ok = async |who: &str, method: &str, uri: &str, body: Option<Value>| {
+        let (status, answer) = ask(who, method, uri, body).await;
+        assert!(status.is_success(), "{method} {uri}: {status} {answer}");
+        answer
+    };
+
+    // Shared with them, and with a song of the library of their own, while they were a member.
+    let shared = ok(&owner, "POST", "/api/playlists", Some(json!({"name": "Shared"}))).await;
+    let members = format!("/api/playlists/{}/members", shared["id"].as_str().unwrap());
+    ok(&owner, "PUT", &members, Some(json!({"user": "friend", "role": "editor"}))).await;
+    let into = format!("/api/playlists/{}/entries", shared["id"].as_str().unwrap());
+    ok(&owner, "POST", &into, Some(json!({"recordings": [hidden]}))).await;
+    let mine = ok(&guest, "POST", "/api/playlists", Some(json!({"name": "Mine"}))).await;
+    let mine = format!("/api/playlists/{}", mine["id"].as_str().unwrap());
+    ok(&guest, "POST", &format!("{mine}/entries"), Some(json!({"recordings": [hidden]}))).await;
+    ok(&guest, "PUT", &format!("/api/likes/{hidden}"), Some(json!({"feeling": "love"}))).await;
+    let mut tx = store.write().await.unwrap();
+    tx.set_guest(friend, true).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let lists = ok(&guest, "GET", "/api/playlists", None).await;
+    let names: Vec<_> = lists["playlists"].as_array().unwrap().iter().map(|p| p["name"].clone()).collect();
+    assert_eq!(names, [json!("Mine")]);
+    let shared = format!("/api/playlists/{}", shared["id"].as_str().unwrap());
+    assert_eq!(ask(&guest, "GET", &shared, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(ok(&guest, "GET", &mine, None).await["entries"], json!([]), "the library's song is not shown");
+    assert_eq!(ok(&guest, "GET", "/api/likes", None).await, json!([]));
+    let again = ask(&owner, "PUT", &members, Some(json!({"user": "friend", "role": "viewer"}))).await;
+    assert_eq!(again.0, StatusCode::BAD_REQUEST, "{}", again.1);
+
+    // A song they never reached is as one that doesn't exist.
+    let add =
+        async |id: Value| ask(&guest, "POST", &format!("{mine}/entries"), Some(json!({"recordings": [id]}))).await;
+    assert_eq!(add(json!(hidden)).await.0, StatusCode::NOT_FOUND);
+    let love = ask(&guest, "PUT", &format!("/api/likes/{hidden}"), Some(json!({"feeling": "love"}))).await;
+    assert_eq!(love.0, StatusCode::NOT_FOUND);
+    let queue = async |track: Value| {
+        let version = ok(&guest, "GET", "/api/queue", None).await["version"].clone();
+        let edit = json!({"expect": version, "op": {"op": "replace", "tracks": [track], "start": 0}});
+        ask(&guest, "POST", "/api/queue", Some(edit)).await.0
+    };
+    assert_eq!(queue(json!(hidden_track)).await, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // What they find goes everywhere.
+    let found = ok(&guest, "GET", "/api/discover/search?q=karma", None).await;
+    let hit = json!({ "hit": found["hits"][0]["hit"] });
+    let track = ok(&guest, "POST", "/api/discover/materialise", Some(hit)).await["track"].clone();
+    assert_eq!(queue(track["id"].clone()).await, StatusCode::OK);
+    assert_eq!(add(track["recording"].clone()).await.0, StatusCode::OK);
+    let song = track["recording"].as_str().unwrap();
+    ok(&guest, "PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
+    let without_urls = |t: &Value| {
+        let mut t = t.clone();
+        t.as_object_mut().unwrap().remove("stream_url");
+        t
+    };
+    let entries = ok(&guest, "GET", &mine, None).await["entries"].clone();
+    assert_eq!(entries.as_array().unwrap().len(), 1);
+    assert_eq!(without_urls(&entries[0]["track"]), without_urls(&track));
+    assert_eq!(entries[0]["hints"], json!({"title": "Karma Police", "artist": "Radiohead", "duration_ms": 264_000}));
+    let likes = ok(&guest, "GET", "/api/likes", None).await;
+    assert_eq!((&likes[0]["title"], &likes[0]["recording"]), (&json!("Karma Police"), &track["recording"]));
+    assert_eq!(likes.as_array().unwrap().len(), 1);
+
+    // And none of it stays on the owner's disk.
+    chorus_services::playlist_files::sync::sync_configured(&store).await.unwrap();
+    let files = dir.path().join("Playlists");
+    assert!(files.join("owner/Shared.m3u8").exists(), "the sweep ran");
+    assert!(!files.join("friend").exists());
+    assert_eq!(store.streams_to_keep().await.unwrap(), Vec::new());
 }

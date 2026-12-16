@@ -101,7 +101,7 @@ pub use download::{Download, DownloadRow, DownloadState, Filed, FiledAt};
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
 pub use genre::GenreRow;
 pub use guess::KeptGuess;
-pub use guest::GuestSong;
+pub use guest::{GuestSong, GuestTrack};
 pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery};
 pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};

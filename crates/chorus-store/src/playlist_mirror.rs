@@ -267,9 +267,10 @@ impl Store {
         Ok(id.map(Id::from_raw))
     }
 
-    /// Every playlist (the writer's sweep).
+    /// Every playlist that is also a file (the writer's sweep): not a guest's, who writes nothing to the
+    /// library (design/GUESTS.md).
     pub async fn all_playlist_ids(&self) -> Result<Vec<PlaylistId>> {
-        let ids = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM playlist ORDER BY id"#)
+        let ids = sqlx::query_scalar!(r#"SELECT p.id AS "id!: i64" FROM playlist p JOIN user u ON u.id = p.owner_id WHERE u.guest = 0 ORDER BY p.id"#)
             .fetch_all(self.reader())
             .await?;
         Ok(ids.into_iter().map(Id::from_raw).collect())

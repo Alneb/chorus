@@ -16,19 +16,22 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, ListenUid, RecordingUid};
 use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::scope::{PlaylistsScope, ScrobbleScope};
+use chorus_services::model::StoredLike;
 use chorus_services::scrobble::ScrobbleError;
 use chorus_services::scrobble::likes::LikeResult;
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut, ListenDeleted};
 use chorus_wire::sinks::AccountAt;
+use chorus_wire::song::SongIs;
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, uid_map};
+use crate::guests::{guest, within_reach};
 use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::song::Songs;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open};
 
 fn internal(e: &ScrobbleError) -> ApiError {
     warn!(error = %e, "likes/deletes failed");
@@ -47,7 +50,7 @@ pub struct LikesQuery {
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = [LikeDto]), (status = 403, body = ErrorBody)))]
 pub async fn list(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<LikesQuery>,
 ) -> Result<Json<Vec<LikeDto>>, ApiError> {
@@ -59,6 +62,9 @@ pub async fn list(
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
     let songs = Songs::of(&state, &Urls::for_principal(&auth.principal), recordings.iter().copied()).await?;
+    if guest(&auth.principal).is_some() {
+        return Ok(Json(rows.into_iter().filter_map(|l| guests_like(&l, songs.is(l.recording, None, None))).collect()));
+    }
     Ok(Json(
         rows.into_iter()
             .map(|l| LikeDto {
@@ -75,17 +81,35 @@ pub async fn list(
     ))
 }
 
+/// A guest's like, in the names of its song; `None` for a song they never reached.
+fn guests_like(l: &StoredLike, song: SongIs) -> Option<LikeDto> {
+    let SongIs::Sure { track } = &song else { return None };
+    Some(LikeDto {
+        feeling: l.feeling,
+        recording: Some(track.recording),
+        artist: Some(track.artist.clone()),
+        title: Some(track.title.clone()),
+        release: Some(track.album.clone()),
+        recording_mbid: None,
+        updated_at: l.updated_at,
+        song,
+    })
+}
+
 fn like_out(recording: RecordingUid, r: LikeResult) -> LikeOut {
     LikeOut { recording, before: r.before, feeling: r.after, changed: r.changed }
 }
 
 async fn set(
     state: &ApiState,
-    auth: &Authed<PlaylistsScope>,
+    auth: &Open<PlaylistsScope>,
     Found { id, uid }: Found<Recording>,
     f: Option<Feeling>,
 ) -> Result<LikeOut, ApiError> {
     let recording: Id<Recording> = id;
+    if f.is_some() {
+        within_reach(state, &auth.principal, &[recording]).await?;
+    }
     match state.scrobbles.set_like(auth.principal.user().id, LikeTarget::Recording(recording), f).await {
         Ok(r) => Ok(like_out(uid, r)),
         Err(ScrobbleError::UnknownRecording(_)) => Err(ApiError::NotFound("recording")),
@@ -99,7 +123,7 @@ async fn set(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = LikeOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn put(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     recording: Found<Recording>,
     Json(body): Json<LikeIn>,
@@ -113,7 +137,7 @@ pub async fn put(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = LikeOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     recording: Found<Recording>,
 ) -> Result<Json<LikeOut>, ApiError> {

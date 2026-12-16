@@ -21,7 +21,7 @@ use chorus_services::model::{QueueRefusal, StoredQueue};
 
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto, QueueRejected};
 
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{ApiError, ApiState, ErrorBody, Open};
 
 fn queue_dto(queue: &Queue, position_ms: u64) -> QueueDto {
     QueueDto {
@@ -46,7 +46,7 @@ fn internal(e: &chorus_services::ServiceError) -> ApiError {
 #[utoipa::path(get, path = "/api/queue", tag = "connect",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = QueueDto), (status = 403, body = ErrorBody)))]
-pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<QueueDto>, ApiError> {
+pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<QueueDto>, ApiError> {
     let stored = state.svc().queue().queue(auth.principal.user().id).await.map_err(|e| internal(&e))?;
     Ok(Json(stored_dto(&stored)))
 }
@@ -76,7 +76,7 @@ const NEXT_RESOLVED: usize = 3;
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = QueueDto), (status = 409, body = QueueConflict), (status = 422, body = QueueRejected)))]
 pub async fn edit(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Json(edit): Json<Edit>,
 ) -> Result<Response, ApiError> {
