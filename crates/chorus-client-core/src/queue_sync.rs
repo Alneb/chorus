@@ -58,7 +58,7 @@ struct Intent {
 
 /// Whether `op` adds songs and leaves what plays alone.
 const fn only_adds(op: &QueueOp) -> bool {
-    matches!(op, QueueOp::Append { .. } | QueueOp::PlayNext { .. } | QueueOp::Insert { .. })
+    matches!(op, QueueOp::Append { .. } | QueueOp::PlayNext { .. } | QueueOp::Insert { .. } | QueueOp::Fill { .. })
 }
 
 /// How entry ids moved in a re-derivation, and the intents that no longer fit.
@@ -245,6 +245,7 @@ fn rewrite(op: QueueOp, ids: &HashMap<EntryId, EntryId>) -> QueueOp {
             QueueOp::Arrange { entries: entries.into_iter().map(m).collect(), beside: m(beside), after }
         }
         QueueOp::Insert { after, tracks } => QueueOp::Insert { after: m(after), tracks },
+        QueueOp::Fill { tracks, beside, after } => QueueOp::Fill { tracks, beside: m(beside), after },
         QueueOp::Jump { entry } => QueueOp::Jump { entry: m(entry) },
         QueueOp::Advance { from } => QueueOp::Advance { from: from.map(m) },
         QueueOp::Previous { from } => QueueOp::Previous { from: from.map(m) },

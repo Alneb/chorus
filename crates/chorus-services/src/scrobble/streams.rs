@@ -14,6 +14,7 @@ use chorus_store::{MbCached, RetryBefore};
 use tracing::warn;
 
 use super::Scrobbles;
+use crate::discover::hits::Wished;
 use crate::discover::identify::{Identified, NotFound};
 use crate::error::{Result, ServiceError};
 use crate::guess::{best_guess, place};
@@ -59,6 +60,7 @@ impl Scrobbles {
 
     async fn look_up(&self, user: UserId, key: &MessyKey, text: &ListenText, with: Finder<'_>) -> Result<FoundEntry> {
         let known = self.store.mb_cached(key).await?;
+        let wanted = Wished { title: text.title(), artist: text.artist() };
         let asked = hints(text, known.as_ref());
         let mut found = with.discover.identify(&asked).await?;
         if !matches!(found, Identified::Sure(_) | Identified::NotFound(NotFound::NoProvider))
@@ -71,7 +73,7 @@ impl Scrobbles {
         }
         let found = match found {
             Identified::Sure(hit) => {
-                let recording = place(&self.store, with, &hit)
+                let recording = place(&self.store, with, &hit, wanted)
                     .await?
                     .ok_or_else(|| ServiceError::Refused("the provider's row is not a song".into()))?;
                 let why = format!("found at a stream provider: “{}” by {}", hit.title, hit.artists.join(", "));
@@ -87,7 +89,7 @@ impl Scrobbles {
             Identified::NotFound(why) => FoundEntry::NotFound(why),
         };
         if let FoundEntry::Unsure { hits, .. } = &found
-            && let Some(guess) = best_guess(&self.store, with, hits).await?
+            && let Some(guess) = best_guess(&self.store, with, hits, wanted).await?
         {
             let mut tx = self.store.write().await?;
             tx.keep_text_guess(user, key, &guess).await?;

@@ -45,4 +45,3 @@ Tests need `ffmpeg`; on Linux the client crates need the ALSA headers (`libasoun
 ## Licence
 
 By contributing you agree that your contribution is licensed under AGPL-3.0-or-later.
-_Updated in session-013 — 2026-12-11 (integration tests are one binary per crate: `--test it <module>::`)._

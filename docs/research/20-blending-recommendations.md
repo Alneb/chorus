@@ -2,7 +2,7 @@
 
 Asked 2026-12-13 by the owner's decision that "some kind of algorithm" should pick from what every
 recommendation service proposes. The design that follows from this is
-[REFACTOR-discovery-unified §5a](../REFACTOR-discovery-unified.md). Read: abstracts, documentation and
+[REFACTOR-discovery-unified §5a](../history/REFACTOR-discovery-unified.md). Read: abstracts, documentation and
 project pages found by search. **No code was read and none is reused**; the methods are a few lines each.
 
 ## Fusing ranked lists

@@ -58,7 +58,7 @@ fn offer(h: &RemoteHit) -> Offer<'_> {
 }
 
 /// The verdict over the rows (playable ones; albums and artists are not asked for).
-fn judge(wanted: &Wanted<'_>, hits: &[RemoteHit]) -> Identified {
+pub(super) fn judge(wanted: &Wanted<'_>, hits: &[RemoteHit]) -> Identified {
     let playable: Vec<&RemoteHit> =
         hits.iter().filter(|h| matches!(h.target, RemoteRef::Track { .. }) && !h.artists.is_empty()).collect();
     let offers: Vec<Offer<'_>> = playable.iter().map(|h| offer(h)).collect();

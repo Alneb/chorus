@@ -17,6 +17,7 @@ use chorus_store::{
     StoreError, TrackRow, TransferBy,
 };
 
+use crate::discover::hits::Wished;
 use crate::discover::identify::{Identified, NotFound};
 use crate::discover::{Discover, RemoteHit};
 use crate::error::Result;
@@ -217,17 +218,21 @@ impl Playlists<'_> {
         if let Some(recording) = row.matched.recording() {
             return Ok(FoundEntry::Plays { recording, kept: true });
         }
+        let wanted = Wished {
+            title: row.hints.title.as_deref().unwrap_or_default(),
+            artist: row.hints.artist.as_deref().unwrap_or_default(),
+        };
         let hit = match with.discover.identify(&row.hints).await? {
             Identified::Sure(hit) => hit,
             Identified::Unsure { hits, partly } => {
-                if let Some(guess) = best_guess(self.store, with, &hits).await? {
+                if let Some(guess) = best_guess(self.store, with, &hits, wanted).await? {
                     write(self.store, async |tx| tx.keep_entry_guess(entry, &guess).await).await?;
                 }
                 return Ok(FoundEntry::Unsure { hits, partly });
             }
             Identified::NotFound(why) => return Ok(FoundEntry::NotFound(why)),
         };
-        let Some(recording) = place(self.store, with, &hit).await? else {
+        let Some(recording) = place(self.store, with, &hit, wanted).await? else {
             return Ok(FoundEntry::NotFound(NotFound::NoResult));
         };
         let kept = self.store.playlist_access(user, playlist).await?.is_some_and(Access::edits_entries);

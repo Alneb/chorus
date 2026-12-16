@@ -190,10 +190,3 @@ across layers.
 
 - Discovery streams skip non-music video parts with SponsorBlock [G-256] (owner, 2026-12-11).
 - Listens keep where they were played (ListenBrainz `origin_url`, `music_service`) [G-257] (owner, 2026-12-11).
-
-_Updated in session-015 — 2026-12-11._
-_Updated in session-016 — 2026-12-11._
-
-_Updated in session-017 — 2026-12-12 (Subsonic scans built: G-218)._
-_Updated after session-017 — 2026-12-12 (genres built)._
-_Updated after session-017 — 2026-12-12 (artist and album info built)._

@@ -4,7 +4,7 @@ The native API's view of the library **as modelled**: release groups (albums) wi
 and why one is shown by default, an edition's media and printed tracks, a recording with where it
 appears, who did what, and its copies (the format selector), artist profiles (aliases and
 relations), and a route that streams one chosen copy. It is the "Library reads on the new model"
-list of [API-SURFACE.md](API-SURFACE.md) §"What A6 adds", minus the per-entity history (the
+list of [API-SURFACE.md](../history/API-SURFACE.md) §"What A6 adds", minus the per-entity history (the
 curation area owns `/api/library/{kind}/{uuid}/history` and `/api/library/stats`).
 
 ## Routes
@@ -145,7 +145,3 @@ their first writer and applies them to these reads ([MANUAL-EDITS.md](MANUAL-EDI
   copies stream since session 017 (DISCOVERY.md §B3 as built).
 
 _Written in session-007 — 2026-12-09._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-
-_Updated in session-012 — 2026-12-11 (owner-request audit: questions 1–3 answered in sessions 007–008, written back)._
-_Updated in session-017 — 2026-12-12 (remote copies stream: G-007)._

@@ -38,6 +38,7 @@
         {/if}
       {/snippet}
       <p><Credit credit={r.credit} /></p>
+      {#if first !== undefined}<p class="on">From <a href={href({ page: "album", id: first.edition })}>{first.edition_title}</a></p>{/if}
       <Stars {of} title={r.title} />
       {#snippet acts()}
         <button type="button" class="go" disabled={first === undefined} onclick={() => { if (first !== undefined) player.play({ kind: "tracks" }, [first.track]); }}>
@@ -75,6 +76,13 @@
 </Load>
 
 <style>
+  .on {
+    color: var(--ink-soft);
+  }
+  .on a {
+    color: var(--ink);
+    font-weight: 600;
+  }
   .parts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));

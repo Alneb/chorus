@@ -329,6 +329,3 @@
   - Roon's per-track versions;
   - an ISRC URN namespace;
   - whether the `m3u` crate keeps unknown directives.
-
-_Updated in session-005 — 2026-12-09 (new; parts A, B and C)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

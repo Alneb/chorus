@@ -1,7 +1,7 @@
 # Curation API (A6): reviews, the journal, merges, scans, stats, jobs
 
 The curation routes of the native API (`/api/…`), built in session 007 over what the store and
-services already did. Plan and scopes: [API-SURFACE.md](API-SURFACE.md). Identity, merges and
+services already did. Plan and scopes: [API-SURFACE.md](../history/API-SURFACE.md). Identity, merges and
 the journal underneath: [IDENTITY.md](IDENTITY.md), [STORE.md](STORE.md).
 
 ## Routes
@@ -224,7 +224,7 @@ lists every account.
   [MANUAL-EDITS.md](MANUAL-EDITS.md). Splitting what the scanner joined: session 010.
 - **Undoing per-user events:** the per-user journal (session 008).
 - **Several library directories:** session 009
-  ([REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md)); a scan names its directory.
+  ([REFACTOR-library-dirs.md](../history/REFACTOR-library-dirs.md)); a scan names its directory.
 
 ## Not built
 - **Persisting the identify summary:** in memory only [G-003].
@@ -252,9 +252,3 @@ lists every account.
 - Client-core: the new methods' query strings.
 
 _Written in session-007 — 2026-12-09._
-_Updated in session-008 — 2026-12-10 (manual edits slice 1)._
-_Updated in session-008 — 2026-12-10 (artist merge)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher fixed after the review: events, overlap, remounts, stopping, prior art)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the watcher after its second review: lost events, remounts, stopping a scan, what the first fix claimed)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (match questions)._

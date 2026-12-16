@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM track WHERE release_id = ? AND recording_id <> ?) AS \"other!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "other!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9451f23043d6d218cffb7ef6ed74777b1c0f60668e4cdd6c68d5417b543c197c"
+}

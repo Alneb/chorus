@@ -83,7 +83,7 @@ A property test checks that once sent, a delivery stays sent whatever happens.
 
 **The worker** (`chorus_services::scrobble::outbox::deliver_due`): one pass claims every due delivery of a sink (pushing `next_at` out by a 5-minute lease, so a crash mid-send retries after the lease), groups them per account, submits batches of `Sink::max_batch()` (ListenBrainz 1,000, Last.fm 50), and stores each outcome in one transaction. A sink that answers for fewer listens than it was sent gets the missing ones treated as transient.
 **Never twice:** `settle` refuses to change a `sent` row, the acknowledgement is written in the same transaction (`sink_ack`), and `claim_due` skips any listen with an acknowledgement. The one remaining window is a crash after the service accepted and before our commit: the listen goes again after the lease. ListenBrainz and Last.fm both treat an identical (user, time, track) as the same scrobble, so that resend is harmless.
-**Which listens:** those stored while the account is enabled (`scrobble_account.enabled`), from origins `played` and `external`, queued once per enabled account (a person may have several of one protocol: listenbrainz.org and a Koito server; [REFACTOR-scrobble-accounts.md](../REFACTOR-scrobble-accounts.md)). Enabling an account later does not replay history; connecting one may (`backfill_since`, which leaves out listens imported from that same service at its home address).
+**Which listens:** those stored while the account is enabled (`scrobble_account.enabled`), from origins `played` and `external`, queued once per enabled account (a person may have several of one protocol: listenbrainz.org and a Koito server; [REFACTOR-scrobble-accounts.md](../history/REFACTOR-scrobble-accounts.md)). Enabling an account later does not replay history; connecting one may (`backfill_since`, which leaves out listens imported from that same service at its home address).
 **The seam:** `ScrobbleSink { sink(), submit(account, listens) -> Vec<Outcome>, now_playing(user, text), run_job(account, job) }`, one per protocol, implemented in `chorus-server` by `AccountSink` over the per-account HTTP clients of `chorus-providers` (next section); service tests use a scripted fake.
 **Which accounts:** only enabled ones: `claim_due` leaves a switched-off account's deliveries pending, untouched, until it is on again.
 
@@ -202,7 +202,7 @@ _Added in session 004 (M2 wiring)._ The outbox above says *what* to deliver; thi
 
 **Why sealed in the database** (default; open question 7): the credential must be *usable* by the server, so it can't be hashed; sealing it under a key derived from `server.key` keeps the "DB leak alone reveals nothing" property the app passwords have, while a backup stays one database plus one key file. The AEAD is RustCrypto's `chacha20poly1305` (XChaCha20-Poly1305: random 192-bit nonces never collide in practice); writing our own crypto was never an option.
 
-### Model (`scrobble_account` in `0001_schema.sql`, chorus-store `sink.rs`; [REFACTOR-scrobble-accounts.md](../REFACTOR-scrobble-accounts.md))
+### Model (`scrobble_account` in `0001_schema.sql`, chorus-store `sink.rs`; [REFACTOR-scrobble-accounts.md](../history/REFACTOR-scrobble-accounts.md))
 - One row per account: `uuid`, `user_id`, `protocol` (`listenbrainz` | `lastfm`), `base_url` (the server; unique per user and protocol), `enabled` (the **switch**: on = listens are queued and claimed), `account_name` (the name at the service, for display), `sealed` (the credential), `generation` (bumped on every new credential), `state` (`active` | `needs_auth`), `last_error` class + text + time, `last_ok_at`.
 - **Sealing** (chorus-auth `seal.rs`): key = HMAC-SHA256(server key, "seal" ‖ "sink-credentials-v1") (the same length-prefixed derivation as app passwords, with its own label); stored as `0x01 ‖ nonce(24) ‖ ciphertext+tag`; the AAD names the purpose, user, protocol and address, so a sealed value copied to another account does not open. A wrong `server.key` gives "can't be opened", handled as revoked (below).
 
@@ -413,29 +413,8 @@ An independent security and correctness pass over all M2 code (ingress, store, o
 | Migration 0005 | The `listen_link` rebuild copies every row and keeps its indexes and cascade |
 | Known gaps | An in-flight delete and the missing tombstone are already documented (open question 15) [G-048, G-049] |
 
-_Updated in session-004 — 2026-12-08 (M2: prior art and model)._
-_Updated in session-004 — 2026-12-08 (M2: ingress, outbox worker, app setup, failure modes, open questions)._
-_Updated in session-004 — 2026-12-08 (sink accounts, forwarding schedule, imports, open questions 7–11)._
-_Updated in session-004 — 2026-12-08 (likes and deletes: prior art, model, typed outbox jobs, ingress, failure modes, open questions 12–16)._
-_Updated in session-004 — 2026-12-09 (MusicBrainz matching: prior art, scoring, step, cache; link management; likes linked after the fact; failure modes; open questions 17–20)._
-_Updated in session-004 — 2026-12-09 (night review: findings table, ingress time rule, open questions 21–26)._
-_Updated in session-004 — 2026-12-09 (night hardening: questions 22–26 resolved, 27–28 added)._
-_Updated in session-005 — 2026-12-09 (owner answers: 3, 12–17, 21)._
-_Updated in session-005 — 2026-12-09 (owner answers, batch 3)._
-_Updated in session-005 — 2026-12-09 (owner answers, batch 4)._
-_Updated in session-005 — 2026-12-09 (owner answers, batch 5: every open question answered)._
-_Updated in session-009 — 2026-12-10 (several scrobble accounts per person: accounts as a protocol at an address)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
-_Updated in session-012 — 2026-12-10 (Q15 tombstones, Q16 rule, Q17 on by default, Q28 link upgrades built)._
-_Updated in session-012 — 2026-12-10 (Q15's count in the API import report; Q16 wired into Subsonic setRating)._
 
-_Updated in session-012 — 2026-12-11 (owner-request audit: the rating rule changed, G-143; answers 1–3 had been written onto the model's and the MusicBrainz step's lists; moved back to the questions; G-137, G-139, G-140)._
-_Updated in session-012 — 2026-12-10 (how a client shows "deleted before"; the web page is G-131)._
-_Updated in session-013 — 2026-12-11 (G-143 built: the rating wins over love/hate)._
-_Updated in session-013 — 2026-12-11 (Q8 answered and built: alerts)._
-_Updated after session-017 — 2026-12-13 (a song handed between devices)._
-_Updated after session-017 — 2026-12-13 (the built-in contact)._
 
 ## Texts not in the library
 
@@ -451,7 +430,7 @@ Owner, 2026-12-14: "no song found" means not found in the metadata engine and at
   MusicBrainz has answered about go first.
 - **Progress** (`GET /api/listens/unlinked`, `chorusd listens unlinked`): how many texts are linked, waiting,
   guessed, not found, failed or left out; `?state=` lists one of them
-  ([REFACTOR-identification](../REFACTOR-identification.md) §1). When no provider answers, nothing is remembered.
+  ([REFACTOR-identification](../history/REFACTOR-identification.md) §1). When no provider answers, nothing is remembered.
 - **On demand:** `POST /api/listens/links/{key}/find` (History does it on a click, and for the rows on
   screen nobody looked up yet). Nothing unsure is linked by itself.
 - **The best guess is kept** (session 022, owner 2026-12-14: "the best guess with a '?', the answer
@@ -459,13 +438,9 @@ Owner, 2026-12-14: "no song found" means not found in the metadata engine and at
   is kept in `text_guess` (migration 0005) with every row it was chosen from. `GET /api/listens` then
   answers `song: {kind: "guess", track, others}`: History shows it as a song with a "?", plays it, and a
   person's answer links the text. A guess is never a link: statistics and scrobble deliveries ignore it
-  ([REFACTOR-one-catalogue](../REFACTOR-one-catalogue.md) §7).
+  ([REFACTOR-one-catalogue](../history/REFACTOR-one-catalogue.md) §7).
 - **Every listen says its song:** `ListenDto.song` (`SongIs`: `sure` with the track, `guess`, `silent`,
   `unknown` with how the last lookup ended), so History shows covers, album and artist links for every
   row, owned or streamed, without a second request.
 - **Clear matches** (`matching::Score::clear`): the title equal, the artist equal up to its guests, lengths
   within 10 s when both are known. "Possibly wrong" never lists them.
-
-_Updated in session-018 — 2026-12-14 (listens found at the providers)._
-_Updated in session-022 — 2026-12-14 (kept best guesses; every listen says its song)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the backlog and its progress)._

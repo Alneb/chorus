@@ -12,7 +12,7 @@ scripts; this script runs it, sorts each clone into production or test code (rus
 debt.py ratchets the number of production clones (`duplicate_blocks`).
 
   python3 docs/scripts/duplicates.py            # summary + production clones
-  python3 docs/scripts/duplicates.py --write    # also regenerate docs/DUPLICATES.md
+  python3 docs/scripts/duplicates.py --write    # also regenerate docs/reports/DUPLICATES.md
   python3 docs/scripts/duplicates.py --count    # the production clone count
 
 Needs `npm --prefix docs/scripts/jscpd ci` once (the gate and CI do it).
@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rustscan import ROOT, scan_file  # noqa: E402
 
 JSCPD = ROOT / "docs/scripts/jscpd/node_modules/.bin/jscpd"
-OUT = ROOT / "docs/DUPLICATES.md"
+OUT = ROOT / "docs/reports/DUPLICATES.md"
 TREES = ["crates", "web/src", "docs/scripts"]
 IGNORE = ["**/target/**", "**/node_modules/**", "**/tests/data/**", "**/*.json", "**/*.md", "**/*.lock",
           "**/migrations/**"]  # migrations are immutable history: a copy there is not fixable

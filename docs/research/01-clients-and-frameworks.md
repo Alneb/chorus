@@ -75,5 +75,3 @@ Our tiers, triage and discovery go into an OpenSubsonic extension (`chorus`) tha
 - **Desktop:** Tauri v2 with the same UI, and CEF later if needed.
 - **Android:** Compose + Media3 on client-core via UniFFI, forking Subtracks.
 - **Licences to avoid:** Musly, Naviamp's BASS, and Jellyfin-web unless it is GPL-2+.
-
-_Updated in session-001 — 2026-12-08._

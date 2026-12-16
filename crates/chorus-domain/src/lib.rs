@@ -89,6 +89,7 @@ pub mod stream_evidence;
 pub mod stream_match;
 pub mod time;
 pub mod title;
+pub mod upload;
 pub mod user;
 pub mod why;
 pub mod wire;

@@ -38,7 +38,7 @@ use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, ReleaseField
 use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteHit, StreamError};
-use chorus_store::{ReleaseFacts, Store, TrackRow};
+use chorus_store::{ReleaseFacts, RowSource, Store, TrackRow};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -305,7 +305,10 @@ impl Whole<'_> {
     /// An album with every track.
     pub async fn album(&self, at: &AlbumAt, now: UnixMs) -> Result<FullAlbum> {
         match at {
-            AlbumAt::Ours(uid) => self.album_of_ours(*uid, now).await,
+            AlbumAt::Ours(uid) => {
+                let album = self.album_of_ours(*uid, now).await?;
+                if self.gather(&album).await? { self.album_of_ours(*uid, now).await } else { Ok(album) }
+            }
             AlbumAt::Provider(p) => {
                 let album = self.discover.album(p).await.map_err(unanswered)?;
                 self.joined_by_name(at.clone(), Listed::provider(album), now).await
@@ -471,6 +474,19 @@ impl Whole<'_> {
                 here.hidden.insert(i);
             } else if let Some(row) = rows.get(&recording) {
                 here.rows.entry(i).or_insert_with(|| row.clone());
+            }
+        }
+        // A song that is on this list by its own stream plays as it is listed (a single as the single).
+        for (i, (_, hit)) in listed.tracks.iter().enumerate() {
+            let Some(RemoteRef::Track { stream, .. }) = hit.as_ref().map(|h| &h.target) else { continue };
+            let Some(row) = here.rows.get_mut(&i).filter(|r| matches!(r.source, RowSource::Stream(_))) else {
+                continue;
+            };
+            if let Some(track) = self.store.track_of_stream(stream).await?
+                && track != row.id
+                && let Some(own) = self.store.track(track).await?
+            {
+                *row = own;
             }
         }
         here.hidden.retain(|i| !here.rows.contains_key(i));

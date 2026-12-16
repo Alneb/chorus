@@ -16,7 +16,7 @@ Scene", 2015), reimplemented from their description (code-maat is GPL-3 Clojure;
 Only source files (crates/*/src, crates/*/tests, web/src); generated files skipped by header.
 
   python3 docs/scripts/coupling.py            # summary + the top pairs and hotspots
-  python3 docs/scripts/coupling.py --write    # also regenerate docs/COUPLING.md
+  python3 docs/scripts/coupling.py --write    # also regenerate docs/reports/COUPLING.md
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from duplicates import GENERATED  # noqa: E402
 from rustscan import ROOT  # noqa: E402
 
-OUT = ROOT / "docs/COUPLING.md"
+OUT = ROOT / "docs/reports/COUPLING.md"
 MIN_REVS = 5
 MIN_SHARED = 5
 MIN_DEGREE = 0.5

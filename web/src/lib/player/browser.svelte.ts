@@ -162,6 +162,13 @@ export class BrowserPlayer extends Queued implements Player {
     });
   }
 
+  fill(track: TrackId, beside: TrackId, after: boolean): boolean {
+    const entry = this.entryOf(beside);
+    if (entry === undefined) return false;
+    this.#do(() => this.#edit({ op: "fill", tracks: [track], beside: entry, after }));
+    return true;
+  }
+
   jump(entry: EntryId): void {
     this.#do(async () => {
       this.#leave("skipped");

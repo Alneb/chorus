@@ -62,5 +62,3 @@ to, that source's claims and the fetched pictures.
   field's value. Avoided: a later provider overwrites it with no trace.
 - **Wikimedia's APIs:** `wbgetentities`, `prop=extracts` (TextExtracts) and `prop=imageinfo`, used as
   documented. No client library: three GET requests don't justify a dependency.
-
-_Updated after session-017 — 2026-12-12 (written with the first build: G-247)._

@@ -185,3 +185,12 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
     let order: Vec<_> = list["entries"].as_array().unwrap().iter().map(|e| e["recording"].clone()).collect();
     assert_eq!(order, [json!(song), json!(owned)], "{list}");
 }
+
+/// A made-up address is refused before anything is fetched (its good answers: discover/cover.rs).
+#[tokio::test]
+async fn a_found_picture_needs_a_signed_address() {
+    let (store, dir) = store().await;
+    let app = router(Arc::new(common::state(store, dir.path(), Deployment::local(), false)));
+    let (status, _) = common::call(&app, req("GET", "/cover/found/made-up", "", None)).await;
+    assert!(status.is_client_error(), "{status}");
+}

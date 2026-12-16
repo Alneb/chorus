@@ -279,7 +279,6 @@ These are recorded in GAPS (G-170, G-171).
    to YouTube, and bot checks are the risk).
 
 _Written in session-014 — 2026-12-11._
-_Updated in session-014 — 2026-12-11 (search-quality results)._
 
 <a id="owner-feedback"></a>
 ## Owner feedback on the misses (2026-12-11, session 014): what changed
@@ -335,8 +334,6 @@ gathering was still running at the checkpoint, slowed by 503s).
    `an_official_video_by_the_credited_artist_is_not_a_fan_upload`.
 3. Pre-resolve stays on, top hit only. 4. The DB holds the update state only. 5. DNS: the owner's.
 
-_Updated in session-014 — 2026-12-11 (the owner's answers applied)._
-_Updated in session-014 — 2026-12-11 (owner feedback on the misses: profiles, proportional length, aliases, labels)._
 
 <a id="session-016"></a>
 ## Session 016 (2026-12-11): the owner's three answers, wrappers, MusicBrainz aliases
@@ -377,5 +374,3 @@ the sample's alias-only misses are few. **The target (> 95 %) is still missed by
 (stream)**; what is left is coverage: 27 songs with no right row on YouTube Music's pages (fan
 arrangements of game music, lengths several seconds off every row, translated titles). The next
 measurement should capture B2's SoundCloud and Bandcamp rows too.
-
-_Updated in session-016 — 2026-12-11 (the owner's three answers, wrappers, MusicBrainz aliases, re-measured)._

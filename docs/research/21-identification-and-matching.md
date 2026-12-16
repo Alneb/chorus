@@ -1,7 +1,7 @@
 # How others decide that two things are the same song or album
 
 Read 2026-12-15 in the projects' own sources (default branches), for
-[REFACTOR-identification.md](../REFACTOR-identification.md). Numbers are theirs; no code was copied.
+[REFACTOR-identification.md](../history/REFACTOR-identification.md). Numbers are theirs; no code was copied.
 Earlier surveys: [09-identity-prior-art.md](09-identity-prior-art.md) (identity models),
 [design/SCROBBLES.md §Matching](../design/SCROBBLES.md) (ListenBrainz's mapper).
 
@@ -28,6 +28,6 @@ Earlier surveys: [09-identity-prior-art.md](09-identity-prior-art.md) (identity 
 A rule for a **concert recording whose title doesn't say so**, or for **compilations**, between two
 songs of one library: they match files to a database, where the release answers it. chorus compares
 what it has, so it reads both from the albums a recording is on
-([REFACTOR-identification.md §2](../REFACTOR-identification.md)).
+([REFACTOR-identification.md §2](../history/REFACTOR-identification.md)).
 
-_Written in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
+_Written in session-020 — 2026-12-15._

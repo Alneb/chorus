@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\", t.title, n.text AS \"album!: String\",\n                      p.credited_as AS \"artist!: String\", t.duration_ms\n               FROM track t JOIN release r ON r.id = t.release_id AND r.owned = 1\n               JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1\n               JOIN recording s ON s.id = t.recording_id AND s.owned = 0 AND s.mbid IS NULL\n               JOIN copy c ON c.track_id = t.id AND c.kind = 'remote' AND c.provider IN ('youtube', 'soundcloud')\n               JOIN artist_credit_part p ON p.credit_id = t.credit_id\n               WHERE t.position IS NULL\n                 AND (SELECT COUNT(*) FROM copy o WHERE o.recording_id = s.id) = 1\n                 AND (SELECT COUNT(*) FROM track o WHERE o.recording_id = s.id) = 1\n                 AND (SELECT COUNT(*) FROM track o WHERE o.release_id = r.id) > 1\n                 AND (SELECT COUNT(*) FROM artist_credit_part o WHERE o.credit_id = t.credit_id) = 1\n                 AND NOT EXISTS (SELECT 1 FROM user_override o WHERE (o.entity = 'recording' AND o.id = s.id) OR (o.entity = 'track' AND o.id = t.id))\n               ORDER BY t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "provider!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "key!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider_ref"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "album!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "artist!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "credited_as"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "duration_ms"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "6f9507671c98c357ea1d673dc808e3431046df4717c0a8237b56ea82eb46a359"
+}

@@ -48,7 +48,7 @@ use chorus_domain::time::{DurationMs, UnixMs};
 use serde::Deserialize;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
-use tracing::{debug, warn};
+use tracing::{debug, info};
 
 use chorus_providers::http::{self, Answer, ProviderError, now, retry_after};
 
@@ -288,7 +288,8 @@ impl MusicBrainz {
         let ms = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
         let until = UnixMs(at.0.saturating_add(ms));
         *self.blocked_until.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(until);
-        warn!(
+        // Its ordinary answer to everybody when it is busy: no fault here.
+        info!(
             asked_secs = asked.as_secs(),
             waiting_secs = wait.as_secs(),
             "MusicBrainz asked to wait; lookups pause until then (the sweep stops this pass)"

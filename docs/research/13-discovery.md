@@ -667,4 +667,3 @@ The owner's own prior art:
     optional import, and chorus never ships or redistributes it.
 
 _Written in session-013 — 2026-12-11 (B0 survey: discovery methods, LB playlists, sources, updates, the remote-query measurement, search-quality baseline)._
-_Updated in session-014 — 2026-12-11 (Rust wrappers re-benchmarked)._

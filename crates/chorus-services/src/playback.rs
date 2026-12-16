@@ -15,11 +15,12 @@ use chorus_domain::entity::{self, Track};
 use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::Quality;
 use chorus_domain::stream::StreamRef;
-use chorus_store::{PlaySource, Store, StoreError};
+use chorus_store::{PlaySource, PlayableStream, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
+use tracing::info;
 
-use crate::discover::{Discover, StreamAudio, StreamError, Transport};
+use crate::discover::{Discover, StreamAudio, StreamError, Transport, stand_in};
 use crate::stream_status::Watch;
 use crate::transcode::{
     Delivery, Profile, Source, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested,
@@ -108,11 +109,44 @@ pub async fn plan(
 ) -> Result<Planned, PlaybackError> {
     let file = store.best_source(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
     let watch = matches!(file, PlaySource::Stream(_)).then(|| media.discover.streams_board().watch(user, track));
-    let result = deliver(store, media, &file, user, wish, watch.as_ref()).await;
+    let result = match &file {
+        PlaySource::File(_) => deliver(store, media, &file, user, wish, None).await,
+        PlaySource::Stream(s) => deliver_somehow(store, media, track, s, user, wish, watch.as_ref()).await,
+    };
     if let (Some(w), Err(e)) = (&watch, &result) {
         w.fail(&e.to_string());
     }
     result.map(|planned| planned.on_board(watch))
+}
+
+/// A provider's stream, or another service's row of the same song when this one is refused.
+async fn deliver_somehow(
+    store: &Store,
+    media: Media<'_>,
+    track: Id<Track>,
+    stream: &PlayableStream,
+    user: Option<UserId>,
+    wish: StreamWish<'_>,
+    watch: Option<&Watch>,
+) -> Result<Planned, PlaybackError> {
+    let by = async |other: StreamRef| {
+        let codec = other.provider().usual_codec();
+        let source = PlaySource::Stream(PlayableStream { stream: other, codec, bitrate_kbps: None });
+        deliver(store, media, &source, user, wish, watch).await
+    };
+    if let Some(other) = media.discover.stand_in(&stream.stream) {
+        return by(other).await;
+    }
+    let refused = match deliver(store, media, &PlaySource::Stream(stream.clone()), user, wish, watch).await {
+        Err(PlaybackError::Stream(e)) if stand_in::helps(&e) => e,
+        done => return done,
+    };
+    let Some(song) = store.track(track).await? else { return Err(refused.into()) };
+    let wanted = stand_in::Song { title: &song.title, artist: &song.artist, duration_ms: song.duration_ms };
+    let Some(other) = media.discover.find_stand_in(&stream.stream, wanted).await else { return Err(refused.into()) };
+    info!(refused = %stream.stream, by = %other, why = %refused, "another service plays the song");
+    // The first refusal says more than the second service's.
+    by(other).await.map_err(|_| refused.into())
 }
 
 /// Plan the delivery of one chosen copy (the format selector), with the same wishes and rules.

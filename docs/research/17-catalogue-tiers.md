@@ -310,4 +310,3 @@ recordings; pass 1 cold-ish, pass 2 warm; p50 / p95):
   metadata-lookup API's (owner, 2026-12-11); the cases are handed over in CATALOGUE.md §8.
 
 _Written in session-013 — 2026-12-11 (both tiers built and measured on the home server; the extras)._
-_Updated in session-013 — 2026-12-11 (schema 2 rebuild, the rescue, final files verified, search strategies benched, cleanup)._

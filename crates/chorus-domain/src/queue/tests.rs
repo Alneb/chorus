@@ -385,3 +385,34 @@ fn songs_found_while_a_context_plays_go_after_their_entry_and_never_into_the_pas
         assert!(q.clone().apply(QueueOp::Insert { after: EntryId(99), tracks: vec![t(1)] }).is_err());
     }
 }
+
+#[test]
+fn an_album_begun_in_the_middle_is_filled_in_around_what_plays_and_repeats_from_its_start() {
+    for shuffle in [None, Some(Algorithm::Pure)] {
+        let t = |n: u128| Uid::from_u128(n);
+        let mut q = Queue::default();
+        q.apply(QueueOp::SetShuffle { shuffle, seed: 7 }).unwrap();
+        q.apply(QueueOp::SetRepeat { repeat: Repeat::All }).unwrap();
+        // Songs 2, 4 and 6 are known; 4 plays.
+        let tracks = vec![t(2), t(4), t(6)];
+        q.apply(QueueOp::PlayContext { source: ContextRef::Library, tracks, start: Some(1), seed: 7 }).unwrap();
+        let of = |q: &Queue, n: u128| q.entries().iter().find(|e| e.track == t(n)).unwrap().id;
+        let playing = q.current();
+        for (new, beside, after) in [(1, 2, false), (3, 4, false), (5, 4, true), (7, 6, true)] {
+            let beside = of(&q, beside);
+            q.apply(QueueOp::Fill { tracks: vec![t(new)], beside, after }).unwrap();
+            assert_eq!(q.current(), playing, "{shuffle:?}");
+        }
+        let mut q = q.validate().unwrap();
+        assert_eq!(q.entries().len(), 7);
+        if shuffle.is_none() {
+            let order: Vec<TrackUid> = q.entries().iter().map(|e| e.track).collect();
+            assert_eq!(order, (1..=7).map(t).collect::<Vec<_>>());
+            for want in [5, 6, 7, 1, 2, 3, 4] {
+                q.apply(QueueOp::Advance { from: q.current() }).unwrap();
+                assert_eq!(q.current(), Some(of(&q, want)));
+            }
+        }
+        assert!(q.apply(QueueOp::Fill { tracks: vec![t(9)], beside: EntryId(99), after: true }).is_err());
+    }
+}

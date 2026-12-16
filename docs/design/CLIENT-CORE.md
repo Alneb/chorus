@@ -553,36 +553,3 @@ Added for the TUI redesign (TUI.md §Redesign), here because the web and desktop
 2. ~~A keyset-paged `GET /api/library/tracks?after=` for snapshots.~~ Done (session 004): `after` on the artists, albums and tracks lists.
 3. ~~The cpal backend.~~ Done (session 004): `audio::engine::Engine`, see §AudioBackend.
 4. The offline manager.
-
-_Updated in session-004 — 2026-12-09 (M3 design)._
-_Updated in session-004 — 2026-12-09 (keyset snapshots)._
-_Updated in session-004 — 2026-12-09 (queue sync, provisional; Connect client)._
-_Updated in session-004 — 2026-12-09 (Opus decision)._
-_Updated in session-004 — 2026-12-09 (audio backend status)._
-_Updated in session-004 — 2026-12-09 (the audio engine built)._
-_Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
-_Updated in session-005 — 2026-12-09 (chorus-wire)._
-_Updated in session-008 — 2026-12-10 (mirror superseded by MIRROR.md)._
-_Updated in session-010 — 2026-12-10 (session, library, playing, format moved in from the TUI)._
-_Updated in session-012 — 2026-12-10 (cover, accent, search, explore, account_settings, prefs, media_keys)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-
-_Updated in session-012 — 2026-12-10 (the offline plan, per operation, enforced by a test)._
-_Updated in session-012 — 2026-12-10 (lyrics: the module, its offline row)._
-_Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._
-_Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
-_Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._
-_Updated in session-016 — 2026-12-11 (random_tracks: G-246; imports, arrange, play_mix: G-158, G-226, G-259)._
-
-_Updated in session-017 — 2026-12-12 (`follow_sync` removed, `DocKind`, `upkeep`, `sleep`, `pin_copy`, `line_start`: G-065, G-066, G-115, G-212, G-216, G-217, G-221)._
-_Updated in session-017 — 2026-12-12 (the sources explorer calls, MD1.8a)._
-_Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `discover_providers`, online only; the extractor's admin routes)._
-_Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
-_Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._
-_Updated in session-017 — 2026-12-12 (queue intents kept in the mirror, G-009; the queue's sections, `queue_view`, G-154)._
-_Updated after session-017 — 2026-12-12 (genre reads)._
-_Updated after session-017 — 2026-12-13 (the Discover home; albums and artists in full; like_all)._
-_Updated in session-020 — 2026-12-14 (downloads clear and pattern preview; stream loading feedback)._
-_Updated in session-026 — 2026-12-15 (a page's Retry failures are asked again in place; far-behind mirrors snapshot)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
-_Updated in session-020 — 2026-12-15 (Connect by turns; the queue's standing)._

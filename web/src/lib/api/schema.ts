@@ -1872,7 +1872,7 @@ export interface paths {
         };
         /**
          * What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
-         *     [G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving
+         *     [G-256]. Empty for a file, when no source is on or knows any, and when the provider doesn't answer. May take as long as resolving
          *     the stream; ask while it plays.
          */
         get: operations["track_skips"];
@@ -6183,6 +6183,12 @@ export interface components {
             after: components["schemas"]["EntryId"];
             /** @enum {string} */
             op: "insert";
+            tracks: components["schemas"]["TrackUid"][];
+        } | {
+            after?: boolean;
+            beside: components["schemas"]["EntryId"];
+            /** @enum {string} */
+            op: "fill";
             tracks: components["schemas"]["TrackUid"][];
         } | {
             entries: components["schemas"]["EntryId"][];
@@ -13119,15 +13125,6 @@ export interface operations {
                 };
             };
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description the provider didn't answer */
-            502: {
                 headers: {
                     [name: string]: unknown;
                 };

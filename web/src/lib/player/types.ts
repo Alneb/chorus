@@ -46,6 +46,8 @@ export interface Snapshot {
   /** What follows the current song: first what the user queued, then the rest of the list. */
   readonly queued: readonly QueueEntry[];
   readonly following: readonly QueueEntry[];
+  /** With repeat on, what comes after the list's end: the list from its start, up to this song. */
+  readonly again: readonly QueueEntry[];
   /** What played before this song, the last one last. */
   readonly played: readonly QueueEntry[];
   readonly devices: readonly Device[];
@@ -67,6 +69,9 @@ export interface Player extends Snapshot {
   shuffle: (from: Source, tracks: readonly TrackId[]) => void;
   playNext: (tracks: readonly TrackId[]) => void;
   enqueue: (tracks: readonly TrackId[]) => void;
+  /** Put a song of the list that plays in its place there, beside another of its songs; what plays
+      goes on. `false`: that other one isn't in the list (any more). */
+  fill: (track: TrackId, beside: TrackId, after: boolean) => boolean;
   /** Play an entry now: one to come, or one of `played`. */
   jump: (entry: EntryId) => void;
   remove: (entries: readonly EntryId[]) => void;

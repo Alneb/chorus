@@ -5,7 +5,7 @@ import { learn, must, type Track } from "./data";
 import { download, ownable } from "./downloads";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
-import { player } from "./player";
+import { player, type Source } from "./player";
 import type { Route } from "./router.svelte";
 
 export type Listed = Schemas["FullTrackDto"];
@@ -47,25 +47,72 @@ export async function best(t: Listed): Promise<{ track: Track; others: readonly 
 
 let turn = 0;
 
-/** Play a listed album: the first song at once, the others behind it as they get their place. */
-export async function playListed(listed: readonly Listed[], shuffled = false, guessed?: (t: Listed, others: readonly Offer[]) => void): Promise<void> {
+interface Playing {
+  /** The album, when it is here: what the queue says it plays from. */
+  source?: Source;
+  /** The song to begin with. */
+  from?: number;
+  shuffled?: boolean;
+  guessed?: (t: Listed, others: readonly Offer[]) => void;
+}
+
+/**
+ * Play a listed album, whole, from one of its songs. The songs that are known get their place at once
+ * and play as one list; those still to be looked for join it where the album has them, as they are
+ * found (owner, 2026-12-16: a song in the middle left out what is before it).
+ */
+export async function playListed(listed: readonly Listed[], { source = { kind: "tracks" }, from, shuffled = false, guessed }: Playing = {}): Promise<void> {
   const mine = ++turn;
-  const tracks = shuffled ? listed.map((t) => ({ t, at: Math.random() })).sort((a, b) => a.at - b.at).map((x) => x.t) : listed;
-  let begun = false;
+  const got: (Track | undefined)[] = listed.map(() => undefined);
   let left = 0;
-  for (const t of tracks) {
-    const got = await best(t).catch(() => undefined);
-    // Another album was started meanwhile.
-    if (mine !== turn) return;
-    if (got !== undefined && "track" in got && got.others.length > 0) guessed?.(t, got.others);
-    if (got === undefined || !("track" in got)) left++;
-    else if (begun) player.enqueue([got.track.id]);
+  const find = async (i: number): Promise<void> => {
+    const t = listed[i];
+    if (t === undefined) return;
+    const found = await best(t).catch(() => undefined);
+    if (found === undefined || !("track" in found)) left++;
     else {
-      player.play({ kind: "tracks" }, [got.track.id], 0);
-      begun = true;
+      got[i] = found.track;
+      if (found.others.length > 0 && mine === turn) guessed?.(t, found.others);
     }
+  };
+  const slow = listed.flatMap((t, i) => (t.play.kind === "find" ? [i] : []));
+  await Promise.all(listed.flatMap((t, i) => (t.play.kind === "find" ? [] : [find(i)])));
+  // The song that was asked for begins, however long it takes to find; else the first there is.
+  const begin = slow.filter((i) => (from !== undefined ? i === from : got.every((g) => g === undefined)));
+  for (const i of begin) {
+    if (from === undefined && got.some((g) => g !== undefined)) break;
+    await find(i);
   }
-  if (left > 0) notices.say(begun ? `${count(left, "song")} of it couldn’t be found.` : "None of its songs could be found.");
+  if (mine !== turn) return;
+  const known = got.flatMap((g, i) => (g === undefined ? [] : [{ id: g.id, i }]));
+  if (known.length === 0) {
+    notices.say("None of its songs could be found.");
+    return;
+  }
+  const start = from === undefined ? 0 : known.findIndex((k) => k.i >= from);
+  if (shuffled) player.shuffle(source, known.map((k) => k.id));
+  else player.play(source, known.map((k) => k.id), Math.max(0, start));
+  for (const i of slow.filter((x) => got[x] === undefined && !begin.includes(x))) {
+    await find(i);
+    const track = got[i];
+    // Another list was started meanwhile.
+    if (mine !== turn) return;
+    if (track !== undefined && !(await join(got, i, track.id))) return;
+  }
+  if (left > 0) notices.say(`${count(left, "song")} of it couldn’t be found.`);
+}
+
+/** Song `i` goes beside its nearest neighbour in the list that plays. `false`: that list is gone. */
+async function join(got: readonly (Track | undefined)[], i: number, track: Track["id"]): Promise<boolean> {
+  const before = got.slice(0, i).findLast((g) => g !== undefined);
+  const beside = before ?? got.slice(i + 1).find((g) => g !== undefined);
+  if (beside === undefined) return false;
+  // The player may not have its new list yet.
+  for (let tries = 0; tries < 10; tries++) {
+    if (player.fill(track, beside.id, before !== undefined)) return true;
+    await new Promise((done) => setTimeout(done, 300));
+  }
+  return false;
 }
 
 export async function saveAlbum(at: string): Promise<void> {

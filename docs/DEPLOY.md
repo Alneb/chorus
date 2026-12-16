@@ -211,20 +211,3 @@ extractor without it: the container is then the sandbox. `--extract-sandbox none
 `ffmpeg` (in the image) transcodes when a client asks for another format or bitrate. Results are
 cached under `/data/transcode-cache` (`--transcode-cache`, budget `--transcode-cache-mib`,
 default 2048).
-
-
-
-_Updated in session-012 — 2026-12-10 (read-only library mode, playlist import at scan time; MusicBrainz lookups on by default)._
-
-_Updated in session-012 — 2026-12-10 (the art cache)._
-_Updated after session-017 — 2026-12-12 (cover, portrait and text sources)._
-_Updated after session-017 — 2026-12-13 (the built-in contact; similar artists)._
-_Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._
-_Updated after session-017 — 2026-12-13 (the image on Debian 13)._
-_Updated after session-017 — 2026-12-13 (apps behind a login gate)._
-_Updated after session-017 — 2026-12-14 (the Last.fm API key from a file)._
-
-_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (release binaries)._
-
-_Updated in [session-025](memory/sessions/session-025-2026-12-14.md) — 2026-12-14 (the desktop app as a Flatpak)._
-_Updated in [session-020](memory/sessions/session-020-2026-12-14.md) — 2026-12-14 (the library watcher: what it sees, inotify limits, network shares)._

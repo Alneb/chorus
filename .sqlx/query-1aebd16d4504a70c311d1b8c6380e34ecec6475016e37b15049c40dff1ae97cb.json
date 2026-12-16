@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET recording_id = ?, track_id = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "1aebd16d4504a70c311d1b8c6380e34ecec6475016e37b15049c40dff1ae97cb"
+}

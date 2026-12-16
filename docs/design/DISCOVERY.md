@@ -135,7 +135,7 @@ owned song, and the playlist file has both.
    │  recommend (generators → ranker → diversity) · extractor (sup.)  │
    └───┬──────────────┬─────────────────┬──────────────────┬──────────┘
        │              │                 │                  │
- chorus-store   chorus-catalogue   chorus-providers    chorus-jobs
+ chorus-store   chorus-catalogue   chorus-providers    chorus-server
  (chorus.db)    (catalogue.db,     stream::{ytmusic,   (schedules: radar,
                  read-only)        youtube, soundcloud, LB playlists,
                                     bandcamp}          updater, eviction)
@@ -181,7 +181,7 @@ owned song, and the playlist file has both.
   sees it.
 - **chorus-services::discover:** every rule that touches both databases or a provider. The
   adapters reach it only through `svc()`; `tests/layers.rs` already enforces that.
-- **chorus-jobs:** the schedules (§11, §5) and the cache eviction pass.
+- **chorus-server:** the schedules (§11, §5) and the cache eviction pass.
 - **chorus-wire / chorus-api / chorus-subsonic:** DTOs and routes (§15).
 - **chorus-client-core::discover** and the TUI's Discover view (key 5, a placeholder today).
 
@@ -231,7 +231,7 @@ recordings or artists moves their rows):
 |---|---|---|
 | `request` | one row per "I want to own this": `user_id`, `recording_id`, `origin` (`like | pin | capture | want | manual | hole`), `state` (`open | downloading | owned_stream | owned_proper | cancelled | failed`), `copy_id` of the result, timestamps, the last error | G-035's queue half. Closed automatically when a local copy appears; unliking cancels an open, unfulfilled one |
 | `catalogue_link` | `recording_id`, `sp_track` (the catalogue's track rowid and Spotify id), `method` (`isrc | text`), `confidence`, `features` (JSON) | links chorus recordings to the catalogue; exact links also go to `external_id` (namespaces `spotify`, `isrc`) |
-| `artist_similarity` | `from_artist`, `to_artist` *or* an unowned artist by MBID/provider id, `source` (`lb_session | ytm_related | lastfm | catalogue_genre | catalogue_cocredit | bandcamp_fans`), `score`, `fetched_at` | **built as `artist_edge`** ([REFACTOR](../REFACTOR-discovery-unified.md) §4: keyed by MusicBrainz id, because most neighbours are not in the library); similarity is **not** a relation: `artist_relation` stays factual (MusicBrainz kinds). `catalogue_cocredit` is built as relation `shared_songs`, source `catalogue` |
+| `artist_similarity` | `from_artist`, `to_artist` *or* an unowned artist by MBID/provider id, `source` (`lb_session | ytm_related | lastfm | catalogue_genre | catalogue_cocredit | bandcamp_fans`), `score`, `fetched_at` | **built as `artist_edge`** ([REFACTOR](../history/REFACTOR-discovery-unified.md) §4: keyed by MusicBrainz id, because most neighbours are not in the library); similarity is **not** a relation: `artist_relation` stays factual (MusicBrainz kinds). `catalogue_cocredit` is built as relation `shared_songs`, source `catalogue` |
 | `discover_feed` | per user: a curation source (`rss | bandcamp_tag | bandcamp_fan | station | lb_user`), its address, enabled, last fetched | the human-curation sources the user subscribed to |
 | `discover_item` | per user: a candidate recording or release from any source, with `source`, `why` (JSON, mandatory), first seen, the user's outcome (`played_through | skipped | liked | hated | dismissed`) | the recommender's memory: what it showed, why, what happened |
 | `extractor_env` | each installed extractor environment: versions (`yt-dlp`, `ytmusicapi`, `yt-dlp-ejs`), installed at, canary result, state (`candidate | active | previous | failed | held`) | one `active` row (partial unique index) |
@@ -465,7 +465,7 @@ One flag (`hidden`) used to carry three facts. They are separate (owner, 2026-12
 ### Saving an album
 The button on an album's page. Its songs with a known stream get their place at once, the others are
 looked for in the background and only sure answers are taken; details in
-[REFACTOR-discovery-unified.md §7b](../REFACTOR-discovery-unified.md). A saved album without files is loved
+[REFACTOR-discovery-unified.md §7b](../history/REFACTOR-discovery-unified.md). A saved album without files is loved
 and not owned, so it is under Loved albums and not among the library's own.
 
 <a id="stream-cache"></a>
@@ -518,7 +518,7 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   (`waiting`, `filed`), history (`done`), failures with reason and attempts, the current download
   `now` (step `resolving`/`fetching`/`converting`/`filing`, bytes of total, elapsed time) and the
   default `format`. The event socket pushes `now` and says when to read the list again
-  ([REFACTOR-downloads-live](../REFACTOR-downloads-live.md)). It shows elapsed time and a cancel button while live, retries a failure
+  ([REFACTOR-downloads-live](../history/REFACTOR-downloads-live.md)). It shows elapsed time and a cancel button while live, retries a failure
   (`POST /api/downloads` with its recording and format), removes a row (`DELETE /api/downloads/{id}`)
   and clears `done` or `failed` rows (`POST /api/downloads/clear`). Rows link to the song's page. A
   read-only library shows why the queue waits. The TUI has no Downloads screen yet [G-420], and
@@ -537,7 +537,7 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   and `failed` with its reason (kept 120 s so a player that just saw the audio fail can read it).
   A stream leaves when its body ends or its client does; failures are per listener too.
 - The event socket pushes the listener's own (`streams`); `GET /api/streams` answers them on request,
-  and everyone's to an administrator ([REFACTOR-downloads-live](../REFACTOR-downloads-live.md)). While
+  and everyone's to an administrator ([REFACTOR-downloads-live](../history/REFACTOR-downloads-live.md)). While
   it waits for sound the web player shows “Asking <provider> where the audio is…”, “Fetching <bytes> of
   <total> (<n>%)…”, then the browser audio element's buffered percentage (“Buffering 42%”), or
   “Couldn’t play: <reason>” (also the notice when playback fails). The server's stream route and
@@ -1103,20 +1103,20 @@ search, materialise, play whole and by range, love, playlist beside an owned son
 - **Limits, registered:** per-user showing [G-310], cover art for streams [G-311], clearing streams
   nobody kept [G-312], "(Official Video)" in a kept video's title [G-313].
 
-**B2 as built** (session 014; [REFACTOR-discovery-b2.md](../REFACTOR-discovery-b2.md)): SoundCloud
+**B2 as built** (session 014; [REFACTOR-discovery-b2.md](../history/REFACTOR-discovery-b2.md)): SoundCloud
 through the sidecar (its search API via yt-dlp's extractor; DRM and 30 s preview tracks dropped;
 HLS AAC 160 resolve) and Bandcamp natively (autocomplete search; album pages and MP3 128 resolve
 from the page's `data-tralbum`; yt-dlp fallback). Both "done when" checks hold: live search and
 resolve through the guarded adapters (`examples/provider_smoke.rs`), and a dead provider's
 breaker pauses it while the others answer (a test).
 
-**Speed and search quality** (session 014, between B1 and B2; [REFACTOR-discovery-speed.md](../REFACTOR-discovery-speed.md)):
+**Speed and search quality** (session 014, between B1 and B2; [REFACTOR-discovery-speed.md](../history/REFACTOR-discovery-speed.md)):
 native search, the URL cache, pre-resolve, warm-up; `chorus_domain::stream_match` (the first
 part of B5's G-170) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube
 Music has the song, 0 confident-wrong.
 
 **B1 as built** (session 013, the `discovery` branch; the full record is
-[REFACTOR-discovery-b1.md](../REFACTOR-discovery-b1.md)):
+[REFACTOR-discovery-b1.md](../history/REFACTOR-discovery-b1.md)):
 - Its three "done when" checks hold.
   - A filtered YouTube Music search answers through chorusd (live and in tests).
   - A planted bad environment is rejected by the canary (`extract_update::a_failed_canary_…`).
@@ -1428,20 +1428,3 @@ the metadata intake once it exists.
   attribute of what is asked), filled from wherever the caller knows it.
 
 _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
-_Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
-_Updated in session-013 — 2026-12-11 (§8: the preparation script as built, the extras, schema details; G-172)._
-_Updated in session-013 — 2026-12-11 (§8: schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback; G-172)._
-_Updated in session-013 — 2026-12-11 (B1 as built: the sidecar, providers, search, updates; the `available_at` finding)._
-_Updated in session-014 — 2026-12-11 (§10 target raised to > 95 %, the first measurement; speed: research/19)._
-_Updated in session-014 — 2026-12-11 (B2 as built)._
-_Updated in session-014 — 2026-12-11 (owner feedback: profiles, proportional length, aliases)._
-_Updated in session-016 — 2026-12-11 (the owner's three answers as built, §21 the metadata contract, re-measured)._
-_Updated in session-017 — 2026-12-12 (B3 as built: hits, streaming, playlist entries, skips; G-256)._
-_Updated after session-017 — 2026-12-13 (visiting songs)._
-_Updated after session-017 — 2026-12-13 (`artist_edge`; shared songs)._
-_Updated after session-017 — 2026-12-13 (the extractor's sandbox inside a container)._
-_Updated in session-020 — 2026-12-14 (the extractor's queue; `Busy` trips no breaker)._
-_Updated in session-020 — 2026-12-14 (downloads settings, name patterns, Downloads page, stream loading feedback)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15 (the extractor's liveness and whose failure a breaker counts)._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-15._
-_Updated in [session-020](../memory/sessions/session-020-2026-12-14.md) — 2026-12-16 (playing has its own breaker; partial answers)._

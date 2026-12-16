@@ -74,7 +74,7 @@ covered by a store test.
 
 ## The live hub (`chorus_services::connect`)
 
-Rebuilt in session 020 ([REFACTOR-connect](../REFACTOR-connect.md)). Every open `/api/events` socket joins its user's
+Rebuilt in session 020 ([REFACTOR-connect](../history/REFACTOR-connect.md)). Every open `/api/events` socket joins its user's
 room and immediately receives `welcome {endpoint}`, `devices {...}` and `player {...}`.
 
 **Client → server** (text frames; they need the `playlists` scope; watching needs only `library`):
@@ -146,11 +146,5 @@ Tests: `connect/session.rs` and `connect/tests.rs` (racing handoffs, a phone dro
   weighted), the QueueOp changes and their Connect sync semantics. [G-015, G-113, G-150–G-156]
 - ~~Volume is relayed but not part of `PlayerView`.~~ Built in session 020: the player reports it. [G-016]
 
-_Updated in session-001 and session-002 — 2026-12-08._
-_Updated in session-004 — 2026-12-08 (migrations squashed)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-_Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers in SHUFFLE.md)._
 
 **Two layers (session 013, SHUFFLE.md):** the queue is now Spotify's context + user queue. `Append` and `PlayNext` go to the user queue (end / front), which plays before the rest of the context and is emptied by a new one (owner, 2026-12-16); `Replace` starts a context of plain tracks; `Move` reorders only the user queue (a context entry moved there is promoted); new ops `PlayContext`, `Advance`/`Previous` (conditional on what plays now), `SetShuffle`, `ClearUserQueue`. `GET /api/queue` keeps the flat `entries`/`current` view and adds `state`, the whole two-layer document, which client-core's provisional queue uses so an offline replay matches the server [G-113, G-151].
-_Updated in session-013 — 2026-12-11 (two-layer queue)._
-_Updated in session-020 — 2026-12-15 (the hub rebuilt: turns, answered handoffs, devices that outlive a connection)._

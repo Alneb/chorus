@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM copy WHERE track_id = ?) AS \"kept!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "kept!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f1f12261ba02e1a20dcf3bf8aa87b65692c4d7b5c6315011dff8c8e170f52385"
+}

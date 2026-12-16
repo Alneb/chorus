@@ -50,5 +50,3 @@ The waveform is the position control. It needs peaks from the server [G-344]; wi
 
 ## 7. The phone
 Three tabs: Home, Search, Library. Home opens with one large "carry on" button and four tiles. The player is a full screen: cover, waveform, controls within the thumb's reach, then lyrics and the next songs by scrolling. Elsewhere a small bar with play and next. The owner hasn't commented on it; it is settled with the phone app [G-341].
-
-_Updated after session-017 — 2026-12-12 (new)._

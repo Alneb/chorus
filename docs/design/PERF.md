@@ -502,14 +502,3 @@ and peak anonymous memory are still printed next to it, so a change in either st
 **The owner can overrule this.** The other options are to lower `mmap_size`, or to set it to 0,
 which brings RSS down at some cost to read speed, or to keep budgeting raw RSS and treat 200 MiB
 as unreachable at 100k with mmap on. The decision is recorded here and in session-002.
-
-_Updated in session-002 — 2026-12-08._
-
-_Updated in session-003 — 2026-12-08._
-_Updated in session-004 — 2026-12-08 (M1 wrap-up rerun)._
-_Updated in session-004 — 2026-12-09 (scrobbles at 100k: harness mode, proposed budgets, outbox/unlinked/import fixes, before/after)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-_Updated in session-012 — 2026-12-10 (first sync: snapshot pages before/after, whole first sync, time to first visible library)._
-_Updated in session-013 — 2026-12-11 (perf.sh builds the `perf` profile: thin LTO, research/16 B3)._
-_Updated in session-013 — 2026-12-11 (A7 rerun at 100k, harness repaired)._
-_Updated after session-017 — 2026-12-13 (the first scan)._

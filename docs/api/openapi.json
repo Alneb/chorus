@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "0.0.3"
+    "version": "0.0.4"
   },
   "paths": {
     "/api/admin/devices": {
@@ -7489,7 +7489,7 @@
         "tags": [
           "library"
         ],
-        "summary": "What a player jumps over in a track that streams from a provider (talk, intros, sponsors)\n[G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving\nthe stream; ask while it plays.",
+        "summary": "What a player jumps over in a track that streams from a provider (talk, intros, sponsors)\n[G-256]. Empty for a file, when no source is on or knows any, and when the provider doesn't answer. May take as long as resolving\nthe stream; ask while it plays.",
         "operationId": "track_skips",
         "parameters": [
           {
@@ -7515,16 +7515,6 @@
             }
           },
           "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "the provider didn't answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -23107,6 +23097,35 @@
                 "type": "string",
                 "enum": [
                   "insert"
+                ]
+              },
+              "tracks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrackUid"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Put tracks where the context's list has them, right before or after one of its entries, played\nalready or not: an album's song found while the album plays (owner, 2026-12-16). What plays\nstays; one put before it comes round with repeat.",
+            "required": [
+              "tracks",
+              "beside",
+              "op"
+            ],
+            "properties": {
+              "after": {
+                "type": "boolean"
+              },
+              "beside": {
+                "$ref": "#/components/schemas/EntryId"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "fill"
                 ]
               },
               "tracks": {

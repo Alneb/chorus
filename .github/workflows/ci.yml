@@ -94,7 +94,7 @@ jobs:
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh web
 
   docs:
-    # the gap registry and the debt ratchet (docs/DEBT.md): python stdlib plus jscpd, pinned in
+    # the gap registry and the debt ratchet (docs/reports/DEBT.md): python stdlib plus jscpd, pinned in
     # docs/scripts/jscpd/package-lock.json; no build, so it finishes in about a minute
     name: Gate (docs + debt)
     runs-on: ubuntu-24.04

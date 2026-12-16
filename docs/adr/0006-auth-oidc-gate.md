@@ -13,5 +13,3 @@
   - Local accounts are a full mode (`local`, argon2id passwords), not just a fallback.
   - Apps keep long-lived, revocable device API keys; there are no access/refresh tokens.
 - **Why:** third-party Subsonic apps, Chromecast and Android Auto cannot carry gate credentials (research/05).
-
-_Updated in session-004 — 2026-12-08 (deployment modes)._

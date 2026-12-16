@@ -93,13 +93,16 @@
   /** What played before this song, shown when asked for. */
   let back = $state(false);
   const before = $derived(back ? player.played : []);
+  /** With repeat on, the list begins again after its end; its first songs are shown. */
+  const AGAIN = 50;
+  const round = $derived(player.again.slice(0, AGAIN));
   /** The rows drawn: those in sight, and the one held, whose handle has the pointer. */
   const drawn = $derived.by(() => {
     const seen = rows.slice(sight.first, sight.last).map((row, k) => ({ row, i: sight.first + k }));
     const row = order.from === undefined ? undefined : rows[order.from];
     return row === undefined || order.from === undefined || seen.some((s) => s.i === order.from) ? seen : [...seen, { row, i: order.from }];
   });
-  const wanted = $derived([...before, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...chosen]);
+  const wanted = $derived([...before, ...round, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...chosen]);
   $effect(() => {
     const missing = [...new Set(wanted.map((e) => e.track))].filter((id) => !known.has(id));
     if (missing.length === 0) return;
@@ -176,30 +179,35 @@
 {/snippet}
 
 {#snippet earlier()}
-  <button type="button" class="back" aria-expanded={back} onclick={() => (back = !back)}><Icon name="history" size={16} />{back ? "Hide played songs" : "Played"}<span class="figures">{player.played.length}</span></button>
+  <button type="button" class="back" aria-expanded={back} onclick={() => (back = !back)}><Icon name="history" size={18} /><b>{back ? "Hide what played" : "Played before"}</b><span class="figures">{count(player.played.length, "song")}</span></button>
+{/snippet}
+
+<!-- Songs of the list that aren't next: a tap plays one. -->
+{#snippet beside(list: readonly QueueEntry[])}
+  <ol>
+    {#each list as e, i (`${String(i)}:${String(e.id)}`)}
+      {@const t = known.get(e.track)}
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+      <li class="row earlier" onclick={(ev) => { if (t !== undefined && !onLink(ev)) player.jump(e.id); }} oncontextmenu={(ev) => { if (t !== undefined) openMenu(ev, { kind: "songs", tracks: [t], place: { in: "list" }, start: () => { player.jump(e.id); } }); }}>
+        {@render song(e, t)}
+      </li>
+    {/each}
+  </ol>
 {/snippet}
 
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if player.played.length > 0}
-  {#if back || entries.length === 0}{@render earlier()}{/if}
+  {@render earlier()}
   {#if back}
-    <ol>
-      {#each before as e, i (`${String(i)}:${String(e.id)}`)}
-        {@const t = known.get(e.track)}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <li class="row earlier" onclick={(ev) => { if (t !== undefined && !onLink(ev)) player.jump(e.id); }} oncontextmenu={(ev) => { if (t !== undefined) openMenu(ev, { kind: "songs", tracks: [t], place: { in: "list" }, start: () => { player.jump(e.id); } }); }}>
-          {@render song(e, t)}
-        </li>
-      {/each}
-    </ol>
+    {@render beside(before)}
   {/if}
 {/if}
-{#if entries.length === 0}
+{#if entries.length === 0 && round.length === 0}
   <p><small>Nothing after this song. Songs you queue come here.</small></p>
-{:else}
+{:else if entries.length > 0}
   <div
-    class="rows" class:top={!back} class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="-1"
+    class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="-1"
     style:height="{rows.length * ROW}px" ondragover={aim} ondrop={drop} onkeydown={keys}
   >
     {#if gap !== undefined}<i class="here" style:top="{gap * ROW}px"></i>{/if}
@@ -208,7 +216,6 @@
         <h3 style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
           {row.head === "queued" ? "In your queue" : "Next"}<span class="figures">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}</span>
           {#if row.head === "queued"}<button type="button" class="clear" onclick={player.clearQueued}>Clear</button>{/if}
-          {#if i === 0 && !back && player.played.length > 0}{@render earlier()}{/if}
         </h3>
       {:else}
         {@const e = row.entry}
@@ -233,6 +240,10 @@
       {/if}
     {/each}
   </div>
+{/if}
+{#if round.length > 0}
+  <h4>Again from the start<span class="figures">{count(player.again.length, "song")}</span></h4>
+  {@render beside(round)}
 {/if}
 {#if picking || chosen.length > 1}<PickedBar subject={subject(chosen)} all={() => { picked = new Set(entries.map((e) => e.id)); }} close={stop} />{/if}
 </div>
@@ -259,38 +270,43 @@
     padding-bottom: 12px;
     font-size: var(--size-small);
     font-weight: 700;
-    color: var(--ink-soft);
+    color: var(--ink);
   }
   h3 span {
+    color: var(--ink-soft);
     margin-inline-start: 8px;
     font-weight: 500;
   }
-  /* The first heading needs no air above it: the panel has its own. */
-  .top {
-    margin-top: -18px;
+  h4 {
+    padding: 18px 0 8px;
+    font-size: var(--size-small);
+    font-weight: 700;
+  }
+  h4 span {
+    margin-inline-start: 8px;
+    color: var(--ink-soft);
+    font-weight: 500;
   }
   .clear {
-    margin-inline-start: 12px;
+    margin-inline-start: auto;
+    padding: 4px 8px;
+    margin-block-end: -4px;
+    border-radius: var(--radius-control);
     font-weight: 600;
-    text-decoration: underline;
+  }
+  .clear:hover {
+    background: var(--hover);
+    color: var(--ink);
   }
   .back {
     display: flex;
     align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    padding: 0 12px;
-    border-radius: 999px;
-    background: var(--hover);
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    margin-bottom: -10px;
     color: var(--ink-soft);
     font-size: var(--size-small);
-    font-weight: 600;
-  }
-  h3 .back {
-    margin: 0 0 -7px auto;
-  }
-  h3 .back span {
-    margin: 0;
   }
   .back:hover {
     color: var(--ink);
@@ -346,5 +362,37 @@
   }
   .more {
     width: 36px;
+  }
+  /* A mouse drags the row itself, and its menu takes the length's place while it is over the row:
+     the titles have the room (owner, 2026-12-16). */
+  @media (pointer: fine) {
+    .place {
+      grid-template-columns: 40px minmax(0, 1fr) 44px;
+      padding-inline-end: 8px;
+    }
+    .place > .figures {
+      grid-area: 1 / 3;
+      justify-self: end;
+    }
+    .more {
+      grid-area: 1 / 3;
+      justify-self: end;
+      opacity: 0;
+    }
+    .grip {
+      position: absolute;
+      inset-inline-end: 52px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .place:hover .more,
+    .more:focus-visible,
+    .grip:focus-visible {
+      opacity: 1;
+    }
+    .place:hover > .figures,
+    .place:has(.more:focus-visible) > .figures {
+      visibility: hidden;
+    }
   }
 </style>

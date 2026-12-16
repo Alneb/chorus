@@ -442,7 +442,10 @@ impl Store {
         let ids = sqlx::query_scalar!(
             r#"SELECT (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id
                        WHERE t.recording_id = r.value AND c.playable = 1
-                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "track?: i64"
+                       ORDER BY c.kind = 'remote',
+                                EXISTS (SELECT 1 FROM release_alias n WHERE n.release_id = t.release_id AND n.is_primary = 1
+                                        AND lower(n.text) = lower(t.title)),
+                                c.pick_rank DESC, c.id LIMIT 1) AS "track?: i64"
                FROM json_each(?) r"#,
             list
         )

@@ -488,3 +488,29 @@ async fn an_interrupted_import_continues_after_a_restart() {
     }
     panic!("the spool goes when the job ends");
 }
+
+#[tokio::test]
+async fn an_app_signs_itself_out_and_a_browser_does_not_do_it_this_way() {
+    let w = World::new().await;
+    assert_eq!(w.call("POST", "/api/device/sign-out", &w.alice_session, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(w.call("GET", "/api/sinks", &w.alice, None).await.0, StatusCode::OK);
+    assert_eq!(w.call("POST", "/api/device/sign-out", &w.alice, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.call("GET", "/api/sinks", &w.alice, None).await.0, StatusCode::UNAUTHORIZED, "its key is gone");
+    assert_eq!(w.call("GET", "/api/sinks", &w.bob, None).await.0, StatusCode::OK, "only its own");
+}
+
+#[tokio::test]
+async fn an_admin_sets_the_servers_lastfm_account() {
+    let w = World::new().await;
+    let mut tx = w.store.write().await.unwrap();
+    let root = tx.create_user(&chorus_domain::user::UserName::parse("root").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let admin = session(&w.store, root).await;
+    let app = |secret: &str| Some(json!({ "api_key": "key", "shared_secret": secret }));
+    let uri = "/api/admin/lastfm";
+    assert_eq!(w.call("PUT", uri, &w.alice_session, app("good")).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(w.call("PUT", uri, &admin, app("good")).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.call("PUT", uri, &admin, app("")).await.0, StatusCode::BAD_REQUEST);
+    let (status, refused) = w.call("PUT", uri, &admin, app("bad")).await;
+    assert!(status.is_client_error(), "{status} {refused}");
+}

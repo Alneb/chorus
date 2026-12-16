@@ -1,6 +1,6 @@
 # API: accounts, devices, sinks, imports and admin (A6)
 
-The routes that make every `chorusd` account, device, sink and import command reachable over `/api` (the owner's rule: "you need to expose everything; the command line is just testing and one-time events"). Checklist: the table "Every `chorusd` command has a route" in [API-SURFACE.md](API-SURFACE.md). Code: `crates/chorus-api/src/{accounts,sinks,imports,ports,store_call}.rs`, DTOs in `crates/chorus-wire/src/{accounts,sinks,imports}.rs`, the binary's half in `crates/chorus-server/src/api_ports.rs`, client methods in `crates/chorus-client-core/src/api.rs`. Tests: `crates/chorus-api/tests/{accounts,admin}.rs`.
+The routes that make every `chorusd` account, device, sink and import command reachable over `/api` (the owner's rule: "you need to expose everything; the command line is just testing and one-time events"). Checklist: the table "Every `chorusd` command has a route" in [API-SURFACE.md](../history/API-SURFACE.md). Code: `crates/chorus-api/src/{accounts,sinks,imports,ports,store_call}.rs`, DTOs in `crates/chorus-wire/src/{accounts,sinks,imports}.rs`, the binary's half in `crates/chorus-server/src/api_ports.rs`, client methods in `crates/chorus-client-core/src/api.rs`. Tests: `crates/chorus-api/tests/{accounts,admin}.rs`.
 
 ## Routes
 
@@ -45,7 +45,7 @@ Creating a device, reading an app password, changing one's password and "log out
 `/api/devices/{id}` and `/api/sinks/{account}` (the account's uuid) look the row up among the caller's own. Someone else's device id answers exactly like a missing one (404), so ids can't be probed.
 
 ### Admin routes name users and devices by uuid
-Since session 008 ([REFACTOR-public-ids.md](../REFACTOR-public-ids.md), question 2 below), admin routes take a user's `UserUid` and device routes a `DeviceUid`, never a name or an integer id, so a rename can't break a reference. When this was first written they took names and numeric ids.
+Since session 008 ([REFACTOR-public-ids.md](../history/REFACTOR-public-ids.md), question 2 below), admin routes take a user's `UserUid` and device routes a `DeviceUid`, never a name or an integer id, so a rename can't break a reference. When this was first written they took names and numeric ids.
 
 ### Passwords
 - `PUT /api/me/password` needs the current password when the user has one (checked through the same login path as signing in, so it is rate-limited the same way: a wrong one is 401, too many tries 429). A user without a password (OIDC, proxy) may set a first one without it. Only in auth modes with password logins; otherwise 404.
@@ -134,7 +134,3 @@ row-level checkpoints aren't needed.
 - ~~Import progress that survives a restart (question 4) [G-002].~~ Built in session 013 (§Resumable imports; test `accounts::an_interrupted_import_continues_after_a_restart`).
 
 _Written in session-007 — 2026-12-09._
-_Updated in session-007 — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._
-_Updated in session-009 — 2026-12-10 (sink routes by account uuid; url and backfill_since)._
-_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
-_Updated in session-013 — 2026-12-11 (question 4 answered: resumable imports designed)._

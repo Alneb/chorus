@@ -36,7 +36,7 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - **Not in it yet** [G-092]: the transcode and art cache budgets (`Transcoder` and `ArtCache` would need a resizable budget), a scan schedule, and the web admin page for these routes.
 - Bootstrap stays on the command line: `--db`, `--server-key`, `--listen`, the auth mode and its OIDC and proxy options. These are security decisions an admin must not be able to change from a browser session that they themselves govern.
 
-## Slice 3: several library directories (built in sessions 008–009: [REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md) §As built)
+## Slice 3: several library directories (built in sessions 008–009: [REFACTOR-library-dirs.md](../history/REFACTOR-library-dirs.md) §As built)
 - `library_dir(id, path absolute, label, enabled)`; `file` gains `dir_id`, and the path stays relative to its directory (unique per directory). Today's `library_root` (top-level folders and their provenance) stays, scoped to a directory.
 - `--root` becomes the seed of the first directory. `GET/POST/PATCH /api/admin/library-dirs` add, rename, disable or remove one (removing only when it holds no files, or with `?forget=true`, journaled). `POST /api/admin/scans {dir}` scans one directory.
 - Streaming, the playlist file mirror (which writes under one directory, the first or a chosen one) and the scanner resolve `(dir, LibPath)` instead of `LibPath`. This is the largest change of the three, and its own REFACTOR doc when built.
@@ -214,16 +214,3 @@ the transcode and art caches and the import spool sit beside the database.
    flag turns it off. Built: §The flag locks the mode above.
 
 _Written in session-008 — 2026-12-10 (slices 1 and 2 built, bugs slice 1 found)._
-
-_Updated in session-009 — 2026-12-10 (typed setting values, `playlist_dir`; slice 3 built)._
-
-_Updated in session-010 — 2026-12-10 (slice 4: playback quality)._
-
-_Updated in session-012 — 2026-12-10 (slice 5: read-only library mode, playlist import at scan time)._
-_Updated in session-012 — 2026-12-10 (a device key may read and set its own device's stream quality)._
-_Updated in session-012 — 2026-12-10 (the two read-only flags in the admin settings API; a read-only sync is a 409)._
-_Updated in session-012 — 2026-12-10 (the art cache beside the transcode cache)._
-_Updated in session-012 — 2026-12-10 (`--read-only-library` locks the mode: `server_setting_lock`, 409, open question 2 closed)._
-_Updated in session-012 — 2026-12-10 (question 1 answered: scanned playlists stay the oldest admin's, and can be handed over)._
-_Updated after session-017 — 2026-12-13 (admin no longer browser-only)._
-_Updated in session-020 — 2026-12-14 (download folder, name pattern with preview, and format settings)._

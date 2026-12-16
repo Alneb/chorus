@@ -9,7 +9,7 @@ server has (`Id<Track>` ≠ `Id<Release>`) carries over to the browser.
 | What | Where |
 |---|---|
 | The document, served | `GET /api/openapi.json` (public; no credentials) |
-| The document, snapshotted | [`docs/api/openapi.json`](api/openapi.json), committed |
+| The document, snapshotted | [`docs/api/openapi.json`](../api/openapi.json), committed |
 | Document root, security schemes, tags | `crates/chorus-api/src/openapi.rs` |
 | Route registration (route + doc in one call) | `documented()` in `crates/chorus-api/src/lib.rs` |
 | DTO schemas (every body and socket message) | `crates/chorus-wire` (feature `openapi`), shared with client-core |
@@ -113,7 +113,3 @@ The plan says "TS + Kotlin clients". But PLAN §7 puts all Android logic in the 
 generated Kotlin client would duplicate client-core. Not generated for now; this is an open
 question to the owner. `client-core`'s Rust-side API types are the server's own, through the
 `chorus-wire` crate (owner's decision, 2026-12-09).
-
-_Updated in session-002 — 2026-12-08._
-_Updated in session-005 — 2026-12-09 (chorus-wire)._
-_Updated in session-013 — 2026-12-11 (integration tests are one binary per crate: `--test it <module>::`)._

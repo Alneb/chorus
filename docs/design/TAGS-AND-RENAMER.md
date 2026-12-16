@@ -563,5 +563,3 @@ usable over the API), G-193 → G-194 (moves), G-198 with them; G-195 when audio
     library normalised before devices download it.
 
 _Written in session-013 — 2026-12-11 (design: the tag writer, renamer and reorganiser, the default template measured on the owner's library, the playlist write toggle)._
-_Updated in session-013 — 2026-12-11 (the owner's answers)._
-_Updated in session-020 — 2026-12-14 (download name patterns: the first slice of the grammar, built)._

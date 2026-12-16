@@ -28,12 +28,16 @@ if [[ "$only" == all || "$only" == docs ]]; then
   stage "docs: every gap marker in the design docs has a registry id (docs/GAPS.md)"
   python3 "$here/gaps.py" --self-test
   python3 "$here/gaps.py" --check
+  stage "drift: the schema, the API, the web, the tests and the documents agree (docs/reports/STATUS.md)"
+  python3 "$here/drift.py" --check
+  stage "the stream helper's own tests (extract/, no network)"
+  PYTHONPATH=extract/src python3 -m unittest discover -s extract/tests
   stage "normaliser: the Python ports agree with the Rust rules (METADATA.md §6.1)"
   python3 "$here/normal.py" --self-test
   python3 "$here/normal.py" --check
   stage "metadata report: its numbers, its aggregates-only output, its policy mirror (MD1.9)"
   python3 "$here/test_metadata_report.py" -q
-  stage "debt ratchet: no debt number may rise above docs/debt-baseline.json (docs/DEBT.md)"
+  stage "debt ratchet: no debt number may rise above docs/reports/debt-baseline.json (docs/reports/DEBT.md)"
   python3 "$here/cohesion.py" --self-test
   [[ -x "$here/jscpd/node_modules/.bin/jscpd" ]] || npm --prefix "$here/jscpd" ci --no-audit --no-fund
   python3 "$here/debt.py" --check

@@ -124,7 +124,7 @@ pub use playlist::{
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
-pub use remote::{Materialised, NewStream, Placed, TrackPlace};
+pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{

@@ -726,7 +726,7 @@ impl Store {
                JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1
                JOIN medium m ON m.id = t.medium_id
                WHERE t.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rel.hidden = 0)
-               ORDER BY t.recording_id, rel.date_year IS NULL, rel.date_year, rel.id, t.id"#,
+               ORDER BY t.recording_id, lower(ra.text) = lower(t.title), rel.date_year IS NULL, rel.date_year, rel.id, t.id"#,
             shown,
             all
         )
