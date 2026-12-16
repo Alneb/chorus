@@ -59,12 +59,12 @@ would belong to.
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
 | E: clean and complete (M4 + M5) | 12 | 12 | 36 | 60 |
-| F: later milestones (M7, M9–M14) | 4 | 5 | 34 | 43 |
-| **all** | 123 | 68 | 154 | 345 |
+| F: later milestones (M7, M9–M14) | 4 | 6 | 33 | 43 |
+| **all** | 123 | 69 | 153 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 15 | 3 | 26 | 44 |
+| M1 | 15 | 4 | 25 | 44 |
 | M2 | 11 | 1 | 12 | 24 |
 | M3 | 36 | 15 | 10 | 61 |
 | M4 | 14 | 9 | 23 | 46 |
@@ -425,7 +425,7 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 
 
 
-| G-442 | missing | M1 | F | An account that may listen but neither see the owner's library nor download to the server: for a friend, on the same server (owner, 2026-12-15: "i dont want two servers") Designed (2026-12-16): refused everywhere unless an operation opens itself; songs by id and the copy that plays are the two leaks to close. | [LISTENERS](design/LISTENERS.md) |
+| G-442 | partial | M1 | F | An account that may listen but neither see the owner's library nor download to the server: for a friend, on the same server (owner, 2026-12-15: "i dont want two servers") Designed (2026-12-16): refused everywhere unless an operation opens itself; songs by id and the copy that plays are the two leaks to close. **Built (2026-12-16):** the flag, and everything closed; no switch in the web until a guest can use it. | [GUESTS](design/GUESTS.md) |
 | G-443 | missing | M4 | E | Parts of the schema nothing uses and no feature is planned in detail for: `mb_redirect`, `file.content_hash`, `library_root.scan_rules`, `medium.disc_id`: use them or drop them | [STATUS](reports/STATUS.md) |
 | G-444 | done | M6 | D | The browser's player doesn't skip the parts of a video that aren't music; the apps' player does (`track_skips`) **Built (2026-12-16):** `player/skips.ts`, by the apps' rules. | [STATUS](reports/STATUS.md) |
 | G-445 | done | M4 | E | Changing an album's artist: there is no edit for it, so an old tag can't be corrected in chorus (owner, 2026-12-16). Writing it to the files is G-190 to G-199, also wanted (owner, 2026-12-16) **Built (2026-12-16):** `artists` on the album's edit, undoable. | [ROADMAP](ROADMAP.md) |

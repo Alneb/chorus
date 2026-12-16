@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, u.created_at,\n                      u.password_hash IS NOT NULL AS \"has_password!: bool\",\n                      (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS \"live!: i64\"\n               FROM user u ORDER BY u.name",
+  "query": "SELECT id AS \"id!: i64\", uuid, name, is_admin, curator, guest, disabled_at IS NOT NULL AS \"disabled!: bool\", generation, password_hash FROM user WHERE name = ? COLLATE NOCASE",
   "describe": {
     "columns": [
       {
@@ -59,14 +59,25 @@
         }
       },
       {
-        "name": "disabled!: bool",
+        "name": "guest",
         "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "guest"
+          }
+        }
+      },
+      {
+        "name": "disabled!: bool",
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "generation",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -76,31 +87,19 @@
         }
       },
       {
-        "name": "created_at",
-        "ordinal": 7,
-        "type_info": "Integer",
+        "name": "password_hash",
+        "ordinal": 8,
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "user",
-            "name": "created_at"
+            "name": "password_hash"
           }
         }
-      },
-      {
-        "name": "has_password!: bool",
-        "ordinal": 8,
-        "type_info": "Integer",
-        "origin": "Expression"
-      },
-      {
-        "name": "live!: i64",
-        "ordinal": 9,
-        "type_info": "Integer",
-        "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
@@ -111,9 +110,8 @@
       false,
       false,
       false,
-      false,
-      false
+      true
     ]
   },
-  "hash": "cded6d0a7585f583d9f8fee667682ef221caf84c564efb4b966aeb48d1504da0"
+  "hash": "1c4e3ff50133ccb5da71305291fd6d2dded6dd1c26131b39a0b20d7dc2770e23"
 }

@@ -30,7 +30,7 @@ use chorus_domain::user::UserName;
 use chorus_services::model::{DeviceRow, UserRow};
 use chorus_wire::accounts::{
     AppPassword, ChangePassword, DeviceAdmin, DeviceDto, DeviceStreamQuality, DisabledDto, LoggedOut, NewDevice,
-    NewUser, SetAdmin, SetDisabled, SetPassword, UserDto,
+    NewUser, SetAdmin, SetDisabled, SetGuest, SetPassword, UserDto,
 };
 use chorus_wire::login::NewDeviceKey;
 use tracing::{info, warn};
@@ -389,6 +389,7 @@ pub async fn users(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) ->
                 name: s.user.name,
                 admin: s.user.is_admin,
                 curator: s.user.curator,
+                guest: s.user.standing.is_guest(),
                 has_password: s.has_password,
                 devices: s.live_devices,
                 created_at: UnixMs(s.created_ms),
@@ -427,6 +428,7 @@ pub async fn create_user(
         name: name.to_string(),
         admin: body.admin,
         curator: false,
+        guest: false,
         has_password: phc.is_some(),
         devices: 0,
         created_at: UnixMs(crate::now_ms()),
@@ -486,6 +488,29 @@ pub async fn set_admin(
         return Err(ApiError::NotFound("user"));
     }
     info!(admin = %auth.principal.user().name, user = %user.name, is_admin = body.admin, "admin flag changed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Make a user a guest (they stream and keep lists of their own, and never see the library), or a
+/// member again. Their open pages and apps are asked to sign in afresh.
+#[utoipa::path(put, operation_id = "admin_set_guest", path = "/api/admin/users/{user}/guest", tag = "admin", request_body = SetGuest,
+    params(("user" = UserUid, Path, description = "the user")),
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody, description = "an administrator, or who may tidy the library"),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn set_guest(
+    State(state): State<Arc<ApiState>>,
+    auth: Authed<AdminScope>,
+    Path(uid): Path<UserUid>,
+    Json(body): Json<SetGuest>,
+) -> Result<StatusCode, ApiError> {
+    let user = named(&state, uid).await?;
+    if !state.svc().accounts().set_guest(user.id, body.guest).await.map_err(service_err)? {
+        return Err(ApiError::NotFound("user"));
+    }
+    // Open event sockets look at their rights again.
+    state.logouts.send_modify(|n| *n += 1);
+    info!(admin = %auth.principal.user().name, user = %user.name, guest = body.guest, "guest flag changed");
     Ok(StatusCode::NO_CONTENT)
 }
 

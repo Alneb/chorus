@@ -35,6 +35,7 @@ const EXEMPT: &[(&str, &str)] = &[
     ("admin_users", "admin is browser-only"),
     ("admin_create_user", "admin is browser-only"),
     ("admin_set_admin", "admin is browser-only"),
+    ("admin_set_guest", "admin is browser-only"),
     ("set_curator", "admin is browser-only"),
     ("admin_set_disabled", "admin is browser-only"),
     ("admin_logout_user", "admin is browser-only"),

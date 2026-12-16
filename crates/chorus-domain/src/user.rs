@@ -8,6 +8,26 @@
 
 use std::fmt;
 
+crate::wire_enum! {
+    /// What an account is to this server's owner.
+    pub enum Standing {
+        /// Shares the library.
+        Member = "member",
+        /// Streams and keeps lists of its own, and never sees the library (docs/design/GUESTS.md).
+        Guest = "guest",
+    }
+}
+
+impl Standing {
+    pub const fn of(guest: bool) -> Self {
+        if guest { Self::Guest } else { Self::Member }
+    }
+
+    pub const fn is_guest(self) -> bool {
+        matches!(self, Self::Guest)
+    }
+}
+
 /// A valid local user name: trimmed, not blank, without `@` or `/`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UserName(String);

@@ -502,6 +502,7 @@ mod tests {
             disabled: false,
             is_admin: false,
             curator: false,
+            standing: chorus_domain::user::Standing::Member,
             generation: 1,
         };
         let library_only = Principal::Device(DeviceRow {

@@ -81,6 +81,7 @@ wire_enum_schema!(
     crate::audio::Codec,
     crate::quality::Quality,
     crate::device::DeviceKind,
+    crate::user::Standing,
     crate::scope::Scope,
     crate::login::AuthMode,
     crate::login::LoginMethod,

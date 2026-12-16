@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS \"disabled!: bool\", generation FROM user WHERE uuid = ?",
+  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, s.expires_at, s.last_used_at\n               FROM session s JOIN user u ON u.id = s.user_id\n               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?",
   "describe": {
     "columns": [
       {
@@ -59,14 +59,25 @@
         }
       },
       {
-        "name": "disabled!: bool",
+        "name": "guest",
         "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "guest"
+          }
+        }
+      },
+      {
+        "name": "disabled!: bool",
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "generation",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -74,12 +85,37 @@
             "name": "generation"
           }
         }
+      },
+      {
+        "name": "expires_at",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "session",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "name": "last_used_at",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "session",
+            "name": "last_used_at"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 3
     },
     "nullable": [
+      false,
+      false,
+      false,
       false,
       false,
       false,
@@ -89,5 +125,5 @@
       false
     ]
   },
-  "hash": "12ba452edb6e8387bad368a1c5a6b528dd07c79dd52cec3d10759b0486dad876"
+  "hash": "7923d8683fefe32f95c49bbe64b5d6824cd4cfb4b1991e45636aa0cd0c631da4"
 }

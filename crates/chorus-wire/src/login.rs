@@ -4,6 +4,7 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::id::DeviceUid;
 use chorus_domain::login::{AuthMode, LoginMethod};
 use chorus_domain::scope::Scope;
+use chorus_domain::user::Standing;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,11 +19,19 @@ pub struct Me {
     /// `admin` (a browser always does; a device only when granted). Clients show Server then.
     #[serde(default)]
     pub manage: bool,
+    /// To a guest the library, and everything made from it, answers 403 (docs/design/GUESTS.md).
+    #[serde(default = "member")]
+    pub standing: Standing,
     pub via: Via,
     /// The device's name, for a device key.
     pub device: Option<String>,
     /// The device's id, for a device key: an app signing in with a pasted key stores it.
     pub device_id: Option<DeviceUid>,
+}
+
+/// An older server knows only members.
+const fn member() -> Standing {
+    Standing::Member
 }
 
 /// How the caller authenticated.

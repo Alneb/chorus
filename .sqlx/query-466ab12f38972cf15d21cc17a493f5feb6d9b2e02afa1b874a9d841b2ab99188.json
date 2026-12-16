@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE user SET guest = ?1 WHERE id = ?2 AND (?1 = 0 OR is_admin = 0 AND curator = 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "466ab12f38972cf15d21cc17a493f5feb6d9b2e02afa1b874a9d841b2ab99188"
+}

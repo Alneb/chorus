@@ -5,7 +5,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## Schema
 
-12 migrations, 104 tables, 93 in use.
+13 migrations, 104 tables, 93 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|
@@ -31,12 +31,12 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## API
 
-217 operations.
+218 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
 | accounts | 10 | 9 | 1 | 0 | 0 |
-| admin | 30 | 30 | 0 | 0 | 0 |
+| admin | 31 | 30 | 0 | 1 | 0 |
 | auth | 15 | 7 | 8 | 0 | 0 |
 | connect | 2 | 2 | 0 | 0 | 0 |
 | curation | 33 | 31 | 2 | 0 | 0 |
@@ -53,6 +53,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 Not in the web yet:
 
+- `admin_set_guest` (PUT /api/admin/users/{user}/guest): G-442
 - `alerts` (GET /api/alerts): G-033
 - `discover_providers` (GET /api/discover/providers): G-187
 - `metadata_record` (GET /api/metadata/records/{source}/{kind}/{external_id}): G-305

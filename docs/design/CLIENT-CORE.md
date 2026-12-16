@@ -304,6 +304,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `admin_remove_library_dir` | `DELETE /api/admin/library-dirs/{id}` | online | `admin_remove_library_dir` |
 | `admin_revoke_device` | `DELETE /api/admin/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `admin_set_admin` | `PUT /api/admin/users/{user}/admin` | online | — (browser only, or a person's own account action) |
+| `admin_set_guest` | `PUT /api/admin/users/{user}/guest` | online | — (browser only, or a person's own account action) |
 | `admin_set_disabled` | `PUT /api/admin/users/{user}/disabled` | online | — (browser only, or a person's own account action) |
 | `admin_set_library_dir` | `PATCH /api/admin/library-dirs/{id}` | online | `admin_set_library_dir` |
 | `admin_set_password` | `PUT /api/admin/users/{user}/password` | online | — (browser only, or a person's own account action) |

@@ -645,6 +645,13 @@ enum UserCmd {
         #[arg(long)]
         off: bool,
     },
+    /// Make a user a guest, who never sees the library (docs/design/GUESTS.md), or (`--off`) a
+    /// member again. Never an admin or who may curate.
+    Guest {
+        name: String,
+        #[arg(long)]
+        off: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -803,13 +810,29 @@ async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
             tx.commit().await?;
             println!("{name} {} curate", if off { "may no longer" } else { "may" });
         }
-        UserCmd::List => {
-            for u in store.users().await? {
-                let role = if u.user.is_admin { "admin" } else { "user" };
-                let state = if u.user.disabled { "disabled" } else { "enabled" };
-                println!("{}  {:<16} {:<5} {:<8} {} device(s)", u.user.uid, u.user.name, role, state, u.live_devices);
-            }
+        UserCmd::Guest { name, off } => {
+            let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
+            let mut tx = store.write().await?;
+            tx.set_guest(user.id, !off).await?;
+            tx.commit().await?;
+            println!("{name} is {}", if off { "a member again" } else { "a guest" });
         }
+        UserCmd::List => list_users(store).await?,
+    }
+    Ok(())
+}
+
+async fn list_users(store: &Store) -> anyhow::Result<()> {
+    for u in store.users().await? {
+        let role = if u.user.is_admin {
+            "admin"
+        } else if u.user.standing.is_guest() {
+            "guest"
+        } else {
+            "user"
+        };
+        let state = if u.user.disabled { "disabled" } else { "enabled" };
+        println!("{}  {:<16} {:<5} {:<8} {} device(s)", u.user.uid, u.user.name, role, state, u.live_devices);
     }
     Ok(())
 }

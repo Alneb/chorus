@@ -100,6 +100,9 @@ pub struct UserDto {
     /// Granted by an admin: may make library-wide changes (an admin may anyway).
     #[serde(default)]
     pub curator: bool,
+    /// Streams and keeps lists of its own, and never sees the library.
+    #[serde(default)]
+    pub guest: bool,
     /// A local password is set (it only signs in with auth mode `local`).
     pub has_password: bool,
     /// Devices not revoked.
@@ -144,4 +147,11 @@ pub struct NewUser {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SetAdmin {
     pub admin: bool,
+}
+
+/// `PUT /api/admin/users/{user}/guest`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SetGuest {
+    pub guest: bool,
 }

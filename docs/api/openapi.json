@@ -1799,6 +1799,86 @@
         ]
       }
     },
+    "/api/admin/users/{user}/guest": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Make a user a guest (they stream and keep lists of their own, and never see the library), or a\nmember again. Their open pages and apps are asked to sign in afresh.",
+        "operationId": "admin_set_guest",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "description": "the user",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UserUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGuest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "description": "an administrator, or who may tidy the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/users/{user}/logout": {
       "post": {
         "tags": [
@@ -21009,6 +21089,10 @@
             "type": "boolean",
             "description": "This credential may manage the server: the user is an admin and the credential carries\n`admin` (a browser always does; a device only when granted). Clients show Server then."
           },
+          "standing": {
+            "$ref": "#/components/schemas/Standing",
+            "description": "To a guest the library, and everything made from it, answers 403 (docs/design/GUESTS.md)."
+          },
           "user": {
             "type": "string"
           },
@@ -25618,6 +25702,18 @@
           }
         }
       },
+      "SetGuest": {
+        "type": "object",
+        "description": "`PUT /api/admin/users/{user}/guest`.",
+        "required": [
+          "guest"
+        ],
+        "properties": {
+          "guest": {
+            "type": "boolean"
+          }
+        }
+      },
       "SetMember": {
         "type": "object",
         "description": "Invite a user, change their role, or (`role: null`) take them off. Owner only.",
@@ -26894,6 +26990,13 @@
             }
           }
         }
+      },
+      "Standing": {
+        "type": "string",
+        "enum": [
+          "member",
+          "guest"
+        ]
       },
       "StarDto": {
         "type": "object",
@@ -28751,6 +28854,10 @@
           "disabled": {
             "type": "boolean",
             "description": "An admin disabled the account: no sign-in works; the data is kept."
+          },
+          "guest": {
+            "type": "boolean",
+            "description": "Streams and keeps lists of its own, and never sees the library."
           },
           "has_password": {
             "type": "boolean",

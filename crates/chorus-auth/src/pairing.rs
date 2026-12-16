@@ -365,6 +365,7 @@ mod tests {
             name: "owner".into(),
             is_admin: false,
             curator: false,
+            standing: chorus_domain::user::Standing::Member,
             generation: 0,
             disabled: false,
         }

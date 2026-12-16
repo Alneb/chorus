@@ -101,6 +101,11 @@ impl Accounts<'_> {
         write(self.store, async |tx| tx.set_curator(user, curator).await).await
     }
 
+    /// Make a guest, or a member again; `false` if there is no such user.
+    pub async fn set_guest(&self, user: Id<User>, guest: bool) -> Result<bool> {
+        write(self.store, async |tx| tx.set_guest(user, guest).await).await
+    }
+
     /// Disable (sessions ended, devices revoked) or enable a user; `None` if there is none.
     pub async fn set_disabled(&self, user: Id<User>, disabled: bool) -> Result<Option<Disabled>> {
         write(self.store, async |tx| tx.set_disabled(user, disabled).await).await

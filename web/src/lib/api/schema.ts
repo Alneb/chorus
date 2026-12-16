@@ -448,6 +448,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user}/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Make a user a guest (they stream and keep lists of their own, and never see the library), or a
+         *     member again. Their open pages and apps are asked to sign in afresh.
+         */
+        put: operations["admin_set_guest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/logout": {
         parameters: {
             query?: never;
@@ -5531,6 +5551,8 @@ export interface components {
              *     `admin` (a browser always does; a device only when granted). Clients show Server then.
              */
             manage?: boolean;
+            /** @description To a guest the library, and everything made from it, answers 403 (docs/design/GUESTS.md). */
+            standing?: components["schemas"]["Standing"];
             user: string;
             via: components["schemas"]["Via"];
         };
@@ -6912,6 +6934,10 @@ export interface components {
             hold: boolean;
             reason?: string | null;
         };
+        /** @description `PUT /api/admin/users/{user}/guest`. */
+        SetGuest: {
+            guest: boolean;
+        };
         /** @description Invite a user, change their role, or (`role: null`) take them off. Owner only. */
         SetMember: {
             role?: components["schemas"]["Role"] | null;
@@ -7319,6 +7345,8 @@ export interface components {
         SplitTracks: {
             tracks: components["schemas"]["TrackUid"][];
         };
+        /** @enum {string} */
+        Standing: "member" | "guest";
         /** @description One starred album (release group) or artist. */
         StarDto: {
             starred_at: components["schemas"]["UnixMs"];
@@ -7880,6 +7908,8 @@ export interface components {
             devices: number;
             /** @description An admin disabled the account: no sign-in works; the data is kept. */
             disabled?: boolean;
+            /** @description Streams and keeps lists of its own, and never sees the library. */
+            guest?: boolean;
             /** @description A local password is set (it only signs in with auth mode `local`). */
             has_password: boolean;
             id: components["schemas"]["UserUid"];
@@ -8308,6 +8338,7 @@ export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetDisabled = components['schemas']['SetDisabled'];
 export type SchemaSetExtractorHold = components['schemas']['SetExtractorHold'];
+export type SchemaSetGuest = components['schemas']['SetGuest'];
 export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
@@ -8342,6 +8373,7 @@ export type SchemaSourceState = components['schemas']['SourceState'];
 export type SchemaSourceStatus = components['schemas']['SourceStatus'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
+export type SchemaStanding = components['schemas']['Standing'];
 export type SchemaStarDto = components['schemas']['StarDto'];
 export type SchemaStarKind = components['schemas']['StarKind'];
 export type SchemaStarOut = components['schemas']['StarOut'];
@@ -9629,6 +9661,63 @@ export interface operations {
                 };
             };
             /** @description yourself, or the last admin */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_set_guest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user */
+                user: components["schemas"]["UserUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetGuest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description an administrator, or who may tidy the library */
             400: {
                 headers: {
                     [name: string]: unknown;

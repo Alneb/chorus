@@ -33,6 +33,7 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
     ("user list", &["admin_users"], ""),
     ("user admin", &["admin_set_admin"], ""),
     ("user curate", &["set_curator"], ""),
+    ("user guest", &["admin_set_guest"], ""),
     ("device add", &["account_create_device"], ""),
     ("device list", &["admin_devices"], ""),
     ("device password", &["account_device_password"], ""),

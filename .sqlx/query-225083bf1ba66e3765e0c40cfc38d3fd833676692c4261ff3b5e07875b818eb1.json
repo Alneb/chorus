@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id\n               WHERE i.issuer = ? AND i.subject = ?",
+  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id\n               WHERE i.issuer = ? AND i.subject = ?",
   "describe": {
     "columns": [
       {
@@ -59,14 +59,25 @@
         }
       },
       {
-        "name": "disabled!: bool",
+        "name": "guest",
         "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "guest"
+          }
+        }
+      },
+      {
+        "name": "disabled!: bool",
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "generation",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -86,8 +97,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "d1f5cd02c9abff9e513d01afa9d4f8314ead477cb72fc66753e910295203f40c"
+  "hash": "225083bf1ba66e3765e0c40cfc38d3fd833676692c4261ff3b5e07875b818eb1"
 }

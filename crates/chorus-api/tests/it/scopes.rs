@@ -25,16 +25,16 @@ use chorus_store::{SessionMethod, Store};
 use serde_json::Value;
 
 /// One described operation and what it demands.
-struct Op {
-    method: String,
-    path: String,
+pub struct Op {
+    pub method: String,
+    pub path: String,
     /// The device-key scope it names; `None` for a session-only route.
-    scope: Option<Scope>,
+    pub scope: Option<Scope>,
     has_body: bool,
 }
 
 /// Every operation that needs a credential. Public ones (`security: [{}]`) are skipped.
-fn operations(spec: &Value) -> Vec<Op> {
+pub fn operations(spec: &Value) -> Vec<Op> {
     let mut out = Vec::new();
     for (path, item) in spec["paths"].as_object().unwrap() {
         for (method, op) in item.as_object().unwrap() {
@@ -83,7 +83,7 @@ fn resolve<'a>(spec: &'a Value, schema: &'a Value) -> &'a Value {
     }
 }
 
-async fn session(store: &Store, user: UserId) -> String {
+pub async fn session(store: &Store, user: UserId) -> String {
     let (token, hash) = new_session_token().unwrap();
     let mut tx = store.write().await.unwrap();
     let now =
@@ -94,7 +94,7 @@ async fn session(store: &Store, user: UserId) -> String {
 }
 
 /// A device key of `user` holding exactly `scopes`.
-async fn key(store: &Store, user: UserId, name: &str, scopes: &[Scope]) -> String {
+pub async fn key(store: &Store, user: UserId, name: &str, scopes: &[Scope]) -> String {
     let (api_key, hash) = new_api_key().unwrap();
     let mut tx = store.write().await.unwrap();
     let id = tx.create_device(user, name, DeviceKind::ChorusApp, scopes, false).await.unwrap();
@@ -103,13 +103,13 @@ async fn key(store: &Store, user: UserId, name: &str, scopes: &[Scope]) -> Strin
     api_key.expose().to_owned()
 }
 
-enum Cred<'a> {
+pub enum Cred<'a> {
     None,
     Key(&'a str),
     Cookie(&'a str),
 }
 
-async fn call(app: &Router, op: &Op, cred: &Cred<'_>) -> (StatusCode, String) {
+pub async fn call(app: &Router, op: &Op, cred: &Cred<'_>) -> (StatusCode, String) {
     let mut r = Request::builder().method(op.method.as_str()).uri(&op.path);
     match cred {
         Cred::None => {}

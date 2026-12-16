@@ -6,10 +6,10 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **217**
-- called by client-core: **179 of 217 (82 %)**
-- reached from the TUI (through client-core): **102 of 217 (47 %)** certain, at most 115 counting ambiguous names
-- called by the web: **208 of 217 (96 %)**
+- API operations: **218**
+- called by client-core: **179 of 218 (82 %)**
+- reached from the TUI (through client-core): **102 of 218 (47 %)** certain, at most 115 counting ambiguous names
+- called by the web: **209 of 218 (96 %)**
 - client-core public functions the TUI reaches: **323 of 616 (52 %)** certain, at most 472
 - client code: client-core 19,822 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (121: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
@@ -51,6 +51,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PUT /api/admin/users/{user}/admin` | `admin_set_admin` | — | — | yes |
 | `PUT /api/admin/users/{user}/curate` | `set_curator` | — | — | yes |
 | `PUT /api/admin/users/{user}/disabled` | `admin_set_disabled` | — | — | yes |
+| `PUT /api/admin/users/{user}/guest` | `admin_set_guest` | — | — | yes |
 | `POST /api/admin/users/{user}/logout` | `admin_logout_user` | — | — | yes |
 | `PUT /api/admin/users/{user}/password` | `admin_set_password` | — | — | yes |
 | `GET /api/alerts` | `alerts` | `Api::alerts` | yes | yes |

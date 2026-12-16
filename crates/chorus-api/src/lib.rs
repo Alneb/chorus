@@ -342,6 +342,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::revoke_device))
         .routes(routes!(accounts::device_admin))
         .routes(routes!(accounts::users, accounts::create_user))
+        .routes(routes!(accounts::set_guest))
         .routes(routes!(settings::server_get, settings::server_patch))
         .routes(routes!(status::overview))
         .routes(routes!(status::storage))
@@ -438,14 +439,21 @@ impl Principal {
     /// The credential carries `scope`, and the user holds the role it needs: `admin` only for
     /// admins, `curate` only for admins and users an admin granted it to (owner, session 006).
     /// So a paired device keeps `curate` in its scope list, but it works only while its user curates.
+    /// A guest is refused whatever the credential carries: what a guest may do is opened one
+    /// operation at a time, with [`Open`] (docs/design/GUESTS.md).
     pub fn allows(&self, scope: Scope) -> bool {
+        !self.user().standing.is_guest() && self.holds(scope)
+    }
+
+    /// [`Self::allows`], for guests too.
+    fn holds(&self, scope: Scope) -> bool {
         let user = self.user();
         let carried = match self {
             Self::Session(_) | Self::Proxy(_) => presets::FIRST_PARTY.contains(&scope) || scope == Scope::Admin,
             // Admin on a device only when granted (asked for at sign-in, or set from a browser),
             // and only while its user is an admin (below). The owner, 2026-12-13, replacing
             // session 007's "admin is browser-only": "admin in apps too".
-            Self::Device(d) => d.allows(scope),
+            Self::Device(d) => d.carries(scope),
         };
         carried
             && match scope {
@@ -462,6 +470,14 @@ pub struct Authed<S: RequiredScope> {
     pub principal: Principal,
     /// The TCP peer, kept so long-lived connections (the WebSocket) can re-authenticate later.
     pub(crate) peer: Option<IpAddr>,
+    scope: PhantomData<fn() -> S>,
+}
+
+/// [`Authed`], open to guests as well: the operation shows nothing of the library. Each one is in the
+/// list `tests/it/guests.rs` keeps.
+#[derive(Debug)]
+pub struct Open<S: RequiredScope> {
+    pub principal: Principal,
     scope: PhantomData<fn() -> S>,
 }
 
@@ -640,16 +656,31 @@ impl<St: Sync> FromRequestParts<St> for Peer {
     }
 }
 
+/// The caller, when the credential and its user hold `S`, guests included.
+async fn holder<S: RequiredScope>(parts: &Parts, state: &ApiState) -> Result<(Principal, Option<IpAddr>), ApiError> {
+    let Peer(peer) = Peer::of(parts);
+    let p = principal(state, &parts.headers, peer).await?;
+    if p.holds(S::SCOPE) { Ok((p, peer)) } else { Err(ApiError::Forbidden(S::SCOPE)) }
+}
+
 impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
-        let Peer(peer) = Peer::of(parts);
-        let p = principal(state, &parts.headers, peer).await?;
-        if !p.allows(S::SCOPE) {
-            return Err(ApiError::Forbidden(S::SCOPE));
+        let (principal, peer) = holder::<S>(parts, state).await?;
+        if principal.user().standing.is_guest() {
+            return Err(ApiError::NotAllowed("a guest account can't do this"));
         }
-        Ok(Self { principal: p, peer, scope: PhantomData })
+        Ok(Self { principal, peer, scope: PhantomData })
+    }
+}
+
+impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Open<S> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
+        let (principal, _) = holder::<S>(parts, state).await?;
+        Ok(Self { principal, scope: PhantomData })
     }
 }
 
@@ -657,13 +688,14 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
 #[utoipa::path(get, path = "/api/me", tag = "auth",
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Me), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
-async fn me(auth: Authed<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> {
+async fn me(auth: Open<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> {
     let p = &auth.principal;
     axum::Json(Me {
         user: p.user().name.clone(),
         admin: p.user().is_admin,
         curate: p.allows(Scope::Curate),
         manage: p.allows(Scope::Admin),
+        standing: p.user().standing,
         via: match p {
             Principal::Session(_) => Via::Session,
             Principal::Device(_) => Via::Device,
