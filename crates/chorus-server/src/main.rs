@@ -667,7 +667,9 @@ async fn main() -> anyhow::Result<()> {
         let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
         tracing_subscriber::registry()
             .with(filter)
-            .with(tracing_subscriber::fmt::layer())
+            // Colours only for somebody watching: in the journal they made every line binary, so that
+            // neither grep nor `journalctl -g` found its words.
+            .with(tracing_subscriber::fmt::layer().with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())))
             .with(chorus_server::log_ring::Copy(chorus_server::log_ring::LOG.clone()))
             .init();
     }

@@ -47,7 +47,8 @@ jobs:
           echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "lto=fat" >> "$GITHUB_OUTPUT"; echo "units=1" >> "$GITHUB_OUTPUT"
           else echo "lto=thin" >> "$GITHUB_OUTPUT"; echo "units=16" >> "$GITHUB_OUTPUT"; fi
-      - uses: docker/build-push-action@v7
+      - id: build
+        uses: docker/build-push-action@v7
         with:
           context: .
           # amd64 only for now (ARM later, on a native runner, when someone needs it)
@@ -62,3 +63,33 @@ jobs:
           # repository, which the Rust caches need)
           cache-from: type=registry,ref=ghcr.io/${{ steps.lc.outputs.repo }}:buildcache
           cache-to: type=registry,ref=ghcr.io/${{ steps.lc.outputs.repo }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
+    outputs:
+      # By digest: the tag may name a newer push's image by the time the flows run.
+      image: ghcr.io/${{ steps.lc.outputs.repo }}@${{ steps.build.outputs.digest }}
+
+  # The web's main flows in a real browser against the image just built (web/e2e/run.sh) [G-452].
+  flows:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci --no-audit --no-fund
+      - run: npx --prefix web playwright install --with-deps --only-shell chromium
+      - run: bash web/e2e/run.sh "${{ needs.image.outputs.image }}"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-flows
+          path: web/e2e/shots
+          if-no-files-found: ignore

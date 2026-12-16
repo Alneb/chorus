@@ -3,6 +3,7 @@
 /local
 node_modules
 /web/dist
+/web/e2e/shots
 *.local
 .vite
 .DS_Store

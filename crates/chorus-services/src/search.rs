@@ -30,9 +30,17 @@ const POLL: Duration = Duration::from_secs(5);
 const SETTLE: Duration = Duration::from_millis(500);
 /// The longest a busy library may go without a rebuild: a long scan still shows progress.
 const MAX_STALE: Duration = Duration::from_secs(10);
-/// Rebuilds start at least this far apart: background lookups change an artist every second for
-/// hours, and each change rebuilt the whole index.
+/// Rebuilds start at least this far apart, and twice as far after each one that another followed at
+/// once, up to [`FAR_APART`]: background lookups change an artist every second for hours, and each
+/// change rebuilt the whole index (3,600 times in two days on the live server, 2026-12-16). After a
+/// quiet while the next change is in the index at once.
 const APART: Duration = Duration::from_secs(10);
+const FAR_APART: Duration = Duration::from_secs(80);
+
+/// How far apart the next rebuilds are, `since` the last one.
+fn apart(now: Duration, since: Duration) -> Duration {
+    if since > now * 2 { APART } else { (now * 2).min(FAR_APART) }
+}
 
 /// One built index and the library generation it reflects.
 struct Snapshot {
@@ -128,6 +136,7 @@ impl Search {
             self.current.send_replace(Some(Arc::new(Snapshot::empty())));
         }
         let mut built = None::<Instant>;
+        let mut gap = APART;
         loop {
             // Wait for a sign of change: a local write, or the poll interval for other processes.
             tokio::select! {
@@ -144,10 +153,13 @@ impl Search {
                 }
             }
             if let Some(at) = built {
-                tokio::time::sleep(APART.saturating_sub(at.elapsed())).await;
+                tokio::time::sleep(gap.saturating_sub(at.elapsed())).await;
             }
             match self.refresh().await {
-                Ok(true) => built = Some(Instant::now()),
+                Ok(true) => {
+                    gap = built.map_or(APART, |at| apart(gap, at.elapsed()));
+                    built = Some(Instant::now());
+                }
                 Ok(false) => {}
                 Err(e) => warn!(error = %e, "search index rebuild failed; keeping the previous one"),
             }
@@ -250,6 +262,15 @@ mod tests {
                 genres: Vec::new(),
             },
         }
+    }
+
+    #[test]
+    fn rebuilds_of_a_busy_library_grow_apart_and_a_quiet_one_is_prompt_again() {
+        let s = Duration::from_secs;
+        assert_eq!(apart(s(10), s(11)), s(20));
+        assert_eq!(apart(s(40), s(41)), FAR_APART);
+        assert_eq!(apart(FAR_APART, s(81)), FAR_APART);
+        assert_eq!(apart(FAR_APART, s(600)), APART);
     }
 
     #[tokio::test]

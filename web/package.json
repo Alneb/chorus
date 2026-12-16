@@ -10,6 +10,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "eslint --max-warnings 0 .",
     "test": "node --test \"src/**/*.test.ts\"",
+    "e2e": "bash e2e/run.sh",
     "gen:api": "node scripts/gen-api.mjs"
   },
   "devDependencies": {
@@ -20,6 +21,7 @@
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.0",
     "openapi-typescript": "^7.13.0",
+    "playwright": "^1.66.0",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
     "typescript": "^6.0.3",

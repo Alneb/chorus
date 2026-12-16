@@ -1,0 +1,193 @@
+// The web's main flows, clicked through in a real browser. Started by run.sh, which makes the library:
+// The Testers' First Light (Morning, Noon, Evening, Midnight) and Second Wind (Gust, Calm), Ana
+// Sample's Lo fi (Tape). A flow that fails leaves a picture in CHORUS_E2E_SHOTS.
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+
+const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
+const SHOTS = process.env["CHORUS_E2E_SHOTS"] ?? "e2e/shots";
+const DESK = { viewport: { width: 1400, height: 900 } };
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+
+interface Queue { entries: { id: number; track: string }[]; current: number | null }
+interface Album { id: string; name: string }
+interface Track { id: string; title: string }
+
+let browser: Browser;
+before(async () => {
+  browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+});
+after(async () => {
+  await browser.close();
+});
+
+/** A page signed in, whose every uncaught error fails the flow. */
+async function flow(name: string, on: typeof DESK | typeof PHONE, steps: (page: Page, context: BrowserContext) => Promise<void>): Promise<void> {
+  const context = await browser.newContext({ ...on, baseURL: URL });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  try {
+    await page.goto("/");
+    await page.locator("input:not([type=password])").first().fill("tester");
+    await page.locator("input[type=password]").fill("tester-password");
+    await page.keyboard.press("Enter");
+    await page.getByText("Your library", { exact: true }).or(page.getByRole("link", { name: "Library" })).first().waitFor();
+    await steps(page, context);
+    assert.deepEqual(errors, []);
+  } catch (e) {
+    await mkdir(SHOTS, { recursive: true });
+    await page.screenshot({ path: `${SHOTS}/${name.replaceAll(" ", "-")}.png` });
+    throw e;
+  } finally {
+    await context.close();
+  }
+}
+
+/** The server's answer, asked as the page. */
+async function ask<T>(page: Page, path: string): Promise<T> {
+  const answer = await page.context().request.get(path);
+  assert.equal(answer.status(), 200, path);
+  const body: T = await answer.json();
+  return body;
+}
+
+async function albums(page: Page): Promise<Map<string, string>> {
+  const { items } = await ask<{ items: Album[] }>(page, "/api/library/albums?limit=50");
+  return new Map(items.map((a) => [a.name, a.id]));
+}
+
+async function openAlbum(page: Page, name: string): Promise<string> {
+  const id = (await albums(page)).get(name);
+  assert.ok(id !== undefined, `${name} was scanned`);
+  await page.goto(`/album/${id}`);
+  await page.locator(".song-row").first().waitFor();
+  return id;
+}
+
+/** The queue as titles, the playing one marked; asked until it is as told. */
+async function queueIs(page: Page, want: readonly string[]): Promise<void> {
+  let got: string[] = [];
+  for (let i = 0; i < 40; i++) {
+    const q = await ask<Queue>(page, "/api/queue");
+    got = await Promise.all(q.entries.map(async (e) => {
+      const t = await ask<Track>(page, `/api/library/tracks/${e.track}`);
+      return e.id === q.current ? `> ${t.title}` : t.title;
+    }));
+    if (JSON.stringify(got) === JSON.stringify(want)) return;
+    await page.waitForTimeout(250);
+  }
+  assert.deepEqual(got, want);
+}
+
+const sounds = (page: Page): Promise<void> => page.getByRole("button", { name: "Pause" }).first().waitFor();
+const row = (page: Page, title: string) => page.locator(".song-row", { hasText: title }).first();
+
+void test("an album plays whole from a song in its middle, and goes on", () =>
+  flow("middle", DESK, async (page) => {
+    await openAlbum(page, "First Light");
+    await row(page, "Evening").dblclick({ position: { x: 400, y: 8 } });
+    await sounds(page);
+    await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
+    await page.getByRole("button", { name: "Next", exact: true }).first().click();
+    await queueIs(page, ["Morning", "Noon", "Evening", "> Midnight"]);
+    await page.getByRole("button", { name: "Previous", exact: true }).first().click();
+    await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
+  }));
+
+/** An album with a song that isn't here: "Noon" streams, and gets its place with the first wish for it
+ *  (the place of "Calm", as no provider is asked here). */
+async function withAStream(page: Page): Promise<void> {
+  const { items } = await ask<{ items: Track[] }>(page, "/api/library/tracks?limit=50");
+  const calm = items.find((t) => t.title === "Calm");
+  assert.ok(calm !== undefined);
+  await page.route("**/api/discover/album?*", async (route) => {
+    const answer = await route.fetch();
+    const body: { tracks: { title: string; play: object }[] } = await answer.json();
+    for (const t of body.tracks) if (t.title === "Noon") t.play = { kind: "hit", id: "a-stream" };
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.route("**/api/discover/materialise", (route) => route.fulfill({ json: { track: calm } }));
+}
+
+void test("a song that isn't here plays from its row, with the album around it", () =>
+  flow("streamed", DESK, async (page) => {
+    await withAStream(page);
+    await openAlbum(page, "First Light");
+    await page.getByText("3 of 4 songs here").waitFor();
+    await row(page, "Noon").dblclick({ position: { x: 600, y: 8 } });
+    await sounds(page);
+    await queueIs(page, ["Morning", "> Calm", "Evening", "Midnight"]);
+  }));
+
+void test("on a phone a tap on a row plays it", () =>
+  flow("phone", PHONE, async (page) => {
+    await openAlbum(page, "Second Wind");
+    await row(page, "Calm").tap({ position: { x: 150, y: 12 } });
+    await queueIs(page, ["Gust", "> Calm"]);
+    await withAStream(page);
+    await openAlbum(page, "First Light");
+    await row(page, "Noon").tap({ position: { x: 150, y: 12 } });
+    await queueIs(page, ["Morning", "> Calm", "Evening", "Midnight"]);
+  }));
+
+void test("a song's menu puts it next", () =>
+  flow("next", DESK, async (page) => {
+    await openAlbum(page, "Second Wind");
+    await row(page, "Gust").dblclick({ position: { x: 400, y: 8 } });
+    await queueIs(page, ["> Gust", "Calm"]);
+    await openAlbum(page, "Lo fi");
+    await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
+    await page.getByRole("menuitem", { name: "Play next" }).click();
+    await queueIs(page, ["> Gust", "Tape", "Calm"]);
+  }));
+
+void test("search finds a song, an album and an artist", () =>
+  flow("search", DESK, async (page) => {
+    await page.goto("/search");
+    await page.locator("input[data-search]").fill("second wind");
+    await page.getByText("Second Wind").first().waitFor();
+    await page.locator("input[data-search]").fill("midnight");
+    await row(page, "Midnight").waitFor();
+    await page.locator("input[data-search]").fill("ana sample");
+    await page.getByRole("link", { name: "Ana Sample" }).first().waitFor();
+  }));
+
+void test("an album's artist is put right", () =>
+  flow("edit", DESK, async (page) => {
+    const id = await openAlbum(page, "Lo fi");
+    const { edition } = await ask<{ edition: { group: string } }>(page, `/api/library/releases/${id}`);
+    await page.goto(`/edit/release_group/${edition.group}`);
+    await page.getByLabel("By").fill("Ana Sample; Bo Example");
+    await page.getByRole("button", { name: "Save" }).click();
+    for (let i = 0; i < 40; i++) {
+      const { items } = await ask<{ items: (Album & { artist: string })[] }>(page, "/api/library/albums?limit=50");
+      if (items.find((a) => a.id === id)?.artist === "Ana Sample & Bo Example") return;
+      await page.waitForTimeout(250);
+    }
+    assert.fail("the album keeps its old artist");
+  }));
+
+void test("every page opens, on a desktop and on a phone", async () => {
+  const pages = [
+    "/", "/search", "/discover", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/genres", "/composers",
+    "/downloads", "/device", "/settings", "/settings/playing", "/settings/history", "/settings/apps", "/settings/account", "/tidy", "/tidy/changes", "/tidy/names", "/tidy/sources",
+    "/server", "/server/people", "/server/sources", "/server/settings", "/server/activity",
+  ];
+  for (const on of [DESK, PHONE]) {
+    await flow(on === DESK ? "pages-desk" : "pages-phone", on, async (page) => {
+      const { items } = await ask<{ items: { id: string }[] }>(page, "/api/library/artists?limit=1");
+      for (const path of [...pages, `/artist/${items[0]?.id ?? ""}`]) {
+        await page.goto(path);
+        await page.waitForTimeout(400);
+        const text = await page.locator("body").innerText();
+        assert.ok(text.trim().length > 0, `${path} is empty`);
+        assert.equal(await page.locator(".failed").count(), 0, `${path} could not be loaded: ${text.slice(0, 300)}`);
+        assert.doesNotMatch(text, /Something went wrong|Nothing is here at this address|No connection to the server/, path);
+      }
+    });
+  }
+});

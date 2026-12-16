@@ -198,8 +198,9 @@ impl Store {
             r#"WITH wanted(mbid) AS (
                    SELECT mbid FROM artist WHERE mbid IS NOT NULL AND hidden = 0 AND owned = 1
                    UNION
-                   SELECT artist_mbids ->> 0 FROM listen WHERE artist_mbids <> '[]'
-                   GROUP BY artist_mbids ->> 0 HAVING count(*) >= ?3
+                   SELECT ids ->> 0 FROM (SELECT artist_mbids AS ids, count(*) AS n FROM listen
+                                          WHERE artist_mbids <> '[]' GROUP BY artist_mbids)
+                   GROUP BY 1 HAVING sum(n) >= ?3
                )
                SELECT w.mbid AS "mbid!: String" FROM wanted w
                LEFT JOIN source_record r ON r.source = ?1 AND r.kind = 'artist' AND r.external_id = w.mbid

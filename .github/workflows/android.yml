@@ -44,6 +44,15 @@ jobs:
         run: |
           rustup target add aarch64-linux-android
           cargo install tauri-cli --version "2.11.2" --locked
+      # The app's build on main (app.yml) keeps them: Maven refused a release's downloads with "too many
+      # requests" (0.0.4, 2026-12-16).
+      - name: Gradle's downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-tauri-2.11.2
       - run: npm ci --prefix web
       - name: Build and sign
         env:
