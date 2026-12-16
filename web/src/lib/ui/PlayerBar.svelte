@@ -6,6 +6,7 @@
   import { router } from "../router.svelte";
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
+  import Glide from "./Glide.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
   import { openMenu, pickDevice } from "./actions";
@@ -35,7 +36,7 @@
   <div class="mini" {@attach swipe({ ways: { up: () => { router.go({ page: "now" }); }, left: player.next, right: player.previous }, moves: () => song ?? null, share: 0.6, off: () => t === undefined })}>
     <a class="playing" href="/now" bind:this={song}>
       <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={44} /></span>
-      <span><b class="cut">{t?.title ?? "Nothing playing"}</b><small class="cut" class:away={said !== undefined} aria-live="polite">{said ?? t?.artist ?? ""}</small></span>
+      <span><b><Glide>{t?.title ?? "Nothing playing"}</Glide></b><small class="cut" class:away={said !== undefined} aria-live="polite">{said ?? t?.artist ?? ""}</small></span>
     </a>
     <!-- Connect from anywhere on a phone: where it plays, and moving it (owner, 2026-12-14, item 11). -->
     <button type="button" class="round" class:away={player.elsewhere} aria-haspopup="menu" aria-label="Playing on: {where}. Choose where to play" onclick={pickDevice}>
@@ -57,7 +58,7 @@
       <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? ""} size={76} /></a>
       {#if t !== undefined}
         <span class="about">
-          <span class="title cut"><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></span>
+          <span class="title"><Glide><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></Glide></span>
           <small class="cut"><To to={artistTo(t.artist_id)}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></small>
           {#if said !== undefined && !player.elsewhere}<small class="cut away" role="status">{said}</small>
           {:else}<small class="cut faint"><Source streamed={t.streamed} /> {formatFrom(t)}</small>{/if}

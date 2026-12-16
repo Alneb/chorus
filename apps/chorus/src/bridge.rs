@@ -32,9 +32,9 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
     let method = Method::from_bytes(header("x-method").as_bytes()).map_err(|e| e.to_string())?;
     let path = header("x-path").to_owned();
     let content_type = Some(header("x-content-type")).filter(|t| !t.is_empty()).map(str::to_owned);
-    let body = match request.body() {
-        InvokeBody::Raw(bytes) => bytes.clone(),
-        InvokeBody::Json(_) => Vec::new(),
+    let body = match bytes_of(request.body()) {
+        Ok(body) => body,
+        Err(e) => return Ok(Response::new(encode(&refusal(StatusCode::BAD_REQUEST, &e)))),
     };
     let Some(core) = shared.core().await else {
         return Ok(Response::new(encode(&refusal(StatusCode::UNAUTHORIZED, "This app isn't signed in."))));
@@ -63,6 +63,19 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
         Err(e) => refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
     Ok(Response::new(encode(&answer)))
+}
+
+/// The request's body. Android's web view can't hand bytes over: there Tauri sends them as a list of
+/// numbers. Read as empty until 0.0.3, so nothing with a body reached the server from a phone: no
+/// song found in a search, no love, no playlist edit, and every batch of reads fell apart into single ones.
+fn bytes_of(body: &InvokeBody) -> Result<Vec<u8>, String> {
+    match body {
+        InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        InvokeBody::Json(serde_json::Value::Null) => Ok(Vec::new()),
+        InvokeBody::Json(list) => {
+            serde_json::from_value(list.clone()).map_err(|e| format!("the app got a body it can't read: {e}"))
+        }
+    }
 }
 
 /// How long a read waits for the server before the mirror's answer is shown.
@@ -251,6 +264,16 @@ mod tests {
             content_type: Some("text/html".into()),
             body: body.as_bytes().to_vec(),
         }
+    }
+
+    #[test]
+    fn a_body_arrives_from_android_too() {
+        let sent = br#"{"hit":"abc"}"#.to_vec();
+        let numbers = serde_json::to_value(&sent).unwrap();
+        assert_eq!(bytes_of(&InvokeBody::Json(numbers)).unwrap(), sent);
+        assert_eq!(bytes_of(&InvokeBody::Raw(sent.clone())).unwrap(), sent);
+        assert_eq!(bytes_of(&InvokeBody::Json(serde_json::json!([]))).unwrap(), Vec::<u8>::new());
+        assert!(bytes_of(&InvokeBody::Json(serde_json::json!({"a": 1}))).is_err());
     }
 
     #[test]

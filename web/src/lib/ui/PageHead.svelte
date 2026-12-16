@@ -2,7 +2,8 @@
   // The top of a page about one thing: its picture, name, facts and buttons. The buttons in one order
   // on every such page (owner, 2026-12-14, item 4; Spotify's and Feishin's album and artist headers):
   // `acts` holds what is done with it (Play, Shuffle, then its heart and keep-here, its "···" last);
-  // `views` how it is shown (only yours, sort), apart on the right, or on its own line on a phone.
+  // `views` how it is shown (only yours, sort), apart on the right. A phone has them all in one row of
+  // icons, Play round at its end (owner, 2026-12-16; Spotify's): the words are for screen readers there.
   import type { Snippet } from "svelte";
   import Latin from "./Latin.svelte";
   interface Props {
@@ -74,9 +75,47 @@
     .long {
       font-size: 32px;
     }
-    .views {
-      flex-basis: 100%;
-      margin-inline-start: 0;
+    header:not(.bare) .acts {
+      flex-wrap: nowrap;
+      gap: 0;
+      margin-inline-start: -10px;
+    }
+    /* What stands before it is at the left, Shuffle and Play at the right. */
+    header:not(.bare) .acts::before {
+      content: "";
+      flex: 1;
+      order: 2;
+    }
+    header:not(.bare) .views {
+      order: 1;
+      flex-wrap: nowrap;
+      gap: 0;
+      margin: 0;
+    }
+    header:not(.bare) .acts :global(:is(.go, .quiet)) {
+      justify-content: center;
+      flex: none;
+      gap: 0;
+      width: 44px;
+      height: 44px;
+      min-height: 0;
+      padding: 0;
+      border-radius: 50%;
+      font-size: 0;
+    }
+    header:not(.bare) .acts :global(.quiet) {
+      order: 3;
+      background: none;
+      color: var(--ink-soft);
+    }
+    header:not(.bare) .acts :global(.quiet[aria-pressed="true"]) {
+      color: var(--accent);
+    }
+    header:not(.bare) .acts :global(.go) {
+      order: 4;
+      width: 54px;
+      height: 54px;
+      margin-inline-start: 6px;
     }
   }
 </style>

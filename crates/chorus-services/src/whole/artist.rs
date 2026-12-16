@@ -107,12 +107,21 @@ impl Whole<'_> {
                 let Some(record) = record_of_artist(&store, &m, id, &albums).await? else { return Ok(None) };
                 Ok::<_, MetadataError>(Some((m.albums_of_record(&record).await?, record.source)))
             };
-            let answer = match patience {
-                Patience::Page => in_time(asked).await?.flatten(),
-                Patience::Background => quietly(asked.await)?.flatten(),
+            // The catalogue is a copy of one day: what came out since is MusicBrainz's to say.
+            let (store, m) = (self.store.clone(), self.metadata.cloned());
+            let since = async move {
+                let (Some(m), Some(record)) = (m, musicbrainz_artist(&store, id).await?) else { return Ok(Vec::new()) };
+                m.albums_of_record(&record).await
             };
-            if let Some((albums, source)) = answer {
-                list = (albums.into_iter().filter_map(record_card).collect(), ListFrom::Source(source));
+            let (answer, since) = match patience {
+                Patience::Page => tokio::try_join!(in_time(asked), in_time(since))?,
+                Patience::Background => (quietly(asked.await)?, quietly(since.await)?),
+            };
+            let cards = |albums: Vec<Record>| albums.into_iter().filter_map(record_card).collect::<Vec<_>>();
+            if let Some((albums, source)) = answer.flatten() {
+                let albums = cards(albums);
+                let newer = if source == Source::Catalogue { cards(since.unwrap_or_default()) } else { Vec::new() };
+                list = (with_newer(albums, newer), ListFrom::Source(source));
             }
         }
         let complete = list.1 != ListFrom::Ours;
@@ -241,8 +250,20 @@ async fn record_of_artist(
             return Ok(Some(found));
         }
     }
+    Ok(musicbrainz_artist(store, artist).await?)
+}
+
+async fn musicbrainz_artist(store: &Store, artist: Id<Artist>) -> chorus_store::Result<Option<RecordRef>> {
     let mbid = store.artist_mbid(artist).await?;
     Ok(mbid.and_then(|id| RecordRef::new(Source::MusicBrainz, RecordKind::Artist, id.to_string()).ok()))
+}
+
+/// `listed`, and those of `other` that came out after the last of them (owner, 2026-12-16: an album of
+/// November 2026 was on no page, the catalogue's copy being older).
+fn with_newer(mut listed: Vec<AlbumCard>, other: Vec<AlbumCard>) -> Vec<AlbumCard> {
+    let last = listed.iter().filter_map(|c| c.date).map(|d| d.to_string()).max();
+    listed.extend(other.into_iter().filter(|c| c.date.map(|d| d.to_string()) > last));
+    listed
 }
 
 fn record_card(r: Record) -> Option<AlbumCard> {
@@ -328,6 +349,14 @@ mod tests {
 
     fn told(cards: &[AlbumCard]) -> Vec<(&str, bool, u32)> {
         cards.iter().map(|c| (c.title.as_str(), c.ours.is_some(), c.held)).collect()
+    }
+
+    #[test]
+    fn what_came_out_after_the_catalogues_copy_is_added() {
+        let copy = vec![listed("Alcalá Norte", 2024, "album")];
+        let other = vec![listed("Alcalá Norte", 2024, "album"), listed("Dejémoslo como estaba", 2026, "album")];
+        let got = with_newer(copy, other);
+        assert_eq!(told(&got), [("Alcalá Norte", false, 0), ("Dejémoslo como estaba", false, 0)]);
     }
 
     /// Artist pages showed albums twice (owner, 2026-12-16).
