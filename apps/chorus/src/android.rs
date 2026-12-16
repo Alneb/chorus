@@ -39,7 +39,8 @@ pub extern "system" fn Java_org_chorus_app_Native_ready<'l>(env: JNIEnv<'l>, cla
     let _ = JAVA.set(Java { vm, native });
 }
 
-/// A media-session button: `play`, `pause`, `next`, `previous`, `seek` (to `value` ms), `stop`.
+/// A media-session button: `play`, `pause`, `next`, `previous`, `seek` (to `value` ms), `stop`, or the volume
+/// buttons while another device plays (`volume`, to `value` percent).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_chorus_app_Native_control<'l>(
     mut env: JNIEnv<'l>,
@@ -55,6 +56,7 @@ pub extern "system" fn Java_org_chorus_app_Native_control<'l>(
         "previous" => Command::Previous,
         "seek" => Command::Seek(Position(u64::try_from(value).unwrap_or(0))),
         "stop" => Command::Stop,
+        "volume" => now::volume(u64::try_from(value).unwrap_or(0)),
         other => return tracing::warn!(action = other, "unknown media button"),
     };
     let Some(shared) = SHARED.get().cloned() else { return };
@@ -79,12 +81,16 @@ fn tell(now: &Now) -> jni::errors::Result<()> {
     let Some(java) = JAVA.get() else { return Ok(()) };
     let mut env = java.vm.attach_current_thread_as_daemon()?;
     // The thread stays attached, so what it makes is let go here and not when it ends.
-    env.with_local_frame(8, |env| {
+    env.with_local_frame(10, |env| {
         let title = env.new_string(&now.title)?;
         let artist = env.new_string(&now.artist)?;
         let album = env.new_string(&now.album)?;
         let cover = match now.cover.as_deref().and_then(std::path::Path::to_str) {
             Some(path) => env.new_string(path)?.into(),
+            None => JObject::null(),
+        };
+        let on = match &now.on {
+            Some(device) => env.new_string(device)?.into(),
             None => JObject::null(),
         };
         let state = match now.state {
@@ -96,7 +102,7 @@ fn tell(now: &Now) -> jni::errors::Result<()> {
         env.call_static_method(
             class,
             "nowPlaying",
-            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJ)V",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJLjava/lang/String;I)V",
             &[
                 JValue::Object(&title),
                 JValue::Object(&artist),
@@ -105,6 +111,8 @@ fn tell(now: &Now) -> jni::errors::Result<()> {
                 JValue::Int(state),
                 JValue::Long(i64::try_from(now.position_ms).unwrap_or(0)),
                 JValue::Long(i64::try_from(now.duration_ms).unwrap_or(0)),
+                JValue::Object(&on),
+                JValue::Int(i32::from(now.volume)),
             ],
         )?;
         Ok(())

@@ -9,7 +9,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
 import android.media.MediaMetadata
+import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.wifi.WifiManager
@@ -36,7 +38,36 @@ class PlaybackService : Service() {
     val playing: Boolean,
     val positionMs: Long,
     val durationMs: Long,
+    /** The device that plays, when it is another one. */
+    val on: String?,
+    /** That device's volume, 0 to 100. */
+    val volume: Int,
   )
+
+  /** The phone's volume buttons while another device plays: they are that device's. */
+  private class RemoteVolume(now: Int) : VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100, now) {
+    override fun onSetVolumeTo(volume: Int) = set(volume)
+    override fun onAdjustVolume(direction: Int) {
+      if (direction != 0) set(currentVolume + direction * VOLUME_STEP)
+    }
+
+    private fun set(to: Int) {
+      currentVolume = to.coerceIn(0, 100)
+      Native.control("volume", currentVolume.toLong())
+    }
+  }
+
+  private var remote: RemoteVolume? = null
+
+  private fun route(s: Showing) {
+    if (s.on == null) {
+      if (remote != null) session.setPlaybackToLocal(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+      remote = null
+    } else {
+      val there = remote ?: RemoteVolume(s.volume).also { remote = it; session.setPlaybackToRemote(it) }
+      if (there.currentVolume != s.volume) there.currentVolume = s.volume
+    }
+  }
 
   private lateinit var session: MediaSession
   private lateinit var awake: PowerManager.WakeLock
@@ -59,7 +90,7 @@ class PlaybackService : Service() {
       })
       isActive = true
     }
-    val first = latest ?: Showing("Chorus", "", "", null, true, true, 0, 0)
+    val first = latest ?: Showing("Chorus", "", "", null, true, true, 0, 0, null, 0)
     if (Build.VERSION.SDK_INT >= 29) {
       startForeground(NOTIFICATION, notification(first), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
     } else {
@@ -74,7 +105,8 @@ class PlaybackService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == STOP) {
-      Native.control("pause", 0)
+      // Dismissed here: another device plays on.
+      if (latest?.on == null) Native.control("pause", 0)
       stopSelf()
     }
     return START_NOT_STICKY
@@ -83,6 +115,7 @@ class PlaybackService : Service() {
   /** What the core says plays: the session, the notification and the locks follow it. */
   @Synchronized
   fun show(s: Showing) {
+    route(s)
     val metadata = MediaMetadata.Builder()
       .putString(MediaMetadata.METADATA_KEY_TITLE, s.title)
       .putString(MediaMetadata.METADATA_KEY_ARTIST, s.artist)
@@ -106,8 +139,8 @@ class PlaybackService : Service() {
         .build(),
     )
     getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(s))
-    // Locks only while playing, so a paused phone sleeps.
-    if (s.playing) {
+    // Locks only while playing here, so a paused phone, or a remote control, sleeps.
+    if (s.playing && s.on == null) {
       if (!awake.isHeld) awake.acquire(HOLD_AT_MOST_MS)
       if (!wifi.isHeld) wifi.acquire()
     } else {
@@ -155,6 +188,7 @@ class PlaybackService : Service() {
       .setSmallIcon(R.drawable.ic_stat_chorus)
       .setContentTitle(s.title)
       .setContentText(s.artist)
+      .setSubText(s.on)
       .setLargeIcon(picture(s.cover))
       .setContentIntent(open)
       .setDeleteIntent(stop)
@@ -168,6 +202,8 @@ class PlaybackService : Service() {
     private const val NOTIFICATION = 1
     /** The longest side of the cover the system gets, in pixels. */
     private const val COVER_EDGE = 320
+    /** One press of a volume button, in percent. */
+    private const val VOLUME_STEP = 5
     private const val STOP = "org.chorus.app.STOP"
     /** A wake lock is never held longer than this without being taken again. */
     private const val HOLD_AT_MOST_MS = 4 * 60 * 60 * 1000L

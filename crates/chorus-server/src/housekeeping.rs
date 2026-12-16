@@ -1,10 +1,11 @@
 //! Periodic upkeep that serves no request (API-FINISH.md), once at start and then hourly:
 //! expired browser sessions are deleted, and playlist entries without a recording are matched
-//! again (a scan or a merge may have brought their song). A failed pass is logged and tried
+//! again (a scan or a merge may have brought their song), and pictures kept in heavier formats become WebP. A failed pass is logged and tried
 //! next time.
 
 use std::time::Duration;
 
+use chorus_services::art::ArtCache;
 use chorus_store::Store;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -34,8 +35,15 @@ pub async fn pass(store: &Store) -> anyhow::Result<Swept> {
     Ok(Swept { sessions, entries_matched })
 }
 
+async fn lighten(art: &ArtCache) {
+    let (pictures, bytes) = art.lighten().await;
+    if pictures > 0 {
+        info!(pictures, saved_mb = bytes / 1_000_000, "housekeeping: kept pictures made lighter");
+    }
+}
+
 impl Housekeeping {
-    pub fn start(store: Store) -> Self {
+    pub fn start(store: Store, art: ArtCache) -> Self {
         let (stop, mut stopped) = watch::channel(false);
         let task = tokio::spawn(async move {
             loop {
@@ -47,6 +55,10 @@ impl Housekeeping {
                         "housekeeping: sessions purged, playlist entries matched"
                     ),
                     Err(e) => warn!(error = %e, "housekeeping failed; trying again next time"),
+                }
+                tokio::select! {
+                    () = lighten(&art) => {}
+                    _ = stopped.changed() => break,
                 }
                 tokio::select! {
                     () = tokio::time::sleep(EVERY) => {}

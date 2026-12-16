@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "0.0.2"
+    "version": "0.0.3"
   },
   "paths": {
     "/api/admin/devices": {
@@ -18612,6 +18612,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its own cover, where the list is of songs of many albums."
           },
           "disc": {
             "type": [

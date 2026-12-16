@@ -4768,6 +4768,8 @@ export interface components {
         /** @description One song of an album's list. */
         FullTrackDto: {
             artists: string[];
+            /** @description Its own cover, where the list is of songs of many albums. */
+            cover_url?: string | null;
             /** Format: int32 */
             disc?: number | null;
             /** Format: int64 */

@@ -91,11 +91,9 @@
   {#snippet children(a)}
     {@const mine = cards(a.groups)}
     {@const all = sorts.arrange<Card | Elsewhere>("artist", prefs.ownedOnly ? mine : [...mine, ...elsewhere], (x) => ({ title: x.title, year: x.year, added: x.added }))}
-    <Load load={() => artistInfo(id).catch(() => undefined)}>
-      {#snippet children(info)}
-        {@const url = info?.picture?.url}
+    {#snippet head(url: string | null | undefined)}
         {#snippet portrait()}<Cover {url} name={a.name} size={216} round />{/snippet}
-        <PageHead title={a.name} picture={url === null || url === undefined ? undefined : portrait}>
+        <PageHead title={a.name} picture={portrait}>
           <p class="soft">{[a.disambiguation ?? "", count(mine.length, "album")].filter((x) => x !== "").join(" · ")}</p>
           <Stars {of} title={a.name} />
           {#snippet acts()}
@@ -110,7 +108,11 @@
             <SortBy view="artist" />
           {/snippet}
         </PageHead>
-      {/snippet}
+    {/snippet}
+    <!-- The name and the buttons don't wait for the picture's address. -->
+    <Load load={() => artistInfo(id).catch(() => undefined)}>
+      {#snippet meanwhile()}{@render head(undefined)}{/snippet}
+      {#snippet children(info)}{@render head(info?.picture?.url)}{/snippet}
     </Load>
     {#each SHELVES as title, n (title)}
       {@const here = all.filter((x) => x.shelf === n)}

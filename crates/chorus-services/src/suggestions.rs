@@ -60,6 +60,9 @@ pub struct SongToTry {
     pub artist_mbid: Option<Mbid<Artist>>,
     pub album: Option<String>,
     pub duration_ms: Option<u64>,
+    /// Its cover, looked for when the day's list is made.
+    #[serde(default)]
+    pub thumbnail: Option<Picture>,
 }
 
 /// Who proposes songs.
@@ -192,6 +195,7 @@ impl Recommend<'_> {
     /// Make one list of the songs proposed to the user and keep it for the day. How many there are.
     pub async fn prepare_songs(
         &self,
+        whole: Option<&Whole<'_>>,
         user: UserId,
         now: UnixMs,
         proposed: Vec<(SongVoice, Vec<SongToTry>)>,
@@ -210,16 +214,18 @@ impl Recommend<'_> {
         let song = |mbid: &str| proposed.iter().flat_map(|p| &p.1).find(|s| s.mbid == mbid);
         let mut picked = blend(&voices, A_DAY * 3);
         spread(&mut picked, SONGS_PER_ARTIST, |p| song(p.item)?.artist_mbid);
-        let list = picked.into_iter().take(A_DAY).filter_map(|p| {
-            let s = song(p.item)?;
-            Some(Suggestion {
-                item: s.mbid.clone(),
-                artist: s.artist_mbid,
-                shown: serde_json::to_string(s).ok()?,
-                sources: p.sources.iter().map(|v| v.as_str().to_owned()).collect(),
-            })
-        });
-        let n = self.keep(user, SuggestionKind::Song, now, &list.collect::<Vec<_>>()).await?;
+        let mut list = Vec::with_capacity(A_DAY);
+        for p in picked.into_iter().take(A_DAY) {
+            let Some(mut s) = song(p.item).cloned() else { continue };
+            // A provider is asked once per song here, never at the page's request.
+            if let Some(whole) = whole {
+                s.thumbnail = whole.provider_picture(&s.artist, s.album.as_deref().unwrap_or(&s.title)).await;
+            }
+            let Ok(shown) = serde_json::to_string(&s) else { continue };
+            let sources = p.sources.iter().map(|v| v.as_str().to_owned()).collect();
+            list.push(Suggestion { item: s.mbid, artist: s.artist_mbid, shown, sources });
+        }
+        let n = self.keep(user, SuggestionKind::Song, now, &list).await?;
         info!(user = user.raw(), songs = n, "songs to try");
         Ok(n)
     }
@@ -277,6 +283,7 @@ mod tests {
             artist_mbid: artist,
             album: None,
             duration_ms: None,
+            thumbnail: None,
         };
         let one = Mbid::parse("11111111-1111-4111-8111-111111111111").unwrap();
         let proposed = vec![
@@ -288,16 +295,16 @@ mod tests {
         let titles =
             async || -> Vec<String> { svc.songs_to_try(me, 10).await.unwrap().into_iter().map(|s| s.mbid).collect() };
         assert!(!svc.is_prepared(me, SuggestionKind::Song, now).await.unwrap());
-        assert_eq!(svc.prepare_songs(me, now, proposed.clone()).await.unwrap(), 3);
+        assert_eq!(svc.prepare_songs(None, me, now, proposed.clone()).await.unwrap(), 3);
         assert!(svc.is_prepared(me, SuggestionKind::Song, now).await.unwrap());
         assert_eq!(titles().await, ["both", "x", "y"], "two of one artist, none of who was refused");
         // The next day the one that had no place comes before those shown.
         let tomorrow = UnixMs(now.0 + DAY_MS);
         assert!(!svc.is_prepared(me, SuggestionKind::Song, tomorrow).await.unwrap());
-        svc.prepare_songs(me, tomorrow, proposed).await.unwrap();
+        svc.prepare_songs(None, me, tomorrow, proposed).await.unwrap();
         assert!(titles().await.contains(&"z".to_owned()));
         // A day without an answer leaves the last good one.
-        assert_eq!(svc.prepare_songs(me, UnixMs(tomorrow.0 + DAY_MS), Vec::new()).await.unwrap(), 0);
+        assert_eq!(svc.prepare_songs(None, me, UnixMs(tomorrow.0 + DAY_MS), Vec::new()).await.unwrap(), 0);
         assert_eq!(titles().await.len(), 3);
     }
 }

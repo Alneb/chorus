@@ -121,8 +121,10 @@
     font: var(--weight-title) 18px/1.2 var(--font-title);
     letter-spacing: -0.02em;
   }
-  a:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    a:not(.playing):hover {
+      text-decoration: underline;
+    }
   }
   .faint {
     margin-top: 3px;

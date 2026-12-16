@@ -92,7 +92,7 @@ impl Title {
 
     /// The name key of the core: equal keys are candidates for one song or one album.
     pub fn core_key(&self) -> NameKey {
-        NameKey::text(&self.core)
+        NameKey::text(&part_numbers(&self.core))
     }
 
     pub fn decorations(&self) -> &[Decoration] {
@@ -119,6 +119,48 @@ impl Title {
     pub fn has_edition_word(&self) -> bool {
         self.edition || self.decorations.iter().any(|d| matches!(d, Decoration::Edition | Decoration::Remaster))
     }
+}
+
+/// The number a part is given in a title: "2", "II", "two", "dos".
+fn part_number(word: &str) -> Option<&'static str> {
+    const PARTS: [&[&str]; 12] = [
+        &["1", "i", "one", "uno"],
+        &["2", "ii", "two", "dos"],
+        &["3", "iii", "three", "tres"],
+        &["4", "iv", "four", "cuatro"],
+        &["5", "v", "five", "cinco"],
+        &["6", "vi", "six", "seis"],
+        &["7", "vii", "seven", "siete"],
+        &["8", "viii", "eight", "ocho"],
+        &["9", "ix", "nine", "nueve"],
+        &["10", "x", "ten", "diez"],
+        &["11", "xi", "eleven", "once"],
+        &["12", "xii", "twelve", "doce"],
+    ];
+    PARTS.iter().find(|p| p.contains(&word)).map(|p| p[0])
+}
+
+/// A word of a title without the marks around it: "(Pt." → "Pt".
+fn bare(word: &str) -> &str {
+    word.trim_matches(|c: char| !c.is_alphanumeric())
+}
+
+/// `s` with "Pt. II", "Part Two" and "Part 2" written one way. Only a part's own number: "Part I
+/// Play" keeps its "I" apart, since only the last word or one a mark follows is a number.
+fn part_numbers(s: &str) -> String {
+    let mut words: Vec<String> = s.split(' ').map(str::to_owned).collect();
+    for i in 1..words.len() {
+        let (part, number) = (bare(&words[i - 1]).to_owned(), bare(&words[i]).to_owned());
+        let closed = i + 1 == words.len() || words[i].ends_with(|c: char| !c.is_alphanumeric());
+        if !closed || !matches!(fold(&part).as_str(), "pt" | "part" | "parte") {
+            continue;
+        }
+        if let Some(n) = part_number(&fold(&number)) {
+            words[i - 1] = words[i - 1].replacen(&part, "part", 1).replace('.', "");
+            words[i] = words[i].replacen(&number, n, 1);
+        }
+    }
+    words.join(" ")
 }
 
 /// Whether a text says "remaster" anywhere ("Remastered Original Album Mix", "Remasterizado"),
@@ -289,6 +331,16 @@ mod tests {
 
     fn core(s: &str) -> String {
         Title::parse(s).core_key().into_string()
+    }
+
+    #[test]
+    fn part_numbers_are_one_however_written() {
+        let one = core("Thick as a Brick (Part 1)");
+        assert_eq!(core("Thick as a Brick (Pt. I) - 1997 Remaster"), one);
+        assert_eq!(core("Thick As A Brick, Part One"), one);
+        assert_ne!(core("Thick as a Brick (Pt. II) - 1997 Remaster"), one);
+        assert_ne!(core("Part I Play"), core("Part 1 Play"), "a word, not a number");
+        assert_ne!(core("Apt. 1"), core("Part 1"));
     }
 
     /// The pairs research/08 and research/09 found in the owner's library.

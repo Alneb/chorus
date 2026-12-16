@@ -139,8 +139,14 @@ async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> an
     // Each artist's best known song first, then each one's second.
     let of_artists = (0..SONGS_EACH).flat_map(|i| best.iter().filter_map(move |songs| songs.get(i).cloned())).collect();
     let recommended = recommended.into_iter().map(to_try).collect();
+    let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
     recommend
-        .prepare_songs(user, now, vec![(SongVoice::Recommended, recommended), (SongVoice::OfArtists, of_artists)])
+        .prepare_songs(
+            Some(&whole),
+            user,
+            now,
+            vec![(SongVoice::Recommended, recommended), (SongVoice::OfArtists, of_artists)],
+        )
         .await?;
     Ok(())
 }
@@ -165,6 +171,7 @@ fn to_try(r: TopRecording) -> SongToTry {
         artist_mbid: r.artist_mbids.first().and_then(|a| Mbid::parse(a).ok()),
         album: r.album,
         duration_ms: r.duration_ms,
+        thumbnail: None,
     }
 }
 

@@ -13,7 +13,9 @@
 //!    distinct (two tracks of one album, "Untitled" and "Untitled"). On one release where **one of
 //!    them has no track number** (a stream or a download whose source printed none), they are that
 //!    album's one song within [`REVIEW_LENGTH_MS`] → merge (owner, 2026-12-15: *Still Fools*,
-//!    "Lord of Light" twice);
+//!    "Lord of Light" twice). At **one place of one release** (the CD's rip and a download of it),
+//!    equal in name and within [`SAME_PLACE_MS`] → merge (owner, 2026-12-16: *Thick as a Brick*,
+//!    whose 1997 remaster runs 10 s longer, was listed twice);
 //! 5. durations within [`SAME_LENGTH_MS`] → merge (the owner's "strict" rule: equal titles once a
 //!    remaster suffix is gone, same artists, within 2 s). **But** when both carry ISRCs and they
 //!    differ, only with a remaster word in a song or album title; otherwise review (owner,
@@ -52,6 +54,9 @@ use crate::title::{RecordingVersion, Title, mentions_live, names_compilation};
 pub const SAME_LENGTH_MS: u64 = 2_000;
 /// Up to this far apart they are worth a question; beyond it, another version.
 pub const REVIEW_LENGTH_MS: u64 = 5_000;
+/// Two copies at one place of one edition, equal in name, are one song up to this far apart: a
+/// remaster fades out later.
+pub const SAME_PLACE_MS: u64 = 15_000;
 
 /// Which version of these rules produced a confidence (stored with every decision, so the
 /// learned scorer of M5 can tell its training data apart).
@@ -235,6 +240,8 @@ enum Together {
     Nowhere,
     /// One has no number where the other has one: it may be the other.
     Unnumbered,
+    /// Both at one place of one release: two copies of that track.
+    SamePlace,
     /// Two tracks of one release.
     Apart,
 }
@@ -242,10 +249,16 @@ enum Together {
 fn together(a: &[Placement], b: &[Placement]) -> Together {
     let mut found = Together::Nowhere;
     for (x, y) in a.iter().flat_map(|x| b.iter().map(move |y| (x, y))).filter(|(x, y)| x.release == y.release) {
+        if x.at.is_some() && x.at == y.at {
+            found = Together::SamePlace;
+            continue;
+        }
         if x.at.is_some() == y.at.is_some() {
             return Together::Apart;
         }
-        found = Together::Unnumbered;
+        if found == Together::Nowhere {
+            found = Together::Unnumbered;
+        }
     }
     found
 }
@@ -269,21 +282,14 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         return (Verdict::Merge { confidence: 0.99 }, vec![Evidence::Isrc { value: i.clone() }]);
     }
     let Some(text) = same_name(a, b) else { return (Verdict::Distinct, Vec::new()) };
-    let same_album = match together(&a.releases, &b.releases) {
+    let (same_album, at_most) = match together(&a.releases, &b.releases) {
         Together::Apart => return (Verdict::Distinct, Vec::new()),
-        Together::Unnumbered => true,
-        Together::Nowhere => false,
+        Together::SamePlace => (true, SAME_PLACE_MS),
+        Together::Unnumbered => (true, REVIEW_LENGTH_MS),
+        Together::Nowhere => (false, REVIEW_LENGTH_MS),
     };
-    let Some(d) = delta(a.duration_ms, b.duration_ms) else {
-        return if shared(&a.albums, &b.albums).is_some() {
-            (Verdict::Merge { confidence: 0.8 }, vec![text, Evidence::AlbumTitle])
-        } else if a.albums.is_empty() || b.albums.is_empty() {
-            (Verdict::Review { confidence: 0.5 }, vec![text])
-        } else {
-            (Verdict::Distinct, Vec::new())
-        };
-    };
-    if d > REVIEW_LENGTH_MS {
+    let Some(d) = delta(a.duration_ms, b.duration_ms) else { return by_albums(a, b, text) };
+    if d > at_most {
         return (Verdict::Distinct, Vec::new());
     }
     let one_live = [a.heard_on, b.heard_on].iter().filter(|h| **h == HeardOn::Live).count() == 1;
@@ -300,6 +306,17 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
     let mut evidence = vec![text, Evidence::Duration { delta_ms: d }];
     evidence.extend(reason);
     (verdict, evidence)
+}
+
+/// Equal in name, a length unknown (rule 10).
+fn by_albums<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, text: Evidence) -> (Verdict, Vec<Evidence>) {
+    if shared(&a.albums, &b.albums).is_some() {
+        (Verdict::Merge { confidence: 0.8 }, vec![text, Evidence::AlbumTitle])
+    } else if a.albums.is_empty() || b.albums.is_empty() {
+        (Verdict::Review { confidence: 0.5 }, vec![text])
+    } else {
+        (Verdict::Distinct, Vec::new())
+    }
 }
 
 /// Equal in name, `d` apart, and only one of them is on live albums only (rule 6).
@@ -559,6 +576,25 @@ mod tests {
             verdict(&on("Lord of Light", 332_000, None), &on("Lord of Light", 332_000, None)),
             Verdict::Distinct
         );
+    }
+
+    /// Owner, 2026-12-16, *Thick as a Brick*: the CD's two parts and the download of its remaster,
+    /// each at the same place, with other ISRCs and up to 10 s longer, were four rows.
+    #[test]
+    fn two_copies_at_one_place_of_an_album_are_one_song() {
+        let on = |title: &str, ms: u64, number: i64, isrc: &str| {
+            let mut r = rec(title, Some(ms));
+            r.releases = vec![Placement { release: 1, at: Some((1, number)) }];
+            r.isrcs = vec![isrc.parse().unwrap()];
+            r
+        };
+        let cd = on("Thick as a Brick (Part 2)", 1_260_000, 2, "GBAYK1200122");
+        let remaster = on("Thick as a Brick (Pt. II) - 1997 Remaster", 1_270_040, 2, "GBAYK9700044");
+        assert!(matches!(verdict(&cd, &remaster), Verdict::Merge { .. }));
+        let first = on("Thick as a Brick (Pt. I) - 1997 Remaster", 1_260_000, 1, "GBAYK9700043");
+        assert_eq!(verdict(&cd, &first), Verdict::Distinct);
+        let edit = on("Thick as a Brick (Part 2)", 169_000, 2, "GBAYK9700045");
+        assert_eq!(verdict(&cd, &edit), Verdict::Distinct, "an excerpt");
     }
 
     fn only_on(title: &str, ms: u64, albums: &[AlbumSays]) -> RecordingFacts {

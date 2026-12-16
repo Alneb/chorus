@@ -88,6 +88,7 @@ fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum, saving: Option<SaveSta
         artists: t.artists,
         duration_ms: t.duration_ms,
         play: play(t.play),
+        cover_url: None,
     });
     let ours = match &a.at {
         AlbumAt::Ours(uid) => Some(*uid),

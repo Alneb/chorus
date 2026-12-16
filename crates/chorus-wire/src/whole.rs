@@ -31,6 +31,9 @@ pub struct FullTrackDto {
     pub artists: Vec<String>,
     pub duration_ms: Option<u64>,
     pub play: PlayWithDto,
+    /// Its own cover, where the list is of songs of many albums.
+    #[serde(default)]
+    pub cover_url: Option<String>,
 }
 
 /// A credited artist, with their page where one is known.

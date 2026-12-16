@@ -54,6 +54,9 @@ const PASSING_EDGE: u32 = 1000;
 /// Thumbnails decoded at once: a 3000² cover is 36 MB decoded, and the server's budget is small.
 const THUMB_WORKERS: usize = 2;
 
+/// A kept picture smaller than this isn't worth making lighter.
+const LIGHT_ENOUGH: u64 = 60 * 1024;
+
 /// The art cache directory and its budget. Cheap to clone (one per adapter state).
 #[derive(Debug, Clone)]
 pub struct ArtCache {
@@ -232,6 +235,29 @@ impl ArtCache {
         }
     }
 
+    /// Make the pictures kept before they were WebP lighter: the fetched ones (shown only; a
+    /// downloaded song's file asks its provider for the largest again) and the copies of the covers
+    /// in the files. Each keeps its name. One at a time, so pages are served meanwhile. Answers how
+    /// many, and the bytes saved.
+    pub async fn lighten(&self) -> (usize, u64) {
+        let (mut made, mut saved) = (0, 0);
+        for dir in [self.kept_dir(), self.dir.clone()] {
+            for entry in heavy(&dir) {
+                let one = tokio::task::spawn_blocking(move || lighten_one(&entry)).await.unwrap_or(Ok(0));
+                match one {
+                    Ok(0) => {}
+                    Ok(n) => {
+                        made += 1;
+                        saved += n;
+                    }
+                    Err(e) => debug!(error = %e, "a kept picture stays as it is"),
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        }
+        (made, saved)
+    }
+
     /// A picture fetched for something not in the library (an album or artist page from
     /// MusicBrainz or the catalogue), kept under `key` with the cache's other entries: trimmed
     /// least recently used first, since its source can be asked again.
@@ -359,6 +385,31 @@ impl ArtCache {
         }
         Some(entry)
     }
+}
+
+/// The originals in `dir` still in an older, heavier format.
+fn heavy(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let old = |p: &Path| {
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        let original = name.matches('-').count() == 1 && ["f-", "e-", "s-", "o-"].iter().any(|k| name.starts_with(k));
+        original && p.extension().is_some_and(|x| x == "jpg" || x == "png")
+    };
+    entries
+        .flatten()
+        .filter(|e| e.metadata().is_ok_and(|m| m.is_file() && m.len() > LIGHT_ENOUGH))
+        .map(|e| e.path())
+        .filter(|p| old(p))
+        .collect()
+}
+
+/// The bytes saved. The WebP is in place before the old file goes, so a reader always finds one.
+fn lighten_one(entry: &Path) -> std::io::Result<u64> {
+    let bytes = std::fs::read(entry)?;
+    let Some(webp) = lighter(&bytes) else { return Ok(0) };
+    disk_cache::write_entry(&entry.with_extension("webp"), &webp)?;
+    std::fs::remove_file(entry)?;
+    Ok((bytes.len() - webp.len()) as u64)
 }
 
 fn remembered_stem(key: &str) -> String {

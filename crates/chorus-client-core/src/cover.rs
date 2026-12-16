@@ -34,6 +34,9 @@ use crate::api::{Api, Failure};
 
 /// How long "the server has no cover for this edition" is believed.
 pub const NEGATIVE_FOR: Duration = Duration::from_secs(3600);
+/// A picture shown again within this time isn't asked for again.
+pub const SHOWN_FOR: Duration = Duration::from_secs(24 * 3600);
+
 /// The cache's default budget.
 pub const DEFAULT_BUDGET: u64 = 256 * 1024 * 1024;
 /// The longest side a decoded cover is kept at (pixels). A 42-column cover box is under 900 px
@@ -102,6 +105,26 @@ pub struct Cover {
     pub pick: Option<Rgb>,
 }
 
+/// A picture kept from when a page was shown it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub path: PathBuf,
+    /// Kept longer than [`SHOWN_FOR`]: good to show, and to ask the server for again.
+    pub stale: bool,
+}
+
+/// The file name for a picture's address, without the signature, which changes every week.
+fn picture_name(address: &str) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let (path, query) = address.split_once('?').unwrap_or((address, ""));
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    for part in query.split('&').filter(|p| !["s=", "exp=", "sig="].iter().any(|k| p.starts_with(k))) {
+        part.hash(&mut hasher);
+    }
+    format!("shown-{:016x}", hasher.finish())
+}
+
 /// The cover cache of one server.
 #[derive(Debug, Clone)]
 pub struct Covers {
@@ -126,11 +149,53 @@ impl Covers {
 
     /// Keep the picture a page was just shown, `edge` pixels a side. What isn't an image is not.
     pub fn keep_shown(&self, edition: ReleaseUid, edge: u32, bytes: &[u8]) -> std::io::Result<()> {
+        self.keep_named(&format!("{edition}@{edge}"), bytes)
+    }
+
+    /// [`Self::keep_shown`] for any other picture (an artist's, one of a search), by the address
+    /// the server gave it.
+    pub fn keep_picture(&self, address: &str, bytes: &[u8]) -> std::io::Result<()> {
+        self.keep_named(&picture_name(address), bytes)
+    }
+
+    fn keep_named(&self, name: &str, bytes: &[u8]) -> std::io::Result<()> {
         let Some(ext) = extension(bytes) else { return Ok(()) };
-        let path = self.dir.join(format!("{edition}@{edge}.{ext}"));
-        // A cover replaced on the server has another length; the same one isn't written again.
-        let same = std::fs::metadata(&path).is_ok_and(|m| m.len() == bytes.len() as u64);
-        if same { Ok(()) } else { write_atomically(&path, bytes) }
+        for other in EXTENSIONS.iter().filter(|e| **e != ext) {
+            match std::fs::remove_file(self.dir.join(format!("{name}.{other}"))) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        // Written also when it is the same: its time says when the server was last asked.
+        write_atomically(&self.dir.join(format!("{name}.{ext}")), bytes)
+    }
+
+    /// The cover of `edition` a page was shown at exactly `edge` pixels.
+    pub fn shown(&self, edition: ReleaseUid, edge: u32) -> Option<Shown> {
+        self.shown_named(&format!("{edition}@{edge}"))
+    }
+
+    /// The cover of `edition` at `edge` pixels: kept, else from the server (then kept).
+    pub async fn sized(&self, edition: ReleaseUid, edge: u32) -> Result<Option<PathBuf>, CoverError> {
+        if let Some(shown) = self.shown(edition, edge) {
+            return Ok(Some(shown.path));
+        }
+        let Some(url) = self.url(Of::Edition(edition)).await? else { return Ok(None) };
+        let joint = if url.contains('?') { '&' } else { '?' };
+        let Some(bytes) = self.api.fetch_signed(&format!("{url}{joint}size={edge}")).await? else { return Ok(None) };
+        self.keep_shown(edition, edge, &bytes)?;
+        Ok(self.shown(edition, edge).map(|s| s.path))
+    }
+
+    /// The picture kept by [`Self::keep_picture`].
+    pub fn shown_picture(&self, address: &str) -> Option<Shown> {
+        self.shown_named(&picture_name(address))
+    }
+
+    fn shown_named(&self, name: &str) -> Option<Shown> {
+        let path = EXTENSIONS.iter().map(|ext| self.dir.join(format!("{name}.{ext}"))).find(|p| p.is_file())?;
+        let age = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?.elapsed().unwrap_or_default();
+        Some(Shown { path, stale: age > SHOWN_FOR })
     }
 
     /// A picture of `edition` there is without the server: at `edge` if it was shown so, else the
@@ -339,6 +404,21 @@ pub fn prune(dir: &Path, budget: u64) -> std::io::Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_shown_is_found_again_whatever_its_signature() {
+        let dir = tempfile::tempdir().unwrap();
+        let api = Api::new("http://127.0.0.1:9", "k".into()).unwrap();
+        let covers = Covers::new(api, dir.path().to_path_buf());
+        covers.keep_picture("artist-image/a?s=1&exp=2&sig=3&size=256", &png([1, 2, 3])).unwrap();
+        let found = covers.shown_picture("artist-image/a?s=1&exp=9&sig=8&size=256").unwrap();
+        assert!(!found.stale);
+        assert_eq!(covers.shown_picture("artist-image/a?s=1&exp=2&sig=3&size=64"), None, "another size");
+        assert_eq!(covers.shown_picture("artist-image/b?s=1&exp=2&sig=3&size=256"), None, "another artist");
+        let old = SystemTime::now() - SHOWN_FOR - Duration::from_secs(60);
+        std::fs::File::options().write(true).open(&found.path).unwrap().set_modified(old).unwrap();
+        assert!(covers.shown_picture("artist-image/a?size=256").unwrap().stale);
+    }
 
     fn encoded(colour: [u8; 3], side: (u32, u32), format: ImageFormat) -> Vec<u8> {
         let img = image::RgbImage::from_pixel(side.0, side.1, image::Rgb(colour));
