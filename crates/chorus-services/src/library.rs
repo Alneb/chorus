@@ -19,7 +19,8 @@ use chorus_store::{
 use tracing::warn;
 
 use crate::art::{self, ArtCache};
-use crate::discover::Discover;
+use crate::discover::hits::open_hit;
+use crate::discover::{Ahead, Discover};
 use crate::error::Result;
 use crate::playback::{self, Media, Planned, PlaybackError, StreamWish};
 use crate::services::{Services, area, pass};
@@ -71,7 +72,9 @@ impl Library<'_> {
         hit: &str,
         now: UnixMs,
     ) -> Result<Materialised> {
-        discover.materialise(self.store, key, hit, now).await
+        let done = discover.materialise(self.store, key, hit, now).await?;
+        discover.prepare(vec![open_hit(key, hit, now)?.stream], Ahead::Playing);
+        Ok(done)
     }
 
     /// What `track` plays from for `user`, on any network.

@@ -1093,8 +1093,10 @@ search, materialise, play whole and by range, love, playlist beside an owned son
   `available_at`, resolves again on 403/404/410, and continues a cut connection where it stopped.
   It passes the bytes on untouched; HLS is remuxed to `.m4a` by ffmpeg with `-c copy`, and a client
   that asked for another format gets the ordinary transcode, with the URL as its source.
-- **Pre-resolve:** the playing and the next two queue entries on every queue edit; the top rows of a
-  search; a hit as soon as it is materialised.
+- **Pre-resolve:** the playing and the next two queue entries on every queue edit; the top song of a
+  person's search; a hit a person takes. **Never chorus's own look-ups** (playlist songs, listens,
+  album pages): until 2026-12-16 each of those resolved one or two streams nobody played, up to 80
+  songs an hour, and YouTube answered the server's address with its bot check.
 - **An "Artist - Title" video** gives its artist from the title, not from the channel (owner: no
   channel names as artists).
 - **Limits, registered:** per-user showing [G-310], cover art for streams [G-311], clearing streams
