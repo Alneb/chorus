@@ -268,6 +268,27 @@ async fn a_passing_picture_is_kept_as_webp_when_that_is_smaller() {
     assert!(std::fs::read(kept).unwrap().len() <= tiny.len());
 }
 
+/// What was kept as PNG or JPEG becomes a WebP under the same name; the second pass finds nothing.
+#[tokio::test]
+async fn kept_pictures_are_made_lighter_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let art = ArtCache::new(dir.path(), 1 << 30).unwrap();
+    let photo = image::RgbImage::from_fn(1200, 1200, |x, y| {
+        image::Rgb([(x * 7 % 251) as u8, (y * 13 % 241) as u8, ((x * y) % 239) as u8])
+    });
+    let mut big = std::io::Cursor::new(Vec::new());
+    photo.write_to(&mut big, ImageFormat::Png).unwrap();
+    let kept = art.keep(&big.into_inner()).await.unwrap();
+    let hash = blake3::Hash::from(kept.hash).to_hex().to_string();
+    let (made, saved) = art.lighten().await;
+    assert_eq!(made, 1);
+    assert!(saved > 0);
+    let now = art.kept(&hash).unwrap();
+    assert_eq!(now.extension().unwrap(), "webp");
+    assert_eq!(image::open(now).unwrap().width(), 1000);
+    assert_eq!(art.lighten().await, (0, 0));
+}
+
 /// `size` serves a cached WebP no larger than the edge; a small cover is its own thumbnail.
 #[tokio::test]
 async fn thumbnails_shrink_and_are_cached() {

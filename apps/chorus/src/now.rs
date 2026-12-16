@@ -2,8 +2,9 @@
 //! ([`crate::android`]), the desktop's media widget and keys ([`crate::desktop`]). The page plays
 //! no part: it may sleep while the music goes on.
 //!
-//! Only what plays *here* is shown as playing. A song that waits here from another time isn't
-//! (the phone's notification kept yesterday's), and while another device plays, its name is.
+//! What another device plays is shown too, and the buttons and the volume are that device's, as in
+//! the app (owner, 2026-12-16). A song that only waits here from another time isn't shown (the
+//! phone's notification kept yesterday's).
 //!
 //! A song's names come from the mirror (at once, offline too), else the server; its cover from
 //! the core's cache ([`chorus_client_core::cover`]), which asks with the device key and keeps the
@@ -12,16 +13,19 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use chorus_client_core::audio::Volume;
 use chorus_client_core::cover::Of;
 use chorus_client_core::flat;
 use chorus_client_core::player::{Command, Transport};
 use chorus_client_core::session::Session;
 use chorus_domain::id::TrackUid;
+use chorus_wire::connect::Remote;
 use chorus_wire::library::TrackDto;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep, sleep_until};
 
 use crate::Core;
+use crate::player::elsewhere;
 
 /// The song's names are waited for this long before the system hears of it without them.
 const NAMES_WITHIN: Duration = Duration::from_secs(2);
@@ -50,6 +54,8 @@ pub struct Now {
     pub position_ms: u64,
     /// 0 to 100.
     pub volume: u8,
+    /// Another device plays it: the name of that device.
+    pub on: Option<String>,
 }
 
 impl Now {
@@ -108,9 +114,14 @@ pub async fn follow(core: Core, mut tell: impl FnMut(&Now) + Send) {
     }
 }
 
-/// The song on the player here, playing or paused.
+/// The song on the player here, playing or paused, else the one on the device that plays.
 fn loaded(core: &Core) -> Option<TrackUid> {
-    let snapshot = core.snapshots.borrow();
+    let (snapshot, connect) = (core.snapshots.borrow(), core.connect.borrow());
+    if elsewhere(&snapshot, &connect) {
+        let entry = connect.player.entry?;
+        // Not in our copy of the queue yet: the queue is on its way.
+        return snapshot.queue.entries().iter().find(|e| e.id == entry).map(|e| e.track);
+    }
     match snapshot.transport {
         Transport::Playing | Transport::Loading | Transport::Paused => snapshot.queue.current_track(),
         Transport::Idle | Transport::Stopped => None,
@@ -119,12 +130,16 @@ fn loaded(core: &Core) -> Option<TrackUid> {
 
 fn now(core: &Core, loaded: bool, facts: Option<&Facts>) -> Now {
     let (snapshot, connect) = (core.snapshots.borrow(), core.connect.borrow());
-    let volume = snapshot.volume.percent();
-    if !loaded || (connect.other_active() && snapshot.transport == Transport::Paused) {
-        let elsewhere = connect.devices.iter().find(|d| Some(d.id) == connect.player.active && connect.other_active());
-        let title = elsewhere.map_or_else(|| "Nothing playing".to_owned(), |d| format!("Playing on {}", d.name));
-        return Now { title, volume, ..Now::default() };
+    let away = elsewhere(&snapshot, &connect);
+    let volume = connect.player.volume.filter(|_| away).unwrap_or_else(|| snapshot.volume.percent());
+    let device = connect.devices.iter().find(|d| away && Some(d.id) == connect.player.active);
+    let on = device.map(|d| d.name.clone());
+    if !loaded {
+        let title = on.as_ref().map_or_else(|| "Nothing playing".to_owned(), |d| format!("Playing on {d}"));
+        return Now { title, volume, on, ..Now::default() };
     }
+    let playing = if away { connect.player.playing } else { snapshot.transport != Transport::Paused };
+    let clock = core.session.clock.as_ref();
     let song = facts.map(|f| &f.song);
     Now {
         title: song.map_or_else(|| "Chorus".to_owned(), |s| s.title.clone()),
@@ -132,9 +147,10 @@ fn now(core: &Core, loaded: bool, facts: Option<&Facts>) -> Now {
         album: song.map(|s| s.album.clone()).unwrap_or_default(),
         duration_ms: song.and_then(|s| s.duration_ms).unwrap_or(0),
         cover: facts.and_then(|f| f.cover.clone()),
-        state: if snapshot.transport == Transport::Paused { State::Paused } else { State::Playing },
-        position_ms: snapshot.position_now(core.session.clock.as_ref()).0,
+        state: if playing { State::Playing } else { State::Paused },
+        position_ms: if away { connect.position(clock) } else { snapshot.position_now(clock) }.0,
         volume,
+        on,
     }
 }
 
@@ -172,10 +188,18 @@ async fn learn(session: Session, track: TrackUid, learnt: mpsc::UnboundedSender<
     }
 }
 
-/// A button of the system's player. With nothing loaded here, play brings the music here: from the
-/// device that plays, or where the queue stands.
+/// A button of the system's player. While another device plays it is that device's. With nothing
+/// loaded anywhere, play starts the music here, where the queue stands.
 pub async fn control(core: &Core, command: Command) {
-    let empty = loaded(core).is_none() || core.connect.borrow().other_active();
+    let away = elsewhere(&core.snapshots.borrow(), &core.connect.borrow());
+    let playing_there = core.connect.borrow().player.playing;
+    if away
+        && let Some(connect) = core.session.connect()
+        && let Some(remote) = there(&command, playing_there)
+    {
+        return connect.command(None, remote).await;
+    }
+    let empty = loaded(core).is_none();
     let wants = matches!(command, Command::Play | Command::Toggle);
     match core.session.connect() {
         Some(connect) if empty && wants && core.connect.borrow().connected => connect.play_here().await,
@@ -183,9 +207,36 @@ pub async fn control(core: &Core, command: Command) {
     }
 }
 
+/// `command` for the device that plays.
+fn there(command: &Command, playing: bool) -> Option<Remote> {
+    Some(match command {
+        Command::Play => Remote::Play,
+        Command::Pause | Command::Stop => Remote::Pause,
+        Command::Toggle if playing => Remote::Pause,
+        Command::Toggle => Remote::Play,
+        Command::Next => Remote::Next,
+        Command::Previous => Remote::Previous,
+        Command::Seek(at) => Remote::Seek { position_ms: at.0 },
+        Command::SetVolume(v) => Remote::Volume { percent: v.percent() },
+        _ => return None,
+    })
+}
+
+/// The volume buttons, while another device plays.
+pub fn volume(percent: u64) -> Command {
+    Command::SetVolume(Volume::new(u8::try_from(percent.min(100)).unwrap_or(100)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_buttons_are_the_other_devices() {
+        assert_eq!(there(&Command::Toggle, true), Some(Remote::Pause));
+        assert_eq!(there(&Command::Toggle, false), Some(Remote::Play));
+        assert_eq!(there(&volume(250), true), Some(Remote::Volume { percent: 100 }));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn the_system_hears_of_changes_not_of_time_passing() {

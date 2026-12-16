@@ -89,7 +89,7 @@ pub struct View {
 }
 
 /// Another device plays and this one doesn't.
-fn elsewhere(snapshot: &Snapshot, connect: &ConnectView) -> bool {
+pub(crate) fn elsewhere(snapshot: &Snapshot, connect: &ConnectView) -> bool {
     connect.other_active() && !matches!(snapshot.transport, Transport::Playing | Transport::Loading)
 }
 

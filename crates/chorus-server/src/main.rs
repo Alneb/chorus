@@ -546,7 +546,7 @@ impl Background {
         let store = api.store.clone();
         Self {
             // Expired sessions and the playlist-entry re-match, hourly.
-            housekeeping: chorus_server::housekeeping::Housekeeping::start(store.clone()),
+            housekeeping: chorus_server::housekeeping::Housekeeping::start(store.clone(), api.art.clone()),
             // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
             forwarding: sinks::Forwarding::start(&api.scrobbles, sealer, sink_config, api.server_settings.subscribe()),
             // The playlist file mirror (after the startup scan, so new library files are matched

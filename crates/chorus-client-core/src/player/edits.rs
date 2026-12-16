@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_domain::listen::EndReason;
-use chorus_domain::queue::{QueueError, QueueOp};
+use chorus_domain::queue::{Queue, QueueError, QueueOp};
 use chorus_wire::queue::QueueDto;
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::{Actor, QueueMsg, Transport};
 use crate::api::{Admission, QueueEditError};
@@ -17,6 +17,8 @@ use crate::queue_sync::{Remap, queue_of};
 /// [`RETRY_MAX`] (offline edits wait as intents meanwhile).
 const RETRY_FIRST: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(60);
+/// Once retries are this far apart (some 15 s without the server), the edits that wait are late.
+const LATE_AFTER: Duration = Duration::from_secs(8);
 
 impl Actor {
     /// Apply an edit here at once and queue it for the server.
@@ -64,9 +66,7 @@ impl Actor {
                     },
                     Err(QueueEditError::Conflict(dto)) => match queue_of(&dto) {
                         Ok(q) => {
-                            if let Some(r) = self.qs.adopt(q) {
-                                self.rebased(r).await;
-                            }
+                            self.take(q).await;
                         }
                         Err(e) => self.refuse(seq, format!("the server's queue is unreadable: {e}")).await,
                     },
@@ -74,20 +74,22 @@ impl Actor {
                         Admission::Retry => backoff = Some(f),
                         Admission::HoldForCredentials => {
                             self.hold = true;
+                            self.qs.mark_late();
                             self.error = Some(format!("queue edits wait: log in again ({f})"));
                         }
                         Admission::Refused => self.refuse(seq, f.to_string()).await,
                     },
                 }
-                if let Some(stash) = self.stash.take()
-                    && let Some(r) = self.qs.adopt(stash)
-                {
-                    self.rebased(r).await;
+                if let Some(stash) = self.stash.take() {
+                    self.take(stash).await;
                 }
                 if let Some(f) = backoff {
                     let delay = self.retry.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_MAX));
                     warn!(error = %f, retry_in = ?delay, "player: a queue edit didn't reach the server");
                     self.retry = Some(delay);
+                    if delay >= LATE_AFTER {
+                        self.qs.mark_late();
+                    }
                     let tx = self.queue_tx.clone();
                     tokio::spawn(async move {
                         tokio::time::sleep(delay).await;
@@ -120,7 +122,21 @@ impl Actor {
             if self.stash.as_ref().is_none_or(|s| s.version() < q.version()) {
                 self.stash = Some(q);
             }
-        } else if let Some(r) = self.qs.adopt(q) {
+        } else {
+            self.take(q).await;
+        }
+    }
+
+    /// The server's queue, with our intents replayed on it. While music plays here they all count;
+    /// else the late ones don't say what plays any more.
+    async fn take(&mut self, server: Queue) {
+        if !self.current.as_ref().is_some_and(|c| c.want_play) {
+            let forgotten = self.qs.forget_late(&server);
+            if forgotten > 0 {
+                info!(forgotten, "player: the queue moved on elsewhere: old edits made here are forgotten");
+            }
+        }
+        if let Some(r) = self.qs.adopt(server) {
             self.rebased(r).await;
         }
     }

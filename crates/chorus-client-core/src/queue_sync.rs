@@ -8,6 +8,9 @@
 //!   changes (an edit confirmed, a 409 carrying the server's queue, someone else's edit).
 //! - An intent that no longer fits (it removes an entry someone else removed) is dropped and
 //!   reported; the others still apply.
+//! - An intent that waited long (no server, a restart) is *late*. When the queue moved on meanwhile,
+//!   the late ones that say what plays are forgotten ([`QueueSync::forget_late`]): a phone opened
+//!   hours later replaced what the desktop was playing. Songs added late are still added.
 //! - **Entry ids.** The server mints ids with its own counter, which `QueueDto` doesn't carry,
 //!   and a rebase mints new ones anyway. Each intent remembers the ids it created; when a
 //!   re-derivation (or the server's answer) gives them other ids, later intents that name them
@@ -50,6 +53,12 @@ struct Intent {
     op: QueueOp,
     /// The entries this intent created when last applied, in minting order.
     created: Vec<Entry>,
+    late: bool,
+}
+
+/// Whether `op` adds songs and leaves what plays alone.
+const fn only_adds(op: &QueueOp) -> bool {
+    matches!(op, QueueOp::Append { .. } | QueueOp::PlayNext { .. } | QueueOp::Insert { .. })
 }
 
 /// How entry ids moved in a re-derivation, and the intents that no longer fit.
@@ -86,6 +95,7 @@ impl QueueSync {
     pub fn restore(base: Queue, ops: Vec<QueueOp>) -> (Self, Vec<(QueueOp, QueueError)>) {
         let mut qs = Self::new(base);
         let dropped = ops.into_iter().filter_map(|op| qs.edit(op.clone()).err().map(|e| (op, e))).collect();
+        qs.mark_late();
         (qs, dropped)
     }
 
@@ -112,8 +122,24 @@ impl QueueSync {
         let created = apply(&mut self.local, &op)?;
         self.next_seq += 1;
         self.revision += 1;
-        self.pending.push_back(Intent { seq: self.next_seq, op, created });
+        self.pending.push_back(Intent { seq: self.next_seq, op, created, late: false });
         Ok(())
+    }
+
+    /// What waits now has waited long.
+    pub fn mark_late(&mut self) {
+        self.pending.iter_mut().for_each(|i| i.late = true);
+    }
+
+    /// Before adopting `server`: if the queue moved on, forget the late intents that don't only
+    /// add songs. Answers how many.
+    pub fn forget_late(&mut self, server: &Queue) -> usize {
+        if server.version() <= self.base.version() {
+            return 0;
+        }
+        let before = self.pending.len();
+        self.pending.retain(|i| !i.late || only_adds(&i.op));
+        before - self.pending.len()
     }
 
     /// The intent to send next: `(seq, expect, op)`.
@@ -166,7 +192,7 @@ impl QueueSync {
             match apply(&mut local, &op) {
                 Ok(created) => {
                     pair(&intent.created, &created, &mut ids);
-                    kept.push_back(Intent { seq: intent.seq, op, created });
+                    kept.push_back(Intent { seq: intent.seq, op, created, late: intent.late });
                 }
                 Err(e) => dropped.push((op, e)),
             }
@@ -276,6 +302,25 @@ mod tests {
         assert_eq!(restored.pending(), 2, "the append and the remove of its first entry");
         assert_eq!(restored.local().entries().len(), 1);
         assert_eq!(dropped.len(), 1, "the jump to an entry that never was");
+    }
+
+    /// A phone opened hours later: its old "play this" doesn't replace what plays now, the song it
+    /// added is added. Without another's edit, everything it did offline still counts.
+    #[test]
+    fn late_intents_do_not_replace_a_queue_that_moved_on() {
+        let base = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
+        let ops = vec![QueueOp::Append { tracks: t(&[7]) }, QueueOp::Replace { tracks: t(&[10]), start: 0 }];
+        let (mut s, _) = QueueSync::restore(base.clone(), ops.clone());
+        assert_eq!(s.forget_late(&base), 0, "nobody else changed it");
+        let moved =
+            server(&[QueueOp::Append { tracks: t(&[1, 2]) }, QueueOp::Replace { tracks: t(&[5, 6]), start: 0 }]);
+        assert_eq!(s.forget_late(&moved), 1);
+        s.adopt(moved.clone()).unwrap();
+        assert_eq!(tracks(s.local()), [5, 7, 6], "what plays stays; the added song waits in the user's queue");
+
+        let mut live = QueueSync::new(base);
+        live.edit(ops[1].clone()).unwrap();
+        assert_eq!(live.forget_late(&moved), 0, "just asked for: it wins, as before");
     }
 
     #[test]

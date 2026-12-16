@@ -101,9 +101,18 @@ fn album_to_try_dto(state: &ApiState, a: AlbumToTry) -> SuggestedAlbumDto {
     }
 }
 
-fn song_to_try_dto(whole: &Whole<'_>, s: SongToTry) -> FullTrackDto {
+fn song_to_try_dto(state: &ApiState, whole: &Whole<'_>, s: SongToTry) -> FullTrackDto {
+    let cover_url = s.thumbnail.as_ref().and_then(|picture| found_path(&state.key, picture));
     let play = PlayWithDto::Find { id: whole.to_find(&s.title, &s.artist, s.album.as_deref(), s.duration_ms) };
-    FullTrackDto { disc: None, number: None, title: s.title, artists: vec![s.artist], duration_ms: s.duration_ms, play }
+    FullTrackDto {
+        disc: None,
+        number: None,
+        title: s.title,
+        artists: vec![s.artist],
+        duration_ms: s.duration_ms,
+        play,
+        cover_url,
+    }
 }
 
 /// Who is near an artist of the library: bands and members first, then the artists the same people
@@ -149,7 +158,9 @@ pub async fn home(
     let songs = svc.songs_to_try(user, SHELF).await.map_err(service_err)?;
     if !songs.is_empty() {
         let whole = whole(&state);
-        shelves.push(Shelf::SongsForYou { songs: songs.into_iter().map(|s| song_to_try_dto(&whole, s)).collect() });
+        shelves.push(Shelf::SongsForYou {
+            songs: songs.into_iter().map(|s| song_to_try_dto(&state, &whole, s)).collect(),
+        });
     }
     let songs = svc.songs_to_rediscover(user, now, SHELF).await.map_err(service_err)?;
     if !songs.is_empty() {

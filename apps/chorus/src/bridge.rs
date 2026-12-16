@@ -3,6 +3,9 @@
 //! in IPC headers. The answer goes back as two bytes of status, one byte of content-type length,
 //! the content type, then the body.
 //!
+//! A read the mirror can answer waits [`GRACE`] for the server, then the mirror's copy is shown: on a
+//! slow connection a page is there at once instead of after seconds (owner, 2026-12-16).
+//!
 //! Without the server, a mirrored GET is answered from the mirror (`reads::answer`, held equal to
 //! the server's answers by the parity test), and so are the song, album and artist pages made of
 //! it (`flat::answer`). A change that can wait (`Op::asked`: hearts, stars, ratings, hides, songs in
@@ -10,6 +13,7 @@
 //! is; without the server each of its paths is answered from the mirror like a read by itself. Anything else gets a 503 the page shows.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use chorus_client_core::api::{Failure, RawAnswer};
 use chorus_client_core::flat;
@@ -42,7 +46,12 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
     if !read && let Some(op) = Op::asked(&method, &path, &body) {
         return Ok(Response::new(encode(&change(&core, op, (method, &path, content_type.as_deref(), body)).await)));
     }
-    let answer = match core.session.client.api().raw(method, &path, content_type.as_deref(), body).await {
+    let asked = core.session.client.api().raw(method, &path, content_type.as_deref(), body);
+    let asked = match within_grace(asked, read && stays(&path), async || mirrored(&core, &path).await).await {
+        First::Server(answer) => answer,
+        First::Mirror(answer) => return Ok(Response::new(encode(&answer))),
+    };
+    let answer = match asked {
         // A proxy in front answering for a server that is down counts as no answer; the server's
         // own 502 (its `{"error": …}`, e.g. a provider that failed) is an answer.
         Ok(a) if read && matches!(a.status.as_u16(), 502..=504) && !chorus_answered(&a) => offline(&core, &path).await,
@@ -56,22 +65,92 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
     Ok(Response::new(encode(&answer)))
 }
 
+/// How long a read waits for the server before the mirror's answer is shown.
+const GRACE: Duration = Duration::from_millis(400);
+
+enum First {
+    Server(Result<RawAnswer, Failure>),
+    Mirror(RawAnswer),
+}
+
+/// The server's answer when it comes within [`GRACE`]; else `mirror`'s, or the server's after all
+/// when the mirror has none. `race`: whether the mirror may answer at all (never for a change).
+async fn within_grace(
+    server: impl Future<Output = Result<RawAnswer, Failure>>,
+    race: bool,
+    mirror: impl AsyncFnOnce() -> Option<RawAnswer>,
+) -> First {
+    let mut server = std::pin::pin!(server);
+    if race {
+        match tokio::time::timeout(GRACE, &mut server).await {
+            Ok(answer) => return First::Server(answer),
+            Err(_) => {
+                if let Some(answer) = mirror().await {
+                    return First::Mirror(answer);
+                }
+            }
+        }
+    }
+    First::Server(server.await)
+}
+
+/// Whether the mirror's copy of `path` may be shown for the server's: one thing of the library, or
+/// the album list. Not the marks and playlists, which would show an edit made a moment ago undone,
+/// nor the artist list, whose pictures the mirror doesn't have.
+fn stays(path: &str) -> bool {
+    let path = path.split('?').next().unwrap_or(path).trim_start_matches('/');
+    let Some(rest) = path.strip_prefix("api/library/") else { return false };
+    rest == "albums" || rest.contains('/')
+}
+
+/// The mirror's answer, when it holds what `path` asks for.
+async fn mirrored(core: &Core, path: &str) -> Option<RawAnswer> {
+    // A copy still being made would be a page with half its songs.
+    let whole = core.session.client.reads().state().await.is_ok_and(|s| s.cursor.is_some());
+    if !whole {
+        return None;
+    }
+    Some(offline(core, path).await).filter(|a| a.status == StatusCode::OK)
+}
+
 /// Many reads in one request (docs/design/API.md).
 const BATCH: &str = "/api/batch";
 
 async fn batch(core: &Core, kind: Option<&str>, body: Vec<u8>) -> RawAnswer {
-    match core.session.client.api().raw(Method::POST, BATCH, kind, body.clone()).await {
+    let paths = serde_json::from_slice::<Batch>(&body).map(|b| b.get).unwrap_or_default();
+    let asked = core.session.client.api().raw(Method::POST, BATCH, kind, body.clone());
+    // The mirror's only when it holds every part: a page isn't drawn half from each.
+    let all = async || {
+        let mut answers = Vec::with_capacity(paths.len());
+        for path in &paths {
+            answers.push(mirrored(core, path).await?);
+        }
+        Some(lines(answers))
+    };
+    let asked = match within_grace(asked, !paths.is_empty() && paths.iter().all(|p| stays(p)), all).await {
+        First::Server(answer) => answer,
+        First::Mirror(answer) => return answer,
+    };
+    match asked {
         Ok(a) if matches!(a.status.as_u16(), 502..=504) && !chorus_answered(&a) => {}
         Ok(answer) => return answer,
         Err(Failure::Unreachable(e)) => tracing::debug!(error = %e, "the server can't be reached"),
         Err(e) => return refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
     }
-    let Ok(ask) = serde_json::from_slice::<Batch>(&body) else {
+    if paths.is_empty() {
         return refusal(StatusCode::BAD_REQUEST, "not a batch");
-    };
+    }
+    let mut answers = Vec::with_capacity(paths.len());
+    for path in &paths {
+        answers.push(offline(core, path).await);
+    }
+    lines(answers)
+}
+
+/// The answers of a batch, as the server writes them.
+fn lines(answers: Vec<RawAnswer>) -> RawAnswer {
     let mut lines = Vec::new();
-    for (i, path) in ask.get.iter().enumerate() {
-        let one = offline(core, path).await;
+    for (i, one) in answers.into_iter().enumerate() {
         lines.extend(format!("{{\"i\":{i},\"status\":{},\"body\":", one.status.as_u16()).into_bytes());
         lines.extend(if one.body.is_empty() { b"null".to_vec() } else { one.body });
         lines.extend(b"}\n");
@@ -172,6 +251,28 @@ mod tests {
             content_type: Some("text/html".into()),
             body: body.as_bytes().to_vec(),
         }
+    }
+
+    #[test]
+    fn only_the_librarys_own_pages_come_from_the_mirror_while_the_server_is_slow() {
+        assert!(stays("/api/library/albums/x"));
+        assert!(stays("/api/library/albums?order=newest"));
+        assert!(!stays("/api/library/artists?limit=50"));
+        assert!(!stays("/api/likes"));
+        assert!(!stays("/api/playlists/x"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_mirror_answers_a_slow_server_and_never_a_quick_one() {
+        let server = async |ms| {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            Ok(answer(200, "server"))
+        };
+        let mirror = async || Some(answer(200, "mirror"));
+        assert!(matches!(within_grace(server(50), true, mirror).await, First::Server(_)));
+        assert!(matches!(within_grace(server(5_000), true, mirror).await, First::Mirror(_)));
+        assert!(matches!(within_grace(server(5_000), true, async || None).await, First::Server(_)));
+        assert!(matches!(within_grace(server(5_000), false, mirror).await, First::Server(_)));
     }
 
     #[test]

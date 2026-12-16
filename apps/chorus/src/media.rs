@@ -1,8 +1,8 @@
 //! `chorus-media://localhost/<path>` (on Android `http://chorus-media.localhost/<path>`): pictures
 //! the server gave as relative URLs, fetched by the core with the device key and the gate's header.
 //! The page makes these URLs with `mediaUrl` (`web/src/lib/app.ts`), which encodes the whole path
-//! and query as one component. Covers shown are kept by the core, and drawn from there when the
-//! server can't be reached.
+//! and query as one component. Pictures shown are kept by the core and drawn from there at once;
+//! the server is asked again a day later, behind what is shown.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use reqwest::Method;
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
-use crate::Shared;
+use crate::{Core, Shared};
 
 pub fn serve<R: Runtime>(ctx: UriSchemeContext<'_, R>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let shared = ctx.app_handle().state::<Arc<Shared>>().inner().clone();
@@ -37,13 +37,39 @@ async fn fetch(shared: &Shared, wanted: Option<String>) -> Response<Vec<u8>> {
         if let Some(kept) = kept(&covers, c) {
             return kept;
         }
+        // At the size asked for where the server can be reached: the whole cover is many times it.
+        if let Some(edge) = c.edge
+            && let Ok(Some(path)) = covers.sized(c.edition, edge).await
+        {
+            return picture(&path, "max-age=3600").unwrap_or_else(|| plain(StatusCode::NOT_FOUND));
+        }
         let file = covers.file(Of::Edition(c.edition)).await.ok().flatten();
-        return file.and_then(|(path, _)| picture(&path)).unwrap_or_else(|| plain(StatusCode::NOT_FOUND));
+        return file.and_then(|(path, _)| picture(&path, "no-store")).unwrap_or_else(|| plain(StatusCode::NOT_FOUND));
     }
+    let shown = match cover {
+        Some(Wanted { edition, edge: Some(edge), .. }) => covers.shown(edition, edge),
+        Some(_) => None,
+        None => covers.shown_picture(&path),
+    };
+    if let Some(shown) = shown
+        && let Some(response) = picture(&shown.path, "max-age=3600")
+    {
+        if shown.stale {
+            let core = core.clone();
+            tauri::async_runtime::spawn(async move { ask(&core, &path, cover).await });
+        }
+        return response;
+    }
+    ask(&core, &path, cover).await
+}
+
+/// The picture from the server, kept for the next time.
+async fn ask(core: &Core, path: &str, cover: Option<Wanted>) -> Response<Vec<u8>> {
+    let covers = &core.session.covers;
     let answer = core.session.client.api().raw(Method::GET, &format!("/{path}"), None, Vec::new()).await;
     let answer = answer.ok().filter(|a| !a.status.is_server_error());
     let Some(answer) = answer else {
-        return cover.and_then(|c| kept(&covers, c)).unwrap_or_else(|| plain(StatusCode::SERVICE_UNAVAILABLE));
+        return cover.and_then(|c| kept(covers, c)).unwrap_or_else(|| plain(StatusCode::SERVICE_UNAVAILABLE));
     };
     let mut response = Response::builder().status(answer.status.as_u16());
     if let Some(ct) = answer.content_type {
@@ -52,9 +78,12 @@ async fn fetch(shared: &Shared, wanted: Option<String>) -> Response<Vec<u8>> {
     // Only a picture is kept a day: a 502 or 503 kept as long stuck a letter in its place.
     if answer.status.is_success() {
         response = response.header(header::CACHE_CONTROL, "max-age=86400");
-        if let Some(Wanted { edition, edge: Some(edge), .. }) = cover
-            && let Err(e) = covers.keep_shown(edition, edge, &answer.body)
-        {
+        let keeping = match cover {
+            Some(Wanted { edition, edge: Some(edge), .. }) => covers.keep_shown(edition, edge, &answer.body),
+            Some(_) => Ok(()),
+            None => covers.keep_picture(path, &answer.body),
+        };
+        if let Err(e) = keeping {
             tracing::debug!(error = %e, "a cover wasn't kept for later");
         }
     }
@@ -80,18 +109,18 @@ impl Wanted {
 
 /// A cover there is without the server.
 fn kept(covers: &Covers, wanted: Wanted) -> Option<Response<Vec<u8>>> {
-    picture(&covers.kept(wanted.edition, wanted.edge)?)
+    picture(&covers.kept(wanted.edition, wanted.edge)?, "no-store")
 }
 
-/// Not cacheable: the next time there may be a better one.
-fn picture(path: &Path) -> Option<Response<Vec<u8>>> {
+/// `keep`: `no-store` where the next time there may be a better one.
+fn picture(path: &Path, keep: &'static str) -> Option<Response<Vec<u8>>> {
     let bytes = std::fs::read(path).ok()?;
     let kind = match cover::extension(&bytes)? {
         "png" => "image/png",
         "webp" => "image/webp",
         _ => "image/jpeg",
     };
-    Response::builder().header(header::CONTENT_TYPE, kind).header(header::CACHE_CONTROL, "no-store").body(bytes).ok()
+    Response::builder().header(header::CONTENT_TYPE, kind).header(header::CACHE_CONTROL, keep).body(bytes).ok()
 }
 
 /// `%2F`-style escapes undone; `None` for an escape that isn't one or text that isn't UTF-8.

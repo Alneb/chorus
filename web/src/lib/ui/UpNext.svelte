@@ -175,10 +175,14 @@
   <small class="figures">{clock(t?.duration_ms)}</small>
 {/snippet}
 
+{#snippet earlier()}
+  <button type="button" class="back" aria-expanded={back} onclick={() => (back = !back)}><Icon name="history" size={16} />{back ? "Hide played songs" : "Played"}<span class="figures">{player.played.length}</span></button>
+{/snippet}
+
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if player.played.length > 0}
-  <button type="button" class="back" aria-expanded={back} onclick={() => (back = !back)}><Icon name="history" size={16} />{back ? "Hide what played before" : `Played before (${String(player.played.length)})`}</button>
+  {#if back || entries.length === 0}{@render earlier()}{/if}
   {#if back}
     <ol>
       {#each before as e, i (`${String(i)}:${String(e.id)}`)}
@@ -195,7 +199,7 @@
   <p><small>Nothing after this song. Songs you queue come here.</small></p>
 {:else}
   <div
-    class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="-1"
+    class="rows" class:top={!back} class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="-1"
     style:height="{rows.length * ROW}px" ondragover={aim} ondrop={drop} onkeydown={keys}
   >
     {#if gap !== undefined}<i class="here" style:top="{gap * ROW}px"></i>{/if}
@@ -203,7 +207,8 @@
       {#if "head" in row}
         <h3 style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
           {row.head === "queued" ? "In your queue" : "Next"}<span class="figures">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}</span>
-          {#if row.head === "queued"}<button type="button" onclick={player.clearQueued}>Clear</button>{/if}
+          {#if row.head === "queued"}<button type="button" class="clear" onclick={player.clearQueued}>Clear</button>{/if}
+          {#if i === 0 && !back && player.played.length > 0}{@render earlier()}{/if}
         </h3>
       {:else}
         {@const e = row.entry}
@@ -260,20 +265,32 @@
     margin-inline-start: 8px;
     font-weight: 500;
   }
-  h3 button {
-    margin-inline-start: auto;
+  /* The first heading needs no air above it: the panel has its own. */
+  .top {
+    margin-top: -18px;
+  }
+  .clear {
+    margin-inline-start: 12px;
     font-weight: 600;
     text-decoration: underline;
   }
   .back {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 36px;
-    margin-bottom: 6px;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--hover);
     color: var(--ink-soft);
     font-size: var(--size-small);
     font-weight: 600;
+  }
+  h3 .back {
+    margin: 0 0 -6px auto;
+  }
+  h3 .back span {
+    margin: 0;
   }
   .back:hover {
     color: var(--ink);
