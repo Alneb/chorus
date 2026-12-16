@@ -289,13 +289,17 @@ class Loop(unittest.TestCase):
     def test_the_handshake_does_not_wait_for_the_warm_up(self):
         # Review R1: the warm-up held the handshake up to 10 s of chorusd's 15.
         order = []
+        answered = threading.Event()
 
         class Rec(loop.Out):
             def send(self, obj):
                 order.append(obj["id"])
+                answered.set()
 
         def slow_warm():
-            time.sleep(0.3)
+            # As long as the handshake takes (a clock lost this race on a busy machine); a handshake that
+            # waits for the warm-up comes after it.
+            answered.wait(2)
             order.append("warm")
 
         with mock.patch.object(handlers, "warm", slow_warm), mock.patch.object(loop, "WORKERS", 2):
