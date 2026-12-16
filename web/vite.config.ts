@@ -28,5 +28,5 @@ function compressed(): Plugin {
 
 export default defineConfig({
   plugins: [svelte(), compressed()],
-  server: { proxy: { "/api": { target: server, ws: true }, "/rest": server, "/stream": server, "/cover": server, "/auth": server } },
+  server: { proxy: { "/api": { target: server, ws: true }, "/rest": server, "/stream": server, "/cover": server, "/artist-image": server, "/auth": server } },
 });

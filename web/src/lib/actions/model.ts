@@ -17,7 +17,7 @@ export type Listen = Schemas["ListenDto"];
 export type Place =
   | { in: "list" }
   | { in: "playlist"; playlist: Playlist; entries: readonly PlaylistEntry[]; up?: PlaylistEntry; down?: PlaylistEntry | null }
-  | { in: "queue"; entry: EntryId; /** Among what the user queued, not the rest of the list. */ queued: boolean; up?: EntryId; down?: EntryId | null }
+  | { in: "queue"; entries: readonly EntryId[]; /** All among what the user queued, not the rest of the list. */ queued: boolean; /** Goes before this one. */ up?: EntryId; /** Goes after this one. */ down?: EntryId }
   | { in: "listen"; listen: Pick<Listen, "id" | "title">; /** Once it is deleted. */ gone?: () => void }
   | { in: "playing" };
 
@@ -40,6 +40,8 @@ export type Subject =
       place: Place;
       /** Plays them where they are (an album from this song on); without it, they play alone. */
       start?: () => void;
+      /** Begins picking rows of their list, this one first (a finger has no Ctrl key). */
+      pick?: () => void;
     }
   /** A listen known by its words only: no song is linked to it yet. */
   | { kind: "listen"; listen: Pick<Listen, "id" | "title" | "key">; gone?: () => void }
@@ -55,6 +57,8 @@ export interface Can {
   ownable: boolean;
   /** A link to the page can be copied (the browser knows its address). */
   link: boolean;
+  /** Songs copied before can be pasted. */
+  paste?: boolean;
 }
 
 type Section = "play" | "here" | "keep" | "go" | "share" | "manage" | "delete";
@@ -75,8 +79,8 @@ export const ACTIONS = {
   moveIntoQueue: { label: "Move into your queue", icon: "queue", section: "here" },
   moveUp: { label: "Move up", icon: "up", section: "here" },
   moveDown: { label: "Move down", icon: "down", section: "here" },
-  removeFromQueue: { label: "Remove from the queue", icon: "close", section: "here" },
-  removeFromPlaylist: { label: "Remove from this playlist", icon: "close", section: "here" },
+  removeFromQueue: { label: "Remove from the queue", icon: "minus", section: "here" },
+  removeFromPlaylist: { label: "Remove from this playlist", icon: "minus", section: "here" },
   addToPlaylist: { label: "Add to a playlist…", icon: "plus", section: "keep", asks: true },
   love: { label: "Love", icon: "heart", section: "keep" },
   hate: { label: "Hate this song", section: "keep" },
@@ -86,6 +90,9 @@ export const ACTIONS = {
   goSong: { label: "About this song", icon: "songs", section: "go" },
   goAlbum: { label: "Go to album", icon: "albums", section: "go" },
   goArtist: { label: "Go to artist", icon: "artists", section: "go" },
+  select: { label: "Select", icon: "check", section: "here" },
+  copySongs: { label: "Copy", icon: "copy", section: "share" },
+  pasteSongs: { label: "Paste songs", icon: "paste", section: "play" },
   copyLink: { label: "Copy link", icon: "link", section: "share" },
   rename: { label: "Rename…", icon: "edit", section: "manage", asks: true },
   sharePlaylist: { label: "Share…", icon: "artists", section: "manage", asks: true },
@@ -113,9 +120,10 @@ const rank = (a: Action): number => SECTIONS.indexOf(ACTIONS[a].section) * 100 +
 /** A list anyone may add to or reorder: not a smart one, not one only to look at. */
 export const editable = (p: Playlist): boolean => p.kind === "static" && p.access !== "viewer";
 
-function songs(tracks: readonly Track[], place: Place, can: Can): Action[] {
+function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean): Action[] {
   const one = tracks.length === 1 ? tracks[0] : undefined;
-  const out: Action[] = ["play", "playNext", "enqueue", "addToPlaylist", "love"];
+  const out: Action[] = ["play", "playNext", "enqueue", "addToPlaylist", "love", "copySongs"];
+  if (pick) out.push("select");
   if (tracks.length > 1) out.push("shuffle");
   if (place.in === "playlist" && editable(place.playlist)) {
     out.push("removeFromPlaylist");
@@ -159,7 +167,10 @@ function artist(can: Can): Action[] {
 function playlist(p: Playlist, can: Can): Action[] {
   const out: Action[] = ["play", "shuffle", "playNext", "enqueue", "saveCopy", "likeAll"];
   if (p.access === "owner") out.push("rename", "sharePlaylist", "putInFolder", "deletePlaylist");
-  if (editable(p)) out.push("undoChange");
+  if (editable(p)) {
+    out.push("undoChange");
+    if (can.paste === true) out.push("pasteSongs");
+  }
   if (can.link) out.push("copyLink");
   return out;
 }
@@ -182,7 +193,7 @@ export function subjectName(s: Subject): string {
 
 /** What can be done with it, in the menu's order. */
 export function actionsFor(s: Subject, can: Can): Action[] {
-  const all = s.kind === "songs" ? (s.tracks.length === 0 ? [] : songs(s.tracks, s.place, can))
+  const all = s.kind === "songs" ? (s.tracks.length === 0 ? [] : songs(s.tracks, s.place, can, s.pick !== undefined))
     : s.kind === "listen" ? listen()
     : s.kind === "album" ? album(s.album, can)
     : s.kind === "artist" ? artist(can)

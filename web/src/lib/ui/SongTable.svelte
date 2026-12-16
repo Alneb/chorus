@@ -5,25 +5,29 @@
 <script lang="ts">
   // Songs in rows. Only the rows in sight exist, so a list of 10,000 scrolls like one of ten.
   import type { Snippet } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { learn, type Track } from "../data";
   import { clock, formatFrom } from "../format";
   import { player } from "../player";
-  import { curation } from "../curation.svelte";
-  import { ownable } from "../downloads";
-  import { inApp } from "../app";
+  import { clip } from "../clip.svelte";
   import { live } from "../live.svelte";
+  import { notices } from "../notices.svelte";
   import { offline } from "../offline.svelte";
-  import { keyAction, type Place, type Subject } from "../actions/model";
-  import { all, NONE, pick, target, within, type Selection } from "../actions/selection";
-  import { openMenu, runKey } from "./actions";
+  import { actionsFor, keyAction, type Place, type Subject } from "../actions/model";
+  import { all, movedTo, NONE, pick, target, within, type Selection } from "../actions/selection";
+  import { can, openMenu, runHere } from "./actions";
   import { drag } from "./drag.svelte";
   import Beat from "./Beat.svelte";
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
+  import { InSight } from "./inSight.svelte";
   import { albumTo, artistTo, onLink, songTo } from "./links";
+  import PickedBar from "./PickedBar.svelte";
+  import { Reorder } from "./reorder.svelte";
   import Source from "./Source.svelte";
+  import { swipe } from "./swipe";
   import To from "./To.svelte";
 
   interface Props {
@@ -37,20 +41,24 @@
     foot?: Snippet;
     /** Where these rows sit (a playlist, the queue…): what their menu adds. */
     place?: (rows: readonly number[]) => Place;
-    /** The user's own order: rows can be dragged. `to` is the row it goes before (the length: the end). */
-    move?: (from: number, to: number) => void;
+    /** The user's own order: rows can be dragged. `to` is the row they go before (the length: the end). */
+    move?: (rows: readonly number[], to: number) => void;
+    /** Songs from another list are let go before row `to`. */
+    insert?: (tracks: readonly Track[], to: number) => void;
     /** A row that is only the best guess: its “?” opens what else it could be. */
     doubt?: (index: number) => ((e: MouseEvent) => void) | undefined;
   }
-  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, place = () => ({ in: "list" }), move, doubt }: Props = $props();
+  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, place = () => ({ in: "list" }), move, insert, doubt }: Props = $props();
 
   let width = $state(0);
-  let first = $state(0);
-  let last = $state(40);
+  const mouse = new MediaQuery("pointer: fine");
   const narrow = $derived(width > 0 && width < 560);
   const height = $derived(narrow ? 56 : columns.includes("cover") ? 52 : 44);
   const shown = $derived(narrow ? columns.filter((c) => c === "cover") : width < 760 ? columns.filter((c) => c !== "year") : columns);
   const has = (c: Column): boolean => shown.includes(c);
+  /** Picking by taps, begun from a row's menu; in the user's own order the rows then have handles. */
+  let picking = $state(false);
+  const grips = $derived(picking && move !== undefined);
   const template = $derived(
     [
       narrow && has("cover") ? "" : "36px",
@@ -62,6 +70,7 @@
       "40px",
       narrow ? "" : "52px",
       "40px",
+      grips ? "44px" : "",
     ].join(" "),
   );
 
@@ -74,10 +83,10 @@
   });
 
   /** The songs of these rows as one subject; one row plays from there in its list. */
-  function subject(rows: readonly number[]): Subject {
+  function subject(rows: readonly number[]): Extract<Subject, { kind: "songs" }> {
     const picked = rows.flatMap((i) => (tracks[i] === undefined ? [] : [tracks[i]]));
     const one = rows.length === 1 ? rows[0] : undefined;
-    return { kind: "songs", tracks: picked, place: place(rows), ...(one === undefined ? {} : { start: () => { play(one); } }) };
+    return { kind: "songs", tracks: picked, place: place(rows), ...(one === undefined ? {} : { start: () => { play(one); }, pick: () => { picking = true; chosen = pick(NONE, one, { shift: false, toggle: false }); } }) };
   }
 
   /** The menu of a row, or of all picked rows when it is one of them. */
@@ -88,11 +97,25 @@
     openMenu(e, subject(t.rows));
   }
 
+  const pickedRows = $derived([...chosen.picked].toSorted((a, b) => a - b));
+  const stop = (): void => {
+    chosen = NONE;
+    picking = false;
+  };
+
+  /** These rows before row `to`; what is picked stays picked where it went. */
+  function put(rows: readonly number[], to: number): void {
+    const { at, same } = movedTo(rows, to);
+    if (same || move === undefined) return;
+    move(rows, to);
+    chosen = picking || rows.length > 1 ? { picked: new Set(rows.map((_, k) => at + k)), anchor: at } : NONE;
+  }
+
   const mods = (e: MouseEvent | KeyboardEvent): { shift: boolean; toggle: boolean } => ({ shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey });
 
   /** A click on the row's own buttons plays, unless Ctrl or Shift is held: then it picks. */
   function playOrPick(e: MouseEvent, i: number): void {
-    if (e.shiftKey || e.ctrlKey || e.metaKey) return;
+    if (picking || e.shiftKey || e.ctrlKey || e.metaKey) return;
     e.stopPropagation();
     play(i);
   }
@@ -101,6 +124,10 @@
    *  Shift pick, with a mouse. */
   function rowClick(e: MouseEvent, i: number): void {
     if (onLink(e)) return;
+    if (picking) {
+      chosen = pick(chosen, i, { shift: e.shiftKey, toggle: true });
+      return;
+    }
     if (narrow && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       play(i);
       return;
@@ -110,9 +137,20 @@
   }
 
   let table: HTMLElement | undefined = $state();
-  const can = $derived({ curate: curation.allowed, ownable: false, link: !inApp });
+  const sight = new InSight({ list: () => table, height: () => height, count: () => tracks.length, end: () => { more?.(); } });
+  const order = new Reorder({
+    list: () => table, height: () => height, count: () => tracks.length,
+    done: (from, to) => { put(target(chosen, from).rows, to > from ? to + 1 : to); },
+  });
+  /** The rows drawn: those in sight, and the one held, whose handle has the finger. */
+  const drawn = $derived.by(() => {
+    const seen = tracks.slice(sight.first, sight.last).map((t, k) => ({ t, i: sight.first + k }));
+    const t = order.from === undefined ? undefined : tracks[order.from];
+    return t === undefined || order.from === undefined || seen.some((s) => s.i === order.from) ? seen : [...seen, { t, i: order.from }];
+  });
 
-  /** Arrows move, Shift+arrows pick, Enter plays, Delete takes out, Ctrl+A picks all, Escape lets go. */
+  /** Arrows move, Shift+arrows pick, Enter plays, Delete takes out, Ctrl+A picks all, Ctrl+C copies,
+   *  Ctrl+X also takes out, Escape lets go. */
   function keys(e: KeyboardEvent): void {
     // A key on one of the row's own buttons is that button's.
     if (!(e.target instanceof HTMLElement) || !e.target.matches("[role=option]")) return;
@@ -129,15 +167,21 @@
       chosen = all(tracks.length);
       return;
     }
-    if (e.key === "Escape" && chosen.picked.size > 0) {
+    if (e.key === "Escape" && (picking || chosen.picked.size > 0)) {
       e.preventDefault();
-      chosen = NONE;
+      stop();
       return;
     }
-    const rows = chosen.picked.size > 0 ? [...chosen.picked].toSorted((a, b) => a - b) : [active];
-    const s = subject(rows);
-    const action = keyAction(e.key, s, { ...can, ownable: s.kind === "songs" && ownable(s.tracks).length > 0 });
-    if (action !== undefined) runKey(action, s, e);
+    const s = subject(chosen.picked.size > 0 ? pickedRows : [active]);
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (key === "c" || key === "x")) {
+      e.preventDefault();
+      clip.copy(s.tracks);
+      if (key === "x" && actionsFor(s, can(s)).includes("removeFromPlaylist")) runHere("removeFromPlaylist", s, e);
+      return;
+    }
+    const action = keyAction(e.key, s, can(s));
+    if (action !== undefined) runHere(action, s, e);
   }
 
   /** Bring the row into sight (it may not be drawn yet), then give it the focus. */
@@ -151,56 +195,55 @@
     requestAnimationFrame(() => { table?.querySelector<HTMLElement>(`[data-row="${String(i)}"]`)?.focus({ preventScroll: true }); });
   }
 
-  let dragged: number | undefined = $state();
+  /** The rows dragged with a mouse, and the gap they are over. */
+  let dragged: readonly number[] = $state.raw([]);
   let over: number | undefined = $state();
 
-  /** The gap nearest to the pointer. */
+  /** The gap nearest to the pointer. The list's own rows go nowhere in it unless the order is the user's. */
   function aim(e: DragEvent): void {
-    if (dragged === undefined || table === undefined) return;
+    if (dragged.length === 0 ? insert === undefined || drag.tracks === undefined : move === undefined) {
+      if (dragged.length > 0) e.stopPropagation();
+      return;
+    }
+    if (table === undefined) return;
     e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer !== null) e.dataTransfer.dropEffect = dragged.length === 0 ? "copy" : "move";
     over = Math.max(0, Math.min(tracks.length, Math.round((e.clientY - table.getBoundingClientRect().top) / height)));
   }
 
   function drop(e: DragEvent): void {
-    if (dragged === undefined) return;
+    const [to, rows, songs] = [over, dragged, drag.tracks];
+    letGo();
+    if (to === undefined) return;
     e.preventDefault();
-    if (over !== undefined && over !== dragged && over !== dragged + 1) move?.(dragged, over);
-    dragged = over = undefined;
-    drag.end();
+    e.stopPropagation();
+    if (rows.length > 0) put(rows, to);
+    else if (songs !== undefined) insert?.(songs, to);
   }
 
-  /** Dragging a picked row takes all picked rows along (to a playlist or the queue); one row can also move here. */
+  const letGo = (): void => {
+    dragged = [];
+    over = undefined;
+    drag.end();
+  };
+
+  /** Dragging a picked row takes all picked rows along: here, to a playlist or to the queue. */
   function dragStart(e: DragEvent, i: number): void {
     const t = target(chosen, i);
     chosen = t.selection;
-    const s = subject(t.rows);
-    if (s.kind === "songs") drag.start(e, s.tracks);
-    dragged = move !== undefined && t.rows.length === 1 ? i : undefined;
+    drag.start(e, subject(t.rows).tracks);
+    dragged = t.rows;
+  }
+
+  /** A row swiped aside joins the queue, as in every phone player. */
+  function queue(t: Track): void {
+    player.enqueue([t.id]);
+    notices.say("Added to the queue");
   }
 
   $effect(() => {
     learn(tracks);
-  });
-
-  $effect(() => {
-    const el = table;
-    const view = el?.closest("[data-view]");
-    if (el === undefined || view === null || view === undefined) return;
-    const total = tracks.length;
-    const look = (): void => {
-      const above = view.getBoundingClientRect().top - el.getBoundingClientRect().top;
-      first = Math.max(0, Math.floor(above / height) - 8);
-      last = Math.min(total, Math.ceil((above + view.clientHeight) / height) + 8);
-      if (last >= total - 20) more?.();
-    };
-    look();
-    view.addEventListener("scroll", look, { passive: true });
-    const size = new ResizeObserver(look);
-    size.observe(view);
-    return () => {
-      view.removeEventListener("scroll", look);
-      size.disconnect();
-    };
   });
 </script>
 
@@ -221,32 +264,35 @@
       <span></span>
       <span class="end">Length</span>
       <span></span>
+      {#if grips}<span></span>{/if}
     </div>
   {/if}
-  <div bind:this={table} class="rows" role="listbox" aria-label="Songs" aria-multiselectable="true" tabindex="-1" style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop}>
+  <div bind:this={table} class="rows" role="listbox" aria-label="Songs" aria-multiselectable="true" tabindex="-1" class:list-moving={order.from !== undefined} style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop} ondragleave={(e) => { if (!(e.relatedTarget instanceof Node && table?.contains(e.relatedTarget))) over = undefined; }}>
     {#if over !== undefined}<i class="here" style:top="{over * height}px"></i>{/if}
-    {#each tracks.slice(first, last) as t, k (first + k)}
-      {@const i = first + k}
+    {#each drawn as { t, i } (i)}
       {@const now = player.track?.id === t.id}
       <div
         class="row song-row"
         class:now
         class:away={offline.available && !live.connected && !offline.has(t.id)}
         class:picked={chosen.picked.has(i)}
-        class:dragged={dragged === i}
+        class:dragged={dragged.includes(i) || (order.from !== undefined && order.from !== i && chosen.picked.has(order.from) && chosen.picked.has(i))}
+        class:row-held={order.from === i}
         role="option"
         aria-selected={chosen.picked.has(i)}
         tabindex={i === active ? 0 : -1}
         data-row={i}
-        draggable="true"
+        draggable={mouse.current && order.from === undefined}
         ondragstart={(e) => { dragStart(e, i); }}
-        ondragend={() => { dragged = over = undefined; drag.end(); }}
-        style:top="{i * height}px"
+        ondragend={letGo}
+        style:top="{order.from === i ? order.top : i * height}px"
+        style:translate={order.from === undefined ? undefined : `0 ${String(order.aside(i))}px`}
         onclick={(e) => { rowClick(e, i); }}
         oncontextmenu={(e) => { menuAt(e, i); }}
-        ondblclick={() => { play(i); }}
+        ondblclick={() => { if (!picking) play(i); }}
         onfocus={() => { active = i; }}
         onkeydown={keys}
+        {@attach swipe({ ways: { right: () => { queue(t); } }, share: 0.5, off: () => picking })}
       >
         {#if !narrow || !has("cover")}
           <button type="button" class="no" tabindex="-1" aria-label="Play {t.title}" onclick={(e) => { playOrPick(e, i); }}>
@@ -287,10 +333,12 @@
         <button type="button" class="round dots" aria-label="More about {t.title}" tabindex="-1" onclick={(e) => { menuAt(e, i); }}>
           <Icon name="more" />
         </button>
+        {#if grips}<button type="button" class="grip" data-grip tabindex="-1" aria-label="Move {t.title}" onpointerdown={(e) => { order.grab(e, i); }} onclick={(e) => { e.stopPropagation(); }}><Icon name="grip" /></button>{/if}
       </div>
     {/each}
   </div>
   {@render foot?.()}
+  {#if picking || chosen.picked.size > 1}<PickedBar subject={subject(pickedRows)} all={() => { chosen = all(tracks.length); }} close={stop} />{/if}
 </div>
 
 <style>
@@ -322,6 +370,7 @@
     position: absolute;
     inset-inline: 0;
     height: var(--row);
+    touch-action: pan-y;
     border-radius: var(--radius-control);
   }
   /* Not on this device, and the server can't be reached. */
@@ -404,5 +453,16 @@
   .narrow .row {
     gap: 10px;
     padding-inline: 8px 0;
+  }
+  /* Comes into sight behind a row swiped aside. */
+  .narrow .row::before {
+    content: "+ Queue";
+    position: absolute;
+    inset-inline-end: 100%;
+    padding-inline-end: 14px;
+    color: var(--accent);
+    font-size: var(--size-small);
+    font-weight: 700;
+    white-space: nowrap;
   }
 </style>

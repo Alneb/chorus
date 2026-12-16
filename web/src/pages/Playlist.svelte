@@ -3,6 +3,7 @@
   import type { Place } from "../lib/actions/model";
   import { playlist, type Entry, type Playlist, type Track } from "../lib/data";
   import { count, span } from "../lib/format";
+  import { clip } from "../lib/clip.svelte";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
@@ -75,9 +76,34 @@
     if (changed) changes.saw("playlists");
   }
 
-  const moveTo = (rows: readonly Row[], from: number, to: number): void => {
-    const row = rows[from];
-    if (row !== undefined) notices.attempt(move(id, row.entry.id, rows[to]?.entry.id ?? null));
+  /** Rows let go stay where they were put until the server's list is here (`of`: the list they were in). */
+  let placed: { of: readonly Entry[]; rows: readonly Row[] } | undefined = $state.raw();
+
+  function moveTo(entries: readonly Entry[], rows: readonly Row[], picked: readonly number[], to: number): void {
+    const going = new Set(picked);
+    const held = rows.filter((_, i) => going.has(i));
+    const before = rows.find((_, i) => i >= to && !going.has(i));
+    const stay = rows.filter((_, i) => !going.has(i));
+    const at = before === undefined ? stay.length : stay.indexOf(before);
+    const mine = { of: entries, rows: [...stay.slice(0, at), ...held, ...stay.slice(at)] };
+    placed = mine;
+    const sent = move(id, held.map((r) => r.entry.id), before?.entry.id ?? null);
+    notices.attempt(sent.catch((e: unknown) => {
+      if (placed === mine) placed = undefined;
+      throw e;
+    }));
+  }
+
+  /** Ctrl+V anywhere on the page adds the songs copied before at the end. */
+  const pasting = (p: Playlist) => (): (() => void) => {
+    const key = (e: KeyboardEvent): void => {
+      const typing = e.target instanceof Element && e.target.closest("input, textarea, select") !== null;
+      if (typing || e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "v" || clip.tracks.length === 0) return;
+      e.preventDefault();
+      notices.attempt(add(p, clip.tracks));
+    };
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("keydown", key); };
   };
 
   /** Where the picked rows sit: moving one only means something in the list's own order. */
@@ -93,7 +119,7 @@
 
 <Load {load}>
   {#snippet children({ playlist: p, entries, members })}
-    {@const rows = here(entries)}
+    {@const rows = placed?.of === entries ? placed.rows : here(entries)}
     {@const tracks = rows.map((r) => r.track)}
     {@const mine = editable(p)}
     {@const ordered = mine && sorts.usual({ playlist: id })}
@@ -118,7 +144,7 @@
       {#snippet views()}<SortBy view={{ playlist: id }} />{/snippet}
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
-    <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)}>
+    <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)} {@attach mine ? pasting(p) : undefined}>
     {#if entries.length === 0}
       <p class="soft empty">Nothing in it yet. Add songs from their menu (“Add to a playlist…”), or drag them onto this list in the side bar.</p>
     {:else}
@@ -127,7 +153,10 @@
         columns={["cover", "album", "year", "format"]}
         play={(i) => { player.play({ kind: "playlist", id }, ids, i); }}
         place={(picked) => placeOf(p, rows, picked, ordered)}
-        {...ordered ? { move: (from: number, to: number) => { moveTo(rows, from, to); } } : {}}
+        {...ordered ? {
+          move: (picked: readonly number[], to: number) => { moveTo(entries, rows, picked, to); },
+          insert: (t: readonly Track[], to: number) => { notices.attempt(add(p, t, rows[to]?.entry.id ?? null)); },
+        } : {}}
         doubt={(i) => doubt(rows, i, mine)}
       />
     {/if}

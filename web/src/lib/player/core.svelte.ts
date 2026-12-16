@@ -9,6 +9,7 @@ import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
 import { prefs } from "../prefs.svelte";
 import { Playhead } from "./playhead";
+import { queueing } from "./queue";
 import { Queued } from "./queued.svelte";
 import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
 import { Wish } from "./wish.svelte";
@@ -115,12 +116,16 @@ export class CorePlayer extends Queued implements Player {
     this.#ask({ kind: "edit", op: { op: "jump", entry } });
   }
 
-  remove(entry: EntryId): void {
-    this.#ask({ kind: "edit", op: { op: "remove", entries: [entry] } });
+  remove(entries: readonly EntryId[]): void {
+    this.#ask({ kind: "edit", op: { op: "remove", entries: [...entries] } });
   }
 
-  move(entry: EntryId, before?: EntryId): void {
-    this.#ask({ kind: "edit", op: { op: "move", entry, before: before ?? null } });
+  arrange(entries: readonly EntryId[], beside: EntryId, after: boolean): void {
+    this.#ask({ kind: "edit", op: { op: "arrange", entries: [...entries], beside, after } });
+  }
+
+  intoQueue(entries: readonly EntryId[]): void {
+    for (const op of queueing(entries, this.queued)) this.#ask({ kind: "edit", op });
   }
 
   clearQueued = (): void => {

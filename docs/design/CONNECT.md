@@ -49,6 +49,7 @@ A property test runs random sequences of 40 edits and checks all of these plus a
 | `{"op":"play_next","tracks":[…]}` | insert after the current entry |
 | `{"op":"remove","entries":[…]}` | if the current entry goes, the next surviving entry becomes current |
 | `{"op":"move","entry":e,"before":f}` | `before: null` moves it to the end |
+| `{"op":"arrange","entries":[e,f],"beside":g,"after":true}` | entries still to come go just before or after another one, in the order given, into its part of the queue (what the user queued, or the rest of the list) |
 | `{"op":"jump","entry":e}` | make an entry current: the player advancing, or a tap on a row; resets the position to 0 |
 | `{"op":"clear"}` / `{"op":"set_repeat","repeat":"off\|all\|one"}` | |
 

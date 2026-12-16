@@ -15,10 +15,12 @@
   import To from "./To.svelte";
   import Position from "./Position.svelte";
   import StreamNotice from "./StreamNotice.svelte";
+  import { swipe } from "./swipe";
   import Transport from "./Transport.svelte";
 
   const { phone }: { phone: boolean } = $props();
   const t = $derived(player.track);
+  let song: HTMLElement | undefined = $state();
   const { device: where, said } = $derived(whereabouts(player));
 
   function panel(to: Panel): void {
@@ -30,8 +32,8 @@
 </script>
 
 {#if phone}
-  <div class="mini">
-    <a class="playing" href="/now">
+  <div class="mini" {@attach swipe({ ways: { up: () => { router.go({ page: "now" }); }, left: player.next, right: player.previous }, moves: () => song ?? null, share: 0.6, off: () => t === undefined })}>
+    <a class="playing" href="/now" bind:this={song}>
       <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={44} /></span>
       <span><b class="cut">{t?.title ?? "Nothing playing"}</b><small class="cut" class:away={said !== undefined} aria-live="polite">{said ?? t?.artist ?? ""}</small></span>
     </a>
@@ -178,6 +180,7 @@
     flex-wrap: wrap;
     align-items: center;
     overflow: hidden;
+    touch-action: none;
     margin: 0 10px 4px;
     padding: 7px;
     border-radius: 18px;

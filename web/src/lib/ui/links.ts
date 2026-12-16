@@ -10,5 +10,11 @@ export const songTo = (recording: Id<"RecordingUid">): Route | undefined => (rec
 export const artistTo = (artist: Id<"ArtistUid">): Route | undefined => (artist === null || artist === undefined ? undefined : { page: "artist", id: artist });
 export const albumTo = (release: Id<"ReleaseUid">): Route | undefined => (release === null || release === undefined ? undefined : { page: "album", id: release });
 
-/** A click that a link inside a row already answers: the row must not also play or pick. */
-export const onLink = (e: Event): boolean => e.target instanceof Element && e.target.closest("a[href]") !== null;
+/** A click that a link inside a row already answers: the row must not also play or pick. A finger means
+ *  the row (owner, 2026-12-15: a tap on a phone plays); the pages are in the row's menu. */
+export function onLink(e: Event): boolean {
+  if (!(e.target instanceof Element) || e.target.closest("a[href]") === null) return false;
+  if (!window.matchMedia("(pointer: coarse)").matches) return true;
+  e.preventDefault();
+  return false;
+}

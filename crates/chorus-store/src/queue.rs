@@ -313,6 +313,7 @@ impl WriteTx {
             | QueueOp::Insert { tracks, .. } => tracks,
             QueueOp::Remove { .. }
             | QueueOp::Move { .. }
+            | QueueOp::Arrange { .. }
             | QueueOp::Jump { .. }
             | QueueOp::Advance { .. }
             | QueueOp::Previous { .. }

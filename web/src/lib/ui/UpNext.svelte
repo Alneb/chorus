@@ -1,120 +1,235 @@
 <script lang="ts">
-  // What plays after this song: first what the user queued, then the rest of the list.
+  // What plays after this song: first what the user queued, then the rest of the list, as long as it
+  // is. Rows go anywhere among them: by their handle with a finger or a mouse, several at once when
+  // picked, or dragged to a playlist with a mouse.
+  import { MediaQuery } from "svelte/reactivity";
   import type { Schemas } from "../api/client";
+  import { clip } from "../clip.svelte";
   import { track as fetchTrack, type Track } from "../data";
   import { clock, count } from "../format";
-  import { player, type EntryId } from "../player";
-  import type { Place } from "../actions/model";
+  import { player, type EntryId, type QueueEntry } from "../player";
+  import type { Place, Subject } from "../actions/model";
   import { openMenu } from "./actions";
   import { drag, songDrop } from "./drag.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
+  import { InSight } from "./inSight.svelte";
+  import { land, lineUp, type Row } from "./lineup";
   import { onLink } from "./links";
+  import PickedBar from "./PickedBar.svelte";
+  import { Reorder } from "./reorder.svelte";
   import SongNames from "./SongNames.svelte";
 
-  let room = $state(30);
-  /** Songs drop before another one the user queued; the list's own order stays as it is. */
-  let dragged: EntryId | undefined = $state();
-  let over: EntryId | undefined = $state();
-  const mine = $derived(player.queued.slice(0, room));
-  const rest = $derived(player.following.slice(0, room - mine.length));
+  const ROW = 56;
+  const mouse = new MediaQuery("pointer: fine");
+  /** Counts up when a move wasn't confirmed: the list is shown as the player has it again. */
+  let again = $state(0);
+  /** A row let go stays where it was put until the player answers with its own list. */
+  let rows: Row[] = $derived.by(() => {
+    void again;
+    return lineUp(player.queued, player.following);
+  });
+  const entries = $derived(rows.flatMap((r) => ("entry" in r ? [r.entry] : [])));
+  let list: HTMLElement | undefined = $state();
+  const sight = new InSight({ list: () => list, height: () => ROW, count: () => rows.length });
+
+  // --- Picking -----------------------------------------------------------------------------------
+  let picked: ReadonlySet<EntryId> = $state.raw(new Set());
+  let anchor: EntryId | undefined;
+  /** Picking by taps, begun from a row's menu. */
+  let picking = $state(false);
+  const chosen = $derived(entries.filter((e) => picked.has(e.id)));
+  const stop = (): void => {
+    picked = new Set();
+    picking = false;
+  };
+  function pick(id: EntryId, shift: boolean, toggle: boolean): void {
+    const [a, b] = [entries.findIndex((e) => e.id === anchor), entries.findIndex((e) => e.id === id)];
+    if (shift && a >= 0) {
+      picked = new Set(entries.slice(Math.min(a, b), Math.max(a, b) + 1).map((e) => e.id));
+      return;
+    }
+    const others = toggle ? [...picked].filter((e) => e !== id) : [];
+    picked = new Set(toggle && picked.has(id) ? others : [...others, id]);
+    anchor = id;
+  }
+  /** What a row's menu or handle acts on: all picked rows when it is one of them. */
+  const held = (id: EntryId): ReadonlySet<EntryId> => (picked.has(id) ? picked : new Set([id]));
+
+  // --- Moving ------------------------------------------------------------------------------------
+  let unsure: ReturnType<typeof setTimeout> | undefined;
+  function letGo(from: number, to: number): void {
+    const row = rows[from];
+    if (row === undefined || !("entry" in row)) return;
+    const landing = land(rows, from, to, held(row.entry.id));
+    if (landing === undefined) return;
+    rows = landing.rows;
+    player.arrange(landing.entries, landing.beside, landing.after);
+    clearTimeout(unsure);
+    unsure = setTimeout(() => again++, 5000);
+  }
+  $effect(() => () => { clearTimeout(unsure); });
+  const order = new Reorder({ list: () => list, height: () => ROW, count: () => rows.length, first: 1, done: letGo });
+
+  /** A row dragged with a mouse, and the gap it is over. */
+  let dragged: number | undefined = $state();
+  let gap: number | undefined = $state();
+  function aim(e: DragEvent): void {
+    if (dragged === undefined || list === undefined) return;
+    e.preventDefault();
+    gap = Math.max(1, Math.min(rows.length, Math.round((e.clientY - list.getBoundingClientRect().top) / ROW)));
+  }
+  function drop(e: DragEvent): void {
+    if (dragged === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (gap !== undefined) letGo(dragged, gap > dragged ? gap - 1 : gap);
+    dragged = gap = undefined;
+    drag.end();
+  }
+
+  // --- Rows --------------------------------------------------------------------------------------
+  let known: ReadonlyMap<string, Track> = $state.raw(new Map());
   /** What played before this song, shown when asked for. */
   let back = $state(false);
   const before = $derived(back ? player.played : []);
-  const rows = $derived([...before, ...mine, ...rest]);
-  const left = $derived(player.queued.length + player.following.length);
-  let known: Map<string, Track> = $state.raw(new Map());
-
-  /** Where an entry is: among what the user queued (it can move there) or the list's own rest. */
-  function placeOf(e: Schemas["Entry"]): Place {
-    const at = player.queued.findIndex((q) => q.id === e.id);
-    if (at < 0) return { in: "queue", entry: e.id, queued: false };
-    const up = at > 0 ? player.queued[at - 1]?.id : undefined;
-    const down = at < player.queued.length - 1 ? (player.queued[at + 2]?.id ?? null) : undefined;
-    return { in: "queue", entry: e.id, queued: true, ...(up === undefined ? {} : { up }), ...(down === undefined ? {} : { down }) };
-  }
-
-  function more(ev: MouseEvent, e: Schemas["Entry"], t: Track): void {
-    openMenu(ev, { kind: "songs", tracks: [t], place: placeOf(e), start: () => { player.jump(e.id); } });
-  }
-
+  /** The rows drawn: those in sight, and the one held, whose handle has the pointer. */
+  const drawn = $derived.by(() => {
+    const seen = rows.slice(sight.first, sight.last).map((row, k) => ({ row, i: sight.first + k }));
+    const row = order.from === undefined ? undefined : rows[order.from];
+    return row === undefined || order.from === undefined || seen.some((s) => s.i === order.from) ? seen : [...seen, { row, i: order.from }];
+  });
+  const wanted = $derived([...before, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...chosen]);
   $effect(() => {
-    const wanted = rows;
+    const missing = [...new Set(wanted.map((e) => e.track))].filter((id) => !known.has(id));
+    if (missing.length === 0) return;
     let current = true;
-    void Promise.all(wanted.map((e) => fetchTrack(e.track).catch(() => undefined))).then((all) => {
-      if (current) known = new Map(all.flatMap((t) => (t === undefined ? [] : [[t.id, t] as const])));
+    void Promise.all(missing.map((id) => fetchTrack(id).catch(() => undefined))).then((all) => {
+      const got = all.flatMap((t, i) => (t === undefined ? [] : [[missing[i] ?? t.id, t] as const]));
+      if (current && got.length > 0) known = new Map([...known, ...got]);
     });
     return () => {
       current = false;
     };
   });
+
+  const tracksOf = (some: readonly QueueEntry[]): Track[] => some.flatMap((e) => known.get(e.track) ?? []);
+
+  /** These entries as one subject; a single one also knows its neighbours. */
+  function subject(some: readonly QueueEntry[]): Extract<Subject, { kind: "songs" }> {
+    const ids = some.map((e) => e.id);
+    const one = some.length === 1 ? some[0] : undefined;
+    const at = one === undefined ? -1 : entries.findIndex((e) => e.id === one.id);
+    const [up, down] = at < 0 ? [undefined, undefined] : [entries[at - 1]?.id, entries[at + 1]?.id];
+    const mine = new Set(player.queued.map((e) => e.id));
+    const place: Place = { in: "queue", entries: ids, queued: ids.every((id) => mine.has(id)), ...(up === undefined ? {} : { up }), ...(down === undefined ? {} : { down }) };
+    const start = one === undefined ? {} : { start: () => { player.jump(one.id); }, pick: () => { picking = true; picked = new Set([one.id]); anchor = one.id; } };
+    return { kind: "songs", tracks: tracksOf(some), place, ...start };
+  }
+
+  function more(ev: MouseEvent, e: QueueEntry): void {
+    if (!known.has(e.track)) return;
+    openMenu(ev, subject(picked.has(e.id) ? chosen : [e]));
+  }
+
+  /** With a finger a tap plays, or picks while picking; a mouse picks and a double click plays. */
+  function click(ev: MouseEvent, e: QueueEntry): void {
+    if (onLink(ev)) return;
+    if (picking) pick(e.id, false, true);
+    else if (mouse.current) pick(e.id, ev.shiftKey, ev.ctrlKey || ev.metaKey);
+    else player.jump(e.id);
+  }
+
+  function keys(ev: KeyboardEvent): void {
+    const key = ev.key.toLowerCase();
+    const ctrl = ev.ctrlKey || ev.metaKey;
+    if (ctrl && key === "v" && clip.tracks.length > 0) player.enqueue(clip.tracks.map((t) => t.id));
+    else if (ctrl && key === "a") picked = new Set(entries.map((e) => e.id));
+    else if (ev.key === "Escape" && picked.size > 0) stop();
+    else if (chosen.length === 0) return;
+    else if (ctrl && (key === "c" || key === "x")) {
+      clip.copy(tracksOf(chosen));
+      if (key === "x") player.remove(chosen.map((e) => e.id));
+    } else if (ev.key === "Delete" || ev.key === "Backspace") {
+      player.remove(chosen.map((e) => e.id));
+      stop();
+    } else if (ev.key === "Enter" && chosen[0] !== undefined) player.jump(chosen[0].id);
+    else return;
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+
+  /** The handle by keyboard: one place up or down. */
+  function nudge(ev: KeyboardEvent, i: number): void {
+    const by = ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0;
+    if (by === 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    letGo(i, Math.max(1, Math.min(rows.length - 1, i + by)));
+  }
 </script>
 
-{#snippet earlier(e: Schemas["Entry"])}
-  {@const t = known.get(e.track)}
-  <li class="earlier" oncontextmenu={(ev) => { if (t !== undefined) openMenu(ev, { kind: "songs", tracks: [t], place: { in: "list" }, start: () => { player.jump(e.id); } }); }}>
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <span class="song" onclick={(ev) => { if (t !== undefined && !onLink(ev)) player.jump(e.id); }}>
-      <button type="button" class="pic" aria-label="Play {t?.title ?? ''} again" disabled={t === undefined} onclick={(ev) => { ev.stopPropagation(); player.jump(e.id); }}><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></button>
-      {#if t === undefined}<b>…</b>{:else}<SongNames {t} album={false} />{/if}
-      <small class="figures">{clock(t?.duration_ms)}</small>
-    </span>
-  </li>
-{/snippet}
-
-{#snippet row(e: Schemas["Entry"])}
-  {@const t = known.get(e.track)}
-  {@const own = player.queued.some((q) => q.id === e.id)}
-  <li
-    draggable="true"
-    class:over={over === e.id}
-    ondragstart={(ev) => { dragged = e.id; if (t !== undefined) drag.start(ev, [t]); }}
-    ondragend={() => { dragged = over = undefined; drag.end(); }}
-    ondragover={(ev) => { if (own && dragged !== undefined && dragged !== e.id) { ev.preventDefault(); over = e.id; } }}
-    ondragleave={() => { over = undefined; }}
-    ondrop={(ev) => { if (dragged === undefined) return; ev.preventDefault(); ev.stopPropagation(); player.move(dragged, e.id); dragged = over = undefined; drag.end(); }}
-    oncontextmenu={(ev) => { if (t !== undefined) more(ev, e, t); }}
-  >
-    <!-- The cover (and on a phone the row) plays it; the names go to their pages (links.ts). -->
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <span class="song" onclick={(ev) => { if (t !== undefined && !onLink(ev)) player.jump(e.id); }}>
-      <button type="button" class="pic" aria-label="Play {t?.title ?? ''}" disabled={t === undefined} onclick={(ev) => { ev.stopPropagation(); player.jump(e.id); }}><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></button>
-      {#if t === undefined}<b>…</b>{:else}<SongNames {t} album={false} />{/if}
-      <small class="figures">{clock(t?.duration_ms)}</small>
-    </span>
-    {#if t !== undefined}
-      <button
-        type="button"
-        class="round"
-        aria-label="More about {t.title}"
-        onclick={(ev) => { more(ev, e, t); }}
-      >
-        <Icon name="more" />
-      </button>
-    {/if}
-  </li>
+{#snippet song(e: Schemas["Entry"], t: Track | undefined)}
+  <button type="button" class="pic" tabindex="-1" aria-label="Play {t?.title ?? ''}" disabled={t === undefined || picking} onclick={(ev) => { ev.stopPropagation(); player.jump(e.id); }}><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></button>
+  {#if t === undefined}<b>…</b>{:else}<SongNames {t} album={false} />{/if}
+  <small class="figures">{clock(t?.duration_ms)}</small>
 {/snippet}
 
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if player.played.length > 0}
   <button type="button" class="back" aria-expanded={back} onclick={() => (back = !back)}><Icon name="history" size={16} />{back ? "Hide what played before" : `Played before (${String(player.played.length)})`}</button>
-  {#if back}<ol>{#each before as e, i (`${String(i)}:${String(e.id)}`)}{@render earlier(e)}{/each}</ol>{/if}
+  {#if back}
+    <ol>
+      {#each before as e, i (`${String(i)}:${String(e.id)}`)}
+        {@const t = known.get(e.track)}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <li class="row earlier" onclick={(ev) => { if (t !== undefined && !onLink(ev)) player.jump(e.id); }} oncontextmenu={(ev) => { if (t !== undefined) openMenu(ev, { kind: "songs", tracks: [t], place: { in: "list" }, start: () => { player.jump(e.id); } }); }}>
+          {@render song(e, t)}
+        </li>
+      {/each}
+    </ol>
+  {/if}
 {/if}
-{#if left === 0}
-  <p><small>Nothing after this song. Drag songs here to queue them.</small></p>
+{#if entries.length === 0}
+  <p><small>Nothing after this song. Songs you queue come here.</small></p>
 {:else}
-  <p><small>{count(left, "song")} to come</small></p>
-  {#if mine.length > 0}
-    <h3>In your queue <button type="button" onclick={player.clearQueued}>Clear</button></h3>
-    <ol>{#each mine as e (e.id)}{@render row(e)}{/each}</ol>
-    {#if rest.length > 0}<h3>After that</h3>{/if}
-  {/if}
-  <ol>{#each rest as e (e.id)}{@render row(e)}{/each}</ol>
-  {#if left > room}
-    <button type="button" class="quiet" onclick={() => (room += 50)}>Show more</button>
-  {/if}
+  <div
+    class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="-1"
+    style:height="{rows.length * ROW}px" ondragover={aim} ondrop={drop} onkeydown={keys}
+  >
+    {#if gap !== undefined}<i class="here" style:top="{gap * ROW}px"></i>{/if}
+    {#each drawn as { row, i } ("entry" in row ? row.entry.id : row.head)}
+      {#if "head" in row}
+        <h3 style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
+          {row.head === "queued" ? "In your queue" : "Next"}<span class="figures">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}</span>
+          {#if row.head === "queued"}<button type="button" onclick={player.clearQueued}>Clear</button>{/if}
+        </h3>
+      {:else}
+        {@const e = row.entry}
+        {@const t = known.get(e.track)}
+        {@const mine = order.from === i}
+        <div
+          class="row place" class:row-held={mine} class:along={order.from !== undefined && !mine && picked.has(e.id) && rows[order.from] !== undefined && held(e.id).size > 1}
+          class:picked={picked.has(e.id)} role="option" aria-selected={picked.has(e.id)} tabindex="-1"
+          style:top="{mine ? order.top : i * ROW}px" style:translate="0 {order.aside(i)}px"
+          draggable={mouse.current && order.from === undefined}
+          ondragstart={(ev) => { dragged = i; drag.start(ev, tracksOf(picked.has(e.id) ? chosen : [e])); }}
+          ondragend={() => { dragged = gap = undefined; drag.end(); }}
+          oncontextmenu={(ev) => { more(ev, e); }}
+          onclick={(ev) => { click(ev, e); }}
+          onkeydown={undefined}
+          ondblclick={(ev) => { if (mouse.current && !onLink(ev)) player.jump(e.id); }}
+        >
+          {@render song(e, t)}
+          <button type="button" class="round more" aria-label="More about {t?.title ?? 'this song'}" onclick={(ev) => { ev.stopPropagation(); more(ev, e); }}><Icon name="more" /></button>
+          <button type="button" class="grip" data-grip aria-label="Move {t?.title ?? 'this song'}" title="Drag to move" onpointerdown={(ev) => { order.grab(ev, i); }} onclick={(ev) => { ev.stopPropagation(); }} onkeydown={(ev) => { nudge(ev, i); }}><Icon name="grip" /></button>
+        </div>
+      {/if}
+    {/each}
+  </div>
 {/if}
+{#if picking || chosen.length > 1}<PickedBar subject={subject(chosen)} all={() => { picked = new Set(entries.map((e) => e.id)); }} close={stop} />{/if}
 </div>
 
 <style>
@@ -122,23 +237,31 @@
     min-height: 100%;
     border-radius: var(--radius-control);
   }
+  p {
+    margin-bottom: 4px;
+  }
+  .rows {
+    position: relative;
+    margin: 0 -8px;
+    outline: none;
+  }
   h3 {
-    margin: 12px 0 4px;
+    position: absolute;
+    inset-inline: 8px;
+    display: flex;
+    align-items: flex-end;
+    height: 56px;
+    padding-bottom: 8px;
     font-size: var(--size-small);
     font-weight: 700;
     color: var(--ink-soft);
   }
-  p {
-    margin-bottom: 4px;
-  }
-  li {
-    display: flex;
-    align-items: center;
-    margin: 0 -8px;
-    border-radius: var(--radius-control);
+  h3 span {
+    margin-inline-start: 8px;
+    font-weight: 500;
   }
   h3 button {
-    margin-inline-start: 10px;
+    margin-inline-start: auto;
     font-weight: 600;
     text-decoration: underline;
   }
@@ -155,33 +278,56 @@
   .back:hover {
     color: var(--ink);
   }
-  .earlier {
-    opacity: 0.72;
-  }
-  .over {
-    box-shadow: 0 -2px 0 var(--accent);
-  }
-  li:hover {
-    background: var(--hover);
-  }
-  .song {
-    flex: 1;
+  .row {
     display: grid;
     grid-template-columns: 40px 1fr auto;
     gap: 11px;
     align-items: center;
     min-width: 0;
-    padding: 5px 0 5px 8px;
+    height: 56px;
+    padding-inline-start: 8px;
+    border-radius: var(--radius-control);
     cursor: default;
+    outline: none;
+  }
+  .earlier {
+    margin: 0 -8px;
+    padding-inline-end: 8px;
+    opacity: 0.72;
+  }
+  .place {
+    position: absolute;
+    inset-inline: 0;
+    grid-template-columns: 40px 1fr auto auto auto;
+    gap: 0 2px;
+  }
+  .place :global(.names) {
+    margin-inline: 9px 6px;
+  }
+  .along {
+    opacity: 0.45;
+  }
+  .row:hover {
+    background: var(--hover);
+  }
+  .picked,
+  .picked:hover {
+    background: color-mix(in oklab, var(--accent) 16%, transparent);
+  }
+  .here {
+    position: absolute;
+    z-index: 4;
+    inset-inline: 8px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+    translate: 0 -50%;
+    pointer-events: none;
   }
   .pic {
     --cover-radius: 6px;
   }
-  .round {
-    width: 34px;
-  }
-  .quiet {
-    margin-top: 10px;
-    min-height: 38px;
+  .more {
+    width: 36px;
   }
 </style>

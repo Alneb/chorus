@@ -116,7 +116,6 @@ impl Playlists<'_> {
         fn copy_playlist(user: UserId, playlist: PlaylistId, folder: Option<PlaylistFolderId>, name: Option<&str>) -> PlaylistId;
         /// Add entries, with uuids a client chose (offline-made entries keep their ids).
         fn add_playlist_entries_as(user: UserId, playlist: PlaylistId, place: Place, entries: &[NewEntry], uuids: &[PlaylistEntryUid]) -> Vec<PlaylistEntryId>;
-        fn move_playlist_entry(user: UserId, playlist: PlaylistId, entry: PlaylistEntryId, place: Place) -> ();
         fn remove_playlist_entries(user: UserId, playlist: PlaylistId, entries: &[PlaylistEntryId]) -> u64;
         /// Match an entry to a recording by hand.
         fn match_playlist_entry(user: UserId, playlist: PlaylistId, entry: PlaylistEntryId, recording: RecordingId) -> bool;
@@ -316,6 +315,24 @@ impl Playlists<'_> {
             }
             if !added.is_empty() {
                 tx.add_playlist_entries(user, playlist, Place::End, added).await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Put entries at `place`, in the order given, in one transaction.
+    pub async fn move_entries(
+        &self,
+        user: UserId,
+        playlist: PlaylistId,
+        entries: &[PlaylistEntryId],
+        place: Place,
+    ) -> Result<()> {
+        write(self.store, async |tx| {
+            // Each goes right before the same one (or last), so they end up as given.
+            for entry in entries {
+                tx.move_playlist_entry(user, playlist, *entry, place).await?;
             }
             Ok(())
         })

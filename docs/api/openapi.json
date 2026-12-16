@@ -10699,7 +10699,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "Move one entry (owner and editors).",
+        "summary": "Move entries (owner and editors): one, or several in the order given, all or none of them.",
         "operationId": "move_entry",
         "parameters": [
           {
@@ -20706,6 +20706,13 @@
           },
           "entry": {
             "$ref": "#/components/schemas/PlaylistEntryUid"
+          },
+          "with": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistEntryUid"
+            },
+            "description": "More entries that go along, right after it in this order."
           }
         }
       },
@@ -23150,6 +23157,35 @@
                 "type": "string",
                 "enum": [
                   "move"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Put entries still to come right before or after another one of them, in the order given: the\nqueue as a person drags it (owner, 2026-12-16). They join the layer `beside` is in, so an\nentry goes from either one to the other. `after` the current context entry is the first place\nof the context's rest. What the context was started from stays as it was.",
+            "required": [
+              "entries",
+              "beside",
+              "op"
+            ],
+            "properties": {
+              "after": {
+                "type": "boolean"
+              },
+              "beside": {
+                "$ref": "#/components/schemas/EntryId"
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntryId"
+                }
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "arrange"
                 ]
               }
             }

@@ -2,8 +2,11 @@
   // The player as a whole page. On a desktop: the cover beside what comes next, the words or the
   // facts. On a phone: the whole screen, laid out as Spotify, YouTube Music and Finamp do for the
   // thumb (docs/REFACTOR-phone-ui.md §2): a bar to close it and the song's menu, the cover, the
-  // song, the position, the controls, then where it plays (Connect), the words and the queue; what
-  // comes next, the words and the facts follow below it.
+  // song, the position, the controls, then where it plays (Connect), the words and the queue. Those
+  // two and the facts open over it (`/now/more`, so Back closes them). Swipes: down closes, up opens
+  // what comes next, and the cover goes aside to the next or the last song.
+  import { cubicOut } from "svelte/easing";
+  import { fly } from "svelte/transition";
   import { formatFrom } from "../lib/format";
   import { player } from "../lib/player";
   import { prefs, type Panel } from "../lib/prefs.svelte";
@@ -17,6 +20,7 @@
   import NowPanel from "../lib/ui/NowPanel.svelte";
   import Position from "../lib/ui/Position.svelte";
   import StreamNotice from "../lib/ui/StreamNotice.svelte";
+  import { swipe } from "../lib/ui/swipe";
   import Transport from "../lib/ui/Transport.svelte";
   import { albumTo, artistTo, songTo } from "../lib/ui/links";
   import Source from "../lib/ui/Source.svelte";
@@ -24,7 +28,9 @@
   const { phone }: { phone: boolean } = $props();
   const t = $derived(player.track);
   const { device: where, said } = $derived(whereabouts(player));
-  let below: HTMLElement | undefined = $state();
+  let sheet: HTMLElement | undefined = $state();
+  const open = $derived("more" in router.route);
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /** Back where the player was opened from; home when it was opened by its address. */
   function close(): void {
@@ -32,10 +38,10 @@
     else router.go({ page: "home" });
   }
 
-  /** The words or the queue, below the controls. */
+  /** The words or the queue, over the player. */
   function show(panel: Panel): void {
     prefs.panel = panel;
-    below?.scrollIntoView({ behavior: "smooth", block: "start" });
+    router.go({ page: "now", more: true });
   }
 </script>
 
@@ -52,7 +58,7 @@
 
 {#if phone}
   <div class="phone">
-    <section class="stage" aria-label="Now playing">
+    <section class="stage" aria-label="Now playing" inert={open} {@attach swipe({ ways: { down: close, up: () => { show("next"); } }, leaves: "down" })}>
       <header class="bar">
         <button type="button" class="round" aria-label="Close the player" onclick={close}><span class="down"><Icon name="back" size={24} /></span></button>
         <span class="from">
@@ -64,7 +70,7 @@
         <button type="button" class="round" aria-label="More about this song" aria-haspopup="menu" disabled={t === undefined}
           onclick={(e) => { if (t !== undefined) openMenu(e, { kind: "songs", tracks: [t], place: { in: "playing" } }); }}><Icon name="more" size={24} /></button>
       </header>
-      <div class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={560} /></div>
+      <div class="pic" {@attach swipe({ ways: { left: player.next, right: player.previous }, off: () => t === undefined })}><Cover url={t?.cover_url} name={t?.album ?? ""} size={560} /></div>
       <div class="song">
         {@render song()}
         {#if t !== undefined}<Heart of={{ kind: "recording", id: t.recording }} title={t.title} />{/if}
@@ -76,11 +82,21 @@
         <button type="button" class="tool where" class:away={player.elsewhere} aria-haspopup="menu" aria-label="Playing on: {where}. Choose where to play" onclick={pickDevice}>
           <Icon name="device" size={20} /><span class="cut">{where}</span>
         </button>
-        <button type="button" class="round" aria-label="Lyrics" aria-pressed={prefs.panel === "lyrics"} onclick={() => { show("lyrics"); }}><Icon name="lyrics" /></button>
-        <button type="button" class="round" aria-label="Next songs" aria-pressed={prefs.panel === "next"} onclick={() => { show("next"); }}><Icon name="queue" /></button>
+        <button type="button" class="round" aria-label="Lyrics" onclick={() => { show("lyrics"); }}><Icon name="lyrics" /></button>
+        <button type="button" class="round" aria-label="Next songs" onclick={() => { show("next"); }}><Icon name="queue" /></button>
       </div>
     </section>
-    <div class="below" bind:this={below}><NowPanel cover={false} /></div>
+    {#if open}
+      <section class="sheet" aria-label="Next songs, lyrics and facts" bind:this={sheet} transition:fly={{ y: "100%", opacity: 1, duration: still ? 0 : 260, easing: cubicOut }}>
+        <header {@attach swipe({ ways: { down: close }, moves: () => sheet ?? null, leaves: "down" })}>
+          <i aria-hidden="true"></i>
+          <button type="button" class="round" aria-label="Back to the player" onclick={close}><span class="down"><Icon name="back" size={22} /></span></button>
+          <span class="what"><b class="cut">{t?.title ?? "Nothing playing"}</b><small class="cut">{t?.artist ?? ""}</small></span>
+          <button type="button" class="round" aria-label={player.playing ? "Pause" : "Play"} disabled={t === undefined} onclick={player.toggle}><Icon name={player.playing ? "pause" : "play"} fill size={22} /></button>
+        </header>
+        <div class="in"><NowPanel cover={false} /></div>
+      </section>
+    {/if}
   </div>
 {:else}
   <div class="now">
@@ -124,13 +140,19 @@
     min-height: 0;
   }
 
-  /* The phone: the first screen is the player, the queue and the words are below it. */
+  .phone {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
   .stage {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    min-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+    height: 100%;
     padding: 6px 20px 14px;
+    /* Its swipes are ours; nothing here scrolls. */
+    touch-action: none;
   }
   .bar {
     display: grid;
@@ -205,11 +227,46 @@
   .away {
     color: var(--accent);
   }
-  .tools .round[aria-pressed="true"] {
-    color: var(--accent);
+  /* Over the player, whose top stays in sight behind it. */
+  .sheet {
+    position: absolute;
+    z-index: 5;
+    inset: 12px 0 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 22px 22px 0 0;
+    background: var(--panel);
+    box-shadow: 0 -10px 40px rgb(0 0 0 / 0.45);
   }
-  .below {
-    height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
-    scroll-margin-top: 0;
+  .sheet header {
+    position: relative;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    padding: 16px 10px 4px;
+    touch-action: none;
+  }
+  .sheet header .round {
+    color: var(--ink);
+  }
+  .sheet i {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+    translate: -50% 0;
+  }
+  .what {
+    display: grid;
+    text-align: center;
+  }
+  .in {
+    flex: 1;
+    min-height: 0;
   }
 </style>

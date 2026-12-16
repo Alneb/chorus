@@ -19,7 +19,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Copied blocks in production code (jscpd clones) | 66 | 66 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 22 | 22 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
-| Functions with cyclomatic complexity over 15 | 46 | 46 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
+| Functions with cyclomatic complexity over 15 | 47 | 47 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,
 operations missing from the Subsonic parity list, fmt
@@ -85,7 +85,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/accent.rs:110 clippy::cast_possible_truncation, clippy::cast_sign_loss`
 - `crates/chorus-client-core/src/accent.rs:138 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/media_keys.rs:151 clippy::cast_possible_truncation, clippy::cast_sign_loss`
-- `crates/chorus-client-core/src/queue_sync.rs:235 clippy::unwrap_used`
+- `crates/chorus-client-core/src/queue_sync.rs:238 clippy::unwrap_used`
 - `crates/chorus-domain/src/matching.rs:212 clippy::cast_precision_loss`
 - `crates/chorus-domain/src/num.rs:5 clippy::cast_precision_loss`
 - `crates/chorus-domain/src/num.rs:11 clippy::cast_possible_truncation`
@@ -433,7 +433,7 @@ None.
 - `crates/chorus-providers/src/http.rs:374-379 = crates/chorus-store/src/lib.rs:299-304 (6 lines)`
 - `crates/chorus-server/src/discover.rs:576-581 = crates/chorus-server/src/discover.rs:601-606 (6 lines)`
 - `crates/chorus-services/src/playlist_files/places.rs:108-113 = crates/chorus-services/src/playlist_files/places.rs:130-133 (6 lines)`
-- `crates/chorus-services/src/playlists.rs:308-313 = crates/chorus-services/src/playlists.rs:333-338 (6 lines)`
+- `crates/chorus-services/src/playlists.rs:307-312 = crates/chorus-services/src/playlists.rs:350-355 (6 lines)`
 - `crates/chorus-store/src/auth.rs:429-434 = crates/chorus-store/src/auth.rs:445-450 (6 lines)`
 - `crates/chorus-store/src/like.rs:148-153 = crates/chorus-store/src/rating.rs:170-175 (6 lines)`
 - `crates/chorus-store/src/like.rs:704-709 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
@@ -494,7 +494,7 @@ None.
 
 </details>
 
-### Functions with cyclomatic complexity over 15 (46)
+### Functions with cyclomatic complexity over 15 (47)
 
 | File | Count |
 |---|---:|
@@ -506,6 +506,7 @@ None.
 | `rawtags` | 2 |
 | `Scanner` | 2 |
 | `Edit` | 2 |
+| `Queue` | 2 |
 | `Method` | 1 |
 | `release` | 1 |
 | `title` | 1 |
@@ -527,7 +528,6 @@ None.
 | `TrackDecoder` | 1 |
 | `session` | 1 |
 | `SyncEngine` | 1 |
-| `Queue` | 1 |
 | `MusicBrainz` | 1 |
 | `synth` | 1 |
 | `queue` | 1 |
@@ -575,7 +575,8 @@ None.
 - `session::sync_loop crates/chorus-client-core/src/session.rs:316 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:178 (CCN 16)`
 - `SyncEngine::refetch crates/chorus-client-core/src/sync.rs:456 (CCN 16)`
-- `Queue::validate crates/chorus-domain/src/queue.rs:839 (CCN 16)`
+- `Queue::edit crates/chorus-domain/src/queue.rs:493 (CCN 16)`
+- `Queue::validate crates/chorus-domain/src/queue.rs:836 (CCN 16)`
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:191 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`

@@ -4,6 +4,8 @@ import { motionOf, moved } from "./motion";
 
 export type Route =
   | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" | "downloads" | "device" }
+  /** The player with the queue, the words or the facts over it (a phone). */
+  | { page: "now"; more: true }
   /** Settings on one of its tabs (`/settings` is the look). */
   | { page: "settings"; tab: SettingsTab }
   /** Tidy up on one of its tabs (`/tidy` is what needs you). */
@@ -53,6 +55,7 @@ export function parse(path: string): Route {
     const plain = PLAIN.find((p) => p === first);
     return plain === undefined ? { page: "lost" } : { page: plain };
   }
+  if (first === "now" && second === "more") return { page: "now", more: true };
   const tab = SERVER_TABS.find((t) => t === second);
   if (first === "server" && tab !== undefined) return { page: "server", tab };
   const mine = SETTINGS_TABS.find((t) => t === second);
@@ -79,6 +82,7 @@ export function parse(path: string): Route {
 export function href(r: Route): string {
   if (r.page === "home") return "/";
   if (r.page === "edit") return `/edit/${r.of.kind}/${r.of.id}`;
+  if (r.page === "now") return "more" in r ? "/now/more" : "/now";
   if (r.page === "settings" && "tab" in r) return r.tab === "look" ? "/settings" : `/settings/${r.tab}`;
   if (r.page === "tidy" && "tab" in r) return r.tab === "todo" ? "/tidy" : `/tidy/${r.tab}`;
   if (r.page === "server" && "tab" in r) return r.tab === "library" ? "/server" : `/server/${r.tab}`;

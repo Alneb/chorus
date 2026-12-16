@@ -69,9 +69,11 @@ export interface Player extends Snapshot {
   enqueue: (tracks: readonly TrackId[]) => void;
   /** Play an entry now: one to come, or one of `played`. */
   jump: (entry: EntryId) => void;
-  remove: (entry: EntryId) => void;
-  /** Put an entry among those the user queued: before another one, or last. */
-  move: (entry: EntryId, before?: EntryId) => void;
+  remove: (entries: readonly EntryId[]) => void;
+  /** Put entries still to come right before or after another one, in the order given. */
+  arrange: (entries: readonly EntryId[], beside: EntryId, after: boolean) => void;
+  /** Put entries at the end of what the user queued. */
+  intoQueue: (entries: readonly EntryId[]) => void;
   /** Forget what the user queued; the list that was playing goes on. */
   clearQueued: () => void;
   toggle: () => void;

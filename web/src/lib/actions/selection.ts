@@ -49,3 +49,9 @@ export function within(s: Selection, length: number): Selection {
   if (picked.length === s.picked.size) return s;
   return { picked: new Set(picked), anchor: s.anchor !== undefined && s.anchor < length ? s.anchor : undefined };
 }
+
+/** Where `rows` are once they went before row `to`, and whether that changes anything. */
+export function movedTo(rows: readonly number[], to: number): { at: number; same: boolean } {
+  const at = to - rows.filter((i) => i < to).length;
+  return { at, same: rows.toSorted((a, b) => a - b).every((i, k) => i === at + k) };
+}

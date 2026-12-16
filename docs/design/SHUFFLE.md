@@ -510,6 +510,7 @@ pub struct Played { entry: Entry, from: Layer }
 | `Append { tracks }` | end of the **user queue** | was "end of the queue" |
 | `Remove { entries }` | from either layer; removing a context entry drops its slot from the order | same |
 | `Move { entry, before }` | within the user queue; moving a context entry into the user queue **promotes** it (Spotify's drag into the queue). Context order can't be edited (it is the album's or playlist's) | same op, narrower |
+| `Arrange { entries, beside, after }` | entries still to come go right before or after another one, in either layer and from one to the other (owner, 2026-12-16: the queue is reordered by dragging). The context's snapshot or its shuffled order changes, never the album or playlist itself | added |
 | `Jump { entry }` | a context entry: the position moves there. A user-queue entry: it plays now, and the user entries before it are dropped (Spotify) | same op, two layers |
 | `Advance { from: Option<EntryId> }` | the player finished or skipped: the next user entry, else the next context slot, else repeat (new pass) or stop. **Conditional:** refused (`QueueError::NotCurrent`) if `now` isn't `from`, so a replayed or doubled advance can't skip twice | new; the player used `Jump` |
 | `Previous { from: Option<EntryId> }` | §Skip and back; conditional like `Advance` | new |

@@ -12,6 +12,7 @@ import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
 import { Playhead } from "./playhead";
+import { queueing } from "./queue";
 import { Queued } from "./queued.svelte";
 import { next, whose, type Act, type Seat, type SeatEvent } from "./seat";
 import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
@@ -169,12 +170,18 @@ export class BrowserPlayer extends Queued implements Player {
     });
   }
 
-  remove(entry: EntryId): void {
-    this.#do(() => this.#edit({ op: "remove", entries: [entry] }));
+  remove(entries: readonly EntryId[]): void {
+    this.#do(() => this.#edit({ op: "remove", entries: [...entries] }));
   }
 
-  move(entry: EntryId, before?: EntryId): void {
-    this.#do(() => this.#edit({ op: "move", entry, before: before ?? null }));
+  arrange(entries: readonly EntryId[], beside: EntryId, after: boolean): void {
+    this.#do(() => this.#edit({ op: "arrange", entries: [...entries], beside, after }));
+  }
+
+  intoQueue(entries: readonly EntryId[]): void {
+    this.#do(async () => {
+      for (const op of queueing(entries, this.queued)) await this.#edit(op);
+    });
   }
 
   clearQueued = (): void => {

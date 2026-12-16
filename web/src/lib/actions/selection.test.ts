@@ -1,7 +1,7 @@
 // Selecting rows: click, Ctrl click, Shift click, select all. `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { all, NONE, pick, target, within } from "./selection.ts";
+import { all, movedTo, NONE, pick, target, within } from "./selection.ts";
 
 const plain = { shift: false, toggle: false };
 const ctrl = { shift: false, toggle: true };
@@ -46,4 +46,11 @@ void test("a menu on a picked row acts on all of them; on another row, on that o
 void test("a shorter list drops rows past its end", () => {
   const s = within(pick(pick(NONE, 1, plain), 6, shift), 4);
   assert.deepEqual(rows(s), [1, 2, 3]);
+});
+
+void test("rows land together before the row they are dropped on", () => {
+  assert.deepEqual(movedTo([1, 4], 3), { at: 2, same: false });
+  assert.deepEqual(movedTo([5], 0), { at: 0, same: false });
+  assert.ok(movedTo([2], 2).same && movedTo([2], 3).same, "let go where it was");
+  assert.ok(movedTo([2, 3], 3).same, "among themselves");
 });
