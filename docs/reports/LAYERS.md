@@ -11,7 +11,7 @@ and is then used by the TUI and the rest of clients")._
 - reached from the TUI (through client-core): **102 of 212 (48 %)** certain, at most 115 counting ambiguous names
 - called by the web: **203 of 212 (96 %)**
 - client-core public functions the TUI reaches: **323 of 611 (53 %)** certain, at most 472
-- client code: client-core 19,775 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- client code: client-core 19,785 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (121: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
