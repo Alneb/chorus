@@ -13,7 +13,7 @@
   import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
-  import { albumTo, songTo } from "./links";
+  import { albumTo, onLink, songTo } from "./links";
   import Source from "./Source.svelte";
   import To from "./To.svelte";
   import { router } from "../router.svelte";
@@ -57,13 +57,21 @@
   const play = (): void => {
     notices.attempt(use(start));
   };
+  /** Like any song row: a tap plays it, a double click with a mouse. */
+  const onControl = (e: Event): boolean => e.target instanceof Element && e.target.closest("button:not(.title)") !== null;
+  function tapped(e: MouseEvent): void {
+    if (onControl(e) || onLink(e) || !window.matchMedia("(pointer: coarse)").matches) return;
+    e.stopPropagation();
+    if (!busy) play();
+  }
   const more = (e: MouseEvent): void => {
     const at = menu.place(e);
     notices.attempt(use((x) => { menuAt(at, { kind: "songs", tracks: [x], place: { in: "list" }, start: () => { start(x); } }); }));
   };
 </script>
 
-<li class="song-row" class:now={t !== undefined && player.track?.id === t.id} class:busy oncontextmenu={more}>
+<!-- The keyboard has the row's buttons. -->
+<li class="song-row" class:now={t !== undefined && player.track?.id === t.id} class:busy oncontextmenu={more} onclickcapture={tapped} ondblclick={(e) => { if (!onControl(e) && !busy) play(); }}>
   <button type="button" class="pic" aria-label="Play {title}" disabled={busy} onclick={play}>
     {#if number !== undefined}<span class="number figures soft">{number ?? "–"}</span>{:else}<Cover url={t?.cover_url ?? cover} name={album === null || album === "" ? title : album} size={40} />{/if}<span class="p"><Icon name="play" fill size={15} /></span>
   </button>
