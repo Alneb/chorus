@@ -480,7 +480,8 @@ mod tests {
     #[test]
     fn a_guest_more_or_a_shared_code_is_the_same_album() {
         let q = query("Four", "A", vec![track(1, "Four", 200), track(2, "Four (Demo)", 190)]);
-        let guest = record("r", "g", "Four", "A feat. B", vec![track(1, "Four", 200)]);
+        let mut guest = record("r", "g", "Four", "A", vec![track(1, "Four", 200)]);
+        guest.facts.artists.push("B".into());
         assert!(matches!(run(&q, &[guest]), Decision::Sure(_)));
         let coded = query("Four", "A", vec![with_isrc(track(1, "Four", 200), "X")]);
         let band = record("r", "g", "Four", "The A Experience", vec![with_isrc(track(1, "Four", 200), "X")]);
