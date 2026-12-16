@@ -4,6 +4,7 @@ use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::{ArtistUid, Id};
 use chorus_domain::release::PartialDate;
 use chorus_domain::stream::{ProviderId, RemoteRef};
+use chorus_domain::title::{RecordingVersion, Title};
 use chorus_metadata::lookup::Record;
 use chorus_metadata::model::{FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
 use chorus_metadata::normal::NameKey;
@@ -143,45 +144,88 @@ impl Whole<'_> {
         None
     }
 
-    /// The listed albums with ours in place: the same title, and no years that disagree. Albums of ours
-    /// the list lacks are added.
+    /// The listed albums with ours in place ([`together`]), the latest first.
     async fn shelf(
         &self,
         at: ArtistAt,
         name: String,
-        mut albums: Vec<AlbumCard>,
+        listed: Vec<AlbumCard>,
         list: ListFrom,
         ours: Option<Vec<AlbumRow>>,
         complete: bool,
     ) -> Result<FullArtist> {
         let ours = ours.unwrap_or_default();
         let files = self.store.files_held(&ours.iter().map(|r| r.id).collect::<Vec<_>>()).await?;
-        for row in ours {
-            let held = files.get(&row.id).copied().unwrap_or(0);
-            let year = |c: &AlbumCard| c.date.map(PartialDate::year);
-            let near = |c: &AlbumCard| year(c).zip(row.year).is_none_or(|(a, b)| (a - b).abs() <= 1);
-            let same = |c: &&mut AlbumCard| c.ours.is_none() && album_key(&c.title) == album_key(&row.name) && near(c);
-            if let Some(card) = albums.iter_mut().find(same) {
-                (card.ours, card.held) = (Some(row.uid), held);
-                continue;
-            }
-            albums.push(AlbumCard {
-                at: AlbumAt::Ours(row.uid),
-                title: row.name,
-                date: row.year.and_then(PartialDate::year_only),
-                kind: None,
-                tracks: Some(row.song_count),
-                ours: Some(row.uid),
-                held,
-                thumbnail: None,
-            });
-        }
+        let ours = ours.into_iter().map(|row| (files.get(&row.id).copied().unwrap_or(0), row)).collect();
+        let mut albums = together(listed, ours);
         albums.sort_by(|a, b| {
             let dated = |c: &AlbumCard| c.date.map(|d| d.to_string());
             dated(b).cmp(&dated(a)).then_with(|| a.title.cmp(&b.title))
         });
         Ok(FullArtist { at, name, albums, list, complete })
     }
+}
+
+/// What two cards of one album share: the title without its edition, and which version it names ("Red"
+/// and "Red (Taylor's Version)" are two albums, a 2004 remix sold as an expanded edition is one).
+fn same_key(title: &str) -> (String, RecordingVersion) {
+    let t = Title::parse(title);
+    (album_key(title), if t.has_edition_word() { RecordingVersion::Original } else { t.version() })
+}
+
+/// Each album once: a list names an album again for every edition, and ours has the year of our edition
+/// (a remaster of 2011) where the list has the first one's. So ours is the listed album of its title and
+/// near its year, else the only one of its title whatever the year; and one of ours that is only streamed
+/// gives way to the same album beside it.
+fn together(listed: Vec<AlbumCard>, mut ours: Vec<(u32, AlbumRow)>) -> Vec<AlbumCard> {
+    let near = |a: Option<i32>, b: Option<i32>| a.zip(b).is_none_or(|(a, b)| (a - b).abs() <= 1);
+    let year = |c: &AlbumCard| c.date.map(PartialDate::year);
+    let small = |c: &AlbumCard| matches!(c.kind.as_deref(), Some("single" | "ep"));
+    let mut albums: Vec<AlbumCard> = Vec::with_capacity(listed.len() + ours.len());
+    for card in listed {
+        let key = same_key(&card.title);
+        let again = |c: &AlbumCard| same_key(&c.title) == key && small(c) == small(&card) && near(year(c), year(&card));
+        if !albums.iter().any(again) {
+            albums.push(card);
+        }
+    }
+    let listed = albums.len();
+    // The one with the most files stands for the album.
+    ours.sort_by_key(|(held, _)| std::cmp::Reverse(*held));
+    let mut rest = Vec::new();
+    for (held, row) in ours {
+        let key = same_key(&row.name);
+        let mut free = albums.iter_mut().filter(|c| c.ours.is_none() && same_key(&c.title) == key);
+        match free.find(|c| near(year(c), row.year)) {
+            Some(card) => (card.ours, card.held) = (Some(row.uid), held),
+            None => rest.push((held, row)),
+        }
+    }
+    for (held, row) in rest {
+        let key = same_key(&row.name);
+        let titled: Vec<usize> = (0..albums.len()).filter(|i| same_key(&albums[*i].title) == key).collect();
+        if let [only] = titled[..]
+            && only < listed
+            && albums[only].ours.is_none()
+        {
+            (albums[only].ours, albums[only].held) = (Some(row.uid), held);
+            continue;
+        }
+        if held == 0 && titled.iter().any(|i| albums[*i].ours.is_some()) {
+            continue;
+        }
+        albums.push(AlbumCard {
+            at: AlbumAt::Ours(row.uid),
+            title: row.name,
+            date: row.year.and_then(PartialDate::year_only),
+            kind: None,
+            tracks: Some(row.song_count),
+            ours: Some(row.uid),
+            held,
+            thumbnail: None,
+        });
+    }
+    albums
 }
 
 /// The artist in the catalogue, known by their albums here; else in MusicBrainz, by id.
@@ -244,4 +288,76 @@ enum Patience {
     Page,
     /// A background job: the sources get all the time they need; no provider is asked.
     Background,
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::id::Uid;
+
+    use super::*;
+
+    fn listed(title: &str, year: i32, kind: &str) -> AlbumCard {
+        AlbumCard {
+            at: AlbumAt::Ours(Uid::from_u128(0)),
+            title: title.into(),
+            date: PartialDate::year_only(year),
+            kind: Some(kind.into()),
+            tracks: None,
+            ours: None,
+            held: 0,
+            thumbnail: None,
+        }
+    }
+
+    fn ours(n: u8, title: &str, year: Option<i32>, held: u32) -> (u32, AlbumRow) {
+        let row = AlbumRow {
+            id: Id::from_raw(i64::from(n)),
+            uid: Uid::from_u128(u128::from(n)),
+            name: title.into(),
+            artist: "A".into(),
+            artist_id: None,
+            artist_uid: None,
+            year,
+            song_count: 9,
+            duration_ms: 0,
+            created_ms: 0,
+            genres: vec![],
+        };
+        (held, row)
+    }
+
+    fn told(cards: &[AlbumCard]) -> Vec<(&str, bool, u32)> {
+        cards.iter().map(|c| (c.title.as_str(), c.ours.is_some(), c.held)).collect()
+    }
+
+    /// Artist pages showed albums twice (owner, 2026-12-16).
+    #[test]
+    fn an_album_is_on_the_page_once() {
+        let list = || {
+            vec![
+                listed("Breakfast in America", 1979, "album"),
+                listed("Breakfast in America (Deluxe Edition)", 1979, "album"),
+                listed("Breakfast in America", 1979, "single"),
+            ]
+        };
+        assert_eq!(together(list(), vec![]).len(), 2, "its editions are one, its single another");
+        let mine = ours(1, "Breakfast in America (2010 Remaster)", Some(2010), 10);
+        let single = listed("Crime of the Century", 1974, "album");
+        let got = together(vec![list().remove(0), single], vec![mine]);
+        assert_eq!(told(&got), [("Breakfast in America", true, 10), ("Crime of the Century", false, 0)]);
+        let got =
+            together(vec![], vec![ours(1, "Meliora (Deluxe Edition)", None, 0), ours(2, "Meliora", Some(2015), 9)]);
+        assert_eq!(told(&got), [("Meliora", true, 9)], "streamed once, and here");
+    }
+
+    #[test]
+    fn two_albums_of_one_title_stay_two() {
+        let blue = || listed("Weezer", 1994, "album");
+        let got = together(vec![blue(), listed("Weezer", 2001, "album")], vec![ours(1, "Weezer", Some(2001), 10)]);
+        assert_eq!(told(&got), [("Weezer", false, 0), ("Weezer", true, 10)], "the year tells which is ours");
+        let red = vec![ours(1, "Red", Some(2012), 0), ours(2, "Red (Taylor's Version)", Some(2021), 0)];
+        assert_eq!(together(vec![], red).len(), 2);
+        let both = vec![ours(1, "Weezer", Some(1994), 10), ours(2, "Weezer", Some(2008), 12)];
+        assert_eq!(together(vec![blue()], both).len(), 2, "two of ours with files are both shown");
+    }
 }
