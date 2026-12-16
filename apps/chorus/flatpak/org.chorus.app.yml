@@ -31,7 +31,8 @@ modules:
     build-commands:
       # bsdtar reads the .deb's ar archive and the data.tar inside, whatever its compression (the SDK's and the
       # Platform's tar both have it; GNU tar alone can't open the ar layer)
-      - mkdir deb && bsdtar -xf chorus.deb -C deb && bsdtar -xf deb/data.tar.* -C deb
+      # -o: the .deb's owners don't exist in the sandbox
+      - mkdir deb && bsdtar -xof chorus.deb -C deb && bsdtar -xof deb/data.tar.* -C deb
       # exactly one program in the .deb (Tauri's main binary): `install` refuses two sources into one file name
       - install -Dm755 deb/usr/bin/* /app/bin/chorus-app
       - install -Dm644 org.chorus.app.desktop /app/share/applications/org.chorus.app.desktop

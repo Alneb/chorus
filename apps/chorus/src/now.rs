@@ -13,7 +13,6 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use chorus_client_core::audio::Volume;
 use chorus_client_core::cover::Of;
 use chorus_client_core::flat;
 use chorus_client_core::player::{Command, Transport};
@@ -223,8 +222,9 @@ fn there(command: &Command, playing: bool) -> Option<Remote> {
 }
 
 /// The volume buttons, while another device plays.
+#[cfg(any(target_os = "android", test))]
 pub fn volume(percent: u64) -> Command {
-    Command::SetVolume(Volume::new(u8::try_from(percent.min(100)).unwrap_or(100)))
+    Command::SetVolume(chorus_client_core::audio::Volume::new(u8::try_from(percent.min(100)).unwrap_or(100)))
 }
 
 #[cfg(test)]
