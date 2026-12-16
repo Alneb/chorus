@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::entity::{Artist, Release};
+use chorus_domain::entity::Artist;
 use chorus_domain::id::{Id, RecordingId};
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::{RecordingVersion, Title};
@@ -12,12 +12,10 @@ use chorus_metadata::normal::{Length, NameKey};
 use chorus_providers::stream::{RemoteArtist, RemoteHit};
 use chorus_store::Editions;
 
-use super::artist::record_of_artist;
 use super::pictures::record_picture;
-use super::{ALBUMS_READ, ArtistAt, FullTrack, ListFrom, Listed, Whole, in_time, unanswered, unknown};
+use super::{ArtistAt, FullTrack, ListFrom, Listed, Whole, in_time, unanswered, unknown};
 use crate::discover::cover::Picture;
 use crate::error::{Result, ServiceError};
-use crate::metadata::MetadataError;
 
 /// Songs given, and rows read for them: a song comes again for every album and remaster it is on.
 const SONGS: usize = 10;
@@ -84,12 +82,7 @@ impl Whole<'_> {
         let row = self.store.artist(id).await?.ok_or(ServiceError::NotFound("artist"))?;
         let ours = self.store.albums_by_artist(id, Editions::Front).await?;
         if let Some(m) = self.metadata {
-            let (store, m) = (self.store.clone(), m.clone());
-            let albums: Vec<Id<Release>> = ours.iter().take(ALBUMS_READ).map(|a| a.id).collect();
-            let asked = async move {
-                let Some(record) = record_of_artist(&store, &m, id, &albums).await? else { return Ok(None) };
-                Ok::<_, MetadataError>(Some((m.songs_of_record(&record, ROWS).await?, record.source)))
-            };
+            let asked = self.of_record(m, id, &ours, |m, r| async move { m.songs_of_record(&r, ROWS).await });
             if let Some((songs, source)) = in_time(asked).await?.flatten()
                 && !songs.is_empty()
             {

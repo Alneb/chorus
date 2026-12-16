@@ -101,12 +101,7 @@ impl Whole<'_> {
         let ours = self.store.albums_by_artist(id, Editions::Front).await?;
         let mut list = (Vec::new(), ListFrom::Ours);
         if let Some(m) = self.metadata {
-            let (store, m) = (self.store.clone(), m.clone());
-            let albums: Vec<Id<Release>> = ours.iter().take(ALBUMS_READ).map(|a| a.id).collect();
-            let asked = async move {
-                let Some(record) = record_of_artist(&store, &m, id, &albums).await? else { return Ok(None) };
-                Ok::<_, MetadataError>(Some((m.albums_of_record(&record).await?, record.source)))
-            };
+            let asked = self.of_record(m, id, &ours, |m, r| async move { m.albums_of_record(&r).await });
             // The catalogue is a copy of one day: what came out since is MusicBrainz's to say.
             let (store, m) = (self.store.clone(), self.metadata.cloned());
             let since = async move {
@@ -135,6 +130,28 @@ impl Whole<'_> {
             list = (remote_cards(page), from);
         }
         self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await
+    }
+
+    /// What the source that knows an artist of ours has to `ask` of them, and which source that is.
+    pub(super) fn of_record<T, F, Q>(
+        &self,
+        m: &Metadata,
+        artist: Id<Artist>,
+        ours: &[AlbumRow],
+        ask: Q,
+    ) -> impl Future<Output = std::result::Result<Option<(T, Source)>, MetadataError>> + Send + 'static + use<T, F, Q>
+    where
+        T: Send + 'static,
+        F: Future<Output = std::result::Result<T, MetadataError>> + Send + 'static,
+        Q: FnOnce(Metadata, RecordRef) -> F + Send + 'static,
+    {
+        let (store, m) = (self.store.clone(), m.clone());
+        let albums: Vec<Id<Release>> = ours.iter().take(ALBUMS_READ).map(|a| a.id).collect();
+        async move {
+            let Some(record) = record_of_artist(&store, &m, artist, &albums).await? else { return Ok(None) };
+            let source = record.source;
+            Ok(Some((ask(m, record).await?, source)))
+        }
     }
 
     /// A provider's page of the artist of this name. Names are shared, so the page must have an album
@@ -238,7 +255,7 @@ fn together(listed: Vec<AlbumCard>, mut ours: Vec<(u32, AlbumRow)>) -> Vec<Album
 }
 
 /// The artist in the catalogue, known by their albums here; else in MusicBrainz, by id.
-pub(super) async fn record_of_artist(
+async fn record_of_artist(
     store: &Store,
     m: &Metadata,
     artist: Id<Artist>,
