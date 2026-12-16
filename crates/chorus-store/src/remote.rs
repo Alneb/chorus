@@ -431,6 +431,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_stream_without_an_album_never_joins_the_album_named_like_it() {
+        let (store, _dir) = store().await;
+        let (_, track) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
+        let owned = store.track(track).await.unwrap().unwrap().album_id;
+        let upload = NewStream { album: None, ..hit("4IJI6soiQhI", "Burial", "Untrue", 169_000) };
+        let m = take(&store, &upload).await;
+        assert_ne!(store.track(m.track).await.unwrap().unwrap().album_id, owned);
+        assert_eq!(store.album_tracks(owned).await.unwrap().len(), 1);
+        // The album's own song of that name, from a row that says so, does.
+        let named = take(&store, &hit("tIOBLlehkpA", "Burial", "Untrue", 376_000)).await;
+        assert_eq!(store.track(named.track).await.unwrap().unwrap().album_id, owned);
+    }
+
+    #[tokio::test]
     async fn a_streamed_albums_songs_stand_in_its_order_even_one_heard_before() {
         let (store, _dir) = store().await;
         let place = |number| TrackPlace { disc: Some(1), number: Some(number) };

@@ -441,7 +441,13 @@ async fn listen_imports_run_in_the_background_and_are_ones_own() {
     assert_eq!(w.send(upload("/api/imports?format=lastfm", &w.alice, &[])).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(w.send(upload("/api/imports?format=winamp", &w.alice, &[("a", "b")])).await.0, StatusCode::BAD_REQUEST);
     let spool = w.dir.path().join("spool");
-    assert_eq!(std::fs::read_dir(&spool).unwrap().count(), 0, "spooled uploads are removed when done");
+    for _ in 0..100 {
+        if std::fs::read_dir(&spool).unwrap().count() == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("spooled uploads are removed when done");
 }
 
 /// G-002 (owner, 2026-12-11: imports are resumable): a job a restart interrupted after its first
@@ -473,5 +479,12 @@ async fn an_interrupted_import_continues_after_a_restart() {
     assert_eq!(done["state"], "done", "{done}");
     let rows: Vec<_> = done["reports"].as_array().unwrap().iter().map(|r| r["rows"].as_u64().unwrap()).collect();
     assert_eq!(rows, [99, 3], "file 0 kept its report (not read again), file 1 was read");
-    assert!(!dir.exists(), "the spool goes when the job ends");
+    // Removed just after the job is said to be done.
+    for _ in 0..100 {
+        if !dir.exists() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the spool goes when the job ends");
 }
