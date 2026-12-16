@@ -19,7 +19,8 @@ use chorus_wire::downloads::{
 
 use crate::extract::Json;
 use crate::found::{self, Found};
-use crate::library::{Urls, track_dto};
+use crate::library::track_dto;
+use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 

@@ -108,7 +108,7 @@ impl Whole<'_> {
                     parts.streams.extend(stream_for(open_hit(self.key, &id, now)?, &album));
                 }
                 Identified::NotFound(NotFound::Partly | NotFound::NoProvider) => unanswered = true,
-                Identified::Unsure(_) | Identified::NotFound(NotFound::NoName | NotFound::NoResult) => {}
+                Identified::Unsure { .. } | Identified::NotFound(NotFound::NoName | NotFound::NoResult) => {}
             }
         }
         // An album that had its place was loved when it was saved; whoever stopped loving it since

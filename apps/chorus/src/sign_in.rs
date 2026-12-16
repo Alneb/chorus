@@ -26,8 +26,13 @@ pub struct Who {
     device: String,
 }
 
+/// Who is signed in; `None` only when no login is stored. A stored one that didn't start is tried
+/// again here, and an error when it still doesn't.
 #[tauri::command]
 pub async fn account(shared: State<'_, Arc<Shared>>) -> Result<Option<Who>, String> {
+    if shared.core().await.is_none() {
+        shared.resume().await.map_err(|e| format!("{e:#}"))?;
+    }
     Ok(shared.core().await.map(|c| Who { server: c.session.server, user: c.session.user, device: c.session.device }))
 }
 

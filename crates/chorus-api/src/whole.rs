@@ -23,7 +23,8 @@ use utoipa::IntoParams;
 
 use crate::discover::hit_dto;
 use crate::extract::{Json, Query};
-use crate::library::{SignedKind, Urls, track_dto};
+use crate::library::track_dto;
+use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -191,7 +192,7 @@ pub async fn find(
     let (found, listing) = whole(&state).find(&body.id).await.map_err(service_err)?;
     let (outcome, hits) = match found {
         Identified::Sure(hit) => (EntryLookup::Found, vec![*hit]),
-        Identified::Unsure(hits) => (EntryLookup::Unsure, hits),
+        Identified::Unsure { hits, .. } => (EntryLookup::Unsure, hits),
         Identified::NotFound(NotFound::NoName) => (EntryLookup::NoName, Vec::new()),
         Identified::NotFound(NotFound::NoResult) => (EntryLookup::NoResult, Vec::new()),
         Identified::NotFound(NotFound::Partly | NotFound::NoProvider) => (EntryLookup::NoProvider, Vec::new()),

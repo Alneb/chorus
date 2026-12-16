@@ -28,6 +28,9 @@ hex.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 uuid.workspace = true
+# A batch runs its reads through the router again and sends each answer when it is ready.
+tower.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
 [dev-dependencies]
 walkdir.workspace = true
@@ -35,12 +38,10 @@ chorus-store = { workspace = true, features = ["test-util"] }
 chorus-auth = { workspace = true, features = ["test-util"] }
 chorus-metadata.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-tower.workspace = true
 tower-http.workspace = true
 chorus-services = { workspace = true, features = ["test-util"] }
 http-body-util = "0.1"
 tokio-tungstenite = "0.29"
-futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 
 [lints]
 workspace = true

@@ -12,6 +12,7 @@
 use std::time::Duration;
 
 mod admin;
+mod songs;
 
 use crate::gate::Gate;
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
@@ -30,7 +31,7 @@ use chorus_wire::curation::{
     MergeRequest, ReviewDto, ReviewPage, ScanStatus,
 };
 use chorus_wire::imports::{ImportId, ImportStatus};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SkipDto, TrackDto};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SkipDto, TrackDto};
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
 use chorus_wire::per_user::{
     ExclusionDto, ExclusionOut, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
@@ -482,32 +483,6 @@ impl Api {
         self.get("api/streams").await
     }
 
-    /// The streamed songs being fetched into the library, and what became of them [G-168].
-    pub async fn downloads(&self) -> Result<chorus_wire::downloads::DownloadsDto, Failure> {
-        self.get("api/downloads").await
-    }
-
-    /// Own these songs: the server fetches their files in the background. How many wait now.
-    pub async fn ask_downloads(&self, recordings: Vec<RecordingUid>) -> Result<u32, Failure> {
-        let body = chorus_wire::downloads::AskDownloads { recordings, format: None };
-        let asked: chorus_wire::downloads::DownloadsAsked =
-            self.send(Method::POST, "api/downloads", Some(&body)).await?;
-        Ok(asked.waiting)
-    }
-
-    /// Take a song off that list; a file it already became stays.
-    pub async fn forget_download(&self, recording: RecordingUid) -> Result<(), Failure> {
-        self.send_empty::<()>(Method::DELETE, &format!("api/downloads/{recording}"), None).await
-    }
-
-    /// Take the finished downloads of one kind off that list (`done` or `failed`). How many went.
-    pub async fn clear_downloads(&self, state: chorus_wire::downloads::DownloadStateDto) -> Result<u32, Failure> {
-        let body = chorus_wire::downloads::ClearDownloads { state };
-        let gone: chorus_wire::downloads::DownloadsAsked =
-            self.send(Method::POST, "api/downloads/clear", Some(&body)).await?;
-        Ok(gone.waiting)
-    }
-
     /// The user's copy rules (which copy plays, by format, source or stream; COPY-RULES.md).
     pub async fn copy_rules(&self) -> Result<Vec<chorus_wire::per_user::CopyRuleDto>, Failure> {
         self.get("api/copy-rules").await
@@ -663,20 +638,6 @@ impl Api {
     pub async fn post_plays(&self, events: &[PlayEventIn]) -> Result<PlayEventsOut, Failure> {
         let body = PlayEventsIn { events: events.to_vec() };
         self.send(Method::POST, "api/plays", Some(&body)).await
-    }
-
-    /// `GET /api/library/random-tracks`: a random mix of `size` tracks by the user's shuffler;
-    /// `genre` keeps to one genre's songs, `seed` repeats a mix (G-246; the TUI's "play a mix"
-    /// is G-259).
-    pub async fn random_tracks(
-        &self,
-        size: u32,
-        genre: Option<chorus_domain::id::GenreUid>,
-        seed: Option<u64>,
-    ) -> Result<RandomTracks, Failure> {
-        let genre = genre.map(|g| format!("&genre={g}")).unwrap_or_default();
-        let seed = seed.map(|s| format!("&seed={s}")).unwrap_or_default();
-        self.get(&format!("api/library/random-tracks?size={size}{genre}{seed}")).await
     }
 
     /// `GET /api/library/stats`: library totals and files per codec.

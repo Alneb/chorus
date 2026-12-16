@@ -12,6 +12,7 @@
 //! [`RecordingLookup`] is the seam: chorus-providers' HTTP client implements it in chorus-server;
 //! tests use a scripted fake or a local mock server.
 
+use std::collections::HashSet;
 use std::future::Future;
 
 use chorus_domain::entity::Recording;
@@ -39,6 +40,13 @@ pub trait RecordingLookup: Send + Sync {
     /// The recording with this MBID (following merges), if MusicBrainz has it.
     fn recording(&self, mbid: Mbid<Recording>)
     -> impl Future<Output = Result<Option<MbRecording>, LookupError>> + Send;
+    /// Many recordings by MBID in few requests; one that is missing is asked for by itself.
+    fn recordings(
+        &self,
+        _mbids: &[Mbid<Recording>],
+    ) -> impl Future<Output = Result<Vec<MbRecording>, LookupError>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
     /// Recordings with this ISRC.
     fn by_isrc(&self, isrc: &Isrc) -> impl Future<Output = Result<Vec<MbRecording>, LookupError>> + Send;
 }
@@ -52,6 +60,8 @@ const SUBMITTED_MBID_FLOOR: f64 = 0.6;
 /// Keys looked up over the network per user and pass (about two minutes at one a second, plus
 /// detuned retries). The next pass continues.
 pub const NETWORK_PER_PASS: u32 = 100;
+/// Keys that carry an MBID looked up together per user and pass: ten requests.
+const BY_ID_PER_PASS: usize = 500;
 /// Keys checked locally against cached matches per user and pass.
 const LOCAL_PER_PASS: u32 = 5_000;
 
@@ -60,12 +70,10 @@ async fn ask<L: RecordingLookup>(l: &L, text: &ListenText) -> Result<Vec<(MbReco
     if let Some(m) = text.recording_mbid
         && let Some(hit) = l.recording(m).await?
     {
-        let mut s = matching::score(text, &hit.candidate());
-        if s.value >= SUBMITTED_MBID_FLOOR {
-            s.why = format!("the submitted recording MBID ({})", s.why);
-            return Ok(vec![(hit, s)]);
+        if let Some(found) = submitted(text, hit) {
+            return Ok(vec![found]);
         }
-        debug!(%m, score = s.value, "submitted MBID names another recording; searching instead");
+        debug!(%m, "submitted MBID names another recording; searching instead");
     }
     if let Some(isrc) = &text.isrc {
         let hits = l.by_isrc(isrc).await?;
@@ -177,6 +185,58 @@ async fn link_from_hits(
     Ok(false)
 }
 
+/// The texts that came with an MBID, asked about together: most scrobblers send one, and one request
+/// answers for 50 of them. Returns the keys settled; the inner error is MusicBrainz being busy. A text
+/// whose id is unknown or names something else is left for the ordinary way.
+async fn by_id<L: RecordingLookup>(
+    store: &Store,
+    lookup: &L,
+    user: UserId,
+    due: &[UnlinkedKey],
+    r: &mut SweepReport,
+) -> Result<Result<HashSet<String>, String>, ScrobbleError> {
+    let with: Vec<(&UnlinkedKey, Mbid<Recording>)> =
+        due.iter().filter_map(|k| Some((k, k.text.recording_mbid?))).take(BY_ID_PER_PASS).collect();
+    let mut done = HashSet::new();
+    // One alone gains nothing here.
+    if with.len() < 2 {
+        return Ok(Ok(done));
+    }
+    let mut ids: Vec<Mbid<Recording>> = Vec::new();
+    for (_, m) in &with {
+        if !ids.contains(m) {
+            ids.push(*m);
+        }
+    }
+    let hits = match lookup.recordings(&ids).await {
+        Ok(hits) => hits,
+        Err(e) if e.class == RetryClass::Permanent => Vec::new(),
+        Err(e) => return Ok(Err(e.message)),
+    };
+    for (k, m) in with {
+        let Some(hit) = hits.iter().find(|h| h.mbid == m) else { continue };
+        if let Some(found) = submitted(&k.text, hit.clone()) {
+            r.looked_up += 1;
+            r.matched += 1;
+            if link_from_hits(store, user, k, &[found]).await? {
+                r.linked += 1;
+            }
+            done.insert(k.key.as_str().to_owned());
+        }
+    }
+    Ok(Ok(done))
+}
+
+/// The recording a submitted MBID names, unless its names are too far from the text's.
+fn submitted(text: &ListenText, hit: MbRecording) -> Option<(MbRecording, Score)> {
+    let mut s = matching::score(text, &hit.candidate());
+    if s.value < SUBMITTED_MBID_FLOOR {
+        return None;
+    }
+    s.why = format!("the submitted recording MBID ({})", s.why);
+    Some((hit, s))
+}
+
 /// One pass for one user: cached matches first (local, no requests), then up to
 /// `network_limit` texts MusicBrainz hasn't been asked about (or whose miss is due again).
 /// Stops asking at the first transient or rate-limit failure (MusicBrainz is busy: the next pass
@@ -199,7 +259,16 @@ pub async fn sweep_user<L: RecordingLookup>(
             tx.commit().await?;
         }
     }
-    for k in store.mb_work(user, now(), network_limit).await? {
+    let due = store.mb_work(user, now(), LOCAL_PER_PASS).await?;
+    let done = match by_id(store, lookup, user, &due, &mut r).await? {
+        Ok(done) => done,
+        Err(busy) => {
+            r.stopped = Some(busy);
+            return Ok(r);
+        }
+    };
+    let rest = due.iter().filter(|k| !done.contains(k.key.as_str())).take(network_limit as usize);
+    for k in rest {
         r.looked_up += 1;
         match ask(lookup, &k.text).await {
             Ok(hits) if hits.is_empty() => {
@@ -211,7 +280,7 @@ pub async fn sweep_user<L: RecordingLookup>(
             }
             Ok(hits) => {
                 r.matched += 1;
-                if link_from_hits(store, user, &k, &hits).await? {
+                if link_from_hits(store, user, k, &hits).await? {
                     r.linked += 1;
                 }
             }

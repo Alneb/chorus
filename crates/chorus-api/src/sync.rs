@@ -251,9 +251,29 @@ struct Commits {
     due: Option<Instant>,
     /// When to look again at what was held back ([`FILES_EVERY`]), if no commit comes before.
     held: Option<Instant>,
+    /// The latest change the client was told of.
+    pushed: i64,
+    /// When changes to files alone may be told again.
+    files_next: Instant,
 }
 
 impl Commits {
+    /// Whether the client is told of `latest` now, given what waits for it. Changes to files alone
+    /// go at most every [`FILES_EVERY`]: held back, `pushed` stays, so they are still waiting then.
+    fn tell(&mut self, latest: i64, waiting: Waiting) -> bool {
+        let now = Instant::now();
+        if waiting == Waiting::Files && now < self.files_next {
+            self.held = Some(self.files_next);
+            return false;
+        }
+        self.pushed = latest;
+        self.held = None;
+        if waiting == Waiting::Files {
+            self.files_next = now + FILES_EVERY;
+        }
+        waiting != Waiting::Nothing
+    }
+
     /// The latest, [`PUSH_COALESCE`] after a burst began, or when what was held may go. Cancel-safe.
     async fn next(&mut self) -> Result<i64, Closed> {
         let due = if let Some(due) = self.due {
@@ -285,9 +305,9 @@ async fn push_loop(
 ) -> Result<Infallible, Closed> {
     let user = who.user().id;
     let mut logouts = state.logouts.subscribe();
-    let mut commits = Commits { seqs: state.svc().sync().subscribe(), due: None, held: None };
-    let mut files_next = Instant::now();
-    let mut pushed = *commits.seqs.borrow_and_update();
+    let mut seqs = state.svc().sync().subscribe();
+    let pushed = *seqs.borrow_and_update();
+    let mut commits = Commits { seqs, due: None, held: None, pushed, files_next: Instant::now() };
     send(&mut socket, &Push::Sync(SyncPush::Hello { latest: pushed })).await?;
     let mut curation = Curation { open: None, scans: state.scans.subscribe() };
     curation.refresh(&mut socket, state, &who).await?;
@@ -303,22 +323,12 @@ async fn push_loop(
                 let latest = latest?;
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                 checked = Instant::now();
-                let waiting = state.svc().sync().waiting_since(user, pushed).await.map_err(|e| {
+                let waiting = state.svc().sync().waiting_since(user, commits.pushed).await.map_err(|e| {
                     warn!(error = %e, "event socket: change lookup failed");
                     "store error"
                 })?;
-                if waiting == Waiting::Files && Instant::now() < files_next {
-                    // `pushed` stays, so they are still waiting then.
-                    commits.held = Some(files_next);
-                } else {
-                    pushed = latest;
-                    commits.held = None;
-                    if waiting == Waiting::Files {
-                        files_next = Instant::now() + FILES_EVERY;
-                    }
-                    if waiting != Waiting::Nothing {
-                        send(&mut socket, &Push::Sync(SyncPush::Changed { latest })).await?;
-                    }
+                if commits.tell(latest, waiting) {
+                    send(&mut socket, &Push::Sync(SyncPush::Changed { latest })).await?;
                 }
                 curation.refresh(&mut socket, state, &who).await?;
             }

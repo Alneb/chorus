@@ -7,6 +7,8 @@
 //!   fail at once with [`StreamError::CircuitOpen`] and merged search reports the provider as
 //!   paused. Only failures that say something about the provider count
 //!   ([`StreamError::trips_breaker`]): a "not found" is an answer.
+//!   Playing a stream has a breaker of its own: YouTube asks for a sign-in at single videos while its
+//!   search goes on answering, and songs were searched without it for as long.
 //! * **Rate:** one token bucket per provider (YouTube Music 5 requests/s, the others 2/s), shared
 //!   by every user. Interactive calls may spend every token; background jobs
 //!   ([`Priority::Background`], for the discovery jobs to come) leave one in reserve, so a discovery job can't starve a search.
@@ -275,7 +277,10 @@ const MAX_SKIPS_WAIT: Duration = Duration::from_secs(2);
 #[derive(Debug)]
 struct Shared<P> {
     inner: P,
+    /// Around what is asked of its catalogue: search, albums, artists.
     breaker: Mutex<Breaker>,
+    /// Around resolving a stream to play.
+    playing: Mutex<Breaker>,
     bucket: Mutex<RateBucket>,
     /// Resolved URLs until shortly before they expire; a cached answer spends no token.
     urls: ResolveCache,
@@ -317,6 +322,7 @@ impl<P: StreamProvider> Guarded<P> {
             shared: Arc::new(Shared {
                 inner,
                 breaker: Mutex::new(Breaker::new(policy)),
+                playing: Mutex::new(Breaker::new(policy)),
                 bucket: Mutex::new(RateBucket::new(per_second, Instant::now())),
                 urls: ResolveCache::default(),
             }),
@@ -356,14 +362,23 @@ impl<P: StreamProvider> Guarded<P> {
         &self.shared.inner
     }
 
-    /// Run `call` through the breaker and the bucket.
+    /// Ask the catalogue, through its breaker and the bucket.
     async fn guard<T>(&self, call: impl Future<Output = Result<T, StreamError>>) -> Result<T, StreamError> {
+        self.through(&self.shared.breaker, call).await
+    }
+
+    /// Run `call` through `breaker` and the bucket.
+    async fn through<T>(
+        &self,
+        breaker: &Mutex<Breaker>,
+        call: impl Future<Output = Result<T, StreamError>>,
+    ) -> Result<T, StreamError> {
         let id = self.shared.inner.id();
-        let admitted = lock(&self.shared.breaker).admit(Instant::now());
+        let admitted = lock(breaker).admit(Instant::now());
         if let Admit::Refuse { until } = admitted {
             return Err(StreamError::CircuitOpen(id, wall(until)));
         }
-        let mut ticket = ProbeTicket::new(&self.shared.breaker, admitted);
+        let mut ticket = ProbeTicket::new(breaker, admitted);
         let waited_from = Instant::now();
         loop {
             let wait = match lock(&self.shared.bucket).take(Instant::now(), self.priority) {
@@ -384,7 +399,7 @@ impl<P: StreamProvider> Guarded<P> {
         };
         let why = out.as_ref().err().filter(|e| e.trips_breaker()).map(ToString::to_string);
         ticket.booked();
-        let mut b = lock(&self.shared.breaker);
+        let mut b = lock(breaker);
         b.record(Instant::now(), outcome, why.as_deref());
         if outcome == Outcome::Failure && b.open_until(Instant::now()).is_some() {
             tracing::warn!(provider = %id, reason = why.as_deref().unwrap_or(""), "circuit open: calls to this provider pause");
@@ -415,7 +430,10 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
                 if let Some(hit) = urls.get(r, crate::http::now()) {
                     Ok(hit)
                 } else {
-                    let (out, skips) = tokio::join!(self.guard(self.shared.inner.resolve(r)), self.skips_of(r));
+                    let (out, skips) = tokio::join!(
+                        self.through(&self.shared.playing, self.shared.inner.resolve(r)),
+                        self.skips_of(r)
+                    );
                     let out = out.map(|res| Resolved { skips, ..res });
                     if let Ok(res) = &out {
                         urls.put(res.clone(), crate::http::now());
@@ -444,12 +462,14 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
     fn health(&self) -> BoxFuture<'_, ProviderHealth> {
         Box::pin(async move {
             let mut h = self.shared.inner.health().await;
-            let b = lock(&self.shared.breaker).clone();
-            if let Some(until) = b.open_until(Instant::now()) {
-                h.state = ProviderState::Paused {
-                    until: wall(until),
-                    reason: b.last_failure().unwrap_or("repeated failures").to_owned(),
-                };
+            for b in [&self.shared.playing, &self.shared.breaker] {
+                let b = lock(b).clone();
+                if let Some(until) = b.open_until(Instant::now()) {
+                    h.state = ProviderState::Paused {
+                        until: wall(until),
+                        reason: b.last_failure().unwrap_or("repeated failures").to_owned(),
+                    };
+                }
             }
             h
         })

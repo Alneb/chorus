@@ -33,8 +33,12 @@ fi
 # The web build here, by absolute path: tauri runs `beforeBuildCommand` from another folder for
 # Android, where tauri.conf.json's relative `../../web` points outside the repo.
 npm --prefix "$here/../../web" run build
-# CHORUS_APP_VERSION (release.yml: the tag's) overrides tauri.conf.json's placeholder; Android derives the
-# version code from it and installs an update only over a lower code.
-config='{"build":{"beforeBuildCommand":""}'"${CHORUS_APP_VERSION:+,\"version\":\"$CHORUS_APP_VERSION\"}"'}'
+# The version is the workspace's, or CHORUS_APP_VERSION (release.yml: the tag's). Android installs an
+# update only over a lower version code: it starts at 100000, above the 1000 of the builds that called
+# themselves 0.1.0 before the first release.
+version=${CHORUS_APP_VERSION:-$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' "$here/../../Cargo.toml")}
+IFS=. read -r major minor patch <<< "${version%%-*}"
+code=$((100000 + major * 1000000 + minor * 1000 + patch))
+config='{"build":{"beforeBuildCommand":""},"version":"'"$version"'","bundle":{"android":{"versionCode":'"$code"'}}}'
 cargo tauri android build "${mode[@]}" --apk --config "$config" --target "$@"
 find gen/android/app/build/outputs/apk -name '*.apk' -exec ls -lh {} +

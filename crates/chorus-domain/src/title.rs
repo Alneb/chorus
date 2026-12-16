@@ -66,18 +66,23 @@ pub enum Decoration {
 pub struct Title {
     core: String,
     decorations: Vec<Decoration>,
+    /// An edition word beside a version's: "(2004 Remix / Expanded Edition)".
+    edition: bool,
 }
 
 impl Title {
     pub fn parse(s: &str) -> Self {
         let mut core = s.trim().to_owned();
         let mut decorations = Vec::new();
+        let mut edition = false;
         while let Some((rest, d)) = strip_one(&core) {
+            let cut = fold(core.get(rest.len()..).unwrap_or_default());
+            edition |= cut.split(|c: char| !c.is_alphanumeric()).any(|w| EDITION.contains(&w));
             decorations.push(d);
             core = rest;
         }
         decorations.reverse();
-        Self { core, decorations }
+        Self { core, decorations, edition }
     }
 
     /// The title without its recognised decorations, as printed.
@@ -112,7 +117,7 @@ impl Title {
 
     /// An album title marked as another edition of the same album: an edition or remaster word.
     pub fn has_edition_word(&self) -> bool {
-        self.decorations.iter().any(|d| matches!(d, Decoration::Edition | Decoration::Remaster))
+        self.edition || self.decorations.iter().any(|d| matches!(d, Decoration::Edition | Decoration::Remaster))
     }
 }
 
@@ -130,6 +135,13 @@ pub fn mentions_live(s: &str) -> bool {
         || k.contains(" live at ")
         || k.contains(" live in ")
         || k.ends_with(" live ")
+}
+
+/// What two spellings of one album's title share: its core, with a concert kept apart from the
+/// studio album of the same name.
+pub fn album_key(album: &str) -> String {
+    let live = if mentions_live(album) { "\u{1f}live" } else { "" };
+    format!("{}{live}", Title::parse(album).core_key().as_str())
 }
 
 /// Phrases an album of already released songs names itself by, folded (English and Spanish).

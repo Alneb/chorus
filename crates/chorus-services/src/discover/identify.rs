@@ -24,8 +24,12 @@ const OFFERED: usize = 6;
 pub enum Identified {
     /// This row is the song.
     Sure(Box<RemoteHit>),
-    /// Rows that may be it, the likeliest first.
-    Unsure(Vec<RemoteHit>),
+    /// Rows that may be it, the likeliest first. `partly`: a provider was silent, and the song may be
+    /// there, so this is worth asking again soon.
+    Unsure {
+        hits: Vec<RemoteHit>,
+        partly: bool,
+    },
     NotFound(NotFound),
 }
 
@@ -64,7 +68,10 @@ fn judge(wanted: &Wanted<'_>, hits: &[RemoteHit]) -> Identified {
     match sure.filter(|_| wanted.duration_ms.is_some() || wanted.album.is_some()) {
         Some((i, _)) => Identified::Sure(Box::new(playable[*i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
-        None => Identified::Unsure(ranked.iter().take(OFFERED).map(|(i, _)| playable[*i].clone()).collect()),
+        None => Identified::Unsure {
+            hits: ranked.iter().take(OFFERED).map(|(i, _)| playable[*i].clone()).collect(),
+            partly: false,
+        },
     }
 }
 
@@ -116,6 +123,7 @@ impl Discover {
             Identified::NotFound(NotFound::NoResult) if answered < answer.providers.len() => {
                 Identified::NotFound(NotFound::Partly)
             }
+            Identified::Unsure { hits, .. } => Identified::Unsure { hits, partly: answered < answer.providers.len() },
             found => found,
         })
     }
@@ -186,11 +194,16 @@ mod tests {
         let right = row("Karma Police", "Radiohead", 263_500, RecordingVersion::Original);
         assert_eq!(judge(&WANTED, &[live.clone(), right.clone()]), Identified::Sure(Box::new(right.clone())));
         let cover = row("Karma Police", "The Cover Band", 264_000, RecordingVersion::Original);
-        let Identified::Unsure(offered) = judge(&WANTED, &[cover, live]) else { panic!("neither is sure") };
+        let Identified::Unsure { hits: offered, .. } = judge(&WANTED, &[cover, live]) else {
+            panic!("neither is sure")
+        };
         assert_eq!(offered.len(), 2);
         assert_eq!(judge(&WANTED, &[]), Identified::NotFound(NotFound::NoResult));
         // No length and no album in the entry: a person chooses.
         let vague = Wanted { duration_ms: None, ..WANTED };
-        assert_eq!(judge(&vague, std::slice::from_ref(&right)), Identified::Unsure(vec![right]));
+        assert_eq!(
+            judge(&vague, std::slice::from_ref(&right)),
+            Identified::Unsure { hits: vec![right], partly: false }
+        );
     }
 }

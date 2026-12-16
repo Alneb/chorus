@@ -65,7 +65,11 @@ pub enum FoundEntry {
         recording: RecordingId,
         kept: bool,
     },
-    Unsure(Vec<RemoteHit>),
+    /// `partly`: a provider was silent, so it is asked again soon.
+    Unsure {
+        hits: Vec<RemoteHit>,
+        partly: bool,
+    },
     NotFound(NotFound),
 }
 
@@ -74,10 +78,10 @@ impl FoundEntry {
     pub const fn lookup(&self) -> Option<StreamLookup> {
         match self {
             Self::Plays { kept: true, .. } => Some(StreamLookup::Found),
-            Self::Plays { kept: false, .. } | Self::Unsure(_) => Some(StreamLookup::Unsure),
+            Self::Plays { kept: false, .. } | Self::Unsure { partly: false, .. } => Some(StreamLookup::Unsure),
             Self::NotFound(NotFound::NoName) => Some(StreamLookup::NoName),
             Self::NotFound(NotFound::NoResult) => Some(StreamLookup::NoResult),
-            Self::NotFound(NotFound::Partly) => Some(StreamLookup::Failed),
+            Self::Unsure { partly: true, .. } | Self::NotFound(NotFound::Partly) => Some(StreamLookup::Failed),
             Self::NotFound(NotFound::NoProvider) => None,
         }
     }
@@ -216,11 +220,11 @@ impl Playlists<'_> {
         }
         let hit = match with.discover.identify(&row.hints).await? {
             Identified::Sure(hit) => hit,
-            Identified::Unsure(hits) => {
+            Identified::Unsure { hits, partly } => {
                 if let Some(guess) = best_guess(self.store, with, &hits).await? {
                     write(self.store, async |tx| tx.keep_entry_guess(entry, &guess).await).await?;
                 }
-                return Ok(FoundEntry::Unsure(hits));
+                return Ok(FoundEntry::Unsure { hits, partly });
             }
             Identified::NotFound(why) => return Ok(FoundEntry::NotFound(why)),
         };

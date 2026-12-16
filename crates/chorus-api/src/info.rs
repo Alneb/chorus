@@ -14,7 +14,8 @@ use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, WebLinkDto};
 
 use crate::extract::{Json, Path, Query};
 use crate::found::{Found, live};
-use crate::library::{Signed, SignedKind, Urls, check_signed, store_err};
+use crate::library::store_err;
+use crate::media::{Signed, SignedKind, Urls, check_signed};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
@@ -85,7 +86,7 @@ pub async fn artist_image(
     };
     match state.svc().library().portrait(&state.art, id, q.size).await {
         Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
-        Ok(None) => crate::library::no_picture("artist picture"),
+        Ok(None) => crate::media::no_picture("artist picture"),
         Err(e) => store_err(&e).into_response(),
     }
 }

@@ -30,7 +30,8 @@ use chorus_wire::discover::VersionList;
 use chorus_wire::library::Page;
 
 use crate::found::Found;
-use crate::library::{Paging, SignedKind, Urls, store_err};
+use crate::library::{Paging, store_err};
+use crate::media::{SignedKind, Urls};
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// Who is reading, as the catalogue answers them: their signed URLs and which rows they see.

@@ -18,29 +18,44 @@ function put<V>(map: Map<string, V>, key: string, value: V | undefined): void {
   else map.set(key, value);
 }
 
+/** Make `map` hold just `now`, touching only what differs: every heart on screen reads one entry. */
+function become<V>(map: Map<string, V>, now: ReadonlyMap<string, V>): void {
+  for (const key of [...map.keys()]) if (!now.has(key)) map.delete(key);
+  for (const [key, value] of now) if (map.get(key) !== value) map.set(key, value);
+}
+
+/** The kinds of mark, as the sync stream names their changes. */
+const MARKS = ["like", "rating", "star", "exclusion"] as const;
+export type Mark = (typeof MARKS)[number];
+
 class Marks {
   #feelings = new SvelteMap<string, Feeling>();
   #ratings = new SvelteMap<string, Stars>();
   #starred = new SvelteMap<string, true>();
   #hidden = new SvelteMap<string, true>();
 
-  async load(): Promise<void> {
-    const [likes, ratings, stars, hidden] = await Promise.all([
-      api.GET("/api/likes", { params: { query: { limit: 10_000 } } }),
-      api.GET("/api/ratings"),
-      api.GET("/api/stars"),
-      api.GET("/api/exclusions", { params: { query: { scope: "shuffle_radio" } } }),
-    ]);
-    this.#feelings.clear();
-    for (const l of must(likes)) {
-      if (l.recording !== null && l.recording !== undefined) this.#feelings.set(keyOf({ kind: "recording", id: l.recording }), l.feeling);
+  /** Read these kinds from the server (all of them at the start). */
+  async load(which: readonly Mark[] = MARKS): Promise<void> {
+    await Promise.all(which.map((m) => this.#read(m)));
+  }
+
+  async #read(mark: Mark): Promise<void> {
+    switch (mark) {
+      case "like": {
+        const likes = must(await api.GET("/api/likes", { params: { query: { limit: 10_000 } } }));
+        become(this.#feelings, new Map(likes.flatMap((l) => (l.recording === null || l.recording === undefined ? [] : [[keyOf({ kind: "recording", id: l.recording }), l.feeling] as const]))));
+        break;
+      }
+      case "rating":
+        become(this.#ratings, new Map(must(await api.GET("/api/ratings")).map((r) => [keyOf(r.target), r.stars] as const)));
+        break;
+      case "star":
+        become(this.#starred, new Map(must(await api.GET("/api/stars")).map((x) => [keyOf(x.target), true] as const)));
+        break;
+      case "exclusion":
+        become(this.#hidden, new Map(must(await api.GET("/api/exclusions", { params: { query: { scope: "shuffle_radio" } } })).map((h) => [keyOf(h.target), true] as const)));
+        break;
     }
-    this.#ratings.clear();
-    for (const r of must(ratings)) this.#ratings.set(keyOf(r.target), r.stars);
-    this.#starred.clear();
-    for (const s of must(stars)) this.#starred.set(keyOf(s.target), true);
-    this.#hidden.clear();
-    for (const h of must(hidden)) this.#hidden.set(keyOf(h.target), true);
   }
 
   loved = (t: Target): boolean => (t.kind === "recording" ? this.#feelings.get(keyOf(t)) === "love" : this.#starred.has(keyOf(t)));

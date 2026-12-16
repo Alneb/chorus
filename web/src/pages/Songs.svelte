@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from "../lib/api/client";
-  import { must, randomTracks, type Order, type Track } from "../lib/data";
+  import { around, everything, must, type Order, type Track } from "../lib/data";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import Icon from "../lib/ui/Icon.svelte";
@@ -39,8 +39,17 @@
     more();
   }
 
+  /** The whole list from this song on, not only the rows on the page. */
+  async function play(i: number): Promise<void> {
+    const song = tracks[i];
+    if (song === undefined) return;
+    const all = done || order === "random" ? undefined : await around(song.id, i, order);
+    if (all !== undefined) player.play({ kind: "library" }, all.tracks, all.at);
+    else player.play({ kind: "library" }, tracks.map((t) => t.id), i);
+  }
+
   async function shuffle(): Promise<void> {
-    player.play({ kind: "mix" }, (await randomTracks(500)).map((t) => t.id));
+    player.play({ kind: "mix" }, await everything());
   }
   more();
 </script>
@@ -49,7 +58,7 @@
   <button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={18} />Shuffle</button>
   <Sort {order} change={sortBy} />
 </LibraryHead>
-<SongTable {tracks} {more} columns={["cover", "album", "year", "format"]} play={(i) => { player.play({ kind: "library" }, tracks.map((t) => t.id), i); }} />
+<SongTable {tracks} {more} columns={["cover", "album", "year", "format"]} play={(i) => { notices.attempt(play(i)); }} />
 
 <style>
   .quiet {

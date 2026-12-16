@@ -70,7 +70,7 @@ copy, served as a file (Range, `Last-Modified`, `Cache-Control: public, max-age=
 
 - **Keys.** An embedded picture's entry is `e-<blake3 of the picture>`: the hash the scan
   recorded, so a hit needs no file opened, and two albums with the same picture share one entry.
-  A sidecar's entry is `s-<blake3 of path, size, mtime>`. A thumbnail is `<entry>-<edge>`.
+  A sidecar's entry is `s-<blake3 of path, size, mtime>`. A thumbnail is `<entry>-<edge>`. Thumbnails are WebP at quality 80, and so is a picture kept for something outside the library (at most 1000 px), when that is smaller. The library's own covers stay as they came. A downloaded song's file gets the largest picture its provider has (Google's up to 3000 px), asked for again at that moment.
 - **A changed file** gets a new picture hash at the next scan (or new size/mtime for a sidecar),
   so it names a new entry; the old one is no longer asked for and ages out.
 - **A removed file** is no longer in the store after the rescan, so it is no longer a candidate:

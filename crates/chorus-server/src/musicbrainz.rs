@@ -90,10 +90,16 @@ impl RecordingLookup for MbLookup {
     async fn recording(&self, mbid: Mbid<Recording>) -> Result<Option<MbRecording>, LookupError> {
         self.0.recording(mbid).await.map_err(lookup_error)
     }
+    async fn recordings(&self, mbids: &[Mbid<Recording>]) -> Result<Vec<MbRecording>, LookupError> {
+        self.0.recordings(mbids).await.map_err(lookup_error)
+    }
     async fn by_isrc(&self, isrc: &Isrc) -> Result<Vec<MbRecording>, LookupError> {
         self.0.by_isrc(isrc).await.map_err(lookup_error)
     }
 }
+
+/// A little longer than the client leaves a busy MusicBrainz alone.
+const WHEN_BUSY: Duration = Duration::from_secs(130);
 
 /// The background sweep of `chorusd serve`: at start, every `every`, and whenever `scrobbles`'
 /// MusicBrainz wake is notified.
@@ -104,6 +110,11 @@ pub fn resolving(scrobbles: &Scrobbles, lookup: MbLookup, every: Duration) -> Sw
         let (store, lookup) = (store.clone(), lookup.clone());
         async move {
             match sweep(&store, lookup.as_ref(), NETWORK_PER_PASS).await {
+                // MusicBrainz was busy: on again once it has been left alone, not at the next period.
+                Ok(r) if r.stopped.is_some() && r.looked_up > 0 => {
+                    tokio::time::sleep(WHEN_BUSY).await;
+                    true
+                }
                 Ok(r) => r.is_full(NETWORK_PER_PASS),
                 Err(e) => {
                     warn!(error = %e, "MusicBrainz sweep failed; trying again next time");

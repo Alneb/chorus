@@ -5,20 +5,23 @@
 //! 2. [`judge_release`] judges one record. **Sure** needs an id (the MBID in our tags, or ISRCs on
 //!    at least half our tracks), or the album title, the artists and **every one of our tracks**
 //!    agreeing in title and length, however few they are (owner, 2026-12-15: "1 of 1 songs agree" is
-//!    no question). Short of that it is a question, and only when the titles agree or enough tracks
-//!    do ([`PROOF_TRACKS`]): one song on an album of another name says nothing about ours.
+//!    no question). Equal titles are also sure with the artists (or a guest more) and **half** our
+//!    tracks agreeing, or with one shared id (owner, 2026-12-16: decide when several signs agree): a
+//!    bonus track or another mix of one song doesn't make it another album, and only the tracks that
+//!    agree are linked. Short of that it is a question, and only when the titles agree or enough
+//!    tracks do ([`PROOF_TRACKS`]): one song on an album of another name says nothing about ours.
 //! 3. [`decide`] looks at all judged records together, because MusicBrainz lists an album once per
 //!    edition: the sure ones name the **album** (release group) and the recordings; the edition is
 //!    chosen only when something tells editions apart (our MBID, a barcode, the exact date).
-//!    Two albums both sure (a single and the album it is on) are a question unless one of them has
-//!    exactly our tracks.
+//!    Of two albums both sure, the one more of our tracks agree with; then the one with exactly our
+//!    tracks; then the only one that is a plain album (not a single, not a collection). Else a question.
 
 use std::collections::BTreeSet;
 
 use super::{ArtistAgreement, Evidence, Features, Judgement, LengthFit, LengthProfile, Purpose, Verdict};
 use crate::aliases::AliasBook;
 use crate::lookup::{Query, Record, Related};
-use crate::model::{Facts, FieldId, RecordRef, ReleaseField};
+use crate::model::{Facts, FieldId, RecordRef, ReleaseField, ReleaseGroupField};
 use crate::normal::{RecordingVersion, Title, fold};
 
 /// This many tracks agreeing make an album of **another** name worth a question: two different
@@ -210,6 +213,12 @@ pub fn judge_release(query: &Query, record: &Record, book: &AliasBook) -> Judged
         Verdict::Merge { confidence: 0.98 }
     } else if named && alignment.is_full() {
         Verdict::Merge { confidence: if agreeing >= PROOF_TRACKS { 0.95 } else { 0.9 } }
+    } else if titled
+        && ((same_artists && (by_id > 0 || (tagged && agreeing > 0)))
+            || half(by_id)
+            || (live(&ours) == live(&theirs) && (same_artists || artists == ArtistAgreement::Subset) && half(agreeing)))
+    {
+        Verdict::Merge { confidence: 0.88 }
     } else if tagged
         || (named && half(alignment.pairs.len()))
         || (half(agreeing) && (titled || (half(by_id) && agreeing >= PROOF_TRACKS)))
@@ -265,6 +274,13 @@ pub enum Decision {
     NoMatch,
 }
 
+/// An album, and neither a collection, a concert nor any other special kind.
+fn is_plain_album(r: &Record) -> bool {
+    let said = |f| r.values(FieldId::ReleaseGroup(f));
+    said(ReleaseGroupField::PrimaryType).next() == Some("album")
+        && said(ReleaseGroupField::SecondaryType).next().is_none()
+}
+
 /// The decision over every judged record (module docs, step 3).
 pub fn decide(query: &Query, records: &[Record], judged: &[Judged]) -> Decision {
     let mut sure: Vec<usize> = (0..judged.len()).filter(|i| judged[*i].is_sure()).collect();
@@ -276,10 +292,15 @@ pub fn decide(query: &Query, records: &[Record], judged: &[Judged]) -> Decision 
     let groups =
         |of: &[usize]| of.iter().filter_map(group_of).map(|g| g.external_id().to_owned()).collect::<BTreeSet<_>>();
     if groups(&sure).len() > 1 {
+        let most = sure.iter().map(|i| judged[*i].alignment.agreeing()).max().unwrap_or_default();
+        sure.retain(|i| judged[*i].alignment.agreeing() == most);
         // The single or the album it is on: the one with exactly our tracks, if only one has.
         let exact: Vec<usize> = sure.iter().copied().filter(|i| judged[*i].alignment.is_exact()).collect();
+        let plain: Vec<usize> = sure.iter().copied().filter(|i| is_plain_album(&records[*i])).collect();
         if groups(&exact).len() == 1 {
             sure = exact;
+        } else if groups(&plain).len() == 1 {
+            sure = plain;
         }
     }
     if let (1, Some(group)) = (groups(&sure).len(), sure.iter().find_map(group_of)) {
@@ -444,11 +465,26 @@ mod tests {
 
     /// King Crimson's Red: the same titles, lengths of another mix.
     #[test]
-    fn other_lengths_are_never_sure() {
+    fn a_song_of_another_length_is_not_linked_to_the_album_it_is_on() {
         let ours = vec![track(1, "Red", 388), track(2, "Fallen Angel", 360), track(3, "One More Red Nightmare", 427)];
         let theirs = vec![track(1, "Red", 375), track(2, "Fallen Angel", 360), track(3, "One More Red Nightmare", 427)];
         let q = query("Red", "King Crimson", ours);
-        assert!(matches!(run(&q, &[record("r", "g", "Red", "King Crimson", theirs)]), Decision::Review(_)));
+        let Decision::Sure(m) = run(&q, &[record("r", "g", "Red", "King Crimson", theirs.clone())]) else { panic!() };
+        assert_eq!(m.recordings.iter().map(|r| r.ours).collect::<Vec<_>>(), [1, 2], "the album, not that song");
+        let other = vec![track(1, "Red", 300), track(2, "Fallen Angel", 300), theirs[2].clone()];
+        let asked = run(&q, &[record("r", "g", "Red", "King Crimson", other)]);
+        assert!(matches!(asked, Decision::Review(_) | Decision::NoMatch), "one of three is too few");
+    }
+
+    /// Tidy up, 2026-12-16: "Devil Trigger" by Casey Edwards is MusicBrainz's "Casey Edwards feat. …".
+    #[test]
+    fn a_guest_more_or_a_shared_code_is_the_same_album() {
+        let q = query("Four", "A", vec![track(1, "Four", 200), track(2, "Four (Demo)", 190)]);
+        let guest = record("r", "g", "Four", "A feat. B", vec![track(1, "Four", 200)]);
+        assert!(matches!(run(&q, &[guest]), Decision::Sure(_)));
+        let coded = query("Four", "A", vec![with_isrc(track(1, "Four", 200), "X")]);
+        let band = record("r", "g", "Four", "The A Experience", vec![with_isrc(track(1, "Four", 200), "X")]);
+        assert!(matches!(run(&coded, &[band]), Decision::Sure(_)));
     }
 
     /// Tidy up asked "1 of 1 songs agree, 80 % sure" (owner, 2026-12-15: "super van vacation"). The

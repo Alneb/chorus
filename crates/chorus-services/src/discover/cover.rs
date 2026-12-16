@@ -213,13 +213,27 @@ async fn fetch(store: &Store, art: &ArtCache, release: Id<Release>, cover: &Cove
     }
     let bytes = cover.fetch().await.map_err(|e| e.message)?;
     let kept = art.keep(&bytes).await.ok_or("not a picture")?;
-    let picture =
-        NewPicture { hash: kept.hash, mime: kept.mime, size: kept.size, page: None, credit: None, licence: None };
+    // Where it is from: a download asks there again, for the largest ([`best`]).
+    let page = Some(cover.address().to_owned());
+    let picture = NewPicture { hash: kept.hash, mime: kept.mime, size: kept.size, page, credit: None, licence: None };
     crate::services::write(store, async |tx| {
         tx.put_picture(PictureOf::Release(release), source(cover.from), &picture).await
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// `release`'s cover as large as its provider has it, when the cover it shows is a provider's: for a
+/// song's file. `None`: it isn't, or the provider doesn't answer (the cover it shows serves).
+pub async fn best(store: &Store, art: &ArtCache, release: Id<Release>) -> Option<Vec<u8>> {
+    if !art::sources(store, art, release).await.ok()?.is_empty() {
+        return None;
+    }
+    let of = store.release_pictures(release).await.ok()?.into_iter().next()?;
+    let from = ProviderId::ALL.iter().copied().find(|p| source(*p) == of.source)?;
+    let bytes = CoverUrl::parse(of.page.as_deref()?, from)?.best().fetch().await;
+    let bytes = bytes.map_err(|e| debug!(error = %e.message, "the largest cover can't be had")).ok()?;
+    art::mime_of(&bytes).map(|_| bytes)
 }
 
 #[cfg(test)]

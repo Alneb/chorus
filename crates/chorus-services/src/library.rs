@@ -124,6 +124,18 @@ impl Library<'_> {
         size: usize,
         seed: Option<Seed>,
     ) -> Result<Mix> {
+        let (order, ids) = self.shuffled(user, (years, genre), size, seed).await?;
+        Ok(Mix { algorithm: order.0, seed: order.1, tracks: self.store.track_rows(&ids).await? })
+    }
+
+    /// Which songs a mix picks, in its order: the shuffler and seed, then the tracks.
+    async fn shuffled(
+        &self,
+        user: UserId,
+        (years, genre): (Years, Option<Id<Genre>>),
+        size: usize,
+        seed: Option<Seed>,
+    ) -> Result<((Algorithm, Seed), Vec<i64>)> {
         let algorithm = self.store.user_settings(user).await?.shuffle_algorithm;
         let seed = seed.unwrap_or_else(fresh_seed);
         let entries: Vec<shuffle::Entry<i64, i64>> = self
@@ -140,8 +152,21 @@ impl Library<'_> {
                 weight: c.taste.weight(),
             })
             .collect();
-        let ids = shuffle::mix(&entries, size, algorithm, seed);
-        Ok(Mix { algorithm, seed, tracks: self.store.track_rows(&ids).await? })
+        Ok(((algorithm, seed), shuffle::mix(&entries, size, algorithm, seed)))
+    }
+
+    /// The whole library (or one genre of it) in a mix's order, by public id: as many songs as a
+    /// queue holds.
+    pub async fn shuffled_uids(
+        &self,
+        user: UserId,
+        of: (Years, Option<Id<Genre>>),
+        seed: Option<Seed>,
+    ) -> Result<(Algorithm, Seed, Vec<Uid<Track>>)> {
+        let ((algorithm, seed), ids) = self.shuffled(user, of, chorus_domain::queue::MAX_ENTRIES, seed).await?;
+        let ids: Vec<Id<Track>> = ids.into_iter().map(Id::from_raw).collect();
+        let names = self.store.uids_of(&ids).await?;
+        Ok((algorithm, seed, ids.iter().filter_map(|id| names.get(id).copied()).collect()))
     }
 
     /// `track`'s waveform (`transcode::waveform`); empty for a stream, and for a file ffmpeg can't read.

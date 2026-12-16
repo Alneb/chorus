@@ -89,6 +89,7 @@ web. For the sync the server sends two messages:
   harmless and keeps the push check to one indexed query.
 - **Coalescing:** after a commit the server waits 200 ms before pushing, so a scan's burst of
   batch commits makes one push. `watch` also coalesces by nature.
+- **In the web UI** (`live.svelte.ts`, `staleness.ts`): only the kept answers that show a changed id are asked again; lists too, unless only files changed. A hidden tab asks nothing until it is looked at, then once per kind. Marks are read per kind (a heart elsewhere reads the likes, not all four lists). Reads go eight at a time, and one refused with 429 waits and goes again (`api/patient.ts`).
 - **Files in the background:** when only `assets` changes wait (a loudness run commits one every
   second or so for hours), the first is pushed at once and then at most one every 10 s. Any other
   change still goes at once and takes the waiting ones along.

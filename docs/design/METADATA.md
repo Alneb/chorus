@@ -446,8 +446,8 @@ one album). It is stored as JSON with every decision (`event.features`, `review_
 
 | Purpose | Today's judge, kept as its policy | Sure when | Review when |
 |---|---|---|---|
-| `MergeOwned` (two library recordings) | `identity::judge_recordings` | shared MBID or ISRC; or same artists + core + version within 2 s (with the owner's different-ISRC rule) | within 5 s or a length unknown |
-| `GroupEditions` | `identity::judge_groups` | shared release-group MBID; or same album artists + core + (shared recordings or edition word) | a lone "(Live)", two plain equal titles |
+| `MergeOwned` (two library recordings) | `identity::judge_recordings` | shared MBID or ISRC; or same artists + core + version within 2 s (with the owner's different-ISRC rule), or within 5 s on an album of one name or beside a lone single | within 5 s on other albums |
+| `GroupEditions` | `identity::judge_groups` | shared release-group MBID; or same album artists + core + (shared recordings or edition word); another version without either is another album | two plain equal titles |
 | `LinkSource(source)` (a library entity to MusicBrainz, the catalogue, …) | new for releases (MD1); `best_match` for recordings | id match (MBID in tags, ISRC set, UPC), or release alignment (track count, per-track lengths under the Own profile, titles) with no conflict | text-only, one conflict, or several candidates close together |
 | `LinkListen` | resolver v1 + `matching::score` | MBID, unique ISRC, exactly one text match; MusicBrainz hit ≥ 0.85 with a good class | — (unlinked keys are listed, not reviewed) |
 | `PickStream` (play) | `stream_match`, profile `Stream` | ≥ 0.92 with no conflict | — (the best row plays, marked; a wrong pick is one tap to fix) |

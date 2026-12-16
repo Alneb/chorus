@@ -6,12 +6,14 @@
 // the app the core sends each request with the device key instead (../app.ts).
 import createClient from "openapi-fetch";
 import { appFetch, inApp } from "../app";
+import { batched } from "./batch";
+import { patient } from "./patient";
 import type { components, paths } from "./schema";
 
 export type Schemas = components["schemas"];
 
 /** `api.GET("/api/library/albums/{id}", { params: { path: { id } } })` and so on. */
-export const api = createClient<paths>(inApp ? { fetch: appFetch } : { credentials: "same-origin" });
+export const api = createClient<paths>(inApp ? { fetch: batched(patient(appFetch)) } : { credentials: "same-origin", fetch: batched(patient((request) => fetch(request))) });
 
 /** One frame from `/api/events` (server → client). */
 export type Push = Schemas["Push"];

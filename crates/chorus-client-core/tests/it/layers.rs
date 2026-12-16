@@ -63,6 +63,8 @@ const EXEMPT: &[(&str, &str)] = &[
     ("cover", "a signed image URL the UI fetches"),
     ("found_cover", "a signed image URL the UI fetches"),
     ("artist_image", "a signed image URL the UI fetches"),
+    // The page's reads, bundled by the page itself (web/src/lib/api/patient.ts) and passed on as they are.
+    ("batch", "the web UI bundles its own reads; the app's bridge passes them through"),
     // A WebSocket: chorus_client_core::connect holds it (tests/connect.rs).
     ("events", "the event socket, opened by the Connect client"),
 ];
@@ -229,6 +231,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.track_waveform(track).await);
     seen.note(&api.library_stats().await);
     seen.note(&api.random_tracks(5, None, Some(1)).await);
+    seen.note(&api.shuffled(None).await);
+    seen.note(&api.track_ids("name", 0).await);
     seen.note(&api.genres().await);
     seen.note(&api.genre_tracks(fake.cast(), 0, 10).await);
     seen.note(&api.genre_albums(fake.cast(), 0, 10).await);

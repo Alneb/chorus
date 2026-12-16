@@ -5828,7 +5828,7 @@
           {
             "name": "size",
             "in": "query",
-            "description": "How many tracks; default 50, capped at 500.",
+            "description": "How many tracks; `random-tracks`: default 50, capped at 500; `shuffled`: all that fit a queue.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -6966,6 +6966,107 @@
           {
             "device_key": [
               "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/shuffled": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The whole library shuffled for the caller, as ids: the mix of `random-tracks` without its limit\nand without the songs' details, for a queue that goes on as long as the library. `size` caps it.",
+        "operationId": "shuffled",
+        "parameters": [
+          {
+            "name": "size",
+            "in": "query",
+            "description": "How many tracks; `random-tracks`: default 50, capped at 500; `shuffled`: all that fit a queue.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "from_year",
+            "in": "query",
+            "description": "Only releases from this year on (undated ones are left out when a year is given).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "to_year",
+            "in": "query",
+            "description": "Only releases up to this year.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "description": "Only songs of this genre (an id of `GET /api/genres`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GenreUid"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "description": "Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shuffled"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
             ]
           },
           {
@@ -25056,6 +25157,30 @@
               "format": "int32",
               "minimum": 0
             }
+          }
+        }
+      },
+      "Shuffled": {
+        "type": "object",
+        "description": "The whole library shuffled (`GET /api/library/shuffled`): like [`RandomTracks`], but only which\nsongs, so that a queue can hold all of them.",
+        "required": [
+          "algorithm",
+          "seed",
+          "tracks"
+        ],
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/Algorithm"
+          },
+          "seed": {
+            "$ref": "#/components/schemas/Seed"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            },
+            "description": "In the order they play; at most as many as a queue holds."
           }
         }
       },

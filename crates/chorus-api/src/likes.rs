@@ -25,7 +25,7 @@ use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, uid_map};
-use crate::library::Urls;
+use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::song::Songs;
 use crate::{ApiError, ApiState, Authed, ErrorBody};

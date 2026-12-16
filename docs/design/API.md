@@ -15,6 +15,9 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `GET /api/genres/{id}/tracks`, `/albums` | library | a genre's songs or albums, paged (`offset`, `limit`) |
 | `GET /api/library/artists/{id}/info`, `GET /api/library/release-groups/{id}/info` | library | the text, links and (artists) portrait the metadata sources gave, each with its source ([ARTIST-INFO](ARTIST-INFO.md)) |
 | `GET /artist-image/{id}?s&exp&sig` | signed | the portrait that `info` gives the URL of; `size` as for `/cover` |
+| `GET /api/library/shuffled?size&from_year&to_year&genre&seed` | library | `{algorithm, seed, tracks: [id]}`: the same mix over the whole library, ids only, as long as a queue can be (10,000) |
+| `GET /api/library/track-ids?order&offset` | library | `{tracks: [id]}`: the library in one order as ids, for a queue longer than the rows a page has read |
+| `POST /api/batch` `{"get": ["/api/…", …]}` | library | many reads at once: up to 64 paths of this API, each answered exactly as if asked alone (its own scope, status and body). `application/x-ndjson`, one `{i, status, body}` line per path, each sent when it is ready, in any order. Media, the event socket and another batch are refused per line. The web UI bundles every page's reads this way, so a gate that counts requests sees one |
 | `GET /api/library/random-tracks?size&from_year&to_year&genre&seed` | library | `{algorithm, seed, items: [TrackDto]}`: a random mix by the caller's shuffler (Settings; spread by default) over the library, `size` default 50, at most 500; never a song hidden from shuffle, never a hated one when weighted; `seed` repeats a mix while the library is unchanged [G-246] |
 | `GET /api/library/tracks/{id}` | library | `TrackDto` (carries its `recording` id since M3: likes and `Recording`/`Assets` changes name recordings) |
 | `GET /api/search?q&limit` | library | `{artists, albums, tracks}` (FTS5: word prefixes, accents ignored) |

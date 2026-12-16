@@ -117,6 +117,25 @@ pub struct RandomTracks {
     pub items: Vec<TrackDto>,
 }
 
+/// The whole library shuffled (`GET /api/library/shuffled`): like [`RandomTracks`], but only which
+/// songs, so that a queue can hold all of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Shuffled {
+    pub algorithm: Algorithm,
+    pub seed: Seed,
+    /// In the order they play; at most as many as a queue holds.
+    pub tracks: Vec<TrackUid>,
+}
+
+/// A list of the library as ids only (`GET /api/library/track-ids`): what a queue needs of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TrackIds {
+    /// At most as many as a queue holds.
+    pub tracks: Vec<TrackUid>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Page<T> {

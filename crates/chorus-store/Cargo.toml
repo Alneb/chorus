@@ -17,6 +17,8 @@ thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+# The level sqlx reports slow statements at.
+log = "0.4"
 uuid.workspace = true
 # Kept source records (packed.rs); already in the tree through zip and lofty.
 flate2 = "1"

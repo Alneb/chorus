@@ -37,6 +37,11 @@
       (e) => {
         // OIDC modes: no chorus login page, straight to the identity provider; but not right
         // after signing out, or the provider's still-open session signs the person back in.
+        if (inApp && (e.kind === "redirect" || e.kind === "password-form")) {
+          // The server no longer takes this app's key: the app's own sign-in, not a browser's.
+          appSignIn = true;
+          return;
+        }
         if (e.kind === "redirect" && window.location.pathname !== SIGNED_OUT) window.location.assign(e.to);
         entry = e;
       },
@@ -64,6 +69,9 @@
     {:else}
       <p role="alert">{entry.message}</p>
       <button type="button" class="quiet" onclick={() => { window.location.reload(); }}>Try again</button>
+      {#if inApp}
+        <button type="button" class="quiet" onclick={() => { appSignIn = true; }}>Sign in again</button>
+      {/if}
     {/if}
   </SignInFrame>
 {/if}

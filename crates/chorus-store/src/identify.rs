@@ -19,7 +19,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chorus_domain::curation::ReviewKind;
 use chorus_domain::release::{PrimaryType, SecondaryType};
-use chorus_domain::title::{Title, mentions_remaster};
+use chorus_domain::title::{Title, album_key, mentions_remaster};
 use chorus_metadata::rules::{
     self as identity, AlbumSays, Evidence, GroupFacts, HeardOn, Placement, RecordingFacts, Verdict,
 };
@@ -357,6 +357,7 @@ impl WriteTx {
                         .map(|a| Placement { release: a.release, at: a.number.map(|n| (a.disc, n)) })
                         .collect(),
                     heard_on: HeardOn::of(&says),
+                    albums: albums.iter().filter_map(|a| a.title.as_deref()).map(album_key).collect(),
                     remastered: [r.title.as_deref(), r.release_titles.as_deref()]
                         .into_iter()
                         .flatten()

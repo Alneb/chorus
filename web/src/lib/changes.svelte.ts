@@ -16,7 +16,9 @@ class Changes {
 
   /** The same for what the server told: somebody else, or its own work in the background. */
   heard(kind: "library" | "playlists" | "history", changed: Changed = EVERYTHING): void {
-    forget(kind, changed);
+    const dropped = forget(kind, changed);
+    // Songs measured in the background concern a page only when it shows one of them.
+    if (!changed.all && changed.files === true && !dropped) return;
     this[kind]++;
   }
 }

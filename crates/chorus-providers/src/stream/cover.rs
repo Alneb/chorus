@@ -56,6 +56,15 @@ impl CoverUrl {
         Self { url, from: self.from }
     }
 
+    /// The same picture as large as its server has it, to put into a music file: up to 3000 px, less
+    /// compressed. Bandcamp's usual size is kept (its originals can weigh more than the song).
+    #[must_use]
+    pub fn best(&self) -> Self {
+        let best = self.url.as_str().rsplit_once("=w1000-h1000").map(|(of, _)| format!("{of}=w3000-h3000-l98-rj"));
+        let url = best.and_then(|u| Url::parse(&u).ok()).unwrap_or_else(|| self.url.clone());
+        Self { url, from: self.from }
+    }
+
     pub async fn fetch(&self) -> Result<Vec<u8>, ProviderError> {
         const WHAT: &str = "the cover";
         let got = pictures_client()?.get(self.url.clone()).send().await;
@@ -112,6 +121,12 @@ mod tests {
         );
         let album = CoverUrl::parse("https://f4.bcbits.com/img/a3001_10.jpg", ProviderId::Bandcamp).unwrap();
         assert_eq!(album.at(256).url.as_str(), "https://f4.bcbits.com/img/a3001_2.jpg");
+        let best = |url: &str| CoverUrl::parse(url, ProviderId::YtMusic).unwrap().best().address().to_owned();
+        assert_eq!(
+            best("https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"),
+            "https://yt3.googleusercontent.com/abc=w3000-h3000-l98-rj"
+        );
+        assert_eq!(best("https://i.ytimg.com/vi/x/hq720.jpg"), "https://i.ytimg.com/vi/x/hq720.jpg");
         assert_eq!(small("https://i.ytimg.com/vi/x/hq720.jpg"), "https://i.ytimg.com/vi/x/hq720.jpg");
         assert_eq!(of("https://i.ytimg.com/vi/x/hq720.jpg").as_deref(), Some("https://i.ytimg.com/vi/x/hq720.jpg"));
         for no in [

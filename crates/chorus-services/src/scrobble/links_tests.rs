@@ -57,6 +57,13 @@ impl RecordingLookup for FakeMb {
     ) -> Result<Option<MbRecording>, LookupError> {
         self.answer(format!("recording {mbid}"), self.hits.iter().find(|h| h.mbid == mbid).cloned())
     }
+    async fn recordings(
+        &self,
+        mbids: &[Mbid<chorus_domain::entity::Recording>],
+    ) -> Result<Vec<MbRecording>, LookupError> {
+        let found = self.hits.iter().filter(|h| mbids.contains(&h.mbid)).cloned().collect();
+        self.answer(format!("recordings {}", mbids.len()), found)
+    }
     async fn by_isrc(&self, isrc: &Isrc) -> Result<Vec<MbRecording>, LookupError> {
         self.answer(
             format!("isrc {}", isrc.as_str()),
@@ -116,6 +123,27 @@ async fn listen(w: &World, at: i64, artist: &str, title: &str, secs: Option<u64>
     };
     w.s.submit(&[l]).await.unwrap();
     text
+}
+
+/// 1,849 of the owner's unlinked songs came with an MBID (2026-12-16), asked about one by one.
+#[tokio::test]
+async fn texts_with_an_mbid_are_asked_about_together() {
+    let w = world().await;
+    let submit = async |at: i64, title: &str, mbid: &str| {
+        let mut text = ListenText::new("Someone", title, None).unwrap();
+        text.recording_mbid = Some(Mbid::parse(mbid).unwrap());
+        let origin = ListenOrigin::External { client: w.pano };
+        let l = NewListen { user: w.user, at: UnixMs(at), text, origin, recording: None };
+        w.s.submit(&[l]).await.unwrap();
+    };
+    let unknown = "0b0e2a4c-1111-4222-8333-944455556666";
+    submit(1_700_000_000_000, "First", ARCHANGEL_MBID).await;
+    submit(1_700_000_100_000, "Second", unknown).await;
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Someone", "First", 200, None)]);
+    let r = sweep_user(w.s.store(), &mb, w.user, 10).await.unwrap();
+    assert_eq!((r.looked_up, r.matched, r.no_match), (2, 1, 1));
+    let calls = mb.calls();
+    assert_eq!(calls[..2], ["recordings 2".to_owned(), format!("recording {unknown}")], "the missing one by itself");
 }
 
 #[tokio::test]
