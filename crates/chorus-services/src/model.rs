@@ -37,6 +37,6 @@ pub use chorus_store::{
     Relinked, SinkSummary, StatsQuery, StatsStep, StoredLike, StoredListen,
 };
 // queue and sync
-pub use chorus_store::{ChangeEntry, QueueRefusal, StoredQueue};
+pub use chorus_store::{ChangeEntry, QueueRefusal, StoredQueue, Waiting};
 // lyrics
 pub use chorus_store::StoredLyrics;

@@ -89,6 +89,9 @@ web. For the sync the server sends two messages:
   harmless and keeps the push check to one indexed query.
 - **Coalescing:** after a commit the server waits 200 ms before pushing, so a scan's burst of
   batch commits makes one push. `watch` also coalesces by nature.
+- **Files in the background:** when only `assets` changes wait (a loudness run commits one every
+  second or so for hours), the first is pushed at once and then at most one every 10 s. Any other
+  change still goes at once and takes the waiting ones along.
 - **Re-authentication:** the upgrade request's credentials are re-checked on every push and at
   least every 60 s. A revoked device, a logged-out or expired session, a different user or a lost
   scope closes the socket with **close code 4401** ("credentials no longer valid"). The test

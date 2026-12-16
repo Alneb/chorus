@@ -134,7 +134,7 @@ pub use scrobble::{
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use suggestion::{Suggestion, SuggestionKind};
-pub use sync::{ChangeEntry, SyncWindow};
+pub use sync::{ChangeEntry, SyncWindow, Waiting};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use write::WriteTx;

@@ -433,7 +433,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         tx.download_done(song).await.unwrap();
         tx.commit().await.unwrap();
-        assert!(store.has_changes_since(me, before).await.unwrap(), "synced clients are told");
+        assert_ne!(store.waiting_since(me, before).await.unwrap(), crate::Waiting::Nothing, "synced clients are told");
         let downloaded = (copy, "download".to_owned(), Some("bandcamp".to_owned()), "download".to_owned());
         assert_eq!(origin().await, downloaded);
         let mut tx = store.write().await.unwrap();
