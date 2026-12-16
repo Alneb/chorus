@@ -144,6 +144,19 @@ impl Catalogue {
         Ok(albums)
     }
 
+    /// The tracks this artist leads, the most popular first. Chosen before anything else of them is
+    /// read: 0.4 s for Bach's 20,000, and most have a tenth of that (2026-12-16).
+    async fn songs_of(&self, artist: &str, limit: usize) -> Result<Vec<Document>, SourceError> {
+        let tail = format!(
+            "WHERE t.rowid IN (
+               SELECT o.rowid FROM track o WHERE o.rowid IN (SELECT track FROM track_artist WHERE position = 0
+                   AND artist = (SELECT rowid FROM artist WHERE sp_id = ?) LIMIT {HUGE_ARTIST})
+               ORDER BY o.popularity DESC, o.rowid LIMIT {limit})
+             ORDER BY t.popularity DESC, t.rowid"
+        );
+        self.by_spotify_id(&tail, artist).await
+    }
+
     /// The artists credited on the same tracks as this one, the most shared first; `None` when the
     /// file doesn't have the artist.
     async fn shared_songs(&self, artist: &str) -> Result<Option<SharedSongs>, SourceError> {
@@ -400,6 +413,14 @@ impl MetadataSource for Catalogue {
         // Read from one track each: no list of tracks, and nothing to keep.
         let partial = |r: Record| Record { tracks: Vec::new(), payload: String::new(), ..r };
         Ok(albums.into_iter().take(limit).filter_map(|d| album_record(vec![d])).map(partial).collect())
+    }
+
+    async fn best_known(&self, artist: &RecordRef, limit: usize) -> Result<Vec<Record>, SourceError> {
+        if artist.kind != RecordKind::Artist {
+            return Err(refused(format!("a {} has no songs people know", artist.kind)));
+        }
+        let songs = self.songs_of(artist.external_id(), limit).await?;
+        Ok(songs.into_iter().filter_map(Document::record).collect())
     }
 
     async fn candidates(&self, query: &Query, limit: usize) -> Result<Vec<Record>, SourceError> {

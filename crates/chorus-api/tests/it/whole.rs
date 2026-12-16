@@ -64,7 +64,7 @@ impl World {
             target: ArtistRef::parse(ProviderId::YtMusic, "UCburial0000000000000000").unwrap(),
             name: "Burial".into(),
             thumbnail: None,
-            songs: Vec::new(),
+            songs: canned.rows.clone(),
             albums: page_of_burial.iter().map(row).collect(),
             singles: Vec::new(),
             related: Vec::new(),
@@ -242,6 +242,28 @@ async fn a_providers_page_lists_an_artists_other_albums_unless_it_is_a_namesake(
     };
     assert_eq!(titles(&[("MPREb_untrue01", "Untrue"), ("MPREb_antidawn1", "Antidawn")]).await, ["Antidawn", "Untrue"]);
     assert_eq!(titles(&[("MPREb_hunger001", "Hunger")]).await, ["Untrue"], "another Burial");
+}
+
+#[tokio::test]
+async fn an_artists_best_known_songs_play_what_is_here() {
+    let w = World::with(None, &[("MPREb_untrue01", "Untrue")]).await;
+    let artists = w.call("GET", "/api/library/artists", None).await;
+    let id = artists["items"][0]["id"].as_str().unwrap();
+    let known = w.call("GET", &format!("/api/discover/artist/songs?at=chorus:{id}"), None).await;
+    let plays = |v: &Value| -> Vec<String> {
+        let songs = v["songs"].as_array().unwrap().iter();
+        songs.map(|t| format!("{}: {}", t["title"].as_str().unwrap(), t["play"]["kind"].as_str().unwrap())).collect()
+    };
+    assert_eq!(plays(&known), ["Archangel: ours", "Raver: hit"], "ours by its title: {known}");
+    assert_eq!(known["list_from"], json!("ytmusic"));
+    let page = w.call("GET", "/api/discover/artist/songs?at=ytmusic:UCburial0000000000000000", None).await;
+    assert_eq!(plays(&page), ["Archangel: hit", "Raver: hit"], "a page of nobody here: {page}");
+
+    let nobody = World::new(false).await;
+    let artists = nobody.call("GET", "/api/library/artists", None).await;
+    let id = artists["items"][0]["id"].as_str().unwrap();
+    let known = nobody.call("GET", &format!("/api/discover/artist/songs?at=chorus:{id}"), None).await;
+    assert_eq!(known["songs"], json!([]), "nobody can tell");
 }
 
 /// A provider's artist opens chorus's own page of that name (owner, 2026-12-14): the library's when it

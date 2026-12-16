@@ -622,6 +622,20 @@ impl Store {
             .collect())
     }
 
+    /// An artist's songs here by their titles as printed, those with a file first.
+    pub async fn song_titles(&self, artist: chorus_domain::id::ArtistId) -> Result<Vec<(Id<Recording>, String)>> {
+        let artist = artist.raw();
+        let rows = sqlx::query!(
+            r#"SELECT r.id AS "recording!: i64", t.title FROM recording r JOIN track t ON t.recording_id = r.id
+               WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = ?)
+               ORDER BY r.owned DESC, r.id, t.id"#,
+            artist
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(|r| (Id::from_raw(r.recording), r.title)).collect())
+    }
+
     /// The track a stream is filed on.
     pub async fn track_of_stream(&self, stream: &StreamRef) -> Result<Option<Id<Track>>> {
         let mut conn = self.reader().acquire().await?;

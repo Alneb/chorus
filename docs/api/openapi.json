@@ -3619,6 +3619,75 @@
         ]
       }
     },
+    "/api/discover/artist/songs": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "The songs an artist is known for, the best known first: the catalogue file's most popular, else\nthose on a stream provider's page of them. Each says how it plays.",
+        "operationId": "discover_artist_songs",
+        "parameters": [
+          {
+            "name": "at",
+            "in": "query",
+            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.\nAn artist also by `name:<artist name>`: the one page of that name, whoever has their music.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistSongsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the provider or source can't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/artists/{id}/related": {
       "get": {
         "tags": [
@@ -14721,6 +14790,27 @@
           "is_person",
           "spin_off"
         ]
+      },
+      "ArtistSongsDto": {
+        "type": "object",
+        "description": "`GET /api/discover/artist/songs`: what people know an artist by, the best known first.",
+        "required": [
+          "songs",
+          "list_from"
+        ],
+        "properties": {
+          "list_from": {
+            "type": "string",
+            "description": "As [`FullAlbumDto::list_from`]."
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FullTrackDto"
+            },
+            "description": "At most ten. Empty: nobody can tell."
+          }
+        }
       },
       "ArtistUid": {
         "type": "string",

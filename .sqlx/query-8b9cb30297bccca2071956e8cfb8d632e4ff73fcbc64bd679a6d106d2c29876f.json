@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"recording!: i64\", t.title FROM recording r JOIN track t ON t.recording_id = r.id\n               WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = ?)\n               ORDER BY r.owned DESC, r.id, t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "recording!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "8b9cb30297bccca2071956e8cfb8d632e4ff73fcbc64bd679a6d106d2c29876f"
+}

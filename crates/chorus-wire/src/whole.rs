@@ -115,6 +115,16 @@ pub struct FullArtistDto {
     pub complete: bool,
 }
 
+/// `GET /api/discover/artist/songs`: what people know an artist by, the best known first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ArtistSongsDto {
+    /// At most ten. Empty: nobody can tell.
+    pub songs: Vec<FullTrackDto>,
+    /// As [`FullAlbumDto::list_from`].
+    pub list_from: String,
+}
+
 /// `POST /api/discover/find`: the `id` of a song that plays with `find`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

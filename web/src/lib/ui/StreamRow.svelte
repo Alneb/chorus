@@ -33,12 +33,14 @@
     placed?: Track | undefined;
     /** Its number on the album, shown in place of the picture (an album's rows share one). */
     number?: number | null | undefined;
+    /** Its place in a list, shown before the picture. */
+    rank?: number;
     /** Plays it (the album from here on); without it, the song alone plays. */
     start?: (t: Track) => void;
     /** It is the best guess: a “?” says so, and shows what else it could be. */
     doubt?: (() => void) | undefined;
   }
-  const { title, artists, album = "", mark, note, cover, length, fetch, placed, number, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
+  const { title, artists, album = "", mark, note, cover, length, fetch, placed, number, rank, start = (x): void => { player.play({ kind: "tracks" }, [x.id]); }, doubt }: Props = $props();
   let got: Track | undefined = $state.raw();
   let busy = $state(false);
   const t = $derived(placed ?? got);
@@ -71,7 +73,8 @@
 </script>
 
 <!-- The keyboard has the row's buttons. -->
-<li class="song-row" class:now={t !== undefined && player.track?.id === t.id} class:busy oncontextmenu={more} onclickcapture={tapped} ondblclick={(e) => { if (!onControl(e) && !busy) play(); }}>
+<li class="song-row" class:now={t !== undefined && player.track?.id === t.id} class:busy class:ranked={rank !== undefined} oncontextmenu={more} onclickcapture={tapped} ondblclick={(e) => { if (!onControl(e) && !busy) play(); }}>
+  {#if rank !== undefined}<span class="rank figures soft">{rank}</span>{/if}
   <button type="button" class="pic" aria-label="Play {title}" disabled={busy} onclick={play}>
     {#if number !== undefined}<span class="number figures soft">{number ?? "–"}</span>{:else}<Cover url={t?.cover_url ?? cover} name={album === null || album === "" ? title : album} size={40} />{/if}<span class="p"><Icon name="play" fill size={15} /></span>
   </button>
@@ -101,6 +104,12 @@
     height: 52px;
     padding: 0 10px;
     border-radius: var(--radius-control);
+  }
+  .ranked {
+    grid-template-columns: 20px 40px minmax(0, 2.4fr) minmax(0, 1.6fr) 122px 40px 52px 40px;
+  }
+  .rank {
+    text-align: end;
   }
   .busy {
     opacity: 0.7;
@@ -153,6 +162,9 @@
     li {
       grid-template-columns: 40px minmax(0, 1fr) 110px 40px 52px 40px;
     }
+    .ranked {
+      grid-template-columns: 20px 40px minmax(0, 1fr) 110px 40px 52px 40px;
+    }
     .album {
       display: none;
     }
@@ -164,6 +176,9 @@
     li {
       grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
       gap: 10px;
+    }
+    .ranked {
+      grid-template-columns: 16px 40px minmax(0, 1fr) 40px 40px;
     }
     .from,
     .time {

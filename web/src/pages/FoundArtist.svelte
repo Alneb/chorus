@@ -4,10 +4,13 @@
   import { changes } from "../lib/changes.svelte";
   import { fullArtist } from "../lib/data";
   import { count } from "../lib/format";
+  import { others } from "../lib/discography";
   import { parse, router } from "../lib/router.svelte";
+  import Cover from "../lib/ui/Cover.svelte";
+  import Discography from "../lib/ui/Discography.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
-  import WholeArtist from "../lib/ui/WholeArtist.svelte";
+  import Popular from "../lib/ui/Popular.svelte";
   const { at }: { at: string } = $props();
 
   /** An artist the library knows has one page: the library's. */
@@ -21,8 +24,12 @@
 
 <Load on={changes.library} {load} waiting="Opening the artist…">
   {#snippet children(a)}
-    <PageHead title={a.name}><p>{count(a.albums.length, "album")}{a.complete ? "" : ", and maybe more"}</p></PageHead>
-    <WholeArtist albums={a.albums} />
+    {#snippet portrait()}<Cover url={a.picture_url} name={a.name} size={216} round />{/snippet}
+    <PageHead title={a.name} picture={portrait}><p>{count(a.albums.length, "album")}{a.complete ? "" : ", and maybe more"}</p></PageHead>
+    {#key a.at}
+      <Popular at={a.at} />
+      <Discography name={a.name} albums={[]} elsewhere={others(a.albums)} />
+    {/key}
   {/snippet}
 </Load>
 

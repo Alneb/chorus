@@ -61,6 +61,7 @@ pub trait AnySource: Send + Sync {
     fn read(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError>;
     fn find<'a>(&'a self, query: &'a Query, limit: usize) -> Answer<'a, Vec<Record>>;
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
+    fn best_known<'a>(&'a self, artist: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>>;
 }
 
@@ -82,6 +83,9 @@ impl<S: MetadataSource> AnySource for S {
     }
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>> {
         Box::pin(self.contents(of, limit))
+    }
+    fn best_known<'a>(&'a self, artist: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>> {
+        Box::pin(MetadataSource::best_known(self, artist, limit))
     }
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>> {
         Box::pin(MetadataSource::artists_at(self, pages))

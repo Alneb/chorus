@@ -12,6 +12,7 @@
 //!   asking ([`super::discover::identify`]).
 
 mod artist;
+mod best;
 mod pictures;
 use pictures::record_picture;
 mod save;
@@ -389,7 +390,7 @@ impl Whole<'_> {
 
     /// The list with what is here in place. `ours` is the album here.
     async fn joined(&self, at: AlbumAt, listed: Listed, ours: Option<Ours>, now: UnixMs) -> Result<FullAlbum> {
-        let mut here = self.here(&listed).await?;
+        let mut here = self.here(&listed, Vec::new()).await?;
         let ours_uid = match &ours {
             Some(o) if !o.hidden => self.store.uid_of(o.id).await?,
             Some(_) | None => None,
@@ -397,18 +398,7 @@ impl Whole<'_> {
         let extra = ours.map(|o| self.settle_ours(o, &listed, &mut here)).unwrap_or_default();
         let known = u32::try_from(listed.tracks.len()).unwrap_or(u32::MAX);
         let complete = listed.from != ListFrom::Ours && known > 0 && listed.total.is_none_or(|t| t <= known);
-        let mut tracks = Vec::with_capacity(listed.tracks.len() + extra.len());
-        for (i, (song, hit)) in listed.tracks.iter().enumerate().filter(|(i, _)| !here.hidden.contains(i)) {
-            let play = match (
-                here.rows.remove(&i),
-                hit.as_ref().and_then(|h| sign_listed(self.key, h, &listed.place(song), now)),
-            ) {
-                (Some(row), _) => PlayWith::Ours(Box::new(row)),
-                (None, Some(id)) => PlayWith::Hit(id),
-                (None, None) => PlayWith::Find(self.wanted(song, &listed)),
-            };
-            tracks.push(full_track(song, &listed, play));
-        }
+        let mut tracks: Vec<FullTrack> = self.playing(&listed, here, now).into_iter().map(|(_, t)| t).collect();
         tracks.extend(extra);
         Ok(FullAlbum {
             at,
@@ -423,6 +413,23 @@ impl Whole<'_> {
             complete,
             ours: ours_uid,
         })
+    }
+
+    /// The listed songs nobody hid, each with how it plays and its place in the list.
+    fn playing(&self, listed: &Listed, mut here: Here, now: UnixMs) -> Vec<(usize, FullTrack)> {
+        let mut tracks = Vec::with_capacity(listed.tracks.len());
+        for (i, (song, hit)) in listed.tracks.iter().enumerate().filter(|(i, _)| !here.hidden.contains(i)) {
+            let play = match (
+                here.rows.remove(&i),
+                hit.as_ref().and_then(|h| sign_listed(self.key, h, &listed.place(song), now)),
+            ) {
+                (Some(row), _) => PlayWith::Ours(Box::new(row)),
+                (None, Some(id)) => PlayWith::Hit(id),
+                (None, None) => PlayWith::Find(self.wanted(song, listed)),
+            };
+            tracks.push((i, full_track(song, listed, play)));
+        }
+        tracks
     }
 
     /// Put an album's own songs at their place in the list, and take out those a person hid. Returns
@@ -450,8 +457,8 @@ impl Whole<'_> {
         left.collect()
     }
 
-    /// Listed songs that are here already, by their stream or ISRC.
-    async fn here(&self, listed: &Listed) -> Result<Here> {
+    /// Listed songs that are here already, by their stream or ISRC, else as `named` says.
+    async fn here(&self, listed: &Listed, named: Vec<(usize, RecordingId)>) -> Result<Here> {
         let mut found: Vec<(usize, RecordingId)> = Vec::new();
         for (i, (song, hit)) in listed.tracks.iter().enumerate() {
             let stream = hit.as_ref().and_then(|h| match &h.target {
@@ -465,6 +472,7 @@ impl Whole<'_> {
                 found.extend(self.store.recordings_by_isrc(&isrc).await?.into_iter().map(|r| (i, r)));
             }
         }
+        found.extend(named);
         let recordings: Vec<RecordingId> = found.iter().map(|f| f.1).collect();
         let rows = self.store.playable_tracks(&recordings).await?;
         let shown = self.store.recordings_shown(&recordings, HiddenRows::Exclude).await?;
@@ -498,7 +506,7 @@ impl Whole<'_> {
         let hints = EntryHints {
             title: song.title.clone(),
             artist: song.artists.first().or_else(|| listed.artists.first().map(|a| &a.0)).cloned(),
-            album: Some(listed.title.clone()),
+            album: listed.album_of(song),
             duration_ms: song.length.map(|l| l.ms),
             isrc: song.isrcs.first().cloned(),
             ..EntryHints::default()
@@ -548,7 +556,12 @@ fn full_track(song: &Facts, listed: &Listed, play: PlayWith) -> FullTrack {
 
 impl Listed {
     fn place(&self, song: &Facts) -> Listing {
-        Listing { album: Some(self.title.clone()), disc: song.disc, number: song.track_position }
+        Listing { album: self.album_of(song), disc: song.disc, number: song.track_position }
+    }
+
+    /// The album a song is on: the list's, or the song's own when the list is no album.
+    fn album_of(&self, song: &Facts) -> Option<String> {
+        if self.title.is_empty() { song.release_title.clone() } else { Some(self.title.clone()) }
     }
 
     fn facts(&self) -> Vec<Facts> {

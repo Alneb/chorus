@@ -8,8 +8,10 @@
   import { notices } from "../notices.svelte";
   import type { Source } from "../player";
   import StreamRow from "./StreamRow.svelte";
-  /** `source`: the album, when it is here. */
-  const { tracks, cover, source = { kind: "tracks" } }: { tracks: readonly Listed[]; cover: string | null | undefined; source?: Source } = $props();
+  /** `source`: the album, when it is here. `ranked`: songs of many albums, each with its cover and its
+   *  place in the list. `shown`: how many of them; all play. */
+  interface Props { tracks: readonly Listed[]; cover: string | null | undefined; source?: Source; ranked?: boolean; shown?: number }
+  const { tracks, cover, source = { kind: "tracks" }, ranked = false, shown }: Props = $props();
 
   /** `open`: a person is choosing. Closed, only the row's “?” tells there is something to choose. */
   interface Choice { offers: readonly Offer[]; said: string; open: boolean }
@@ -54,10 +56,10 @@
 </script>
 
 <ul>
-  {#each tracks as t, i (key(t, i))}
+  {#each tracks.slice(0, shown) as t, i (key(t, i))}
     {@const at = key(t, i)}
     {@const choice = choices[at]}
-    <StreamRow title={t.title} artists={t.artists} number={t.number ?? null} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} cover={t.cover_url ?? cover}
+    <StreamRow title={t.title} artists={t.artists} {...ranked ? { rank: i + 1 } : { number: t.number ?? null }} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} cover={t.cover_url ?? cover}
       length={t.duration_ms} placed={t.play.kind === "ours" ? t.play.track : undefined} fetch={() => fetch(t, at)} start={() => { play(i); }} doubt={choice !== undefined && choice.offers.length > 0 ? () => { ask(at, choice); } : undefined} />
     {#if choice?.open === true}
       <li>

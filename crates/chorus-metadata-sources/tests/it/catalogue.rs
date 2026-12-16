@@ -160,6 +160,21 @@ async fn an_album_has_its_tracks_and_an_artist_their_own_albums() {
 }
 
 #[tokio::test]
+async fn an_artists_best_known_songs_are_those_they_lead() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("catalogue.db");
+    write(&path, "2").await;
+    let c = Catalogue::open(&path).await.unwrap();
+    let of = |n: u8| RecordRef::new(Source::Catalogue, RecordKind::Artist, format!("{n:022}")).unwrap();
+    let songs = c.best_known(&of(1), 2).await.unwrap();
+    let names: Vec<_> =
+        songs.iter().map(|s| (s.facts.title.as_deref().unwrap(), s.facts.release_title.as_deref().unwrap())).collect();
+    assert_eq!(names, [("Archangel", "Hyperdub 5"), ("Archangel", "Untrue")], "the most popular first");
+    assert_eq!(c.best_known(&of(1), 10).await.unwrap().len(), 3);
+    assert!(c.best_known(&of(2), 10).await.unwrap().is_empty(), "only a guest");
+}
+
+#[tokio::test]
 async fn a_file_of_another_format_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("catalogue.db");

@@ -295,6 +295,7 @@ fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(recommend::dismiss_artist))
         .routes(routes!(whole::album))
         .routes(routes!(whole::artist))
+        .routes(routes!(whole::artist_songs))
         .routes(routes!(whole::find))
         .routes(routes!(whole::save_album))
         .routes(routes!(discover::admin_extractor))

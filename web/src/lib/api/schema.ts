@@ -927,6 +927,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discover/artist/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The songs an artist is known for, the best known first: the catalogue file's most popular, else
+         *     those on a stream provider's page of them. Each says how it plays.
+         */
+        get: operations["discover_artist_songs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/artists/{id}/related": {
         parameters: {
             query?: never;
@@ -3620,6 +3640,13 @@ export interface components {
         ArtistRelation: "member" | "member_of" | "similar" | "shared_songs";
         /** @enum {string} */
         ArtistRelationKind: "member_of" | "subgroup_of" | "renamed_to" | "founder_of" | "supporting_musician_of" | "tribute_to" | "collaboration" | "is_person" | "spin_off";
+        /** @description `GET /api/discover/artist/songs`: what people know an artist by, the best known first. */
+        ArtistSongsDto: {
+            /** @description As [`FullAlbumDto::list_from`]. */
+            list_from: string;
+            /** @description At most ten. Empty: nobody can tell. */
+            songs: components["schemas"]["FullTrackDto"][];
+        };
         /**
          * Format: uuid
          * @description A Artist's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -7795,6 +7822,7 @@ export type SchemaArtistPage = components['schemas']['ArtistPage'];
 export type SchemaArtistProfile = components['schemas']['ArtistProfile'];
 export type SchemaArtistRelation = components['schemas']['ArtistRelation'];
 export type SchemaArtistRelationKind = components['schemas']['ArtistRelationKind'];
+export type SchemaArtistSongsDto = components['schemas']['ArtistSongsDto'];
 export type SchemaArtistUid = components['schemas']['ArtistUid'];
 export type SchemaAskDownloads = components['schemas']['AskDownloads'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
@@ -10746,6 +10774,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FullArtistDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the provider or source can't answer now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discover_artist_songs: {
+        parameters: {
+            query: {
+                /**
+                 * @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.
+                 *     An artist also by `name:<artist name>`: the one page of that name, whoever has their music.
+                 */
+                at: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistSongsDto"];
                 };
             };
             400: {

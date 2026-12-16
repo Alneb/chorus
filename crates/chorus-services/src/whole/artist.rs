@@ -3,7 +3,7 @@
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::{ArtistUid, Id};
 use chorus_domain::release::PartialDate;
-use chorus_domain::stream::{ProviderId, RemoteRef};
+use chorus_domain::stream::RemoteRef;
 use chorus_domain::title::{RecordingVersion, Title};
 use chorus_metadata::lookup::Record;
 use chorus_metadata::model::{FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
@@ -129,25 +129,25 @@ impl Whole<'_> {
         let searches = patience == Patience::Page;
         if !complete
             && searches
-            && let Some((from, cards)) = self.provider_artist(&row.name, &ours).await
+            && let Some(page) = self.provider_artist(&row.name, &ours).await
         {
-            list = (cards, ListFrom::Provider(from));
+            let from = ListFrom::Provider(page.target.provider());
+            list = (remote_cards(page), from);
         }
         self.shelf(ArtistAt::Ours(uid), row.name, list.0, list.1, Some(ours), complete).await
     }
 
-    /// The albums on a provider's page of the artist of this name. Names are shared, so the page must
-    /// have an album of ours too.
-    async fn provider_artist(&self, name: &str, ours: &[AlbumRow]) -> Option<(ProviderId, Vec<AlbumCard>)> {
+    /// A provider's page of the artist of this name. Names are shared, so the page must have an album
+    /// of ours too.
+    pub(super) async fn provider_artist(&self, name: &str, ours: &[AlbumRow]) -> Option<RemoteArtist> {
         let kinds = Kinds { tracks: false, albums: false, artists: true };
         let answer = self.discover.search(name, kinds, 5, SEARCH_WAIT).await.ok()?;
         let titles: Vec<_> = ours.iter().map(|a| album_key(&a.name)).collect();
         for hit in answer.hits.iter().filter(|h| NameKey::artist(&h.title) == NameKey::artist(name)).take(NAMESAKES) {
             let RemoteRef::Artist(at) = &hit.target else { continue };
             let Ok(page) = self.discover.artist(at).await else { continue };
-            let cards = remote_cards(page);
-            if cards.iter().any(|c| titles.contains(&album_key(&c.title))) {
-                return Some((at.provider(), cards));
+            if page.albums.iter().chain(&page.singles).any(|a| titles.contains(&album_key(&a.title))) {
+                return Some(page);
             }
         }
         None
@@ -238,7 +238,7 @@ fn together(listed: Vec<AlbumCard>, mut ours: Vec<(u32, AlbumRow)>) -> Vec<Album
 }
 
 /// The artist in the catalogue, known by their albums here; else in MusicBrainz, by id.
-async fn record_of_artist(
+pub(super) async fn record_of_artist(
     store: &Store,
     m: &Metadata,
     artist: Id<Artist>,

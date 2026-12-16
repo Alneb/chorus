@@ -557,6 +557,11 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/discover/artist", &[("at", at.to_owned())], None).await
     }
 
+    /// The songs an artist is known for, at most ten. Online only.
+    pub async fn artist_songs(&self, at: &str) -> Result<chorus_wire::whole::ArtistSongsDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/artist/songs", &[("at", at.to_owned())], None).await
+    }
+
     /// Look for a listed song that has no stream yet (its `find` id). Changes nothing.
     pub async fn find_song(&self, id: &str) -> Result<chorus_wire::whole::SongFound, Failure> {
         let body = chorus_wire::whole::FindSong { id: id.to_owned() };

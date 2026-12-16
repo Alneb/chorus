@@ -138,6 +138,15 @@ pub trait MetadataSource: Send + Sync {
     ) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
         std::future::ready(Ok(Vec::new()))
     }
+    /// An artist's songs as people know them, the most played first, with the album each is on.
+    /// Nothing by default: the source can't tell.
+    fn best_known(
+        &self,
+        _artist: &RecordRef,
+        _limit: usize,
+    ) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
     /// Which of the source's artists these web pages are (the page as asked, the artist's id).
     /// Pages it doesn't know are left out; nothing by default: the source has no such links.
     fn artists_at(&self, _pages: &[String]) -> impl Future<Output = Result<Vec<(String, String)>, SourceError>> + Send {

@@ -278,6 +278,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `discover_home` | `GET /api/discover/home` | online | `discover_home` (shelves with why; skip kinds you don't know) [G-314] |
 | `discover_related_artists` | `GET /api/discover/artists/{id}/related` | online | `related_artists` (most aren't in the library) [G-181] |
 | `discover_album` | `GET /api/discover/album` | online | `full_album` (every track, each with how it plays; `complete: false` means there may be more) [G-366] |
+| `discover_artist_songs` | `GET /api/discover/artist/songs` | online | `artist_songs` (what an artist is known for, at most ten) [G-446] |
 | `discover_artist` | `GET /api/discover/artist` | online | `full_artist` (every album, missing ones too) [G-366] |
 | `discover_find` | `POST /api/discover/find` | online | `find_song` (asks the providers; a person chooses when it is unsure) [G-366] |
 | `discover_save_album` | `POST /api/discover/save` | online | `save_album` (the server must read the album's list) [G-366] |

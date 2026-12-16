@@ -10,13 +10,13 @@ use chorus_services::discover::cover::{Picture, found_path, record_path};
 use chorus_services::discover::hits::sign_listed;
 use chorus_services::discover::identify::{Identified, NotFound};
 use chorus_services::whole::{
-    AlbumAt, AlbumCard, ArtistAt, FullAlbum, FullArtist, ListFrom, PlayWith, SaveState, Whole,
+    AlbumAt, AlbumCard, ArtistAt, FullAlbum, FullArtist, FullTrack, ListFrom, PlayWith, SaveState, Whole,
 };
 use chorus_wire::discover::RemoteHitDto;
 use chorus_wire::playlists::EntryLookup;
 use chorus_wire::whole::{
-    AlbumCardDto, AlbumSaved, AlbumSavingDto, CreditedArtistDto, FindSong, FullAlbumDto, FullArtistDto, FullTrackDto,
-    PlayWithDto, SaveAlbum, SongFound,
+    AlbumCardDto, AlbumSaved, AlbumSavingDto, ArtistSongsDto, CreditedArtistDto, FindSong, FullAlbumDto, FullArtistDto,
+    FullTrackDto, PlayWithDto, SaveAlbum, SongFound,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -75,21 +75,25 @@ fn portrait(state: &ApiState, urls: &Urls, at: &ArtistAt) -> Option<String> {
     }
 }
 
-fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum, saving: Option<SaveState>) -> FullAlbumDto {
-    let play = |p| match p {
+fn song_dto(state: &ApiState, urls: &Urls, t: FullTrack, cover_url: Option<String>) -> FullTrackDto {
+    let play = match t.play {
         PlayWith::Ours(row) => PlayWithDto::Ours { track: Box::new(track_dto(state, urls, &row)) },
         PlayWith::Hit(id) => PlayWithDto::Hit { id },
         PlayWith::Find(id) => PlayWithDto::Find { id },
     };
-    let tracks = a.tracks.into_iter().map(|t| FullTrackDto {
+    FullTrackDto {
         disc: t.disc,
         number: t.number,
         title: t.title,
         artists: t.artists,
         duration_ms: t.duration_ms,
-        play: play(t.play),
-        cover_url: None,
-    });
+        play,
+        cover_url,
+    }
+}
+
+fn album_dto(state: &ApiState, urls: &Urls, a: FullAlbum, saving: Option<SaveState>) -> FullAlbumDto {
+    let tracks = a.tracks.into_iter().map(|t| song_dto(state, urls, t, None));
     let ours = match &a.at {
         AlbumAt::Ours(uid) => Some(*uid),
         AlbumAt::Provider(_) | AlbumAt::Record(_) => None,
@@ -177,6 +181,30 @@ pub async fn artist(
     };
     let found = found.map_err(service_err)?;
     Ok(Json(artist_dto(&state, &Urls::for_principal(&auth.principal), found)))
+}
+
+/// The songs an artist is known for, the best known first: the catalogue file's most popular, else
+/// those on a stream provider's page of them. Each says how it plays.
+#[utoipa::path(get, path = "/api/discover/artist/songs", tag = "discover", operation_id = "discover_artist_songs",
+    params(PageAt),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = ArtistSongsDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "the provider or source can't answer now")))]
+pub async fn artist_songs(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<PageAt>,
+) -> Result<Json<ArtistSongsDto>, ApiError> {
+    let known = whole(&state).best_known(&page(&p.at)?, now()).await.map_err(service_err)?;
+    let urls = Urls::for_principal(&auth.principal);
+    let songs = known.songs.into_iter().map(|(song, picture)| {
+        let cover = match &song.play {
+            PlayWith::Ours(_) => None,
+            PlayWith::Hit(_) | PlayWith::Find(_) => cover(&state, &urls, None, picture.as_ref()),
+        };
+        song_dto(&state, &urls, song, cover)
+    });
+    Ok(Json(ArtistSongsDto { songs: songs.collect(), list_from: list_from(known.list) }))
 }
 
 /// Look for a listed song at the stream providers. It changes nothing, and never chooses when it

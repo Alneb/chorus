@@ -71,6 +71,11 @@ impl Metadata {
         self.listed(artist).await
     }
 
+    /// The artist's songs, the most played first; the same song comes again for every album it is on.
+    pub async fn songs_of_record(&self, artist: &RecordRef, limit: usize) -> Result<Vec<Record>, MetadataError> {
+        Ok(self.source(artist.source)?.best_known(artist, limit).await?)
+    }
+
     async fn listed(&self, of: &RecordRef) -> Result<Vec<Record>, MetadataError> {
         if let Some(known) = self.lists.get(of) {
             return Ok(known);
