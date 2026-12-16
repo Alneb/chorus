@@ -649,6 +649,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read several paths at once. Every line of the answer is one path's own status and body. */
+        post: operations["batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/composers": {
         parameters: {
             query?: never;
@@ -1764,6 +1781,26 @@ export interface paths {
         };
         /** Library totals and files per codec (what `chorusd stats` prints). */
         get: operations["library_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/track-ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The songs of the library in one order, as ids, from `offset` on: for a queue that goes on past
+         *     the rows a page has read so far.
+         */
+        get: operations["track_ids"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3541,6 +3578,8 @@ export interface components {
             album_count: number;
             id: components["schemas"]["ArtistUid"];
             name: string;
+            /** @description Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope). */
+            picture_url?: string | null;
         };
         ArtistEdit: {
             disambiguation?: string | null;
@@ -3613,6 +3652,28 @@ export interface components {
          * @example https://api.listenbrainz.org
          */
         BaseUrl: string;
+        /** @description `POST /api/batch`: the paths to read, as each would be asked by itself, query string included. */
+        Batch: {
+            /**
+             * @description `/api/…` paths, at most 64.
+             * @example [
+             *       "/api/stars",
+             *       "/api/library/albums?limit=20"
+             *     ]
+             */
+            get: string[];
+        };
+        /** @description One answer: a line of JSON, sent as soon as it is ready, in whatever order they come. */
+        BatchAnswer_Value: {
+            body?: unknown;
+            /** @description Which path of the request, counted from 0. */
+            i: number;
+            /**
+             * Format: int32
+             * @description The status the path alone would have answered with.
+             */
+            status: number;
+        };
         /** @description `POST /api/reviews/batch`'s answer, in the request's order. */
         BatchDecided: {
             decided: components["schemas"]["Decided"][];
@@ -4505,6 +4566,12 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "same_album";
+        } | {
+            /** @enum {string} */
+            kind: "album_title";
+        } | {
+            /** @enum {string} */
+            kind: "single";
         } | {
             /** @enum {string} */
             kind: "compilation";
@@ -5516,6 +5583,8 @@ export interface components {
                 album_count: number;
                 id: components["schemas"]["ArtistUid"];
                 name: string;
+                /** @description Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope). */
+                picture_url?: string | null;
             }[];
             /** Format: int32 */
             limit: number;
@@ -7508,6 +7577,11 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description A list of the library as ids only (`GET /api/library/track-ids`): what a queue needs of it. */
+        TrackIds: {
+            /** @description At most as many as a queue holds. */
+            tracks: components["schemas"]["TrackUid"][];
+        };
         /**
          * @description `POST /api/library/tracks/{id}/move`: put a track (and its copies) on a disc of an edition.
          *     Its own edition too, to reorder it. Locked against rescans; undoable.
@@ -7708,6 +7782,8 @@ export type SchemaAskDownloads = components['schemas']['AskDownloads'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaBaseUrl = components['schemas']['BaseUrl'];
+export type SchemaBatch = components['schemas']['Batch'];
+export type SchemaBatchAnswerValue = components['schemas']['BatchAnswer_Value'];
 export type SchemaBatchDecided = components['schemas']['BatchDecided'];
 export type SchemaBatchDecision = components['schemas']['BatchDecision'];
 export type SchemaCacheName = components['schemas']['CacheName'];
@@ -8090,6 +8166,7 @@ export type SchemaTextProgressDto = components['schemas']['TextProgressDto'];
 export type SchemaTextState = components['schemas']['TextState'];
 export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
+export type SchemaTrackIds = components['schemas']['TrackIds'];
 export type SchemaTrackMove = components['schemas']['TrackMove'];
 export type SchemaTrackUid = components['schemas']['TrackUid'];
 export type SchemaTransferPlaylist = components['schemas']['TransferPlaylist'];
@@ -9915,6 +9992,38 @@ export interface operations {
             };
             /** @description too many failed attempts; see `Retry-After` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Batch"];
+            };
+        };
+        responses: {
+            /** @description one line per path */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["BatchAnswer_Value"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12803,6 +12912,37 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    track_ids: {
+        parameters: {
+            query?: {
+                /** @description As for `/api/library/tracks`; by title when left out. */
+                order?: "newest" | "name" | "artist" | "random";
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackIds"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

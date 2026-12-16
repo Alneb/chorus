@@ -11,9 +11,8 @@ use axum::extract::{ConnectInfo, Extension, Request};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use chorus_domain::scope::LibraryScope;
-use chorus_wire::batch::Batch;
+use chorus_wire::batch::{Batch, BatchAnswer};
 use futures_util::StreamExt;
-use serde::Serialize;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use tower::ServiceExt;
@@ -34,21 +33,10 @@ const HOPS: usize = 3;
 #[derive(Debug, Clone)]
 pub(crate) struct Reads(pub(crate) Router);
 
-/// One answer: a line of JSON, sent as soon as it is ready, in whatever order they come.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct BatchAnswer {
-    /// Which path of the request, counted from 0.
-    pub i: usize,
-    /// The status the path alone would have answered with.
-    pub status: u16,
-    /// Its body, `null` when it had none.
-    pub body: serde_json::Value,
-}
-
 /// Read several paths at once. Every line of the answer is one path's own status and body.
 #[utoipa::path(post, path = "/api/batch", tag = "sync", operation_id = "batch", request_body = Batch,
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = BatchAnswer, content_type = "application/x-ndjson", description = "one line per path"),
+    responses((status = 200, body = BatchAnswer<serde_json::Value>, content_type = "application/x-ndjson", description = "one line per path"),
         (status = 400, body = ErrorBody)))]
 pub async fn batch(
     _auth: Authed<LibraryScope>,

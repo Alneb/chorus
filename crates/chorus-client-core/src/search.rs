@@ -158,7 +158,7 @@ mod tests {
                 duration_ms: None,
             },
         );
-        let artist = |a: ArtistUid| ArtistDto { id: a, name: String::new(), album_count: 1 };
+        let artist = |a: ArtistUid| ArtistDto { id: a, name: String::new(), album_count: 1, picture_url: None };
         let album = |e: ReleaseUid| AlbumDto {
             id: e,
             name: String::new(),

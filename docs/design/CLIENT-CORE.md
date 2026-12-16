@@ -418,6 +418,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | online | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
+| `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
 | `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |
@@ -441,6 +442,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `set_device_stream_quality` | `PUT /api/devices/{id}/stream-quality` | online | `set_device_stream_quality` (this device's own) |
 | `set_member` | `PUT /api/playlists/{id}/members` | online | `set_member` |
 | `set_my_settings` | `PATCH /api/me/settings` | online | `set_my_settings` |
+| `shuffled` | `GET /api/library/shuffled` | online | `shuffled` |
 | `sink_disable` | `POST /api/sinks/{account}/disable` | online | `set_sink_enabled` |
 | `sink_enable` | `POST /api/sinks/{account}/enable` | online | `set_sink_enabled` |
 | `sink_lastfm_finish` | `POST /api/sinks/lastfm/finish` | online | `lastfm_finish` |
@@ -465,6 +467,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `suspicious` | `GET /api/listens/suspicious` | online | `suspicious` |
 | `token` | `POST /api/auth/token` | online | `password_token` |
 | `track` | `GET /api/library/tracks/{id}` | online | `track` |
+| `track_ids` | `GET /api/library/track-ids` | online | `track_ids` |
 | `tracks` | `GET /api/library/tracks` | online | `tracks_after` |
 | `transfer_playlist` | `PUT /api/playlists/{id}/owner` | online | `transfer_playlist` |
 | `undo_admin_setting` | `POST /api/admin/settings/history/{id}/undo` | online | `undo_admin_setting` |

@@ -100,8 +100,13 @@ impl Paging {
     }
 }
 
-pub(crate) fn artist_dto(a: &ArtistRow) -> ArtistDto {
-    ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count }
+pub(crate) fn artist_dto(state: &ApiState, urls: &Urls, a: &ArtistRow) -> ArtistDto {
+    ArtistDto {
+        id: a.uid,
+        name: a.name.clone(),
+        album_count: a.album_count,
+        picture_url: a.has_image.then(|| urls.signed(state, SignedKind::ArtistImage, a.uid)).flatten(),
+    }
 }
 
 pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
@@ -153,7 +158,7 @@ pub(crate) fn store_err(e: &dyn std::fmt::Display) -> ApiError {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Page<ArtistDto>), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn artists(
-    _auth: Authed<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<ArtistDto>>, ApiError> {
@@ -164,7 +169,8 @@ pub async fn artists(
         }
         None => (state.svc().library().artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
     };
-    Ok(Json(p.page(rows.iter().map(artist_dto).collect(), next)))
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(p.page(rows.iter().map(|a| artist_dto(&state, &urls, a)).collect(), next)))
 }
 
 /// One artist and their albums.
@@ -180,7 +186,7 @@ pub async fn artist(
     let albums = state.svc().library().albums_by_artist(id, Editions::Front).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(ArtistPage {
-        artist: artist_dto(&a),
+        artist: artist_dto(&state, &urls, &a),
         albums: albums.iter().map(|r| album_dto(&state, &urls, r)).collect(),
     }))
 }
@@ -359,7 +365,7 @@ pub async fn search(
     let albums = s.albums(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
     let tracks = s.tracks(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
     Ok(Json(SearchResult {
-        artists: artists.iter().map(artist_dto).collect(),
+        artists: artists.iter().map(|a| artist_dto(&state, &urls, a)).collect(),
         albums: albums.iter().map(|a| album_dto(&state, &urls, a)).collect(),
         tracks: tracks.iter().map(|t| track_dto(&state, &urls, t)).collect(),
     }))

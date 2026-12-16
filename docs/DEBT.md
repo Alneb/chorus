@@ -131,7 +131,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-providers/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-providers/tests/it/mock/mod.rs:3 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-server/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-services/src/metadata/matching_tests.rs:83 clippy::unused_async_trait_impl`
+- `crates/chorus-services/src/metadata/matching_tests.rs:86 clippy::unused_async_trait_impl`
 - `crates/chorus-services/src/scrobble/links_tests.rs:49 clippy::unused_async_trait_impl`
 - `crates/chorus-services/src/scrobble/tests.rs:178 clippy::unused_async_trait_impl`
 - `crates/chorus-subsonic/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`

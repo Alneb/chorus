@@ -54,7 +54,8 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | The old album, artist and track lists (the model routes replace them) | `albums`, `album`, `artists`, `artist`, `tracks`, `track` | n/a (Subsonic keeps its own album view) | `albums_after`, `album`, `artists_after`, `artist`, `tracks_after`, `track` | n/a (the TUI browses the model documents in the mirror; `track` serves the player, see the play row) | n/a (the web is to use the model routes) | |
 | A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | `random_tracks`, `play_mix` | `PlayMix` | `Home`, `Songs` | G-259, G-200 |
 | The whole library shuffled, as ids, for a queue as long as the library | `shuffled` | n/a (`getRandomSongs` answers songs) | `shuffled` | n/a (`PlayMix` draws its own) | `Home`, `Songs`, `Genre` | |
-| Many reads in one request | `batch` | — | — | — | every page (`api/batch.ts`) | |
+| A sorted library as ids, so a song played from it queues the whole list | `track_ids` | n/a (a client pages through `search3` or an album list) | `track_ids` | n/a (it queues from its mirror) | `Songs` | |
+| Many reads in one request | `batch` | n/a (Subsonic has no such call) | n/a (it reads its mirror; the app passes the web page's own through) | n/a (it reads the mirror) | n/a (no page of its own: every page reads through it) | |
 | Browse by genre | `genres`, `genre_tracks`, `genre_albums` | `getGenres`, `getSongsByGenre`, `getAlbumList2` | `genres`, `genre_tracks`, `genre_albums`, `genre_line` | `Genres`, `PlayMix` | `Genres`, `Genre` | G-200 |
 | Browse by composer (the files' tags) | `composers`, `composer_tracks` | n/a (no such call) | `composers`, `composer_tracks`, `composer_line` | `Composers` | `Genres`, `Genre` | G-119 |
 | Browse by year and decade | `album_years`, `albums` | `getAlbumList2`, `getAlbumList` | `album_years`, `arranged` | `Sort`, `view:Library` | `Grid` | G-120 |

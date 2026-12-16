@@ -26,6 +26,8 @@ export function evidence(e: Schemas["Evidence"]): string {
     case "mbid": return "same MusicBrainz id";
     case "isrc": return `same recording code ${e.value}`;
     case "same_album": return "on one album, one of them without a track number";
+    case "album_title": return "on an album of the same name";
+    case "single": return "one of them is a single or an upload of its own";
     case "compilation": return "one of them is from a compilation";
     case "live_album": return "only one of them is from a live album";
     case "barcode": return `same barcode ${e.value}`;

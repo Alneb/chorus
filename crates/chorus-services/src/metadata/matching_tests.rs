@@ -30,6 +30,8 @@ struct Scripted {
     fetched: AtomicU32,
     searched: AtomicU32,
     down: Mutex<bool>,
+    /// The album is by somebody else there.
+    of_another: bool,
 }
 
 fn reference(kind: RecordKind, id: &str) -> RecordRef {
@@ -38,6 +40,7 @@ fn reference(kind: RecordKind, id: &str) -> RecordRef {
 
 impl Scripted {
     fn album(&self) -> Record {
+        let artist = if self.of_another { "Somebody Else" } else { "Burial" };
         let related = |relation, kind, id: &str, name: &str| RelatedRecord {
             relation,
             reference: reference(kind, id),
@@ -49,7 +52,7 @@ impl Scripted {
             reference: reference(RecordKind::Release, R),
             facts: Facts {
                 title: Some("Untrue".into()),
-                artists: vec!["Burial".into()],
+                artists: vec![artist.into()],
                 track_count: u32::try_from(self.tracks.len()).ok(),
                 ..Facts::default()
             },
@@ -65,7 +68,7 @@ impl Scripted {
             stated: vec![],
             related: vec![
                 related(Related::Group, RecordKind::ReleaseGroup, G, "Untrue"),
-                related(Related::CreditedArtist, RecordKind::Artist, A, "Burial"),
+                related(Related::CreditedArtist, RecordKind::Artist, A, artist),
             ],
             payload: "kept".into(),
         }
@@ -175,15 +178,26 @@ async fn a_streamed_song_finds_its_album() {
     }
 }
 
-/// Two songs have other lengths: a person is asked, and nothing is linked.
+/// The same album by somebody else: a person is asked, and nothing is linked.
 #[tokio::test]
 async fn a_doubtful_album_becomes_one_question() {
-    let (metadata, _source, store, _dir) =
-        setup(vec![("Archangel", 200_000), ("Near Dark", 200_000), ("Raver", 240_000)]).await;
+    let (_, _, store, _dir) = setup(vec![]).await;
+    let source = Arc::new(Scripted { tracks: same(), of_another: true, ..Scripted::default() });
+    let metadata = Metadata::new(store.clone(), vec![source]);
     let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
     assert_eq!((r.asked, r.linked, r.reviews), (1, 0, 1), "{r:?}");
     assert_eq!(store.open_reviews().await.unwrap(), 1);
     assert_eq!(store.source_links(EntityKind::ReleaseGroup, 1).await.unwrap(), vec![]);
+}
+
+/// One song of another length (a remix, another master) doesn't make the album a question.
+#[tokio::test]
+async fn an_album_with_one_other_song_is_still_that_album() {
+    let (metadata, _source, store, _dir) =
+        setup(vec![("Archangel", 200_000), ("Near Dark", 200_000), ("Raver", 240_000)]).await;
+    let r = metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    assert_eq!((r.asked, r.linked, r.reviews), (1, 1, 0), "{r:?}");
+    assert_eq!(store.open_reviews().await.unwrap(), 0);
 }
 
 /// A source that is down stops the pass, and nothing is remembered as "not found".

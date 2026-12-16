@@ -20,8 +20,8 @@ async fn a_batch_answers_each_path_as_if_asked_alone() {
     let mut tx = store.write().await.unwrap();
     let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
-    let key = async |kind| register_device(&store, alice, "d", kind).await.unwrap().api_key.expose().to_owned();
-    let (phone, scrobbler) = (key(DeviceKind::ChorusApp).await, key(DeviceKind::Scrobbler).await);
+    let key = async |name, kind| register_device(&store, alice, name, kind).await.unwrap().api_key.expose().to_owned();
+    let (phone, scrobbler) = (key("phone", DeviceKind::ChorusApp).await, key("player", DeviceKind::Scrobbler).await);
     let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
 
     let missing = "/api/library/tracks/0b0e2a4c-1111-4222-8333-944455556666";
