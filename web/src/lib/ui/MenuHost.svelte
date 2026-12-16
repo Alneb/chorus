@@ -110,6 +110,24 @@
     border-radius: 2px;
     background: var(--line);
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .sheet .menu {
+      animation: sheet-rises 0.24s cubic-bezier(0.2, 0, 0, 1);
+    }
+    .dim {
+      animation: dim-comes 0.2s;
+    }
+  }
+  @keyframes sheet-rises {
+    from {
+      translate: 0 100%;
+    }
+  }
+  @keyframes dim-comes {
+    from {
+      opacity: 0;
+    }
+  }
   .heading {
     padding: 2px 12px 10px;
     border-bottom: 1px solid var(--line);
