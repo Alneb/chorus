@@ -2658,7 +2658,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move one entry (owner and editors). */
+        /** Move entries (owner and editors): one, or several in the order given, all or none of them. */
         post: operations["move_entry"];
         delete?: never;
         options?: never;
@@ -5457,6 +5457,8 @@ export interface components {
         MoveEntry: {
             before?: components["schemas"]["PlaylistEntryUid"] | null;
             entry: components["schemas"]["PlaylistEntryUid"];
+            /** @description More entries that go along, right after it in this order. */
+            with?: components["schemas"]["PlaylistEntryUid"][];
         };
         /** @description What MusicBrainz said about a text (only when the server's MusicBrainz lookups are on). */
         MusicBrainzDto: {
@@ -6189,6 +6191,12 @@ export interface components {
             entry: components["schemas"]["EntryId"];
             /** @enum {string} */
             op: "move";
+        } | {
+            after?: boolean;
+            beside: components["schemas"]["EntryId"];
+            entries: components["schemas"]["EntryId"][];
+            /** @enum {string} */
+            op: "arrange";
         } | {
             entry: components["schemas"]["EntryId"];
             /** @enum {string} */

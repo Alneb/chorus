@@ -81,7 +81,7 @@ impl Api {
         entry: PlaylistEntryUid,
         before: Option<PlaylistEntryUid>,
     ) -> Result<PlaylistDto, Failure> {
-        let body = MoveEntry { entry, before };
+        let body = MoveEntry { entry, with: Vec::new(), before };
         self.send(Method::POST, &format!("api/playlists/{id}/entries/move"), Some(&body)).await
     }
 

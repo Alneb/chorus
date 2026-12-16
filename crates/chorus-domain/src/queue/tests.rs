@@ -219,6 +219,51 @@ fn a_context_entry_moved_into_the_user_queue_is_promoted() {
     assert_eq!(flat(&q), [1, 4, 2, 3]);
 }
 
+/// The queue as it is dragged: within either layer, between them, and several at once.
+#[test]
+fn entries_to_come_go_where_they_are_put() {
+    let mut q = Queue::default();
+    album(&mut q, &[1, 2, 3, 4, 5], Some(1));
+    let id = |q: &Queue, n| q.entries().iter().find(|e| num(e.track) == n).unwrap().id;
+    let put = |q: &mut Queue, ns: &[i64], beside, after| {
+        let entries = ns.iter().map(|n| id(q, *n)).collect();
+        q.apply(QueueOp::Arrange { entries, beside: id(q, beside), after }).map(drop)
+    };
+    put(&mut q, &[5], 3, false).unwrap();
+    assert_eq!(flat(&q), [1, 2, 5, 3, 4], "within the list");
+    put(&mut q, &[4], 2, true).unwrap();
+    assert_eq!(flat(&q), [1, 2, 4, 5, 3], "right after what plays");
+    q.apply(QueueOp::Append { tracks: ts(&[8, 9]) }).unwrap();
+    put(&mut q, &[3], 9, false).unwrap();
+    assert_eq!(flat(&q), [1, 2, 8, 3, 9, 4, 5], "into what was queued by hand");
+    assert_eq!(q.user().len(), 3);
+    put(&mut q, &[9, 8], 5, true).unwrap();
+    assert_eq!(flat(&q), [1, 2, 3, 4, 5, 9, 8], "and out of it, several in the order given");
+    assert_eq!(q.user().len(), 1);
+    let before = q.clone();
+    assert!(put(&mut q, &[2], 5, true).is_err(), "what plays stays");
+    assert!(put(&mut q, &[1], 5, true).is_err(), "what has played too");
+    assert!(put(&mut q, &[5], 1, true).is_err(), "nothing goes into the past");
+    assert!(put(&mut q, &[5], 5, true).is_err());
+    assert_eq!(q, before);
+    for n in [3, 4, 5, 9, 8] {
+        advance(&mut q);
+        assert_eq!(now(&q), Some(n));
+    }
+}
+
+#[test]
+fn a_shuffled_order_is_rearranged_and_the_list_keeps_its_own() {
+    let mut q = Queue::default();
+    q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Pure), seed: 3 }).unwrap();
+    album(&mut q, &[1, 2, 3, 4, 5, 6], Some(0));
+    let order = flat(&q);
+    let ids: Vec<_> = q.entries().iter().map(|e| e.id).collect();
+    q.apply(QueueOp::Arrange { entries: vec![ids[5]], beside: ids[1], after: false }).unwrap();
+    assert_eq!(flat(&q), [order[0], order[5], order[1], order[2], order[3], order[4]]);
+    assert!(q.clone().validate().is_ok());
+}
+
 #[test]
 fn failed_edits_change_nothing() {
     let mut q = Queue::default();
@@ -262,6 +307,8 @@ fn op() -> impl Strategy<Value = QueueOp> {
         tracks.prop_map(|tracks| QueueOp::PlayNext { tracks }),
         prop::collection::vec(id.clone(), 0..3).prop_map(|entries| QueueOp::Remove { entries }),
         (id.clone(), prop::option::of(id.clone())).prop_map(|(entry, before)| QueueOp::Move { entry, before }),
+        (prop::collection::vec(id.clone(), 0..4), id.clone(), any::<bool>())
+            .prop_map(|(entries, beside, after)| QueueOp::Arrange { entries, beside, after }),
         id.clone().prop_map(|entry| QueueOp::Jump { entry }),
         prop::option::of(id.clone()).prop_map(|from| QueueOp::Advance { from }),
         prop::option::of(id).prop_map(|from| QueueOp::Previous { from }),

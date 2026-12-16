@@ -1,6 +1,6 @@
 // The queue's sections, as the terminal client cuts them too (client-core's queue_view.rs).
 import type { Schemas } from "../api/client";
-import type { QueueEntry, Repeat } from "./types";
+import type { EntryId, QueueEntry, Repeat } from "./types";
 
 export interface Sections {
   /** What the user queued by hand. */
@@ -24,4 +24,14 @@ export function sections(queue: Schemas["QueueDto"] | undefined): Sections {
     shuffled: (queue.state?.shuffle ?? null) !== null,
     repeat: queue.repeat,
   };
+}
+
+type Op = Schemas["QueueOp"];
+
+/** The edits that put entries of the list's rest at the end of what the user queued. */
+export function queueing(entries: readonly EntryId[], queued: readonly QueueEntry[]): Op[] {
+  const [first, ...rest] = entries.filter((e) => !queued.some((q) => q.id === e));
+  if (first === undefined) return [];
+  const one: Op = { op: "move", entry: first, before: null };
+  return rest.length === 0 ? [one] : [one, { op: "arrange", entries: rest, beside: first, after: true }];
 }

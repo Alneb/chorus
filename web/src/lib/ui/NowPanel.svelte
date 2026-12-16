@@ -30,7 +30,7 @@
       <button type="button" role="tab" aria-selected={prefs.panel === id} onclick={() => (prefs.panel = id)}>{label}</button>
     {/each}
   </div>
-  <div class="content" role="tabpanel">
+  <div class="content" role="tabpanel" data-view>
     {#if prefs.panel === "next"}
       <UpNext />
     {:else if t === undefined}

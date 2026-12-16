@@ -120,7 +120,7 @@
 
 <div class="shell" class:phone class:pane class:wide={!phone && prefs.layout === "wide"}>
   {#if !phone}<aside class="left panel"><SideBar {me} /></aside>{/if}
-  <main class="view" class:panel={!phone} data-view bind:this={view}>
+  <main class="view" class:panel={!phone} class:playing={phone && route.page === "now"} data-view bind:this={view}>
     <Offline />
     {#if route.page === "device" || (route.page === "home" && offline.away)}<Device />
     {:else if route.page === "home"}<Home {me} />
@@ -251,6 +251,12 @@
   }
   .phone .view {
     view-transition-name: page;
+  }
+  /* The player has the screen, less the line that says there is no connection. */
+  .playing {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
   .lost {
     padding: 28px;

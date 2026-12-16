@@ -37,9 +37,10 @@ export async function erase(id: Uid): Promise<void> {
   changes.saw("playlists");
 }
 
-export async function add(to: Playlist, tracks: readonly Track[]): Promise<void> {
+/** Add songs: just before an entry, or at the end. */
+export async function add(to: Playlist, tracks: readonly Track[], before: EntryId | null = null): Promise<void> {
   const recordings = tracks.map((t) => t.recording);
-  must(await api.POST("/api/playlists/{id}/entries", { params: at(to.id), body: { recordings, ids: [] } }));
+  must(await api.POST("/api/playlists/{id}/entries", { params: at(to.id), body: { recordings, before, ids: [] } }));
   changes.saw("playlists");
   notices.say(`Added ${count(tracks.length, "song")} to ${to.name}`, { label: "Undo", act: () => undoLast(to.id) });
 }
@@ -50,9 +51,11 @@ export async function remove(id: Uid, entries: EntryId[]): Promise<void> {
   notices.say(`Removed ${count(entries.length, "song")}`, { label: "Undo", act: () => undoLast(id) });
 }
 
-/** Put `entry` just before another one, or at the end. */
-export async function move(id: Uid, entry: EntryId, before: EntryId | null): Promise<void> {
-  must(await api.POST("/api/playlists/{id}/entries/move", { params: at(id), body: { entry, before } }));
+/** Put entries just before another one, or at the end, in the order given. */
+export async function move(id: Uid, entries: readonly EntryId[], before: EntryId | null): Promise<void> {
+  const [entry, ...others] = entries;
+  if (entry === undefined) return;
+  must(await api.POST("/api/playlists/{id}/entries/move", { params: at(id), body: { entry, with: others, before } }));
   changes.saw("playlists");
 }
 

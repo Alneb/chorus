@@ -512,3 +512,31 @@ input[type='search']::-webkit-search-cancel-button {
     translate: 0 100%;
   }
 }
+
+/* Rows moved by a handle (ui/reorder.svelte.ts): the others make room, the one held floats over them. */
+.list-moving > * {
+  transition: translate 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.list-moving > .row-held {
+  z-index: 3;
+  background: color-mix(in oklab, var(--ink) 14%, var(--panel));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  transition: none;
+}
+
+/* The whole height of the row, for a thumb; the browser leaves its touches to us. */
+.grip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 100%;
+  color: var(--ink-soft);
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip:active {
+  color: var(--ink);
+  cursor: grabbing;
+}

@@ -32,7 +32,7 @@
 //! that predate the two layers (and the player's "up next") read it as before; [`Queue::user`]
 //! says which of those entries are the user's.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -193,6 +193,16 @@ pub enum QueueOp {
         entry: EntryId,
         before: Option<EntryId>,
     },
+    /// Put entries still to come right before or after another one of them, in the order given: the
+    /// queue as a person drags it (owner, 2026-12-16). They join the layer `beside` is in, so an
+    /// entry goes from either one to the other. `after` the current context entry is the first place
+    /// of the context's rest. What the context was started from stays as it was.
+    Arrange {
+        entries: Vec<EntryId>,
+        beside: EntryId,
+        #[serde(default)]
+        after: bool,
+    },
     /// Make an entry current: a context entry moves the context there; a user entry plays now and
     /// the user entries before it are dropped (Spotify); one only the history still has plays
     /// again, then the queue goes on.
@@ -239,6 +249,8 @@ pub enum QueueError {
     MoveBeforeItself,
     #[error("entries move only within the user queue (a context entry can be moved into it)")]
     MoveTargetNotQueued,
+    #[error("entry {0:?} is not one still to come")]
+    NotToCome(EntryId),
     /// `Advance`/`Previous` named a "now" that isn't current any more (another device moved on).
     #[error("entry {0:?} isn't what plays now")]
     NotCurrent(Option<EntryId>),
@@ -487,21 +499,12 @@ impl Queue {
                 let start = (!tracks.is_empty()).then_some(start);
                 return self.play_context(ContextRef::Tracks, &tracks, start, Seed(0), facts);
             }
-            QueueOp::Append { tracks } => {
-                Self::check_user(self.user.len() + tracks.len())?;
-                let new = self.mint(&tracks);
-                self.user.extend(new);
-                self.start_if_idle(facts);
-            }
-            QueueOp::PlayNext { tracks } => {
-                Self::check_user(self.user.len() + tracks.len())?;
-                let new = self.mint(&tracks);
-                self.user.splice(0..0, new);
-                self.start_if_idle(facts);
-            }
+            QueueOp::Append { tracks } => self.queue(self.user.len(), &tracks, facts)?,
+            QueueOp::PlayNext { tracks } => self.queue(0, &tracks, facts)?,
             QueueOp::Insert { after, tracks } => self.insert(after, &tracks)?,
             QueueOp::Remove { entries } => self.remove(&entries, facts)?,
             QueueOp::Move { entry, before } => self.move_entry(entry, before)?,
+            QueueOp::Arrange { entries, beside, after } => self.arrange(&entries, beside, after)?,
             QueueOp::Jump { entry } => self.jump(entry)?,
             QueueOp::Advance { from } => {
                 self.check_now(from)?;
@@ -577,22 +580,16 @@ impl Queue {
         // Unshuffled, the play order is the entries' own, so the place is the slot.
         let at = if ctx.order.is_some() { slot + 1 } else { place };
         let new = self.mint(tracks);
-        let Some(ctx) = self.context.as_mut() else { return Ok(()) };
-        let n = new.len();
-        ctx.entries.splice(at..at, new);
-        if let Some(o) = ctx.order.as_mut() {
-            for s in &mut o.slots {
-                if *s as usize >= at {
-                    *s += to_u32(n);
-                }
-            }
-            o.slots.splice(place..place, (at..at + n).map(to_u32));
-        }
-        if let Some(Now::Context { slot }) = self.now.as_mut()
-            && *slot as usize >= at
-        {
-            *slot += to_u32(n);
-        }
+        self.put_in_context(at, place, new);
+        Ok(())
+    }
+
+    /// New entries in the user queue from place `at` on.
+    fn queue(&mut self, at: usize, tracks: &[TrackUid], facts: &dyn Facts) -> Result<(), QueueError> {
+        Self::check_user(self.user.len() + tracks.len())?;
+        let new = self.mint(tracks);
+        self.user.splice(at..at, new);
+        self.start_if_idle(facts);
         Ok(())
     }
 
@@ -837,7 +834,7 @@ impl Queue {
 
     /// Check the invariants of a queue read back from storage.
     pub fn validate(self) -> Result<Self, QueueError> {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         let ctx_entries = self.context.as_ref().map(|c| c.entries.as_slice()).unwrap_or_default();
         let now_user = match self.now {
             Some(Now::User { entry }) => Some(entry),
@@ -856,7 +853,7 @@ impl Queue {
         }
         if let Some(c) = &self.context {
             if let Some(o) = &c.order {
-                let mut slots = std::collections::HashSet::new();
+                let mut slots = HashSet::new();
                 if !o.slots.iter().all(|s| (*s as usize) < c.entries.len() && slots.insert(*s)) {
                     return Err(QueueError::Inconsistent("shuffle order isn't a permutation of the context's slots"));
                 }
@@ -927,5 +924,6 @@ fn shuffled(
     (Some(ShuffleOrder { algorithm, seed, cycle, slots }), None)
 }
 
+mod arrange;
 #[cfg(test)]
 mod tests;

@@ -265,7 +265,7 @@ pub async fn add_entries(
     }))
 }
 
-/// Move one entry (owner and editors).
+/// Move entries (owner and editors): one, or several in the order given, all or none of them.
 #[utoipa::path(post, path = "/api/playlists/{id}/entries/move", tag = "playlists", params(("id" = PlaylistUid, Path)),
     request_body = MoveEntry, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
@@ -276,9 +276,12 @@ pub async fn move_entry(
     Json(body): Json<MoveEntry>,
 ) -> Result<Json<PlaylistDto>, ApiError> {
     let user = me(&auth);
-    let entry = row(&state, body.entry).await?;
+    let mut entries = vec![row(&state, body.entry).await?];
+    for uid in body.with {
+        entries.push(row(&state, uid).await?);
+    }
     let place = opt_row(&state, body.before).await?.map_or(Place::End, Place::Before);
-    state.svc().playlists().move_playlist_entry(user, id, entry, place).await.map_err(service_err)?;
+    state.svc().playlists().move_entries(user, id, &entries, place).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
 }
 

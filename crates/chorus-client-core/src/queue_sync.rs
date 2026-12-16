@@ -215,6 +215,9 @@ fn rewrite(op: QueueOp, ids: &HashMap<EntryId, EntryId>) -> QueueOp {
     match op {
         QueueOp::Remove { entries } => QueueOp::Remove { entries: entries.into_iter().map(m).collect() },
         QueueOp::Move { entry, before } => QueueOp::Move { entry: m(entry), before: before.map(m) },
+        QueueOp::Arrange { entries, beside, after } => {
+            QueueOp::Arrange { entries: entries.into_iter().map(m).collect(), beside: m(beside), after }
+        }
         QueueOp::Insert { after, tracks } => QueueOp::Insert { after: m(after), tracks },
         QueueOp::Jump { entry } => QueueOp::Jump { entry: m(entry) },
         QueueOp::Advance { from } => QueueOp::Advance { from: from.map(m) },

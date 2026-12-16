@@ -40,6 +40,12 @@ export function songDrop(take: (tracks: readonly Track[]) => void, accepts = tru
   return (el) => {
     if (!accepts) return;
     let depth = 0;
+    // Let go anywhere, also on something inside that took the songs itself.
+    $effect(() => {
+      if (drag.tracks !== undefined) return;
+      depth = 0;
+      delete el.dataset["drop"];
+    });
     const over = (e: DragEvent): void => {
       if (drag.tracks === undefined) return;
       e.preventDefault();

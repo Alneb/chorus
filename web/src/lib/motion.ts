@@ -5,15 +5,19 @@ import { tick } from "svelte";
 
 export type Motion = "up" | "down" | "in" | "back";
 
-export function motionOf(from: string, to: string, back: boolean): Motion {
-  if (to === "/now") return "up";
-  if (from === "/now") return "down";
+const playing = (path: string): boolean => path === "/now" || path.startsWith("/now/");
+
+/** `undefined` within the playing screen: what opens over it moves by itself. */
+export function motionOf(from: string, to: string, back: boolean): Motion | undefined {
+  if (playing(from) && playing(to)) return undefined;
+  if (playing(to)) return "up";
+  if (playing(from)) return "down";
   return back ? "back" : "in";
 }
 
-export function moved(motion: Motion, change: () => void): void {
+export function moved(motion: Motion | undefined, change: () => void): void {
   const still = !window.matchMedia("(max-width: 720px) and (prefers-reduced-motion: no-preference)").matches;
-  if (still || !("startViewTransition" in document) || document.visibilityState === "hidden") {
+  if (motion === undefined || still || !("startViewTransition" in document) || document.visibilityState === "hidden") {
     change();
     return;
   }

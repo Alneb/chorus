@@ -31,7 +31,7 @@ const songs = (tracks: Track[], place: Place = { in: "list" }): Subject => ({ ki
 
 void test("one song has the full song menu, in sections", () => {
   const got = actionsFor(songs([song(1)]), anybody);
-  assert.deepEqual(got, ["play", "playNext", "enqueue", "addToPlaylist", "love", "hate", "rate", "hide", "goSong", "goAlbum", "goArtist", "copyLink"]);
+  assert.deepEqual(got, ["play", "playNext", "enqueue", "addToPlaylist", "love", "hate", "rate", "hide", "goSong", "goAlbum", "goArtist", "copySongs", "copyLink"]);
   assert.equal(startsSection(got, got.indexOf("addToPlaylist")), true);
   assert.equal(startsSection(got, got.indexOf("playNext")), false);
 });
@@ -71,12 +71,19 @@ void test("a playlist's own rows can be removed and moved only where the move me
 });
 
 void test("the queue: what the list brings can be moved into the user's queue", () => {
-  const rest: Place = { in: "queue", entry: q(7), queued: false };
+  const rest: Place = { in: "queue", entries: [q(7)], queued: false };
   const got = actionsFor(songs([song(1)], rest), anybody);
   assert.ok(got.includes("moveIntoQueue"));
   assert.ok(got.includes("removeFromQueue"));
-  const mine: Place = { in: "queue", entry: q(7), queued: true, up: q(6) };
+  const mine: Place = { in: "queue", entries: [q(7)], queued: true, up: q(6) };
   assert.ok(!actionsFor(songs([song(1)], mine), anybody).includes("moveIntoQueue"));
+});
+
+void test("songs are copied from anywhere and pasted where songs can be added", () => {
+  assert.ok(actionsFor(songs([song(1), song(2)], { in: "list" }), anybody).includes("copySongs"));
+  assert.ok(!actionsFor({ kind: "playlist", playlist: list() }, anybody).includes("pasteSongs"), "nothing copied");
+  assert.ok(actionsFor({ kind: "playlist", playlist: list() }, { ...anybody, paste: true }).includes("pasteSongs"));
+  assert.ok(!actionsFor({ kind: "playlist", playlist: list({ access: "viewer" }) }, { ...anybody, paste: true }).includes("pasteSongs"));
 });
 
 void test("a listen is a song with one more action", () => {

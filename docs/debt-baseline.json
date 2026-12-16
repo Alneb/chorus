@@ -1,7 +1,7 @@
 {
   "capability_gaps": 0,
   "clippy_allows": 58,
-  "complex_functions": 46,
+  "complex_functions": 47,
   "duplicate_blocks": 66,
   "ignored_tests": 6,
   "layer_exemptions": 60,

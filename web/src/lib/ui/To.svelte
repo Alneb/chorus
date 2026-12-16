@@ -20,9 +20,14 @@
     color: inherit;
     text-decoration: none;
   }
-  .to:hover,
   .to:focus-visible {
     text-decoration: underline;
+  }
+  /* A finger leaves its hover behind on what it touched. */
+  @media (hover: hover) {
+    .to:hover {
+      text-decoration: underline;
+    }
   }
   /* A finger needs more than the letters' height; the row around keeps its own size. */
   @media (pointer: coarse) {

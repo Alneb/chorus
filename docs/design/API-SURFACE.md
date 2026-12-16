@@ -132,7 +132,7 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 | `PATCH /api/playlists/{id}` `{name?, folder?}` | owner | `rename_playlist`, `move_playlist` (new) |
 | `DELETE /api/playlists/{id}` | owner | `delete_playlist` (an import leaves a tombstone) |
 | `POST /api/playlists/{id}/entries` `{recordings: [uuid], before?: entry}` | editor+ | `add_playlist_entries`, hints filled from the recording |
-| `POST /api/playlists/{id}/entries/move` `{entry, before?}` | editor+ | `move_playlist_entry` |
+| `POST /api/playlists/{id}/entries/move` `{entry, with?, before?}` (`with`: more entries that go along, in this order) | editor+ | `move_entries` |
 | `POST /api/playlists/{id}/entries/remove` `{entries: [uuid]}` | editor+ | `remove_playlist_entries` |
 | `POST /api/playlists/{id}/entries/match` `{entry, recording}` | editor+ | `set_entry_match` (the "fix an unmatched entry" action; the access check is the route's) |
 | `PUT /api/playlists/{id}/members` `{user, role: editor\|viewer\|null}` | owner | `set_playlist_member` |

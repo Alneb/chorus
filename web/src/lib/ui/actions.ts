@@ -4,6 +4,7 @@ import { ACTIONS, actionsFor, specOf, startsSection, subjectName, type Action, t
 import { inApp } from "../app";
 import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
 import { changes } from "../changes.svelte";
+import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
 import { album, edition, learn, must, playlist, playlists, profile, type Track } from "../data";
 import { download, ownable } from "../downloads";
@@ -91,8 +92,8 @@ export function pickDevice(e: MouseEvent): void {
 }
 
 /** What the model needs to know beyond the subject. */
-function can(s: Subject): Can {
-  return { curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp };
+export function can(s: Subject): Can {
+  return { curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp, paste: clip.tracks.length > 0 };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -183,7 +184,7 @@ function takeOut(s: Extract<Subject, { kind: "songs" }>): void {
   if (p.in === "playlist") notices.attempt(remove(p.playlist.id, [...p.entries]));
   if (p.in === "queue") {
     const tracks = s.tracks.map((t) => t.id);
-    player.remove(p.entry);
+    player.remove(p.entries);
     notices.say("Removed from the queue", { label: "Undo", act: () => { player.playNext(tracks); return Promise.resolve(); } });
   }
 }
@@ -192,12 +193,11 @@ function moveTo(s: Extract<Subject, { kind: "songs" }>, before: "up" | "down"): 
   const p = s.place;
   if (p.in === "playlist") {
     const to = p[before];
-    const entry = p.entries[0];
-    if (to !== undefined && entry !== undefined) notices.attempt(move(p.playlist.id, entry, to));
+    if (to !== undefined) notices.attempt(move(p.playlist.id, p.entries, to));
   }
   if (p.in === "queue") {
     const to = p[before];
-    if (to !== undefined) player.move(p.entry, to ?? undefined);
+    if (to !== undefined) player.arrange(p.entries, to, before === "down");
   }
 }
 
@@ -260,7 +260,7 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       if (songs !== undefined) moveTo(songs, action === "moveUp" ? "up" : "down");
       return;
     case "moveIntoQueue":
-      if (songs?.place.in === "queue") player.move(songs.place.entry);
+      if (songs?.place.in === "queue") player.intoQueue(songs.place.entries);
       return;
     case "deleteListen":
       if (songs?.place.in === "listen") attempt(deleteListen(songs.place.listen, songs.place.gone));
@@ -280,6 +280,15 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       go(by === null || by === undefined ? undefined : { page: "artist", id: by });
       return;
     }
+    case "select":
+      songs?.pick?.();
+      return;
+    case "copySongs":
+      if (songs !== undefined) clip.copy(songs.tracks);
+      return;
+    case "pasteSongs":
+      if (list !== undefined) attempt(add(list, clip.tracks));
+      return;
     case "copyLink":
       attempt(copyLink(s));
       return;
@@ -332,10 +341,12 @@ function label(a: Action, s: Subject, of: Target | undefined): string {
     const given = marks.stars(of);
     return given === undefined ? base : `Rate… (${count(given, "star")})`;
   }
+  if (a === "pasteSongs") return `Paste ${count(clip.tracks.length, "song")}`;
   if (s.kind !== "songs" || s.tracks.length < 2) return base;
   const n = count(s.tracks.length, "song");
   if (a === "play") return `Play ${n}`;
   if (a === "love") return `Love ${n}`;
+  if (a === "copySongs") return `Copy ${n}`;
   if (a === "removeFromPlaylist") return `Remove ${n} from this playlist`;
   return base;
 }
@@ -367,9 +378,11 @@ export function menuAt(at: Place, s: Subject): void {
   notices.attempt(target(s).then((of) => { menu.show(at, itemsFor(s, new MouseEvent("click"), of), subjectName(s)); }));
 }
 
-/** The key that does an action on focused rows, when the model gives that key one. */
-export function runKey(action: Action, s: Subject, e: KeyboardEvent): void {
+/** Do an action from a key, or from a button of its own (the bar over picked rows). */
+export function runHere(action: Action, s: Subject, e: Event): void {
   e.preventDefault();
+  const at = e instanceof MouseEvent ? menu.place(e) : undefined;
+  if (at !== undefined) menu.show(at, []);
   notices.attempt(target(s).then((of) => { run(action, s, new MouseEvent("click"), of); }));
 }
 

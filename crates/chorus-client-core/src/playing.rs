@@ -85,19 +85,17 @@ fn sample_key(seed: u64, t: TrackUid) -> u64 {
     h.finish()
 }
 
-/// Move the entry at `index` (of the flat view) one place down (or up) within the user queue:
-/// the edit, and the entry's new index. `None` for a context entry (the album's or playlist's
-/// order isn't the user's to edit: SHUFFLE.md), at the user queue's ends, or past the queue.
+/// Move the entry at `index` (of the flat view) one place down (or up) among those still to come:
+/// the edit, and the entry's new index. Past the last song the user queued it joins the list's rest,
+/// and the other way round. `None` for what plays or has played, at the ends, or past the queue.
 pub fn move_one(queue: &Queue, index: usize, down: bool) -> Option<(QueueOp, usize)> {
-    let entry = queue.entries().get(index)?.id;
-    let user = queue.user();
-    let i = user.iter().position(|e| e.id == entry)?;
-    if down {
-        (i + 1 < user.len()).then(|| (QueueOp::Move { entry, before: user.get(i + 2).map(|e| e.id) }, index + 1))
-    } else {
-        let before = user.get(i.checked_sub(1)?)?.id;
-        Some((QueueOp::Move { entry, before: Some(before) }, index - 1))
-    }
+    let entries = queue.entries();
+    let current = queue.current();
+    let first = current.and_then(|c| entries.iter().position(|e| e.id == c)).map_or(0, |i| i + 1);
+    let entry = entries.get(index).filter(|_| index >= first)?.id;
+    let to = if down { index + 1 } else { index.checked_sub(1).filter(|i| *i >= first)? };
+    let beside = entries.get(to)?.id;
+    Some((QueueOp::Arrange { entries: vec![entry], beside, after: down }, to))
 }
 
 #[cfg(test)]
@@ -150,21 +148,23 @@ mod tests {
     }
 
     #[test]
-    fn moving_one_place_within_the_user_queue() {
-        // The flat view: [current (context 1), user 7, 8, 9, context 2].
+    fn moving_one_place_among_what_is_to_come() {
+        // The flat view: [current (context 1), user 7, 8, context 2].
         let mut q = queue(2, 0);
-        q.apply(QueueOp::Append { tracks: (7..=9).map(Uid::from_u128).collect() }).unwrap();
-        let ids: Vec<_> = q.user().iter().map(|e| e.id).collect();
-        let (op, at) = move_one(&q, 1, true).unwrap();
-        assert_eq!((op.clone(), at), (QueueOp::Move { entry: ids[0], before: Some(ids[2]) }, 2));
-        q.apply(op).unwrap();
-        assert_eq!(q.user()[1].id, ids[0]);
-        let (op, at) = move_one(&q, 2, true).unwrap();
-        assert_eq!((op, at), (QueueOp::Move { entry: ids[0], before: None }, 3), "to the user queue's end");
-        assert_eq!(move_one(&q, 0, true), None, "the current (context) entry doesn't move");
-        assert_eq!(move_one(&q, 4, false), None, "nor does the rest of the context");
-        assert_eq!(move_one(&q, 1, false), None, "the user queue's first can't go up");
+        q.apply(QueueOp::Append { tracks: (7..=8).map(Uid::from_u128).collect() }).unwrap();
+        let ids: Vec<_> = q.entries().iter().map(|e| e.id).collect();
+        assert_eq!(move_one(&q, 0, true), None, "what plays doesn't move");
+        assert_eq!(move_one(&q, 1, false), None, "the first can't go up");
+        assert_eq!(move_one(&q, 3, true), None, "nor the last down");
         assert_eq!(move_one(&q, 9, false), None);
+        let (op, at) = move_one(&q, 1, true).unwrap();
+        assert_eq!((op.clone(), at), (QueueOp::Arrange { entries: vec![ids[1]], beside: ids[2], after: true }, 2));
+        q.apply(op).unwrap();
+        let (op, at) = move_one(&q, 2, true).unwrap();
+        q.apply(op).unwrap();
+        assert_eq!((q.user().len(), at), (1, 3), "past the user queue it joins the list");
+        let now: Vec<_> = q.entries().iter().map(|e| e.id).collect();
+        assert_eq!(now, [ids[0], ids[2], ids[3], ids[1]]);
     }
 
     #[test]

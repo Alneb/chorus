@@ -212,6 +212,9 @@ pub struct EntriesAdded {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MoveEntry {
     pub entry: PlaylistEntryUid,
+    /// More entries that go along, right after it in this order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<PlaylistEntryUid>,
     /// Just before this entry (absent or `null`: to the end).
     #[serde(default)]
     pub before: Option<PlaylistEntryUid>,
