@@ -53,6 +53,9 @@ pub use view::{ConnectHandle, ConnectView, Standing};
 pub const STATE_EVERY: Duration = Duration::from_secs(10);
 /// The server pings every 10 s (an older one every 30 s): silent for longer, the connection is dead.
 const SILENT_AFTER: Duration = Duration::from_secs(45);
+/// The server lets go of a client it hasn't heard for 25 s, and pings every 10 s: after a longer gap, and
+/// with somebody looking, a new connection is quicker than finding out.
+const DROPPED_AFTER: Duration = Duration::from_secs(25);
 /// How long a connection may take to open, and to answer a ping once a UI is looked at again.
 const OPEN_WITHIN: Duration = Duration::from_secs(15);
 const ANSWER_WITHIN: Duration = Duration::from_secs(3);
@@ -214,6 +217,8 @@ async fn connected(
     let opening = timeout(OPEN_WITHIN, open(&link.parts.api)).await;
     let socket = opening.map_err(|_| Ended::Lost("the server didn't answer".into()))??;
     let (mut tx, mut rx) = socket.split();
+    // A question to the connection before this one.
+    link.probe = None;
     info!(server = %link.parts.api.server(), "connect: event socket open");
     for msg in link.opened() {
         send(&mut tx, frame(&msg)).await?;
@@ -228,7 +233,8 @@ async fn connected(
                 quiet = Instant::now() + SILENT_AFTER;
                 link.received(got).await?
             }
-            () = sleep_until(deadline) => return Err(Ended::Lost("the server went silent".into())),
+            // Somebody is looking when the answer to their ping is missing: no pause before the next try.
+            () = sleep_until(deadline) => return Err(if link.probe.take().is_some() { Ended::Dead } else { Ended::Lost("the server went silent".into()) }),
             changed = link.parts.snapshots.changed() => {
                 changed.map_err(|_| Ended::Gone)?;
                 link.look(false).map(|m| frame(&m))
@@ -304,7 +310,11 @@ impl Link {
     /// Nothing was heard for longer than the server's pings allow, by the wall clock: timers stand
     /// still while a phone sleeps. What we know is then no longer shown as what plays now.
     fn unheard(&self) -> bool {
-        Duration::from_millis(u64::try_from(self.parts.clock.wall().0 - self.heard_wall.0).unwrap_or(0)) > SILENT_AFTER
+        self.silence() > SILENT_AFTER
+    }
+
+    fn silence(&self) -> Duration {
+        Duration::from_millis(u64::try_from(self.parts.clock.wall().0 - self.heard_wall.0).unwrap_or(0))
     }
 
     /// Between connections: what is asked can't be done, except playing here.
@@ -529,7 +539,7 @@ impl Link {
     // ---- to the server ----
 
     async fn asked(&mut self, ask: Ask) -> Result<Option<Message>, Ended> {
-        if ask == Ask::Awake && self.unheard() {
+        if ask == Ask::Awake && self.silence() > DROPPED_AFTER {
             self.out_of_touch(Standing::Checking).await?;
             return Err(Ended::Dead);
         }

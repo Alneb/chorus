@@ -89,6 +89,8 @@ export class CorePlayer extends Queued implements Player {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.#ask({ kind: "awake" });
     });
+    // From Wi-Fi to mobile data the old connection is dead without a word.
+    window.addEventListener("online", () => { this.#ask({ kind: "awake" }); });
     const settings = await api.GET("/api/me/settings");
     this.shuffler = settings.data?.shuffle_algorithm ?? "spread";
   }
