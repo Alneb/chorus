@@ -71,12 +71,18 @@ impl LrclibArgs {
 #[derive(Debug)]
 pub struct LrclibLookup(pub Lrclib);
 
+/// LRCLIB refuses a longer song ("duration: must be between 1 and 3600"): it has none.
+const LONGEST: u64 = 3600;
+
 impl LyricsLookup for LrclibLookup {
     fn source(&self) -> LyricsSource {
         LyricsSource::Lrclib
     }
 
     async fn get(&self, s: &SongFacts) -> Result<Fetched, LookupError> {
+        if s.duration_secs > LONGEST {
+            return Ok(Fetched::NotFound);
+        }
         let q = Query { artist: &s.artist, title: &s.title, album: &s.album, duration_secs: s.duration_secs };
         match self.0.get(&q).await {
             Ok(Found::Lyrics { synced, plain }) => Ok(Fetched::Lyrics { synced, plain }),
