@@ -175,6 +175,7 @@ pub fn run() {
             player::player,
             player::player_views,
             offline::offline_views,
+            offline::offline_songs,
             offline::offline_pin,
             offline::offline_settings,
             sign_in::account,

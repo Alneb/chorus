@@ -5,9 +5,12 @@
 
 use std::sync::Arc;
 
+use chorus_client_core::flat;
 use chorus_client_core::offline::{OfflineSettings, OfflineView, Pin, PinKind, size_label};
+use chorus_client_core::reads::ReadError;
 use chorus_domain::id::TrackUid;
 use chorus_domain::quality::Quality;
+use chorus_wire::library::TrackDto;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -121,6 +124,23 @@ pub async fn offline_views(channel: Channel<View>, shared: State<'_, Arc<Shared>
         }
     });
     Ok(())
+}
+
+/// These songs as the device's own copy of the library knows them, in the order asked; one it
+/// doesn't know (yet) is left out.
+#[tauri::command]
+pub async fn offline_songs(ids: Vec<TrackUid>, shared: State<'_, Arc<Shared>>) -> Result<Vec<TrackDto>, String> {
+    let core = shared.core().await.ok_or("This app isn't signed in.")?;
+    let mirror = core.session.client.reads();
+    let mut songs = Vec::with_capacity(ids.len());
+    for id in ids {
+        match flat::track(mirror, id).await {
+            Ok(song) => songs.push(song),
+            Err(ReadError::NotFound) => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(songs)
 }
 
 #[tauri::command]

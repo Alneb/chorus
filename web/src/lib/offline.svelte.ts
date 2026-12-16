@@ -46,11 +46,18 @@ interface View {
 /** The smart cache's sizes, as the core offers them. */
 export const BUDGETS = [1, 2, 5, 10, 20, 50].map((gb) => gb * 2 ** 30);
 
+/** The songs of these that aren't known yet, asked of the device's own copy of the library. */
+export async function offlineSongs(ids: readonly string[]): Promise<Schemas["TrackDto"][]> {
+  return await invoke<Schemas["TrackDto"][]>("offline_songs", { ids });
+}
+
 class Offline {
   readonly available = inApp;
   view: View | undefined = $state.raw();
   /** The songs that play without the server. */
   readonly #here = $derived(new Set(this.view?.here));
+  /** The server has been out of reach for a while (ui/Offline.svelte): only what is here shows. */
+  away = $state(false);
   #started = false;
 
   start(): void {

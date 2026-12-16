@@ -2,7 +2,7 @@
 // the answers). One choice per kind of view, except playlists: each remembers its own (owner, 2026-12-15).
 import { orders, type Choice, type ListKind, type Order } from "./view.ts";
 
-export type SortView = "artist" | "album" | "playlist" | "playlists" | "search" | "history" | "loved";
+export type SortView = "artist" | "album" | "playlist" | "playlists" | "search" | "history" | "loved" | "device";
 
 /** A list whose order is remembered: a kind of view, or one playlist. */
 export type SortPlace = Exclude<SortView, "playlist"> | { playlist: string };
@@ -28,6 +28,7 @@ const VIEWS: Record<SortView, Spec> = {
   search: { list: "search" },
   history: { list: "search", own: "when you played it" },
   loved: { list: "playlist", own: "when you loved it", without: ["added"] },
+  device: { list: "search", own: "as it came here" },
 };
 
 export const spec = (at: SortPlace): Spec => VIEWS[typeof at === "string" ? at : "playlist"];

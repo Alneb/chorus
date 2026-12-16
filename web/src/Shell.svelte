@@ -5,6 +5,7 @@
   import { curation } from "./lib/curation.svelte";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
+  import { offline } from "./lib/offline.svelte";
   import { player } from "./lib/player";
   import { prefs } from "./lib/prefs.svelte";
   import { router } from "./lib/router.svelte";
@@ -13,6 +14,7 @@
   import type { IconName } from "./lib/ui/icons";
   import AskHost from "./lib/ui/AskHost.svelte";
   import { ask } from "./lib/ui/ask.svelte";
+  import { whereabouts } from "./lib/ui/devices";
   import MenuHost from "./lib/ui/MenuHost.svelte";
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
   import { palette } from "./lib/ui/palette.svelte";
@@ -22,6 +24,7 @@
   import SideBar from "./lib/ui/SideBar.svelte";
   import Album from "./pages/Album.svelte";
   import Artist from "./pages/Artist.svelte";
+  import Device from "./pages/Device.svelte";
   import Downloads from "./pages/Downloads.svelte";
   import Edit from "./pages/Edit.svelte";
   import Found from "./pages/Found.svelte";
@@ -51,10 +54,17 @@
   const middling = new MediaQuery("max-width: 1020px");
   const phone = $derived(small.current);
   const route = $derived(router.route);
-  const pane = $derived(!phone && !middling.current && prefs.layout === "panes" && route.page !== "now");
+  /** Nothing is loaded and there is nothing to say: no room is taken for it. */
+  const silent = $derived(player.track === undefined && whereabouts(player).said === undefined);
+  const pane = $derived(!phone && !middling.current && prefs.layout === "panes" && route.page !== "now" && !silent);
   let view: HTMLElement | undefined = $state();
 
-  const tabs: [string, string, IconName][] = [["/", "Home", "home"], ["/search", "Search", "search"], ["/discover", "Discover", "discover"], ["/albums", "Library", "albums"]];
+  /** Without the server there is nothing to search or discover: the device's own music leads. */
+  const tabs: [string, string, IconName][] = $derived(
+    offline.away
+      ? [["/", "On this device", "keep"], ["/now", "Playing", "songs"], ["/settings", "Settings", "settings"]]
+      : [["/", "Home", "home"], ["/search", "Search", "search"], ["/discover", "Discover", "discover"], ["/albums", "Library", "albums"]],
+  );
   const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder"]);
   const tabOn = (to: string): boolean => router.path === to || (to === "/albums" && libraryPages.has(route.page));
 
@@ -112,7 +122,8 @@
   {#if !phone}<aside class="left panel"><SideBar {me} /></aside>{/if}
   <main class="view" class:panel={!phone} data-view bind:this={view}>
     <Offline />
-    {#if route.page === "home"}<Home {me} />
+    {#if route.page === "device" || (route.page === "home" && offline.away)}<Device />
+    {:else if route.page === "home"}<Home {me} />
     {:else if route.page === "search"}<Search />
     {:else if route.page === "discover"}<Discover />
     {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
@@ -140,11 +151,11 @@
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>
   {#if pane}<aside class="right panel" aria-label="Now playing"><NowPanel /></aside>{/if}
-  {#if !phone || route.page !== "now"}<div class="player" class:panel={!phone}><PlayerBar {phone} /></div>{/if}
+  {#if !phone || (route.page !== "now" && !silent)}<div class="player" class:panel={!phone}><PlayerBar {phone} /></div>{/if}
   {#if phone && route.page !== "now"}
     <nav class="tabs" aria-label="Places">
       {#each tabs as [to, label, icon] (to)}
-        <a href={to} aria-current={tabOn(to) ? "page" : undefined}><Icon name={icon} size={23} />{label}</a>
+        <a href={to} aria-current={tabOn(to) ? "page" : undefined}><span><Icon name={icon} size={23} /></span>{label}</a>
       {/each}
     </nav>
   {/if}
@@ -219,8 +230,27 @@
     font-size: 12px;
     font-weight: 600;
   }
+  /* Android's own: a pill behind the icon of the place you are in. */
+  .tabs span {
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 30px;
+    border-radius: 15px;
+    transition: background-color 0.18s;
+  }
+  .tabs a:active span {
+    background: var(--hover);
+  }
   .tabs [aria-current] {
+    color: var(--ink);
+  }
+  .tabs [aria-current] span {
+    background: color-mix(in oklab, var(--accent) 24%, transparent);
     color: var(--accent);
+  }
+  .phone .view {
+    view-transition-name: page;
   }
   .lost {
     padding: 28px;

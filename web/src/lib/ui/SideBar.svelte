@@ -6,6 +6,7 @@
   import type { Me } from "../session";
   import { curation } from "../curation.svelte";
   import { notices } from "../notices.svelte";
+  import { offline } from "../offline.svelte";
   import { newPlaylist, openMenu } from "./actions";
   import { songDrop } from "./drag.svelte";
   import Icon from "./Icon.svelte";
@@ -19,11 +20,12 @@
   const { me }: { me: Me } = $props();
 
   type Place = [Route, string, IconName];
-  const top: Place[] = [
+  const top: Place[] = $derived(offline.away ? [[{ page: "home" }, "On this device", "keep"]] : [
     [{ page: "home" }, "Home", "home"],
     [{ page: "search" }, "Search", "search"],
     [{ page: "discover" }, "Discover", "discover"],
-  ];
+    ...(offline.available ? [[{ page: "device" }, "On this device", "keep"] satisfies Place] : []),
+  ]);
   const library: Place[] = [
     [{ page: "albums" }, "Albums", "albums"],
     [{ page: "artists" }, "Artists", "artists"],
@@ -33,7 +35,7 @@
     [{ page: "composers" }, "Composers", "composers"],
     [{ page: "history" }, "History", "history"],
   ];
-  const keeping: Place[] = $derived([
+  const keeping: Place[] = $derived(offline.away ? [] : [
     ...(me.curate ? [[{ page: "downloads" }, "Downloads", "down"] satisfies Place, [{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []),
     ...(me.manage ? [[{ page: "server" }, "Server", "server"] satisfies Place] : []),
   ]);
@@ -91,8 +93,10 @@
 <nav class="side" aria-label="Places">
   <a class="brand" href="/">chorus</a>
   {@render places(top)}
-  <h2>Your library</h2>
-  {@render places(library)}
+  {#if !offline.away}
+    <h2>Your library</h2>
+    {@render places(library)}
+  {/if}
   <div class="over">
     <h2><a href="/playlists">Playlists</a></h2>
     <span class="tools">
