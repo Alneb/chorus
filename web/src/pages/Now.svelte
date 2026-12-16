@@ -5,6 +5,7 @@
   // song, the position, the controls, then where it plays (Connect), the words and the queue. Those
   // two and the facts open over it (`/now/more`, so Back closes them). Swipes: down closes, up opens
   // what comes next, and the cover goes aside to the next or the last song.
+  import { flushSync } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { formatFrom } from "../lib/format";
@@ -14,13 +15,14 @@
   import { openMenu, pickDevice } from "../lib/ui/actions";
   import Cover from "../lib/ui/Cover.svelte";
   import { whereabouts } from "../lib/ui/devices";
+  import Glide from "../lib/ui/Glide.svelte";
   import Heart from "../lib/ui/Heart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Latin from "../lib/ui/Latin.svelte";
   import NowPanel from "../lib/ui/NowPanel.svelte";
   import Position from "../lib/ui/Position.svelte";
   import StreamNotice from "../lib/ui/StreamNotice.svelte";
-  import { swipe } from "../lib/ui/swipe";
+  import { swipe, type Pull } from "../lib/ui/swipe";
   import Transport from "../lib/ui/Transport.svelte";
   import { albumTo, artistTo, songTo } from "../lib/ui/links";
   import Source from "../lib/ui/Source.svelte";
@@ -43,13 +45,40 @@
     prefs.panel = panel;
     router.go({ page: "now", more: true });
   }
+
+  /** The finger is drawing what comes next up over the player. */
+  let drawn = $state(false);
+  const SETTLES = 240;
+  const settle = (to: string): void => {
+    if (sheet === undefined) return;
+    sheet.style.transition = still ? "none" : `translate ${String(SETTLES)}ms cubic-bezier(0.2, 0, 0, 1)`;
+    sheet.style.translate = to;
+  };
+  const draw: Pull = {
+    begin: () => {
+      prefs.panel = "next";
+      flushSync(() => { drawn = true; });
+    },
+    to: (far) => {
+      if (sheet === undefined) return;
+      sheet.style.transition = "none";
+      sheet.style.translate = `0 max(0px, calc(100% - ${String(far)}px))`;
+    },
+    end: (meant) => {
+      settle(meant ? "0 0" : "0 100%");
+      setTimeout(() => {
+        if (meant && sheet !== undefined) sheet.style.transition = sheet.style.translate = "";
+        drawn = false;
+      }, SETTLES);
+    },
+  };
 </script>
 
 {#snippet song()}
   <span class="names">
-    <h1 class:cut={phone}>{#if t === undefined}{said ?? "Nothing playing"}{:else}<To to={songTo(t.recording)}>{t.title}</To><Latin text={t.title} line />{/if}</h1>
+    <h1 class:cut={phone}>{#if t === undefined}{said ?? "Nothing playing"}{:else if phone}<Glide><To to={songTo(t.recording)}>{t.title}</To></Glide><Latin text={t.title} line />{:else}<To to={songTo(t.recording)}>{t.title}</To><Latin text={t.title} line />{/if}</h1>
     {#if t !== undefined}
-      <p class:cut={phone}><To to={artistTo(t.artist_id)}>{t.artist}</To>{#if !phone}
+      <p>{#if phone}<Glide><To to={artistTo(t.artist_id)}>{t.artist}</To></Glide>{:else}<To to={artistTo(t.artist_id)}>{t.artist}</To>
         · <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</p>
       {#if !phone}<small><Source streamed={t.streamed} /> {formatFrom(t)}</small>{:else}<small><Source streamed={t.streamed} named /></small>{/if}
     {/if}
@@ -57,14 +86,14 @@
 {/snippet}
 
 {#if phone}
-  <div class="phone">
-    <section class="stage" aria-label="Now playing" inert={open} {@attach swipe({ ways: { down: close, up: () => { show("next"); } }, leaves: "down" })}>
+  <div class="phone" in:fly|global={{ y: "60%", opacity: 0, duration: still ? 0 : 240, easing: cubicOut }}>
+    <section class="stage" aria-label="Now playing" inert={open} {@attach swipe({ ways: { down: close, up: () => { show("next"); } }, pulls: { up: draw }, leaves: "down" })}>
       <header class="bar">
         <button type="button" class="round" aria-label="Close the player" onclick={close}><span class="down"><Icon name="back" size={24} /></span></button>
         <span class="from">
           {#if t !== undefined}
             <small>From the album</small>
-            <span class="cut"><To to={albumTo(t.album_id)}>{t.album}</To></span>
+            <span><Glide><To to={albumTo(t.album_id)}>{t.album}</To></Glide></span>
           {/if}
         </span>
         <button type="button" class="round" aria-label="More about this song" aria-haspopup="menu" disabled={t === undefined}
@@ -86,12 +115,12 @@
         <button type="button" class="round" aria-label="Next songs" onclick={() => { show("next"); }}><Icon name="queue" /></button>
       </div>
     </section>
-    {#if open}
-      <section class="sheet" aria-label="Next songs, lyrics and facts" bind:this={sheet} transition:fly={{ y: "100%", opacity: 1, duration: still ? 0 : 260, easing: cubicOut }}>
+    {#if open || drawn}
+      <section class="sheet" aria-label="Next songs, lyrics and facts" bind:this={sheet} transition:fly={{ y: "100%", opacity: 1, duration: still || drawn ? 0 : 260, easing: cubicOut }}>
         <header {@attach swipe({ ways: { down: close }, moves: () => sheet ?? null, leaves: "down" })}>
           <i aria-hidden="true"></i>
           <button type="button" class="round" aria-label="Back to the player" onclick={close}><span class="down"><Icon name="back" size={22} /></span></button>
-          <span class="what"><b class="cut">{t?.title ?? "Nothing playing"}</b><small class="cut">{t?.artist ?? ""}</small></span>
+          <span class="what"><b><Glide>{t?.title ?? "Nothing playing"}</Glide></b><small class="cut">{t?.artist ?? ""}</small></span>
           <button type="button" class="round" aria-label={player.playing ? "Pause" : "Play"} disabled={t === undefined} onclick={player.toggle}><Icon name={player.playing ? "pause" : "play"} fill size={22} /></button>
         </header>
         <div class="in"><NowPanel cover={false} /></div>
@@ -263,6 +292,7 @@
   }
   .what {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     text-align: center;
   }
   .in {

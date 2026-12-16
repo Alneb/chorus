@@ -5,6 +5,14 @@ import type { Attachment } from "svelte/attachments";
 
 export type Way = "up" | "down" | "left" | "right";
 
+export interface Pull {
+  begin: () => void;
+  /** The finger is `far` px along. */
+  to: (far: number) => void;
+  /** It let go: `meant` when the swipe counts (its way's act follows). */
+  end: (meant: boolean) => void;
+}
+
 interface Options {
   /** What a swipe that way does; a way that isn't here isn't taken. */
   ways: Partial<Record<Way, () => void>>;
@@ -12,6 +20,8 @@ interface Options {
   moves?: () => HTMLElement | null;
   /** How far it goes of the finger's way: 1 all of it. */
   share?: number;
+  /** Something else follows the finger that way, from where it starts to what becomes of it. */
+  pulls?: Partial<Record<Way, Pull>>;
   /** It goes away that way, so it doesn't spring back first. */
   leaves?: Way;
   off?: () => boolean;
@@ -34,7 +44,7 @@ export function wayOf(x: number, y: number): Way | undefined {
 /** Whether a swipe that ended `far` along its way after `ms`, at `speed` at the end, is meant. */
 export const meant = (far: number, speed: number): boolean => far > FAR || (far > STARTS * 2 && speed > FAST);
 
-export function swipe({ ways, moves, share = 1, leaves, off }: Options): Attachment<HTMLElement> {
+export function swipe({ ways, moves, share = 1, pulls, leaves, off }: Options): Attachment<HTMLElement> {
   return (el) => {
     let start: { x: number; y: number; id: number } | undefined;
     let way: Way | undefined;
@@ -63,11 +73,17 @@ export function swipe({ ways, moves, share = 1, leaves, off }: Options): Attachm
         way = going;
         last = { at: e.timeStamp, far: 0 };
         el.setPointerCapture(e.pointerId);
+        pulls?.[way]?.begin();
       }
       const far = Math.max(0, { up: -y, down: y, left: -x, right: x }[way]);
       const ms = e.timeStamp - last.at;
       if (ms > 0) speed = (far - last.far) / ms;
       last = { at: e.timeStamp, far };
+      const pull = pulls?.[way];
+      if (pull !== undefined) {
+        pull.to(far);
+        return;
+      }
       const t = target();
       if (t !== null) {
         t.style.transition = "none";
@@ -91,12 +107,16 @@ export function swipe({ ways, moves, share = 1, leaves, off }: Options): Attachm
       // The tap that would follow isn't one.
       el.addEventListener("click", (c) => { c.preventDefault(); c.stopPropagation(); }, { capture: true, once: true, signal: AbortSignal.timeout(60) });
       const go = meant(last.far, speed);
-      if (go && went === leaves) setTimeout(back, 400);
+      const pull = pulls?.[went];
+      if (pull !== undefined) pull.end(go);
+      else if (go && went === leaves) setTimeout(back, 400);
       else back();
       if (go) ways[went]?.();
     };
     const lost = (): void => {
-      if (way !== undefined) back();
+      const pull = way === undefined ? undefined : pulls?.[way];
+      if (pull !== undefined) pull.end(false);
+      else if (way !== undefined) back();
       start = way = undefined;
     };
     el.addEventListener("pointerdown", down);
