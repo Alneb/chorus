@@ -118,8 +118,11 @@ jobs:
         working-directory: apps/chorus
         env:
           VERSION: ${{ needs.version.outputs.version }}
+        # The web build by hand: tauri runs beforeBuildCommand from another folder, where the config's
+        # relative path points outside the repo (as apps/chorus/build.sh does for Android).
         run: |
-          cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\"}"
+          npm --prefix ../../web run build
+          cargo tauri build --bundles deb,rpm,appimage --config "{\"version\":\"$VERSION\",\"build\":{\"beforeBuildCommand\":\"\"}}"
       - name: Collect
         run: |
           out="$RUNNER_TEMP/out"; mkdir -p "$out"
