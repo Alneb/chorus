@@ -108,6 +108,8 @@
     flex: none;
     width: 28px;
     height: 28px;
+    /* The name's line stays as high as on a card without it (FoundOne). */
+    margin-block: -4px;
     opacity: 0;
   }
   .card:hover .dots,

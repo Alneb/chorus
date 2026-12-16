@@ -110,10 +110,15 @@ impl Whole<'_> {
     }
 }
 
-/// What the copies of one song share: the title without "2021 Remaster", and which version it names.
+/// What the copies of one song share: the title without "2021 Remaster" or "Single Version", and which
+/// other version it names.
 fn song_key(title: &str) -> (NameKey, RecordingVersion) {
     let t = Title::parse(title);
-    (t.core_key(), t.version())
+    let version = match t.version() {
+        RecordingVersion::Edit => RecordingVersion::Original,
+        other => other,
+    };
+    (t.core_key(), version)
 }
 
 /// Each song once, its best known copy with the codes of them all (the library may have any of them).
@@ -170,8 +175,9 @@ mod tests {
             song("Enter Sandman (Remastered)", "C"),
             song("Enter Sandman - Remastered 2021", "D"),
             song("One (Live)", "E"),
+            song("One (Single Version)", "F"),
         ]);
         let told: Vec<_> = songs.iter().map(|s| (s.facts.title.as_deref().unwrap(), s.facts.isrcs.join(""))).collect();
-        assert_eq!(told, [("Enter Sandman", "ACD".into()), ("One", "B".into()), ("One (Live)", "E".into())]);
+        assert_eq!(told, [("Enter Sandman", "ACD".into()), ("One", "BF".into()), ("One (Live)", "E".into())]);
     }
 }

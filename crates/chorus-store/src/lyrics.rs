@@ -210,11 +210,23 @@ impl WriteTx {
         if source.is_local() {
             return Err(StoreError::Refused(format!("{} lyrics come from the scan", source.as_str())));
         }
+        if !self.still_here(recording).await? {
+            return Ok(0);
+        }
         let (rec, src) = (recording.raw(), source.as_str());
         sqlx::query!("DELETE FROM lyrics WHERE recording_id = ? AND source = ?", rec, src).execute(self.conn()).await?;
         let added = self.insert_versions(rec, source, None, &versions.iter().collect::<Vec<_>>()).await?;
         self.record(Change::Assets { recording });
         Ok(added)
+    }
+
+    /// A provider takes seconds to answer, and the song may be merged into another meanwhile (the
+    /// live server, 2026-12-16): its answer is then nobody's, and no error.
+    async fn still_here(&mut self, recording: Id<Recording>) -> Result<bool> {
+        let rec = recording.raw();
+        let found =
+            sqlx::query_scalar!("SELECT id FROM recording WHERE id = ?", rec).fetch_optional(self.conn()).await?;
+        Ok(found.is_some())
     }
 
     /// Remember what a provider answered about a recording (replacing its earlier answer).
@@ -224,6 +236,9 @@ impl WriteTx {
         source: LyricsSource,
         outcome: LookupOutcome,
     ) -> Result<()> {
+        if !self.still_here(recording).await? {
+            return Ok(());
+        }
         let (rec, src, out, now) = (recording.raw(), source.as_str(), outcome.as_str(), self.now().0);
         sqlx::query!(
             "INSERT INTO lyrics_lookup (recording_id, source, outcome, looked_up_at) VALUES (?, ?, ?, ?)
@@ -455,6 +470,9 @@ mod tests {
         tx.replace_fetched_lyrics(rec, LyricsSource::Lrclib, &[v("old")]).await.unwrap();
         tx.replace_fetched_lyrics(rec, LyricsSource::Lrclib, &[v("[00:02.00] new")]).await.unwrap();
         assert!(tx.replace_fetched_lyrics(rec, LyricsSource::File, &[v("x")]).await.is_err());
+        let gone = Id::from_raw(999_999);
+        assert_eq!(tx.replace_fetched_lyrics(gone, LyricsSource::Lrclib, &[v("x")]).await.unwrap(), 0, "merged away");
+        tx.record_lyrics_lookup(gone, LyricsSource::Lrclib, LookupOutcome::Found).await.unwrap();
         tx.commit().await.unwrap();
         let got = store.lyrics_of(rec).await.unwrap();
         assert_eq!(got.len(), 1);

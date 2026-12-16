@@ -100,6 +100,10 @@
     .picture {
       --cover-radius: 22px;
     }
+    /* An artist's portrait leaves room for the songs below it; an album's cover is the page. */
+    .picture:has(:global(.circle)) {
+      width: 46vw;
+    }
     h1,
     .long {
       font-size: 32px;
