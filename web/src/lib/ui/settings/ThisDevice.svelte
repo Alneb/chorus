@@ -2,12 +2,10 @@
   // What this device keeps (the app only): the loved songs, the smart cache and its size, the
   // quality of new downloads, and how it stands.
   import { notices } from "../../notices.svelte";
-  import { BUDGETS, offline, type PinRef, type Quality } from "../../offline.svelte";
-  import type { Schemas } from "../../api/client";
+  import { BUDGETS, offline, type Quality } from "../../offline.svelte";
   import { count } from "../../format";
   import KeepHere from "../KeepHere.svelte";
-  import { group, track } from "../../data";
-  import { router } from "../../router.svelte";
+  import { openKept } from "../kept";
   const QUALITIES: { value: Quality; name: string }[] = [
     { value: "original", name: "As the file is" },
     { value: "high", name: "High" },
@@ -15,29 +13,6 @@
     { value: "low", name: "Low (saves space)" },
   ];
   const v = $derived(offline.view);
-  async function shown(album: Schemas["ReleaseGroupUid"]): Promise<Schemas["ReleaseUid"]> {
-    const { edition, rule_pick } = (await group(album)).default;
-    return edition ?? rule_pick;
-  }
-  /** To the page of what is kept; an album's is its default edition's. */
-  async function open(pin: PinRef): Promise<void> {
-    switch (pin.kind) {
-      case "album":
-        router.go({ page: "album", id: await shown(pin.id) });
-        break;
-      case "track":
-        router.go({ page: "song", id: (await track(pin.id)).recording });
-        break;
-      case "loved":
-        router.go({ page: "loved" });
-        break;
-      case "artist":
-        router.go({ page: "artist", id: pin.id });
-        break;
-      case "playlist":
-        router.go({ page: "playlist", id: pin.id });
-    }
-  }
   const gb = (bytes: number): string => `${String(bytes / 2 ** 30)} GB`;
 </script>
 
@@ -49,7 +24,7 @@
       <ul>
         {#each v.kept as k (`${k.pin.kind}:${k.pin.id}`)}
           <li>
-            <span class="what"><button type="button" class="cut" onclick={() => { notices.attempt(open(k.pin)); }}><b>{k.title}</b></button>
+            <span class="what"><button type="button" class="cut" onclick={() => { notices.attempt(openKept(k.pin)); }}><b>{k.title}</b></button>
               <small class="soft">{k.here === k.songs ? count(k.songs, "song") : `${String(k.here)} of ${count(k.songs, "song")} here`}</small></span>
             <span class="figures">{k.size}</span>
             <KeepHere kind={k.pin.kind} id={k.pin.id} title={k.title} />

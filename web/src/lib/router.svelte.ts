@@ -1,8 +1,9 @@
 // The address bar is the only state of where the user is. Places, not screens (STYLE.md §5).
 import type { Schemas } from "./api/client";
+import { motionOf, moved } from "./motion";
 
 export type Route =
-  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" | "downloads" }
+  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" | "downloads" | "device" }
   /** Settings on one of its tabs (`/settings` is the look). */
   | { page: "settings"; tab: SettingsTab }
   /** Tidy up on one of its tabs (`/tidy` is what needs you). */
@@ -34,7 +35,7 @@ function isUid<U extends string>(s: string): s is U {
   return UUID.test(s);
 }
 
-const PLAIN = ["search", "discover", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "composers", "server", "tidy", "downloads"] as const;
+const PLAIN = ["search", "discover", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "composers", "server", "tidy", "downloads", "device"] as const;
 
 /** A hand-typed address may hold a stray `%`. */
 function decoded(s: string): string {
@@ -102,7 +103,8 @@ class Router {
           ? state.entry
           : crypto.randomUUID();
       this.#entry = entry;
-      this.path = window.location.pathname;
+      const to = window.location.pathname;
+      moved(motionOf(this.path, to, true), () => { this.path = to; });
     });
   }
 
@@ -128,7 +130,7 @@ class Router {
     this.#remember();
     this.#entry = crypto.randomUUID();
     history.pushState({ entry: this.#entry }, "", path);
-    this.path = path;
+    moved(motionOf(this.path, path, false), () => { this.path = path; });
   }
 
   /** Plain clicks on our own links stay in the page. */

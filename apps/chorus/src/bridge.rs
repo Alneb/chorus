@@ -5,13 +5,15 @@
 //!
 //! Without the server, a mirrored GET is answered from the mirror (`reads::answer`, held equal to
 //! the server's answers by the parity test), and so are the song, album and artist pages made of
-//! it (`flat::answer`); anything else gets a 503 the page shows.
+//! it (`flat::answer`). A change that can wait (`Op::asked`: hearts, stars, ratings, hides, songs in
+//! and out of a playlist) is queued and answered with a 202. Anything else gets a 503 the page shows.
 
 use std::sync::Arc;
 
 use chorus_client_core::api::{Failure, RawAnswer};
 use chorus_client_core::flat;
 use chorus_client_core::reads::{self, ReadError};
+use chorus_client_core::writes::Op;
 use reqwest::{Method, StatusCode};
 use tauri::State;
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -32,6 +34,9 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
         return Ok(Response::new(encode(&refusal(StatusCode::UNAUTHORIZED, "This app isn't signed in."))));
     };
     let read = method == Method::GET;
+    if !read && let Some(op) = Op::asked(&method, &path, &body) {
+        return Ok(Response::new(encode(&change(&core, op, (method, &path, content_type.as_deref(), body)).await)));
+    }
     let answer = match core.session.client.api().raw(method, &path, content_type.as_deref(), body).await {
         // A proxy in front answering for a server that is down counts as no answer; the server's
         // own 502 (its `{"error": …}`, e.g. a provider that failed) is an answer.
@@ -44,6 +49,41 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
         Err(e) => refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
     Ok(Response::new(encode(&answer)))
+}
+
+/// A change that can wait: sent now, or queued when the server can't be reached. With others still
+/// waiting it joins them, so an older change never lands on top of a newer one.
+async fn change(core: &Core, op: Op, (method, path, kind, body): (Method, &str, Option<&str>, Vec<u8>)) -> RawAnswer {
+    let client = &core.session.client;
+    let failed = |e: &dyn std::fmt::Display| refusal(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+    let waiting = match client.writes().pending().await {
+        Ok(ops) => !ops.is_empty(),
+        Err(e) => return failed(&e),
+    };
+    if !waiting {
+        // The new entries' ids go along: an add whose answer was lost is the same add when it is
+        // sent again.
+        let body = match &op {
+            Op::AddEntries { recordings, ids, .. } => {
+                serde_json::json!({ "recordings": recordings, "ids": ids }).to_string().into_bytes()
+            }
+            _ => body,
+        };
+        match client.api().raw(method, path, kind, body).await {
+            Ok(a) if matches!(a.status.as_u16(), 502..=504) && !chorus_answered(&a) => {}
+            Ok(answer) => return answer,
+            Err(Failure::Unreachable(e)) => tracing::debug!(%path, error = %e, "the change waits for the server"),
+            Err(e) => return refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
+        }
+    }
+    match client.write(op).await {
+        Ok(_) => RawAnswer {
+            status: StatusCode::ACCEPTED,
+            content_type: Some("application/json".into()),
+            body: br#"{"queued":true}"#.to_vec(),
+        },
+        Err(e) => failed(&e),
+    }
 }
 
 /// Whether the server itself said this: its errors are the JSON body `{"error": "…"}` (proxies

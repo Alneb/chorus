@@ -2,18 +2,19 @@
   // Said while the server can't be reached: what is on screen is from this device.
   import { inApp } from "../app";
   import { live } from "../live.svelte";
+  import { offline } from "../offline.svelte";
   /** A connection that breaks and is back in a moment isn't worth a word. */
   const PATIENCE = 4000;
   let said = $state(false);
   $effect(() => {
     if (live.connected) return;
-    const t = setTimeout(() => { said = true; }, PATIENCE);
-    return () => { clearTimeout(t); said = false; };
+    const t = setTimeout(() => { said = true; offline.away = inApp; }, PATIENCE);
+    return () => { clearTimeout(t); said = false; offline.away = false; };
   });
 </script>
 
 <div role="status">
-  {#if said}<p>{inApp ? "Offline. The songs kept on this device still play." : "No connection to the server. Trying again…"}</p>{/if}
+  {#if said}<p>{inApp ? "Offline. Hearts, ratings and songs put in playlists are sent later." : "No connection to the server. Trying again…"}</p>{/if}
 </div>
 
 <style>

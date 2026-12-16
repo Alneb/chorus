@@ -16,7 +16,7 @@ export function yourItems(me: Me, phone: boolean): Item[] {
       ]
     : [];
   const mine: Item[] = [
-    ...(offline.available ? [{ label: "On this device", icon: "keep", act: tab("playing") } satisfies Item] : []),
+    ...(offline.available ? [{ label: "On this device", icon: "keep", act: () => { router.go({ page: "device" }); } } satisfies Item] : []),
     { label: "Settings", icon: "settings", act: tab("look") },
     { label: "Apps & passwords", icon: "device", act: tab("apps") },
     { label: "Account", icon: "artists", act: tab("account") },

@@ -24,6 +24,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use tracing::{info, warn};
 
+mod asked;
+
 use crate::api::{Admission, Api, Failure, MarkOn, StarOn};
 use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};
 

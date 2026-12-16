@@ -1,6 +1,7 @@
 <script lang="ts">
   // The library's title. On a phone its four parts are tabs, since there is no side bar.
   import type { Snippet } from "svelte";
+  import { offline } from "../offline.svelte";
   const { page, title, children }: { page: "albums" | "artists" | "songs" | "loved" | "genres" | "composers" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
   const parts = { albums: "Albums", artists: "Artists", songs: "Songs", loved: "Loved", genres: "Genres", composers: "Composers", playlists: "Playlists" };
 </script>
@@ -10,6 +11,7 @@
   {#if children !== undefined}<div class="acts">{@render children()}</div>{/if}
 </header>
 <nav aria-label="Library">
+  {#if offline.available}<a href="/device">On this device</a>{/if}
   {#each Object.entries(parts) as [id, label] (id)}
     <a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>
   {/each}
