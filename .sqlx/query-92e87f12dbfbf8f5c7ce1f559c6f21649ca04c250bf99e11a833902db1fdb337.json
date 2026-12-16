@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\" FROM recording r\n               WHERE r.hidden = 0\n                 AND r.duration_ms > 0\n                 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.playable = 1)\n                 AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id\n                                 AND (l.sync <> 'none'\n                                      OR (length(l.body) < 64 AND lower(l.body) LIKE '%instrumental%')))\n                 AND NOT EXISTS (SELECT 1 FROM lyrics_lookup k WHERE k.recording_id = r.id AND k.source = ?1\n                                 AND k.looked_up_at >= ?2)\n               ORDER BY r.owned DESC, EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id), r.id LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "92e87f12dbfbf8f5c7ce1f559c6f21649ca04c250bf99e11a833902db1fdb337"
+}

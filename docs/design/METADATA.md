@@ -246,7 +246,7 @@ an exhaustive `From`, so they can stay where a column needs a smaller set.
 ### 3.7 Provider clients and sweeps (external sources today)
 | Client | Where | Calls | Seam |
 |---|---|---|---|
-| MusicBrainz | `chorus-providers/src/musicbrainz.rs` (1 req/s gate, `Retry-After`, 503 retry) | recording search, recording by MBID, ISRC lookup | `RecordingLookup` (`chorus-services/src/scrobble/musicbrainz.rs:36`), wired in `chorus-server/src/musicbrainz.rs`; sweep over unlinked listen texts only |
+| MusicBrainz | `chorus-providers/src/musicbrainz.rs` (1 req/s gate, `Retry-After`, 503 retry, patient with the limit all its clients share) | recording search, recording by MBID, ISRC lookup | `RecordingLookup` (`chorus-services/src/scrobble/musicbrainz.rs:36`), wired in `chorus-server/src/musicbrainz.rs`; sweep over unlinked listen texts only |
 | LRCLIB | `chorus-providers/src/lrclib.rs` | `GET /api/get` | `LyricsLookup` (`chorus-services/src/lyrics_fetch.rs:61`); sweep + on-demand route |
 | ListenBrainz | `chorus-providers/src/listenbrainz.rs` | submit, feedback, MSID lookup (text compared with `normalise`) | sinks |
 | Last.fm | `chorus-providers/src/lastfm.rs` | scrobble, love (Pro-limited since 2026-12-01, G-234) | sinks |

@@ -87,7 +87,13 @@ impl Discover {
     /// [`Self::search`] for a person who may play what it finds: the top song is resolved ahead.
     /// chorus's own look-ups never are: each resolve counts against the server's address, and
     /// hundreds a day nobody played brought YouTube's bot check on the plays too.
-    pub async fn search_to_play(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
+    pub async fn search_to_play(
+        &self,
+        text: &str,
+        kinds: Kinds,
+        limit: u8,
+        deadline: Duration,
+    ) -> Result<SearchAnswer> {
         self.search_for(text, kinds, limit, deadline, true).await
     }
 

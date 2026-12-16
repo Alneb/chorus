@@ -2,6 +2,7 @@
 //! kept when its SHA-256 matches the one PyPI publishes (DISCOVERY.md §5 step 3). A release with
 //! no published digest, or no pure-Python wheel, is a failed install, never a guess.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -50,6 +51,12 @@ impl PkgVersion {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// The numbers of it, to say which of two is newer: yt-dlp's are dates, and a nightly's has the
+    /// time after it (`2026.12.14.235905.dev0`).
+    pub fn numbers(&self) -> Vec<u64> {
+        self.0.split('.').map_while(|n| n.parse().ok()).collect()
     }
 }
 
@@ -108,6 +115,9 @@ struct Project {
     info: Info,
     #[serde(default)]
     urls: Vec<File>,
+    /// Every version's files, pre-releases too.
+    #[serde(default)]
+    releases: BTreeMap<String, Vec<File>>,
 }
 
 #[derive(Deserialize)]
@@ -137,6 +147,15 @@ fn pure_wheel(name: &str) -> bool {
     name.ends_with("-none-any.whl") && name.contains("-py3")
 }
 
+/// Which of a package's releases to take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    Stable,
+    /// yt-dlp's build of last night (a pre-release on PyPI, by the same publisher), which has the fix
+    /// for a change at YouTube days before a stable release does. The other packages stay stable.
+    Nightly,
+}
+
 /// PyPI's JSON API (`<index>/pypi/<name>/json`).
 #[derive(Debug, Clone)]
 pub struct Pypi {
@@ -151,9 +170,9 @@ impl Pypi {
         Self { http, index: index.trim_end_matches('/').to_owned() }
     }
 
-    /// The newest release of `package` (PyPI's `info.version`, which skips pre-releases) and its
-    /// pure-Python wheel.
-    pub async fn latest(&self, package: Package) -> Result<Release, UpdateError> {
+    /// The newest release of `package` on `channel` (the stable one is PyPI's `info.version`, which
+    /// skips pre-releases) and its pure-Python wheel.
+    pub async fn latest(&self, package: Package, channel: Channel) -> Result<Release, UpdateError> {
         let url = format!("{}/pypi/{}/json", self.index, package.pypi_name());
         let p: Project = self
             .http
@@ -165,9 +184,18 @@ impl Pypi {
             .json()
             .await
             .map_err(|e| UpdateError::Pypi(format!("{}: {e}", package.pypi_name())))?;
-        let version = PkgVersion::parse(&p.info.version)?;
-        let wheel = p
-            .urls
+        let nightly = (channel == Channel::Nightly && package == Package::YtDlp)
+            .then(|| {
+                let versions =
+                    p.releases.into_iter().filter_map(|(v, files)| Some((PkgVersion::parse(&v).ok()?, files)));
+                versions.max_by_key(|(v, _)| v.numbers())
+            })
+            .flatten();
+        let (version, files) = match nightly {
+            Some(newest) => newest,
+            None => (PkgVersion::parse(&p.info.version)?, p.urls),
+        };
+        let wheel = files
             .into_iter()
             .find(|f| f.packagetype == "bdist_wheel" && !f.yanked && pure_wheel(&f.filename))
             .ok_or_else(|| UpdateError::Pypi(format!("{} {version}: no pure-Python wheel", package.pypi_name())))?;
@@ -218,6 +246,9 @@ mod tests {
         for bad in ["", "v1", "1/2", "../1", "1..2", "1 2"] {
             assert!(PkgVersion::parse(bad).is_err(), "{bad}");
         }
+        let numbers = |v: &str| PkgVersion::parse(v).unwrap().numbers();
+        assert!(numbers("2026.12.14.235905.dev0") > numbers("2026.12.12"), "a later night");
+        assert!(numbers("2026.12.16") > numbers("2026.12.14.235905.dev0"), "the stable release after it");
         assert!(pure_wheel("yt_dlp-2026.12.6-py3-none-any.whl"));
         assert!(!pure_wheel("brotli-1.2.1-cp314-cp314-manylinux_2_17_x86_64.whl"));
         let h = Sha256Hex::of(b"abc");

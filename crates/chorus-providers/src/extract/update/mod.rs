@@ -10,7 +10,9 @@
 //! 5. **swap**: `current` renamed atomically ([`layout`]), the live sidecar relaunched (drained);
 //! 6. **watch**: for 30 minutes the live failure and degraded rates are compared with the old
 //!    set's; `Broken`, or a rate above twice the old one, rolls back and marks the set failed
-//!    (not retried until a newer one exists);
+//!    (not retried until a newer one exists). With the extractor `Broken` and no newer stable set that
+//!    works, steps 1 to 6 run once more with yt-dlp's nightly build ([`pypi::Channel::Nightly`]); the
+//!    next stable release newer than it takes over;
 //! 7. **prune** to `current` + `previous` (+ a held one); **hold** pins the active set.
 //!
 //! Every stage logs its name and is kept in the history; a failed canary, a rollback or a hold
@@ -35,7 +37,7 @@ use tracing::{info, warn};
 use self::canary::{Probes, Report};
 use self::install::Installer;
 use self::layout::{EnvName, EnvSpec, Layout};
-use self::pypi::{Package, Pypi};
+use self::pypi::{Channel, Package, PkgVersion, Pypi};
 use self::state::{EnvChange, EnvState, Hold, Stage, State, StateStore, Step};
 use super::launch::Launch;
 use super::{Counters, Extractor};
@@ -337,7 +339,23 @@ impl Updater {
             info!(stage = "check", "automatic updates are held by {}", h.by);
             return Ok(Outcome::Held(h));
         }
-        let spec = match self.newest().await {
+        let broken = matches!(self.extractor.status().health, ExtractorHealth::Broken { .. });
+        let done = self.update_from(Channel::Stable, &state).await?;
+        if broken && !matches!(done, Outcome::Swapped { .. }) {
+            info!(stage = "check", "the extractor is broken and no stable set mends it: trying yt-dlp's nightly");
+            return self.update_from(Channel::Nightly, &state).await;
+        }
+        Ok(done)
+    }
+
+    /// The yt-dlp version that runs, when it is a set of ours.
+    fn running(&self) -> Option<PkgVersion> {
+        PkgVersion::parse(self.cfg.layout.current()?.as_str().split('-').next()?).ok()
+    }
+
+    /// [`Self::update_now`] with the newest set of one channel.
+    async fn update_from(&self, channel: Channel, state: &State) -> Result<Outcome, UpdateError> {
+        let spec = match self.newest(channel).await {
             Ok(s) => s,
             Err(e) => {
                 self.log(step(Stage::Check, None, false, e.to_string())).await;
@@ -345,6 +363,12 @@ impl Updater {
             }
         };
         let name = spec.name();
+        // A nightly that runs is newer than the last stable release: no way back to the broken one.
+        let older = self.running().is_some_and(|v| v.as_str().contains("dev") && v.numbers() > spec.yt_dlp.numbers());
+        if older && let Some(current) = self.cfg.layout.current() {
+            info!(stage = "check", env = current.as_str(), "yt-dlp's nightly stays until a newer stable release");
+            return Ok(Outcome::UpToDate(current));
+        }
         if self.cfg.layout.current().as_ref() == Some(&name) {
             info!(stage = "check", env = name.as_str(), "the extractor is up to date");
             return Ok(Outcome::UpToDate(name));
@@ -355,7 +379,7 @@ impl Updater {
         }
         self.log(step(Stage::Check, Some(&name), true, "a newer set exists")).await;
         if !self.cfg.layout.env(&name).is_dir() {
-            self.install(&spec, &name).await?;
+            self.install(&spec, &name, channel).await?;
         }
         let report = self.canary(&name).await;
         if !report.passed() {
@@ -375,24 +399,24 @@ impl Updater {
         Ok(Outcome::Swapped { from, to: name })
     }
 
-    async fn newest(&self) -> Result<EnvSpec, UpdateError> {
+    async fn newest(&self, channel: Channel) -> Result<EnvSpec, UpdateError> {
         let (a, b, c) = tokio::join!(
-            self.cfg.pypi.latest(Package::YtDlp),
-            self.cfg.pypi.latest(Package::YtMusicApi),
-            self.cfg.pypi.latest(Package::YtDlpEjs)
+            self.cfg.pypi.latest(Package::YtDlp, channel),
+            self.cfg.pypi.latest(Package::YtMusicApi, channel),
+            self.cfg.pypi.latest(Package::YtDlpEjs, channel)
         );
         Ok(EnvSpec { yt_dlp: a?.version, ytmusicapi: b?.version, yt_dlp_ejs: c?.version })
     }
 
     /// Download, verify and install `spec` into `envs/<name>` (built beside it, renamed in).
-    async fn install(&self, spec: &EnvSpec, name: &EnvName) -> Result<(), UpdateError> {
+    async fn install(&self, spec: &EnvSpec, name: &EnvName, channel: Channel) -> Result<(), UpdateError> {
         let downloads = self.cfg.layout.downloads().join(name.as_str());
         let io = |e: std::io::Error| UpdateError::Io(e.to_string());
         tokio::fs::create_dir_all(&downloads).await.map_err(io)?;
         let mut wheels: Vec<PathBuf> = Vec::new();
         for p in Package::ALL {
             let got = async {
-                let r = self.cfg.pypi.latest(p).await?;
+                let r = self.cfg.pypi.latest(p, channel).await?;
                 if &r.version != spec.version(p) {
                     return Err(UpdateError::Pypi(format!("{} moved to {} meanwhile", p.pypi_name(), r.version)));
                 }

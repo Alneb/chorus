@@ -314,6 +314,22 @@ mod tests {
         assert_eq!(shown[0].lyrics.sync(), chorus_domain::lyrics::LyricsSync::Line);
     }
 
+    /// 2026-12-16: the same 60 songs of unknown length filled every pass; 7,582 were never asked about.
+    #[tokio::test]
+    async fn songs_of_unknown_length_do_not_fill_the_pass() {
+        let (store, _dir) = store().await;
+        for (n, title) in ["No Length", "Archangel"].into_iter().enumerate() {
+            let mut f = file(&format!("Sync/{n}.opus"), title, u32::try_from(n).unwrap() + 1, Codec::Opus);
+            if n == 0 {
+                f.duration = None;
+            }
+            chorus_store::testutil::add_file(&store, &f).await;
+        }
+        let fake = Fake(Mutex::new(Vec::new()));
+        let r = sweep(&store, &fake, 1).await.unwrap();
+        assert_eq!((r.asked, r.found, r.no_duration), (1, 1, 0));
+    }
+
     #[tokio::test]
     async fn lookup_now_asks_once_and_then_answers_from_the_store() {
         let (store, _dir) = store().await;

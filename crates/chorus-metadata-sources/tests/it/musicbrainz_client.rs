@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use axum::http::StatusCode;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::retry::RetryClass;
-use chorus_metadata_sources::musicbrainz::{MAX_RETRIES, MAX_RETRY_AFTER, MusicBrainz};
+use chorus_metadata_sources::musicbrainz::{MAX_RETRIES, MAX_RETRY_AFTER, MusicBrainz, SHARED_RETRIES};
 use chorus_providers::http::Answer;
 use mock::{Mock, ok};
 
@@ -103,6 +103,32 @@ async fn a_503_is_retried_then_left_alone_for_a_while() {
     assert_eq!(always.seen().len(), 1 + MAX_RETRIES as usize, "{e}");
 }
 
+/// 2026-12-16: MusicBrainz's clients together were over its limit for days, and giving up after three
+/// refusals ended nearly every pass after a few songs.
+#[tokio::test]
+async fn the_limit_everybody_shares_is_waited_out_longer_than_our_own() {
+    let refused = |zone: &str| {
+        let headers = vec![("retry-after", "1".to_owned()), ("x-ratelimit-zone", zone.to_owned())];
+        (StatusCode::SERVICE_UNAVAILABLE, headers, String::new())
+    };
+    let calls = Arc::new(Mutex::new(0u32));
+    let n = calls.clone();
+    let m = Mock::start(move |_| {
+        let mut n = n.lock().unwrap();
+        *n += 1;
+        if *n <= MAX_RETRIES + 3 { refused("global") } else { ok(r#"{"recordings":[]}"#) }
+    })
+    .await;
+    assert!(mb(&m, 1).search("a", "b").await.unwrap().is_empty(), "it answers in the end");
+
+    let always = Mock::start(move |_| refused("search")).await;
+    let c = mb(&always, 1);
+    let before = chorus_providers::http::now();
+    let RetryClass::RateLimited { until } = c.search("a", "b").await.unwrap_err().class else { panic!() };
+    assert_eq!(always.seen().len(), 1 + SHARED_RETRIES as usize);
+    assert!(until.0 - before.0 > 60_000, "then a real pause, not the second it asks for per request");
+}
+
 #[tokio::test]
 async fn other_failures_are_classified() {
     let bad = Mock::start(|_| (StatusCode::BAD_REQUEST, Vec::new(), r#"{"error":"Invalid query"}"#.to_owned())).await;
@@ -111,6 +137,9 @@ async fn other_failures_are_classified() {
     assert!(e.message.contains("Invalid query"), "{e}");
     let garbage = Mock::start(|_| ok("<html>maintenance</html>")).await;
     assert_eq!(mb(&garbage, 0).search("a", "b").await.unwrap_err().class, RetryClass::Transient);
+    let changed = Mock::start(|_| ok(r#"{"recordings":[{"id":7}]}"#)).await;
+    let e = mb(&changed, 0).search("a", "b").await.unwrap_err();
+    assert_eq!(e.class, RetryClass::Permanent, "asked again it is the same: {e}");
     let moved =
         Mock::start(|_| (StatusCode::MOVED_PERMANENTLY, vec![("location", "https://x".to_owned())], String::new()))
             .await;

@@ -310,6 +310,11 @@ impl Metadata {
                     report.stopped = Some(e.to_string());
                     return Ok(());
                 }
+                // One record that can't be read keeps nobody else's from being fetched.
+                Err(MetadataError::Source(e)) => {
+                    warn!(error = %e, ?reference, "a linked record can't be read; left out of this pass");
+                    None
+                }
                 Err(e) => return Err(e),
             };
             if let Some(record) = record {

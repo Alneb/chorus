@@ -251,7 +251,7 @@ title, album, duration → `Found(texts) | Instrumental | NotFound`, errors clas
   transient failure is asked again on the next pass, a rate limit or an auth refusal ends the
   pass, and a permanent one (LRCLIB refusing the request itself) is kept as `not_found`, so it
   is not re-sent every ten minutes. A song without a duration is not asked (LRCLIB matches on
-  it).
+  it) and takes no place in a pass: 60 of them had once filled every one. Owned songs come first.
 - **Code:** `chorus_providers::lrclib` (the client), `chorus_services::lyrics_fetch` (the
   `LyricsLookup` seam and the sweep, tested with a fake), `chorus_server::lyrics` (flags, the
   adapter, the background task stopped with the server).
