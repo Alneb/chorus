@@ -7,7 +7,7 @@
   import { ago } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
-  import type { FoundCard } from "../lib/found";
+  import { artistCard, type FoundCard } from "../lib/found";
   import FoundCards from "../lib/ui/FoundCards.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import ListedSongs from "../lib/ui/ListedSongs.svelte";
@@ -26,12 +26,8 @@
     shelves = must(await api.GET("/api/discover/home")).shelves;
   }
 
-  const card = ({ artist, because }: Suggested): FoundCard => ({
-    to: artist.id === null || artist.id === undefined ? { page: "found", what: "artist", at: `musicbrainz:${artist.mbid}` } : { page: "artist", id: artist.id },
-    title: artist.name,
-    note: because.length === 0 ? "" : `because you play ${because.map((b) => b.name).join(", ")}`,
-    cover: artist.picture_url,
-  });
+  const card = ({ artist, because }: Suggested): FoundCard =>
+    artistCard(artist, because.length === 0 ? "" : `because you play ${because.map((b) => b.name).join(", ")}`);
 
   const albumCard = (a: Schemas["SuggestedAlbumDto"]): FoundCard => ({
     to: { page: "found", what: "album", at: a.at },

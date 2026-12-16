@@ -155,6 +155,11 @@ export const albumShelf = kept(
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })));
 export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })));
+/** Bands and members first, then who the same people play; most aren't here. */
+export const relatedArtists = kept("library", async (id: Schemas["ArtistUid"]) =>
+  must(await api.GET("/api/discover/artists/{id}/related", { params: { path: { id }, query: { limit: 20 } } })),
+);
+
 /** The songs an artist is known for, the best known first. */
 export const artistSongs = kept("library", async (at: string) => must(await api.GET("/api/discover/artist/songs", { params: { query: { at } } })));
 

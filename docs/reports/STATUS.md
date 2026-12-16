@@ -40,9 +40,9 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | auth | 15 | 7 | 8 | 0 | 0 |
 | connect | 2 | 2 | 0 | 0 | 0 |
 | curation | 28 | 26 | 2 | 0 | 0 |
-| discover | 11 | 9 | 0 | 2 | 0 |
+| discover | 11 | 10 | 0 | 1 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |
-| library | 35 | 31 | 2 | 2 | 0 |
+| library | 35 | 32 | 2 | 1 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
 | media | 6 | 1 | 5 | 0 | 0 |
 | personal | 18 | 16 | 1 | 1 | 0 |
@@ -54,9 +54,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 Not in the web yet:
 
 - `alerts` (GET /api/alerts): G-033
-- `discover_related_artists` (GET /api/discover/artists/{id}/related): G-446
 - `discover_providers` (GET /api/discover/providers): G-187
-- `track_skips` (GET /api/library/tracks/{id}/skips): G-444
 - `metadata_record` (GET /api/metadata/records/{source}/{kind}/{external_id}): G-305
 
 Operations no test reaches:

@@ -16,6 +16,7 @@ import { queueing } from "./queue";
 import { Queued } from "./queued.svelte";
 import { next, whose, type Act, type Seat, type SeatEvent } from "./seat";
 import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
+import { Skips } from "./skips";
 import { Wish } from "./wish.svelte";
 
 type Queue = Schemas["QueueDto"];
@@ -88,6 +89,7 @@ export class BrowserPlayer extends Queued implements Player {
     },
   });
   #log = new PlayLog();
+  #skips = new Skips();
   /** The entry on the deck, and whether its play was begun in the log. */
   #loaded: number | undefined;
   #begun = false;
@@ -368,6 +370,8 @@ export class BrowserPlayer extends Queued implements Player {
       this.buffered = undefined;
       this.#level();
       this.#deck.put(url, at);
+      this.#skips = new Skips();
+      if (track.streamed !== null && track.streamed !== undefined) void this.#askSkips(track.id, current.id);
     } else if (Math.abs(this.#deck.position - this.position) > 1500) {
       // Another device played on from where this one left the song.
       this.#deck.seek(this.position);
@@ -375,6 +379,12 @@ export class BrowserPlayer extends Queued implements Player {
     // Claimed before the sound starts: the server tells the other device to stop.
     this.#on(live.connected ? "played" : "played_offline");
     await this.#sound();
+  }
+
+  /** Asked while it plays already: the answer may take seconds, and without one the song plays in full. */
+  async #askSkips(track: TrackId, entry: EntryId): Promise<void> {
+    const parts = await api.GET("/api/library/tracks/{id}/skips", { params: { path: { id: track } } }).then((r) => r.data, () => undefined);
+    if (parts !== undefined && this.#loaded === entry) this.#skips = new Skips(parts);
   }
 
   async #sound(): Promise<void> {
@@ -469,6 +479,11 @@ export class BrowserPlayer extends Queued implements Player {
 
   #moved(ms: number): void {
     this.position = ms;
+    const past = this.#sounding ? this.#skips.take(ms, this.duration) : undefined;
+    if (past !== undefined) {
+      this.seek(past);
+      return;
+    }
     if (this.#sounding && Date.now() - this.#reported > REPORT_EVERY) this.#report();
     if (this.duration > 0 && this.duration - ms < PREPARE_BEFORE) void this.#prepare();
   }

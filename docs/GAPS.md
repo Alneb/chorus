@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 33 | 7 | 19 | 59 |
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
-| D: web (M6) | 19 | 11 | 23 | 53 |
+| D: web (M6) | 20 | 11 | 22 | 53 |
 | E: clean and complete (M4 + M5) | 12 | 7 | 41 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 5 | 34 | 43 |
-| **all** | 120 | 63 | 162 | 345 |
+| **all** | 121 | 63 | 161 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 36 | 15 | 10 | 61 |
 | M4 | 14 | 9 | 23 | 46 |
 | M5 | 2 | 0 | 18 | 20 |
-| M6 | 14 | 10 | 24 | 48 |
+| M6 | 15 | 10 | 23 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 16 | 26 | 59 |
 | M9 | 0 | 2 | 4 | 6 |
@@ -427,7 +427,7 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 
 | G-442 | missing | M1 | F | An account that may listen but neither see the owner's library nor download to the server: for a friend, on the same server (owner, 2026-12-15: "i dont want two servers") | [ROADMAP](ROADMAP.md) |
 | G-443 | missing | M4 | E | Parts of the schema nothing uses and no feature is planned in detail for: `mb_redirect`, `file.content_hash`, `library_root.scan_rules`, `medium.disc_id`: use them or drop them | [STATUS](reports/STATUS.md) |
-| G-444 | missing | M6 | D | The browser's player doesn't skip the parts of a video that aren't music; the apps' player does (`track_skips`) | [STATUS](reports/STATUS.md) |
+| G-444 | done | M6 | D | The browser's player doesn't skip the parts of a video that aren't music; the apps' player does (`track_skips`) **Built (2026-12-16):** `player/skips.ts`, by the apps' rules. | [STATUS](reports/STATUS.md) |
 | G-445 | done | M4 | E | Changing an album's artist: there is no edit for it, so an old tag can't be corrected in chorus (owner, 2026-12-16). Writing it to the files is G-190 to G-199, also wanted (owner, 2026-12-16) **Built (2026-12-16):** `artists` on the album's edit, undoable. | [ROADMAP](ROADMAP.md) |
 | G-446 | done | M6 | D | The artist page as the owner asked (2026-12-16): popular songs with their plays, the discography with filters and "Show all", sort and filters as plain text; related artists **Built (2026-12-16):** Popular (`GET /api/discover/artist/songs`: the catalogue file's most popular, else a provider's page), then one Discography with a chip for each kind, Show all, its filter and sort as plain words; an artist who isn't here has the same page. | [ROADMAP](ROADMAP.md) |
 | G-447 | missing | M4 | E | Discogs as a source, under its terms: a token per server in a file, credited and linked, pictures shown only live, nothing kept long (owner, 2026-12-15) | [ROADMAP](ROADMAP.md) |

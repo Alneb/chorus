@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **211**
-- called by client-core: **173 of 211 (82 %)**
-- reached from the TUI (through client-core): **102 of 211 (48 %)** certain, at most 115 counting ambiguous names
-- called by the web: **202 of 211 (96 %)**
-- client-core public functions the TUI reaches: **323 of 610 (53 %)** certain, at most 472
-- client code: client-core 19,770 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- API operations: **212**
+- called by client-core: **174 of 212 (82 %)**
+- reached from the TUI (through client-core): **102 of 212 (48 %)** certain, at most 115 counting ambiguous names
+- called by the web: **203 of 212 (96 %)**
+- client-core public functions the TUI reaches: **323 of 611 (53 %)** certain, at most 472
+- client code: client-core 19,775 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (121: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -81,6 +81,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PUT /api/devices/{id}/stream-quality` | `set_device_stream_quality` | `Api::set_device_stream_quality` | yes | yes |
 | `GET /api/discover/album` | `discover_album` | `Api::full_album` | yes | yes |
 | `GET /api/discover/artist` | `discover_artist` | `Api::full_artist` | yes | yes |
+| `GET /api/discover/artist/songs` | `discover_artist_songs` | `Api::artist_songs` | — | yes |
 | `GET /api/discover/artists/{id}/related` | `discover_related_artists` | `Api::related_artists` | — | yes |
 | `POST /api/discover/dismiss` | `discover_dismiss_artist` | `Api::dismiss_artist` | yes | yes |
 | `POST /api/discover/find` | `discover_find` | `Api::find_song` | yes | yes |

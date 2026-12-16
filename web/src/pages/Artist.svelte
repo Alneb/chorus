@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
-  import { album, artistInfo, fullArtist, learn, profile } from "../lib/data";
+  import { album, artistInfo, fullArtist, learn, profile, relatedArtists } from "../lib/data";
+  import { artistCard } from "../lib/found";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
@@ -12,6 +13,7 @@
   import Cover from "../lib/ui/Cover.svelte";
   import Heart from "../lib/ui/Heart.svelte";
   import Icon from "../lib/ui/Icon.svelte";
+  import FoundCards from "../lib/ui/FoundCards.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Discography from "../lib/ui/Discography.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
@@ -85,6 +87,9 @@
         {/each}
       </dl>
     {/if}
+    <Load extra load={() => relatedArtists(id).catch(() => [])}>
+      {#snippet children(near)}<FoundCards title="Related artists" cards={near.map((r) => artistCard(r.artist))} row round />{/snippet}
+    </Load>
     <Load extra load={() => artistInfo(id)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
   {/snippet}
 </Load>

@@ -18,6 +18,14 @@ export interface FoundCard {
   cover: string | null | undefined;
 }
 
+/** An artist to try, or one near another: their page here, else wherever they are. */
+export const artistCard = (a: Schemas["DiscoverArtist"], note = ""): FoundCard => ({
+  to: a.id === null || a.id === undefined ? { page: "found", what: "artist", at: `musicbrainz:${a.mbid}` } : { page: "artist", id: a.id },
+  title: a.name,
+  note,
+  cover: a.picture_url,
+});
+
 /** It is here as a file; one that only streams can still be downloaded. */
 export const onFile = (t: Listed): boolean => t.play.kind === "ours" && (t.play.track.streamed === null || t.play.track.streamed === undefined);
 
