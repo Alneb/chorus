@@ -51,6 +51,7 @@ async function flow(name: string, on: typeof DESK | typeof PHONE, steps: (page: 
 async function ask<T>(page: Page, path: string): Promise<T> {
   const answer = await page.context().request.get(path);
   assert.equal(answer.status(), 200, path);
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the caller names the shape
   const body: T = await answer.json();
   return body;
 }
@@ -106,6 +107,7 @@ async function withAStream(page: Page): Promise<void> {
   assert.ok(calm !== undefined);
   await page.route("**/api/discover/album?*", async (route) => {
     const answer = await route.fetch();
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the album's page
     const body: { tracks: { title: string; play: object }[] } = await answer.json();
     for (const t of body.tracks) if (t.title === "Noon") t.play = { kind: "hit", id: "a-stream" };
     await route.fulfill({ response: answer, json: body });

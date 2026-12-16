@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 33 | 7 | 19 | 59 |
+| A: base schema + close-out | 34 | 7 | 18 | 59 |
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
 | E: clean and complete (M4 + M5) | 12 | 7 | 41 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 5 | 34 | 43 |
-| **all** | 122 | 63 | 160 | 345 |
+| **all** | 123 | 63 | 159 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 14 | 3 | 27 | 44 |
+| M1 | 15 | 3 | 26 | 44 |
 | M2 | 11 | 1 | 12 | 24 |
 | M3 | 36 | 15 | 10 | 61 |
 | M4 | 14 | 9 | 23 | 46 |
