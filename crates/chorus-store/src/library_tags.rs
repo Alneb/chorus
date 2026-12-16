@@ -1,0 +1,266 @@
+//! What the library says about a file, for writing it into the file or naming the file by it
+//! (docs/design/TAGS-AND-RENAMER.md §The mapping, "filled by Library"), and which files a person
+//! means by a song, an edition or an album.
+
+use chorus_domain::entity::{Recording, Release, ReleaseGroup};
+use chorus_domain::id::{Id, LibraryDirId};
+use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};
+use chorus_domain::time::UnixMs;
+use serde::Deserialize;
+
+use crate::library::FileFingerprint;
+use crate::{Result, Store, StoreError};
+
+/// What a person means by "these files".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileScope {
+    /// Every edition of an album.
+    Group(Id<ReleaseGroup>),
+    Release(Id<Release>),
+    /// Every copy of a song.
+    Recording(Id<Recording>),
+}
+
+/// A present audio file, as the index knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexedFile {
+    pub file: i64,
+    pub dir: LibraryDirId,
+    /// The directory's absolute path.
+    pub dir_path: String,
+    pub path: String,
+    pub fp: FileFingerprint,
+}
+
+/// One name of a credit: the artist's name as printed, what joins it to the next, and who it is.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CreditName(pub String, pub String, pub Option<String>, pub Option<String>);
+
+impl CreditName {
+    pub fn name(&self) -> &str {
+        &self.0
+    }
+    pub fn join(&self) -> &str {
+        &self.1
+    }
+    pub fn sort(&self) -> Option<&str> {
+        self.2.as_deref()
+    }
+    pub fn mbid(&self) -> Option<&str> {
+        self.3.as_deref()
+    }
+}
+
+/// A credit as printed.
+pub fn printed(credit: &[CreditName]) -> String {
+    credit.iter().flat_map(|p| [p.name(), p.join()]).collect()
+}
+
+/// The library's values for one file's song on its edition.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LibraryTags {
+    pub recording_uuid: String,
+    pub title: String,
+    pub credit: Vec<CreditName>,
+    pub recording_mbid: Option<String>,
+    pub isrcs: Vec<String>,
+    pub genres: Vec<String>,
+    pub album: String,
+    pub album_credit: Vec<CreditName>,
+    pub release_mbid: Option<String>,
+    pub group_mbid: Option<String>,
+    pub track: Option<u32>,
+    pub track_total: Option<u32>,
+    pub disc: Option<u32>,
+    pub disc_total: Option<u32>,
+    pub disc_title: Option<String>,
+    pub media: Option<MediumFormat>,
+    pub date: Option<PartialDate>,
+    /// The earliest edition's.
+    pub original_date: Option<PartialDate>,
+    pub primary_type: Option<PrimaryType>,
+    pub secondary_types: Vec<SecondaryType>,
+    pub status: Option<String>,
+    pub country: Option<String>,
+    pub barcode: Option<String>,
+}
+
+fn list<T: for<'de> Deserialize<'de>>(column: &'static str, json: &str) -> Result<Vec<T>> {
+    serde_json::from_str(json).map_err(|_| StoreError::Corrupt { table: "release", column, value: json.to_owned() })
+}
+
+fn date(y: Option<i64>, m: Option<i64>, d: Option<i64>) -> Option<PartialDate> {
+    let part = |n: Option<i64>| n.and_then(|n| u8::try_from(n).ok());
+    PartialDate::new(i32::try_from(y?).ok()?, part(m), part(d))
+}
+
+fn number(n: Option<i64>) -> Option<u32> {
+    n.and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0)
+}
+
+impl Store {
+    /// The present audio files of `scope`, by directory and path.
+    pub async fn files_in(&self, scope: FileScope) -> Result<Vec<IndexedFile>> {
+        let (group, release, recording) = match scope {
+            FileScope::Group(g) => (Some(g.raw()), None, None),
+            FileScope::Release(r) => (None, Some(r.raw()), None),
+            FileScope::Recording(r) => (None, None, Some(r.raw())),
+        };
+        let rows = sqlx::query!(
+            r#"SELECT f.id AS "file!: i64", f.dir_id AS "dir!: i64", d.path AS "dir_path!: String", f.path AS "path!: String",
+                      f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64"
+               FROM file f JOIN library_dir d ON d.id = f.dir_id AND d.enabled = 1 AND d.role = 'library'
+               JOIN copy c ON c.file_id = f.id AND c.kind = 'local' AND c.segment_start_ms IS NULL
+               JOIN track t ON t.id = c.track_id JOIN release r ON r.id = t.release_id
+               WHERE f.kind = 'audio' AND f.missing_since IS NULL
+                 AND (?1 IS NULL OR r.release_group_id = ?1)
+                 AND (?2 IS NULL OR r.id = ?2)
+                 AND (?3 IS NULL OR c.recording_id = ?3)
+               ORDER BY f.dir_id, f.path"#,
+            group,
+            release,
+            recording
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| IndexedFile {
+                file: r.file,
+                dir: LibraryDirId::from_raw(r.dir),
+                dir_path: r.dir_path,
+                path: r.path,
+                fp: FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime) },
+            })
+            .collect())
+    }
+
+    /// What the library says about a file; `None` for one on no edition (nothing to say).
+    pub async fn library_tags(&self, file: i64) -> Result<Option<LibraryTags>> {
+        let Some(r) = sqlx::query!(
+            r#"SELECT rec.id AS "rec!: i64", rec.uuid AS "rec_uuid!: String", rec.mbid AS "rec_mbid: String", rec.isrc AS "isrc: String",
+                      t.id AS "track!: i64",
+                      -- A song renamed by hand; a track keeps what its file prints.
+                      COALESCE((SELECT al.text FROM recording_alias al WHERE al.recording_id = rec.id AND al.is_primary = 1
+                                 AND al.source = 'user'), t.title) AS "title!: String", t.position AS "position: i64",
+                      t.credit_id AS "credit!: i64", r.credit_id AS "album_credit!: i64",
+                      m.position AS "disc!: i64", m.title AS "disc_title: String", m.format AS "media: String",
+                      (SELECT COUNT(*) FROM track x WHERE x.medium_id = m.id) AS "track_total!: i64",
+                      (SELECT COUNT(*) FROM medium x WHERE x.release_id = r.id) AS "disc_total!: i64",
+                      ra.text AS "album!: String", r.id AS "release!: i64", r.mbid AS "release_mbid: String",
+                      r.status AS "status: String", r.country AS "country: String", r.barcode AS "barcode: String",
+                      r.date_year, r.date_month, r.date_day,
+                      g.id AS "grp!: i64", g.mbid AS "group_mbid: String", g.primary_type AS "primary_type: String",
+                      g.secondary_types AS "secondary_types!: String"
+               FROM copy c JOIN recording rec ON rec.id = c.recording_id
+               JOIN track t ON t.id = c.track_id
+               JOIN medium m ON m.id = t.medium_id
+               JOIN release r ON r.id = t.release_id
+               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
+               JOIN release_group g ON g.id = r.release_group_id
+               WHERE c.file_id = ? AND c.segment_start_ms IS NULL LIMIT 1"#,
+            file
+        )
+        .fetch_optional(self.reader())
+        .await?
+        else {
+            return Ok(None);
+        };
+        let secondary: Vec<String> = list("secondary_types", &r.secondary_types)?;
+        let mut isrcs = self.isrcs_of(r.rec).await?;
+        if isrcs.is_empty() {
+            isrcs.extend(r.isrc);
+        }
+        Ok(Some(LibraryTags {
+            recording_uuid: r.rec_uuid,
+            title: r.title,
+            credit: self.credit_names(r.credit).await?,
+            recording_mbid: r.rec_mbid,
+            isrcs,
+            genres: self.genre_names(r.track).await?,
+            album: r.album,
+            album_credit: self.credit_names(r.album_credit).await?,
+            release_mbid: r.release_mbid,
+            group_mbid: r.group_mbid,
+            track: number(r.position),
+            track_total: number(Some(r.track_total)),
+            disc: number(Some(r.disc)),
+            disc_total: number(Some(r.disc_total)),
+            disc_title: r.disc_title,
+            media: r.media.as_deref().and_then(MediumFormat::parse),
+            date: date(r.date_year, r.date_month, r.date_day),
+            original_date: self.first_date(r.grp).await?,
+            primary_type: r.primary_type.as_deref().and_then(PrimaryType::parse),
+            secondary_types: secondary.iter().filter_map(|s| SecondaryType::parse(s)).collect(),
+            status: r.status,
+            country: r.country,
+            barcode: r.barcode,
+        }))
+    }
+
+    async fn credit_names(&self, credit: i64) -> Result<Vec<CreditName>> {
+        let json = sqlx::query_scalar!(
+            r#"SELECT json_group_array(json_array(p.credited_as, p.join_phrase, a.sort_name, a.mbid) ORDER BY p.position) AS "j!: String"
+               FROM artist_credit_part p JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = ?"#,
+            credit
+        )
+        .fetch_one(self.reader())
+        .await?;
+        list("credit_id", &json)
+    }
+
+    async fn isrcs_of(&self, recording: i64) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT DISTINCT value AS "v!: String" FROM external_id WHERE namespace = 'isrc' AND recording_id = ? ORDER BY value"#,
+            recording
+        )
+        .fetch_all(self.reader())
+        .await?)
+    }
+
+    /// A track's genres, the strongest first (GENRES.md): at most five, as clients show them.
+    async fn genre_names(&self, track: i64) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT g.name AS "n!: String" FROM track_genre tg JOIN genre g ON g.id = tg.genre_id
+               WHERE tg.track_id = ? GROUP BY g.id ORDER BY MAX(tg.weight) DESC, g.name LIMIT 5"#,
+            track
+        )
+        .fetch_all(self.reader())
+        .await?)
+    }
+
+    async fn first_date(&self, group: i64) -> Result<Option<PartialDate>> {
+        let r = sqlx::query!(
+            "SELECT date_year, date_month, date_day FROM release WHERE release_group_id = ? AND date_year IS NOT NULL
+             ORDER BY date_year, ifnull(date_month, 13), ifnull(date_day, 32) LIMIT 1",
+            group
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(r.and_then(|r| date(r.date_year, r.date_month, r.date_day)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec::Opus;
+
+    use super::*;
+    use crate::testutil::{add_file, file, store};
+
+    #[tokio::test]
+    async fn a_file_knows_what_the_library_says() {
+        let (store, _dir) = store().await;
+        add_file(&store, &file("Sync/U/1.opus", "Archangel", 1, Opus)).await;
+        add_file(&store, &file("Sync/U/2.opus", "Near Dark", 2, Opus)).await;
+        let song = store.tracks_page(1, 0).await.unwrap().remove(0);
+        let album = store.edition(song.album_id).await.unwrap().unwrap();
+        let all = store.files_in(FileScope::Group(album.group)).await.unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(store.files_in(FileScope::Release(song.album_id)).await.unwrap(), all);
+        assert_eq!(store.files_in(FileScope::Recording(song.recording)).await.unwrap().len(), 1);
+        let t = store.library_tags(all[0].file).await.unwrap().unwrap();
+        assert_eq!((t.title.as_str(), t.track, t.track_total), ("Archangel", Some(1), Some(2)));
+        assert!(!printed(&t.credit).is_empty() && !t.album.is_empty());
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE event SET undone_by = ? WHERE id = (SELECT event_id FROM library_op WHERE id = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7f4da031449f5d316da34bfe70c73b5302b88ac762bc784a20898a9417c0408f"
+}

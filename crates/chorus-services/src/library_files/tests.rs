@@ -13,12 +13,12 @@ use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, others, raw_tag
 use crate::hearing::Ears;
 use crate::library_writes::LibraryWrite;
 
-const KINDS: [(&str, &str); 5] =
+pub(super) const KINDS: [(&str, &str); 5] =
     [("flac", "flac"), ("libmp3lame", "mp3"), ("libopus", "opus"), ("libvorbis", "ogg"), ("aac", "m4a")];
 
 /// A second of sound with a title, an artist, a key nobody knows and a cover; `None` without ffmpeg,
 /// which in CI is a failure.
-fn song(dir: &Path, (codec, ext): (&str, &str)) -> Option<PathBuf> {
+pub(super) fn song(dir: &Path, (codec, ext): (&str, &str)) -> Option<PathBuf> {
     let path = dir.join(format!("song.{ext}"));
     let made = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", codec, "-metadata", "title=Old"])

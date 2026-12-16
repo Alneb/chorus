@@ -1,0 +1,323 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT rec.id AS \"rec!: i64\", rec.uuid AS \"rec_uuid!: String\", rec.mbid AS \"rec_mbid: String\", rec.isrc AS \"isrc: String\",\n                      t.id AS \"track!: i64\",\n                      -- A song renamed by hand; a track keeps what its file prints.\n                      COALESCE((SELECT al.text FROM recording_alias al WHERE al.recording_id = rec.id AND al.is_primary = 1\n                                 AND al.source = 'user'), t.title) AS \"title!: String\", t.position AS \"position: i64\",\n                      t.credit_id AS \"credit!: i64\", r.credit_id AS \"album_credit!: i64\",\n                      m.position AS \"disc!: i64\", m.title AS \"disc_title: String\", m.format AS \"media: String\",\n                      (SELECT COUNT(*) FROM track x WHERE x.medium_id = m.id) AS \"track_total!: i64\",\n                      (SELECT COUNT(*) FROM medium x WHERE x.release_id = r.id) AS \"disc_total!: i64\",\n                      ra.text AS \"album!: String\", r.id AS \"release!: i64\", r.mbid AS \"release_mbid: String\",\n                      r.status AS \"status: String\", r.country AS \"country: String\", r.barcode AS \"barcode: String\",\n                      r.date_year, r.date_month, r.date_day,\n                      g.id AS \"grp!: i64\", g.mbid AS \"group_mbid: String\", g.primary_type AS \"primary_type: String\",\n                      g.secondary_types AS \"secondary_types!: String\"\n               FROM copy c JOIN recording rec ON rec.id = c.recording_id\n               JOIN track t ON t.id = c.track_id\n               JOIN medium m ON m.id = t.medium_id\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN release_group g ON g.id = r.release_group_id\n               WHERE c.file_id = ? AND c.segment_start_ms IS NULL LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "rec!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "rec_uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "rec_mbid: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "isrc: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "isrc"
+          }
+        }
+      },
+      {
+        "name": "track!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "position: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "credit!: i64",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "album_credit!: i64",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "disc!: i64",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "disc_title: String",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "media: String",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "name": "track_total!: i64",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "disc_total!: i64",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "album!: String",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "release!: i64",
+        "ordinal": 15,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "release_mbid: String",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "status: String",
+        "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "country: String",
+        "ordinal": 18,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "name": "barcode: String",
+        "ordinal": 19,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "barcode"
+          }
+        }
+      },
+      {
+        "name": "date_year",
+        "ordinal": 20,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_year"
+          }
+        }
+      },
+      {
+        "name": "date_month",
+        "ordinal": 21,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_month"
+          }
+        }
+      },
+      {
+        "name": "date_day",
+        "ordinal": 22,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_day"
+          }
+        }
+      },
+      {
+        "name": "grp!: i64",
+        "ordinal": 23,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "group_mbid: String",
+        "ordinal": 24,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "primary_type: String",
+        "ordinal": 25,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "primary_type"
+          }
+        }
+      },
+      {
+        "name": "secondary_types!: String",
+        "ordinal": 26,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "secondary_types"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "2c6e8d1c0f04e94db3f2ccd569f3a6809f550027a13fa88714638eab726b3677"
+}

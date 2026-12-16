@@ -1,0 +1,169 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT o.uuid, o.kind, o.state, o.user_id AS \"user!: i64\", o.plan_hash, o.created_at, o.finished_at,\n                      (SELECT u.uuid FROM library_op u WHERE u.id = o.undoes) AS \"undoes?: String\",\n                      (SELECT b.uuid FROM library_op b WHERE b.undoes = o.id AND b.event_id IS NOT NULL\n                        ORDER BY b.id DESC LIMIT 1) AS \"undone_by?: String\",\n                      (SELECT i.path FROM library_op_item i WHERE i.op_id = o.id ORDER BY i.seq LIMIT 1) AS \"first?: String\",\n                      (SELECT COUNT(*) FROM library_op_item i WHERE i.op_id = o.id AND i.state = 'planned') AS \"planned!: i64\",\n                      (SELECT COUNT(*) FROM library_op_item i WHERE i.op_id = o.id AND i.state = 'unchanged') AS \"unchanged!: i64\",\n                      (SELECT COUNT(*) FROM library_op_item i WHERE i.op_id = o.id AND i.state = 'refused') AS \"refused!: i64\",\n                      (SELECT COUNT(*) FROM library_op_item i WHERE i.op_id = o.id AND i.state = 'done') AS \"done!: i64\",\n                      (SELECT COUNT(*) FROM library_op_item i WHERE i.op_id = o.id AND i.state = 'failed') AS \"failed!: i64\"\n               FROM library_op o WHERE o.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "user!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "plan_hash",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "plan_hash"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "finished_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "finished_at"
+          }
+        }
+      },
+      {
+        "name": "undoes?: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "undone_by?: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "first?: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op_item",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "planned!: i64",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "unchanged!: i64",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "refused!: i64",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "done!: i64",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "failed!: i64",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c8bf781104888826499a048cfd6d4e9b6f9ddaa324054a1f2fdc6308f77dfb48"
+}

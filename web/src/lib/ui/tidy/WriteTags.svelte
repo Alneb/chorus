@@ -1,0 +1,96 @@
+<script lang="ts">
+  // What the library says, written into the files' own tags: first what would change, then, when the
+  // person says so, the writing, and taking it back.
+  import { onDestroy } from "svelte";
+  import { api, type Schemas } from "../../api/client";
+  import { must } from "../../data";
+  import { count } from "../../format";
+  import { notices } from "../../notices.svelte";
+  import { words, type Ref } from "../../tidy";
+  type Write = Schemas["TagWriteDto"];
+  type File = Schemas["TagWriteFileDto"];
+  const { of }: { of: Ref } = $props();
+
+  let write: Write | undefined = $state.raw();
+  let files: File[] = $state.raw([]);
+  let next: number | null | undefined = $state();
+  let looking = $state(false);
+  let gone = false;
+  onDestroy(() => { gone = true; });
+
+  const told = $derived(files.filter((f) => f.state !== "unchanged"));
+  const name = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+  const value = (v: readonly string[]): string => (v.length === 0 ? "nothing" : v.join("; "));
+
+  async function page(id: string, after?: number): Promise<void> {
+    const got = must(await api.GET("/api/tag-writes/{id}", { params: { path: { id }, query: after === undefined ? {} : { after } } }));
+    write = got.write;
+    files = after === undefined ? got.files : [...files, ...got.files];
+    next = got.next;
+  }
+
+  async function look(): Promise<void> {
+    looking = true;
+    try {
+      await page(must(await api.POST("/api/tag-writes", { body: { of } })).id);
+    } finally {
+      looking = false;
+    }
+  }
+
+  /** Until it is over, or this page is left (the server goes on). */
+  async function follow(it: Write): Promise<void> {
+    write = it;
+    while (!gone && write.state === "running") {
+      await new Promise((r) => { setTimeout(r, 700); });
+      await page(it.id);
+    }
+  }
+
+  const apply = async (w: Write): Promise<void> => { await follow(must(await api.POST("/api/tag-writes/{id}/apply", { params: { path: { id: w.id } }, body: { plan_hash: w.plan_hash } }))); };
+  const undo = async (w: Write): Promise<void> => { await follow(must(await api.POST("/api/tag-writes/{id}/undo", { params: { path: { id: w.id } } }))); };
+</script>
+
+{#if write === undefined}
+  <p>Your files keep the tags they have until you write these into them. You see every change first, and can take it back.</p>
+  <button type="button" class="quiet" disabled={looking} onclick={() => { notices.attempt(look()); }}>{looking ? "Reading the files…" : "See what would change"}</button>
+{:else}
+  {@const w = write}
+  <p role="status">
+    {#if w.state === "running"}Writing: {w.done + w.failed} of {count(w.planned + w.done + w.failed, "file")}…
+    {:else if w.state === "planned"}{w.planned === 0 ? "Nothing to write: the files say it already." : `${count(w.planned, "file")} would change.`}{w.unchanged > 0 && w.planned > 0 ? ` ${count(w.unchanged, "file")} ${w.unchanged === 1 ? "says" : "say"} it already.` : ""}
+    {:else}{w.undoes === null || w.undoes === undefined ? "Written into" : "Taken back in"} {count(w.done, "file")}.{w.failed > 0 ? ` ${count(w.failed, "file")} stayed as ${w.failed === 1 ? "it was" : "they were"}.` : ""}{/if}
+  </p>
+  {#if told.length > 0}
+    <ul>
+      {#each told as f (f.path)}
+        <li><span class="what"><span title={f.path}>{name(f.path)}</span>
+          {#if f.note !== null && f.note !== undefined}<small class="note">Left alone: {f.note}</small>{/if}
+          {#each f.changes as c (c.field)}<small>{words(c.field)}: <s>{value(c.before)}</s> → <b>{value(c.after)}</b></small>{/each}</span></li>
+      {/each}
+    </ul>
+  {/if}
+  <div class="acts">
+    {#if next !== null && next !== undefined}{@const after = next}<button type="button" class="quiet" onclick={() => { notices.attempt(page(w.id, after)); }}>Show more</button>{/if}
+    {#if w.state === "planned" && w.planned > 0}<button type="button" class="go" onclick={() => { notices.attempt(apply(w)); }}>Write into {count(w.planned, "file")}</button>{/if}
+    {#if (w.state === "done" || w.state === "stopped") && w.done > 0 && (w.undoes === null || w.undoes === undefined)}<button type="button" class="quiet" onclick={() => { notices.attempt(undo(w)); }}>Take it back</button>{/if}
+    {#if w.state !== "running"}<button type="button" class="quiet" onclick={() => { write = undefined; files = []; }}>Close</button>{/if}
+  </div>
+{/if}
+
+<style>
+  .what {
+    overflow-wrap: anywhere;
+  }
+  .note {
+    color: var(--ink);
+  }
+  s {
+    opacity: 0.7;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>

@@ -8,6 +8,7 @@
   import Credits from "../lib/ui/tidy/Credits.svelte";
   import Questions from "../lib/ui/tidy/Questions.svelte";
   import Sources from "../lib/ui/tidy/Sources.svelte";
+  import WrittenTags from "../lib/ui/tidy/WrittenTags.svelte";
   const { tab }: { tab: TidyTab } = $props();
   const TABS: [TidyTab, string][] = $derived([
     ["todo", curation.open > 0 ? `To decide (${curation.open.toLocaleString()})` : "To decide"],
@@ -28,6 +29,7 @@
     <section aria-label="Questions"><Questions /></section>
   {:else if tab === "changes"}
     <p class="soft">Everything chorus or a person changed in the library, newest first. Each change can be taken back.</p>
+    <WrittenTags />
     <Changes />
   {:else if tab === "names"}
     <p class="soft">How a line of artists is read: “Simon &amp; Garfunkel” is one artist, “Burial + Four Tet” are two. A rule here decides the lines chorus can’t.</p>

@@ -1,0 +1,204 @@
+//! Plan, apply, undo and recovery on a small scanned library.
+
+use std::path::{Path, PathBuf};
+
+use chorus_domain::id::UserId;
+use chorus_domain::library_op::{ItemChange, ItemState, OpState};
+use chorus_domain::path::LibRoot;
+use chorus_domain::settings::{LibraryWrites, ServerSettingsPatch};
+use chorus_domain::split::NamePart;
+use chorus_domain::tags::TagField;
+use chorus_domain::user::UserName;
+use chorus_store::testutil::store_with_lib;
+use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
+
+use super::native::{NativeTags, type_of};
+use super::ops::{OpError, USUAL, apply, plan, recover, undo};
+use super::rewrite::copy_path;
+use super::tests::{KINDS, song};
+use crate::hearing::Ears;
+use crate::scanner::Scanner;
+use crate::scans::Scans;
+
+struct Bench {
+    store: Store,
+    user: UserId,
+    file: PathBuf,
+    root: PathBuf,
+    ears: Ears,
+    _tmp: tempfile::TempDir,
+}
+
+impl Bench {
+    /// One FLAC in a scanned library; `None` without ffmpeg.
+    async fn new() -> Option<Self> {
+        let (store, tmp) = store_with_lib().await;
+        let root = tmp.path().join("lib");
+        std::fs::create_dir_all(root.join("Burial/Untrue")).unwrap();
+        let file = song(&root.join("Burial/Untrue"), KINDS[0])?;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&UserName::parse("ana").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        let b = Self { store, user, file, root, ears: Ears::default(), _tmp: tmp };
+        b.scan().await;
+        Some(b)
+    }
+
+    async fn scan(&self) {
+        Scanner::new(self.store.clone(), LibRoot::new(&self.root).unwrap()).scan().await.unwrap();
+    }
+
+    async fn song(&self) -> TrackRow {
+        self.store.tracks_page(10, 0).await.unwrap().remove(0)
+    }
+
+    async fn album(&self) -> FileScope {
+        FileScope::Group(self.store.edition(self.song().await.album_id).await.unwrap().unwrap().group)
+    }
+
+    async fn edit(&self, edit: Edit) {
+        let mut tx = self.store.write().await.unwrap();
+        tx.edit(&edit, &Actor::User(self.user)).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    fn held(&self, field: TagField) -> Vec<String> {
+        NativeTags::read(&self.file, type_of(&self.file).unwrap()).unwrap().get(field)
+    }
+
+    /// The song renamed by hand, and the plan to write that.
+    async fn renamed(&self, title: &str) -> chorus_store::OpRow {
+        self.edit(Edit::RenameRecording(self.song().await.recording, title.to_owned())).await;
+        plan(&self.store, self.user, self.album().await, &[TagField::Title]).await.unwrap()
+    }
+}
+
+fn entries(dir: &Path) -> usize {
+    std::fs::read_dir(dir).unwrap().count()
+}
+
+#[tokio::test]
+async fn what_the_library_says_is_previewed_written_and_taken_back() {
+    let Some(b) = Bench::new().await else { return };
+    let was = std::fs::read(&b.file).unwrap();
+    let song = b.song().await;
+    b.edit(Edit::RenameRecording(song.recording, "Archangel".into())).await;
+    b.edit(Edit::RenameRelease(song.album_id, "Untrue (2007)".into())).await;
+    let group = b.store.edition(song.album_id).await.unwrap().unwrap().group;
+    let by = NamePart { name: "William Bevan".into(), join: String::new() };
+    b.edit(Edit::GroupArtists(group, vec![by])).await;
+
+    let p = plan(&b.store, b.user, b.album().await, &USUAL).await.unwrap();
+    assert_eq!((p.state, p.counts.planned), (OpState::Planned, 1));
+    assert_eq!(std::fs::read(&b.file).unwrap(), was, "a preview writes nothing");
+    let item = b.store.library_op_items(p.id, None, None, 10).await.unwrap().remove(0).item;
+    let ItemChange::Tags { changes } = item.change;
+    let title = changes.iter().find(|c| c.field == TagField::Title).unwrap();
+    assert_eq!(
+        (title.before.as_slice(), title.after.as_slice()),
+        (&["Old".to_owned()][..], &["Archangel".to_owned()][..])
+    );
+    assert!(changes.iter().all(|c| c.field != TagField::Artist), "already as the library says: {changes:?}");
+
+    assert!(apply(&b.store, &b.ears, &p.uuid, "another plan").await.is_err(), "only the plan that was seen");
+    let done = apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
+    assert_eq!((done.state, done.counts.done, done.counts.failed), (OpState::Done, 1, 0));
+    assert_eq!(b.held(TagField::Title), ["Archangel"]);
+    assert_eq!(b.held(TagField::Album), ["Untrue (2007)"]);
+    assert_eq!(b.held(TagField::AlbumArtist), ["William Bevan"]);
+    assert!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.is_err(), "once");
+
+    // The scan finds the same song, and nothing is left to write.
+    b.scan().await;
+    let after = b.song().await;
+    assert_eq!((after.recording, after.album_id, after.title.as_str()), (song.recording, song.album_id, "Archangel"));
+    let again = plan(&b.store, b.user, b.album().await, &USUAL).await.unwrap();
+    assert_eq!((again.counts.planned, again.counts.unchanged), (0, 1));
+
+    let back = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
+    assert_eq!((back.counts.done, back.undoes.as_deref()), (1, Some(p.uuid.as_str())));
+    assert_eq!(b.held(TagField::Title), ["Old"]);
+    assert_eq!(b.held(TagField::AlbumArtist), Vec::<String>::new());
+    assert!(undo(&b.store, &b.ears, b.user, &p.uuid).await.is_err(), "once");
+    b.scan().await;
+    let last = b.song().await;
+    assert_eq!((last.recording, last.album_id, last.title.as_str()), (song.recording, song.album_id, "Old"));
+    assert_eq!(b.store.counts().await.unwrap().recordings, 1, "still one song");
+    assert_eq!(b.store.library_ops(10).await.unwrap().len(), 2, "previews aren't history");
+}
+
+#[tokio::test]
+async fn a_file_changed_since_is_neither_written_nor_taken_back() {
+    let Some(b) = Bench::new().await else { return };
+    let (first, second) = (b.renamed("One").await, b.renamed("Two").await);
+    apply(&b.store, &b.ears, &first.uuid, &first.plan_hash).await.unwrap();
+    let late = apply(&b.store, &b.ears, &second.uuid, &second.plan_hash).await.unwrap();
+    assert_eq!((late.counts.done, late.counts.failed), (0, 1));
+    assert_eq!(b.held(TagField::Title), ["One"]);
+
+    let third = b.renamed("Three").await;
+    apply(&b.store, &b.ears, &third.uuid, &third.plan_hash).await.unwrap();
+    assert!(matches!(undo(&b.store, &b.ears, b.user, &first.uuid).await, Err(OpError::Refused(_))));
+    assert_eq!(b.held(TagField::Title), ["Three"]);
+}
+
+#[tokio::test]
+async fn a_read_only_library_is_never_written() {
+    let Some(b) = Bench::new().await else { return };
+    let p = b.renamed("New").await;
+    let patch = ServerSettingsPatch { library_writes: Some(LibraryWrites::ReadOnly), ..Default::default() };
+    let mut tx = b.store.write().await.unwrap();
+    tx.set_server_settings(patch, &Actor::User(b.user)).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(matches!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await, Err(OpError::ReadOnly)));
+    assert_eq!(b.held(TagField::Title), ["Old"]);
+}
+
+/// Stopped after the file took its name and before the log said so, and once before it was touched.
+#[tokio::test]
+async fn a_restart_finds_out_what_was_done() {
+    for written in [true, false] {
+        let Some(b) = Bench::new().await else { return };
+        let p = b.renamed("New").await;
+        let mut tx = b.store.write().await.unwrap();
+        tx.start_library_op(p.id, &p.plan_hash).await.unwrap();
+        tx.commit().await.unwrap();
+        if written {
+            let mut tags = NativeTags::read(&b.file, type_of(&b.file).unwrap()).unwrap();
+            tags.set(TagField::Title, &["New".to_owned()]).unwrap();
+            tags.save(&b.file).unwrap();
+        }
+        std::fs::write(copy_path(&b.file, &p.uuid), b"half").unwrap();
+
+        recover(&b.store).await.unwrap();
+        let op = b.store.library_op(&p.uuid).await.unwrap().unwrap();
+        assert_eq!((op.state, op.counts.done == 1, op.counts.planned), (OpState::Stopped, written, 0));
+        assert_eq!(entries(b.file.parent().unwrap()), 1, "no copy is left");
+        let failed = b.store.library_op_items(p.id, Some(ItemState::Failed), None, 10).await.unwrap();
+        assert_eq!(failed.len(), usize::from(!written));
+        if written {
+            undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
+        }
+        assert_eq!(b.held(TagField::Title), ["Old"]);
+    }
+}
+
+#[tokio::test]
+async fn the_server_writes_in_the_background_and_scans_after() {
+    let Some(b) = Bench::new().await else { return };
+    let song = b.song().await;
+    let p = b.renamed("New").await;
+    let scans = Scans::with_ears(b.store.clone(), b.ears.clone());
+    let begun = scans.write_tags(&p.uuid, &p.plan_hash).await.unwrap();
+    assert_eq!(begun.state, OpState::Running);
+    let shown = async || loop {
+        let now = b.song().await;
+        if now.title != song.title {
+            return now;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    let now = tokio::time::timeout(std::time::Duration::from_secs(20), shown()).await.expect("written and scanned");
+    assert_eq!((now.title.as_str(), now.recording), ("New", song.recording));
+    assert_eq!(b.held(TagField::Title), ["New"]);
+}

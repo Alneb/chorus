@@ -294,6 +294,13 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await);
     seen.note(&api.admin_set_library_dir(fake.cast(), &de(json!({}))).await);
     seen.note(&api.admin_remove_library_dir(fake.cast(), false).await);
+    seen.note(&api.tag_writes().await);
+    let write = api.preview_tag_write(&de(json!({"of": {"kind": "recording", "id": rec}}))).await;
+    seen.note(&write);
+    let (write, plan) = write.map_or_else(|_| ("none".to_owned(), String::new()), |w| (w.id, w.plan_hash));
+    seen.note(&api.tag_write(&write, None).await);
+    seen.note(&api.apply_tag_write(&write, &de(json!({"plan_hash": plan}))).await);
+    seen.note(&api.undo_tag_write(&write).await);
     seen.note(&api.copy_rules().await);
     let rule = api.set_copy_rule(&de(json!({"target": {"level": "all"}, "prefer": "lossless"}))).await;
     seen.note(&rule);
@@ -518,6 +525,7 @@ const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     // The fixture holds none of what these act on.
     ("genre_tracks", "the fixture has no genres"),
     ("genre_albums", "the fixture has no genres"),
+    ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so nothing is taken back"),
     ("get_review", "the fixture's inbox is empty"),
     ("decide_review", "the fixture's inbox is empty"),
     ("delete_listen", "the sweep's play makes no listen (too short)"),

@@ -1,0 +1,398 @@
+//! Tags written as a person asked (docs/design/TAGS-AND-RENAMER.md): first a plan, which is the preview
+//! and touches nothing; then exactly that plan, file by file, each logged as it is done; and the way
+//! back. A restart finishes the log of what was under way, never the writing.
+
+use std::path::{Path, PathBuf};
+
+use chorus_domain::id::UserId;
+use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
+use chorus_domain::release::PrimaryType;
+use chorus_domain::tags::{TagChange, TagField};
+use chorus_domain::time::UnixMs;
+use chorus_store::{
+    FileScope, FileSeen, IndexedFile, LibraryTags, NewItem, OpItem, OpRow, Outcome, Store, StoreError, printed,
+};
+use tokio::sync::Mutex;
+use tracing::{info, warn};
+
+use super::native::{NativeTags, type_of};
+use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, raw_tags, rewrite_tags, same};
+use crate::hearing::Ears;
+use crate::library_writes::permit;
+use crate::scans::Scans;
+use crate::services::{area, pass};
+
+/// Files a plan may hold: an album or an artist, not a library by accident.
+pub const MOST_FILES: usize = 2_000;
+/// A preview nobody applied is forgotten.
+const KEPT_MS: i64 = 24 * 3600 * 1000;
+
+/// The fields written when nobody names any: what a person sees and corrects. Totals are left out, as
+/// the library counts the songs that are here.
+pub const USUAL: [TagField; 7] = [
+    TagField::Title,
+    TagField::Artist,
+    TagField::Album,
+    TagField::AlbumArtist,
+    TagField::TrackNumber,
+    TagField::DiscNumber,
+    TagField::Date,
+];
+
+#[derive(Debug, thiserror::Error)]
+pub enum OpError {
+    #[error("the library is read-only")]
+    ReadOnly,
+    #[error("no such change")]
+    NotFound,
+    #[error("{0}")]
+    Refused(String),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+/// One change to the files at a time: two would race for the same names.
+static WRITING: Mutex<()> = Mutex::const_new(());
+
+/// Look at the files and say what writing what the library says of `fields` would change. A field the
+/// library knows nothing of stays as it is. Nothing is written.
+pub async fn plan(store: &Store, user: UserId, scope: FileScope, fields: &[TagField]) -> Result<OpRow, OpError> {
+    let files = store.files_in(scope).await?;
+    if files.is_empty() {
+        return Err(OpError::Refused("none of these songs has a file here".into()));
+    }
+    if files.len() > MOST_FILES {
+        return Err(OpError::Refused(format!("{} files at once; at most {MOST_FILES}", files.len())));
+    }
+    let mut items = Vec::with_capacity(files.len());
+    for f in files {
+        let says = store.library_tags(f.file).await?;
+        let wanted = says.map(|t| from_library(&t, fields)).unwrap_or_default();
+        items.push(looked_at(f, wanted).await?);
+    }
+    keep(store, user, None, &items).await
+}
+
+/// What the library says, field by field, as a file would hold it.
+fn from_library(t: &LibraryTags, fields: &[TagField]) -> Vec<(TagField, Vec<String>)> {
+    fields.iter().map(|f| (*f, library_value(t, *f))).filter(|(_, v)| !v.is_empty()).collect()
+}
+
+fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
+    let one = |v: &str| vec![v.to_owned()];
+    let maybe = |v: &Option<String>| v.iter().cloned().collect();
+    let number = |n: Option<u32>| n.map(|n| n.to_string()).into_iter().collect();
+    let mbids = |c: &[chorus_store::CreditName]| c.iter().filter_map(|p| p.mbid().map(str::to_owned)).collect();
+    let raw = match field {
+        TagField::Title => one(&t.title),
+        TagField::Artist => one(&printed(&t.credit)),
+        TagField::Artists => t.credit.iter().map(|p| p.name().to_owned()).collect(),
+        TagField::Album => one(&t.album),
+        TagField::AlbumArtist => one(&printed(&t.album_credit)),
+        TagField::TrackNumber => number(t.track),
+        // "Disc 1" of an album with one says nothing.
+        TagField::DiscNumber => number(t.disc.filter(|d| *d > 1 || t.disc_total.is_some_and(|n| n > 1))),
+        TagField::DiscSubtitle => maybe(&t.disc_title),
+        TagField::Media => t.media.map(|m| m.as_str().to_owned()).into_iter().collect(),
+        TagField::Date => t.date.map(|d| d.to_string()).into_iter().collect(),
+        TagField::OriginalDate => t.original_date.map(|d| d.to_string()).into_iter().collect(),
+        TagField::ReleaseType => t
+            .primary_type
+            .map(PrimaryType::as_str)
+            .into_iter()
+            .chain(t.secondary_types.iter().map(|s| s.as_str()))
+            .map(str::to_owned)
+            .collect(),
+        TagField::ReleaseStatus => maybe(&t.status),
+        TagField::ReleaseCountry => maybe(&t.country),
+        TagField::Barcode => maybe(&t.barcode),
+        TagField::Isrc => t.isrcs.clone(),
+        TagField::Genre => t.genres.clone(),
+        TagField::RecordingMbid => maybe(&t.recording_mbid),
+        TagField::ReleaseMbid => maybe(&t.release_mbid),
+        TagField::ReleaseGroupMbid => maybe(&t.group_mbid),
+        TagField::ArtistMbids => mbids(&t.credit),
+        TagField::AlbumArtistMbids => mbids(&t.album_credit),
+        TagField::ChorusRecording => one(&t.recording_uuid),
+        // The library doesn't know, or (the totals) knows only what is here.
+        _ => Vec::new(),
+    };
+    // A value the field can't take (a hand-typed barcode…) is one the library has nothing for.
+    field.check(&raw).unwrap_or_default()
+}
+
+/// One file of a plan: what its tags hold now next to `wanted`.
+async fn looked_at(f: IndexedFile, wanted: Vec<(TagField, Vec<String>)>) -> Result<NewItem, OpError> {
+    let path = Path::new(&f.dir_path).join(&f.path);
+    let read = move || -> Result<(Seen, Vec<TagChange>), WriteRefusal> {
+        let seen = Seen { fp: fingerprint(&path)?, tags: raw_tags(&path)?.hash };
+        let mut tags =
+            NativeTags::read(&path, type_of(&path).map_err(WriteRefusal::Tags)?).map_err(WriteRefusal::Tags)?;
+        let mut changes = Vec::new();
+        for (field, after) in wanted {
+            let before = tags.get(field);
+            if !same(field, &before, &after) {
+                // Said now rather than half-way through the writing.
+                tags.set(field, &after).map_err(WriteRefusal::Tags)?;
+                changes.push(TagChange { field, before, after });
+            }
+        }
+        Ok((seen, changes))
+    };
+    let looked =
+        tokio::task::spawn_blocking(read).await.map_err(|e| OpError::Refused(format!("reading failed: {e}")))?;
+    let item = |seen, changes, state, note| NewItem {
+        file: f.file,
+        dir: f.dir,
+        path: f.path.clone(),
+        seen,
+        change: ItemChange::Tags { changes },
+        state,
+        note,
+    };
+    Ok(match looked {
+        Ok((seen, changes)) => {
+            let state = if changes.is_empty() { ItemState::Unchanged } else { ItemState::Planned };
+            item(FileSeen { fp: seen.fp, tags: Some(seen.tags) }, changes, state, None)
+        }
+        Err(why) => item(FileSeen { fp: f.fp, tags: None }, Vec::new(), ItemState::Refused, Some(why.to_string())),
+    })
+}
+
+async fn keep(store: &Store, user: UserId, undoes: Option<i64>, items: &[NewItem]) -> Result<OpRow, OpError> {
+    let mut seen = blake3::Hasher::new();
+    for i in items {
+        seen.update(format!("{i:?}\n").as_bytes());
+    }
+    let hash = seen.finalize().to_hex();
+    let mut tx = store.write().await?;
+    let old = UnixMs(tx.now().0 - KEPT_MS);
+    let op = tx.plan_library_op((OpKind::TagWrite, user, undoes), &hash, items, old).await?;
+    tx.commit().await?;
+    store.library_op_row(op).await?.ok_or(OpError::NotFound)
+}
+
+/// Let the plan `uuid` be written, once, if it is still the one whose hash the person saw.
+async fn begin(store: &Store, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
+    let op = store.library_op(uuid).await?.ok_or(OpError::NotFound)?;
+    if permit(store).await?.is_none() {
+        return Err(OpError::ReadOnly);
+    }
+    let mut tx = store.write().await?;
+    tx.start_library_op(op.id, plan_hash).await?;
+    tx.commit().await?;
+    store.library_op_row(op.id).await?.ok_or(OpError::NotFound)
+}
+
+/// Write a begun plan, file by file. One that refuses is told in the log and doesn't stop the others.
+async fn run(store: &Store, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
+    let _one = WRITING.lock().await;
+    info!(op = %op.uuid, files = op.counts.planned, "writing tags");
+    let mut dirs = Dirs::default();
+    for i in files(store, op, ItemState::Planned).await? {
+        let path = dirs.path(store, &i.item).await?;
+        // Asked for each file: switching the library to read-only stops a long write.
+        let outcome = match (permit(store).await?, i.item.seen.tags) {
+            (None, _) => Outcome::Failed("the library was made read-only".into()),
+            (_, None) => Outcome::Failed("its tags weren't read".into()),
+            (Some(permit), Some(tags)) => {
+                let seen = Seen { fp: i.item.seen.fp, tags };
+                let ItemChange::Tags { changes } = &i.item.change;
+                match rewrite_tags(&permit, ears, (&path, seen), &op.uuid, changes).await {
+                    Ok(now) => Outcome::Done(FileSeen { fp: now.fp, tags: Some(now.tags) }),
+                    Err(why) => Outcome::Failed(why.to_string()),
+                }
+            }
+        };
+        note(store, op.id, i.seq, &outcome).await?;
+    }
+    finish(store, op, OpState::Done).await
+}
+
+/// A change's files in one state.
+async fn files(store: &Store, op: &OpRow, state: ItemState) -> Result<Vec<OpItem>, StoreError> {
+    store.library_op_items(op.id, Some(state), None, u32::try_from(MOST_FILES).unwrap_or(u32::MAX)).await
+}
+
+async fn note(store: &Store, op: i64, seq: u32, outcome: &Outcome) -> Result<(), StoreError> {
+    let mut tx = store.write().await?;
+    tx.library_op_item_done(op, seq, outcome).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn finish(store: &Store, op: &OpRow, state: OpState) -> Result<(), OpError> {
+    let mut tx = store.write().await?;
+    tx.finish_library_op(op.id, state).await?;
+    tx.commit().await?;
+    info!(op = %op.uuid, state = state.as_str(), "tag write over");
+    Ok(())
+}
+
+/// The plan that takes back what `uuid` wrote: every file of it, or none. Refused when a file was
+/// changed since.
+async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
+    let op = store.library_op(uuid).await?.ok_or(OpError::NotFound)?;
+    if op.undone_by.is_some() {
+        return Err(OpError::Refused("this was taken back already".into()));
+    }
+    if matches!(op.state, OpState::Planned | OpState::Running) || op.counts.done == 0 {
+        return Err(OpError::Refused("there is nothing to take back".into()));
+    }
+    let mut items = Vec::new();
+    let mut dirs = Dirs::default();
+    for i in files(store, &op, ItemState::Done).await? {
+        let path = dirs.path(store, &i.item).await?;
+        items.push(inverse(i, path).await?);
+    }
+    keep(store, user, Some(op.id), &items).await
+}
+
+area! {
+    /// The tag writes: planned, under way and done.
+    TagWrites, tag_writes
+}
+
+impl TagWrites<'_> {
+    pass! {
+        fn library_ops(limit: u32) -> Vec<OpRow>;
+        fn library_op(uuid: &str) -> Option<OpRow>;
+        fn library_op_items(op: i64, state: Option<ItemState>, after: Option<u32>, limit: u32) -> Vec<OpItem>;
+    }
+
+    /// [`plan`].
+    ///
+    /// # Errors
+    /// No files there, or too many.
+    pub async fn plan(&self, user: UserId, scope: FileScope, fields: &[TagField]) -> Result<OpRow, OpError> {
+        plan(self.store, user, scope, fields).await
+    }
+}
+
+impl Scans {
+    /// Write the plan `uuid` in the background, then scan. Returns it as begun.
+    ///
+    /// # Errors
+    /// A read-only library, a plan written already or not the one the person saw.
+    pub async fn write_tags(&self, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
+        let (store, _) = self.parts();
+        let op = begin(store, uuid, plan_hash).await?;
+        let (this, begun) = (self.clone(), op.clone());
+        tokio::spawn(async move {
+            let (store, ears) = this.parts();
+            if let Err(e) = run(store, ears, &begun).await {
+                warn!(op = %begun.uuid, error = %e, "writing tags ended early");
+                if let Err(e) = close(store, &begun).await {
+                    warn!(op = %begun.uuid, error = %e, "its log stays open until the next start");
+                }
+            }
+            if this.start().is_err() {
+                info!("a scan is running: the next one reads what was written");
+            }
+        });
+        Ok(op)
+    }
+
+    /// Take back what `uuid` wrote, in the background. Returns the change that does.
+    ///
+    /// # Errors
+    /// A file was changed since, or it was taken back already; as [`Self::write_tags`] otherwise.
+    pub async fn take_back_tags(&self, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
+        let plan = way_back(self.parts().0, user, uuid).await?;
+        self.write_tags(&plan.uuid, &plan.plan_hash).await
+    }
+}
+
+/// [`Scans::write_tags`], waited for.
+#[cfg(test)]
+pub(super) async fn apply(store: &Store, ears: &Ears, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
+    let op = begin(store, uuid, plan_hash).await?;
+    run(store, ears, &op).await?;
+    store.library_op_row(op.id).await?.ok_or(OpError::NotFound)
+}
+
+/// [`Scans::take_back_tags`], waited for.
+#[cfg(test)]
+pub(super) async fn undo(store: &Store, ears: &Ears, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
+    let plan = way_back(store, user, uuid).await?;
+    apply(store, ears, &plan.uuid, &plan.plan_hash).await
+}
+
+async fn inverse(i: OpItem, path: PathBuf) -> Result<NewItem, OpError> {
+    let name = i.item.path.clone();
+    let gone = || OpError::Refused(format!("{name} was changed since: nothing was taken back"));
+    let after = i.after.ok_or_else(gone)?;
+    let now = tokio::task::spawn_blocking(move || Ok((fingerprint(&path)?, raw_tags(&path)?.hash)))
+        .await
+        .map_err(|e| OpError::Refused(format!("reading failed: {e}")))?
+        .map_err(|e: WriteRefusal| OpError::Refused(format!("{name}: {e}")))?;
+    if Some(now.1) != after.tags {
+        return Err(gone());
+    }
+    let ItemChange::Tags { changes } = i.item.change;
+    let changes = changes.into_iter().map(|c| TagChange { field: c.field, before: c.after, after: c.before }).collect();
+    Ok(NewItem {
+        seen: FileSeen { fp: now.0, tags: Some(now.1) },
+        change: ItemChange::Tags { changes },
+        state: ItemState::Planned,
+        note: None,
+        ..i.item
+    })
+}
+
+/// After a start, before anything scans or writes: close the log of what the server was stopped in.
+pub async fn recover(store: &Store) -> Result<(), OpError> {
+    for id in store.running_library_ops().await? {
+        if let Some(op) = store.library_op_row(id).await? {
+            warn!(op = %op.uuid, left = op.counts.planned, "the server stopped while tags were written; looking what was done");
+            close(store, &op).await?;
+        }
+    }
+    Ok(())
+}
+
+/// End a change that was cut short. A file is either the old one or the new one (the copy takes its
+/// name in one step): this finds out which, and removes the copies.
+async fn close(store: &Store, op: &OpRow) -> Result<(), OpError> {
+    let mut dirs = Dirs::default();
+    for i in files(store, op, ItemState::Planned).await? {
+        let path = dirs.path(store, &i.item).await?;
+        if permit(store).await?.is_some() {
+            let _ = tokio::fs::remove_file(copy_path(&path, &op.uuid)).await;
+        }
+        let found = tokio::task::spawn_blocking(move || found(&path, &i.item)).await;
+        let outcome = found
+            .ok()
+            .flatten()
+            .map_or_else(|| Outcome::Failed("chorus was stopped before this file".into()), Outcome::Done);
+        note(store, op.id, i.seq, &outcome).await?;
+    }
+    finish(store, op, OpState::Stopped).await
+}
+
+/// The file as it is now, when it holds what was planned for it.
+fn found(path: &Path, item: &NewItem) -> Option<FileSeen> {
+    let now = FileSeen { fp: fingerprint(path).ok()?, tags: Some(raw_tags(path).ok()?.hash) };
+    if now.tags == item.seen.tags {
+        return None;
+    }
+    let tags = NativeTags::read(path, type_of(path).ok()?).ok()?;
+    let ItemChange::Tags { changes } = &item.change;
+    changes.iter().all(|c| same(c.field, &tags.get(c.field), &c.after)).then_some(now)
+}
+
+/// The library directories' paths, asked once.
+#[derive(Debug, Default)]
+struct Dirs(Option<Vec<(i64, PathBuf)>>);
+
+impl Dirs {
+    async fn path(&mut self, store: &Store, item: &NewItem) -> Result<PathBuf, OpError> {
+        let dirs = match &mut self.0 {
+            Some(d) => d,
+            none => none
+                .insert(store.library_dirs().await?.into_iter().map(|d| (d.id.raw(), PathBuf::from(d.path))).collect()),
+        };
+        let dir = dirs.iter().find(|(id, _)| *id == item.dir.raw());
+        dir.map(|(_, d)| d.join(&item.path)).ok_or_else(|| OpError::Refused("its library directory is gone".into()))
+    }
+}

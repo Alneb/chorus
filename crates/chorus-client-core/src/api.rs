@@ -501,6 +501,43 @@ impl Api {
         self.send_empty::<()>(Method::DELETE, &format!("api/copy-rules/{id}"), None).await
     }
 
+    /// The newest tag writes (the library's values written into its files), previews left out.
+    pub async fn tag_writes(&self) -> Result<Vec<chorus_wire::tag_writes::TagWriteDto>, Failure> {
+        self.get("api/tag-writes").await
+    }
+
+    /// See what writing what the library says into these files would change; nothing is written.
+    pub async fn preview_tag_write(
+        &self,
+        of: &chorus_wire::tag_writes::TagWriteIn,
+    ) -> Result<chorus_wire::tag_writes::TagWriteDto, Failure> {
+        self.send(Method::POST, "api/tag-writes", Some(of)).await
+    }
+
+    /// One tag write and its files after `after` (the last page's `next`).
+    pub async fn tag_write(
+        &self,
+        id: &str,
+        after: Option<u32>,
+    ) -> Result<chorus_wire::tag_writes::TagWritePage, Failure> {
+        let after = after.map_or_else(String::new, |a| format!("?after={a}"));
+        self.get(&format!("api/tag-writes/{id}{after}")).await
+    }
+
+    /// Write a preview into the files, in the background.
+    pub async fn apply_tag_write(
+        &self,
+        id: &str,
+        seen: &chorus_wire::tag_writes::TagWriteApply,
+    ) -> Result<chorus_wire::tag_writes::TagWriteDto, Failure> {
+        self.send(Method::POST, &format!("api/tag-writes/{id}/apply"), Some(seen)).await
+    }
+
+    /// Take a tag write back, in the background.
+    pub async fn undo_tag_write(&self, id: &str) -> Result<chorus_wire::tag_writes::TagWriteDto, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/tag-writes/{id}/undo"), None).await
+    }
+
     /// Sign this app out: the server revokes the key it calls with.
     pub async fn sign_out(&self) -> Result<(), Failure> {
         self.send_empty::<()>(Method::POST, "api/device/sign-out", None).await

@@ -1,11 +1,11 @@
 {
   "capability_gaps": 0,
   "clippy_allows": 58,
-  "complex_functions": 48,
+  "complex_functions": 49,
   "duplicate_blocks": 66,
   "idle_schema": 19,
   "ignored_tests": 6,
-  "layer_exemptions": 60,
+  "layer_exemptions": 61,
   "long_files": 7,
   "long_functions": 25,
   "split_candidates": 10,

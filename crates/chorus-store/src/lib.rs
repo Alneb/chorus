@@ -39,6 +39,8 @@ mod jobs;
 mod journal;
 mod library;
 mod library_dir;
+mod library_op;
+mod library_tags;
 mod like;
 mod links;
 mod listen_lookup;
@@ -107,6 +109,8 @@ pub use library::{
     AlbumFrom, EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
 };
 pub use library_dir::{LibraryDirRow, Removed};
+pub use library_op::{FileSeen, NewItem, OpCounts, OpItem, OpRow, Outcome};
+pub use library_tags::{CreditName, FileScope, IndexedFile, LibraryTags, printed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
 pub use listen_lookup::{RetryBefore, TextToLookUp};

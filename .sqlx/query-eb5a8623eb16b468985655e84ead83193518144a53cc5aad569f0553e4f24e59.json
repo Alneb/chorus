@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT date_year, date_month, date_day FROM release WHERE release_group_id = ? AND date_year IS NOT NULL\n             ORDER BY date_year, ifnull(date_month, 13), ifnull(date_day, 32) LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "date_year",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_year"
+          }
+        }
+      },
+      {
+        "name": "date_month",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_month"
+          }
+        }
+      },
+      {
+        "name": "date_day",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_day"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "eb5a8623eb16b468985655e84ead83193518144a53cc5aad569f0553e4f24e59"
+}

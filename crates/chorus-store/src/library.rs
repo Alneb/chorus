@@ -260,18 +260,11 @@ impl WriteTx {
         let f: &NewLocalFile = &read;
         // A file belongs to the directory its scan walks (REFACTOR-library-dirs.md, trap 1).
         let dir = self.scan_dir(scan).await?;
-        let release = self.resolve_release(&f.tags, Some((dir, path_str(&f.path)?))).await?;
-        // The credit as printed on this track; a new recording takes it as its own.
-        let artists = self.resolve_artists(&f.tags.artists, AliasSource::FileTag).await?;
-        let credit = self.credit_for(&f.tags.artists, &artists).await?;
-        let tagged = self.resolve_recording(&f.tags, credit, f.duration).await?;
-        // A copy split off by hand stays on its own recording while its tags still say the old one.
-        let recording = self.split_copy(dir, path_str(&f.path)?, tagged).await?.unwrap_or(tagged);
-        let rec = recording.raw();
-        let track = match self.moved_track(dir, path_str(&f.path)?, rec).await? {
-            Some(track) => track,
-            None => self.place_track(&f.tags, f.duration, release, recording, credit).await?,
+        let Placed { release: rel, recording: rec, track } = match self.written_here(dir, f).await? {
+            Some(placed) => placed,
+            None => self.place_by_tags(dir, f).await?,
         };
+        let recording = Id::from_raw(rec);
 
         let path = path_str(&f.path)?;
         let previous = sqlx::query_scalar!(
@@ -293,6 +286,29 @@ impl WriteTx {
         self.upsert_whole_file_copy(f, file, rec, track, origin).await?;
         self.own(rec, track).await?;
         self.set_composers(rec, &f.tags.composers).await?;
+        self.put_file_claims(f, file, &Placed { release: rel, recording: rec, track }).await?;
+
+        self.record(Change::Assets { recording });
+        if let Some(prev) = previous.filter(|p| *p != rec) {
+            self.record(Change::Assets { recording: Id::from_raw(prev) });
+        }
+        Ok(recording)
+    }
+
+    /// Where the file's tags (and what was done by hand since) put it, each part created if new.
+    async fn place_by_tags(&mut self, dir: i64, f: &NewLocalFile) -> Result<Placed> {
+        let path = path_str(&f.path)?;
+        let release = self.resolve_release(&f.tags, Some((dir, path))).await?;
+        // The credit as printed on this track; a new recording takes it as its own.
+        let artists = self.resolve_artists(&f.tags.artists, AliasSource::FileTag).await?;
+        let credit = self.credit_for(&f.tags.artists, &artists).await?;
+        let tagged = self.resolve_recording(&f.tags, credit, f.duration).await?;
+        // A copy split off by hand stays on its own recording while its tags still say the old one.
+        let recording = self.split_copy(dir, path, tagged).await?.unwrap_or(tagged);
+        let track = match self.moved_track(dir, path, recording.raw()).await? {
+            Some(track) => track,
+            None => self.place_track(&f.tags, f.duration, release, recording, credit).await?,
+        };
         let rel = release.raw();
         let on_it = sqlx::query_scalar!(
             r#"SELECT COUNT(*) AS "n!: i64" FROM track WHERE id = ? AND release_id = ?"#,
@@ -301,14 +317,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
-        let placed = Placed { release: (on_it > 0).then_some(rel), recording: rec, track };
-        self.put_file_claims(f, file, &placed).await?;
-
-        self.record(Change::Assets { recording });
-        if let Some(prev) = previous.filter(|p| *p != rec) {
-            self.record(Change::Assets { recording: Id::from_raw(prev) });
-        }
-        Ok(recording)
+        Ok(Placed { release: (on_it > 0).then_some(rel), recording: recording.raw(), track })
     }
 
     /// The recording this file's copy was split onto by hand (`Separate::Recording`), while the

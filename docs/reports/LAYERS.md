@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **212**
-- called by client-core: **174 of 212 (82 %)**
-- reached from the TUI (through client-core): **102 of 212 (48 %)** certain, at most 115 counting ambiguous names
-- called by the web: **203 of 212 (96 %)**
-- client-core public functions the TUI reaches: **323 of 611 (53 %)** certain, at most 472
-- client code: client-core 19,785 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- API operations: **217**
+- called by client-core: **179 of 217 (82 %)**
+- reached from the TUI (through client-core): **102 of 217 (47 %)** certain, at most 115 counting ambiguous names
+- called by the web: **208 of 217 (96 %)**
+- client-core public functions the TUI reaches: **323 of 616 (52 %)** certain, at most 472
+- client code: client-core 19,822 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (121: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -225,6 +225,11 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/sync/snapshot/recordings` | `snapshot_recordings` | `Api::snapshot_recordings` | yes | yes |
 | `GET /api/sync/snapshot/release-groups` | `snapshot_release_groups` | `Api::snapshot_release_groups` | yes | yes |
 | `GET /api/sync/snapshot/releases` | `snapshot_releases` | `Api::snapshot_releases` | yes | yes |
+| `GET /api/tag-writes` | `tag_writes` | `Api::tag_writes` | — | yes |
+| `POST /api/tag-writes` | `preview_tag_write` | `Api::preview_tag_write` | — | yes |
+| `GET /api/tag-writes/{id}` | `tag_write` | `Api::tag_write` | — | yes |
+| `POST /api/tag-writes/{id}/apply` | `apply_tag_write` | `Api::apply_tag_write` | — | yes |
+| `POST /api/tag-writes/{id}/undo` | `undo_tag_write` | `Api::undo_tag_write` | — | yes |
 | `GET /artist-image/{id}` | `artist_image` | — | — | — |
 | `POST /auth/login` | `password_login` | — | — | — |
 | `POST /auth/logout` | `logout` | — | — | — |

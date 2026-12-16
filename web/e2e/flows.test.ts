@@ -221,6 +221,38 @@ void test("the app opens without a connection, as who was signed in", async () =
   }
 });
 
+void test("a corrected song is written into its file, and taken back", () =>
+  flow("tags", DESK, async (page) => {
+    const { items } = await ask<{ items: { id: string; recording: string; title: string }[] }>(page, "/api/library/tracks?limit=50");
+    const tape = items.find((t) => t.title === "Tape");
+    assert.ok(tape !== undefined);
+    const album = async (title: string): Promise<void> => {
+      for (let i = 0; i < 60; i++) {
+        if ((await ask<Track>(page, `/api/library/tracks/${tape.id}`)).title === title) return;
+        await page.waitForTimeout(250);
+      }
+      assert.fail(`the album never said ${title}`);
+    };
+    await page.goto(`/edit/recording/${tape.recording}`);
+    await page.getByLabel("Title").fill("Reel");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Saved").first().waitFor();
+
+    await page.getByRole("button", { name: "See what would change" }).click();
+    await page.getByText("1 file would change.").waitFor();
+    await page.getByText("Title: Tape → Reel").waitFor();
+    await page.getByRole("button", { name: "Write into 1 file" }).click();
+    await page.getByText("Written into 1 file.").waitFor();
+    // The scan after it reads the file: the same song, by its new name.
+    await album("Reel");
+    await page.getByRole("button", { name: "Take it back" }).click();
+    await page.getByText("Taken back in 1 file.").waitFor();
+    await album("Tape");
+    await page.goto("/tidy/changes");
+    await page.getByText("Tags of 1 file").waitFor();
+    await page.getByText(", taken back").first().waitFor();
+  }));
+
 void test("every page opens, on a desktop and on a phone", async () => {
   const pages = [
     "/", "/search", "/discover", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/genres", "/composers",

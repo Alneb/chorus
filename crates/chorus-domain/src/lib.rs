@@ -54,6 +54,7 @@ pub mod id;
 pub mod identity;
 pub mod key;
 pub mod library_file;
+pub mod library_op;
 pub mod like;
 pub mod link;
 pub mod listen;

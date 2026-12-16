@@ -454,7 +454,7 @@ impl WriteTx {
         Ok(())
     }
 
-    async fn write_event(
+    pub(crate) async fn write_event(
         &mut self,
         uuid: &str,
         kind: &str,

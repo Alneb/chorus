@@ -345,6 +345,9 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `edit_artist` | `PATCH /api/library/artists/{id}` | online | `edit_artist` |
 | `edit_copy` | `PATCH /api/library/copies/{id}` | online | `edit_copy` |
 | `edit_recording` | `PATCH /api/library/recordings/{id}` | online | `edit_recording` |
+| `preview_tag_write` | `POST /api/tag-writes` | online | `preview_tag_write` |
+| `apply_tag_write` | `POST /api/tag-writes/{id}/apply` | online | `apply_tag_write` |
+| `undo_tag_write` | `POST /api/tag-writes/{id}/undo` | online | `undo_tag_write` |
 | `edit_release` | `PATCH /api/library/releases/{id}` | online | `edit_release` |
 | `edit_release_group` | `PATCH /api/library/release-groups/{id}` | online | `edit_release_group` |
 | `entity_history` | `GET /api/library/{kind}/{id}/history` | online | `entity_history` |
@@ -466,6 +469,8 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `stream` | `GET /stream/{id}` | online | a signed URL the player or UI fetches |
 | `stream_copy` | `GET /stream/copies/{id}` | online | a signed URL the player or UI fetches |
 | `suspicious` | `GET /api/listens/suspicious` | online | `suspicious` |
+| `tag_write` | `GET /api/tag-writes/{id}` | online | `tag_write` |
+| `tag_writes` | `GET /api/tag-writes` | online | `tag_writes` |
 | `token` | `POST /api/auth/token` | online | `password_token` |
 | `track` | `GET /api/library/tracks/{id}` | online | `track` |
 | `track_ids` | `GET /api/library/track-ids` | online | `track_ids` |

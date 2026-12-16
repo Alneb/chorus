@@ -3281,6 +3281,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tag-writes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest tag writes, previews left out. */
+        get: operations["tag_writes"];
+        put?: never;
+        /**
+         * See what writing what the library says into these files would change. Nothing is written; a preview
+         *     not applied is forgotten after a day.
+         */
+        post: operations["preview_tag_write"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tag-writes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One tag write (or preview): how far it is, and its files with what changes in each. */
+        get: operations["tag_write"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tag-writes/{id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write a preview into the files, in the background. Each file is changed in a copy, checked, and only
+         *     then replaced; one that another program changed since the preview is left alone.
+         */
+        post: operations["apply_tag_write"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tag-writes/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a tag write back, in the background: all its files, or none when one was changed since. */
+        post: operations["undo_tag_write"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artist-image/{id}": {
         parameters: {
             query?: never;
@@ -4999,6 +5074,8 @@ export interface components {
          *     announces the same one, and is the same device with the same [`EndpointId`] again.
          */
         InstanceId: string;
+        /** @enum {string} */
+        ItemState: "planned" | "unchanged" | "refused" | "done" | "failed";
         /** @description `GET /api/admin/jobs`: the background jobs' state, read-only. */
         JobsStatus: {
             musicbrainz: components["schemas"]["MbLookups"];
@@ -5565,6 +5642,8 @@ export interface components {
          * @enum {string}
          */
         Op: "upsert" | "delete";
+        /** @enum {string} */
+        OpState: "planned" | "running" | "done" | "stopped";
         /** @enum {string} */
         OriginKind: "played" | "external" | "imported";
         /** @description Deliveries to one account's service, per queue and state. */
@@ -7508,6 +7587,83 @@ export interface components {
             /** @enum {string} */
             type: "streams";
         };
+        /** @description One field of one file: what it holds, and what it will. */
+        TagChange: {
+            /** @description Empty: the field goes. */
+            after: string[];
+            /** @description Empty: the field isn't there. */
+            before: string[];
+            field: components["schemas"]["TagField"];
+        };
+        /** @enum {string} */
+        TagField: "title" | "title_sort" | "artist" | "artists" | "artist_sort" | "album" | "album_sort" | "album_artist" | "album_artist_sort" | "track_number" | "track_total" | "disc_number" | "disc_total" | "disc_subtitle" | "date" | "original_date" | "original_year" | "release_type" | "release_status" | "release_country" | "media" | "label" | "catalog_number" | "barcode" | "isrc" | "script" | "language" | "composer" | "lyricist" | "conductor" | "remixer" | "grouping" | "genre" | "mood" | "bpm" | "key" | "compilation" | "comment" | "copyright" | "encoded_by" | "recording_mbid" | "track_mbid" | "release_mbid" | "release_group_mbid" | "artist_mbids" | "album_artist_mbids" | "work_mbids" | "chorus_recording";
+        /** @description `POST /api/tag-writes/{id}/apply`. */
+        TagWriteApply: {
+            /** @description The preview's, so nothing but what was seen is written. */
+            plan_hash: string;
+        };
+        /** @description One write: a preview (`planned`), under way, or done. */
+        TagWriteDto: {
+            created_at: components["schemas"]["UnixMs"];
+            /** Format: int32 */
+            done: number;
+            /**
+             * Format: int32
+             * @description Files that were to be written and weren't: they are as they were.
+             */
+            failed: number;
+            finished_at?: components["schemas"]["UnixMs"] | null;
+            /** @description Its first file's path, which tells the album in a list. */
+            first?: string | null;
+            id: string;
+            plan_hash: string;
+            /**
+             * Format: int32
+             * @description Files still to write.
+             */
+            planned: number;
+            /**
+             * Format: int32
+             * @description Files that can't be written; each says why.
+             */
+            refused: number;
+            state: components["schemas"]["OpState"];
+            /**
+             * Format: int32
+             * @description Files that say it already.
+             */
+            unchanged: number;
+            /** @description The write this one takes back. */
+            undoes?: string | null;
+            /** @description The write that took this one back. */
+            undone_by?: string | null;
+        };
+        /** @description One file of a write. */
+        TagWriteFileDto: {
+            changes: components["schemas"]["TagChange"][];
+            /** @description Why it was refused, or failed. */
+            note?: string | null;
+            /** @description In its library directory. */
+            path: string;
+            state: components["schemas"]["ItemState"];
+        };
+        /** @description `POST /api/tag-writes`: what to look at. */
+        TagWriteIn: {
+            /** @description Which tags; without it the usual ones (title, artist, album, its artist, numbers, date). */
+            fields?: components["schemas"]["TagField"][] | null;
+            /** @description A song (all its files), an edition or an album. */
+            of: components["schemas"]["LibraryRef"];
+        };
+        /** @description A write and some of its files. */
+        TagWritePage: {
+            files: components["schemas"]["TagWriteFileDto"][];
+            /**
+             * Format: int32
+             * @description `after` for the next page.
+             */
+            next?: number | null;
+            write: components["schemas"]["TagWriteDto"];
+        };
         /** @enum {string} */
         TargetKind: "recording" | "release_group" | "release" | "artist";
         /**
@@ -7960,6 +8116,7 @@ export type SchemaImportUpload = components['schemas']['ImportUpload'];
 export type SchemaInfoDto = components['schemas']['InfoDto'];
 export type SchemaInfoTextDto = components['schemas']['InfoTextDto'];
 export type SchemaInstanceId = components['schemas']['InstanceId'];
+export type SchemaItemState = components['schemas']['ItemState'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
 export type SchemaLastFmAppIn = components['schemas']['LastFmAppIn'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
@@ -8030,6 +8187,7 @@ export type SchemaNewUser = components['schemas']['NewUser'];
 export type SchemaNow = components['schemas']['Now'];
 export type SchemaNowOut = components['schemas']['NowOut'];
 export type SchemaOp = components['schemas']['Op'];
+export type SchemaOpState = components['schemas']['OpState'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
@@ -8204,6 +8362,13 @@ export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
 export type SchemaSyncPush = components['schemas']['SyncPush'];
+export type SchemaTagChange = components['schemas']['TagChange'];
+export type SchemaTagField = components['schemas']['TagField'];
+export type SchemaTagWriteApply = components['schemas']['TagWriteApply'];
+export type SchemaTagWriteDto = components['schemas']['TagWriteDto'];
+export type SchemaTagWriteFileDto = components['schemas']['TagWriteFileDto'];
+export type SchemaTagWriteIn = components['schemas']['TagWriteIn'];
+export type SchemaTagWritePage = components['schemas']['TagWritePage'];
 export type SchemaTargetKind = components['schemas']['TargetKind'];
 export type SchemaTargetRef = components['schemas']['TargetRef'];
 export type SchemaTargetUid = components['schemas']['TargetUid'];
@@ -16772,6 +16937,227 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    tag_writes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagWriteDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_tag_write: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagWriteIn"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagWriteDto"];
+                };
+            };
+            /** @description an artist, or no fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no files here, or too many at once */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    tag_write: {
+        parameters: {
+            query?: {
+                /** @description The last page's `next`. */
+                after?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagWritePage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    apply_tag_write: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagWriteApply"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagWriteDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description a read-only library, or not the preview that was seen */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undo_tag_write: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the write that takes it back */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagWriteDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description changed since, taken back already, or a read-only library */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

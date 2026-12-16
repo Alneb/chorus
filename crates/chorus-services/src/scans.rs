@@ -200,6 +200,11 @@ impl Scans {
         Self { inner: Arc::new(inner) }
     }
 
+    /// What it works with, for what else changes files and then scans (`library_files::ops`).
+    pub(crate) fn parts(&self) -> (&Store, &Ears) {
+        (&self.inner.store, &self.inner.ears)
+    }
+
     /// Start a scan of every enabled library directory in the background; refused while one runs.
     ///
     /// # Errors

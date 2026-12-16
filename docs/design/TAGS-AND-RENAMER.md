@@ -1,6 +1,6 @@
 # Tag writer, renamer and folder reorganiser
 
-**Status: design (session 013). Built (session 020): the tag table and the safe write of one file (`chorus_domain::tags`, `chorus-services/src/library_files/`); nothing calls it yet.** Umbrella gaps: the tagger [G-134] and the
+**Status: design (session 013). Built (session 020): the tag table and the safe write of one file (`chorus_domain::tags`, `chorus-services/src/library_files/`); preview, write and undo over the API and on the web edit page.** Umbrella gaps: the tagger [G-134] and the
 library reorganisation [G-135]; this document's own gaps are G-190–G-199 (§Build plan). Prior art
 and the measurements behind the defaults: [research/15](../research/15-tag-writing-renaming.md).
 
@@ -433,11 +433,11 @@ the downloader trees has a `cover.png` (research/15 §12).
 ## API routes
 | Method | Route | Scope | What |
 |---|---|---|---|
-| GET | `/api/library/copies/{id}/tags` | `library` | the file's mapped fields, the library's values, the difference, the raw tags |
-| POST | `/api/tag-writes/previews` | `curate` | plan a tag write (explicit values or the library's) |
-| GET | `/api/tag-writes/previews/{id}` | `curate` | the plan's files and changes, paged |
-| POST | `/api/tag-writes` | `curate` + writable | apply a previewed plan |
-| GET | `/api/tag-writes/{op}` | `curate` | progress and result |
+| POST | `/api/tag-writes` | `curate` | plan a tag write from the library's values (built) |
+| GET | `/api/tag-writes` | `curate` | the newest writes (built) |
+| GET | `/api/tag-writes/{id}` | `curate` | state, counts and the files with their changes, paged (built) |
+| POST | `/api/tag-writes/{id}/apply` | `curate` + writable | apply the plan whose hash was seen, in the background (built) |
+| POST | `/api/tag-writes/{id}/undo` | `curate` + writable | take it back, all files or none (built) |
 | POST | `/api/moves/previews` | `curate` | plan a reorganisation (saved or inline template) |
 | GET | `/api/moves/previews/{id}` | `curate` | items by status, paged |
 | POST | `/api/moves` | `curate` + writable | apply a previewed plan |

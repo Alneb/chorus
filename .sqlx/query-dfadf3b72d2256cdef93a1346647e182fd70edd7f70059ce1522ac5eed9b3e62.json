@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT value AS \"v!: String\" FROM external_id WHERE namespace = 'isrc' AND recording_id = ? ORDER BY value",
+  "describe": {
+    "columns": [
+      {
+        "name": "v!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_id",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dfadf3b72d2256cdef93a1346647e182fd70edd7f70059ce1522ac5eed9b3e62"
+}

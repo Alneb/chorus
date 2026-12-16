@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE library_op_item SET state = 'failed', note = ? WHERE op_id = ? AND seq = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "9f319b3b6dbd55eefbc36199367a89ff32be310ec2330f1263a757e53cfd1a76"
+}

@@ -55,6 +55,7 @@ mod snapshot;
 mod song;
 pub mod status;
 pub mod sync;
+mod tag_writes;
 pub mod whole;
 
 use std::marker::PhantomData;
@@ -202,6 +203,10 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(copy_pins::set, copy_pins::clear))
         .routes(routes!(copy_rules::list, copy_rules::set))
         .routes(routes!(copy_rules::delete))
+        .routes(routes!(tag_writes::list, tag_writes::preview))
+        .routes(routes!(tag_writes::get))
+        .routes(routes!(tag_writes::apply))
+        .routes(routes!(tag_writes::undo))
         .merge(accounts_routes())
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))

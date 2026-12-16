@@ -19,6 +19,8 @@ pub use chorus_store::{
 };
 // settings and the journal's actor
 pub use chorus_store::{Actor, LibraryDirRow, Removed, SettingEvent};
+// tags written into files
+pub use chorus_store::{FileScope, OpItem, OpRow};
 // curation and edits
 pub use chorus_store::{
     CreditRuleRow, Decision, Edit, EventFilter, EventRow, LibraryCounts, LinkCandidate, MbLookupCounts, MergeKind,

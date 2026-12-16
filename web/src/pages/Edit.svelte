@@ -15,6 +15,7 @@
   import Claims from "../lib/ui/tidy/Claims.svelte";
   import Fields, { type Field } from "../lib/ui/tidy/Fields.svelte";
   import Songs from "../lib/ui/tidy/EditionSongs.svelte";
+  import WriteTags from "../lib/ui/tidy/WriteTags.svelte";
   const { of }: { of: Ref } = $props();
 
   interface Editing { title: string; artist: string; fields: Field[]; editions: Schemas["EditionDto"][]; pinned: string | undefined; media: Schemas["MediumDto"][]; appearances: Schemas["AppearanceDto"][]; copies: Schemas["CopyDto"][]; hidden: boolean }
@@ -103,7 +104,7 @@
   <Load load={() => load(of)}>
     {#snippet children(e)}
       <PageHead title={e.title}>
-        <p class="soft">Correcting this {KINDS[of.kind]}. Nothing is written into your files.</p>
+        <p class="soft">Correcting this {KINDS[of.kind]}.</p>
         {#snippet acts()}<button type="button" class="quiet" onclick={() => { notices.attempt(named(of).then((n) => { router.go(n.to); })); }}>Back to it</button>{/snippet}
       </PageHead>
       <div class="settings">
@@ -148,6 +149,7 @@
           <p>Find the other one. It becomes part of this one.</p>
           <Choose kind={of.kind} start={e.title} not={of.id} choose={(ref, name) => { notices.attempt(merge(ref, name, e.title)); }} />
         </fieldset>
+        {#if of.kind !== "artist"}<fieldset><legend>Tags in the files</legend><WriteTags {of} /></fieldset>{/if}
         <fieldset><legend>What the sources say</legend><Claims {of} start={{ title: e.title, artist: e.artist }} /></fieldset>
         <fieldset><legend>Changes</legend><Changes {of} /></fieldset>
       </div>

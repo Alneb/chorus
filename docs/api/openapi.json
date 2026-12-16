@@ -13331,6 +13331,340 @@
         ]
       }
     },
+    "/api/tag-writes": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "The newest tag writes, previews left out.",
+        "operationId": "tag_writes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagWriteDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "See what writing what the library says into these files would change. Nothing is written; a preview\nnot applied is forgotten after a day.",
+        "operationId": "preview_tag_write",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagWriteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagWriteDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "an artist, or no fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no files here, or too many at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/tag-writes/{id}": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "One tag write (or preview): how far it is, and its files with what changes in each.",
+        "operationId": "tag_write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The last page's `next`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagWritePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/tag-writes/{id}/apply": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Write a preview into the files, in the background. Each file is changed in a copy, checked, and only\nthen replaced; one that another program changed since the preview is left alone.",
+        "operationId": "apply_tag_write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagWriteApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagWriteDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a read-only library, or not the preview that was seen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/tag-writes/{id}/undo": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Take a tag write back, in the background: all its files, or none when one was changed since.",
+        "operationId": "undo_tag_write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "the write that takes it back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagWriteDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "changed since, taken back already, or a read-only library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/artist-image/{id}": {
       "get": {
         "tags": [
@@ -19207,6 +19541,16 @@
         "type": "string",
         "description": "A running client's own name for itself, made up when it starts. A client that reconnects\nannounces the same one, and is the same device with the same [`EndpointId`] again."
       },
+      "ItemState": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "unchanged",
+          "refused",
+          "done",
+          "failed"
+        ]
+      },
       "JobsStatus": {
         "type": "object",
         "description": "`GET /api/admin/jobs`: the background jobs' state, read-only.",
@@ -21078,6 +21422,15 @@
         "enum": [
           "upsert",
           "delete"
+        ]
+      },
+      "OpState": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "running",
+          "done",
+          "stopped"
         ]
       },
       "OriginKind": {
@@ -27481,6 +27834,271 @@
           }
         ],
         "description": "Sync's messages on the event socket."
+      },
+      "TagChange": {
+        "type": "object",
+        "description": "One field of one file: what it holds, and what it will.",
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Empty: the field goes."
+          },
+          "before": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Empty: the field isn't there."
+          },
+          "field": {
+            "$ref": "#/components/schemas/TagField"
+          }
+        }
+      },
+      "TagField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "title_sort",
+          "artist",
+          "artists",
+          "artist_sort",
+          "album",
+          "album_sort",
+          "album_artist",
+          "album_artist_sort",
+          "track_number",
+          "track_total",
+          "disc_number",
+          "disc_total",
+          "disc_subtitle",
+          "date",
+          "original_date",
+          "original_year",
+          "release_type",
+          "release_status",
+          "release_country",
+          "media",
+          "label",
+          "catalog_number",
+          "barcode",
+          "isrc",
+          "script",
+          "language",
+          "composer",
+          "lyricist",
+          "conductor",
+          "remixer",
+          "grouping",
+          "genre",
+          "mood",
+          "bpm",
+          "key",
+          "compilation",
+          "comment",
+          "copyright",
+          "encoded_by",
+          "recording_mbid",
+          "track_mbid",
+          "release_mbid",
+          "release_group_mbid",
+          "artist_mbids",
+          "album_artist_mbids",
+          "work_mbids",
+          "chorus_recording"
+        ]
+      },
+      "TagWriteApply": {
+        "type": "object",
+        "description": "`POST /api/tag-writes/{id}/apply`.",
+        "required": [
+          "plan_hash"
+        ],
+        "properties": {
+          "plan_hash": {
+            "type": "string",
+            "description": "The preview's, so nothing but what was seen is written."
+          }
+        }
+      },
+      "TagWriteDto": {
+        "type": "object",
+        "description": "One write: a preview (`planned`), under way, or done.",
+        "required": [
+          "id",
+          "state",
+          "plan_hash",
+          "created_at",
+          "planned",
+          "unchanged",
+          "refused",
+          "done",
+          "failed"
+        ],
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files that were to be written and weren't: they are as they were.",
+            "minimum": 0
+          },
+          "finished_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its first file's path, which tells the album in a list."
+          },
+          "id": {
+            "type": "string"
+          },
+          "plan_hash": {
+            "type": "string"
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files still to write.",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files that can't be written; each says why.",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/OpState"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files that say it already.",
+            "minimum": 0
+          },
+          "undoes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The write this one takes back."
+          },
+          "undone_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The write that took this one back."
+          }
+        }
+      },
+      "TagWriteFileDto": {
+        "type": "object",
+        "description": "One file of a write.",
+        "required": [
+          "path",
+          "state",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagChange"
+            }
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was refused, or failed."
+          },
+          "path": {
+            "type": "string",
+            "description": "In its library directory."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ItemState"
+          }
+        }
+      },
+      "TagWriteIn": {
+        "type": "object",
+        "description": "`POST /api/tag-writes`: what to look at.",
+        "required": [
+          "of"
+        ],
+        "properties": {
+          "fields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TagField"
+            },
+            "description": "Which tags; without it the usual ones (title, artist, album, its artist, numbers, date)."
+          },
+          "of": {
+            "$ref": "#/components/schemas/LibraryRef",
+            "description": "A song (all its files), an edition or an album."
+          }
+        }
+      },
+      "TagWritePage": {
+        "type": "object",
+        "description": "A write and some of its files.",
+        "required": [
+          "write",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagWriteFileDto"
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`after` for the next page.",
+            "minimum": 0
+          },
+          "write": {
+            "$ref": "#/components/schemas/TagWriteDto"
+          }
+        }
       },
       "TargetKind": {
         "type": "string",

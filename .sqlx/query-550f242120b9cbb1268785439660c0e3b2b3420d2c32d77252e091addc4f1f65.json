@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE library_op SET state = 'running' WHERE id = ? AND state = 'planned' AND plan_hash = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "550f242120b9cbb1268785439660c0e3b2b3420d2c32d77252e091addc4f1f65"
+}

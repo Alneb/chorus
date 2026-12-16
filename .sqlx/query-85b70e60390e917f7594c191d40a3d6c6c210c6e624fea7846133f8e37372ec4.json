@@ -1,0 +1,69 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT uuid, kind, user_id AS \"user!: i64\", undoes,\n                      (SELECT COUNT(*) FROM library_op_item i WHERE i.op_id = o.id AND i.state = 'done') AS \"done!: i64\"\n               FROM library_op o WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "user!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "undoes",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "library_op",
+            "name": "undoes"
+          }
+        }
+      },
+      {
+        "name": "done!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "85b70e60390e917f7594c191d40a3d6c6c210c6e624fea7846133f8e37372ec4"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO library_op_item (op_id, seq, file_id, dir_id, path, size, mtime_ms, tags_hash, change, state, note)\n                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "3bf7c352ac19308e320fd4e3f7eaf2bf016bec85af38c768652b7aa0eebf5734"
+}

@@ -659,3 +659,32 @@ async fn an_albums_artist_is_corrected_on_every_edition_survives_a_rescan_and_un
     assert_eq!(page["group"]["credit"][0]["artist"].as_str(), Some(old.as_str()), "the same artist as before");
     assert_eq!(listed(w.ok("GET", "/api/library/artists", None).await), ["Burial"]);
 }
+
+/// The writing itself is tested where it is done (chorus-services `library_files`): here the files
+/// are only rows, so each is refused with its reason.
+#[tokio::test]
+async fn tags_are_previewed_before_they_are_written() {
+    let w = World::new().await;
+    let song = w.store.tracks_page(1, 0).await.unwrap().remove(0);
+    let of = json!({"of": {"kind": "release", "id": song.album_uid}});
+    assert_eq!(w.call_as(&w.friend, "POST", "/api/tag-writes", Some(of.clone())).await.0, StatusCode::FORBIDDEN);
+    let (status, plan) = w.call("POST", "/api/tag-writes", Some(of)).await;
+    assert_eq!(status, StatusCode::CREATED, "{plan}");
+    assert_eq!((plan["state"].as_str(), plan["refused"].as_u64()), (Some("planned"), Some(2)), "{plan}");
+    let uri = format!("/api/tag-writes/{}", plan["id"].as_str().unwrap());
+    let (_, page) = w.call("GET", &uri, None).await;
+    assert_eq!(page["files"].as_array().unwrap().len(), 2);
+    assert!(page["files"][0]["note"].is_string(), "{page}");
+
+    let hash = json!({"plan_hash": "another"});
+    assert_eq!(w.call("POST", &format!("{uri}/apply"), Some(hash)).await.0, StatusCode::CONFLICT);
+    let hash = json!({"plan_hash": plan["plan_hash"]});
+    assert_eq!(w.call("POST", &format!("{uri}/apply"), Some(hash)).await.0, StatusCode::ACCEPTED);
+    assert_eq!(w.call("POST", &format!("{uri}/undo"), None).await.0, StatusCode::CONFLICT, "nothing was written");
+    assert_eq!(w.call("GET", "/api/tag-writes/nothing", None).await.0, StatusCode::NOT_FOUND);
+    let (_, listed) = w.call("GET", "/api/tag-writes", None).await;
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+    assert_eq!(w.call("POST", "/api/tag-writes/nothing/undo", None).await.0, StatusCode::NOT_FOUND);
+    let artist = json!({"of": {"kind": "artist", "id": song.artist_uid}});
+    assert_eq!(w.call("POST", "/api/tag-writes", Some(artist)).await.0, StatusCode::BAD_REQUEST);
+}

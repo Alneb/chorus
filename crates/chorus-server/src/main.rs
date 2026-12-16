@@ -268,6 +268,16 @@ fn open_caches(
     Ok((transcoder, art_cache))
 }
 
+/// The server's scan handle, once what a stopped server was writing into files is settled: a scan
+/// reads that log.
+async fn open_scans(
+    store: &Store,
+    ears: &chorus_services::hearing::Ears,
+) -> anyhow::Result<chorus_services::scans::Scans> {
+    chorus_services::library_files::ops::recover(store).await.context("closing interrupted tag writes")?;
+    Ok(chorus_services::scans::Scans::with_ears(store.clone(), ears.clone()))
+}
+
 /// With a read-only library, none of chorus's own files (`ours`) may lie inside it.
 async fn check_read_only(
     store: &Store,
@@ -329,6 +339,7 @@ async fn serve(
     let key_file = key_path(db, server_key);
     check_read_only(store, &settings, &[db, &key_file, &cache, &art_dir, &beside_db(db, "import-spool")]).await?;
     let ears = hearing.ears(&ffmpeg);
+    let scans = open_scans(store, &ears).await?;
     if scan {
         scan_dirs_and_relink(store, &ears).await?;
     }
@@ -347,7 +358,6 @@ async fn serve(
     let discover = chorus_server::discover::build(&discover, db, store)?;
     let media = (transcoder.clone(), art.clone(), discover.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
-    let scans = chorus_services::scans::Scans::with_ears(store.clone(), ears.clone());
     let state = Arc::new(SubsonicState::new(
         store.clone(),
         search.clone(),

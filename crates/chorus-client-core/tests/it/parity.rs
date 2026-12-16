@@ -74,6 +74,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("admin_sources", "admin: what the running server heard from outside services"),
     ("admin_log", "admin: the running server's recent log"),
     ("scan_status", "curation: live server state"),
+    ("tag_writes", "curation: what the server did to its own files"),
+    ("tag_write", "curation: what the server does to its own files"),
     ("methods", "login, before any mirror exists"),
     ("me", "the account, read at login"),
     ("my_devices", "devices come live from Chorus Connect"),

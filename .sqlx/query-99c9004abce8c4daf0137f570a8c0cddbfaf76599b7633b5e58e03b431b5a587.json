@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE library_op SET state = ?, finished_at = ?, event_id = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "99c9004abce8c4daf0137f570a8c0cddbfaf76599b7633b5e58e03b431b5a587"
+}

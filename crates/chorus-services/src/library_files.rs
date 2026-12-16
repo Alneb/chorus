@@ -1,8 +1,11 @@
 //! Changing the music files themselves (docs/design/TAGS-AND-RENAMER.md): never by itself, only when a
-//! person asks, and never at the risk of a file. So far the tags [G-190] [G-191]; asking for it, its
-//! preview and its undo come with the operations' log [G-192].
+//! person asks, and never at the risk of a file. So far the tags: [`native`] knows the formats
+//! [G-190], [`rewrite`] changes one file [G-191], [`ops`] plans, applies, logs and takes back [G-192].
 
 pub mod native;
+pub mod ops;
+#[cfg(test)]
+mod ops_tests;
 pub mod rewrite;
 #[cfg(test)]
 mod tests;
