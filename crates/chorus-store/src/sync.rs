@@ -33,6 +33,17 @@ impl SyncWindow {
     }
 }
 
+/// What a client hasn't been told of yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Waiting {
+    Nothing,
+    /// Only songs' files: copies, and what was measured of them, which background work writes
+    /// one song at a time for hours.
+    Files,
+    /// Something a person did, or sees in a list.
+    Changes,
+}
+
 /// One change as a client receives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChangeEntry {
@@ -101,19 +112,27 @@ impl Store {
             .collect()
     }
 
-    /// Whether any change after `since` is visible to `user` (the WebSocket asks this before
-    /// pushing, so one user's private activity never wakes another user's clients).
-    pub async fn has_changes_since(&self, user: Id<User>, since: i64) -> Result<bool> {
+    /// What waits after `since` for `user` (the WebSocket asks this before pushing, so one user's
+    /// private activity never wakes another user's clients).
+    pub async fn waiting_since(&self, user: Id<User>, since: i64) -> Result<Waiting> {
         let user = user.raw();
-        let found = sqlx::query_scalar!(
+        // The most pressing first: 2 for anything but a song's files, 1 for those.
+        let most = sqlx::query_scalar!(
             // `+user_id`: walk the primary key from the cursor (see `changes_since`).
-            r#"SELECT EXISTS(SELECT 1 FROM change WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)) AS "found!: bool""#,
+            r#"SELECT CASE
+                 WHEN EXISTS(SELECT 1 FROM change WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2) AND +entity <> 'assets') THEN 2
+                 WHEN EXISTS(SELECT 1 FROM change WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)) THEN 1
+                 ELSE 0 END AS "most!: i64""#,
             since,
             user,
         )
         .fetch_one(self.reader())
         .await?;
-        Ok(found)
+        Ok(match most {
+            0 => Waiting::Nothing,
+            1 => Waiting::Files,
+            _ => Waiting::Changes,
+        })
     }
 }
 
@@ -148,8 +167,8 @@ mod tests {
         );
         // Bob's like is the newest row; Ann has nothing after her own like.
         let ann_like = latest - 1;
-        assert!(!store.has_changes_since(ann, ann_like).await.unwrap());
-        assert!(store.has_changes_since(bob, ann_like).await.unwrap());
+        assert_eq!(store.waiting_since(ann, ann_like).await.unwrap(), Waiting::Nothing);
+        assert_eq!(store.waiting_since(bob, ann_like).await.unwrap(), Waiting::Changes);
         // The limit pages, oldest first.
         let page = store.changes_since(bob, 0, 1).await.unwrap();
         assert_eq!(page.len(), 1);

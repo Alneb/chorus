@@ -140,6 +140,11 @@ async fn push_announces_visible_changes_and_closes_on_revocation() {
     let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
+    chorus_store::testutil::seed_lib(&store, &dir.path().join("lib")).await;
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.upsert_local_file(&crate::connect::track(1), scan).await.unwrap();
+    tx.commit().await.unwrap();
     let (tui, key) = device(&store, owner, "tui").await;
     let app = router(Arc::new(state(store.clone(), dir.path())));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -166,6 +171,25 @@ async fn push_announces_visible_changes_and_closes_on_revocation() {
     device(&store, owner, "phone").await;
     let pushed = next_text(&mut ws, Duration::from_secs(2)).await.unwrap().unwrap();
     assert_eq!(pushed["type"], "changed");
+    assert_eq!(pushed["latest"], *store.subscribe().borrow());
+
+    // Songs' files alone (a loudness run): the first is announced, the next ones wait together…
+    let files = async || {
+        let mut tx = store.write().await.unwrap();
+        tx.set_loudness(Id::from_raw(1), None).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    files().await;
+    assert_eq!(next_text(&mut ws, Duration::from_secs(2)).await.unwrap().unwrap()["type"], "changed");
+    files().await;
+    assert!(next_text(&mut ws, Duration::from_millis(900)).await.is_none(), "every measured song woke the client");
+    // …and never hold up anything else, which takes them along.
+    device(&store, owner, "tablet").await;
+    let pushed = next_text(&mut ws, Duration::from_secs(2)).await.unwrap().unwrap();
+    assert_eq!(pushed["latest"], *store.subscribe().borrow());
+    // What was held is announced in the end without another commit.
+    files().await;
+    let pushed = next_text(&mut ws, Duration::from_secs(12)).await.unwrap().unwrap();
     assert_eq!(pushed["latest"], *store.subscribe().borrow());
 
     // Revoking the socket's own device closes it with 4401.

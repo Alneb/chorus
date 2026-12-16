@@ -11,7 +11,8 @@
 //! **Push.** The WebSocket sends `{"type":"changed","latest":N}` when something the user may see
 //! was committed; the client then pulls. It carries no data, so it can't leak or go stale, and a
 //! client that misses a push just pulls later. Bursts (a scan commits hundreds of batches) are
-//! coalesced by [`PUSH_COALESCE`]. The connection re-authenticates on every push, every
+//! coalesced by [`PUSH_COALESCE`], and changes to songs' files alone push at most every
+//! [`FILES_EVERY`]. The connection re-authenticates on every push, every
 //! [`REAUTH_EVERY`] and at once on any logout in this process, so revoking a device or ending a
 //! session closes its socket (code 4401); the re-checked principal replaces the old one, so a
 //! lost scope or admin flag applies to the next Connect command. A browser session may open the
@@ -42,7 +43,7 @@ use chorus_domain::rating::Target;
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
 use chorus_services::connect::{Departure, SavePosition};
-use chorus_services::model::ChangeEntry;
+use chorus_services::model::{ChangeEntry, Waiting};
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId};
 use chorus_wire::sync::{ChangeDto, Push, SyncChange, SyncPage, SyncPush, TargetUid};
 use serde::Deserialize;
@@ -61,6 +62,9 @@ const DEFAULT_LIMIT: u32 = 500;
 const MAX_LIMIT: u32 = 5000;
 /// Wait this long after a commit before pushing, so a burst of commits makes one push.
 const PUSH_COALESCE: Duration = Duration::from_millis(200);
+/// Changes to songs' files alone push at most this often: measuring a library's loudness commits
+/// one every second or so for hours, and each push makes every client pull.
+const FILES_EVERY: Duration = Duration::from_secs(10);
 /// Re-check the socket's credentials at least this often (sessions expire, keys get revoked).
 const REAUTH_EVERY: Duration = Duration::from_secs(60);
 /// Keep-alive pings: they also tell a client that its side still works.
@@ -245,15 +249,24 @@ struct Commits {
     /// When to push about the first one not pushed yet. Waited for beside everything else, so a
     /// busy scan never holds up a Connect command.
     due: Option<Instant>,
+    /// When to look again at what was held back ([`FILES_EVERY`]), if no commit comes before.
+    held: Option<Instant>,
 }
 
 impl Commits {
-    /// The latest, [`PUSH_COALESCE`] after a burst began. Cancel-safe.
+    /// The latest, [`PUSH_COALESCE`] after a burst began, or when what was held may go. Cancel-safe.
     async fn next(&mut self) -> Result<i64, Closed> {
         let due = if let Some(due) = self.due {
             due
         } else {
-            self.seqs.changed().await.map_err(|_| "store closed")?;
+            let held = self.held;
+            tokio::select! {
+                changed = self.seqs.changed() => changed.map_err(|_| "store closed")?,
+                () = sleep_until(held.unwrap_or_else(Instant::now)), if held.is_some() => {
+                    self.held = None;
+                    return Ok(*self.seqs.borrow_and_update());
+                }
+            }
             *self.due.insert(Instant::now() + PUSH_COALESCE)
         };
         sleep_until(due).await;
@@ -272,7 +285,8 @@ async fn push_loop(
 ) -> Result<Infallible, Closed> {
     let user = who.user().id;
     let mut logouts = state.logouts.subscribe();
-    let mut commits = Commits { seqs: state.svc().sync().subscribe(), due: None };
+    let mut commits = Commits { seqs: state.svc().sync().subscribe(), due: None, held: None };
+    let mut files_next = Instant::now();
     let mut pushed = *commits.seqs.borrow_and_update();
     send(&mut socket, &Push::Sync(SyncPush::Hello { latest: pushed })).await?;
     let mut curation = Curation { open: None, scans: state.scans.subscribe() };
@@ -289,13 +303,22 @@ async fn push_loop(
                 let latest = latest?;
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                 checked = Instant::now();
-                let visible = state.svc().sync().has_changes_since(user, pushed).await.map_err(|e| {
+                let waiting = state.svc().sync().waiting_since(user, pushed).await.map_err(|e| {
                     warn!(error = %e, "event socket: change lookup failed");
                     "store error"
                 })?;
-                pushed = latest;
-                if visible {
-                    send(&mut socket, &Push::Sync(SyncPush::Changed { latest })).await?;
+                if waiting == Waiting::Files && Instant::now() < files_next {
+                    // `pushed` stays, so they are still waiting then.
+                    commits.held = Some(files_next);
+                } else {
+                    pushed = latest;
+                    commits.held = None;
+                    if waiting == Waiting::Files {
+                        files_next = Instant::now() + FILES_EVERY;
+                    }
+                    if waiting != Waiting::Nothing {
+                        send(&mut socket, &Push::Sync(SyncPush::Changed { latest })).await?;
+                    }
                 }
                 curation.refresh(&mut socket, state, &who).await?;
             }

@@ -27,7 +27,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-fn track(n: u32) -> NewLocalFile {
+pub(crate) fn track(n: u32) -> NewLocalFile {
     let a = vec![TagArtist { name: "Caribou".into(), join: String::new(), mbid: None }];
     NewLocalFile {
         path: LibPath::existing(format!("Sync/Caribou/Swim/{n:02}.opus")).unwrap(),

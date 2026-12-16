@@ -2,7 +2,7 @@
 
 use chorus_domain::entity::User;
 use chorus_domain::id::Id;
-use chorus_store::{ChangeEntry, SyncWindow};
+use chorus_store::{ChangeEntry, SyncWindow, Waiting};
 use tokio::sync::watch;
 
 use crate::services::{area, pass};
@@ -19,8 +19,8 @@ impl ChangeLog<'_> {
         fn sync_window() -> SyncWindow;
         /// The changes after `since` that `user` may see.
         fn changes_since(user: Id<User>, since: i64, limit: u32) -> Vec<ChangeEntry>;
-        /// Whether any change after `since` is visible to `user`.
-        fn has_changes_since(user: Id<User>, since: i64) -> bool;
+        /// What waits after `since` for `user`.
+        fn waiting_since(user: Id<User>, since: i64) -> Waiting;
     }
 
     /// The latest change's sequence number, updated at every commit.
