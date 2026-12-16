@@ -16,6 +16,7 @@
 //! changed under it (a remote tapped a row). Chorus Connect drives the rest through ordinary
 //! commands (see [`crate::connect`]).
 
+use std::collections::VecDeque;
 use std::fmt::Debug;
 use std::future::Future;
 use std::pin::Pin;
@@ -225,6 +226,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         backend: parts.backend,
         source: parts.source,
         sink: parts.sink,
+        unstored: VecDeque::new(),
         clock: parts.clock,
         current: None,
         preload: None,
@@ -310,6 +312,8 @@ struct Actor {
     backend: Box<dyn AudioBackend>,
     source: Arc<dyn TrackSource>,
     sink: Arc<dyn EventSink>,
+    /// Play events the sink hasn't taken yet, oldest first.
+    unstored: VecDeque<PlayEventRecord>,
     clock: Arc<dyn Clock>,
     current: Option<Current>,
     preload: Option<Preload>,
@@ -368,7 +372,10 @@ impl Actor {
                     self.publish();
                 }
                 _ = skip_tick.tick(), if self.may_skip() => self.skip().await,
-                _ = tick.tick(), if self.transport == Transport::Playing => self.publish(),
+                _ = tick.tick(), if self.transport == Transport::Playing || !self.unstored.is_empty() => {
+                    self.store_left_over().await;
+                    self.publish();
+                }
             }
         }
     }
@@ -492,9 +499,30 @@ impl Actor {
         let at = UnixMs(play.wall0.0.saturating_add(i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)));
         let record = PlayEventRecord { play: play.id, track: cur.track, seq: EventSeq(play.seq), at, kind };
         play.seq += 1;
-        if let Err(e) = self.sink.record(record).await {
-            warn!(error = %e, "player: a play event could not be stored");
-            self.error = Some(format!("a play event could not be stored: {e}"));
+        self.unstored.push_back(record);
+        if let Err(e) = self.store_events().await {
+            warn!(error = %e, waiting = self.unstored.len(), "player: a play event could not be stored yet");
+        }
+    }
+
+    /// Store the events waiting for it, in order. One that can't be (the mirror is busy) stays, and the
+    /// next event or tick tries again, so no play is lost.
+    async fn store_events(&mut self) -> Result<(), String> {
+        while let Some(&event) = self.unstored.front() {
+            self.sink.record(event).await?;
+            self.unstored.pop_front();
+        }
+        Ok(())
+    }
+
+    /// A tick's second try at the events left over; only when that fails too is the listener told.
+    async fn store_left_over(&mut self) {
+        if self.unstored.is_empty() {
+            return;
+        }
+        if let Err(e) = self.store_events().await {
+            warn!(error = %e, waiting = self.unstored.len(), "player: play events still can't be stored");
+            self.error = Some(format!("a play event could not be stored yet: {e}"));
         }
     }
 

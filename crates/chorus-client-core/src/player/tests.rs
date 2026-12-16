@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use chorus_domain::id::Uid;
 use chorus_domain::time::DurationMs;
@@ -15,10 +16,14 @@ use crate::clock::ManualClock;
 const T0: UnixMs = UnixMs(1_800_000_000_000);
 
 #[derive(Debug, Default)]
-struct VecSink(Mutex<Vec<PlayEventRecord>>);
+struct VecSink(Mutex<Vec<PlayEventRecord>>, AtomicU32);
 
 impl EventSink for VecSink {
     fn record(&self, event: PlayEventRecord) -> BoxFuture<'_, Result<(), String>> {
+        // `.1`: how many more calls find the store busy.
+        if self.1.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() {
+            return Box::pin(async { Err("database is locked".into()) });
+        }
         self.0.lock().unwrap().push(event);
         Box::pin(async { Ok(()) })
     }
@@ -166,6 +171,25 @@ async fn a_queue_plays_through_gaplessly_and_each_track_is_one_play() {
     );
     assert_eq!(r.plays().len(), 2);
     assert_eq!(r.ctl.loaded(), None, "the backend was stopped");
+}
+
+/// "a play event could not be stored: database is locked" (owner, 2026-12-17): the event was dropped.
+#[tokio::test]
+async fn a_play_event_the_busy_store_refused_is_kept_in_order() {
+    let mut r = rig();
+    r.sink.1.store(1, Ordering::SeqCst);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1]), start: 0 })).await;
+    r.playing(1).await;
+    r.clock.advance(Duration::from_secs(10));
+    r.send(Command::Pause).await;
+    for _ in 0..400 {
+        if r.events().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(r.events(), vec![(1, 0, 0, started(0)), (1, 1, 10_000, PlayEventKind::Paused { at: Position(10_000) })]);
+    assert_eq!(r.snaps.borrow().error, None, "one busy moment is nobody's business");
 }
 
 #[tokio::test]

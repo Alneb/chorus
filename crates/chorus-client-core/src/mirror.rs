@@ -785,6 +785,29 @@ mod tests {
         assert!(!m.has(DocKey::Artist(n(2))).await.unwrap());
     }
 
+    /// The index follows a document written over an old one, and one swept away. (How fast: the
+    /// migration 0009 says why it matters.)
+    #[tokio::test]
+    async fn search_follows_a_changed_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = open(dir.path()).await;
+        let write = async |docs: &[Doc]| {
+            let mut tx = m.write().await.unwrap();
+            tx.put_many(docs).await.unwrap();
+            tx.commit().await.unwrap();
+        };
+        write(&[artist(1, "Burial", &[]), artist(2, "Four Tet", &[])]).await;
+        write(&[artist(1, "Kode9", &[]), artist(2, "Four Tet", &[])]).await;
+        assert_eq!(m.search("burial", 10).await.unwrap(), vec![]);
+        assert_eq!(m.search("kode9", 10).await.unwrap(), vec![DocKey::Artist(n(1))]);
+        assert_eq!(m.search("four", 10).await.unwrap(), vec![DocKey::Artist(n(2))]);
+        let mut tx = m.write().await.unwrap();
+        tx.delete(DocKey::Artist(n(1))).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(m.search("kode9", 10).await.unwrap(), vec![]);
+        assert_eq!(m.search("four", 10).await.unwrap(), vec![DocKey::Artist(n(2))]);
+    }
+
     #[tokio::test]
     async fn pending_queue_edits_are_kept_and_forgotten() {
         use chorus_domain::queue::{Queue, QueueOp};
