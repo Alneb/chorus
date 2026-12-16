@@ -163,8 +163,11 @@ jobs:
           debs=(dist/*.deb)
           [ ${#debs[@]} -eq 1 ] || { echo "::error::expected one .deb from the desktop job, found ${#debs[@]}"; exit 1; }
           mkdir -p "$RUNNER_TEMP/out"
+          # In the user's own installation: updating the image's SDK fails across its layers
+          # ("Invalid cross-device link", v0.0.2).
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           bash apps/chorus/flatpak/bundle.sh "${debs[0]}" "$VERSION" "$RUNNER_TEMP/out/chorus-$VERSION-x86_64.flatpak" \
-            --install-deps-from=flathub --disable-rofiles-fuse
+            --user --install-deps-from=flathub --disable-rofiles-fuse
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-flatpak

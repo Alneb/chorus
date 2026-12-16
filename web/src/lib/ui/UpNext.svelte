@@ -256,7 +256,7 @@
     display: flex;
     align-items: flex-end;
     height: 56px;
-    padding-bottom: 8px;
+    padding-bottom: 12px;
     font-size: var(--size-small);
     font-weight: 700;
     color: var(--ink-soft);
@@ -287,7 +287,7 @@
     font-weight: 600;
   }
   h3 .back {
-    margin: 0 0 -6px auto;
+    margin: 0 0 -7px auto;
   }
   h3 .back span {
     margin: 0;
