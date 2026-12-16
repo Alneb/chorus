@@ -92,6 +92,7 @@ pub async fn shuffled(
 #[into_params(parameter_in = Query)]
 pub struct IdsQuery {
     /// As for `/api/library/tracks`; by title when left out.
+    #[param(inline)]
     pub order: Option<AlbumSort>,
     #[serde(default)]
     pub offset: u32,

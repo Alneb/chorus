@@ -2513,6 +2513,56 @@
         ]
       }
     },
+    "/api/batch": {
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Read several paths at once. Every line of the answer is one path's own status and body.",
+        "operationId": "batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Batch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "one line per path",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchAnswer_Value"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/composers": {
       "get": {
         "tags": [
@@ -7093,6 +7143,73 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/track-ids": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The songs of the library in one order, as ids, from `offset` on: for a queue that goes on past\nthe rows a page has read so far.",
+        "operationId": "track_ids",
+        "parameters": [
+          {
+            "name": "order",
+            "in": "query",
+            "description": "As for `/api/library/tracks`; by title when left out.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How `/api/library/albums` is ordered.",
+              "enum": [
+                "newest",
+                "name",
+                "artist",
+                "random"
+              ]
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackIds"
+                }
+              }
+            }
+          },
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -14442,6 +14559,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope)."
           }
         }
       },
@@ -14683,6 +14807,48 @@
         "type": "string",
         "description": "Where an account's service answers: an `http(s)://` API root without a trailing slash\n(`scrobble_account.base_url`). Accounts are a protocol at an address\n(REFACTOR-scrobble-accounts.md), so this is what tells listenbrainz.org from a Koito server.",
         "example": "https://api.listenbrainz.org"
+      },
+      "Batch": {
+        "type": "object",
+        "description": "`POST /api/batch`: the paths to read, as each would be asked by itself, query string included.",
+        "required": [
+          "get"
+        ],
+        "properties": {
+          "get": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`/api/…` paths, at most 64.",
+            "example": [
+              "/api/stars",
+              "/api/library/albums?limit=20"
+            ]
+          }
+        }
+      },
+      "BatchAnswer_Value": {
+        "type": "object",
+        "description": "One answer: a line of JSON, sent as soon as it is ready, in whatever order they come.",
+        "required": [
+          "i",
+          "status"
+        ],
+        "properties": {
+          "body": {},
+          "i": {
+            "type": "integer",
+            "description": "Which path of the request, counted from 0.",
+            "minimum": 0
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The status the path alone would have answered with.",
+            "minimum": 0
+          }
+        }
       },
       "BatchDecided": {
         "type": "object",
@@ -17646,6 +17812,36 @@
                 "type": "string",
                 "enum": [
                   "same_album"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Both are on an album of this name, whichever edition.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "album_title"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One of them is only on a single named after it, as uploads are filed.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "single"
                 ]
               }
             }
@@ -20953,6 +21149,13 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "picture_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope)."
                 }
               }
             }
@@ -27483,6 +27686,22 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "TrackIds": {
+        "type": "object",
+        "description": "A list of the library as ids only (`GET /api/library/track-ids`): what a queue needs of it.",
+        "required": [
+          "tracks"
+        ],
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            },
+            "description": "At most as many as a queue holds."
           }
         }
       },

@@ -2,7 +2,7 @@
   // What the listens add up to, over a time the user picks.
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { artistInfo, must } from "../lib/data";
+  import { must } from "../lib/data";
   import { count, span } from "../lib/format";
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
@@ -19,15 +19,7 @@
     must(await api.GET("/api/listens/stats", { params: { query: { ...lately(d), utc_offset_minutes: -new Date().getTimezoneOffset() } } }));
   const most = (d: number | undefined): { params: { query: { by: "most"; days?: number; limit: number } } } => ({ params: { query: { by: "most", ...lately(d), limit: 10 } } });
 
-  /** Artists' pictures, as they come: the list doesn't wait for them. */
-  let faces: Partial<Record<string, string>> = $state({});
-  async function artists(d: number | undefined): Promise<Schemas["HeardArtist"][]> {
-    const all = must(await api.GET("/api/listens/artists", most(d)));
-    for (const { artist } of all) {
-      void artistInfo(artist.id).then((i) => { faces[artist.id] = i.picture?.url ?? undefined; }, () => undefined);
-    }
-    return all;
-  }
+  const artists = async (d: number | undefined): Promise<Schemas["HeardArtist"][]> => must(await api.GET("/api/listens/artists", most(d)));
 
   const inMonths = (s: Stats): boolean => s.step === "month";
   const dated = (s: Stats): Bar[] => s.over_time.map((p) => {
@@ -80,7 +72,7 @@
     {/snippet}
   </Load>
   <div class="tops">
-    <Load on={changes.history} load={() => artists(days)}>{#snippet children(all)}{@render ranked("Artists", all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: "", plays: h.plays, cover: faces[h.artist.id] })), true)}{/snippet}</Load>
+    <Load on={changes.history} load={() => artists(days)}>{#snippet children(all)}{@render ranked("Artists", all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: "", plays: h.plays, cover: h.artist.picture_url })), true)}{/snippet}</Load>
     <Load on={changes.history} load={async () => must(await api.GET("/api/listens/albums", most(days)))}>{#snippet children(all)}{@render ranked("Albums", all.map((h) => ({ id: h.album.id, to: href({ page: "album", id: h.album.id }), name: h.album.name, by: h.album.artist ?? "", plays: h.plays, cover: h.album.cover_url })))}{/snippet}</Load>
     <Load on={changes.history} load={async () => must(await api.GET("/api/listens/songs", most(days)))}>{#snippet children(all)}{@render ranked("Songs", all.map((h) => ({ id: h.track.id, to: href({ page: "song", id: h.track.recording }), name: h.track.title, by: h.track.artist, plays: h.plays, cover: h.track.cover_url })))}{/snippet}</Load>
   </div>

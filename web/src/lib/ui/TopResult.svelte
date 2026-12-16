@@ -1,6 +1,6 @@
 <script lang="ts">
   // What the words most likely mean, large, with one press to play it.
-  import { album as openAlbum, artistInfo, artist as openArtist, learn } from "../data";
+  import { album as openAlbum, artist as openArtist, learn } from "../data";
   import { notices } from "../notices.svelte";
   import { player } from "../player";
   import { href } from "../router.svelte";
@@ -11,19 +11,10 @@
   import { songTo } from "./links";
 
   const { top }: { top: Top } = $props();
-  let face: string | undefined = $state();
-  $effect(() => {
-    face = undefined;
-    if (top.kind !== "artist") return;
-    let current = true;
-    void artistInfo(top.artist.id).then((i) => { if (current) face = i.picture?.url ?? undefined; }, () => undefined);
-    return () => { current = false; };
-  });
-
   const shown = $derived.by(() => {
     switch (top.kind) {
       case "artist":
-        return { name: top.artist.name, what: "Artist", cover: face, to: { page: "artist", id: top.artist.id } as const };
+        return { name: top.artist.name, what: "Artist", cover: top.artist.picture_url, to: { page: "artist", id: top.artist.id } as const };
       case "album":
         return { name: top.album.name, what: `Album · ${top.album.artist}`, cover: top.album.cover_url, to: { page: "album", id: top.album.id } as const };
       case "song":

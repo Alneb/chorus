@@ -100,9 +100,13 @@ pub async fn heard_artists(
 ) -> Result<Json<Vec<HeardArtist>>, ApiError> {
     let user = auth.principal.user().id;
     let rows = state.svc().per_user().heard_artists(user, p.query()).await.map_err(|e| store_err(&e))?;
-    Ok(Json(
-        rows.iter().map(|h| HeardArtist { artist: artist_dto(&h.item), plays: h.plays, last_at: h.last }).collect(),
-    ))
+    let urls = Urls::for_principal(&auth.principal);
+    let heard = rows.iter().map(|h| HeardArtist {
+        artist: artist_dto(&state, &urls, &h.item),
+        plays: h.plays,
+        last_at: h.last,
+    });
+    Ok(Json(heard.collect()))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

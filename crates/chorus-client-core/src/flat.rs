@@ -131,7 +131,12 @@ async fn front(mirror: &Mirror, group: &ReleaseGroupPage) -> ReadResult<Option<A
 
 fn artist_dto(a: &ArtistProfile) -> ArtistDto {
     let albums = a.groups.iter().filter(|g| g.owned).count();
-    ArtistDto { id: a.id, name: a.name.clone(), album_count: u32::try_from(albums).unwrap_or(u32::MAX) }
+    ArtistDto {
+        id: a.id,
+        name: a.name.clone(),
+        album_count: u32::try_from(albums).unwrap_or(u32::MAX),
+        picture_url: None,
+    }
 }
 
 fn head(page: &EditionPage, year: Option<i32>) -> AlbumDto {
