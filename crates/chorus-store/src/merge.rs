@@ -64,6 +64,7 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
     r("entry_guess", "recording_id"),
     r("exclusion", "recording_id"),
     r("external_id", "recording_id"),
+    r("guest_song", "recording_id"),
     r("liked", "recording_id"),
     r("listen_link", "recording_id"),
     r("lyrics", "recording_id"),

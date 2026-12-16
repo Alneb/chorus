@@ -21,6 +21,7 @@ use crate::extract::{Json, Path, Query};
 use crate::found::{self, live};
 use crate::library::store_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
+use chorus_services::model::UserRow;
 
 /// Stream URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
 /// (a shared link, a log) stops working soon.
@@ -74,7 +75,17 @@ pub(crate) struct Urls {
 
 impl Urls {
     pub(crate) fn for_principal(p: &Principal) -> Self {
-        let signer = p.allows(Scope::Stream).then(|| match p {
+        Self::signed_by(p, p.allows(Scope::Stream))
+    }
+
+    /// For a caller an [`crate::Open`] operation let in: sign [`SignedKind::Stream`] only, the one kind
+    /// a guest's URL is accepted for ([`check_signed`]).
+    pub(crate) fn for_guest(p: &Principal) -> Self {
+        Self::signed_by(p, true)
+    }
+
+    fn signed_by(p: &Principal, may: bool) -> Self {
+        let signer = may.then(|| match p {
             Principal::Device(d) => Signer::device(d),
             Principal::Session(u) | Principal::Proxy(u) => Signer::user(u),
         });
@@ -125,11 +136,13 @@ pub(crate) async fn check_signed(
     q: &Signed,
 ) -> Result<(chorus_domain::id::UserId, Option<chorus_domain::id::DeviceId>), ApiError> {
     let resource = &kind.resource(id);
+    // A guest hears streams, and is shown only the provider's pictures (design/GUESTS.md).
+    let closed_to = |u: &UserRow| u.standing.is_guest() && !matches!(kind, SignedKind::Stream);
     let (signer, device, user) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d =
                 state.svc().accounts().device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
-            if !d.allows(Scope::Stream) || d.user.disabled {
+            if !d.carries(Scope::Stream) || d.user.disabled || closed_to(&d.user) {
                 return Err(ApiError::Unauthenticated);
             }
             let user = d.user.id;
@@ -144,7 +157,7 @@ pub(crate) async fn check_signed(
                 .await
                 .map_err(|e| store_err(&e))?
                 .ok_or(ApiError::Unauthenticated)?;
-            if u.disabled {
+            if u.disabled || closed_to(&u) {
                 return Err(ApiError::Unauthenticated);
             }
             (Signer::user(&u), None, u.id)

@@ -103,8 +103,8 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-server/src/sink_cmd.rs:258 clippy::too_many_arguments`
 - `crates/chorus-services/src/lyrics_fetch.rs:258 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit.rs:453 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:313 clippy::unwrap_used, clippy::missing_panics_doc`
-- `crates/chorus-store/src/merge.rs:1271 clippy::too_many_lines`
+- `crates/chorus-store/src/lib.rs:315 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/merge.rs:1272 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:326 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:513 clippy::expect_used, clippy::missing_panics_doc`
 - `crates/chorus-tui/src/app.rs:819 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
@@ -205,7 +205,7 @@ None.
 - `crates/chorus-store/src/catalog.rs:699 recording_details (92 lines)`
 - `crates/chorus-store/src/catalog.rs:961 artist_profiles (89 lines)`
 - `crates/chorus-store/src/edit.rs:275 edit_because (97 lines)`
-- `crates/chorus-store/src/merge.rs:489 merge_rows (102 lines)`
+- `crates/chorus-store/src/merge.rs:490 merge_rows (102 lines)`
 - `crates/chorus-store/src/playlist_mirror.rs:373 apply_file_edit (87 lines)`
 - `crates/chorus-store/src/review.rs:89 decide_review (98 lines)`
 - `crates/chorus-store/src/scrobble.rs:664 append_play_events (101 lines)`
@@ -221,8 +221,8 @@ None.
 
 - `crates/chorus-store/src/auth.rs 1138 lines`
 - `crates/chorus-store/src/catalog.rs 1306 lines`
-- `crates/chorus-store/src/library.rs 1894 lines`
-- `crates/chorus-store/src/merge.rs 1385 lines`
+- `crates/chorus-store/src/library.rs 1895 lines`
+- `crates/chorus-store/src/merge.rs 1386 lines`
 - `crates/chorus-store/src/playlist.rs 1591 lines`
 - `crates/chorus-store/src/scrobble.rs 1587 lines`
 - `crates/chorus-tui/src/app.rs 2279 lines`
@@ -402,8 +402,8 @@ None.
 - `crates/chorus-store/src/catalog.rs:193-200 = crates/chorus-wire/src/catalog.rs:226-233 (8 lines)`
 - `crates/chorus-store/src/claim.rs:519-526 = crates/chorus-store/src/source_link.rs:694-701 (8 lines)`
 - `crates/chorus-store/src/jobs.rs:211-218 = crates/chorus-store/src/scrobble.rs:342-349 (8 lines)`
-- `crates/chorus-store/src/merge.rs:1024-1031 = crates/chorus-store/src/separate.rs:400-407 (8 lines)`
-- `crates/chorus-store/src/merge.rs:1057-1064 = crates/chorus-store/src/merge.rs:1092-1099 (8 lines)`
+- `crates/chorus-store/src/merge.rs:1025-1032 = crates/chorus-store/src/separate.rs:400-407 (8 lines)`
+- `crates/chorus-store/src/merge.rs:1058-1065 = crates/chorus-store/src/merge.rs:1093-1100 (8 lines)`
 - `crates/chorus-api/src/copy_rules.rs:72-78 = crates/chorus-api/src/playlists.rs:214-220 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
 - `crates/chorus-api/src/per_user.rs:150-156 = crates/chorus-api/src/per_user.rs:165-171 (7 lines)`
@@ -435,7 +435,7 @@ None.
 - `crates/chorus-perf/src/main.rs:413-418 = crates/chorus-perf/src/scrobbles.rs:301-306 (6 lines)`
 - `crates/chorus-perf/src/main.rs:413-418 = crates/chorus-perf/src/scrobbles.rs:348-353 (6 lines)`
 - `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-services/src/scrobble/mod.rs:345-350 (6 lines)`
-- `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-store/src/lib.rs:303-308 (6 lines)`
+- `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-store/src/lib.rs:305-310 (6 lines)`
 - `crates/chorus-server/src/discover.rs:576-581 = crates/chorus-server/src/discover.rs:601-606 (6 lines)`
 - `crates/chorus-services/src/playlist_files/places.rs:108-113 = crates/chorus-services/src/playlist_files/places.rs:130-133 (6 lines)`
 - `crates/chorus-services/src/playlists.rs:312-317 = crates/chorus-services/src/playlists.rs:355-360 (6 lines)`

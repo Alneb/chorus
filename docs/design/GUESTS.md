@@ -12,8 +12,8 @@ library. An admin makes it a guest; admin, curator and guest exclude each other.
 ## Refused unless opened
 Every operation checks its rights in one extractor, `Authed<Scope>`. For a guest it answers 403,
 always: the rule sits in `Principal::allows`, so Subsonic, the ListenBrainz-compatible routes and
-the event socket follow it too. An operation opens itself by taking `Open<Scope>` instead, which accepts both kinds of
-account and hands over which one it is. A new operation is therefore closed to guests until
+the event socket follow it too. An operation opens itself by taking `Open<Scope>` instead, which
+accepts both kinds of account and hands over which one it is. A new operation is therefore closed to guests until
 somebody decides otherwise, and a test keeps the list of open ones: it walks the OpenAPI document as a
 guest and compares what isn't 403 with the list below.
 
@@ -42,8 +42,8 @@ name the owner's songs; sharing with a guest is refused).
 
 ## What it costs the owner's server
 The guest's streams go through the server, from its address: twice the listening is twice the
-questions to YouTube, which is what brings its bot check. So a guest has a budget: one stream at a
-time, and a number of new songs an hour (a server setting). Looking songs up in the app [G-450] takes
+questions to YouTube, which is what brings its bot check. So a guest has a budget: 60 songs an hour
+they never opened before (`GUEST_SONGS_AN_HOUR`); more answers 409. Looking songs up in the app [G-450] takes
 this load off the server for guests and everybody else.
 
 ## The apps

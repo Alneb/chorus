@@ -88,7 +88,7 @@ async fn the_extractor_admin_routes_are_admin_only_and_say_when_updates_are_off(
 }
 
 /// The bytes a provider's file server gives (Range honoured by `ServeFile`, as theirs is).
-async fn cdn(dir: &std::path::Path) -> (String, Vec<u8>) {
+pub async fn cdn(dir: &std::path::Path) -> (String, Vec<u8>) {
     let bytes: Vec<u8> = (0..50_000_u32).map(|i| u8::try_from(i % 251).unwrap()).collect();
     std::fs::write(dir.join("song.webm"), &bytes).unwrap();
     let app = axum::Router::new().fallback_service(tower_http::services::ServeDir::new(dir));

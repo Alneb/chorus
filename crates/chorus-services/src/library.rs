@@ -13,18 +13,21 @@ use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, Keyset, Materialised, PlaySource, TrackOrder, TrackRow,
-    YearRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GuestSong, Keyset, Materialised, PlaySource, TrackOrder,
+    TrackRow, YearRow, Years,
 };
 use tracing::warn;
 
 use crate::art::{self, ArtCache};
-use crate::discover::hits::open_hit;
+use crate::discover::hits::{guest_song, open_hit};
 use crate::discover::{Ahead, Discover};
-use crate::error::Result;
+use crate::error::{Result, ServiceError};
 use crate::playback::{self, Media, Planned, PlaybackError, StreamWish};
-use crate::services::{Services, area, pass};
+use crate::services::{Services, area, pass, write};
 use crate::transcode::{SourceKey, Transcoder};
+
+/// New songs a guest may open in an hour; those they had don't count.
+pub const GUEST_SONGS_AN_HOUR: u64 = 60;
 
 area!(
     /// Browse reads and media delivery.
@@ -75,6 +78,28 @@ impl Library<'_> {
         let done = discover.materialise(self.store, key, hit, now).await?;
         discover.prepare(vec![open_hit(key, hit, now)?.stream], Ahead::Playing);
         Ok(done)
+    }
+
+    /// [`Self::materialise`] for a guest, whose list of songs it joins under the provider's names. At
+    /// most [`GUEST_SONGS_AN_HOUR`] new ones an hour: each is a question to the provider from this
+    /// server's address (design/GUESTS.md §What it costs).
+    pub async fn materialise_for_guest(
+        &self,
+        discover: &Discover,
+        key: &ServerKey,
+        hit: &str,
+        now: UnixMs,
+        guest: UserId,
+    ) -> Result<(Materialised, GuestSong)> {
+        let song = guest_song(key, hit, now)?;
+        let known = self.store.guest_has(guest, &open_hit(key, hit, now)?.stream).await?;
+        let hour_ago = UnixMs(now.0 - 3_600_000);
+        if !known && self.store.guest_songs_since(guest, hour_ago).await? >= GUEST_SONGS_AN_HOUR {
+            return Err(ServiceError::Conflict("many new songs in the last hour: try again in a while".into()));
+        }
+        let done = self.materialise(discover, key, hit, now).await?;
+        write(self.store, async |tx| tx.add_guest_song(guest, done.recording, &song).await).await?;
+        Ok((done, song))
     }
 
     /// What `track` plays from for `user`, on any network.

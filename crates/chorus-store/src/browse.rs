@@ -578,7 +578,8 @@ impl Store {
 /// (`copy_preference`) when that copy can play, else their copy rules (`copy_rule`, narrowest
 /// level first), else the best copy by `copy.pick_rank`. Only playable copies (`copy.playable`) are considered.
 /// The decision is [`chorus_domain::copy_rule::resolve`]; this gathers its inputs. Shared by the
-/// streams, plays (the copy heard) and copy lists. `None` user: the default pick.
+/// streams, plays (the copy heard) and copy lists. `None` user: the default pick. A guest is only
+/// ever served a stream, never a file of the library (design/GUESTS.md).
 pub(crate) async fn served_copy(
     conn: &mut sqlx::SqliteConnection,
     track: Id<Track>,
@@ -619,6 +620,13 @@ pub(crate) async fn served_copies(
             pins.entry(r.track).or_insert(r.c);
         }
     }
+    let guest = match u {
+        None => false,
+        Some(u) => sqlx::query_scalar!(r#"SELECT guest AS "guest!: bool" FROM user WHERE id = ?"#, u)
+            .fetch_optional(&mut *conn)
+            .await?
+            .unwrap_or(false),
+    };
     // Each track's playable copies, and its pinned copy (it may be another track's copy of the
     // same recording) when that can play.
     let pairs: Vec<(i64, Option<i64>)> = tracks.iter().map(|t| (*t, pins.get(t).copied())).collect();
@@ -628,9 +636,10 @@ pub(crate) async fn served_copies(
                   c.bitrate_kbps, c.provenance AS "provenance!: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
            FROM json_each(?1) j
            JOIN copy c ON (c.track_id = json_extract(j.value, '$[0]') OR c.id = json_extract(j.value, '$[1]'))
-           WHERE c.playable = 1
+           WHERE c.playable = 1 AND (?2 = 0 OR c.kind IN ('cached', 'remote'))
            ORDER BY 1, c.id"#,
-        pairs
+        pairs,
+        guest
     )
     .fetch_all(&mut *conn)
     .await?;
