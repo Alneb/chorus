@@ -49,6 +49,9 @@ pub struct ReleaseEdit {
 pub struct ReleaseGroupEdit {
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub primary_type: Option<Option<PrimaryType>>,
+    /// Who the album is by, on every edition of it. Its songs keep their own artists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artists: Option<Vec<CreditPartIn>>,
     /// Pin this edition (one of the album's) as the default; `null` lets the rule pick again.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub default_edition: Option<Option<ReleaseUid>>,

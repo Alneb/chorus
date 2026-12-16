@@ -130,7 +130,7 @@ pub async fn edit_release(
     Ok(Json(edition_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
 }
 
-/// Correct an album's primary type, or pin its default edition.
+/// Correct an album's primary type or its artist, or pin its default edition.
 #[utoipa::path(patch, path = "/api/library/release-groups/{id}", tag = "curation", operation_id = "edit_release_group",
     params(("id" = ReleaseGroupUid, Path)), request_body = ReleaseGroupEdit,
     security(("device_key" = ["curate"]), ("session" = [])),
@@ -142,6 +142,10 @@ pub async fn edit_release_group(
     Json(body): Json<ReleaseGroupEdit>,
 ) -> Result<Json<ReleaseGroupPage>, ApiError> {
     let mut edits: Vec<Edit> = body.primary_type.map(|t| Edit::GroupPrimaryType(id, t)).into_iter().collect();
+    if let Some(parts) = body.artists {
+        let parts = parts.into_iter().map(|p| NamePart { name: p.name, join: p.join }).collect();
+        edits.push(Edit::GroupArtists(id, parts));
+    }
     if let Some(pick) = body.default_edition {
         let release = match pick {
             Some(uid) => Some(release_row(&state, uid).await?),

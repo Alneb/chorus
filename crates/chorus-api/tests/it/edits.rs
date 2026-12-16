@@ -620,3 +620,42 @@ async fn an_album_splits_off_an_edition() {
     w.undo(&w.last_event("separate").await).await;
     assert_eq!(count(&group).await, 2, "undo: one album again");
 }
+
+#[tokio::test]
+async fn an_albums_artist_is_corrected_on_every_edition_survives_a_rescan_and_undoes() {
+    let w = World::new().await;
+    let groups = w.ok("GET", "/api/library/release-groups", None).await;
+    let uri = format!("/api/library/release-groups/{}", groups["items"][0]["id"].as_str().unwrap());
+    let old = groups["items"][0]["credit"][0]["artist"].as_str().unwrap().to_owned();
+    let names = |v: &Value| -> Vec<String> {
+        v["credit"].as_array().unwrap().iter().map(|c| c["credited_as"].as_str().unwrap().to_owned()).collect()
+    };
+    let body = json!({"artists": [{"name": "Hiroaki Tsutsumi", "join": " & "}, {"name": "Tatsuya Kato"}]});
+    let page = w.ok("PATCH", &uri, Some(body.clone())).await;
+    assert_eq!(names(&page["group"]), ["Hiroaki Tsutsumi", "Tatsuya Kato"]);
+    w.rescan().await;
+    let page = w.ok("GET", &uri, None).await;
+    assert_eq!(names(&page["group"]), ["Hiroaki Tsutsumi", "Tatsuya Kato"], "the files still name the old one");
+    let edition = page["default"]["rule_pick"].as_str().unwrap();
+    let ep = w.ok("GET", &format!("/api/library/releases/{edition}"), None).await;
+    assert_eq!(names(&ep["edition"]), ["Hiroaki Tsutsumi", "Tatsuya Kato"]);
+    assert_eq!(names(&ep["media"][0]["tracks"][0]), ["Burial"], "its songs keep theirs");
+    let listed = |v: Value| -> Vec<String> {
+        v["items"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_owned()).collect()
+    };
+    let artists = listed(w.ok("GET", "/api/library/artists", None).await);
+    assert!(artists.contains(&"Tatsuya Kato".to_owned()) && !artists.contains(&"Burial".to_owned()), "{artists:?}");
+
+    // Nothing to change, nobody named, and no right to.
+    for bad in [body.clone(), json!({"artists": []}), json!({"artists": [{"name": " "}]})] {
+        assert_eq!(w.call("PATCH", &uri, Some(bad)).await.0, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(w.call_as(&w.friend, "PATCH", &uri, Some(body)).await.0, StatusCode::FORBIDDEN);
+
+    let event = w.last_event("set_override").await;
+    w.undo(&event).await;
+    let page = w.ok("GET", &uri, None).await;
+    assert_eq!(names(&page["group"]), ["Burial"]);
+    assert_eq!(page["group"]["credit"][0]["artist"].as_str(), Some(old.as_str()), "the same artist as before");
+    assert_eq!(listed(w.ok("GET", "/api/library/artists", None).await), ["Burial"]);
+}

@@ -6613,7 +6613,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Correct an album's primary type, or pin its default edition.",
+        "summary": "Correct an album's primary type or its artist, or pin its default edition.",
         "operationId": "edit_release_group",
         "parameters": [
           {
@@ -23918,6 +23918,16 @@
       "ReleaseGroupEdit": {
         "type": "object",
         "properties": {
+          "artists": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CreditPartIn"
+            },
+            "description": "Who the album is by, on every edition of it. Its songs keep their own artists."
+          },
           "default_edition": {
             "oneOf": [
               {

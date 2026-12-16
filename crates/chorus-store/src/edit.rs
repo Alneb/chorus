@@ -20,6 +20,7 @@ use chorus_metadata::model::{EntityKind, FieldId};
 use serde_json::{Map, Value, json};
 
 use super::{Actor, Decision, Step, audited, corrupt};
+use crate::library::TagArtist;
 use crate::{Result, StoreError, WriteTx};
 
 /// The tables an edit's undo log may name (beside the merge ones).
@@ -42,6 +43,9 @@ pub enum Edit {
     ReleaseCountry(Id<Release>, Option<String>),
     ReleaseBarcode(Id<Release>, Option<String>),
     GroupPrimaryType(Id<ReleaseGroup>, Option<PrimaryType>),
+    /// Who the album is by, on it and on each of its editions: an old tag naming somebody who made
+    /// none of it (owner, 2026-12-16). Its songs keep their artists, and the files their tags.
+    GroupArtists(Id<ReleaseGroup>, Vec<NamePart>),
     /// Pin the album's default edition (one of its own), or (`None`) let the rule pick again.
     PinDefaultEdition(Id<ReleaseGroup>, Option<Id<Release>>),
     RecordingVersion(Id<Recording>, Option<RecordingVersion>),
@@ -89,6 +93,11 @@ pub(super) struct Place {
     pub(super) lock: Option<Value>,
 }
 
+/// A credit as one text.
+fn printed(parts: &[NamePart]) -> String {
+    parts.iter().flat_map(|p| [p.name.trim(), p.join.as_str()]).collect()
+}
+
 fn text(v: Option<&str>) -> Value {
     v.map_or(Value::Null, |s| Value::String(s.to_owned()))
 }
@@ -114,6 +123,7 @@ impl Edit {
             Self::ReleaseCountry(..) => ("release", "country"),
             Self::ReleaseBarcode(..) => ("release", "barcode"),
             Self::GroupPrimaryType(..) => ("release_group", "primary_type"),
+            Self::GroupArtists(..) => ("release_group", "credit"),
             Self::PinDefaultEdition(..) => ("release_group", "default_edition"),
             Self::RecordingVersion(..) => ("recording", "version"),
             Self::ArtistKind(..) => ("artist", "kind"),
@@ -135,11 +145,12 @@ impl Edit {
         };
         Ok(match self {
             // Renames add aliases; a move needs the database to find its disc ([`WriteTx::move_track`]);
-            // a credit rule re-reads credits (`credit_rule.rs`).
+            // a credit rule re-reads credits (`credit_rule.rs`); an album's artists are looked up or made.
             Self::RenameArtist(..)
             | Self::RenameRelease(..)
             | Self::RenameRecording(..)
             | Self::MoveTrack { .. }
+            | Self::GroupArtists(..)
             | Self::CreditRule { .. } => None,
             Self::ReleaseDate(id, d) => {
                 let parts = [
@@ -221,7 +232,7 @@ impl Edit {
             | Self::ReleaseCountry(id, _)
             | Self::ReleaseBarcode(id, _) => id.raw(),
             Self::RenameRecording(id, _) | Self::RecordingVersion(id, _) | Self::HideRecording(id, _) => id.raw(),
-            Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) => id.raw(),
+            Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) | Self::GroupArtists(id, _) => id.raw(),
             Self::CopyProvenance(id, _) | Self::CopyService(id, _) => id.raw(),
             Self::MoveTrack { track, .. } => track.raw(),
             Self::CreditRule { .. } => 0,
@@ -289,6 +300,7 @@ impl WriteTx {
             Edit::PinDefaultEdition(_, pick) => pick.map_or(Value::Null, |r| json!(r.raw())),
             Edit::MoveTrack { release, .. } => json!(release.raw()),
             Edit::CreditRule { text, .. } => json!(text),
+            Edit::GroupArtists(_, parts) => json!(printed(parts)),
             _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
         };
         let mut payload = json!({"entity": journal_entity, "id": journal_id, "field": field, "value": value});
@@ -315,13 +327,22 @@ impl WriteTx {
                 let text = payload.to_string();
                 sqlx::query!("UPDATE event SET payload = ? WHERE id = ?", text, event).execute(self.conn()).await?;
             }
+            (Edit::GroupArtists(group, parts), ..) => {
+                payload["credits"] = json!(self.set_group_artists(*group, parts, event, &mut steps).await?);
+                let text = payload.to_string();
+                sqlx::query!("UPDATE event SET payload = ? WHERE id = ?", text, event).execute(self.conn()).await?;
+            }
             (_, _, Some(place)) => self.set_field(&place, event, &mut steps).await?,
             _ => self.rename(edit, &mut steps).await?,
         }
         self.save_steps(event, &steps).await?;
         if matches!(
             edit,
-            Edit::HideRecording(..) | Edit::PinDefaultEdition(..) | Edit::MoveTrack { .. } | Edit::CreditRule { .. }
+            Edit::HideRecording(..)
+                | Edit::PinDefaultEdition(..)
+                | Edit::MoveTrack { .. }
+                | Edit::CreditRule { .. }
+                | Edit::GroupArtists(..)
         ) {
             self.settle_library().await?;
         }
@@ -340,13 +361,61 @@ impl WriteTx {
             }
         }
         self.record_releases(&payload);
-        if let Edit::GroupPrimaryType(id, _) | Edit::PinDefaultEdition(id, _) = edit {
+        if let Edit::GroupPrimaryType(id, _) | Edit::PinDefaultEdition(id, _) | Edit::GroupArtists(id, _) = edit {
             // Clients see an album through its editions' changes.
             for r in self.group_releases(id.raw()).await? {
                 self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
             }
         }
         Ok(event)
+    }
+
+    /// The album's artists and its editions'; the credits before and after, for the sync changes.
+    /// An artist or credit made for it stays after an undo (another album may name it by then); without
+    /// an album it is in no list.
+    async fn set_group_artists(
+        &mut self,
+        group: Id<ReleaseGroup>,
+        parts: &[NamePart],
+        event: i64,
+        steps: &mut Vec<Step>,
+    ) -> Result<Vec<i64>> {
+        let g = group.raw();
+        let names: Vec<TagArtist> = parts
+            .iter()
+            .map(|p| TagArtist { name: p.name.trim().to_owned(), join: p.join.clone(), mbid: None })
+            .collect();
+        if names.is_empty() || names.iter().any(|n| n.name.is_empty()) {
+            return Err(StoreError::Refused("an album needs an artist (\"Various Artists\" when it has many)".into()));
+        }
+        let before = sqlx::query_scalar!(
+            r#"SELECT credit_id AS "c!: i64" FROM release_group WHERE id = ?1
+               UNION SELECT credit_id FROM release WHERE release_group_id = ?1"#,
+            g
+        )
+        .fetch_all(self.conn())
+        .await?;
+        if before.is_empty() {
+            return Err(StoreError::NotFound("release_group"));
+        }
+        let artists = self.resolve_artists(&names, AliasSource::User).await?;
+        let credit = self.credit_for(&names, &artists).await?;
+        if before == [credit] {
+            return Err(StoreError::Refused("that is its artist already".into()));
+        }
+        let lock = json!(printed(parts));
+        let rows = std::iter::once(("release_group", g))
+            .chain(self.group_releases(g).await?.into_iter().map(|r| ("release", r)));
+        for (table, id) in rows.collect::<Vec<_>>() {
+            let columns = vec![("credit_id", json!(credit))];
+            let place = Place { table, id, entity: table, field: "credit", columns, lock: Some(lock.clone()) };
+            self.set_field(&place, event, steps).await?;
+        }
+        let touched: Vec<i64> = before.into_iter().chain([credit]).collect();
+        for c in &touched {
+            self.record_credit_users(*c).await?;
+        }
+        Ok(touched)
     }
 
     /// Where the track is now; refused when the edition already has its recording.

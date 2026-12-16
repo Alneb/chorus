@@ -47,6 +47,8 @@ origin the owner's (`copy.origin_by`): no scan replaces it.
 - **Tests:** `crates/chorus-api/tests/edits.rs` covers each edit; rescans keep them; undo; refusals (bad date, lower-case country, blank barcode, empty body, unknown id, non-curator); the change log.
 
 ## Default-edition pin (built, session 008)
+`PATCH /api/library/release-groups/{id}` also takes `{"artists": [{"name", "join"}]}`: who the album is by, on it and on every edition (`Edit::GroupArtists`, one event). Songs keep their own artists and files their tags; a rescan finds the album by its tag key, so the correction stands. An undo gives the old credit back; an artist made for it stays, in no list.
+
 `PATCH /api/library/release-groups/{id}` takes `{"default_edition": <edition uuid> | null}`. This is `Edit::PinDefaultEdition`. The pin is its own lock (`release_group.default_pinned`, which `settle_library` already respects), so no `user_override` row is written. The edition must belong to the album (another album's edition gives 400; a merged-away uuid follows its survivor). `null` unpins it and the rule picks again. Undo restores both columns and re-settles. Tests: `the_default_edition_pins_and_unpins` (pin, kept through a rescan, foreign edition refused, undo, unpin).
 
 ## Artist merge (built, session 008)

@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
 | D: web (M6) | 18 | 11 | 24 | 53 |
-| E: clean and complete (M4 + M5) | 11 | 7 | 42 | 60 |
+| E: clean and complete (M4 + M5) | 12 | 7 | 41 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 5 | 34 | 43 |
-| **all** | 118 | 63 | 164 | 345 |
+| **all** | 119 | 63 | 163 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 14 | 3 | 27 | 44 |
 | M2 | 11 | 1 | 12 | 24 |
 | M3 | 36 | 15 | 10 | 61 |
-| M4 | 13 | 9 | 24 | 46 |
+| M4 | 14 | 9 | 23 | 46 |
 | M5 | 2 | 0 | 18 | 20 |
 | M6 | 13 | 10 | 25 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -428,7 +428,7 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-442 | missing | M1 | F | An account that may listen but neither see the owner's library nor download to the server: for a friend, on the same server (owner, 2026-12-15: "i dont want two servers") | [ROADMAP](ROADMAP.md) |
 | G-443 | missing | M4 | E | Parts of the schema nothing uses and no feature is planned in detail for: `mb_redirect`, `file.content_hash`, `library_root.scan_rules`, `medium.disc_id`: use them or drop them | [STATUS](reports/STATUS.md) |
 | G-444 | missing | M6 | D | The browser's player doesn't skip the parts of a video that aren't music; the apps' player does (`track_skips`) | [STATUS](reports/STATUS.md) |
-| G-445 | missing | M4 | E | Changing an album's artist: there is no edit for it, so an old tag can't be corrected in chorus (owner, 2026-12-16). Writing it to the files is G-190 to G-199, also wanted (owner, 2026-12-16) | [ROADMAP](ROADMAP.md) |
+| G-445 | done | M4 | E | Changing an album's artist: there is no edit for it, so an old tag can't be corrected in chorus (owner, 2026-12-16). Writing it to the files is G-190 to G-199, also wanted (owner, 2026-12-16) **Built (2026-12-16):** `artists` on the album's edit, undoable. | [ROADMAP](ROADMAP.md) |
 | G-446 | missing | M6 | D | The artist page as the owner asked (2026-12-16): popular songs with their plays, the discography with filters and "Show all", sort and filters as plain text; related artists | [ROADMAP](ROADMAP.md) |
 | G-447 | missing | M4 | E | Discogs as a source, under its terms: a token per server in a file, credited and linked, pictures shown only live, nothing kept long (owner, 2026-12-15) | [ROADMAP](ROADMAP.md) |
 | G-448 | missing | M11 | F | The native Android app in Kotlin over client-core (owner, 2026-12-15) | [ROADMAP](ROADMAP.md) |

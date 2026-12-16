@@ -1673,7 +1673,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Correct an album's primary type, or pin its default edition. */
+        /** Correct an album's primary type or its artist, or pin its default edition. */
         patch: operations["edit_release_group"];
         trace?: never;
     };
@@ -6398,6 +6398,8 @@ export interface components {
             title: string;
         };
         ReleaseGroupEdit: {
+            /** @description Who the album is by, on every edition of it. Its songs keep their own artists. */
+            artists?: components["schemas"]["CreditPartIn"][] | null;
             default_edition?: components["schemas"]["ReleaseUid"] | null;
             primary_type?: components["schemas"]["PrimaryType"] | null;
         };

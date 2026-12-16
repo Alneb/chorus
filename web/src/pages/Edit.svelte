@@ -6,7 +6,7 @@
   import { clock } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { href, router } from "../lib/router.svelte";
-  import { KINDS, named, words, type Ref } from "../lib/tidy";
+  import { credits, KINDS, named, words, type Ref } from "../lib/tidy";
   import { ask } from "../lib/ui/ask.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
@@ -43,7 +43,7 @@
       }
       case "release_group": {
         const g = await group(it.id);
-        return { ...none, title: g.group.title, artist: credited(g.group.credit), editions: g.editions, pinned: g.group.default_edition ?? undefined, fields: [{ key: "primary_type", label: "Kind", now: g.group.primary_type ?? "", of: TYPES }] };
+        return { ...none, title: g.group.title, artist: credited(g.group.credit), editions: g.editions, pinned: g.group.default_edition ?? undefined, fields: [{ key: "artists", label: "By", now: g.group.credit.map((c) => c.credited_as).join("; "), hint: "One; another" }, { key: "primary_type", label: "Kind", now: g.group.primary_type ?? "", of: TYPES }] };
       }
       case "artist": {
         const a = await profile(it.id);
@@ -64,7 +64,7 @@
     switch (of.kind) {
       case "recording": must(await api.PATCH("/api/library/recordings/{id}", { params: { path: { id: of.id } }, body })); break;
       case "release": must(await api.PATCH("/api/library/releases/{id}", { params: { path: { id: of.id } }, body })); break;
-      case "release_group": must(await api.PATCH("/api/library/release-groups/{id}", { params: { path: { id: of.id } }, body })); break;
+      case "release_group": must(await api.PATCH("/api/library/release-groups/{id}", { params: { path: { id: of.id } }, body: typeof body["artists"] === "string" ? { ...body, artists: credits(body["artists"]) } : body })); break;
       case "artist": must(await api.PATCH("/api/library/artists/{id}", { params: { path: { id: of.id } }, body })); break;
     }
     notices.say("Saved");

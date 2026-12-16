@@ -14,6 +14,12 @@ export function words(id: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** "A; B; C" as a credit, printed "A, B & C". */
+export function credits(text: string): Schemas["CreditPartIn"][] {
+  const names = text.split(";").map((n) => n.trim()).filter((n) => n !== "");
+  return names.map((name, i) => ({ name, join: i === names.length - 1 ? "" : i === names.length - 2 ? " & " : ", " }));
+}
+
 const SOURCES: Partial<Record<Schemas["Source"], string>> = {
   user: "Set here", file_tag: "The file's tags", file_path: "The file's name", sidecar: "A file beside it", audio: "The sound itself", cd: "The CD",
   musicbrainz: "MusicBrainz", itunes: "iTunes", acoustid: "AcoustID", listenbrainz: "ListenBrainz", lastfm: "Last.fm", ytmusic: "YouTube Music", youtube: "YouTube",
