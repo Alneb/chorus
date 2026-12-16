@@ -196,8 +196,13 @@ fn key_part(s: &str) -> String {
 /// Separator between key parts: a control character no tag text contains.
 const SEP: char = '\u{1f}';
 
+/// A stream that names no album is filed as a single called like the song. That name is ours, so it
+/// never finds the artist's album of the same name: an upload called "Thick As A Brick" (2:49) stood
+/// on the owner's CD (2026-12-16).
 pub(crate) fn release_key(t: &TagFacts) -> String {
-    format!("{}{SEP}{}", key_part(&credit_display(&t.album_artists)), key_part(&t.album))
+    let lone = t.edition.album_from == AlbumFrom::Provider && t.edition.primary_type == Some(PrimaryType::Single);
+    let end = if lone { format!("{SEP}single") } else { String::new() };
+    format!("{}{SEP}{}{end}", key_part(&credit_display(&t.album_artists)), key_part(&t.album))
 }
 
 pub(crate) fn recording_key(t: &TagFacts) -> String {
