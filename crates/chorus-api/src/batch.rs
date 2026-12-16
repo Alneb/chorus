@@ -18,7 +18,7 @@ use std::net::SocketAddr;
 use tower::ServiceExt;
 
 use crate::extract::Json;
-use crate::{ApiError, Authed, ErrorBody};
+use crate::{ApiError, ErrorBody, Open};
 
 /// More than any page asks for.
 const MOST: usize = 64;
@@ -39,7 +39,7 @@ pub(crate) struct Reads(pub(crate) Router);
     responses((status = 200, body = BatchAnswer<serde_json::Value>, content_type = "application/x-ndjson", description = "one line per path"),
         (status = 400, body = ErrorBody)))]
 pub async fn batch(
-    _auth: Authed<LibraryScope>,
+    _open: Open<LibraryScope>,
     Extension(Reads(reads)): Extension<Reads>,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: HeaderMap,

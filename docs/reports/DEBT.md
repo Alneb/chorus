@@ -409,7 +409,7 @@ None.
 - `crates/chorus-auth/src/lib.rs:108-114 = crates/chorus-client-core/src/credentials.rs:70-76 (7 lines)`
 - `crates/chorus-client-core/Cargo.toml:67-73 = crates/chorus-tui/Cargo.toml:35-41 (7 lines)`
 - `crates/chorus-lb/src/audioscrobbler.rs:271-277 = crates/chorus-subsonic/src/response.rs:121-127 (7 lines)`
-- `crates/chorus-providers/src/http.rs:383-389 = crates/chorus-services/src/scrobble/mod.rs:346-352 (7 lines)`
+- `crates/chorus-providers/src/http.rs:383-389 = crates/chorus-services/src/scrobble/mod.rs:361-367 (7 lines)`
 - `crates/chorus-server/src/listens_cmd.rs:65-71 = crates/chorus-server/src/sink_cmd.rs:136-142 (7 lines)`
 - `crates/chorus-store/src/auth.rs:414-420 = crates/chorus-store/src/auth.rs:831-837 (7 lines)`
 - `crates/chorus-store/src/auth.rs:445-451 = crates/chorus-store/src/auth.rs:492-498 (7 lines)`
@@ -432,7 +432,7 @@ None.
 - `crates/chorus-metadata-sources/src/musicbrainz/mod.rs:203-208 = crates/chorus-providers/src/lrclib.rs:85-90 (6 lines)`
 - `crates/chorus-perf/src/main.rs:413-418 = crates/chorus-perf/src/scrobbles.rs:301-306 (6 lines)`
 - `crates/chorus-perf/src/main.rs:413-418 = crates/chorus-perf/src/scrobbles.rs:348-353 (6 lines)`
-- `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-services/src/scrobble/mod.rs:345-350 (6 lines)`
+- `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-services/src/scrobble/mod.rs:360-365 (6 lines)`
 - `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-store/src/lib.rs:305-310 (6 lines)`
 - `crates/chorus-server/src/discover.rs:576-581 = crates/chorus-server/src/discover.rs:601-606 (6 lines)`
 - `crates/chorus-services/src/playlist_files/places.rs:108-113 = crates/chorus-services/src/playlist_files/places.rs:130-133 (6 lines)`

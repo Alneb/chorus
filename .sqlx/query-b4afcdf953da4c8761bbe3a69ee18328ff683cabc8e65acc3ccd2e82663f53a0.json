@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.recording_id AS \"id!: i64\", g.title, g.artist, g.album, g.year, g.duration_ms, g.provider, g.picture,\n                      rec.uuid AS \"recording!: String\", t.uuid AS \"track!: String\", rl.uuid AS \"release!: String\"\n               FROM json_each(?2) j JOIN guest_song g ON g.recording_id = j.value AND g.user_id = ?1\n               JOIN recording rec ON rec.id = g.recording_id\n               JOIN track t ON t.id = (SELECT c.track_id FROM copy c\n                                       WHERE c.recording_id = g.recording_id AND c.playable = 1 AND c.track_id IS NOT NULL\n                                         AND c.kind IN ('cached', 'remote')\n                                       ORDER BY c.pick_rank DESC, c.id LIMIT 1)\n               JOIN release rl ON rl.id = t.release_id",
+  "query": "SELECT g.recording_id AS \"id!: i64\", g.title, g.artist, g.album, g.year, g.duration_ms, g.provider, g.picture,\n                      rec.uuid AS \"recording!: String\", t.uuid AS \"track!: String\", rl.uuid AS \"release!: String\"\n               FROM json_each(?2) j JOIN guest_song g ON g.recording_id = j.value AND g.user_id = ?1\n               JOIN user u ON u.id = g.user_id AND u.guest = 1\n               JOIN recording rec ON rec.id = g.recording_id\n               JOIN track t ON t.id = (SELECT c.track_id FROM copy c\n                                       WHERE c.recording_id = g.recording_id AND c.playable = 1 AND c.track_id IS NOT NULL\n                                         AND c.kind IN ('cached', 'remote')\n                                       ORDER BY c.pick_rank DESC, c.id LIMIT 1)\n               JOIN release rl ON rl.id = t.release_id",
   "describe": {
     "columns": [
       {
@@ -142,5 +142,5 @@
       false
     ]
   },
-  "hash": "a5f17bf282f8ce19791564dbd42992f6100771d81768fbf05124d4d0edefb98b"
+  "hash": "b4afcdf953da4c8761bbe3a69ee18328ff683cabc8e65acc3ccd2e82663f53a0"
 }

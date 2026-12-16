@@ -4,8 +4,8 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::entity::Recording;
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::entity::{Recording, Track};
+use chorus_domain::id::{Id, TrackUid, UserId};
 use chorus_services::discover::cover::{Picture, found_path};
 use chorus_services::model::GuestTrack;
 use chorus_wire::library::TrackDto;
@@ -34,6 +34,23 @@ pub(crate) async fn tracks_for(
     }
     let rows = state.svc().playlists().playable_tracks(recordings).await.map_err(service_err)?;
     Ok(rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect())
+}
+
+/// The track a path names, as a guest sees it: the ids they asked for, the stream that plays. `None`
+/// for a member, who reads the library's row.
+pub(crate) async fn guests_track(
+    state: &ApiState,
+    caller: &Principal,
+    id: Id<Track>,
+    uid: TrackUid,
+) -> Result<Option<TrackDto>, ApiError> {
+    if guest(caller).is_none() {
+        return Ok(None);
+    }
+    let row = state.svc().library().track(id).await.map_err(service_err)?.ok_or(ApiError::NotFound("track"))?;
+    let mut tracks = tracks_for(state, &Urls::for_principal(caller), &[row.recording]).await?;
+    let track = tracks.remove(&row.recording).ok_or(ApiError::NotFound("track"))?;
+    Ok(Some(TrackDto { id: uid, ..track }))
 }
 
 /// Refuse a guest a song they never reached, as one that doesn't exist.

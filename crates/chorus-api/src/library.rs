@@ -27,9 +27,10 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::extract::{Json, Query};
 use crate::found::Found;
+use crate::guests;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::internal;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open};
 
 /// Paging parameters: by `offset` (browsing), or by `after` (keyset, for full copies: in id order,
 /// starting after that id; pass the previous page's `next`). Not both.
@@ -297,10 +298,13 @@ pub async fn tracks(
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = TrackDto), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
 pub async fn track(
-    auth: Authed<LibraryScope>,
+    auth: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, .. }: Found<Track>,
+    Found { id, uid }: Found<Track>,
 ) -> Result<Json<TrackDto>, ApiError> {
+    if let Some(t) = guests::guests_track(&state, &auth.principal, id, uid).await? {
+        return Ok(Json(t));
+    }
     let t = state.svc().library().track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
 }
@@ -328,10 +332,11 @@ pub async fn track_waveform(
     params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = Vec<SkipDto>), (status = 404, body = ErrorBody)))]
 pub async fn track_skips(
-    auth: Authed<StreamScope>,
+    auth: Open<StreamScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, .. }: Found<Track>,
+    Found { id, uid }: Found<Track>,
 ) -> Result<Json<Vec<SkipDto>>, ApiError> {
+    guests::guests_track(&state, &auth.principal, id, uid).await?;
     let source =
         state.svc().library().source_of(id, Some(auth.principal.user().id)).await.map_err(|e| store_err(&e))?;
     let Some(PlaySource::Stream(s)) = source else { return Ok(Json(Vec::new())) };

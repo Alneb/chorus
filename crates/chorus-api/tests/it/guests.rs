@@ -22,14 +22,20 @@ use crate::scopes::{self, Cred};
 
 /// What a guest may call that others need a right for: their account, their settings and those of
 /// their own devices, finding songs at the providers and playing them, and
-/// their own playlists, loves and queue.
-const OPEN: [&str; 26] = [
+/// their own playlists, loves, queue and history.
+const OPEN: [&str; 34] = [
     "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
+    "DELETE /api/listens/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlist-folders/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlists/00000000-0000-4000-8000-000000000001",
     "GET /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
     "GET /api/discover/search",
+    "GET /api/library/tracks/00000000-0000-4000-8000-000000000001",
+    "GET /api/library/tracks/00000000-0000-4000-8000-000000000001/skips",
     "GET /api/likes",
+    "GET /api/listens",
+    "GET /api/listens/now",
+    "GET /api/listens/songs",
     "GET /api/me",
     "GET /api/me/settings",
     "GET /api/playlists",
@@ -39,6 +45,7 @@ const OPEN: [&str; 26] = [
     "PATCH /api/me/settings",
     "PATCH /api/playlist-folders/00000000-0000-4000-8000-000000000001",
     "PATCH /api/playlists/00000000-0000-4000-8000-000000000001",
+    "POST /api/batch",
     "POST /api/discover/materialise",
     "POST /api/playlist-folders",
     "POST /api/playlists",
@@ -47,6 +54,7 @@ const OPEN: [&str; 26] = [
     "POST /api/playlists/00000000-0000-4000-8000-000000000001/entries/move",
     "POST /api/playlists/00000000-0000-4000-8000-000000000001/entries/remove",
     "POST /api/playlists/00000000-0000-4000-8000-000000000001/history/00000000-0000-4000-8000-000000000001/undo",
+    "POST /api/plays",
     "POST /api/queue",
     "PUT /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
     "PUT /api/likes/00000000-0000-4000-8000-000000000001",
@@ -251,10 +259,77 @@ async fn a_guests_lists_hold_only_what_they_found() {
     assert_eq!((&likes[0]["title"], &likes[0]["recording"]), (&json!("Karma Police"), &track["recording"]));
     assert_eq!(likes.as_array().unwrap().len(), 1);
 
+    // Played, it is in their history; the library's song can't be.
+    let play = async |track: &Value, n: u8| {
+        let now = chorus_services::scrobble::now().0;
+        let event = |seq: u8, at: i64, e: Value| {
+            let play = format!("00000000-0000-4000-8000-00000000000{n}");
+            json!({"play": play, "track": track, "seq": seq, "at": at, "event": e})
+        };
+        let events = json!([
+            event(0, now - 264_000, json!({"kind": "started", "at": 0})),
+            event(1, now, json!({"kind": "ended", "at": 264_000, "reason": "completed"})),
+        ]);
+        ask(&guest, "POST", "/api/plays", Some(json!({"events": events}))).await
+    };
+    let (status, why) = play(&json!(hidden_track), 2).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{why}");
+    let (status, played) = play(&track["id"], 3).await;
+    assert_eq!((status, &played["plays"][0]["listens_total"]), (StatusCode::OK, &json!(1)), "{played}");
+    let listens = ok(&guest, "GET", "/api/listens", None).await;
+    assert_eq!((&listens[0]["title"], &listens[0]["artist"]), (&json!("Karma Police"), &json!("Radiohead")));
+    assert_eq!(listens[0]["recording"], track["recording"]);
+    let heard = ok(&guest, "GET", "/api/listens/songs", None).await;
+    assert_eq!(without_urls(&heard[0]["track"]), without_urls(&track));
+
+    by_id(&app, &guest, &track, &json!(hidden_track)).await;
+
     // And none of it stays on the owner's disk.
     chorus_services::playlist_files::sync::sync_configured(&store).await.unwrap();
     let files = dir.path().join("Playlists");
     assert!(files.join("owner/Shared.m3u8").exists(), "the sweep ran");
     assert!(!files.join("friend").exists());
     assert_eq!(store.streams_to_keep().await.unwrap(), Vec::new());
+}
+
+/// A song by its id, alone and in a batch: the one they found answers as it did when found, the
+/// library's is not there.
+async fn by_id(app: &axum::Router, guest: &str, found: &Value, hidden: &Value) {
+    let path = |id: &Value| format!("/api/library/tracks/{}", id.as_str().unwrap());
+    let (_, text) = common::call(app, req("GET", &path(&found["id"]), guest, None)).await;
+    let alone = common::json_of(&text);
+    for field in ["id", "recording", "title", "artist", "album", "cover_url", "streamed", "number", "bitrate_kbps"] {
+        assert_eq!(alone[field], found[field], "{field}");
+    }
+    let batch = json!({"get": [path(&found["id"]), path(hidden), "/api/library/artists"]});
+    let (_, text) = common::call(app, req("POST", "/api/batch", guest, Some(&batch))).await;
+    let mut answers: Vec<Value> = text.lines().map(common::json_of).collect();
+    answers.sort_by_key(|a| a["i"].as_u64());
+    let statuses: Vec<_> = answers.iter().map(|a| a["status"].as_u64().unwrap()).collect();
+    assert_eq!(statuses, [200, 404, 403]);
+}
+
+/// What asks for a browser's session and no right is open to a guest: all of it is about the person's
+/// own sign-in and devices. A new one is looked at before it joins this list.
+#[test]
+fn what_needs_only_a_session_is_ones_own_account() {
+    let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
+    let ops: BTreeSet<_> = scopes::operations(&spec)
+        .iter()
+        .filter(|op| op.scope.is_none())
+        .map(|op| format!("{} {}", op.method, op.path.replace("00000000-0000-4000-8000-000000000001", "{id}")))
+        .collect();
+    let own = [
+        "DELETE /api/devices/{id}",
+        "GET /api/devices",
+        "GET /api/devices/{id}/password",
+        "POST /api/auth/device/approve",
+        "POST /api/auth/device/deny",
+        "POST /api/auth/device/pending",
+        "POST /api/devices",
+        "POST /api/devices/{id}/admin",
+        "POST /api/me/logout",
+        "PUT /api/me/password",
+    ];
+    assert_eq!(ops, own.iter().map(|o| (*o).to_owned()).collect());
 }

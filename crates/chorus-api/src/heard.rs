@@ -11,9 +11,10 @@ use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::extract::{Json, Query};
+use crate::guests;
 use crate::library::{album_dto, artist_dto, store_err, track_dto};
 use crate::media::Urls;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -77,13 +78,22 @@ pub async fn heard_albums(
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = [HeardSong]), (status = 403, body = ErrorBody)))]
 pub async fn heard_songs(
-    auth: Authed<ScrobbleScope>,
+    auth: Open<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<HeardParams>,
 ) -> Result<Json<Vec<HeardSong>>, ApiError> {
     let user = auth.principal.user().id;
     let rows = state.svc().per_user().heard_songs(user, p.query()).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
+    if urls.guest().is_some() {
+        let songs: Vec<_> = rows.iter().map(|h| h.item.recording).collect();
+        let mut known = guests::tracks_for(&state, &urls, &songs).await?;
+        let told = rows.iter().filter_map(|h| {
+            let track = known.remove(&h.item.recording)?;
+            Some(HeardSong { track, plays: h.plays, last_at: h.last })
+        });
+        return Ok(Json(told.collect()));
+    }
     let told =
         rows.iter().map(|h| HeardSong { track: track_dto(&state, &urls, &h.item), plays: h.plays, last_at: h.last });
     Ok(Json(told.collect()))

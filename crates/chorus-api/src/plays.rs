@@ -23,6 +23,7 @@ use chorus_domain::time::UnixMs;
 use chorus_services::model::ListenRange;
 use chorus_services::scrobble::ScrobbleError;
 use chorus_wire::plays::{ListenDelivery, ListenDto, NowOut, PlayEventsIn, PlayEventsOut, PlayOut, PlayingNow};
+use chorus_wire::song::SongIs;
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
@@ -31,7 +32,7 @@ use crate::found::{resolve, uid_map};
 use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::song::Songs;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
+use crate::{ApiError, ApiState, ErrorBody, Open, Principal};
 
 /// Most events one request may carry.
 pub const MAX_EVENTS: usize = 10_000;
@@ -57,7 +58,7 @@ async fn device_of(state: &ApiState, p: &Principal) -> Result<DeviceId, ApiError
     responses((status = 200, body = PlayEventsOut), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody),
               (status = 409, body = ErrorBody)))]
 pub async fn post_events(
-    auth: Authed<ScrobbleScope>,
+    auth: Open<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<PlayEventsIn>,
 ) -> Result<Json<PlayEventsOut>, ApiError> {
@@ -133,7 +134,7 @@ pub struct ListensQuery {
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = NowOut), (status = 403, body = ErrorBody)))]
 pub async fn playing_now(
-    auth: Authed<ScrobbleScope>,
+    auth: Open<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<NowOut>, ApiError> {
     let user = auth.principal.user().id;
@@ -157,7 +158,7 @@ pub async fn playing_now(
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = [ListenDto]), (status = 403, body = ErrorBody)))]
 pub async fn listens(
-    auth: Authed<ScrobbleScope>,
+    auth: Open<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<ListensQuery>,
 ) -> Result<Json<Vec<ListenDto>>, ApiError> {
@@ -182,6 +183,7 @@ pub async fn listens(
     let urls = Urls::for_principal(&auth.principal);
     let songs =
         Songs::of(&state, &urls, recordings.iter().copied().chain(guesses.values().map(|g| g.recording))).await?;
+    let reached = |r| urls.guest().is_none() || matches!(songs.is(Some(r), None, None), SongIs::Sure { .. });
     Ok(Json(
         rows.into_iter()
             .map(|l| ListenDto {
@@ -192,7 +194,7 @@ pub async fn listens(
                 title: l.text.title().to_owned(),
                 release: l.text.release().map(str::to_owned),
                 origin: l.origin.kind(),
-                recording: l.recording.and_then(|r| uids.get(&r).copied()),
+                recording: l.recording.filter(|r| reached(*r)).and_then(|r| uids.get(&r).copied()),
                 key: l.key.as_str().to_owned(),
                 deliveries: sent.remove(&l.id).unwrap_or_default(),
             })

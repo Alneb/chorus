@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use chorus_domain::id::{DeviceId, ListenId, TrackId, UserId};
 use chorus_domain::listen::{ListenOrigin, ListenText, NewListen, PlayEvent, PlayId, split_listen_at};
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::{ListenInsert, PlayHeader, PlayRefusal, Store, StoreError};
+use chorus_store::{ListenInsert, PlayHeader, PlayRefusal, Store, StoreError, TrackListenFacts};
 use thiserror::Error;
 use tokio::sync::{Notify, mpsc};
 use tracing::{debug, info, warn};
@@ -225,6 +225,21 @@ impl Scrobbles {
         Ok(self.store.track_listen_facts(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?.text)
     }
 
+    /// What a listen of `track` says: the library's names, or, for a guest, the names the song was found
+    /// under (design/GUESTS.md). A song the guest never reached is an unknown one.
+    async fn facts_for(&self, user: UserId, track: TrackId) -> Result<TrackListenFacts, ScrobbleError> {
+        let unknown = || ScrobbleError::UnknownTrack(track.raw());
+        let mut facts = self.store.track_listen_facts(track).await?.ok_or_else(unknown)?;
+        if self.store.user_by_id(user).await?.is_some_and(|u| u.standing.is_guest()) {
+            let mut reached = self.store.guest_tracks(user, &[facts.recording]).await?;
+            let song = reached.remove(&facts.recording).ok_or_else(unknown)?.song;
+            let mut text = ListenText::new(&song.artist, &song.title, song.album.as_deref()).map_err(|_| unknown())?;
+            text.duration = song.duration_ms.map(DurationMs);
+            facts.text = text;
+        }
+        Ok(facts)
+    }
+
     /// Our clients' raw events for one play of `track`, from `device`. Resent events are
     /// ignored; when the play crosses the listen rule (again, for a looped track), the new
     /// listens are stored in the same transaction, stamped from the play's start.
@@ -236,7 +251,7 @@ impl Scrobbles {
         track: TrackId,
         events: &[PlayEvent],
     ) -> Result<PlayResult, ScrobbleError> {
-        let facts = self.store.track_listen_facts(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
+        let facts = self.facts_for(user, track).await?;
         let header = PlayHeader { user, device, play, track, duration: facts.text.duration };
         let mut tx = self.store.write().await?;
         let progress = match tx.append_play_events(&header, events).await? {

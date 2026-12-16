@@ -31,7 +31,7 @@ use crate::guests::{guest, within_reach};
 use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::song::Songs;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open};
+use crate::{ApiError, ApiState, ErrorBody, Open};
 
 fn internal(e: &ScrobbleError) -> ApiError {
     warn!(error = %e, "likes/deletes failed");
@@ -150,7 +150,7 @@ pub async fn delete(
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = ListenDeleted), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete_listen(
-    auth: Authed<ScrobbleScope>,
+    auth: Open<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
     Path(id): Path<ListenUid>,
 ) -> Result<Json<ListenDeleted>, ApiError> {

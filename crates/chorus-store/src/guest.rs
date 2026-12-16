@@ -35,7 +35,7 @@ pub struct GuestTrack {
 }
 
 impl Store {
-    /// Those of `recordings` that `user` reached and that still stream.
+    /// Those of `recordings` that `user`, a guest, reached and that still stream. Nothing for a member.
     pub async fn guest_tracks(
         &self,
         user: UserId,
@@ -47,6 +47,7 @@ impl Store {
             r#"SELECT g.recording_id AS "id!: i64", g.title, g.artist, g.album, g.year, g.duration_ms, g.provider, g.picture,
                       rec.uuid AS "recording!: String", t.uuid AS "track!: String", rl.uuid AS "release!: String"
                FROM json_each(?2) j JOIN guest_song g ON g.recording_id = j.value AND g.user_id = ?1
+               JOIN user u ON u.id = g.user_id AND u.guest = 1
                JOIN recording rec ON rec.id = g.recording_id
                JOIN track t ON t.id = (SELECT c.track_id FROM copy c
                                        WHERE c.recording_id = g.recording_id AND c.playable = 1 AND c.track_id IS NOT NULL
