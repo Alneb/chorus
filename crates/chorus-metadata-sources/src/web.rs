@@ -74,7 +74,6 @@ impl Web {
     }
 
     pub fn parse<T: for<'de> serde::Deserialize<'de>>(&self, body: &str) -> Result<T, SourceError> {
-        serde_json::from_str(body)
-            .map_err(|e| self.failed(ProviderError::transient(format!("{}: unreadable answer: {e}", self.service))))
+        serde_json::from_str(body).map_err(|e| self.failed(http::unreadable(self.service, &e)))
     }
 }

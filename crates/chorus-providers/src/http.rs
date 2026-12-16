@@ -370,6 +370,14 @@ fn note_status(resp: &reqwest::Response, service: &str) {
     }
 }
 
+/// An answer that doesn't read. Not JSON (a maintenance page, a body cut short) passes; JSON of another
+/// shape is this one answer's fault and comes back the same, so it is permanent: taken for passing,
+/// one artist's answer had held up everybody behind it in the queue for days.
+pub fn unreadable(service: &str, e: &serde_json::Error) -> ProviderError {
+    let class = if e.is_data() { RetryClass::Permanent } else { RetryClass::Transient };
+    ProviderError::new(class, format!("{service}: unreadable answer: {e}"))
+}
+
 /// The wall clock as [`UnixMs`].
 pub fn now() -> UnixMs {
     let ms = std::time::SystemTime::now()

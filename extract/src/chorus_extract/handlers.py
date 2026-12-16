@@ -7,7 +7,10 @@ without auth, made on first use and kept, because building them costs more than 
 
 from __future__ import annotations
 
+import functools
+import json
 import platform
+import re
 import sys
 import threading
 import urllib.parse
@@ -31,10 +34,20 @@ from .protocol import (
 LOG = options.WarningLog()
 _local = threading.local()
 
-# Substrings of yt-dlp errors that mean "this thing is gone", not "yt-dlp is broken".
+# What yt-dlp's and ytmusicapi's errors mean, by their texts (lower case), asked in this order.
+# YouTube turns this address or session away: nothing is wrong with the song or with yt-dlp. First,
+# because the rate limit's text also reads like a missing video ("This content isn't available").
+REFUSED = (
+    "not a bot",
+    "rate-limited by youtube",
+    "isn't available, try again later",
+    "captcha",
+    "too many requests",
+)
+# This thing can't be had here, whoever asks and whenever: an answer, not a failure. An age check
+# reads "Sign in to confirm your age", which was once taken for the bot check and paused YouTube.
 GONE = (
     "drm protected",  # SoundCloud's label tracks: playable only in its own apps
-    "http error 404",
     "video unavailable",
     "this video is unavailable",
     "this video is not available",
@@ -43,18 +56,29 @@ GONE = (
     "this video has been terminated",
     "does not exist",
     "account associated with this video has been terminated",
+    "confirm your age",
+    "age-restricted",
+    "inappropriate for some users",
+    "members-only",
+    "join this channel",
+    "requires payment",
+    "in your country",
+    "live event will begin",
+    "premieres in",
 )
-# ... and "come back later" (rate limits, bot checks, network).
-LATER = (
-    "http error 429",
-    "too many requests",
-    "sign in to confirm",
+# The network, where no status says it.
+NETWORK = (
     "timed out",
     "connection reset",
+    "connection refused",
     "temporary failure in name resolution",
     "network is unreachable",
-    "unable to download api page",
 )
+# "HTTP Error 503: …" (yt-dlp) and "Server returned HTTP 503: …" (ytmusicapi).
+STATUS = re.compile(r"\bhttp(?: ?error)? (\d{3})\b")
+# Seconds a YouTube Music page may take: less than chorusd waits (10 s), so a worker is never held by
+# an answer nobody waits for (ytmusicapi's own limit is 30 s).
+YTMUSIC_TIMEOUT = 8
 
 
 def _ydl():
@@ -70,9 +94,13 @@ def _ydl():
 def _ytm():
     ytm = getattr(_local, "ytm", None)
     if ytm is None:
+        import requests
         from ytmusicapi import YTMusic
 
-        ytm = YTMusic()  # no auth: the owner has no YouTube Music account (DISCOVERY.md A7)
+        session = requests.Session()
+        session.request = functools.partial(session.request, timeout=YTMUSIC_TIMEOUT)
+        # No auth: the owner has no YouTube Music account (DISCOVERY.md A7).
+        ytm = YTMusic(requests_session=session)
         _local.ytm = ytm
     return ytm
 
@@ -88,24 +116,61 @@ def warm() -> None:
         print(f"warm-up: {type(e).__name__}: {e}"[:300], file=sys.stderr)
 
 
+def _chain(e: BaseException) -> list[BaseException]:
+    """`e` and what it wraps: yt-dlp keeps the cause in ``exc_info`` or ``cause``."""
+    out: list[BaseException] = []
+    todo: list[Any] = [e]
+    while todo and len(out) < 10:
+        x = todo.pop(0)
+        if not isinstance(x, BaseException) or any(x is o for o in out):
+            continue
+        out.append(x)
+        todo += [(getattr(x, "exc_info", None) or (None, None))[1], getattr(x, "cause", None), x.__cause__]
+    return out
+
+
+def _text(e: BaseException) -> str:
+    return str(e).lower().replace("\u2019", "'")
+
+
+def refused(e: BaseException) -> bool:
+    """YouTube turned this session away (its bot check, its rate limit)."""
+    return any(s in _text(e) for s in REFUSED)
+
+
+def _network(e: BaseException) -> bool:
+    """The service wasn't reached, or answered something that isn't its API (a block page)."""
+    kinds: tuple[type[BaseException], ...] = (TimeoutError, ConnectionError, json.JSONDecodeError)
+    try:  # without importing them at module load
+        import requests
+        from yt_dlp.networking.exceptions import TransportError
+
+        kinds += (requests.ConnectionError, requests.Timeout, TransportError)
+    except ImportError:  # pragma: no cover - both are pinned dependencies
+        pass
+    return isinstance(e, kinds)
+
+
 def classify(e: BaseException) -> ProtocolError:
     """A provider-side exception as a protocol error with its class."""
     if isinstance(e, ProtocolError):
         return e
-    text = str(e).lower()
+    text, said = _text(e), str(e)[:300]
+    if refused(e):
+        return ProtocolError("unavailable", said)
     if any(s in text for s in GONE):
-        return ProtocolError("not_found", str(e)[:300])
-    if any(s in text for s in LATER) or isinstance(e, (TimeoutError, ConnectionError)):
-        return ProtocolError("unavailable", str(e)[:300])
-    try:  # requests' errors, without importing requests at module load
-        import requests
-
-        if isinstance(e, (requests.ConnectionError, requests.Timeout)):
-            return ProtocolError("unavailable", str(e)[:300])
-    except ImportError:  # pragma: no cover - requests is a pinned dependency
-        pass
+        return ProtocolError("not_found", said)
+    if status := STATUS.search(text):
+        code = int(status[1])
+        if code in (404, 410):
+            return ProtocolError("not_found", said)
+        if code in (408, 429) or code >= 500:
+            return ProtocolError("unavailable", said)
+        # 400, 401, 403: it no longer takes what yt-dlp sends, which is breakage.
+    elif any(s in text for s in NETWORK) or any(_network(x) for x in _chain(e)):
+        return ProtocolError("unavailable", said)
     # Anything else (a KeyError from a changed page, an ExtractorError…) smells like breakage.
-    return ProtocolError("extractor", f"{type(e).__name__}: {str(e)[:300]}")
+    return ProtocolError("extractor", f"{type(e).__name__}: {said}")
 
 
 def _pkg(name: str) -> str | None:
@@ -205,23 +270,42 @@ def _expiry(url: str) -> int | None:
         return None
 
 
+def _has_audio(info: dict[str, Any]) -> bool:
+    """Whether the answer has a format that is only sound (chorus's, or any at all)."""
+    fmt = (info.get("requested_formats") or [info])[0]
+    return bool(fmt.get("url")) and fmt.get("vcodec") in (None, "none")
+
+
 def _video(url: str) -> dict[str, Any]:
     """A video's page through yt-dlp: the light way first (``options.light_youtube_args``), then
-    yt-dlp's own default for what that can't play. Not after a bot check or a rate limit: YouTube is
-    turning this address away, and asking six more times makes it worse."""
+    yt-dlp's own default for what that can't play, or answers only with a picture. Not after a bot
+    check, a rate limit or a dead network: asking six more times makes those worse.
+
+    A session YouTube turned away is thrown out: it goes by the visitor it once gave us, and this
+    thread would go on being that visitor until the process ended."""
     ydl = _ydl()
     saved = ydl.params.get("extractor_args")
     ydl.params["extractor_args"] = {**(saved or {}), "youtube": options.light_youtube_args()}
     try:
-        return ydl.extract_info(url, download=False) or {}
+        info = ydl.extract_info(url, download=False) or {}
+        if _has_audio(info):
+            return info
+        print("the light way has no audio of its own, trying yt-dlp's default", file=sys.stderr)
     except Exception as e:  # noqa: BLE001 - the second try reports what is really wrong
         if classify(e).cls == "unavailable":
+            if refused(e):
+                _local.ydl = None
             raise
         print(f"the light way failed, trying yt-dlp's default: {e}"[:300], file=sys.stderr)
     finally:
         ydl.params["extractor_args"] = saved or {}
     LOG.start()  # the first try's lines say nothing about this answer
-    return ydl.extract_info(url, download=False) or {}
+    try:
+        return ydl.extract_info(url, download=False) or {}
+    except Exception as e:  # noqa: BLE001 - only looked at
+        if refused(e):
+            _local.ydl = None
+        raise
 
 
 def resolve(r: Resolve) -> dict[str, Any]:

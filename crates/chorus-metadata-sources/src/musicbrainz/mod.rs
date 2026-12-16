@@ -24,7 +24,13 @@
 //!   [`OVERLOADED`] (or the wait it named). A `Retry-After` longer than
 //!   [`MAX_INLINE_WAIT`] is not waited out inside the call (that would hold the gate and the
 //!   sweep): the client answers `RateLimited` and refuses further calls locally until then,
-//!   clamped to [`MAX_RETRY_AFTER`] so a nonsense header can't stop lookups for days.
+//!   clamped to [`MAX_RETRY_AFTER`] so a nonsense header can't stop lookups for days;
+//! * a 503 of the **shared** limit (`x-ratelimit-zone: global` or `search`) says nothing about us: all
+//!   of MusicBrainz's users together spent the allowance of that moment. It is renewed every 2 s, and
+//!   for days a third to a half of all requests were refused, always in the same part of those 2 s
+//!   (measured 2026-12-16). So the request is sent again up to [`SHARED_RETRIES`] times, each wait a
+//!   little longer than the last ([`SHIFT`]) so that they don't all meet the same part; giving up after
+//!   three had ended nearly every pass after a few songs.
 //!
 //! **Why not the `musicbrainz_rs` crate** (MIT, maintained by Alistral's author): it brings its
 //! own HTTP stack (`api_bindium`) and global client configuration, while every provider here
@@ -58,6 +64,11 @@ pub const MIN_INTERVAL: Duration = Duration::from_millis(1100);
 const OVERLOADED: Duration = Duration::from_secs(120);
 /// Retries of a 503 (rate limited or overloaded) before the call is reported transient.
 pub const MAX_RETRIES: u32 = 3;
+/// The same when the limit all clients share was reached (module docs).
+pub const SHARED_RETRIES: u32 = 10;
+/// Added to the wait once more per retry of the shared limit, starting over after [`SHIFTS`].
+const SHIFT: Duration = Duration::from_millis(300);
+const SHIFTS: u32 = 4;
 /// The longest `Retry-After` waited out inside a call (holding the one-at-a-time gate).
 pub const MAX_INLINE_WAIT: Duration = Duration::from_secs(60);
 /// The longest `Retry-After` honoured at all; longer values are clamped to it (and logged).
@@ -222,7 +233,11 @@ impl MusicBrainz {
                     req = self.http.get(to);
                 }
                 300..=399 => return Err(http::redirected(SERVICE, status)),
-                503 if attempt < MAX_RETRIES => {
+                503 if is_shared(&headers) && attempt < SHARED_RETRIES => {
+                    tokio::time::sleep(self.interval.min(SHIFT) * (attempt % SHIFTS)).await;
+                    attempt += 1;
+                }
+                503 if !is_shared(&headers) && attempt < MAX_RETRIES => {
                     attempt += 1;
                     // Retry-After if given, else the interval doubled per attempt.
                     let at = now();
@@ -236,7 +251,8 @@ impl MusicBrainz {
                 }
                 503 => {
                     let at = now();
-                    return Err(self.block(at, asked_wait(&headers, at).unwrap_or(OVERLOADED)));
+                    // The second it asks for is per request; this many refused ones want a pause.
+                    return Err(self.block(at, asked_wait(&headers, at).unwrap_or_default().max(OVERLOADED)));
                 }
                 _ => {
                     let at = now();
@@ -281,6 +297,11 @@ impl MusicBrainz {
     }
 }
 
+/// Whether a 503 is about the limit all of MusicBrainz's clients share, not about this one (module docs).
+fn is_shared(headers: &reqwest::header::HeaderMap) -> bool {
+    headers.get("x-ratelimit-zone").is_some_and(|zone| zone == "global" || zone == "search")
+}
+
 /// How long `Retry-After` asks to wait, from `at`.
 fn asked_wait(headers: &reqwest::header::HeaderMap, at: UnixMs) -> Option<Duration> {
     retry_after(headers, at).and_then(|t| u64::try_from(t.0 - at.0).ok()).map(Duration::from_millis)
@@ -297,7 +318,7 @@ fn phrase(s: &str) -> String {
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(body: &str) -> Result<T, ProviderError> {
-    serde_json::from_str(body).map_err(|e| ProviderError::transient(format!("{SERVICE}: unreadable answer: {e}")))
+    serde_json::from_str(body).map_err(|e| http::unreadable(SERVICE, &e))
 }
 
 fn error_text(body: &str) -> String {

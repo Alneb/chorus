@@ -120,6 +120,36 @@ class Classify(unittest.TestCase):
         gone = handlers.classify(Exception("ERROR: [youtube] x: This video is unavailable"))
         self.assertEqual(gone.cls, "not_found", "a deleted video is no breakage")
 
+    def test_what_youtube_says_is_told_apart(self):
+        """yt-dlp 2026.12.6's own texts: each was, or could be, taken for another."""
+        hint = "Use --cookies-from-browser or --cookies for the authentication"
+        for text, cls in [
+            (f"ERROR: [youtube] x: Sign in to confirm you\u2019re not a bot. {hint}", "unavailable"),
+            (f"ERROR: [youtube] x: Sign in to confirm your age. {hint}", "not_found"),
+            (
+                "ERROR: [youtube] x: Video unavailable. This content isn't available, try again later. The current "
+                "session has been rate-limited by YouTube for up to an hour.",
+                "unavailable",
+            ),
+            ("ERROR: [youtube] x: The uploader has not made this video available in your country", "not_found"),
+            ("Unable to download API page: HTTP Error 400: Bad Request (caused by <HTTPError 400>)", "extractor"),
+            ("Unable to download API page: HTTP Error 503: Service Unavailable", "unavailable"),
+            ("Server returned HTTP 502: Bad Gateway.\n", "unavailable"),
+            ("Server returned HTTP 404: Not Found.\n", "not_found"),
+        ]:
+            self.assertEqual(handlers.classify(Exception(text)).cls, cls, text)
+
+    def test_the_cause_is_looked_at(self):
+        class Wrapped(Exception):
+            cause = TimeoutError()
+
+        outer = Exception("Unable to download webpage")
+        outer.exc_info = (Wrapped, Wrapped("inner"), None)
+        self.assertEqual(handlers.classify(outer).cls, "unavailable")
+        with self.assertRaises(ValueError) as page:
+            json.loads("<html>")
+        self.assertEqual(handlers.classify(page.exception).cls, "unavailable", "a block page is no breakage")
+
 
 class LightFirst(unittest.TestCase):
     """A video is asked the light way, then yt-dlp's own, unless YouTube turned us away."""
@@ -162,6 +192,20 @@ class LightFirst(unittest.TestCase):
         refused = Exception("Sign in to confirm you’re not a bot")
         answer, asked, light = self.ask(refused)
         self.assertEqual((answer, asked), (refused, [light]))
+
+    def test_a_session_turned_away_is_not_used_again(self):
+        handlers._local.ydl = "the visitor YouTube refuses"
+        self.ask(Exception("Sign in to confirm you\u2019re not a bot"))
+        self.assertIsNone(handlers._local.ydl)
+        handlers._local.ydl = "kept"
+        self.ask({"url": "u"})
+        self.assertEqual(handlers._local.ydl, "kept")
+        handlers._local.ydl = None
+
+    def test_a_film_is_no_song(self):
+        film = {"url": "v", "vcodec": "avc1"}
+        answer, asked, light = self.ask(film, {"url": "u", "vcodec": "none"})
+        self.assertEqual((answer["url"], asked), ("u", [light, {}]))
 
 
 class Loop(unittest.TestCase):

@@ -123,6 +123,53 @@ async fn neighbours_by_shared_songs_are_kept_by_their_musicbrainz_id() {
     );
 }
 
+/// Similar artists whose answer for Burial doesn't read, now or ever.
+struct Unreadable(AtomicU32);
+
+impl MetadataSource for Unreadable {
+    fn source(&self) -> Source {
+        Source::ListenBrainz
+    }
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { kinds: &[RecordKind::Artist], by_isrc: false, by_barcode: false, text_search: false }
+    }
+    fn by_id(&self, r: &RecordRef) -> impl Future<Output = Answer<Option<Record>>> + Send {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        let bad = SourceError {
+            origin: Source::ListenBrainz,
+            class: chorus_domain::retry::RetryClass::Permanent,
+            message: "invalid type: null".into(),
+        };
+        std::future::ready(if r.external_id() == BURIAL { Err(bad) } else { Ok(None) })
+    }
+    fn decode(&self, _: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        unreachable!("not read back here")
+    }
+    fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Answer<Vec<Record>>> + Send {
+        ready(Vec::new())
+    }
+}
+
+/// 2026-12-16: one artist's answer had stopped 213 passes, with every artist after it unasked.
+#[tokio::test]
+async fn an_unreadable_answer_does_not_hold_up_the_others() {
+    let (store, _dir) = store().await;
+    for (n, (title, artist)) in [("Archangel", BURIAL), ("Samurai", KODE9)].into_iter().enumerate() {
+        let mut f = file(&format!("Sync/{n}.opus"), title, 1, Codec::Opus);
+        for a in f.tags.artists.iter_mut().chain(&mut f.tags.album_artists) {
+            artist.clone_into(&mut a.name);
+            a.mbid = Some(Mbid::parse(artist).unwrap());
+        }
+        add_file(&store, &f).await;
+    }
+    let source = Arc::new(Unreadable(AtomicU32::new(0)));
+    let metadata = Metadata::new(store.clone(), vec![source.clone()]);
+    let first = metadata.neighbours_pass(10).await.unwrap();
+    assert_eq!((first.asked, first.stopped), (2, None), "both are asked about");
+    metadata.neighbours_pass(10).await.unwrap();
+    assert_eq!(source.0.load(Ordering::Relaxed), 3, "the unreadable one is left alone for a month");
+}
+
 #[tokio::test]
 async fn an_artist_without_a_spotify_page_has_no_such_neighbours() {
     let (edges, answered, asked) = run(false).await;

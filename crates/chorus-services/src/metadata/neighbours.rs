@@ -87,6 +87,19 @@ impl Metadata {
         Ok(!found.near.is_empty())
     }
 
+    /// Keep that `source` names nobody near `artist`, so it isn't asked again for a month.
+    async fn keep_none(&self, source: Source, artist: Mbid<Artist>) -> Result<(), MetadataError> {
+        let Ok(reference) = RecordRef::new(source, RecordKind::Artist, artist.to_string()) else { return Ok(()) };
+        let mut none = SharedSongs::default().record(reference);
+        if source == Source::ListenBrainz {
+            "[]".clone_into(&mut none.payload); // its answer is a list
+        }
+        let mut tx = self.store.write().await?;
+        tx.put_record(&none).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// One artist's neighbours by shared songs, in MusicBrainz ids; none when its MusicBrainz record
     /// has no Spotify page or the catalogue doesn't have it.
     async fn shared_songs(
@@ -135,10 +148,12 @@ impl Metadata {
             report.asked += 1;
             match ask(artist).await {
                 Ok(found) => report.answered += u32::from(found),
+                // This artist's answer is no use and stays so: kept as "nobody", and on to the next.
+                Err(MetadataError::Source(e)) if e.class == RetryClass::Permanent => {
+                    warn!(error = %e, %artist, %source, "neighbours refused; kept as none");
+                    self.keep_none(source, artist).await?;
+                }
                 Err(MetadataError::Source(e)) => {
-                    if e.class == RetryClass::Permanent {
-                        warn!(error = %e, %artist, %source, "neighbours refused");
-                    }
                     report.stopped = Some(e.message);
                     break;
                 }

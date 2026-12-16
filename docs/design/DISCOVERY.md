@@ -271,7 +271,7 @@ pub trait StreamProvider: Send + Sync {
 
 | Provider | Search | Resolve | Format served | Notes |
 |---|---|---|---|---|
-| YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process: first only as the clients its own list says need no JavaScript (`visionos` in December 2026; 2 requests, ~1 s), then its default for what those can't play (6 requests, p50 2.6 s with deno), never after a bot check (a URL cache until 10 min before expiry; the top song pre-resolved) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
+| YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process: first only as the clients its own list says need no JavaScript (`visionos` in December 2026; 2 requests, ~1 s), then its default for what those can't play (6 requests, p50 2.6 s with deno), never after a bot check or a rate limit, whose session is thrown away (an age check, by contrast, is the song's and pauses nothing) (a URL cache until 10 min before expiry; the top song pre-resolved) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
 | YouTube | yt-dlp `ytsearchN:`, the last tier only | same | Opus 251 | uploads that aren't on YouTube Music (rips, live sets); ranked below songs |
 | SoundCloud | its search API through yt-dlp's extractor in the sidecar (0.2–0.35 s warm, B2) | in-process (0.7–1.2 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
 | Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | native: the track page's `data-tralbum` (1.1 s); yt-dlp as the fallback | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |
@@ -310,7 +310,8 @@ Python environment" (research/13 §5).
    environment, read-only: the floor when nothing else works.
 2. **Check:** a daily job, and at once when the canary or the live health turns `Broken`. It asks
    PyPI's JSON API for the newest versions of `yt-dlp`, `yt-dlp-ejs` and `ytmusicapi`. yt-dlp's
-   nightly channel is never used.
+   nightly build is used only when the extractor is `Broken` and no newer stable set mends it (owner,
+   2026-12-16): it goes through the same steps, and the next stable release newer than it takes over.
 3. **Install:** download the wheels, **check each against the SHA-256 PyPI publishes** (a missing
    digest is a failed install, unlike the `yt-dlp` crate's optional check), and install into a
    new venv with `--no-deps` from a pinned constraints file (their dependencies are pinned in the

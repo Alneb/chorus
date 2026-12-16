@@ -17,7 +17,7 @@ use chorus_providers::extract::launch::{Launch, Sandbox, which};
 use chorus_providers::extract::protocol::{Search, SearchScope, SidecarProvider};
 use chorus_providers::extract::update::install::Installer;
 use chorus_providers::extract::update::layout::{EnvName, Layout};
-use chorus_providers::extract::update::pypi::{Package, Pypi, Sha256Hex};
+use chorus_providers::extract::update::pypi::{Channel, Package, Pypi, Sha256Hex};
 use chorus_providers::extract::update::state::{EnvState, MemoryState, Stage};
 use chorus_providers::extract::update::{Config, HoldChange, Outcome, UpdateAlert, UpdateError, Updater, set_hold};
 use chorus_providers::stream::BoxFuture;
@@ -29,6 +29,8 @@ type Catalogue = Arc<Mutex<HashMap<&'static str, (String, Vec<u8>, Option<String
 #[derive(Clone)]
 struct Fake {
     catalogue: Catalogue,
+    /// yt-dlp's newest nightly, beside its stable release.
+    nightly: Arc<Mutex<Option<String>>>,
     base: String,
 }
 
@@ -36,8 +38,20 @@ async fn project(State(f): State<Fake>, UrlPath(name): UrlPath<String>) -> axum:
     let cat = f.catalogue.lock().unwrap();
     let Some((version, _, digest)) = cat.get(name.as_str()) else { return StatusCode::NOT_FOUND.into_response() };
     let file = format!("{}-{version}-py3-none-any.whl", name.replace('-', "_"));
+    let night = f.nightly.lock().unwrap().clone().filter(|_| name == "yt-dlp");
+    let nightly: serde_json::Map<String, serde_json::Value> = night
+        .map(|v| {
+            let wheel = json!([{
+                "filename": format!("yt_dlp-{v}-py3-none-any.whl"), "url": format!("{}/files/{name}", f.base),
+                "packagetype": "bdist_wheel", "digests": {"sha256": digest.clone().unwrap_or_default()},
+            }]);
+            (v, wheel)
+        })
+        .into_iter()
+        .collect();
     axum::Json(json!({
         "info": {"version": version},
+        "releases": nightly,
         "urls": [
             {"filename": format!("{name}-{version}.tar.gz"), "url": "x", "packagetype": "sdist", "digests": {}},
             {"filename": file, "url": format!("{}/files/{name}", f.base), "packagetype": "bdist_wheel",
@@ -55,7 +69,7 @@ async fn file(State(f): State<Fake>, UrlPath(name): UrlPath<String>) -> axum::re
 async fn fake_pypi() -> Fake {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let f = Fake { catalogue: Arc::default(), base };
+    let f = Fake { catalogue: Arc::default(), nightly: Arc::default(), base };
     let app = axum::Router::new()
         .route("/pypi/{name}/json", axum::routing::get(project))
         .route("/files/{name}", axum::routing::get(file))
@@ -209,6 +223,32 @@ async fn a_new_set_is_verified_canaried_swapped_watched_and_rolled_back_when_it_
     assert_eq!(r.updater.update_now().await.unwrap(), Outcome::KnownBad(v2));
 }
 
+/// YouTube changed and no stable release mends it yet: last night's build does, until a newer stable one.
+#[tokio::test]
+async fn a_broken_extractor_takes_the_nightly_until_the_next_stable_release() {
+    let r = rig().await;
+    r.pypi.publish("2026.12.6");
+    *r.pypi.nightly.lock().unwrap() = Some("2026.12.14.235905.dev0".into());
+    let stable = name("2026.12.6-1.12.4-0.9.0");
+    let swapped = r.updater.update_now().await.unwrap();
+    assert_eq!(swapped, Outcome::Swapped { from: None, to: stable.clone() }, "a working one takes stable releases");
+    assert_eq!(r.updater.update_now().await.unwrap(), Outcome::UpToDate(stable.clone()));
+
+    std::fs::write(r.layout.env(&stable).join("mode"), "broken").unwrap();
+    r.extractor.relaunch(r.extractor.launch()).await;
+    for _ in 0..3 {
+        search(&r.extractor).await;
+    }
+    let nightly = name("2026.12.14.235905.dev0-1.12.4-0.9.0");
+    let mended = r.updater.update_now().await.unwrap();
+    assert_eq!(mended, Outcome::Swapped { from: Some(stable), to: nightly.clone() });
+    assert_eq!(r.updater.update_now().await.unwrap(), Outcome::UpToDate(nightly), "not back to the broken one");
+    r.pypi.publish("2026.12.16");
+    assert!(
+        matches!(r.updater.update_now().await.unwrap(), Outcome::Swapped { to, .. } if to.as_str().starts_with("2026.12.16-"))
+    );
+}
+
 #[tokio::test]
 async fn a_failed_canary_keeps_the_running_set_and_alerts() {
     let r = rig().await;
@@ -243,7 +283,7 @@ async fn a_wrong_or_missing_digest_installs_nothing() {
     r.pypi.catalogue.lock().unwrap().get_mut("ytmusicapi").unwrap().2 = None;
     assert!(matches!(r.updater.update_now().await, Err(UpdateError::Verify(_))));
     assert!(!r.layout.envs().exists() || std::fs::read_dir(r.layout.envs()).unwrap().next().is_none());
-    let latest = Pypi::new(reqwest::Client::new(), &r.pypi.base).latest(Package::YtDlp).await.unwrap();
+    let latest = Pypi::new(reqwest::Client::new(), &r.pypi.base).latest(Package::YtDlp, Channel::Stable).await.unwrap();
     assert_eq!(latest.version.as_str(), "2026.12.6");
     assert!(latest.filename.ends_with("-py3-none-any.whl"), "the wheel, not the sdist");
 }

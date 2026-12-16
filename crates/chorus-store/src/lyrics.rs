@@ -292,13 +292,14 @@ impl Store {
         let ids = sqlx::query_scalar!(
             r#"SELECT r.id AS "id!: i64" FROM recording r
                WHERE r.hidden = 0
-                 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.status = 'present')
+                 AND r.duration_ms > 0
+                 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.playable = 1)
                  AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id
                                  AND (l.sync <> 'none'
                                       OR (length(l.body) < 64 AND lower(l.body) LIKE '%instrumental%')))
                  AND NOT EXISTS (SELECT 1 FROM lyrics_lookup k WHERE k.recording_id = r.id AND k.source = ?1
                                  AND k.looked_up_at >= ?2)
-               ORDER BY EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id), r.id LIMIT ?3"#,
+               ORDER BY r.owned DESC, EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id), r.id LIMIT ?3"#,
             src,
             before,
             limit
