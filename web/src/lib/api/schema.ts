@@ -5680,6 +5680,8 @@ export interface components {
         /** @description Create a user (admin). */
         NewUser: {
             admin?: boolean;
+            /** @description A guest from the start (they never see the library); not together with `admin`. */
+            guest?: boolean;
             name: string;
             /** @description Optional first password (mode `local`); without one the user signs in another way. */
             password?: string | null;
@@ -9543,7 +9545,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserDto"];
                 };
             };
-            /** @description a blank name, a name with `@` or `/`, or a password too short or long */
+            /** @description a blank name, a name with `@` or `/`, a password too short or long, or a guest who administers */
             400: {
                 headers: {
                     [name: string]: unknown;

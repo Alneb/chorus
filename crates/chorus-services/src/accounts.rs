@@ -75,9 +75,18 @@ impl Accounts<'_> {
 
     /// Create a user, with a first password hash when given, in one transaction (a refused name
     /// creates nothing). A taken name is a unique violation ([`crate::ServiceError::is_unique_violation`]).
-    pub async fn create_user(&self, name: &UserName, is_admin: bool, phc: Option<&str>) -> Result<Id<User>> {
+    pub async fn create_user(
+        &self,
+        name: &UserName,
+        is_admin: bool,
+        guest: bool,
+        phc: Option<&str>,
+    ) -> Result<Id<User>> {
         write(self.store, async |tx| {
             let id = tx.create_user(name, is_admin).await?;
+            if guest {
+                tx.set_guest(id, true).await?;
+            }
             if let Some(phc) = phc {
                 tx.set_password_hash(id, Some(phc)).await?;
             }

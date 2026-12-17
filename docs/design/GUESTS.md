@@ -63,8 +63,8 @@ Search. An artist's name leads to their page by name; songs and albums of the li
 Menus leave out whatever the server would refuse. Saving means a playlist or a love; "Download" is
 hidden on the web, and in the app keeps a song on the phone, as for anybody.
 
-An admin makes a guest on the Server page, under People, in the menu of the person: the account must
-exist first, and can't be an administrator's or that of somebody who may tidy the library.
+An admin makes a guest on the Server page, under People: while adding the person, or later in
+their menu. Administrators and people who may tidy the library can't be guests.
 
 The apps' own copy of the library (client-core's mirror) leaves out every kind the server refuses, so
 a guest's phone holds only what is theirs.

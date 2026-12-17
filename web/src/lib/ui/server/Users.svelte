@@ -13,6 +13,7 @@
   let users: User[] = $state.raw([]);
   let name = $state("");
   let password = $state("");
+  let guest = $state(false);
   /** Whose password is being typed. */
   let changing: User["id"] | undefined = $state();
   let next = $state("");
@@ -22,8 +23,9 @@
 
   async function add(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password } }));
+    must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password, guest } }));
     name = password = "";
+    guest = false;
     await load();
   }
 
@@ -97,6 +99,7 @@
     <form onsubmit={(e) => { notices.attempt(add(e)); }}>
       <input class="field" aria-label="Name of a new person" placeholder="Name" autocomplete="off" bind:value={name} />
       <input class="field" type="password" aria-label="Their password" placeholder="Password" autocomplete="new-password" bind:value={password} />
+      <label class="choice"><input type="checkbox" bind:checked={guest} />A guest: they search, play and keep their own lists, and never see the library</label>
       <button type="submit" class="quiet" disabled={name.trim() === ""}>Add a person</button>
     </form>
   </Load>

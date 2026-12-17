@@ -1512,7 +1512,7 @@
             }
           },
           "400": {
-            "description": "a blank name, a name with `@` or `/`, or a password too short or long",
+            "description": "a blank name, a name with `@` or `/`, a password too short or long, or a guest who administers",
             "content": {
               "application/json": {
                 "schema": {
@@ -21529,6 +21529,10 @@
         "properties": {
           "admin": {
             "type": "boolean"
+          },
+          "guest": {
+            "type": "boolean",
+            "description": "A guest from the start (they never see the library); not together with `admin`."
           },
           "name": {
             "type": "string"

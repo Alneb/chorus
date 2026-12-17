@@ -401,7 +401,7 @@ pub async fn users(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) ->
 /// Create a user, optionally with a first password.
 #[utoipa::path(post, operation_id = "admin_create_user", path = "/api/admin/users", tag = "admin", request_body = NewUser,
     security(("device_key" = ["admin"]), ("session" = [])),
-    responses((status = 201, body = UserDto), (status = 400, body = ErrorBody, description = "a blank name, a name with `@` or `/`, or a password too short or long"),
+    responses((status = 201, body = UserDto), (status = 400, body = ErrorBody, description = "a blank name, a name with `@` or `/`, a password too short or long, or a guest who administers"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "the name is taken")))]
 pub async fn create_user(
@@ -415,12 +415,12 @@ pub async fn create_user(
         Some(p) => Some(hash(p).await?),
         None => None,
     };
-    let id = match state.svc().accounts().create_user(&name, body.admin, phc.as_deref()).await {
+    let id = match state.svc().accounts().create_user(&name, body.admin, body.guest, phc.as_deref()).await {
         Ok(id) => id,
         Err(e) if e.is_unique_violation() => return Err(ApiError::Conflict(format!("a user named `{name}` exists"))),
         Err(e) => return Err(service_err(e)),
     };
-    info!(admin = %auth.principal.user().name, user = %name, is_admin = body.admin, "user created");
+    info!(admin = %auth.principal.user().name, user = %name, is_admin = body.admin, guest = body.guest, "user created");
     let uid = state.svc().accounts().user_by_id(id).await.map_err(service_err)?.ok_or(ApiError::Internal)?.uid;
     let dto = UserDto {
         id: uid,
@@ -428,7 +428,7 @@ pub async fn create_user(
         name: name.to_string(),
         admin: body.admin,
         curator: false,
-        guest: false,
+        guest: body.guest,
         has_password: phc.is_some(),
         devices: 0,
         created_at: UnixMs(crate::now_ms()),

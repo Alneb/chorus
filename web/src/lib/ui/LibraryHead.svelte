@@ -38,7 +38,9 @@
     display: none;
   }
   @media (max-width: 720px) {
+    /* The buttons go below a title they leave no room for. */
     header {
+      flex-wrap: wrap;
       padding: 22px 18px 12px;
     }
     h1 {

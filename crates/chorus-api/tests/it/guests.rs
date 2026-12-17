@@ -121,6 +121,17 @@ async fn a_member_becomes_a_guest_and_back_and_never_with_rights_over_the_librar
     assert_eq!(call(&admin, "PUT", &me, Some(json!({"guest": true}))).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(call(&admin, "PUT", &at("guest"), Some(json!({"guest": false}))).await.0, StatusCode::NO_CONTENT);
     assert_eq!(call(&theirs, "GET", "/api/library/albums", None).await.0, StatusCode::OK);
+
+    let new = |name: &str, admin: bool| Some(json!({"name": name, "guest": true, "admin": admin}));
+    let (status, made) = call(&admin, "POST", "/api/admin/users", new("visitor", false)).await;
+    assert_eq!((status, &made["guest"]), (StatusCode::CREATED, &json!(true)));
+    let (_, all) = call(&admin, "GET", "/api/admin/users", None).await;
+    let names = |u: &Value| (u["name"].as_str().unwrap().to_owned(), u["guest"].as_bool().unwrap());
+    let all: Vec<_> = all.as_array().unwrap().iter().map(names).collect();
+    assert!(all.contains(&("visitor".to_owned(), true)), "{all:?}");
+    assert_eq!(call(&admin, "POST", "/api/admin/users", new("both", true)).await.0, StatusCode::BAD_REQUEST);
+    let (_, all) = call(&admin, "GET", "/api/admin/users", None).await;
+    assert!(!all.to_string().contains("both"), "refused, so nobody was made: {all}");
 }
 
 /// The owner has the song, under the same names: to the guest it is the provider's stream like any

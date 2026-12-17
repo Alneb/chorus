@@ -57,6 +57,14 @@
     ]);
   }
 
+  /** One button where there is no room for two (a phone). */
+  function make(e: MouseEvent): void {
+    menu.open(e, [
+      { label: "New playlist…", icon: "list", act: () => { notices.attempt(newPlaylist()); } },
+      { label: "New folder…", icon: "folder", act: () => { notices.attempt(askFolder(at ?? null)); } },
+    ]);
+  }
+
   async function bringBack(source: string): Promise<void> {
     await restore(source);
     notices.say("It comes back with the next import of its folder.");
@@ -76,8 +84,9 @@
 
 <LibraryHead page="playlists" title={folders.find((f) => f.id === at)?.name}>
   <SortBy view="playlists" />
-  <button type="button" class="quiet" onclick={() => { notices.attempt(askFolder(at ?? null)); }}>New folder</button>
-  <button type="button" class="quiet" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" />New playlist</button>
+  <button type="button" class="quiet roomy" onclick={() => { notices.attempt(askFolder(at ?? null)); }}>New folder</button>
+  <button type="button" class="quiet roomy" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" />New playlist</button>
+  <button type="button" class="quiet narrow" aria-label="New playlist or folder" onclick={make}><Icon name="plus" />New</button>
 </LibraryHead>
 <Load {load} last={playlists.last}>
   {#snippet children(all)}
@@ -183,5 +192,16 @@
   li b {
     flex: 1;
     margin: 0;
+  }
+  .narrow {
+    display: none;
+  }
+  @media (max-width: 720px) {
+    .roomy {
+      display: none;
+    }
+    .narrow {
+      display: inline-flex;
+    }
   }
 </style>

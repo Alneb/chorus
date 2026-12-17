@@ -137,6 +137,9 @@ pub struct NewUser {
     pub name: String,
     #[serde(default)]
     pub admin: bool,
+    /// A guest from the start (they never see the library); not together with `admin`.
+    #[serde(default)]
+    pub guest: bool,
     /// Optional first password (mode `local`); without one the user signs in another way.
     #[serde(default)]
     pub password: Option<String>,
