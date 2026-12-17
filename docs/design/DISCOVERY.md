@@ -398,6 +398,8 @@ becomes rows, in one write transaction:
   /api/library/tracks/{id}/skips` gives them; client-core's player asks when a track is
   `streamed` and jumps by `skip::skip_target`, each part once per play (going back plays it). A
   skip to the end lands 0.5 s before it, so the track ends by itself and stays gapless.
+- **Apps get YouTube's streams by themselves where they can [G-450]:** CLIENT-LOOKUPS.md. The server then
+  resolves none ahead for them.
 - **Covers for lists from a source.** A list from MusicBrainz or the catalogue file has no provider
   picture: a MusicBrainz release group's front cover comes from the Cover Art Archive through the same
   signed `/cover/found` token (owner, 2026-12-14), a catalogue album or artist from the catalogue
@@ -1024,6 +1026,7 @@ https://music.youtube.com/watch?v=<video id>
 | `GET /api/discover/search` | merged search (SSE, or JSON at the deadline) |
 | `POST /api/discover/materialise` | body `{hit}` (a path would land in the logs): the row's track, to queue, like or playlist like any (scope `stream`) |
 | `GET /api/library/tracks/{id}/skips` | the parts of a streamed track that aren't music [G-256] (scope `stream`) |
+| `GET /api/library/tracks/{id}/look-up` | how an app asks YouTube for this track's stream by itself [G-450] (scope `stream`) |
 | `GET /api/discover/home` | Discover shelves with their whys |
 | `POST /api/discover/items/{id}/feedback` | `dismissed` / `not_interested` (scope `write`) |
 | `GET /api/discover/artists/{id}/related` | the graph, with sources |

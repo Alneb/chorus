@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
-use chorus_domain::quality::Quality;
+use chorus_domain::quality::{Quality, StreamFormat};
+use chorus_wire::library::TrackDto;
 use reqwest::StatusCode;
 use reqwest::header::{CONTENT_RANGE, ETAG};
 use thiserror::Error;
@@ -24,6 +25,7 @@ use super::{AHEAD, Kept, Offline, OfflineFile, OfflineView, Parts, Pin};
 use crate::api::{Admission, Failure};
 use crate::cover::Of;
 use crate::library::Library;
+use crate::lookup::Found;
 use crate::mirror::MirrorError;
 use crate::player::Snapshot;
 use crate::session::SyncView;
@@ -388,15 +390,52 @@ async fn download(
     let t = parts.api.track(track).await?;
     let skips = if t.streamed.is_some() { parts.api.track_skips(track).await.unwrap_or_default() } else { Vec::new() };
     let sound = crate::player::sound_of(&t);
-    let url = format!("{}{}", t.stream_url.ok_or(DownloadError::NoScope)?, wish(quality));
+    let url = format!("{}{}", t.stream_url.as_ref().ok_or(DownloadError::NoScope)?, wish(quality));
     let part = parts.files.part(track);
-    let bytes = fetch(parts, &url, &part).await?;
+    let bytes = match fetch_by_itself(parts, &t, quality, &part).await {
+        Some(bytes) => bytes,
+        None => fetch(parts, &url, &part).await?,
+    };
     std::fs::rename(&part, parts.files.path(track))?;
     // The song is kept without its cover too.
     if let Err(e) = parts.covers.file(Of::Edition(t.album_id)).await {
         debug!(%track, error = %e, "offline: no cover now");
     }
     Ok(OfflineFile { track, bytes, quality, pinned, duration_ms: t.duration_ms, skips, sound, used_at: 0 })
+}
+
+/// A streamed song from YouTube into `part`, when this app can get it by itself and `quality` takes it as it
+/// is (the server would send the same bytes). `None`: ask the server.
+async fn fetch_by_itself(parts: &Parts, t: &TrackDto, quality: Quality, part: &std::path::Path) -> Option<u64> {
+    let as_it_is = match quality.target() {
+        None => true,
+        Some((format, kbps)) => format == StreamFormat::Opus && kbps >= StreamFormat::Opus.default_kbps(),
+    };
+    let found = parts.look_ups.find(&parts.api, t.id, t.streamed.filter(|_| as_it_is)?).await?;
+    match write_whole(parts, &found, part).await {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            info!(track = %t.id, error = %e, "offline: YouTube broke off; asking the server for the song");
+            None
+        }
+    }
+}
+
+async fn write_whole(parts: &Parts, found: &Found, part: &std::path::Path) -> Result<u64, DownloadError> {
+    let mut file = std::fs::File::create(part)?;
+    let (mut got, mut fruitless) = (0, 0);
+    while got < found.bytes {
+        let before = got;
+        if let Some(mut resp) = parts.look_ups.open(found, got).await {
+            drain(&mut resp, &mut file, &mut got).await?;
+        }
+        fruitless = if got > before { 0 } else { fruitless + 1 };
+        if fruitless >= TRIES || got > found.bytes {
+            return Err(DownloadError::Cut);
+        }
+    }
+    file.sync_all()?;
+    Ok(got)
 }
 
 /// What tells one version of a file from another: its `ETag` and its whole length.

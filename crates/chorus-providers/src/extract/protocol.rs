@@ -314,6 +314,23 @@ pub struct Versions {
     pub yt_dlp_ejs: Option<String>,
     #[serde(default)]
     pub js_runtimes: Vec<String>,
+    /// What an app needs to ask YouTube by itself (docs/design/CLIENT-LOOKUPS.md).
+    #[serde(default)]
+    pub look_up_clients: Vec<LookUpClient>,
+}
+
+/// How yt-dlp introduces itself to YouTube where one plain request gets a stream's address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookUpClient {
+    /// YouTube's number for the client (the `X-YouTube-Client-Name` header).
+    pub name_id: u32,
+    /// The host that answers (`www.youtube.com`).
+    pub host: String,
+    /// InnerTube's `context` object, sent as it is.
+    pub context: serde_json::Value,
+    /// The request's `params`, for a client that wants one.
+    #[serde(default)]
+    pub params: Option<String>,
 }
 
 /// What the sidecar's workers are doing (the `ping` answer).

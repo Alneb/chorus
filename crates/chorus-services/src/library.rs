@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use chorus_auth::ServerKey;
 use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{Artist, Copy, Genre, Release, Track};
-use chorus_domain::id::{Id, Uid, UserId};
+use chorus_domain::id::{DeviceId, Id, Uid, UserId};
 use chorus_domain::shuffle::{self, Algorithm, Seed};
 use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
@@ -22,7 +22,7 @@ use crate::art::{self, ArtCache};
 use crate::discover::hits::{guest_song, open_hit};
 use crate::discover::{Ahead, Discover};
 use crate::error::{Result, ServiceError};
-use crate::playback::{self, Media, Planned, PlaybackError, StreamWish};
+use crate::playback::{self, LookUp, Media, Planned, PlaybackError, StreamWish};
 use crate::services::{Services, area, pass, write};
 use crate::transcode::{SourceKey, Transcoder};
 
@@ -66,17 +66,22 @@ impl Library<'_> {
         fn track_rows(ids: &[i64]) -> Vec<TrackRow>;
     }
 
-    /// Give a search hit a place in the library (DISCOVERY.md §6) and start resolving its stream:
-    /// it is about to be played, or at least wanted. Idempotent: the same hit is the same copy.
+    /// Give a search hit a place in the library (DISCOVERY.md §6) and start resolving its stream: it is
+    /// about to be played, or at least wanted. Not for an app that `looks_up` YouTube's by itself.
+    /// Idempotent: the same hit is the same copy.
     pub async fn materialise(
         &self,
         discover: &Discover,
         key: &ServerKey,
         hit: &str,
         now: UnixMs,
+        looks_up: bool,
     ) -> Result<Materialised> {
         let done = discover.materialise(self.store, key, hit, now).await?;
-        discover.prepare(vec![open_hit(key, hit, now)?.stream], Ahead::Playing);
+        let stream = open_hit(key, hit, now)?.stream;
+        if !(looks_up && stream.video().is_some()) {
+            discover.prepare(vec![stream], Ahead::Playing);
+        }
         Ok(done)
     }
 
@@ -89,6 +94,7 @@ impl Library<'_> {
         key: &ServerKey,
         hit: &str,
         now: UnixMs,
+        looks_up: bool,
         guest: UserId,
     ) -> Result<Materialised> {
         let song = guest_song(key, hit, now)?;
@@ -97,7 +103,7 @@ impl Library<'_> {
         if !known && self.store.guest_songs_since(guest, hour_ago).await? >= GUEST_SONGS_AN_HOUR {
             return Err(ServiceError::Conflict("many new songs in the last hour: try again in a while".into()));
         }
-        let done = self.materialise(discover, key, hit, now).await?;
+        let done = self.materialise(discover, key, hit, now, looks_up).await?;
         write(self.store, async |tx| tx.add_guest_song(guest, done.recording, &song).await).await?;
         Ok(done)
     }
@@ -117,6 +123,17 @@ impl Library<'_> {
             }
         }
         Ok(out)
+    }
+
+    /// How `user`'s app may get `track` by itself ([`playback::look_up`]).
+    pub async fn look_up(
+        &self,
+        discover: &Discover,
+        track: Id<Track>,
+        user: UserId,
+        device: Option<DeviceId>,
+    ) -> Result<Option<LookUp>> {
+        Ok(playback::look_up(self.store, discover, track, user, device).await?)
     }
 
     /// Plan the delivery of `track`: its best file for `user`, original or transcoded.

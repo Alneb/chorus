@@ -188,3 +188,10 @@ Weights, thresholds and "when not to ask" compared in [research/21](research/21-
 copied: [beets](https://github.com/beetbox/beets) (MIT), [MusicBrainz Picard](https://github.com/metabrainz/picard)
 (GPL-2.0-or-later), [Lidarr](https://github.com/Lidarr/Lidarr) (GPL-3.0), [Navidrome](https://github.com/navidrome/navidrome)
 (GPL-3.0). Taken from beets: an agreeing track list is an answer, an incomplete album never is.
+
+## Look-ups in the app (design/CLIENT-LOOKUPS.md)
+The description of YouTube's light clients is read at run time from [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense),
+whose request and advertisement wait the app's own follow. Read for what YouTube expects, no code copied:
+[NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0; the visitor name),
+[Metrolist](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0), [rustypipe](https://codeberg.org/ThetaDev/rustypipe) (GPL-3.0),
+ytdown (Apache-2.0/MIT), [YouTube.js](https://github.com/LuanRT/YouTube.js) (MIT).

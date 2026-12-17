@@ -33,6 +33,7 @@ use chorus_domain::title::{RecordingVersion, Title};
 
 use crate::extract::ExtractError;
 use crate::extract::protocol::Item;
+pub use crate::extract::protocol::LookUpClient;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -247,6 +248,14 @@ pub trait StreamProvider: Send + Sync + Debug {
     /// The URL [`Self::resolve`] gave for `r` stopped working: don't answer it again. Only a
     /// provider that remembers URLs has anything to forget.
     fn forget(&self, _r: &StreamRef) {}
+    /// The parts of `r` to skip, without resolving it.
+    fn skips<'a>(&'a self, _r: &'a StreamRef) -> BoxFuture<'a, Vec<chorus_domain::skip::SkipSegment>> {
+        Box::pin(async { Vec::new() })
+    }
+    /// How an app asks this provider for a stream by itself; empty when it can't.
+    fn look_up_clients(&self) -> Vec<LookUpClient> {
+        Vec::new()
+    }
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>>;
     fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>>;
     fn health(&self) -> BoxFuture<'_, ProviderHealth>;

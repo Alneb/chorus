@@ -130,6 +130,9 @@ pub struct Api {
     http: reqwest::Client,
     key: std::sync::Arc<Secret<String>>,
     gate: Option<Gate>,
+    /// This app gets its streams by itself just now ([`crate::lookup`]): the server is told, and resolves
+    /// none ahead.
+    looks_up: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// `?before=…&limit=…`, with only what is given.
@@ -161,13 +164,26 @@ impl Api {
             .default_headers(Gate::headers(gate.as_ref()))
             .build()
             .map_err(Failure::Unreachable)?;
-        Ok(Self { base, http, key: std::sync::Arc::new(Secret::new(key)), gate })
+        Ok(Self { base, http, key: std::sync::Arc::new(Secret::new(key)), gate, looks_up: std::sync::Arc::default() })
     }
 
     /// The login gate's header, for connections not made through this client (the event
     /// socket, the audio engine's streams).
     pub fn gate(&self) -> Option<&Gate> {
         self.gate.as_ref()
+    }
+
+    pub(crate) fn set_looks_up(&self, on: bool) {
+        self.looks_up.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// A request with the device's key.
+    fn asking(&self, method: Method, url: Url) -> reqwest::RequestBuilder {
+        let req = self.http.request(method, url).bearer_auth(self.key.expose());
+        if self.looks_up.load(std::sync::atomic::Ordering::Relaxed) {
+            return req.header(chorus_wire::library::LOOKS_UP_HEADER, "1");
+        }
+        req
     }
 
     pub fn server(&self) -> &Url {
@@ -210,7 +226,7 @@ impl Api {
         url: Url,
         body: Option<&B>,
     ) -> Result<Vec<u8>, Failure> {
-        let mut req = self.http.request(method, url).bearer_auth(self.key.expose());
+        let mut req = self.asking(method, url);
         if let Some(b) = body {
             req = req.json(b);
         }
@@ -273,7 +289,7 @@ impl Api {
         if url.origin() != self.base.origin() {
             return Err(Failure::BadUrl(path_and_query.to_owned()));
         }
-        let mut req = self.http.request(method, url).bearer_auth(self.key.expose());
+        let mut req = self.asking(method, url);
         if let Some(ct) = content_type {
             req = req.header(reqwest::header::CONTENT_TYPE, ct);
         }
@@ -621,6 +637,11 @@ impl Api {
     /// The parts of a streamed track that aren't the music (empty for files) [G-256].
     pub async fn track_skips(&self, id: TrackUid) -> Result<Vec<SkipDto>, Failure> {
         self.get(&format!("api/library/tracks/{id}/skips")).await
+    }
+
+    /// How to get a streamed track's audio from YouTube without the server [G-450].
+    pub async fn track_look_up(&self, id: TrackUid) -> Result<chorus_wire::library::LookUpDto, Failure> {
+        self.get(&format!("api/library/tracks/{id}/look-up")).await
     }
 
     /// How loud the song is along its length (empty for streams) [G-344].

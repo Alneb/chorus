@@ -347,11 +347,7 @@ impl<P: StreamProvider> Guarded<P> {
 
     /// What to skip in `r`. Never fails a resolve: no source, no video or no answer is nothing.
     async fn skips_of(&self, r: &StreamRef) -> Vec<SkipSegment> {
-        let video = match r {
-            StreamRef::YtMusic(v) | StreamRef::YouTube(v) => v,
-            StreamRef::SoundCloud(_) | StreamRef::Bandcamp(_) => return Vec::new(),
-        };
-        let Some(source) = &self.skips else { return Vec::new() };
+        let (Some(video), Some(source)) = (r.video(), &self.skips) else { return Vec::new() };
         match tokio::time::timeout(MAX_SKIPS_WAIT, source.segments(video)).await {
             Ok(Ok(segments)) => segments,
             Ok(Err(e)) => {
@@ -456,6 +452,24 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
 
     fn forget(&self, r: &StreamRef) {
         self.shared.urls.forget(r);
+    }
+
+    /// With the stream when it is resolved, or is being; else the skips' own source is all that is asked.
+    fn skips<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Vec<SkipSegment>> {
+        Box::pin(async move {
+            let urls = &self.shared.urls;
+            if let Some(hit) = urls.get(r, crate::http::now()) {
+                return hit.skips;
+            }
+            if urls.in_flight(r) {
+                return self.resolve(r).await.map(|res| res.skips).unwrap_or_default();
+            }
+            self.skips_of(r).await
+        })
+    }
+
+    fn look_up_clients(&self) -> Vec<super::LookUpClient> {
+        self.shared.inner.look_up_clients()
     }
 
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
@@ -677,6 +691,19 @@ mod tests {
         let first = g.resolve(r).await.unwrap();
         assert_eq!(g.resolve(r).await.unwrap(), first);
         (first.skips, source.calls.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    /// An app that gets the stream by itself asks for the skips alone: that must not resolve it here.
+    #[tokio::test(start_paused = true)]
+    async fn skips_are_given_without_resolving() {
+        let video = StreamRef::YouTube(chorus_domain::stream::VideoId::parse("4IJI6soiQhI").unwrap());
+        let seg = SkipSegment { start_ms: 0, end_ms: 9_000, kind: chorus_domain::skip::SkipKind::Intro };
+        let source = Arc::new(FakeSkips { script: Script::Answer(seg), calls: std::sync::atomic::AtomicUsize::new(0) });
+        let g = Guarded::new(Slow::default()).with_skips(Some(source));
+        assert_eq!(g.skips(&video).await, vec![seg]);
+        assert!(g.shared.urls.get(&video, crate::http::now()).is_none());
+        let here = g.resolve(&video).await.unwrap();
+        assert_eq!(g.skips(&video).await, here.skips);
     }
 
     #[tokio::test(start_paused = true)]

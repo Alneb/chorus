@@ -20,7 +20,8 @@ use chorus_domain::scope::{LibraryScope, StreamScope};
 use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, Editions, PlaySource, RowSource, TrackOrder, TrackRow};
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
-    AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, SkipDto, TrackDto, WaveformDto,
+    AlbumDto, AlbumPage, ArtistDto, ArtistPage, LookUpClientDto, LookUpDto, Page, SearchResult, SkipDto, TrackDto,
+    WaveformDto,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -29,8 +30,8 @@ use crate::extract::{Json, Query};
 use crate::found::Found;
 use crate::guests;
 use crate::media::{SignedKind, Urls};
-use crate::service_call::internal;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open};
+use crate::service_call::{internal, service_err};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal};
 
 /// Paging parameters: by `offset` (browsing), or by `after` (keyset, for full copies: in id order,
 /// starting after that id; pass the previous page's `next`). Not both.
@@ -326,8 +327,8 @@ pub async fn track_waveform(
 }
 
 /// What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
-/// [G-256]. Empty for a file, when no source is on or knows any, and when the provider doesn't answer. May take as long as resolving
-/// the stream; ask while it plays.
+/// [G-256]. Empty for a file, when no source is on or knows any, and when it doesn't answer. May take as long as
+/// resolving the stream; ask while it plays.
 #[utoipa::path(get, path = "/api/library/tracks/{id}/skips", tag = "library", operation_id = "track_skips",
     params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = Vec<SkipDto>), (status = 404, body = ErrorBody)))]
@@ -343,6 +344,29 @@ pub async fn track_skips(
     // Playing it says what is wrong; nothing to skip is no error.
     let skips = state.discover.skips(&s.stream).await.unwrap_or_default();
     Ok(Json(skips.into_iter().map(Into::into).collect()))
+}
+
+/// How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes
+/// come from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server
+/// as usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.
+#[utoipa::path(get, path = "/api/library/tracks/{id}/look-up", tag = "library", operation_id = "track_look_up",
+    params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = LookUpDto), (status = 404, body = ErrorBody)))]
+pub async fn track_look_up(
+    auth: Open<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, uid }: Found<Track>,
+) -> Result<Json<LookUpDto>, ApiError> {
+    guests::guests_track(&state, &auth.principal, id, uid).await?;
+    let user = auth.principal.user().id;
+    let device = if let Principal::Device(d) = &auth.principal { Some(d.id) } else { None };
+    let found = state.svc().library().look_up(&state.discover, id, user, device).await.map_err(service_err)?;
+    let (video, clients) = found.map_or((None, Vec::new()), |l| (Some(l.video.as_str().to_owned()), l.clients));
+    let clients = clients
+        .into_iter()
+        .map(|c| LookUpClientDto { name_id: c.name_id, host: c.host, context: c.context, params: c.params })
+        .collect();
+    Ok(Json(LookUpDto { video, clients }))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

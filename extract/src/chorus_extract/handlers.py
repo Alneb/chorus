@@ -188,6 +188,7 @@ def versions() -> dict[str, Any]:
         "ytmusicapi": _pkg("ytmusicapi"),
         "yt_dlp_ejs": _pkg("yt-dlp-ejs"),
         "js_runtimes": options.js_available(),
+        "look_up_clients": options.look_up_clients(),
     }
 
 

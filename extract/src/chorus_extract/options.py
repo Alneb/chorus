@@ -15,8 +15,10 @@ PO tokens are not configured (owner, 2026-12-08: not needed by default).
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import sys
 import threading
 from typing import Any
 
@@ -75,6 +77,39 @@ def js_preference() -> list[str]:
 def js_available() -> list[str]:
     """The preferred runtimes whose executable is on PATH, in preference order."""
     return [n for n in js_preference() if shutil.which(JS_EXECUTABLES[n])]
+
+
+def look_up_clients() -> list[dict[str, Any]]:
+    """How yt-dlp introduces itself to YouTube as each of its light clients, for an app that asks by itself
+    (docs/design/CLIENT-LOOKUPS.md). Read from the running yt-dlp, so its updates reach the apps the day
+    they reach this server. Only a client that one plain request serves: no JavaScript, no PO token, no account.
+    """
+    try:
+        from yt_dlp.extractor.youtube import YoutubeIE
+        from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS, StreamingProtocol
+
+        out = []
+        for name in YoutubeIE._DEFAULT_JSLESS_CLIENTS:  # noqa: SLF001
+            c = INNERTUBE_CLIENTS[name]
+            if (
+                c["REQUIRE_JS_PLAYER"]
+                or c["REQUIRE_AUTH"]
+                or c["PLAYER_PO_TOKEN_POLICY"].required
+                or c["GVS_PO_TOKEN_POLICY"][StreamingProtocol.HTTPS].required
+            ):
+                continue
+            out.append(
+                {
+                    "name_id": c["INNERTUBE_CONTEXT_CLIENT_NAME"],
+                    "host": c["INNERTUBE_HOST"],
+                    "context": json.loads(json.dumps(c["INNERTUBE_CONTEXT"])),
+                    "params": c["PLAYER_PARAMS"],
+                }
+            )
+        return out
+    except Exception as e:  # noqa: BLE001 - yt-dlp's inside changed: the apps then ask this server, as before
+        print(f"no clients for the apps: {type(e).__name__}: {e}"[:300], file=sys.stderr)
+        return []
 
 
 def light_youtube_args() -> dict[str, list[str]]:

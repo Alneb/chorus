@@ -7,8 +7,8 @@ use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef, StreamRe
 use chorus_domain::title::Title;
 
 use super::{
-    BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider, Transport,
+    BoxFuture, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
+    SearchQuery, StreamError, StreamProvider, Transport,
 };
 
 #[derive(Debug, Clone)]
@@ -21,6 +21,8 @@ pub struct Canned {
     pub album: Option<RemoteAlbum>,
     /// The one artist page it has.
     pub artist: Option<RemoteArtist>,
+    /// What an app is told for its own look-ups.
+    pub clients: Vec<LookUpClient>,
 }
 
 /// The one file a [`Canned`] provider's streams play, and what to skip in it.
@@ -55,7 +57,7 @@ impl Canned {
                 })
             })
             .collect();
-        Self { id: ProviderId::YtMusic, rows, audio: None, album: None, artist: None }
+        Self { id: ProviderId::YtMusic, rows, audio: None, album: None, artist: None, clients: Vec::new() }
     }
 
     #[must_use]
@@ -138,6 +140,14 @@ impl StreamProvider for Canned {
                 skips: a.skips.clone(),
             })
         })
+    }
+
+    fn skips<'a>(&'a self, _: &'a StreamRef) -> BoxFuture<'a, Vec<SkipSegment>> {
+        Box::pin(async { self.audio.as_ref().map(|a| a.skips.clone()).unwrap_or_default() })
+    }
+
+    fn look_up_clients(&self) -> Vec<LookUpClient> {
+        self.clients.clone()
     }
 
     fn album<'a>(&'a self, at: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {

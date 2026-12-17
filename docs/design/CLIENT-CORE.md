@@ -273,7 +273,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `account_device_admin` | `POST /api/devices/{id}/admin` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) [G-033] |
-| `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server makes every provider call; remote hits are stateless, DISCOVERY.md §6) [G-162] |
+| `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server searches; remote hits are stateless, DISCOVERY.md §6) [G-162] |
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) [G-165] |
 | `discover_home` | `GET /api/discover/home` | online | `discover_home` (shelves with why; skip kinds you don't know) [G-314] |
 | `discover_related_artists` | `GET /api/discover/artists/{id}/related` | online | `related_artists` (most aren't in the library) [G-181] |
@@ -285,6 +285,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `discover_dismiss_artist` | `POST /api/discover/dismiss` | online | `dismiss_artist` ("not interested") [G-183] |
 | `track_waveform` | `GET /api/library/tracks/{id}/waveform` | online | `track_waveform` (offline, or for a stream: a plain position bar) [G-344] |
 | `track_skips` | `GET /api/library/tracks/{id}/skips` | online | `track_skips` (the player asks for a `streamed` track and jumps over the parts) [G-256] |
+| `track_look_up` | `GET /api/library/tracks/{id}/look-up` | online | `track_look_up` (`lookup::LookUps` asks YouTube with it; the player and the offline worker fall back to the server, CLIENT-LOOKUPS.md) [G-450] |
 | `discover_providers` | `GET /api/discover/providers` | online | `discover_providers`, `discover::providers` (live provider and extractor health) [G-189] |
 | `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
 | `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |

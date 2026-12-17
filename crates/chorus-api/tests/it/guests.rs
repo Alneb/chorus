@@ -23,7 +23,7 @@ use crate::scopes::{self, Cred};
 /// What a guest may call that others need a right for: their account, their settings and those of
 /// their own devices, finding songs at the providers and playing them, and
 /// their own playlists, loves, queue and history.
-const OPEN: [&str; 34] = [
+const OPEN: [&str; 35] = [
     "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
     "DELETE /api/listens/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlist-folders/00000000-0000-4000-8000-000000000001",
@@ -31,6 +31,7 @@ const OPEN: [&str; 34] = [
     "GET /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
     "GET /api/discover/search",
     "GET /api/library/tracks/00000000-0000-4000-8000-000000000001",
+    "GET /api/library/tracks/00000000-0000-4000-8000-000000000001/look-up",
     "GET /api/library/tracks/00000000-0000-4000-8000-000000000001/skips",
     "GET /api/likes",
     "GET /api/listens",
@@ -300,6 +301,10 @@ async fn by_id(app: &axum::Router, guest: &str, found: &Value, hidden: &Value) {
     let alone = common::json_of(&text);
     for field in ["id", "recording", "title", "artist", "album", "cover_url", "streamed", "number", "bitrate_kbps"] {
         assert_eq!(alone[field], found[field], "{field}");
+    }
+    for (id, status) in [(&found["id"], StatusCode::OK), (hidden, StatusCode::NOT_FOUND)] {
+        let how = common::call(app, req("GET", &format!("{}/look-up", path(id)), guest, None)).await;
+        assert_eq!(how.0, status, "{}", how.1);
     }
     let batch = json!({"get": [path(&found["id"]), path(hidden), "/api/library/artists"]});
     let (_, text) = common::call(app, req("POST", "/api/batch", guest, Some(&batch))).await;

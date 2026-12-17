@@ -208,6 +208,59 @@ class LightFirst(unittest.TestCase):
         self.assertEqual((answer["url"], asked), ("u", [light, {}]))
 
 
+class LookUpClients(unittest.TestCase):
+    """What the apps are told, with a stand-in for yt-dlp's tables."""
+
+    def clients(self, **changed):
+        https = object()
+        policy = lambda required=False: mock.Mock(required=required)  # noqa: E731
+        light = {
+            "INNERTUBE_CONTEXT": {"client": {"clientName": "VISIONOS", "clientVersion": "1.02"}},
+            "INNERTUBE_CONTEXT_CLIENT_NAME": 101,
+            "INNERTUBE_HOST": "www.youtube.com",
+            "REQUIRE_JS_PLAYER": False,
+            "REQUIRE_AUTH": False,
+            "PLAYER_PARAMS": None,
+            "PLAYER_PO_TOKEN_POLICY": policy(),
+            "GVS_PO_TOKEN_POLICY": {https: policy()},
+        }
+        for key, value in changed.items():
+            light[key] = {https: policy(True)} if key == "GVS_PO_TOKEN_POLICY" else value
+        base = mock.Mock(INNERTUBE_CLIENTS={"visionos": light}, StreamingProtocol=mock.Mock(HTTPS=https))
+        youtube = mock.Mock(YoutubeIE=mock.Mock(_DEFAULT_JSLESS_CLIENTS=("visionos",)), _base=base)
+        modules = {
+            "yt_dlp": mock.Mock(),
+            "yt_dlp.extractor": mock.Mock(youtube=youtube),
+            "yt_dlp.extractor.youtube": youtube,
+            "yt_dlp.extractor.youtube._base": base,
+        }
+        with mock.patch.dict("sys.modules", modules):
+            return handlers.options.look_up_clients()
+
+    def test_a_light_client_is_described_in_yt_dlps_words(self):
+        self.assertEqual(
+            self.clients(),
+            [
+                {
+                    "name_id": 101,
+                    "host": "www.youtube.com",
+                    "context": {"client": {"clientName": "VISIONOS", "clientVersion": "1.02"}},
+                    "params": None,
+                }
+            ],
+        )
+
+    def test_a_client_that_needs_more_than_one_request_is_not(self):
+        self.assertEqual(self.clients(REQUIRE_JS_PLAYER=True), [])
+        self.assertEqual(self.clients(REQUIRE_AUTH=True), [])
+        self.assertEqual(self.clients(PLAYER_PO_TOKEN_POLICY=mock.Mock(required=True)), [])
+        self.assertEqual(self.clients(GVS_PO_TOKEN_POLICY=True), [])
+
+    def test_a_yt_dlp_this_code_does_not_know_gives_none(self):
+        with mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(self.clients(INNERTUBE_CONTEXT=object()), [])
+
+
 class Loop(unittest.TestCase):
     def run_lines(self, *lines):
         buf = io.StringIO()

@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use crate::extract::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chorus_domain::queue::Queue;
 use chorus_domain::scope::PlaylistsScope;
@@ -52,15 +52,19 @@ pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>)
 }
 
 /// Resolve the streams about to play in the background, so they start at once [G-166]: the
-/// playing entry always, the ones after it as guesses (shed while the extractor has no spare worker).
-fn prepare_next(state: &Arc<ApiState>, user: chorus_domain::id::UserId, queue: &Queue) {
+/// playing entry always, the ones after it as guesses (shed while the extractor has no spare worker). YouTube's
+/// not for an app that `looks_up` those by itself.
+fn prepare_next(state: &Arc<ApiState>, user: chorus_domain::id::UserId, queue: &Queue, looks_up: bool) {
     let next = queue.upcoming(NEXT_RESOLVED);
     let state = state.clone();
     tokio::spawn(async move {
         let (playing, after) = next.split_at(next.len().min(1));
         for (tracks, ahead) in [(playing, Ahead::Playing), (after, Ahead::Guess)] {
             match state.svc().library().streams_of(tracks, user).await {
-                Ok(streams) => state.discover.prepare(streams, ahead),
+                Ok(mut streams) => {
+                    streams.retain(|s| !(looks_up && s.video().is_some()));
+                    state.discover.prepare(streams, ahead);
+                }
                 Err(e) => tracing::warn!(error = %e, "could not read what plays next"),
             }
         }
@@ -78,13 +82,14 @@ const NEXT_RESOLVED: usize = 3;
 pub async fn edit(
     auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
     Json(edit): Json<Edit>,
 ) -> Result<Response, ApiError> {
     let user = auth.principal.user().id;
     let outcome = state.svc().queue().edit(user, edit.expect, edit.op).await.map_err(|e| internal(&e))?;
     let resp = match outcome {
         Ok(stored) => {
-            prepare_next(&state, user, &stored.queue);
+            prepare_next(&state, user, &stored.queue, crate::discover::looks_up(&headers));
             (StatusCode::OK, Json(stored_dto(&stored))).into_response()
         }
         // Nothing was written (the service commits only an edit that applies).

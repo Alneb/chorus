@@ -111,6 +111,10 @@ impl StreamProvider for YtMusic {
         Box::pin(super::sidecar::resolve_video(&self.x, ID, r))
     }
 
+    fn look_up_clients(&self) -> Vec<super::LookUpClient> {
+        super::sidecar::look_up_clients(&self.x)
+    }
+
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
         Box::pin(async move {
             let AlbumRef::YtMusic(browse) = r else {

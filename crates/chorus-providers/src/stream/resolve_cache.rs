@@ -79,6 +79,11 @@ impl ResolveCache {
         self.lock().flights.entry(r.clone()).or_default().clone()
     }
 
+    /// Whether somebody resolves `r` right now.
+    pub fn in_flight(&self, r: &StreamRef) -> bool {
+        self.lock().flights.contains_key(r)
+    }
+
     /// Drop `r`'s lock once nobody holds it.
     pub fn land(&self, r: &StreamRef) {
         let mut g = self.lock();

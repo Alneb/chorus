@@ -2,7 +2,8 @@
 //! (`GET /api/discover/search`, the JSON variant that answers at the deadline; the SSE variant
 //! comes with B5's merged search) and their health (`GET /api/discover/providers`, G-189).
 //!
-//! The server makes every provider call (owner, 2026-12-11): clients only ever talk to chorusd.
+//! The server makes every provider call but one: an app may get a stream by itself
+//! (docs/design/CLIENT-LOOKUPS.md; owner, 2026-12-15).
 //! Scope `library`, like every read.
 
 use std::sync::Arc;
@@ -10,6 +11,7 @@ use std::time::Duration;
 
 use axum::extract::Request;
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use axum::response::Response;
 use chorus_auth::ServerKey;
 use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
@@ -29,6 +31,7 @@ use chorus_wire::discover::{
     ProviderSearchStatus, ProviderStateKind, ProviderStatusDto, ProvidersStatus, RemoteHitDto, SearchOutcome,
     SetExtractorHold, UpdateHoldDto, UpdateStepDto,
 };
+use chorus_wire::library::LOOKS_UP_HEADER;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -70,6 +73,11 @@ fn kinds(s: Option<&str>) -> Result<Kinds, ApiError> {
     Ok(k)
 }
 
+/// Whether the app asking gets YouTube's streams by itself: none is resolved ahead for it.
+pub(crate) fn looks_up(headers: &HeaderMap) -> bool {
+    headers.contains_key(LOOKS_UP_HEADER)
+}
+
 /// Search the stream providers (YouTube Music and YouTube today). Every configured provider is
 /// listed in `providers` with how it did; one that failed or is paused never fails the search.
 #[utoipa::path(get, path = "/api/discover/search", tag = "discover", operation_id = "discover_search",
@@ -80,10 +88,17 @@ pub async fn search(
     _open: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<DiscoverQuery>,
+    headers: HeaderMap,
 ) -> Result<Json<DiscoverSearch>, ApiError> {
     let kinds = kinds(q.kinds.as_deref())?;
     let wait = Duration::from_millis(u64::from(q.wait_ms.unwrap_or(1500).clamp(100, 10_000)));
-    let answer = state.discover.search_to_play(&q.q, kinds, q.limit.unwrap_or(20), wait).await.map_err(service_err)?;
+    let limit = q.limit.unwrap_or(20);
+    let answer = if looks_up(&headers) {
+        state.discover.search(&q.q, kinds, limit, wait).await
+    } else {
+        state.discover.search_to_play(&q.q, kinds, limit, wait).await
+    };
+    let answer = answer.map_err(service_err)?;
     let now = UnixMs(crate::now_ms());
     Ok(Json(search_dto(answer, &state.key, now)))
 }
@@ -121,14 +136,20 @@ fn search_dto(a: SearchAnswer, key: &ServerKey, now: UnixMs) -> DiscoverSearch {
 pub async fn materialise(
     Open { principal, .. }: Open<StreamScope>,
     State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
     Json(body): Json<Materialise>,
 ) -> Result<Json<Materialised>, ApiError> {
     let now = UnixMs(crate::now_ms());
+    let looks_up = looks_up(&headers);
     if guests::guest(&principal).is_some() {
-        return materialise_for_guest(&state, &principal, &body.hit, now).await.map(Json);
+        return materialise_for_guest(&state, &principal, &body.hit, now, looks_up).await.map(Json);
     }
-    let m =
-        state.svc().library().materialise(&state.discover, &state.key, &body.hit, now).await.map_err(service_err)?;
+    let m = state
+        .svc()
+        .library()
+        .materialise(&state.discover, &state.key, &body.hit, now, looks_up)
+        .await
+        .map_err(service_err)?;
     let row = state.svc().library().track(m.track).await.map_err(service_err)?.ok_or(ApiError::NotFound("track"))?;
     if let Some(metadata) = &state.ports.metadata {
         metadata.learn_soon(row.album_id);
@@ -148,11 +169,12 @@ async fn materialise_for_guest(
     principal: &Principal,
     hit: &str,
     now: UnixMs,
+    looks_up: bool,
 ) -> Result<Materialised, ApiError> {
     let placed = state
         .svc()
         .library()
-        .materialise_for_guest(&state.discover, &state.key, hit, now, principal.user().id)
+        .materialise_for_guest(&state.discover, &state.key, hit, now, looks_up, principal.user().id)
         .await
         .map_err(service_err)?;
     let mut tracks = guests::tracks_for(state, &Urls::for_principal(principal), &[placed.recording]).await?;

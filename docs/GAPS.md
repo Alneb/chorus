@@ -59,8 +59,8 @@ would belong to.
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
 | E: clean and complete (M4 + M5) | 12 | 12 | 36 | 60 |
-| F: later milestones (M7, M9–M14) | 4 | 6 | 33 | 43 |
-| **all** | 123 | 69 | 153 | 345 |
+| F: later milestones (M7, M9–M14) | 4 | 7 | 32 | 43 |
+| **all** | 123 | 70 | 152 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 16 | 11 | 21 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 17 | 16 | 26 | 59 |
+| M8 | 17 | 17 | 25 | 59 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 2 | 2 | 4 |
@@ -433,7 +433,7 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-447 | missing | M4 | E | Discogs as a source, under its terms: a token per server in a file, credited and linked, pictures shown only live, nothing kept long (owner, 2026-12-15) | [ROADMAP](ROADMAP.md) |
 | G-448 | missing | M11 | F | The native Android app in Kotlin over client-core (owner, 2026-12-15) | [ROADMAP](ROADMAP.md) |
 | G-449 | partial | M11 | F | The phone app's speed: pages and covers slow to appear, flicker, late updates from other devices (owner, 2026-12-15). Every write from the app arrived empty until 0.0.4, which also broke its bundled reads. **0.0.6 (2026-12-16):** the app opens without a connection, pages open with the last answers kept on the device, a woken or moved phone reconnects at once. Left: a check on a real phone | [ROADMAP](ROADMAP.md) |
-| G-450 | missing | M8 | F | YouTube look-ups made by the client instead of the server (owner, 2026-12-15) | [ROADMAP](ROADMAP.md) |
+| G-450 | partial | M8 | F | YouTube look-ups made by the client instead of the server (owner, 2026-12-15) **Built (2026-12-17):** the apps ask YouTube for a stream's address and bytes by themselves, the way the server's yt-dlp says, and fall back to the server. **Left:** hearing it work on a phone; search stays on the server by decision. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |
 | G-451 | done | M1 | A | Found in the real server's log (2026-12-16): the catalogue search's slow statement (1 to 1.5 s), the search index rebuilt every 10 to 30 s, blank log lines, ListenBrainz answering `null` read as an error **Done (2026-12-16):** rebuilds grow apart to 80 s while the library keeps changing and are prompt again after a quiet while; Home's lists count per text first (0.28 s became 0.11 s on the real history); `null` is read since 0.0.4; no colour codes outside a terminal. Left as they are: the catalogue search (8 slow ones in two days, none in a request) and the blank lines, which Podman adds to every service's log | [ROADMAP](ROADMAP.md) |
 | G-452 | done | M6 | D | No test opens the web's pages: 117 components, and only the logic beside them is tested. A few runs in a real browser (play, queue, search, download) in the gate **Built (2026-12-16):** `web/e2e/run.sh <image>`: seven flows, and every page on a desktop and a phone, run by image.yml against the image it built. | [ROADMAP](ROADMAP.md) |
 | G-453 | missing | M1 | A | The app's own code (`apps/chorus`) is outside the workspace: the gate's lints and the debt numbers don't see it; only GitHub's App run compiles and tests it | [ROADMAP](ROADMAP.md) |

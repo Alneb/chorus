@@ -22,7 +22,7 @@ guest and compares what isn't 403 with the list below.
 |---|---|---|
 | Account | `me`, `my_settings`, devices, password, pairing, log-out | their own, as now |
 | Finding | `discover_search`, `discover_album`, `discover_artist`, `discover_artist_songs`, `discover_related_artists` | what the providers say, **without** the "you have it" marks and without library rows |
-| Playing | `discover_materialise`, `stream`, `stream_copy`, `streams`, `track_skips`, `track_waveform`, covers | a stream, never a file (below) |
+| Playing | `discover_materialise`, `stream`, `stream_copy`, `streams`, `track_look_up`, `track_skips`, `track_waveform`, covers | a stream, never a file (below) |
 | Their things | playlists, queue, loves, ratings, history, play events, exclusions | their own rows, as now |
 | Songs by id | `track`, `get_recording`, lyrics | only songs they reached themselves (below) |
 | Events | `events`, `changes` | their own changes; library changes are left out |
@@ -43,8 +43,9 @@ name the owner's songs; sharing with a guest is refused).
 ## What it costs the owner's server
 The guest's streams go through the server, from its address: twice the listening is twice the
 questions to YouTube, which is what brings its bot check. So a guest has a budget: 60 songs an hour
-they never opened before (`GUEST_SONGS_AN_HOUR`); more answers 409. Looking songs up in the app [G-450] takes
-this load off the server for guests and everybody else.
+they never opened before (`GUEST_SONGS_AN_HOUR`); more answers 409. The apps ask
+YouTube by themselves where that works ([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)), which takes this load off the server for guests and everybody else;
+a guest in a browser still goes through it.
 
 ## The apps
 `/api/me` says `standing: "guest"`. The web and the apps then show Search, Playlists, Loved and History,

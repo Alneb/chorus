@@ -15,6 +15,7 @@ use super::BoxFuture;
 use crate::api::Api;
 use crate::audio::sound::{Place, TrackSound};
 use crate::audio::{Source, StreamUrl};
+use crate::lookup::{LookUps, PART};
 
 /// A skip to the end lands this long before it, so the track ends by itself (gaplessly, and as
 /// completed) instead of seeking past its last frame.
@@ -72,6 +73,8 @@ impl CopyChoice {
 pub struct ServerSource {
     api: Api,
     choice: CopyChoice,
+    /// Asked for a stream before the server is.
+    look_ups: Option<LookUps>,
 }
 
 impl ServerSource {
@@ -79,15 +82,21 @@ impl ServerSource {
         Self::with_choice(api, CopyChoice::default())
     }
 
+    /// Get YouTube's streams without the server where that works (docs/design/CLIENT-LOOKUPS.md).
+    #[must_use]
+    pub fn looking_up(self, look_ups: LookUps) -> Self {
+        Self { look_ups: Some(look_ups), ..self }
+    }
+
     /// A source that honours `choice` (the session keeps the other handle).
     pub fn with_choice(api: Api, choice: CopyChoice) -> Self {
-        Self { api, choice }
+        Self { api, choice, look_ups: None }
     }
 }
 
 impl TrackSource for ServerSource {
     fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
-        let (api, chosen) = (self.api.clone(), self.choice.take(track));
+        let (api, chosen, look_ups) = (self.api.clone(), self.choice.take(track), self.look_ups.clone());
         Box::pin(async move {
             let t = api.track(track).await.map_err(|e| e.to_string())?;
             let duration = t.duration_ms.map(DurationMs);
@@ -103,15 +112,19 @@ impl TrackSource for ServerSource {
                 let url = t.stream_url.ok_or("this device's key may not stream (no `stream` scope)")?;
                 (url, t.streamed.is_some())
             };
-            Ok(Playable {
-                source: Source::Url(StreamUrl {
-                    url: api.resolve(&url).map_err(|e| e.to_string())?.to_string(),
-                    gate: api.gate().cloned(),
-                }),
-                streamed,
-                duration,
-                sound,
-            })
+            let served = StreamUrl {
+                gate: api.gate().cloned(),
+                ..api.resolve(&url).map_err(|e| e.to_string())?.to_string().into()
+            };
+            let found = match (&look_ups, t.streamed) {
+                (Some(l), Some(p)) if streamed => l.find(&api, track, p).await,
+                _ => None,
+            };
+            let source = match found {
+                Some(f) => StreamUrl { part: Some(PART), spare: Some(Box::new(served)), ..f.url.into() },
+                None => served,
+            };
+            Ok(Playable { source: Source::Url(source), streamed, duration, sound })
         })
     }
 
