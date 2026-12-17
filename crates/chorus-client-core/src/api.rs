@@ -635,8 +635,7 @@ impl Api {
     /// server's queue, to re-apply the intent on (CONNECT.md).
     pub async fn edit_queue(&self, expect: QueueVersion, op: &QueueOp) -> Result<QueueDto, QueueEditError> {
         let body = Edit { expect, op: op.clone() };
-        let req =
-            self.line.client().request(Method::POST, self.at("api/queue")?).bearer_auth(self.key.expose()).json(&body);
+        let req = self.asking(Method::POST, self.at("api/queue")?).json(&body);
         let (status, headers, bytes) = self.request(req).await?;
         if status == StatusCode::CONFLICT {
             let c: QueueConflict = decode("api/queue (409)", &bytes)?;

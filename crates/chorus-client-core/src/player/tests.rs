@@ -484,6 +484,44 @@ async fn what_plays_is_what_is_shown_when_the_server_shuffles_otherwise() {
     assert_eq!(heard, Some(Source::Url("t3".into())));
 }
 
+/// A server that can't be reached: when each edit was tried.
+#[derive(Debug, Default)]
+struct Gone(Arc<Mutex<Vec<tokio::time::Instant>>>);
+
+impl QueueRemote for Gone {
+    fn edit(&self, _: QueueVersion, _: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+        self.0.lock().unwrap().push(tokio::time::Instant::now());
+        let away = crate::api::Failure::Away(crate::line::Why::NoAnswer);
+        Box::pin(async move { Err(QueueEditError::Failed(away)) })
+    }
+}
+
+/// An edit was tried every second for as long as the server was away, and never became late: a phone
+/// back after hours replaced what the desktop played (0.0.10's test, 2026-12-17).
+#[tokio::test(start_paused = true)]
+async fn edits_without_a_server_are_tried_less_and_less_and_grow_late() {
+    let gone = Gone::default();
+    let tried = gone.0.clone();
+    let mut r = rig_remote(Arc::new(gone), None);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2]), start: 0 })).await;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let waits: Vec<u64> = tried.lock().unwrap().windows(2).map(|w| (w[1] - w[0]).as_secs()).collect();
+    assert_eq!(waits, [1, 2, 4, 8, 16]);
+    let mut theirs = chorus_domain::queue::Queue::default();
+    theirs.apply(QueueOp::Replace { tracks: tracks(&[7]), start: 0 }).unwrap();
+    let dto = QueueDto {
+        version: theirs.version(),
+        entries: theirs.entries(),
+        current: theirs.current(),
+        repeat: theirs.repeat(),
+        position_ms: 0,
+        state: Some(Box::new(theirs)),
+    };
+    r.send(Command::Pause).await;
+    r.send(Command::Adopt(dto)).await;
+    r.until("the desktop's queue", |s| s.pending_edits == 0 && s.queue.current_track() == Some(tracks(&[7])[0])).await;
+}
+
 /// The kept edits, in memory.
 #[derive(Debug, Default)]
 struct Kept(Mutex<Option<PendingQueue>>);

@@ -219,7 +219,8 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         in_flight: None,
         stash: None,
         hold: false,
-        retry: None,
+        retry: false,
+        waited: None,
         other_active: false,
         queue_tx,
         transport: Transport::Idle,
@@ -305,8 +306,10 @@ struct Actor {
     stash: Option<Queue>,
     /// The server refused our credentials: stop sending until restart.
     hold: bool,
-    /// The retry delay, while a retry is scheduled.
-    retry: Option<Duration>,
+    /// Whether a retry of the queue's edits is scheduled.
+    retry: bool,
+    /// The last wait before a retry, until one gets through.
+    waited: Option<Duration>,
     other_active: bool,
     queue_tx: UnboundedSender<QueueMsg>,
     transport: Transport,

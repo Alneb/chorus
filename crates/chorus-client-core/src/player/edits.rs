@@ -16,8 +16,8 @@ use crate::queue_sync::{Remap, queue_of};
 /// Queue edits that failed to reach the server are retried after this, doubling up to
 /// [`RETRY_MAX`] (offline edits wait as intents meanwhile).
 const RETRY_FIRST: Duration = Duration::from_secs(1);
-const RETRY_MAX: Duration = Duration::from_secs(60);
-/// Once retries are this far apart (some 15 s without the server), the edits that wait are late.
+const RETRY_MAX: Duration = Duration::from_secs(30);
+/// Once retries are this far apart (some 7 s without the server), the edits that wait are late.
 const LATE_AFTER: Duration = Duration::from_secs(8);
 
 impl Actor {
@@ -34,7 +34,7 @@ impl Actor {
 
     /// Send the next intent, unless one is in flight, a retry is pending or we're held.
     pub(super) fn pump(&mut self) {
-        if self.in_flight.is_some() || self.hold || self.retry.is_some() {
+        if self.in_flight.is_some() || self.hold || self.retry {
             return;
         }
         let (Some(remote), Some((seq, expect, op))) = (&self.remote, self.qs.next_to_send()) else { return };
@@ -49,8 +49,7 @@ impl Actor {
     pub(super) async fn queue_msg(&mut self, msg: QueueMsg) {
         match msg {
             QueueMsg::Retry => {
-                // Keep the delay for the next failure; a success resets it.
-                self.retry = None;
+                self.retry = false;
                 self.pump();
             }
             QueueMsg::Answer(seq, res) => {
@@ -84,9 +83,9 @@ impl Actor {
                     self.take(stash).await;
                 }
                 if let Some(f) = backoff {
-                    let delay = self.retry.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_MAX));
+                    let delay = self.waited.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_MAX));
                     warn!(error = %f, retry_in = ?delay, "player: a queue edit didn't reach the server");
-                    self.retry = Some(delay);
+                    (self.retry, self.waited) = (true, Some(delay));
                     if delay >= LATE_AFTER {
                         self.qs.mark_late();
                     }
@@ -96,6 +95,7 @@ impl Actor {
                         let _ = tx.send(QueueMsg::Retry);
                     });
                 } else {
+                    self.waited = None;
                     self.pump();
                 }
             }
@@ -124,6 +124,9 @@ impl Actor {
             }
         } else {
             self.take(q).await;
+            // The server is there: what waits for it needn't wait longer.
+            self.retry = false;
+            self.pump();
         }
     }
 

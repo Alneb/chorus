@@ -42,6 +42,12 @@ async fn how(State(f): State<Shared>, headers: HeaderMap) -> Json<Value> {
     Json(json!({"video": "4IJI6soiQhI", "clients": [{"name_id": 101, "host": host, "context": context}]}))
 }
 
+/// The queue's edits carry the header too: the server prepares what plays next from them.
+async fn queue(State(f): State<Shared>, headers: HeaderMap) -> StatusCode {
+    f.lock().unwrap().looks_up = headers.contains_key(chorus_wire::library::LOOKS_UP_HEADER);
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
 async fn youtube(
     State(f): State<Shared>,
     Path(what): Path<String>,
@@ -97,6 +103,7 @@ async fn start() -> (Shared, Api, LookUps) {
     let fake = Arc::new(Mutex::new(Fake { url: url.clone(), ..Fake::default() }));
     let app = axum::Router::new()
         .route("/api/library/tracks/{id}/look-up", get(how))
+        .route("/api/queue", post(queue))
         .route("/youtubei/v1/{what}", post(youtube))
         .fallback(get(file))
         .with_state(fake.clone());
@@ -127,6 +134,10 @@ async fn a_song_is_found_without_the_server() {
     assert!(!fake.lock().unwrap().looks_up);
     assert!(finds(&l, &api).await);
     assert!(fake.lock().unwrap().looks_up, "the server needn't prepare them any more");
+    fake.lock().unwrap().looks_up = false;
+    let next = chorus_domain::queue::QueueOp::Append { tracks: vec![song()] };
+    assert!(api.edit_queue(chorus_domain::queue::QueueVersion(1), &next).await.is_err());
+    assert!(fake.lock().unwrap().looks_up, "nor what an edit of the queue plays next");
     assert_eq!(asked(&fake), ["visitor_id", "v1", "v1"], "one visitor for every song");
     assert!(l.find(&api, song(), ProviderId::SoundCloud).await.is_none());
     assert_eq!(asked(&fake), [""; 0]);
