@@ -14,6 +14,8 @@ use chorus_domain::time::Position;
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::jlong;
 use jni::{JNIEnv, JavaVM};
+use tauri::utils::config::WindowConfig;
+use tauri::{AppHandle, WebviewWindowBuilder};
 
 use crate::now::{self, Now, State};
 use crate::{Core, Shared};
@@ -28,6 +30,20 @@ static SHARED: OnceLock<Arc<Shared>> = OnceLock::new();
 
 pub fn attach(shared: Arc<Shared>) {
     let _ = SHARED.set(shared);
+}
+
+/// The app was opened again while it still ran: swiped away with music on, its process stays and its window
+/// doesn't. Android makes a new activity, empty until a window is put in it (the black screen of 0.0.7, owner,
+/// 2026-12-17). The core runs on: the new page finds it as the old one left it.
+pub fn reopened(app: &AppHandle, activity: i32) {
+    let Some(config) = app.config().app.windows.first() else { return };
+    // A name of its own (`capabilities/default.json` lets in `main-*`): the old window's may not be free yet.
+    let config = WindowConfig { label: format!("main-{}", activity.unsigned_abs()), ..config.clone() };
+    let window = WebviewWindowBuilder::from_config(app, &config).and_then(|w| w.activity_id(activity).build());
+    match window {
+        Ok(_) => tracing::info!(activity, "opened again"),
+        Err(e) => tracing::error!(error = %e, "the app could not be opened again"),
+    }
 }
 
 #[unsafe(no_mangle)]

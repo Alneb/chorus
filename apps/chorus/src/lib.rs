@@ -232,7 +232,13 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("the app could not start")
-        .run(|_, event| {
+        .run(|app, event| {
+            #[cfg(target_os = "android")]
+            if let RunEvent::ActivityRequested { activity_id, .. } = event {
+                return android::reopened(app, activity_id);
+            }
+            #[cfg(not(target_os = "android"))]
+            let _ = app;
             // On the phone a swiped-away window must not end the music: the playback service's
             // Stop does. On the desktop closing the window quits.
             if cfg!(target_os = "android")
