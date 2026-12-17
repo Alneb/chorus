@@ -100,8 +100,10 @@ mod tests {
             name: name.into(),
             owner: "owner".into(),
             tracks: vec![],
+            places: vec![],
             entries: 0,
             editable: true,
+            mine: true,
             created_at: None,
             last_added_at: None,
         };

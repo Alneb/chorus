@@ -61,6 +61,8 @@ pub struct Playlist {
     pub songs: u32,
     /// The covers of its first albums, at most four.
     pub covers: Vec<String>,
+    /// Songs may be added to it.
+    pub editable: bool,
 }
 
 /// Something with songs, opened.
@@ -80,6 +82,10 @@ pub struct Page {
     /// Kept on this phone in full (a pin), and how many of its songs are here.
     pub kept: bool,
     pub here: u32,
+    /// A playlist's: each song's entry, for taking it out; empty where that isn't allowed.
+    pub entries: Vec<String>,
+    /// A playlist of the person's own, to rename or delete.
+    pub mine: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

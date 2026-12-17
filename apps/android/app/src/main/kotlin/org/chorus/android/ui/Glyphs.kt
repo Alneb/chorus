@@ -40,6 +40,8 @@ enum class Glyph(private val path: String) {
   CLOSE("M6 6l12 12M18 6L6 18"),
   BACK("M15 5l-7 7 7 7"),
   LIST("M4 6h16M4 12h16M4 18h10"),
+  PLUS("M12 5v14M5 12h14"),
+  EDIT("M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"),
   CHECK("M5 12.5l4.5 4.5L19 7.5"),
   TRASH("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"),
   KEEP("M12 3v11M7 9l5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"),

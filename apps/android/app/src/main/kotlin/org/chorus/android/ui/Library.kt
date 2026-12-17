@@ -102,6 +102,10 @@ private fun Kind(kind: Int, lists: Lists) {
       item("loved") {
         Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, lead = { Cover(null, "♥", 52.dp) })
       }
+      item("new") {
+        val menus = LocalMenus.current
+        NewPlaylistLine { menus.ask(naming { name -> model.makePlaylist(name, null) { nav.open(Place.Playlist(it)) } }) }
+      }
       items(lists.playlists, { it.id }) { PlaylistLine(it) { nav.open(Place.Playlist(it.id)) } }
     }
     else -> Songs(Place.Songs, lists.songs)
@@ -190,6 +194,7 @@ fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: Stri
             Choice(Glyph.PLAY, "Play", fill = true) { model.core.play(place, null, false) },
             Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) },
             Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) },
+            Choice(Glyph.PLUS, "Add to a playlist") { menus.ask(Question.Which(album.title, place)) },
           ),
         )
       },

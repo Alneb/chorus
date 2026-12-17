@@ -333,6 +333,10 @@ impl Chorus {
         self.live.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    pub(crate) fn signed_in(&self) -> Result<Live, Trouble> {
+        self.live().ok_or_else(|| Trouble::of("Sign in first."))
+    }
+
     fn credentials(&self) -> PathBuf {
         self.files.join("credentials.json")
     }
@@ -349,7 +353,7 @@ impl Chorus {
     }
 
     /// Run `work` on the core's threads: Kotlin's have no Tokio.
-    async fn on_core<T: Send + 'static>(
+    pub(crate) async fn on_core<T: Send + 'static>(
         &self,
         work: impl Future<Output = Result<T, Trouble>> + Send + 'static,
     ) -> Result<T, Trouble> {
@@ -368,7 +372,7 @@ impl Chorus {
 }
 
 /// The song a track is a copy of.
-fn recording(live: &Live, track: TrackUid) -> Option<RecordingUid> {
+pub(crate) fn recording(live: &Live, track: TrackUid) -> Option<RecordingUid> {
     let shelf = live.shelf();
     let here = shelf.library.track(track).map(|t| t.recording);
     here.or_else(|| shelf.strangers.get(&track).map(|t| t.recording))

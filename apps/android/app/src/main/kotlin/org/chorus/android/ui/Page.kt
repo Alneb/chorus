@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.chorus.android.Model
 import uniffi.chorus.At
 import uniffi.chorus.Page
 import uniffi.chorus.Place
@@ -80,6 +81,9 @@ private fun Opened(place: Place, page: Page) {
             place is Place.Artist -> song.album
             else -> song.artist
           },
+          more = if (place is Place.Playlist) listOfNotNull(
+            page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist") { model.takeOut(place.id, entry) } },
+          ) else emptyList(),
         )
       }
       if (page.songs.isEmpty()) {
@@ -92,10 +96,28 @@ private fun Opened(place: Place, page: Page) {
 @Composable
 private fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp), style = Type.heading)
 
+/** What can be done with all of it, and with a playlist of one's own. */
+private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost): List<Choice> = buildList {
+  if (page.songs.isNotEmpty()) {
+    add(Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) })
+    add(Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) })
+    add(Choice(Glyph.PLUS, "Add to a playlist") { menus.ask(Question.Which(page.title, place)) })
+  }
+  if (place is Place.Playlist && page.mine) {
+    add(Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(place.id, it) }) })
+    add(
+      Choice(Glyph.TRASH, "Delete the playlist") {
+        menus.ask(Question.Sure("Delete ${page.title}?", "The songs stay in your library.", "Delete") { model.deletePlaylist(place.id) { nav.back() } })
+      },
+    )
+  }
+}
+
 @Composable
 private fun Head(place: Place, page: Page) {
   val model = LocalModel.current
   val nav = LocalNav.current
+  val menus = LocalMenus.current
   val colours = LocalColours.current
   Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
     if (place is Place.Artist) Cover(page.covers.firstOrNull(), page.title, 180.dp, round = true) else Covers(page.covers, page.title, 230.dp)
@@ -118,6 +140,7 @@ private fun Head(place: Place, page: Page) {
         tint = if (page.kept) colours.accent else colours.ink,
         enabled = page.songs.isNotEmpty() || page.kept,
       )
+      Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus)) })
       Press(Glyph.SHUFFLE, "Shuffle", { model.core.play(place, null, true) }, enabled = page.songs.isNotEmpty())
       Fill("Play", glyph = Glyph.PLAY, enabled = page.songs.isNotEmpty()) { model.core.play(place, null, false) }
     }

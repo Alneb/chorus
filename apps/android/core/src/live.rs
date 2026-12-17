@@ -133,6 +133,12 @@ impl Live {
         }
     }
 
+    /// Playlists, read again after one was changed here.
+    pub async fn playlists_changed(&self) {
+        self.read_library().await;
+        self.listener.news(News::Library);
+    }
+
     /// Hearts, read again after one was given.
     pub async fn read_hearts(&self) {
         match library::likes(self.session.client.reads()).await {

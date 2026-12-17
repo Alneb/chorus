@@ -132,7 +132,7 @@ fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier =
 
 /** A song in a list. `lead`: its cover, or on an album its number. */
 @Composable
-fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, number: Boolean = false, under: String = song.artist) {
+fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, number: Boolean = false, under: String = song.artist, more: List<Choice> = emptyList()) {
   val colours = LocalColours.current
   val menus = LocalMenus.current
   val away = LocalAway.current
@@ -140,7 +140,7 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
     song.title, under, onClick,
     modifier.alpha(if (away && !song.here) 0.45f else 1f),
     strong = if (playing) colours.accent else null,
-    onHold = { menus.song(song) },
+    onHold = { menus.song(song, more) },
     lead = {
       if (number) Box(Modifier.size(28.dp), Alignment.Center) {
         // The playing song by a sign too, not by colour alone.
@@ -157,7 +157,7 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
     if (song.loved) Drawn(Glyph.HEART, "Loved", fill = true, size = 15.dp, tint = colours.accent)
     if (song.here) Drawn(Glyph.KEEP, "On this phone", size = 15.dp, tint = colours.soft)
     Text(clock(song.durationMs.toLong()), style = Type.number, color = colours.soft)
-    Press(Glyph.MORE, "More about ${song.title}", { menus.song(song) }, size = 20.dp, tint = colours.soft)
+    Press(Glyph.MORE, "More about ${song.title}", { menus.song(song, more) }, size = 20.dp, tint = colours.soft)
   }
 }
 
@@ -167,7 +167,7 @@ data class Choice(val glyph: Glyph, val says: String, val fill: Boolean = false,
 
 private data class Menu(val title: String, val under: String, val cover: String?, val choices: List<Choice>)
 
-class MenuHost(private val show: (title: String, under: String, cover: String?, choices: List<Choice>) -> Unit, private val choicesOf: (Song) -> List<Choice>) {
+class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, under: String, cover: String?, choices: List<Choice>) -> Unit, private val choicesOf: (Song) -> List<Choice>) {
   fun open(title: String, under: String, cover: String?, choices: List<Choice>) = show(title, under, cover, choices)
   fun song(song: Song, before: List<Choice> = emptyList()) = show(song.title, song.artist, song.cover, before + choicesOf(song))
 }
@@ -180,18 +180,21 @@ fun Menus(content: @Composable () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   var menu by remember { mutableStateOf<Menu?>(null) }
+  var question by remember { mutableStateOf<Question?>(null) }
   val host = remember(model, nav) {
-    MenuHost({ title, under, cover, choices -> menu = Menu(title, under, cover, choices) }) { song ->
+    MenuHost({ question = it }, { title, under, cover, choices -> menu = Menu(title, under, cover, choices) }) { song ->
       val place = Place.Song(song.id)
       listOfNotNull(
         Choice(Glyph.HEART, if (song.loved) "No longer loved" else "Love", fill = song.loved) { model.love(song) },
         Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) },
         Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) },
+        Choice(Glyph.PLUS, "Add to a playlist") { question = Question.Which(song.title, place) },
         song.albumId?.let { id -> Choice(Glyph.DISC, "Go to the album") { nav.open(Place.Album(id)) } },
       )
     }
   }
   CompositionLocalProvider(LocalMenus provides host, content = content)
+  question?.let { q -> Asked(q, { question = it }) { question = null } }
   val now = menu ?: return
   val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val scope = rememberCoroutineScope()

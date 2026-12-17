@@ -271,8 +271,10 @@ mod tests {
             name: name.into(),
             owner: "o".into(),
             tracks: vec![],
+            places: vec![],
             entries: 0,
             editable,
+            mine: editable,
             created_at: None,
             last_added_at: None,
         };

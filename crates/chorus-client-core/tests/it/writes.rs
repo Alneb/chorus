@@ -4,6 +4,7 @@
 
 use crate::support;
 use chorus_client_core::api::{Admission, Api};
+use chorus_client_core::library::Library;
 use chorus_client_core::mirror::unsigned;
 use chorus_client_core::reads::Reads;
 use chorus_client_core::sync::SyncEngine;
@@ -58,6 +59,12 @@ async fn offline_writes_show_at_once_and_reach_the_server() {
     assert_eq!(p.entries.iter().map(|e| e.recording).collect::<Vec<_>>(), [Some(rec_b), Some(rec_a)]);
     assert_eq!(p.playlist.entries, 2);
     assert_eq!(Reads::playlists(&mirror).await.unwrap().playlists[0].entries, 2);
+    let library = Library::load(&mirror).await.unwrap();
+    let list = library.playlist(pl).unwrap();
+    let heard: Vec<_> = list.tracks.iter().map(|t| library.track(*t).unwrap().recording).collect();
+    assert_eq!(heard, [rec_b, rec_a], "they play before the server gave them a track");
+    assert_eq!(list.places, p.entries.iter().map(|e| e.id).collect::<Vec<_>>());
+    assert!(list.mine && list.editable);
 
     // 2. The server can't be reached: nothing is sent, nothing is lost.
     let dead = Api::new("http://127.0.0.1:1", server.key.clone()).unwrap();

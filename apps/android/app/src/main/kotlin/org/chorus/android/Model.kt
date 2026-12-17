@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.AlbumOrder
@@ -132,6 +133,21 @@ class Model(private val context: Context) : Listener {
   }
 
   fun love(song: Song) = attempt { core.love(song.id, !song.loved) }
+  fun makePlaylist(name: String, with: Place?, made: (String) -> Unit = {}) = attempt {
+    val id = core.makePlaylist(name, with)
+    said.value = "Made $name"
+    withContext(Dispatchers.Main) { made(id) }
+  }
+  fun addTo(playlist: Playlist, place: Place) = attempt {
+    core.addToPlaylist(playlist.id, place)
+    said.value = "Added to ${playlist.name}"
+  }
+  fun takeOut(playlist: String, entry: String) = attempt { core.takeOut(playlist, entry) }
+  fun renamePlaylist(id: String, name: String) = attempt { core.renamePlaylist(id, name) }
+  fun deletePlaylist(id: String, gone: () -> Unit) = attempt {
+    core.deletePlaylist(id)
+    withContext(Dispatchers.Main) { gone() }
+  }
   fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
 
   private fun read() {

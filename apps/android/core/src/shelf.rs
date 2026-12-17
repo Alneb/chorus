@@ -133,6 +133,7 @@ impl Shelf {
             owner: p.owner.clone(),
             songs: p.entries,
             covers: self.covers(&p.tracks),
+            editable: p.editable,
         }
     }
 
@@ -221,6 +222,8 @@ impl Shelf {
             songs,
             kept,
             here,
+            entries: Vec::new(),
+            mine: false,
         };
         Some(match place {
             Place::Album { id } => {
@@ -248,7 +251,10 @@ impl Shelf {
             }
             Place::Playlist { id } => {
                 let p = self.library.playlist(id.parse().ok()?)?;
-                Page { title: p.name.clone(), by: p.owner.clone(), ..page }
+                // Beside `songs`, which leaves out what the library doesn't know.
+                let shown = p.tracks.iter().zip(&p.places).filter(|(t, _)| p.editable && self.song(**t).is_some());
+                let entries = shown.map(|(_, e)| e.to_string()).collect();
+                Page { title: p.name.clone(), by: p.owner.clone(), entries, mine: p.mine, ..page }
             }
             Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
             Place::Songs | Place::Song { .. } => return None,
@@ -393,6 +399,32 @@ mod tests {
             "a hated song isn't loved"
         );
         assert_eq!(s.page(&Place::Album { id: n::<()>(9).to_string() }), None);
+    }
+
+    #[test]
+    fn a_playlists_songs_have_their_entries_beside_them_where_they_can_be_taken_out() {
+        let mut library = (*shelf().library).clone();
+        let list = |id, editable| library::Playlist {
+            id: n(id),
+            name: "Mix".into(),
+            owner: "me".into(),
+            // 9 isn't in the library: no row, and no entry for one.
+            tracks: vec![n(1), n(9), n(2), n(1)],
+            places: vec![n(21), n(22), n(23), n(24)],
+            entries: 4,
+            editable,
+            mine: editable,
+            created_at: None,
+            last_added_at: None,
+        };
+        library.playlists = vec![list(1, true), list(2, false)];
+        let mut s = Shelf::default();
+        s.put(library);
+        let page = |id: u128| s.page(&Place::Playlist { id: n::<()>(id).to_string() }).unwrap();
+        let (own, shared) = (page(1), page(2));
+        assert_eq!(own.songs.len(), 3);
+        assert_eq!(own.entries, [21, 23, 24].map(|e| n::<()>(e).to_string()));
+        assert!(own.mine && !shared.mine && shared.entries.is_empty());
     }
 
     #[test]
