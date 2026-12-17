@@ -54,3 +54,19 @@ void test("a failed page can be asked for again", async () => {
   await pages.near(true);
   assert.deepEqual(shown, [1]);
 });
+
+void test("what was known is shown until the answer is here, never after it", async () => {
+  const run = async (known: number, answer: number): Promise<string[]> => {
+    const shown: string[] = [];
+    const pages = new Pages<string>({
+      read: async () => { await later(answer); return { items: ["now"], last: true }; },
+      last: async () => { await later(known); return ["before"]; },
+      show: (items) => { shown.push(items.join()); },
+    });
+    await pages.again();
+    await later(30);
+    return shown;
+  };
+  assert.deepEqual(await run(1, 20), ["before", "now"]);
+  assert.deepEqual(await run(20, 1), ["now"]);
+});

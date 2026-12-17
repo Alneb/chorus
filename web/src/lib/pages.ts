@@ -6,6 +6,8 @@ interface Options<T> {
   read: (offset: number) => Promise<{ items: readonly T[]; last: boolean }>;
   /** The list as it is now. */
   show: (items: readonly T[], done: boolean) => void;
+  /** What this device knew of the list's first page, shown until the server's is here. */
+  last?: () => Promise<readonly T[] | undefined>;
 }
 
 export class Pages<T> {
@@ -35,11 +37,17 @@ export class Pages<T> {
     return this.#read(false);
   }
 
+  async #remembered(list: number): Promise<void> {
+    const items = await this.#of.last?.().catch(() => undefined);
+    if (items !== undefined && list === this.#list && this.#items.length === 0 && !this.#done) this.#of.show(items, false);
+  }
+
   async #read(first: boolean): Promise<void> {
     const list = this.#list;
     // Who is reading this list goes on by itself; waiting for it here would be a loop that never lets go.
     if (this.#reading === list) return;
     this.#reading = list;
+    if (this.#items.length === 0) void this.#remembered(list);
     try {
       for (let due = first; !this.#done && (due || this.#near); due = false) {
         const { items, last } = await this.#of.read(this.#items.length);

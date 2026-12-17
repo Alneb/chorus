@@ -169,6 +169,37 @@ export const albumShelf = kept(
   { listing: true, lasting: "albumShelf" },
 );
 
+/** The rows of one page of the library's grids. */
+export const GRID = 60;
+/** The albums of a grid: all in an order, the loved ones that aren't here, or those of some years. */
+export type AlbumList = Order | "saved" | `${number}-${number}`;
+
+const isOrder = (list: AlbumList): list is Order => !list.includes("-") && list !== "saved";
+function yearsOf(list: string): { from: number; to: number } {
+  const [from = 0, to = 9999] = list.split("-").map(Number);
+  return { from, to };
+}
+
+async function albumRows(list: AlbumList, offset: number): Promise<Album[]> {
+  const which = list === "saved" ? { saved: true } : isOrder(list) ? { order: list } : yearsOf(list);
+  return must(await api.GET("/api/library/albums", { params: { query: { ...which, limit: GRID, offset } } })).items;
+}
+const artistRows = async (offset: number): Promise<Artist[]> =>
+  must(await api.GET("/api/library/artists", { params: { query: { limit: GRID, offset } } })).items;
+
+const firstAlbums = kept("library", (list: AlbumList) => albumRows(list, 0), { listing: true, lasting: "gridAlbums" });
+const firstArtists = kept<"all", Artist[]>("library", () => artistRows(0), { listing: true, lasting: "gridArtists" });
+
+/** A page of a grid; its first is kept, except of a random order, which is another each time. */
+export const gridAlbums = Object.assign(
+  (list: AlbumList, offset: number) => (offset === 0 && list !== "random" ? firstAlbums(list) : albumRows(list, offset)),
+  { last: (list: AlbumList) => (list === "random" ? Promise.resolve(undefined) : firstAlbums.last(list)) },
+);
+export const gridArtists = Object.assign(
+  (offset: number) => (offset === 0 ? firstArtists("all") : artistRows(offset)),
+  { last: () => firstArtists.last("all") },
+);
+
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })), { lasting: "fullAlbum" });
 export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist" });

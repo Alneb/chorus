@@ -1,7 +1,6 @@
 <script lang="ts">
   // Albums or artists in a grid, more as you scroll.
-  import { api } from "../lib/api/client";
-  import { must, type Album, type Artist, type Order } from "../lib/data";
+  import { GRID, gridAlbums, gridArtists, type Album, type AlbumList, type Artist, type Order } from "../lib/data";
   import { notices } from "../lib/notices.svelte";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
@@ -12,7 +11,6 @@
   import Years from "../lib/ui/Years.svelte";
 
   const { kind }: { kind: "albums" | "artists" } = $props();
-  const SIZE = 60;
   let order: Order = $state("name");
   /** Only the loved albums that aren't here as files. */
   let saved = $state(false);
@@ -23,24 +21,26 @@
   let done = $state(false);
   let end: HTMLElement | undefined = $state();
 
-  function asked(): { saved: boolean } | { from: number; to: number } | { order: Order } {
-    if (saved) return { saved };
-    return span ?? { order };
+  function asked(): AlbumList {
+    if (saved) return "saved";
+    return span === null ? order : `${span.from}-${span.to}`;
   }
 
-  const page = (offset: number): { limit: number; offset: number } => ({ limit: SIZE, offset });
   const ofAlbums = new Pages<Album>({
     read: async (offset) => {
-      const { items } = must(await api.GET("/api/library/albums", { params: { query: { ...asked(), ...page(offset) } } }));
-      return { items, last: items.length < SIZE || (order === "random" && !saved && span === null) };
+      const list = asked();
+      const items = await gridAlbums(list, offset);
+      return { items, last: items.length < GRID || list === "random" };
     },
+    last: () => gridAlbums.last(asked()),
     show: (items, all) => { [albums, done] = [items, all]; },
   });
   const ofArtists = new Pages<Artist>({
     read: async (offset) => {
-      const { items } = must(await api.GET("/api/library/artists", { params: { query: page(offset) } }));
-      return { items, last: items.length < SIZE };
+      const items = await gridArtists(offset);
+      return { items, last: items.length < GRID };
     },
+    last: () => gridArtists.last(),
     show: (items, all) => { [artists, done] = [items, all]; },
   });
   const pages = $derived(kind === "albums" ? ofAlbums : ofArtists);
