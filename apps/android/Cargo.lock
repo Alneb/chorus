@@ -448,6 +448,7 @@ version = "0.0.9"
 dependencies = [
  "chorus-domain",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
