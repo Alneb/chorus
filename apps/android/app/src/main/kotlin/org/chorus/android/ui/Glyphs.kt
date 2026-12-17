@@ -1,0 +1,69 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** chorus's own drawings on a 24-unit grid, the same as the web's (web/src/lib/ui/icons.ts). */
+enum class Glyph(private val path: String) {
+  PLAY("M7 4l13 8-13 8z"),
+  PAUSE("M6 4h4v16H6zM14 4h4v16h-4z"),
+  NEXT("M5 4l10 8-10 8zM16 4h3v16h-3z"),
+  PREVIOUS("M19 4L9 12l10 8zM5 4h3v16H5z"),
+  SHUFFLE("M3 6h4l9 12h5M3 18h4l3-4M13 10l3-4h5M18 3l3 3-3 3M18 15l3 3-3 3"),
+  REPEAT("M4 11V8a3 3 0 0 1 3-3h13M17 2l3 3-3 3M20 13v3a3 3 0 0 1-3 3H4M7 22l-3-3 3-3"),
+  HEART("M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11z"),
+  ALBUMS("M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 3 15-4 1z"),
+  ARTISTS("M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"),
+  SONGS("M9 17.5V5l10-2v12.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"),
+  SEARCH("M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21"),
+  VOLUME("M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 0 1 0 8"),
+  DISC("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"),
+  QUEUE("M4 6h16M4 11h16M4 16h8M16 14l5 3-5 3z"),
+  DEVICE("M4 5h16v11H4zM9 20h6M12 16v4"),
+  MORE("M5 12h.01M12 12h.01M19 12h.01"),
+  GRIP("M5 9.5h14M5 14.5h14"),
+  SETTINGS("M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"),
+  CLOSE("M6 6l12 12M18 6L6 18"),
+  BACK("M15 5l-7 7 7 7"),
+  LIST("M4 6h16M4 12h16M4 18h10"),
+  CHECK("M5 12.5l4.5 4.5L19 7.5"),
+  TRASH("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"),
+  KEEP("M12 3v11M7 9l5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"),
+  GOT("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8 5.2-5.8"),
+  SERVER("M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01");
+
+  private val lines by lazy { drawn(fill = false) }
+  private val solid by lazy { drawn(fill = true) }
+
+  fun vector(fill: Boolean): ImageVector = if (fill) solid else lines
+
+  private fun drawn(fill: Boolean): ImageVector =
+    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+      .addPath(
+        pathData = PathParser().parsePathString(path).toNodes(),
+        fill = if (fill) SolidColor(Color.Black) else null,
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 1.8f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+      )
+      .build()
+}
+
+/** `says`: what it does, for a screen reader; nothing where words beside it say so. */
+@Composable
+fun Drawn(glyph: Glyph, says: String?, modifier: Modifier = Modifier, fill: Boolean = false, size: Dp = 24.dp, tint: Color = LocalContentColor.current) {
+  Icon(remember(glyph, fill) { glyph.vector(fill) }, says, modifier.size(size), tint)
+}

@@ -1,0 +1,226 @@
+package org.chorus.android.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import org.chorus.android.Entry
+import org.chorus.android.Model
+import uniffi.chorus.Copying
+
+val LocalModel = staticCompositionLocalOf<Model> { error("no Model") }
+/** The server has been out of reach for a while: what isn't on this phone is dimmed. */
+val LocalAway = staticCompositionLocalOf { false }
+
+@Composable
+fun App(model: Model) {
+  val theme by Theme.chosen.collectAsStateWithLifecycle()
+  Look(theme) {
+    CompositionLocalProvider(LocalModel provides model) {
+      Box(Modifier.fillMaxSize().background(LocalColours.current.panel)) {
+        val entry by model.entry.collectAsStateWithLifecycle()
+        when (val e = entry) {
+          // A moment at most; a word only when it takes longer.
+          Entry.Starting -> Starting()
+          Entry.SignedOut -> SignIn()
+          is Entry.In -> Shell()
+          is Entry.Failed -> Message("chorus couldn't start", e.why, "Try again") { model.resume() }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Starting() {
+  var long by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    delay(800)
+    long = true
+  }
+  if (long) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Opening your library…", color = LocalColours.current.soft) }
+}
+
+@Composable
+fun Message(title: String, text: String, does: String?, act: () -> Unit) {
+  Column(
+    Modifier.fillMaxSize().padding(32.dp),
+    Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    Alignment.CenterHorizontally,
+  ) {
+    Text(title, style = Type.heading, textAlign = TextAlign.Center)
+    Text(text, color = LocalColours.current.soft, textAlign = TextAlign.Center)
+    if (does != null) Fill(does, onClick = act)
+  }
+}
+
+@Composable
+private fun Shell() {
+  val model = LocalModel.current
+  val nav = rememberNav()
+  val sheet = rememberPlayerSheet()
+  var away by remember { mutableStateOf(false) }
+  val heard by model.player.collectAsStateWithLifecycle()
+  val connected = heard.player.connected
+  LaunchedEffect(connected) {
+    // A connection that breaks and is back in a moment isn't worth a word.
+    if (!connected) delay(4_000)
+    away = !connected
+  }
+  CompositionLocalProvider(LocalNav provides nav, LocalAway provides away) {
+    BackHandler(nav.deep) { nav.back() }
+    Menus {
+      Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+          Column(Modifier.weight(1f).statusBarsPadding()) {
+            Word(away)
+            Pages(nav)
+          }
+          MiniPlayer(heard, sheet)
+          Tabs(nav)
+        }
+        PlayerSheet(heard, sheet)
+        Said(Modifier.align(Alignment.BottomCenter))
+      }
+    }
+  }
+}
+
+/** What stands in the way, above every page. */
+@Composable
+private fun Word(away: Boolean) {
+  val model = LocalModel.current
+  val status by model.status.collectAsStateWithLifecycle()
+  val colours = LocalColours.current
+  val text = when {
+    status.copying == Copying.REFUSED -> "The server no longer knows this phone. Sign out and in again under Settings."
+    away -> "Offline. Songs on this phone play; hearts are sent later."
+    else -> null
+  }
+  if (text != null) {
+    Text(
+      text,
+      Modifier.fillMaxWidth().background(colours.hover).padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+      style = Type.small,
+      textAlign = TextAlign.Center,
+    )
+  }
+  if (status.total > 0u) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+      Text("Copying your library: ${status.done} of ${status.total}", style = Type.number, color = colours.soft)
+      LinearProgressIndicator(
+        progress = { status.done.toFloat() / status.total.toFloat() },
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        color = colours.accent,
+        trackColor = colours.hover,
+      )
+    }
+  }
+}
+
+@Composable
+private fun Pages(nav: Nav) {
+  val states = rememberSaveableStateHolder()
+  AnimatedContent(
+    targetState = nav.tab to nav.stack,
+    transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
+    contentKey = { (tab, stack) -> "$tab ${stack.size} ${stack.last()}" },
+    label = "page",
+  ) { (tab, stack) ->
+    val here = stack.last()
+    // Each page keeps its place in its list while others are open over it.
+    states.SaveableStateProvider("$tab ${stack.size} $here") {
+      when (here) {
+        Screen.Library -> LibraryScreen()
+        Screen.Search -> SearchScreen()
+        Screen.Settings -> SettingsScreen()
+        is Screen.Open -> PageScreen(here.place)
+      }
+    }
+  }
+}
+
+@Composable
+private fun Tabs(nav: Nav) {
+  val colours = LocalColours.current
+  Row(
+    Modifier.fillMaxWidth().background(colours.panel).navigationBarsPadding().padding(vertical = 6.dp).selectableGroup(),
+    Arrangement.SpaceEvenly,
+  ) {
+    for ((tab, glyph, says) in listOf(Triple(Screen.Library, Glyph.ALBUMS, "Library"), Triple(Screen.Search, Glyph.SEARCH, "Search"))) {
+      val on = nav.tab == tab
+      Column(
+        Modifier
+          .weight(1f)
+          .selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { nav.tab(tab) }
+          .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Drawn(glyph, null, tint = if (on) colours.accent else colours.soft)
+        Text(says, style = Type.small.copy(fontWeight = if (on) Type.strong.fontWeight else null), color = if (on) colours.ink else colours.soft)
+      }
+    }
+  }
+}
+
+/** One line at the bottom, for a few seconds. */
+@Composable
+private fun Said(modifier: Modifier) {
+  val model = LocalModel.current
+  val said by model.said.collectAsStateWithLifecycle()
+  var last by remember { mutableStateOf("") }
+  LaunchedEffect(said) {
+    said?.let { last = it; delay(4_000); model.said.compareAndSet(it, null) }
+  }
+  AnimatedVisibility(said != null, modifier.navigationBarsPadding().padding(16.dp, 16.dp, 16.dp, 132.dp), fadeIn(), fadeOut()) {
+    val colours = LocalColours.current
+    Text(
+      last,
+      Modifier
+        .background(colours.ink, RoundedCornerShape(10.dp))
+        .clickable { model.said.value = null }
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite },
+      color = colours.panel,
+    )
+  }
+}

@@ -1,0 +1,274 @@
+//! One login's running session, the library in memory beside it, and the tasks that tell Kotlin of news.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
+
+use chorus_client_core::connect::ConnectView;
+use chorus_client_core::flat;
+use chorus_client_core::library::{self, Library};
+use chorus_client_core::player::Snapshot;
+use chorus_client_core::reads::Reads;
+use chorus_client_core::session::{self, Account, Audio, Options, Session, Streams, SyncStatus, SyncView};
+use chorus_client_core::sync::SnapshotKind;
+use chorus_domain::id::TrackUid;
+use chorus_wire::library::TrackDto;
+use tokio::sync::{mpsc, watch};
+use tokio::task::AbortHandle;
+
+use crate::now;
+use crate::shelf::Shelf;
+use crate::steer::{self, Ask};
+use crate::views::{Copying, Listener, News, Status};
+
+/// The library is read again at most this often while the first copy runs.
+const READ_EVERY: Duration = Duration::from_secs(2);
+/// Songs of the queue the library doesn't hold are asked for this many at a time.
+const STRANGERS: usize = 30;
+
+#[derive(Clone)]
+pub struct Live {
+    pub session: Session,
+    pub snapshots: watch::Receiver<Snapshot>,
+    pub connect: watch::Receiver<ConnectView>,
+    /// The player's last refusal, as text.
+    pub problem: watch::Receiver<Option<String>>,
+    shelf: Arc<RwLock<Shelf>>,
+    /// Moves when a shown song got its name or its heart, so the player is drawn again.
+    redraw: Arc<watch::Sender<u64>>,
+    listener: Arc<dyn Listener>,
+    asks: mpsc::UnboundedSender<Ask>,
+    tasks: Arc<Mutex<Vec<AbortHandle>>>,
+}
+
+impl Live {
+    pub async fn start(
+        account: &Account,
+        files: std::path::PathBuf,
+        audio: Audio,
+        listener: Arc<dyn Listener>,
+    ) -> anyhow::Result<Self> {
+        let options = Options { audio, connect: true, data_dir: files };
+        let (session, streams) = session::start(account, &options).await?;
+        let Streams { snapshots, connect, sync, mut problems, .. } = streams;
+        let (problem_tx, problem) = watch::channel(None);
+        let (asks, mut asked) = mpsc::unbounded_channel();
+        let live = Self {
+            session,
+            snapshots,
+            connect,
+            problem,
+            shelf: Arc::default(),
+            redraw: Arc::new(watch::channel(0).0),
+            listener,
+            asks,
+            tasks: Arc::default(),
+        };
+        // Before anything is drawn: the library is there with the first frame, with or without the server.
+        live.read_library().await;
+        live.follow(async move {
+            while let Some(p) = problems.recv().await {
+                tracing::warn!(problem = %p, "the player refused a command");
+                problem_tx.send_replace(Some(p));
+            }
+        });
+        // One after another: two drags in a row must not change places.
+        let here = live.clone();
+        live.follow(async move {
+            while let Some(ask) = asked.recv().await {
+                steer::ask(&here, ask).await;
+            }
+        });
+        live.follow(player(live.clone()));
+        live.follow(copying(live.clone(), sync));
+        live.follow(kept(live.clone()));
+        let told = live.listener.clone();
+        live.follow(now::follow(live.clone(), move |now| told.now(now.clone())));
+        Ok(live)
+    }
+
+    fn follow(&self, task: impl Future<Output = ()> + Send + 'static) {
+        self.tasks.lock().unwrap_or_else(PoisonError::into_inner).push(tokio::spawn(task).abort_handle());
+    }
+
+    pub async fn stop(&self) {
+        for task in self.tasks.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
+            task.abort();
+        }
+        self.session.shutdown().await;
+    }
+
+    pub fn ask(&self, ask: Ask) {
+        let _ = self.asks.send(ask);
+    }
+
+    /// The library as it is now: cheap, everything in it is shared.
+    pub fn shelf(&self) -> Shelf {
+        self.shelf.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn change(&self, how: impl FnOnce(&mut Shelf)) {
+        how(&mut self.shelf.write().unwrap_or_else(PoisonError::into_inner));
+        self.redraw.send_modify(|n| *n += 1);
+    }
+
+    async fn read_library(&self) {
+        match Library::load(self.session.client.reads()).await {
+            // Sorting thousands of names is work of its own, so the lock isn't held for it.
+            Ok(library) => {
+                let mut shelf = self.shelf();
+                shelf.put(library);
+                if let Ok(settings) = self.session.client.reads().my_settings().await {
+                    shelf.shuffler = settings.shuffle_algorithm;
+                }
+                let (here, pins, strangers) = {
+                    let now = self.shelf();
+                    (now.here, now.pins, now.strangers)
+                };
+                self.change(|s| *s = Shelf { here, pins, strangers, ..shelf });
+            }
+            Err(e) => tracing::warn!(error = %e, "the library couldn't be read"),
+        }
+    }
+
+    /// Hearts, read again after one was given.
+    pub async fn read_hearts(&self) {
+        match library::likes(self.session.client.reads()).await {
+            Ok(likes) => {
+                self.change(|s| s.love(&likes));
+                self.listener.news(News::Marks);
+            }
+            Err(e) => tracing::warn!(error = %e, "the loved songs couldn't be read"),
+        }
+    }
+
+    /// Learn what songs are called that the library doesn't hold (streamed ones, or newer than the copy).
+    async fn learn(&self, tracks: Vec<TrackUid>) {
+        let mut learnt: HashMap<TrackUid, TrackDto> = HashMap::new();
+        for track in tracks {
+            let song = match flat::track(self.session.client.reads(), track).await {
+                Ok(song) => Some(song),
+                Err(_) => self.session.client.api().track(track).await.ok(),
+            };
+            learnt.extend(song.map(|s| (track, s)));
+        }
+        if learnt.is_empty() {
+            return;
+        }
+        self.change(|s| {
+            let mut all = (*s.strangers).clone();
+            all.extend(learnt);
+            s.strangers = Arc::new(all);
+        });
+        self.listener.news(News::Queue);
+    }
+
+    /// The queue's songs without a name, from what plays on.
+    fn strangers(&self) -> Vec<TrackUid> {
+        let queue = self.snapshots.borrow().queue.clone();
+        let shelf = self.shelf();
+        let entries = queue.entries();
+        let from = queue.current().and_then(|c| entries.iter().position(|e| e.id == c)).unwrap_or(0);
+        let unknown = entries.iter().skip(from).map(|e| e.track).filter(|t| shelf.song(*t).is_none());
+        unknown.take(STRANGERS).collect()
+    }
+}
+
+/// The player's view, whenever it changes.
+async fn player(live: Live) {
+    let (mut snapshots, mut connect, mut problem, mut redraw) =
+        (live.snapshots.clone(), live.connect.clone(), live.problem.clone(), live.redraw.subscribe());
+    let mut queue = None;
+    let mut told = None;
+    let mut asked = None;
+    loop {
+        let now = live.snapshots.borrow().queue.clone();
+        if !queue.as_ref().is_some_and(|q| Arc::ptr_eq(q, &now)) {
+            queue = Some(now);
+            live.listener.news(News::Queue);
+        }
+        // Each set of unknown songs is asked for once; the next song or edit asks again.
+        let unknown = live.strangers();
+        if !unknown.is_empty() && asked.as_ref() != Some(&unknown) {
+            let live = live.clone();
+            asked = Some(unknown.clone());
+            tokio::spawn(async move { live.learn(unknown).await });
+        }
+        let view = steer::view(&live);
+        if told.as_ref() != Some(&view) {
+            live.listener.player(view.clone());
+            told = Some(view);
+        }
+        tokio::select! {
+            r = snapshots.changed() => if r.is_err() { return },
+            r = connect.changed() => if r.is_err() { return },
+            r = problem.changed() => if r.is_err() { return },
+            r = redraw.changed() => if r.is_err() { return },
+        }
+    }
+}
+
+/// The copy of the library: read again when it changed, and said how far along it is.
+async fn copying(live: Live, mut sync: watch::Receiver<SyncView>) {
+    let mut generation = sync.borrow().generation;
+    let mut offline = live.session.offline.view();
+    let mut told = None;
+    loop {
+        let view = *sync.borrow_and_update();
+        let status = status(view, offline.borrow_and_update().line());
+        if told.as_ref() != Some(&status) {
+            live.listener.status(status.clone());
+            told = Some(status);
+        }
+        if view.generation != generation {
+            generation = view.generation;
+            live.read_library().await;
+            live.listener.news(News::Library);
+            if view.progress.is_some() {
+                tokio::time::sleep(READ_EVERY).await;
+            }
+        }
+        tokio::select! {
+            r = sync.changed() => if r.is_err() { return },
+            r = offline.changed() => if r.is_err() { return },
+        }
+    }
+}
+
+fn status(view: SyncView, kept: String) -> Status {
+    let counts = view.progress.map(|p| SnapshotKind::ALL.map(|k| p.count(k))).unwrap_or_default();
+    Status {
+        copying: match view.status {
+            SyncStatus::Starting => Copying::Starting,
+            SyncStatus::Running => Copying::Running,
+            SyncStatus::Done { .. } => Copying::Done,
+            SyncStatus::HeldForCredentials => Copying::Refused,
+            SyncStatus::Offline => Copying::Offline,
+        },
+        done: counts.iter().map(|c| c.done).sum(),
+        total: counts.iter().filter_map(|c| c.total).sum(),
+        kept,
+    }
+}
+
+/// What is on this phone.
+async fn kept(live: Live) {
+    let mut view = live.session.offline.view();
+    loop {
+        let (here, pins) = {
+            let v = view.borrow_and_update();
+            (v.here.clone(), v.pins.clone())
+        };
+        let before = live.shelf();
+        if before.here != here || *before.pins != pins {
+            live.change(|s| {
+                s.here = here;
+                s.pins = Arc::new(pins);
+            });
+            live.listener.news(News::Marks);
+        }
+        if view.changed().await.is_err() {
+            return;
+        }
+    }
+}

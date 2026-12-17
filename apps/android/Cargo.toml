@@ -1,0 +1,22 @@
+# The Kotlin app's Rust side (docs/design/ANDROID.md): the client core behind a UniFFI interface, and the
+# program that writes the Kotlin for it. A workspace of its own, like apps/chorus: UniFFI stays out of the
+# server's lock file and gate.
+[workspace]
+resolver = "3"
+members = ["core", "bindgen"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# Debug builds must still keep up with the music.
+[profile.dev]
+opt-level = 2
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+# UniFFI's bindgen reads the interface from the library's symbols; Gradle strips them after.
+strip = "debuginfo"

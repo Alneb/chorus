@@ -1,0 +1,407 @@
+//! The library in memory ([`Library`], read from the mirror), in the orders the screens show, so a list is
+//! there without asking the disk or the server.
+
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use chorus_client_core::cover::Of;
+use chorus_client_core::format::sort_key;
+use chorus_client_core::library::{self, Hit, Library};
+use chorus_client_core::offline::Pin;
+use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_domain::like::Feeling;
+use chorus_domain::queue::ContextRef;
+use chorus_domain::shuffle::Algorithm;
+use chorus_wire::library::TrackDto;
+
+use crate::views::{Album, AlbumOrder, Artist, Page, Place, Playlist, Song};
+
+#[derive(Debug, Clone, Default)]
+pub struct Shelf {
+    pub library: Arc<Library>,
+    /// Every song with a file, once, by title.
+    songs: Arc<Vec<TrackUid>>,
+    /// By title.
+    albums: Arc<Vec<ReleaseGroupUid>>,
+    pub loved: Arc<HashSet<RecordingUid>>,
+    pub here: Arc<HashSet<TrackUid>>,
+    pub pins: Arc<Vec<Pin>>,
+    /// Songs played that the library doesn't hold, by the names the server gave.
+    pub strangers: Arc<HashMap<TrackUid, TrackDto>>,
+    /// The person's choice of shuffler.
+    pub shuffler: Algorithm,
+}
+
+/// `Place`, in the core's terms.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Playing {
+    pub source: ContextRef,
+    pub tracks: Vec<TrackUid>,
+}
+
+impl Shelf {
+    pub fn put(&mut self, library: Library) {
+        let mut albums: Vec<_> =
+            library.albums.values().filter(|a| a.owned).map(|a| (sort_key(&a.title), a.id)).collect();
+        albums.sort();
+        let mut seen = HashSet::new();
+        let mut songs: Vec<(String, TrackUid)> = Vec::new();
+        for (_, album) in &albums {
+            for t in library.album(*album).into_iter().flat_map(|a| &a.tracks) {
+                if let Some(song) = library.track(*t)
+                    && seen.insert(song.recording)
+                {
+                    songs.push((sort_key(&song.title), *t));
+                }
+            }
+        }
+        songs.sort();
+        self.songs = Arc::new(songs.into_iter().map(|(_, t)| t).collect());
+        self.albums = Arc::new(albums.into_iter().map(|(_, a)| a).collect());
+        self.love(&library.likes);
+        self.library = Arc::new(library);
+    }
+
+    pub fn love(&mut self, likes: &HashMap<RecordingUid, Feeling>) {
+        self.loved = Arc::new(likes.iter().filter(|(_, f)| **f == Feeling::Love).map(|(r, _)| *r).collect());
+    }
+
+    pub fn song(&self, id: TrackUid) -> Option<Song> {
+        if let Some(t) = self.library.track(id) {
+            let album = t.album.and_then(|a| self.library.album(a));
+            return Some(Song {
+                id: id.to_string(),
+                title: t.title.clone(),
+                artist: t.credit.clone(),
+                album: t.album_title.clone(),
+                album_id: t.album.map(|a| a.to_string()),
+                cover: album.filter(|a| a.has_cover).and_then(|a| a.edition).map(|e| e.to_string()),
+                number: t.number.clone(),
+                duration_ms: t.duration_ms.unwrap_or(0),
+                loved: self.loved.contains(&t.recording),
+                here: self.here.contains(&id),
+            });
+        }
+        self.strangers.get(&id).map(|t| Song {
+            id: id.to_string(),
+            title: t.title.clone(),
+            artist: t.artist.clone(),
+            album: t.album.clone(),
+            album_id: None,
+            cover: Some(t.album_id.to_string()),
+            number: None,
+            duration_ms: t.duration_ms.unwrap_or(0),
+            loved: self.loved.contains(&t.recording),
+            here: self.here.contains(&id),
+        })
+    }
+
+    fn rows(&self, tracks: &[TrackUid]) -> Vec<Song> {
+        tracks.iter().filter_map(|t| self.song(*t)).collect()
+    }
+
+    fn cover(&self, hit: Hit) -> Option<String> {
+        self.library.cover_of(hit).map(|of| cover_name(of))
+    }
+
+    fn album(&self, id: ReleaseGroupUid) -> Option<Album> {
+        let a = self.library.album(id)?;
+        Some(Album {
+            id: id.to_string(),
+            title: a.title.clone(),
+            artist: a.credit.clone(),
+            year: a.year,
+            cover: self.cover(Hit::Album(id)),
+            songs: count(a.tracks.len()),
+        })
+    }
+
+    fn artist(&self, a: &library::Artist) -> Artist {
+        Artist {
+            id: a.id.to_string(),
+            name: a.name.clone(),
+            albums: count(a.albums.len()),
+            cover: self.cover(Hit::Artist(a.id)),
+        }
+    }
+
+    fn playlist(&self, p: &library::Playlist) -> Playlist {
+        Playlist {
+            id: p.id.to_string(),
+            name: p.name.clone(),
+            owner: p.owner.clone(),
+            songs: p.entries,
+            covers: self.covers(&p.tracks),
+        }
+    }
+
+    /// The covers of the first four albums among `tracks`.
+    fn covers(&self, tracks: &[TrackUid]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for t in tracks {
+            if let Some(c) = self.cover(Hit::Track(*t))
+                && !out.contains(&c)
+            {
+                out.push(c);
+            }
+            if out.len() == 4 {
+                break;
+            }
+        }
+        out
+    }
+
+    pub fn albums(&self, order: AlbumOrder) -> Vec<Album> {
+        let all = || self.albums.iter().filter_map(|id| self.library.album(*id));
+        let ids: Vec<ReleaseGroupUid> = match order {
+            AlbumOrder::Title => self.albums.to_vec(),
+            AlbumOrder::Added => sorted(all().map(|a| (Reverse(a.added), a.id))),
+            AlbumOrder::Artist => sorted(all().map(|a| ((sort_key(&a.credit), a.year), a.id))),
+            AlbumOrder::Year => sorted(all().map(|a| (Reverse(a.year), a.id))),
+        };
+        ids.into_iter().filter_map(|id| self.album(id)).collect()
+    }
+
+    pub fn artists(&self) -> Vec<Artist> {
+        self.library.artists.iter().map(|a| self.artist(a)).collect()
+    }
+
+    pub fn playlists(&self) -> Vec<Playlist> {
+        self.library.playlists.iter().map(|p| self.playlist(p)).collect()
+    }
+
+    pub fn songs(&self) -> Vec<Song> {
+        self.rows(&self.songs)
+    }
+
+    fn loved_tracks(&self) -> Vec<TrackUid> {
+        let loved = self.loved.iter().filter_map(|r| self.library.by_recording.get(r)).copied();
+        sorted(loved.map(|t| (self.library.track(t).map(|s| sort_key(&s.title)), t)))
+    }
+
+    /// The songs of `place` and what the queue calls it; `None` when it isn't in the library any more.
+    pub fn playing(&self, place: &Place) -> Option<Playing> {
+        let hit = |hit| self.library.hit_tracks(hit);
+        let (source, tracks) = match place {
+            Place::Album { id } => {
+                let id = id.parse().ok()?;
+                (ContextRef::AlbumGroup { id }, hit(Hit::Album(id)))
+            }
+            Place::Artist { id } => {
+                let id = id.parse().ok()?;
+                (ContextRef::Artist { id }, hit(Hit::Artist(id)))
+            }
+            Place::Playlist { id } => {
+                let id = id.parse().ok()?;
+                (ContextRef::Playlist { id }, hit(Hit::Playlist(id)))
+            }
+            Place::Songs => (ContextRef::Library, self.songs.to_vec()),
+            Place::Loved => (ContextRef::Liked, self.loved_tracks()),
+            Place::Song { id } => (ContextRef::Tracks, vec![id.parse().ok()?]),
+        };
+        (!tracks.is_empty()).then_some(Playing { source, tracks })
+    }
+
+    /// `place` opened; `None` when it isn't in the library any more. The whole library has no page.
+    pub fn page(&self, place: &Place) -> Option<Page> {
+        let tracks = self.playing(place).map(|p| p.tracks).unwrap_or_default();
+        let here = count(tracks.iter().filter(|t| self.here.contains(t)).count());
+        let songs = self.rows(&tracks);
+        let pin = pin(place);
+        let kept = pin.is_some_and(|p| self.pins.contains(&p));
+        let length = facts(None, &songs);
+        let page = Page {
+            title: String::new(),
+            by: String::new(),
+            by_id: None,
+            facts: length,
+            covers: self.covers(&tracks),
+            albums: Vec::new(),
+            songs,
+            kept,
+            here,
+        };
+        Some(match place {
+            Place::Album { id } => {
+                let id = id.parse().ok()?;
+                let album = self.album(id)?;
+                let by = self.library.artists.iter().chain(&self.library.elsewhere).find(|a| a.albums.contains(&id));
+                Page {
+                    title: album.title,
+                    by: album.artist,
+                    by_id: by.map(|a| a.id.to_string()),
+                    facts: facts(album.year, &page.songs),
+                    covers: album.cover.into_iter().collect(),
+                    ..page
+                }
+            }
+            Place::Artist { id } => {
+                let artist = self.library.artist(id.parse().ok()?)?;
+                let shown = self.artist(artist);
+                Page {
+                    title: shown.name,
+                    covers: shown.cover.into_iter().collect(),
+                    albums: artist.albums.iter().filter_map(|a| self.album(*a)).collect(),
+                    ..page
+                }
+            }
+            Place::Playlist { id } => {
+                let p = self.library.playlist(id.parse().ok()?)?;
+                Page { title: p.name.clone(), by: p.owner.clone(), ..page }
+            }
+            Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
+            Place::Songs | Place::Song { .. } => return None,
+        })
+    }
+
+    pub fn found(&self, hits: Vec<Hit>) -> crate::views::Found {
+        let mut found = crate::views::Found::default();
+        for hit in hits {
+            match hit {
+                Hit::Artist(a) => found.artists.extend(self.library.artist(a).map(|a| self.artist(a))),
+                Hit::Album(g) => found.albums.extend(self.album(g)),
+                Hit::Playlist(p) => found.playlists.extend(self.library.playlist(p).map(|p| self.playlist(p))),
+                Hit::Track(t) => found.songs.extend(self.song(t)),
+            }
+        }
+        found
+    }
+}
+
+/// What keeping `place` on this phone means; the whole library can't be.
+pub fn pin(place: &Place) -> Option<Pin> {
+    Some(match place {
+        Place::Album { id } => Pin::Album(id.parse().ok()?),
+        Place::Artist { id } => Pin::Artist(id.parse().ok()?),
+        Place::Playlist { id } => Pin::Playlist(id.parse().ok()?),
+        Place::Song { id } => Pin::Track(id.parse().ok()?),
+        Place::Loved => Pin::Loved,
+        Place::Songs => return None,
+    })
+}
+
+/// An edition's cover is its id; an artist's portrait `<artist>/<edition standing in>`.
+fn cover_name(of: Of) -> String {
+    match of {
+        Of::Edition(e) => e.to_string(),
+        Of::Artist { artist, otherwise } => format!("{artist}/{otherwise}"),
+    }
+}
+
+/// [`cover_name`], read back.
+pub fn cover_of(name: &str) -> Option<Of> {
+    match name.split_once('/') {
+        None => name.parse::<ReleaseUid>().ok().map(Of::Edition),
+        Some((a, e)) => Some(Of::Artist { artist: a.parse().ok()?, otherwise: e.parse().ok()? }),
+    }
+}
+
+fn sorted<K: Ord, T: Ord>(rows: impl Iterator<Item = (K, T)>) -> Vec<T> {
+    let mut rows: Vec<(K, T)> = rows.collect();
+    rows.sort();
+    rows.into_iter().map(|(_, t)| t).collect()
+}
+
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// "2007 · 13 songs · 52 min".
+fn facts(year: Option<i32>, songs: &[Song]) -> String {
+    let minutes = songs.iter().map(|s| s.duration_ms).sum::<u64>() / 60_000;
+    let length =
+        if minutes < 60 { format!("{minutes} min") } else { format!("{} h {} min", minutes / 60, minutes % 60) };
+    let number = if songs.len() == 1 { "1 song".to_owned() } else { format!("{} songs", songs.len()) };
+    year.map(|y| y.to_string()).into_iter().chain([number, length]).collect::<Vec<_>>().join(" · ")
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::id::Uid;
+
+    use super::*;
+
+    fn n<T>(i: u128) -> Uid<T> {
+        Uid::from_u128(i)
+    }
+
+    /// Two albums; the second one holds the first one's song again.
+    fn shelf() -> Shelf {
+        let mut library = Library::default();
+        for (track, recording, title, album) in [(1, 1, "The Zebra", 1), (2, 2, "apple", 1), (3, 1, "The Zebra", 2)] {
+            library.tracks.insert(
+                n(track),
+                library::Track {
+                    id: n(track),
+                    recording: n(recording),
+                    title: title.into(),
+                    credit: "Someone".into(),
+                    album: Some(n(album)),
+                    album_title: format!("Album {album}"),
+                    number: None,
+                    duration_ms: Some(60_000),
+                },
+            );
+            library.by_recording.entry(n(recording)).or_insert(n(track));
+        }
+        for (id, year, tracks) in [(1, 1999, vec![n(1), n(2)]), (2, 2007, vec![n(3)])] {
+            library.albums.insert(
+                n(id),
+                library::Album {
+                    id: n(id),
+                    title: format!("Album {id}"),
+                    credit: "Someone".into(),
+                    year: Some(year),
+                    edition: Some(n(id)),
+                    has_cover: true,
+                    tracks,
+                    added: None,
+                    lossless: false,
+                    owned: true,
+                },
+            );
+        }
+        library.artists.push(library::Artist { id: n(1), name: "Someone".into(), albums: vec![n(2), n(1)] });
+        library.likes.insert(n(2), Feeling::Love);
+        library.likes.insert(n(1), Feeling::Hate);
+        let mut shelf = Shelf::default();
+        shelf.put(library);
+        shelf
+    }
+
+    #[test]
+    fn a_song_on_two_albums_is_listed_once_whatever_the_case() {
+        let titles: Vec<_> = shelf().songs().into_iter().map(|s| s.title).collect();
+        assert_eq!(titles, ["apple", "The Zebra"]);
+    }
+
+    #[test]
+    fn pages_say_what_they_are() {
+        let s = shelf();
+        let album = Place::Album { id: n::<()>(1).to_string() };
+        let page = s.page(&album).unwrap();
+        assert_eq!((page.title.as_str(), page.facts.as_str()), ("Album 1", "1999 · 2 songs · 2 min"));
+        assert_eq!(page.by_id, Some(n::<()>(1).to_string()));
+        assert_eq!(page.songs.len(), 2);
+        let artist = s.page(&Place::Artist { id: n::<()>(1).to_string() }).unwrap();
+        assert_eq!(artist.albums.iter().map(|a| a.year).collect::<Vec<_>>(), [Some(2007), Some(1999)]);
+        let loved = s.page(&Place::Loved).unwrap();
+        assert_eq!(
+            loved.songs.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(),
+            ["apple"],
+            "a hated song isn't loved"
+        );
+        assert_eq!(s.page(&Place::Album { id: n::<()>(9).to_string() }), None);
+    }
+
+    #[test]
+    fn orders_and_covers() {
+        let s = shelf();
+        let years: Vec<_> = s.albums(AlbumOrder::Year).into_iter().map(|a| a.year).collect();
+        assert_eq!(years, [Some(2007), Some(1999)]);
+        let of = Of::Artist { artist: n(4), otherwise: n(5) };
+        assert_eq!(cover_of(&cover_name(of)), Some(of));
+        assert_eq!(cover_of("../etc"), None);
+    }
+}
