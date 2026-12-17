@@ -1,10 +1,14 @@
 // The command palette (Ctrl+K): everything the player and the pages can do, by name.
 import { player } from "../player";
 import { LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../prefs.svelte";
+import { forGuest } from "../guest";
 import { router, type Route } from "../router.svelte";
+import { standing } from "../standing.svelte";
 import type { IconName } from "./icons";
 
 export interface Command {
+  /** The page it opens. */
+  to?: Route;
   label: string;
   icon: IconName;
   /** The key that does the same without the palette. */
@@ -15,6 +19,7 @@ export interface Command {
 const place = (label: string, icon: IconName, to: Route): Command => ({
   label,
   icon,
+  to,
   act: () => {
     router.go(to);
   },
@@ -27,6 +32,7 @@ const PLACES: readonly Command[] = [
   place("Albums", "albums", { page: "albums" }),
   place("Artists", "artists", { page: "artists" }),
   place("Songs", "songs", { page: "songs" }),
+  place("Loved songs", "heart", { page: "loved" }),
   place("Playlists", "list", { page: "playlists" }),
   place("History", "history", { page: "history" }),
   place("Now playing", "play", { page: "now" }),
@@ -47,7 +53,7 @@ export function commands(): Command[] {
     ...player.devices
       .filter((d) => !d.chosen)
       .map((d): Command => ({ label: `Play on ${d.name}`, icon: "device", act: () => { player.transfer(d.id); } })),
-    ...PLACES,
+    ...PLACES.filter((p) => !standing.guest || (p.to !== undefined && forGuest(p.to, false) === p.to)),
     ...THEMES.map((t): Command => ({ label: `Colours: ${THEME_NAMES[t]}`, icon: "settings", act: () => { prefs.theme = t; } })),
     ...MODES.map((m): Command => ({ label: `Light or dark: ${MODE_NAMES[m]}`, icon: "settings", act: () => { prefs.mode = m; } })),
     ...LAYOUTS.map((l): Command => ({ label: `Layout: ${LAYOUT_NAMES[l]}`, icon: "settings", act: () => { prefs.layout = l; } })),

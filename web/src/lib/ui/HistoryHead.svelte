@@ -1,6 +1,7 @@
 <script lang="ts">
   // The four pages about what was played: the listens, what they add up to, marks, and texts without a song.
   import type { Snippet } from "svelte";
+  import { standing } from "../standing.svelte";
   /** `children`: the page's own controls (its sort), beside the title. */
   const { page, children }: { page: "history" | "stats" | "marks" | "links"; children?: Snippet } = $props();
   const parts = { history: "Played", stats: "Statistics", marks: "Loved and rated", links: "Being identified" };
@@ -8,9 +9,9 @@
 
 <header>
   <div class="top"><h1>History</h1>{@render children?.()}</div>
-  <nav aria-label="History">
+  {#if !standing.guest}<nav aria-label="History">
     {#each Object.entries(parts) as [id, label] (id)}<a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>{/each}
-  </nav>
+  </nav>{/if}
 </header>
 
 <style>

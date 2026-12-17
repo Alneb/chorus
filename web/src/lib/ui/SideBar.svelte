@@ -16,17 +16,18 @@
   import { yourItems } from "./you";
   import PlaylistPicture from "./PlaylistPicture.svelte";
   import { prefs } from "../prefs.svelte";
+  import { standing } from "../standing.svelte";
 
   const { me }: { me: Me } = $props();
 
   type Place = [Route, string, IconName];
   const top: Place[] = $derived(offline.away ? [[{ page: "home" }, "On this device", "keep"]] : [
-    [{ page: "home" }, "Home", "home"],
+    ...(standing.guest ? [] : [[{ page: "home" }, "Home", "home"] satisfies Place]),
     [{ page: "search" }, "Search", "search"],
-    [{ page: "discover" }, "Discover", "discover"],
+    ...(standing.guest ? [] : [[{ page: "discover" }, "Discover", "discover"] satisfies Place]),
     ...(offline.available ? [[{ page: "device" }, "On this device", "keep"] satisfies Place] : []),
   ]);
-  const library: Place[] = [
+  const library: Place[] = $derived(standing.guest ? [[{ page: "loved" }, "Loved songs", "heart"], [{ page: "history" }, "History", "history"]] : [
     [{ page: "albums" }, "Albums", "albums"],
     [{ page: "artists" }, "Artists", "artists"],
     [{ page: "songs" }, "Songs", "songs"],
@@ -34,14 +35,14 @@
     [{ page: "genres" }, "Genres", "genres"],
     [{ page: "composers" }, "Composers", "composers"],
     [{ page: "history" }, "History", "history"],
-  ];
+  ]);
   const keeping: Place[] = $derived(offline.away ? [] : [
     ...(me.curate ? [[{ page: "downloads" }, "Downloads", "down"] satisfies Place, [{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []),
     ...(me.manage ? [[{ page: "server" }, "Server", "server"] satisfies Place] : []),
   ]);
   const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = { history: ["stats", "marks", "links"], genres: ["genre"], composers: ["composer"], tidy: ["edit"] };
   /** A place stays lit on the pages inside it. */
-  const current = (r: Route): boolean => router.route.page === r.page || (PARTS[r.page]?.includes(router.route.page) ?? false);
+  const current = (r: Route): boolean => router.route.page === r.page || (standing.guest && r.page === "search" && router.route.page === "home") || (PARTS[r.page]?.includes(router.route.page) ?? false);
   const lists = $derived.by(() => {
     void changes.playlists;
     return () => playlists();
@@ -94,7 +95,7 @@
   <a class="brand" href="/">chorus</a>
   {@render places(top)}
   {#if !offline.away}
-    <h2>Your library</h2>
+    <h2>{standing.guest ? "Yours" : "Your library"}</h2>
     {@render places(library)}
   {/if}
   <div class="over">

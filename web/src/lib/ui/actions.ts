@@ -11,6 +11,7 @@ import { download, ownable } from "../downloads";
 import { count } from "../format";
 import { api, type Schemas } from "../api/client";
 import { placed } from "../found";
+import { guestLink } from "../guest";
 import { identify } from "../listening";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices } from "../notices.svelte";
@@ -21,6 +22,7 @@ import { ask } from "./ask.svelte";
 import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
 import { sharing } from "./sharing.svelte";
+import { standing } from "../standing.svelte";
 
 export type { Subject } from "../actions/model";
 import { deviceLabel, deviceOrder } from "./devices";
@@ -93,7 +95,7 @@ export function pickDevice(e: MouseEvent): void {
 
 /** What the model needs to know beyond the subject. */
 export function can(s: Subject): Can {
-  return { curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp, paste: clip.tracks.length > 0 };
+  return { curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -276,6 +278,10 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       go(one === undefined ? undefined : { page: "album", id: one.album_id });
       return;
     case "goArtist": {
+      if (standing.guest) {
+        go(guestLink(undefined, one?.artist));
+        return;
+      }
       const by = one?.artist_id ?? (s.kind === "album" ? s.album.artist_id : undefined);
       go(by === null || by === undefined ? undefined : { page: "artist", id: by });
       return;

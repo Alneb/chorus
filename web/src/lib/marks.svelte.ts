@@ -3,6 +3,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { api, type Schemas } from "./api/client";
 import { must, mustBeDone, type Answer } from "./data";
 import { notices } from "./notices.svelte";
+import { standing } from "./standing.svelte";
 
 /** A song (`recording`), an album with all its editions (`release_group`) or an artist. */
 export type Target = Schemas["TargetRef"];
@@ -34,9 +35,9 @@ class Marks {
   #starred = new SvelteMap<string, true>();
   #hidden = new SvelteMap<string, true>();
 
-  /** Read these kinds from the server (all of them at the start). */
+  /** Read these kinds from the server (all of them at the start). A guest has loves only. */
   async load(which: readonly Mark[] = MARKS): Promise<void> {
-    await Promise.all(which.map((m) => this.#read(m)));
+    await Promise.all(which.filter((m) => m === "like" || !standing.guest).map((m) => this.#read(m)));
   }
 
   async #read(mark: Mark): Promise<void> {

@@ -21,6 +21,8 @@
   import SortBy from "../lib/ui/SortBy.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
   import Source from "../lib/ui/Source.svelte";
+  import { standing } from "../lib/standing.svelte";
+  import { words } from "../lib/ui/words.svelte";
   import To from "../lib/ui/To.svelte";
   import type { Keys } from "../lib/view";
   type Listen = Schemas["ListenDto"];
@@ -64,6 +66,7 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   const asked = new Set<string>();
   async function lookUp(listens: readonly Listen[]): Promise<void> {
+    if (standing.guest) return;
     const due = listens.filter((l) => (l.recording ?? null) === null && unasked(l.song) && !asked.has(l.key));
     let changed = false;
     for (const l of due.slice(0, 10)) {
@@ -89,7 +92,7 @@
     const at = menu.place(e);
     const song = l.recording;
     const sure = l.song?.kind === "sure" ? l.song.track : undefined;
-    const id = sure?.id ?? (song === null || song === undefined ? undefined : (await recording(song)).appearances[0]?.track);
+    const id = sure?.id ?? (song === null || song === undefined || standing.guest ? undefined : (await recording(song)).appearances[0]?.track);
     if (id === undefined) menuAt(at, { kind: "listen", listen: l, gone: gone(l) });
     else menuAt(at, { kind: "songs", tracks: [sure ?? (await track(id))], place: { in: "listen", listen: l, gone: gone(l) } });
   }
@@ -98,6 +101,11 @@
 
   /** A listen known by name only: find its song, then do what a known one does. */
   async function find(l: Listen, then: "open" | "play"): Promise<void> {
+    if (standing.guest) {
+      words.type(`${l.artist} ${l.title}`);
+      router.go({ page: "search" });
+      return;
+    }
     looking = l.id;
     try {
       const { track, offers } = await identify(l.key);
@@ -144,7 +152,7 @@
       {:else}
         <b class="cut"><To to={songTo(t?.recording ?? id)}>{l.title}</To></b>
       {/if}
-      <small class="cut"><To to={artistTo(t?.artist_id)}>{l.artist}</To>{#if guessed(guess)} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span></small>
+      <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span></small>
     </span>
     <span class="soft cut album"><To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>
     <span class="from">{#if t !== undefined}<Source streamed={t.streamed} />{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>

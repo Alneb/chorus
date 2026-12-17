@@ -2,20 +2,23 @@
   // The library's title. On a phone its four parts are tabs, since there is no side bar.
   import type { Snippet } from "svelte";
   import { offline } from "../offline.svelte";
+  import { standing } from "../standing.svelte";
   const { page, title, children }: { page: "albums" | "artists" | "songs" | "loved" | "genres" | "composers" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
   const parts = { albums: "Albums", artists: "Artists", songs: "Songs", loved: "Loved", genres: "Genres", composers: "Composers", playlists: "Playlists" };
+  const shown = $derived(Object.entries(parts).filter(([id]) => !standing.guest || id === "loved" || id === "playlists"));
 </script>
 
 <header>
   <h1 class="cut">{title ?? parts[page]}</h1>
   {#if children !== undefined}<div class="acts">{@render children()}</div>{/if}
 </header>
-<nav aria-label="Library">
+<!-- A guest has both places below; the way to the device's own music is here. -->
+{#if !standing.guest || offline.available}<nav aria-label="Library">
   {#if offline.available}<a href="/device">On this device</a>{/if}
-  {#each Object.entries(parts) as [id, label] (id)}
+  {#each shown as [id, label] (id)}
     <a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>
   {/each}
-</nav>
+</nav>{/if}
 
 <style>
   header {

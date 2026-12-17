@@ -40,6 +40,7 @@ impl Whole<'_> {
     /// The songs an artist is known for; none when nobody can tell.
     pub async fn best_known(&self, at: &ArtistAt, now: UnixMs) -> Result<BestKnown> {
         let (songs, from, artist) = match at {
+            ArtistAt::Ours(_) if self.closed => return Err(ServiceError::NotFound("artist")),
             ArtistAt::Ours(uid) => {
                 let id = self.store.resolve_uid(*uid).await?.id().ok_or(ServiceError::NotFound("artist"))?;
                 let (songs, from) = self.known_of_ours(id).await?;

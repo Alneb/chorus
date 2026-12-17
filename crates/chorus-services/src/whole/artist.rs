@@ -37,6 +37,7 @@ impl Whole<'_> {
 
     async fn artist_with(&self, at: &ArtistAt, patience: Patience) -> Result<FullArtist> {
         match at {
+            ArtistAt::Ours(_) if self.closed => Err(ServiceError::NotFound("artist")),
             ArtistAt::Ours(uid) => self.artist_of_ours(*uid, patience).await,
             ArtistAt::Provider(p) => {
                 let a = self.discover.artist(p).await.map_err(unanswered)?;
@@ -66,7 +67,9 @@ impl Whole<'_> {
     /// artist's page is chorus's, never a provider's).
     pub async fn artist_named(&self, name: &str) -> Result<FullArtist> {
         let key = NameKey::artist(name);
-        if let Some(uid) = self.store.artist_of_name(&key).await? {
+        if !self.closed
+            && let Some(uid) = self.store.artist_of_name(&key).await?
+        {
             return self.artist_of_ours(uid, Patience::Page).await;
         }
         let kinds = Kinds { tracks: false, albums: true, artists: true };

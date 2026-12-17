@@ -59,6 +59,8 @@ export interface Can {
   link: boolean;
   /** Songs copied before can be pasted. */
   paste?: boolean;
+  /** A guest (GUESTS.md): nothing that asks the library, shares with others or downloads. */
+  guest?: boolean;
 }
 
 type Section = "play" | "here" | "keep" | "go" | "share" | "manage" | "delete";
@@ -140,7 +142,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   if (can.ownable) out.push("download");
   if (one !== undefined) {
     out.push("hate", "rate", "hide", "goSong", "goAlbum");
-    if (one.artist_id !== null && one.artist_id !== undefined) out.push("goArtist");
+    if (can.guest === true || (one.artist_id !== null && one.artist_id !== undefined)) out.push("goArtist");
     if (can.link) out.push("copyLink");
     if (can.curate) out.push("correct");
   }
@@ -175,6 +177,9 @@ function playlist(p: Playlist, can: Can): Action[] {
   return out;
 }
 
+/** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["rate", "hide", "download", "goSong", "goAlbum", "copyLink", "sharePlaylist", "likeAll", "whichFiles", "correct", "identify"]);
+
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {
   switch (s.kind) {
@@ -198,7 +203,8 @@ export function actionsFor(s: Subject, can: Can): Action[] {
     : s.kind === "album" ? album(s.album, can)
     : s.kind === "artist" ? artist(can)
     : playlist(s.playlist, can);
-  return all.toSorted((a, b) => rank(a) - rank(b));
+  const open = can.guest !== true ? all : all.filter((a) => !NOT_A_GUESTS.has(a) && !(a === "play" && s.kind === "listen"));
+  return open.toSorted((a, b) => rank(a) - rank(b));
 }
 
 /** Where a new section starts: the menu draws a line above these. */

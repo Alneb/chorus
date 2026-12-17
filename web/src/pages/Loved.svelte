@@ -9,6 +9,7 @@
   import { player } from "../lib/player";
   import { prefs } from "../lib/prefs.svelte";
   import { trackOf } from "../lib/song";
+  import { standing } from "../lib/standing.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
@@ -17,6 +18,8 @@
   import SortBy from "../lib/ui/SortBy.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
   import { trackKeys } from "../lib/view";
+
+  const only = $derived(prefs.ownedOnly && !standing.guest);
 
   async function loved(): Promise<{ tracks: Track[]; named: { title: string; artist: string }[] }> {
     const likes = must(await api.GET("/api/likes", { params: { query: { limit: 10_000 } } })).filter((l) => l.feeling === "love");
@@ -32,7 +35,7 @@
 </LibraryHead>
 <Load on={changes.library} load={loved}>
   {#snippet children({ tracks: all, named })}
-    {@const tracks = sorts.arrange("loved", prefs.ownedOnly ? all.filter((t) => streams(t) === undefined) : all, trackKeys)}
+    {@const tracks = sorts.arrange("loved", only ? all.filter((t) => streams(t) === undefined) : all, trackKeys)}
     {@const ids = tracks.map((t) => t.id)}
     <p class="acts">
       <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>
@@ -44,7 +47,7 @@
     {:else}
       <SongTable {tracks} columns={["cover", "album", "format"]} play={(i) => { player.play({ kind: "tracks" }, ids, i); }} />
     {/if}
-    {#if named.length > 0 && !prefs.ownedOnly}
+    {#if named.length > 0 && !only}
       <section>
         <h2>Loved by name <small>{count(named.length, "song")} no service has been matched to yet</small></h2>
         <ul>{#each named as n, i (i)}<li><b class="cut">{n.title}</b> <span class="soft cut">{n.artist}</span></li>{/each}</ul>

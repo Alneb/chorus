@@ -23,6 +23,7 @@
   import SortBy from "../lib/ui/SortBy.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
+  import { standing } from "../lib/standing.svelte";
   import { trackKeys } from "../lib/view";
   import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
@@ -58,7 +59,7 @@
   function doubt(rows: readonly Row[], i: number, mine: boolean): ((e: MouseEvent) => void) | undefined {
     const s = rows[i]?.entry.song;
     const entry = rows[i]?.entry;
-    if (!guessed(s) || entry === undefined || !mine) return undefined;
+    if (!guessed(s) || entry === undefined || !mine || standing.guest) return undefined;
     return (e) => { chooseGuess(e, s, (t) => match(id, entry.id, t.recording)); };
   }
 
@@ -67,6 +68,7 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   const asked = new Set<Entry["id"]>();
   async function lookUp(entries: readonly Entry[]): Promise<void> {
+    if (standing.guest) return;
     const due = entries.filter((e) => playing(e) === undefined && unasked(e.song) && !asked.has(e.id)).slice(0, 10);
     let changed = false;
     for (const e of due) {

@@ -10,9 +10,9 @@ and is then used by the TUI and the rest of clients")._
 - called by client-core: **179 of 218 (82 %)**
 - reached from the TUI (through client-core): **102 of 218 (47 %)** certain, at most 115 counting ambiguous names
 - called by the web: **209 of 218 (96 %)**
-- client-core public functions the TUI reaches: **323 of 616 (52 %)** certain, at most 472
-- client code: client-core 19,822 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
-- ambiguous names (121: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- client-core public functions the TUI reaches: **326 of 632 (52 %)** certain, at most 486
+- client code: client-core 20,386 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- ambiguous names (130: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -60,7 +60,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/auth/device/pending` | `device_pending` | — | — | yes |
 | `POST /api/auth/device/start` | `device_start` | `Server::pair_start` | yes | yes |
 | `POST /api/auth/device/token` | `device_token` | `Server::pair_poll` | yes | yes |
-| `GET /api/auth/methods` | `methods` | `Server::methods`, `Server::offers` | yes | yes |
+| `GET /api/auth/methods` | `methods` | `Line::watch`, `Server::methods`, `Server::offers` | yes | yes |
 | `POST /api/auth/oidc/device-exchange` | `oidc_device_exchange` | `Server::idp_exchange` | yes | yes |
 | `POST /api/auth/token` | `token` | `Server::password_token` | yes | yes |
 | `POST /api/batch` | `batch` | — | — | yes |

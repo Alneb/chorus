@@ -5,6 +5,7 @@
   import { ago } from "../../format";
   import { notices } from "../../notices.svelte";
   import { QUALITIES } from "../../quality";
+  import { standing } from "../../standing.svelte";
   import { ask } from "../ask.svelte";
   import Load from "../Load.svelte";
   import { menu } from "../menu.svelte";
@@ -72,7 +73,8 @@
   }
 </script>
 
-<fieldset>
+<!-- Subsonic and scrobbling speak of the library: closed to a guest, whose apps are chorus's own. -->
+{#if !standing.guest}<fieldset>
   <legend>A password for another app</legend>
   <p><small>Music apps that speak Subsonic (Symfonium, Feishin, Tempo…) sign in with your user name and a password of their own, made here. Each app gets its own, so removing one leaves the others working. A scrobbler gets a key instead.</small></p>
   <form onsubmit={(e) => { notices.attempt(add(e)); }}>
@@ -88,7 +90,7 @@
       <button type="button" class="quiet small" onclick={() => { secret = undefined; }}>Done</button>
     </div>
   {/if}
-</fieldset>
+</fieldset>{/if}
 
 {#snippet copy(label: string, value: string)}
   <p>{label} <code>{value}</code> <button type="button" class="quiet small" onclick={() => { notices.attempt(navigator.clipboard.writeText(value).then(() => { notices.say(`${label} copied.`); })); }}>Copy</button></p>

@@ -3,6 +3,7 @@
   import { search } from "../data";
   import { player } from "../player";
   import { router } from "../router.svelte";
+  import { standing } from "../standing.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import { commands, matching, palette } from "./palette.svelte";
@@ -16,7 +17,7 @@
   $effect(() => {
     const q = typed.trim();
     found = undefined;
-    if (q === "" || !palette.open) return;
+    if (q === "" || !palette.open || standing.guest) return;
     let current = true;
     const timer = setTimeout(() => {
       search(q).then((r) => { if (current) found = r; }, () => undefined);
@@ -26,6 +27,8 @@
       clearTimeout(timer);
     };
   });
+
+  const title = $derived(standing.guest ? "Do something" : "Do something, or find music");
 
   function run(act: () => void): void {
     palette.open = false;
@@ -44,11 +47,11 @@
   <Dialog.Portal>
     <Dialog.Overlay class="palette-behind" />
     <Dialog.Content class="palette" aria-describedby={undefined}>
-      <Dialog.Title class="palette-title">Do something, or find music</Dialog.Title>
+      <Dialog.Title class="palette-title">{title}</Dialog.Title>
       <Command.Root shouldFilter={false} loop label="Commands">
         <label class="ask">
           <Icon name="search" />
-          <Command.Input bind:value={typed} placeholder="Do something, or find music" autocomplete="off" spellcheck={false} />
+          <Command.Input bind:value={typed} placeholder={title} autocomplete="off" spellcheck={false} />
         </label>
         <Command.List class="palette-list">
           <Command.Viewport>
@@ -70,7 +73,7 @@
                 {#if c.key !== undefined}<kbd>{c.key}</kbd>{/if}
               </Command.Item>
             {/each}
-            {#if shown.length === 0 && found !== undefined && found.tracks.length + found.albums.length + found.artists.length === 0}
+            {#if shown.length === 0 && (found === undefined ? standing.guest : found.tracks.length + found.albums.length + found.artists.length === 0)}
               <p class="none">Nothing called “{typed}”.</p>
             {/if}
           </Command.Viewport>

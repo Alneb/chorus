@@ -17,6 +17,7 @@
   import Source from "./Source.svelte";
   import To from "./To.svelte";
   import { router } from "../router.svelte";
+  import { standing } from "../standing.svelte";
 
   interface Props {
     title: string;
@@ -81,6 +82,7 @@
   <span class:wide={!album}>
     <!-- The title goes to the song's page (links.ts), once the song has its place; a first click gives it one. -->
     {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}>{title}<Latin text={title} /></To></span>
+    {:else if standing.guest}<span class="title cut" {title}>{title}</span>
     {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}>{title}<Latin text={title} /></button>{/if}
     <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
   </span>

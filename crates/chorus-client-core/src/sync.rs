@@ -232,7 +232,9 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
     p
 }
 
-/// The answer of the route that mirrors `key`; `None` when it is gone (404).
+/// The answer of the route that mirrors `key`; `None` when it is gone (404), or not for this account
+/// (403: a guest has no library to mirror). A key that may do nothing at all never gets this far: the
+/// change feed refuses it first.
 async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
     let got = match key {
         DocKey::Group(id) => api.release_group(id).await.map(Doc::Group),
@@ -252,7 +254,7 @@ async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
     };
     match got {
         Ok(d) => Ok(Some(d)),
-        Err(e) if e.is_not_found() => Ok(None),
+        Err(e) if e.is_not_found() || e.is_closed() => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -596,8 +598,15 @@ impl SyncEngine {
         Ok(from)
     }
 
-    /// Copy one snapshot kind through its bulk route.
+    /// Copy one snapshot kind through its bulk route; one closed to this account holds nothing.
     async fn copy_kind(&self, kind: SnapshotKind, api: &Api, n: u32) -> Result<(), SyncError> {
+        match self.copy_open_kind(kind, api, n).await {
+            Err(SyncError::Api(f)) if f.is_closed() => Ok(()),
+            done => done,
+        }
+    }
+
+    async fn copy_open_kind(&self, kind: SnapshotKind, api: &Api, n: u32) -> Result<(), SyncError> {
         match kind {
             SnapshotKind::Albums => {
                 self.walk(kind, |a| async move {

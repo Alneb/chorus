@@ -21,7 +21,7 @@ use crate::extract::{Json, Path, Query};
 use crate::found::{self, live};
 use crate::guests;
 use crate::library::store_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
+use crate::{ApiError, ApiState, ErrorBody, Open, Principal, now_ms};
 use chorus_services::model::UserRow;
 
 /// Stream URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
@@ -207,7 +207,7 @@ pub async fn stream(
     security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = StreamsDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn streams(
-    auth: Authed<StreamScope>,
+    auth: Open<StreamScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<StreamsDto>, ApiError> {
     let me = auth.principal.user().id;

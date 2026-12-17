@@ -82,7 +82,8 @@ impl Feeds {
     async fn look(&mut self, state: &ApiState, who: &Principal) -> Result<(), ApiError> {
         // Who may read `GET /api/downloads` and `GET /api/streams` is told the same.
         let now = if who.allows(Scope::Curate) { downloads::now(state).await? } else { None };
-        let playing = if who.allows(Scope::Stream) {
+        // A guest too: their own streams.
+        let playing = if who.holds(Scope::Stream) {
             media::stream_activities(state, Viewer::User(who.user().id)).await?
         } else {
             Vec::new()

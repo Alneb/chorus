@@ -15,7 +15,7 @@
 
 <span class="names">
   <b class="cut"><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></b>
-  <small class="cut"><To to={artistTo(t.artist_id)}>{t.artist}</To>{#if album}&nbsp;· <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</small>
+  <small class="cut"><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To>{#if album}&nbsp;· <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</small>
 </span>
 
 <style>

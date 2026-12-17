@@ -78,7 +78,7 @@
   <span class="names">
     <h1 class:cut={phone}>{#if t === undefined}{said ?? "Nothing playing"}{:else if phone}<Glide><To to={songTo(t.recording)}>{t.title}</To></Glide><Latin text={t.title} line />{:else}<To to={songTo(t.recording)}>{t.title}</To><Latin text={t.title} line />{/if}</h1>
     {#if t !== undefined}
-      <p>{#if phone}<Glide><To to={artistTo(t.artist_id)}>{t.artist}</To></Glide>{:else}<To to={artistTo(t.artist_id)}>{t.artist}</To>{/if}</p>
+      <p>{#if phone}<Glide><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To></Glide>{:else}<To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To>{/if}</p>
       {#if !phone}<p class="album"><To to={albumTo(t.album_id)}>{t.album}</To>{#if t.year !== null && t.year !== undefined}<span class="figures">{t.year}</span>{/if}</p>
         <small class="made"><Source streamed={t.streamed} /> {formatFrom(t)}</small>{:else}<small><Source streamed={t.streamed} named /></small>{/if}
     {/if}

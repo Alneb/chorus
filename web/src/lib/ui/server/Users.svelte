@@ -48,17 +48,28 @@
     notices.say(`Signed ${u.name} out of ${count(sessions, "browser")}`);
   }
 
-  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), u.has_password ? "" : "no password", `since ${day(u.created_at)}`].filter((x) => x !== "").join(" · ");
+  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, without the library" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), u.has_password ? "" : "no password", `since ${day(u.created_at)}`].filter((x) => x !== "").join(" · ");
+
+  async function setGuest(u: User): Promise<void> {
+    const on = u.guest !== true;
+    const text = on
+      ? "They can search the streaming services, play songs, love them, and keep playlists and a history of their own. They can’t see or play your library, download to this server, or join shared playlists. What they play goes through this server, at most 60 new songs an hour."
+      : "They will see and play the whole library, like everybody who isn’t a guest.";
+    if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text, action: on ? "Make them a guest" : "Open the library" }))) return;
+    mustBeDone(await api.PUT("/api/admin/users/{user}/guest", { ...at(u), body: { guest: on } }));
+    await load();
+  }
 
   function more(e: MouseEvent, u: User): void {
     menu.open(e, [
       { label: "Set a password…", act: () => { changing = u.id; next = ""; } },
-      ...(u.admin ? [] : [{
+      ...(u.admin || u.guest === true ? [] : [{
         label: u.curator ? "May no longer tidy the library" : "May tidy the library",
         act: () => { notices.attempt((async () => { must(await api.PUT("/api/admin/users/{user}/curate", { ...at(u), body: { curator: !u.curator } })); await load(); })()); },
       }]),
       ...(u.name === me ? [] : [
-        { label: u.admin ? "No longer an administrator" : "Make administrator", act: () => { notices.attempt((async () => { mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } })); await load(); })()); } },
+        ...(u.admin || u.curator === true ? [] : [{ label: u.guest === true ? "Open the library to them…" : "Make them a guest…", act: () => { notices.attempt(setGuest(u)); } }]),
+        ...(u.guest === true ? [] : [{ label: u.admin ? "No longer an administrator" : "Make administrator", act: () => { notices.attempt((async () => { mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } })); await load(); })()); } }]),
         { label: "Sign out of every browser", act: () => { notices.attempt(signOut(u)); } },
         { label: u.disabled ? "Let in again" : "Lock out…", act: () => { notices.attempt(disable(u)); } },
       ]),

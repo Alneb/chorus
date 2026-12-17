@@ -59,7 +59,7 @@
       {#if t !== undefined}
         <span class="about">
           <span class="title"><Glide><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></Glide></span>
-          <small class="cut"><To to={artistTo(t.artist_id)}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></small>
+          <small class="cut"><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></small>
           {#if said !== undefined && !player.elsewhere}<small class="cut away" role="status">{said}</small>
           {:else}<small class="cut faint"><Source streamed={t.streamed} /> {formatFrom(t)}</small>{/if}
         </span>

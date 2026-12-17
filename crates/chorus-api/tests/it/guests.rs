@@ -21,17 +21,23 @@ use crate::discover;
 use crate::scopes::{self, Cred};
 
 /// What a guest may call that others need a right for: their account, their settings and those of
-/// their own devices, finding songs at the providers and playing them, and
-/// their own playlists, loves, queue and history.
-const OPEN: [&str; 34] = [
+/// their own devices, finding songs, albums and artists at the providers and playing them, their own
+/// playlists, loves, queue and history, and what changed in those.
+const OPEN: [&str; 44] = [
     "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
     "DELETE /api/listens/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlist-folders/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlists/00000000-0000-4000-8000-000000000001",
     "GET /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
+    "GET /api/discover/album",
+    "GET /api/discover/artist",
+    "GET /api/discover/artist/songs",
     "GET /api/discover/search",
+    "GET /api/events",
+    "GET /api/library/recordings/00000000-0000-4000-8000-000000000001/lyrics",
     "GET /api/library/tracks/00000000-0000-4000-8000-000000000001",
     "GET /api/library/tracks/00000000-0000-4000-8000-000000000001/skips",
+    "GET /api/library/tracks/00000000-0000-4000-8000-000000000001/waveform",
     "GET /api/likes",
     "GET /api/listens",
     "GET /api/listens/now",
@@ -42,11 +48,15 @@ const OPEN: [&str; 34] = [
     "GET /api/playlists/00000000-0000-4000-8000-000000000001",
     "GET /api/playlists/00000000-0000-4000-8000-000000000001/history",
     "GET /api/queue",
+    "GET /api/streams",
+    "GET /api/sync",
     "PATCH /api/me/settings",
     "PATCH /api/playlist-folders/00000000-0000-4000-8000-000000000001",
     "PATCH /api/playlists/00000000-0000-4000-8000-000000000001",
     "POST /api/batch",
+    "POST /api/discover/find",
     "POST /api/discover/materialise",
+    "POST /api/library/recordings/00000000-0000-4000-8000-000000000001/lyrics/fetch",
     "POST /api/playlist-folders",
     "POST /api/playlists",
     "POST /api/playlists/00000000-0000-4000-8000-000000000001/copy",

@@ -76,7 +76,8 @@ impl Store {
     /// principal, which the store doesn't know about.
     pub async fn changes_since(&self, user: Id<User>, since: i64, limit: u32) -> Result<Vec<ChangeEntry>> {
         let user = user.raw();
-        let rows = sqlx::query!(
+        let rows = sqlx::query_as!(
+            Row,
             // `+user_id`: keep SQLite off the `change_by_user` index. With it, the OR became two
             // index searches whose union (every row after the cursor) was sorted before the
             // LIMIT: 28 ms at 210k changes. Walking the primary key in seq order and filtering
@@ -90,26 +91,26 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter()
-            .map(|r| {
-                let change = serde_json::from_str(&r.body).map_err(|_| StoreError::Corrupt {
-                    table: "change",
-                    column: "body",
-                    value: r.body.clone(),
-                })?;
-                let uid = r
-                    .uid
-                    .map(|u| {
-                        uuid::Uuid::parse_str(&u).map_err(|_| StoreError::Corrupt {
-                            table: "change",
-                            column: "uid",
-                            value: u.clone(),
-                        })
-                    })
-                    .transpose()?;
-                Ok(ChangeEntry { seq: r.seq, at: UnixMs(r.at), change, uid })
-            })
-            .collect()
+        rows.into_iter().map(Row::entry).collect()
+    }
+
+    /// [`Self::changes_since`] for a guest: their own changes, nothing shared, and no playlist of somebody
+    /// else's (one shared with them before they were a guest).
+    pub async fn guest_changes_since(&self, user: Id<User>, since: i64, limit: u32) -> Result<Vec<ChangeEntry>> {
+        let user = user.raw();
+        let rows = sqlx::query_as!(
+            Row,
+            r#"SELECT seq AS "seq!: i64", at, body, uid FROM change
+               WHERE user_id = ?2 AND seq > ?1
+                 AND NOT (entity = 'playlist' AND EXISTS (SELECT 1 FROM playlist p WHERE p.uuid = uid AND p.owner_id <> ?2))
+               ORDER BY seq LIMIT ?3"#,
+            since,
+            user,
+            limit,
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter().map(Row::entry).collect()
     }
 
     /// What waits after `since` for `user` (the WebSocket asks this before pushing, so one user's
@@ -133,6 +134,23 @@ impl Store {
             1 => Waiting::Files,
             _ => Waiting::Changes,
         })
+    }
+}
+
+/// A row of the change log as it is stored.
+struct Row {
+    seq: i64,
+    at: i64,
+    body: String,
+    uid: Option<String>,
+}
+
+impl Row {
+    fn entry(self) -> Result<ChangeEntry> {
+        let corrupt = |column, value: &str| StoreError::Corrupt { table: "change", column, value: value.to_owned() };
+        let change = serde_json::from_str(&self.body).map_err(|_| corrupt("body", &self.body))?;
+        let uid = self.uid.map(|u| uuid::Uuid::parse_str(&u).map_err(|_| corrupt("uid", &u))).transpose()?;
+        Ok(ChangeEntry { seq: self.seq, at: UnixMs(self.at), change, uid })
     }
 }
 

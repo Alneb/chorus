@@ -3,6 +3,7 @@
   import { player } from "../lib/player";
   import { prefs } from "../lib/prefs.svelte";
   import { arrangedFor } from "../lib/search";
+  import { standing } from "../lib/standing.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import FoundOne from "../lib/ui/FoundOne.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
@@ -25,10 +26,12 @@
 </script>
 
 <SearchBox title="Search" hint="Songs, albums, artists" />
-<p class="which"><OwnedOnly /></p>
+{#if !standing.guest}<p class="which"><OwnedOnly /></p>{/if}
 
 {#if words.settled === ""}
-  <p class="none">Type to search everything: your library, and songs you don’t have yet.</p>
+  <p class="none">{standing.guest ? "Type to find songs, albums and artists on the streaming services." : "Type to search everything: your library, and songs you don’t have yet."}</p>
+{:else if standing.guest}
+  {#key words.settled}<Streams q={words.settled} />{/key}
 {:else}
   {#key words.settled}
     {@const q = words.settled}
