@@ -315,9 +315,13 @@ fn count(n: usize) -> u32 {
 
 /// "2007 · 13 songs · 52 min".
 fn facts(year: Option<i32>, songs: &[Song]) -> String {
-    let minutes = songs.iter().map(|s| s.duration_ms).sum::<u64>() / 60_000;
-    let length =
-        if minutes < 60 { format!("{minutes} min") } else { format!("{} h {} min", minutes / 60, minutes % 60) };
+    let seconds = songs.iter().map(|s| s.duration_ms).sum::<u64>() / 1000;
+    let minutes = seconds / 60;
+    let length = match minutes {
+        0 => format!("{seconds} s"),
+        1..60 => format!("{minutes} min"),
+        _ => format!("{} h {} min", minutes / 60, minutes % 60),
+    };
     let number = if songs.len() == 1 { "1 song".to_owned() } else { format!("{} songs", songs.len()) };
     year.map(|y| y.to_string()).into_iter().chain([number, length]).collect::<Vec<_>>().join(" · ")
 }
@@ -425,6 +429,16 @@ mod tests {
         assert_eq!(own.songs.len(), 3);
         assert_eq!(own.entries, [21, 23, 24].map(|e| n::<()>(e).to_string()));
         assert!(own.mine && !shared.mine && shared.entries.is_empty());
+    }
+
+    #[test]
+    fn a_length_is_told_in_the_unit_that_fits() {
+        let song = |ms| Song { duration_ms: ms, ..shelf().song(n(1)).unwrap() };
+        let told = |ms| facts(None, &[song(ms)]);
+        assert_eq!(
+            [told(41_000), told(60_000), told(3_660_000)],
+            ["1 song · 41 s", "1 song · 1 min", "1 song · 1 h 1 min"]
+        );
     }
 
     #[test]

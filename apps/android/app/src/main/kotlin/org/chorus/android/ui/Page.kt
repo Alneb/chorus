@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -127,12 +128,10 @@ private fun Head(place: Place, page: Page) {
       val link = if (to == null) Modifier else Modifier.clickable(role = Role.Button) { nav.open(Place.Artist(to)) }
       Box(link.padding(horizontal = 12.dp, vertical = 4.dp)) { Text(page.by, style = Type.strong, color = if (to == null) colours.soft else colours.accent, textAlign = TextAlign.Center) }
     }
+    Text(page.facts, style = Type.small, color = colours.soft)
+    val all = page.songs.size
+    if (page.kept && page.here.toInt() < all) Text("Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) {
-        Text(page.facts, style = Type.small, color = colours.soft)
-        val all = page.songs.size
-        if (page.kept && page.here.toInt() < all) Text("Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
-      }
       Press(
         if (page.kept) Glyph.GOT else Glyph.KEEP,
         if (page.kept) "On this phone; tap to remove" else "Keep on this phone",
@@ -141,6 +140,7 @@ private fun Head(place: Place, page: Page) {
         enabled = page.songs.isNotEmpty() || page.kept,
       )
       Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus)) })
+      Spacer(Modifier.weight(1f))
       Press(Glyph.SHUFFLE, "Shuffle", { model.core.play(place, null, true) }, enabled = page.songs.isNotEmpty())
       Fill("Play", glyph = Glyph.PLAY, enabled = page.songs.isNotEmpty()) { model.core.play(place, null, false) }
     }

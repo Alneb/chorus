@@ -133,7 +133,7 @@ private fun Word(away: Boolean) {
   val colours = LocalColours.current
   val text = when {
     status.copying == Copying.REFUSED -> "The server no longer knows this phone. Sign out and in again under Settings."
-    away -> "Offline. Songs on this phone play; hearts are sent later."
+    away -> "Offline. Songs on this phone play; changes are sent later."
     else -> null
   }
   if (text != null) {
