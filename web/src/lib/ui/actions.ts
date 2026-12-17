@@ -15,6 +15,7 @@ import { guestLink } from "../guest";
 import { identify } from "../listening";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices } from "../notices.svelte";
+import { offline } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
 import { add, create, editable, move, remove } from "../playlists";
 import { href, router, type Route } from "../router.svelte";
@@ -95,7 +96,8 @@ export function pickDevice(e: MouseEvent): void {
 
 /** What the model needs to know beyond the subject. */
 export function can(s: Subject): Can {
-  return { curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
+  const kept = s.kind === "songs" && offline.available ? { kept: s.tracks.every((t) => offline.kept("track", t.id)) } : {};
+  return { ...kept, curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -180,6 +182,13 @@ function loveAll(tracks: readonly Track[]): void {
   if (songs.length > 1) notices.say(on ? `Loved ${count(songs.length, "song")}` : `No longer loved: ${count(songs.length, "song")}`, { label: "Undo", act: () => { for (const t of songs) marks.love(t, !on); return Promise.resolve(); } });
 }
 
+/** Keep these songs on this device, or no longer (those of a kept album or playlist stay). */
+async function keep(tracks: readonly Track[], on: boolean): Promise<void> {
+  for (const t of tracks) await offline.keep("track", t.id, on);
+  const what = tracks.length === 1 ? (tracks[0]?.title ?? "") : count(tracks.length, "song");
+  notices.say(on ? `${what}: kept on this device` : `${what}: no longer kept by itself`);
+}
+
 /** Take songs out of a queue or playlist, with an undo. */
 function takeOut(s: Extract<Subject, { kind: "songs" }>): void {
   const p = s.place;
@@ -249,6 +258,10 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       return;
     case "hide":
       if (of !== undefined) marks.hide(of, !marks.hidden(of));
+      return;
+    case "keepHere":
+    case "dropHere":
+      if (songs !== undefined) attempt(keep(songs.tracks, action === "keepHere"));
       return;
     case "download":
       if (songs !== undefined) attempt(download(ownable(songs.tracks)));

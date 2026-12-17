@@ -141,3 +141,8 @@ void test("a menu's heading names what it is about", () => {
   assert.equal(subjectName({ kind: "songs", tracks: [one, one, one], place: { in: "playing" } }), "3 songs");
   assert.equal(subjectName({ kind: "playlist", playlist: list({ name: "Road" }) }), "Road");
 });
+
+void test("songs are kept on the device where there is one, and let go when they all are", () => {
+  const menu = (kept?: boolean): string[] => actionsFor(songs([song(1), song(2)]), kept === undefined ? anybody : { ...anybody, kept }).filter((a) => a.endsWith("Here"));
+  assert.deepEqual([menu(), menu(false), menu(true)], [[], ["keepHere"], ["dropHere"]]);
+});

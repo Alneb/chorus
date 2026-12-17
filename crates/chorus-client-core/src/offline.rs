@@ -218,13 +218,13 @@ impl OfflineView {
         self.pins.contains(&pin)
     }
 
-    /// "3 pins · 120 songs · 4.1 GB · 12 to download".
+    /// "120 songs · 4.1 GB · 12 to download".
     pub fn line(&self) -> String {
         if self.pins.is_empty() && self.here.is_empty() {
             return "nothing kept on this device".to_owned();
         }
         let plural = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
-        let mut parts = vec![plural(self.pins.len(), "pin"), plural(self.here.len(), "song"), size_label(self.bytes)];
+        let mut parts = vec![plural(self.here.len(), "song"), size_label(self.bytes)];
         if self.waiting + self.downloading > 0 {
             parts.push(format!("{} to download", self.waiting + self.downloading));
         }
@@ -394,6 +394,6 @@ mod tests {
         v.here = Arc::new([TrackUid::from_u128(1), TrackUid::from_u128(2)].into());
         v.bytes = 4_400_000_000;
         v.waiting = 3;
-        assert_eq!(v.line(), "1 pin · 2 songs · 4.0 GB · 3 to download");
+        assert_eq!(v.line(), "2 songs · 4.0 GB · 3 to download");
     }
 }

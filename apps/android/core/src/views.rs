@@ -189,7 +189,7 @@ pub struct Status {
     /// The first copy: how many of how many things are here.
     pub done: u32,
     pub total: u32,
-    /// "3 pins · 120 songs · 4.1 GB".
+    /// "120 songs · 4.1 GB".
     pub kept: String,
 }
 

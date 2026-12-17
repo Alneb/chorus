@@ -59,6 +59,8 @@ export interface Can {
   link: boolean;
   /** Songs copied before can be pasted. */
   paste?: boolean;
+  /** Whether these songs are kept on this device by themselves; unset where none can be (a browser). */
+  kept?: boolean;
   /** A guest (GUESTS.md): nothing that asks the library, shares with others or downloads. */
   guest?: boolean;
 }
@@ -88,6 +90,8 @@ export const ACTIONS = {
   hate: { label: "Hate this song", section: "keep" },
   rate: { label: "Rate…", icon: "discover", section: "keep", asks: true },
   hide: { label: "Keep out of shuffle", section: "keep" },
+  keepHere: { label: "Keep on this device", icon: "keep", section: "keep" },
+  dropHere: { label: "Stop keeping on this device", icon: "keep", section: "keep" },
   download: { label: "Download into the library", icon: "down", section: "keep" },
   goSong: { label: "About this song", icon: "songs", section: "go" },
   goAlbum: { label: "Go to album", icon: "albums", section: "go" },
@@ -139,6 +143,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
     if (place.down !== undefined) out.push("moveDown");
   }
   if (place.in === "listen") out.push("deleteListen");
+  if (can.kept !== undefined) out.push(can.kept ? "dropHere" : "keepHere");
   if (can.ownable) out.push("download");
   if (one !== undefined) {
     out.push("hate", "rate", "hide", "goSong", "goAlbum");

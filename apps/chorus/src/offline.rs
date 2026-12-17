@@ -63,7 +63,7 @@ pub struct KeptRow {
 
 #[derive(Debug, Serialize)]
 pub struct View {
-    /// "3 pins · 120 songs · 4.1 GB · 12 to download".
+    /// "120 songs · 4.1 GB · 12 to download".
     line: String,
     pins: Vec<PinRef>,
     /// What each pin holds, in the order they were made.

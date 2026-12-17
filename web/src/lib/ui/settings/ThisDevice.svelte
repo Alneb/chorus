@@ -44,14 +44,14 @@
     {#if v.settings.smart}
       <label class="choice">
         Up to
-        <select value={v.settings.smart_bytes} onchange={(e) => { notices.attempt(offline.set({ ...v.settings, smart_bytes: Number(e.currentTarget.value) })); }}>
+        <select class="field" value={v.settings.smart_bytes} onchange={(e) => { notices.attempt(offline.set({ ...v.settings, smart_bytes: Number(e.currentTarget.value) })); }}>
           {#each BUDGETS as b (b)}<option value={b}>{gb(b)}</option>{/each}
         </select>
       </label>
     {/if}
     <label class="choice">
       New downloads
-      <select value={v.settings.quality} onchange={(e) => { const q = QUALITIES.find((x) => x.value === e.currentTarget.value); if (q !== undefined) notices.attempt(offline.set({ ...v.settings, quality: q.value })); }}>
+      <select class="field" value={v.settings.quality} onchange={(e) => { const q = QUALITIES.find((x) => x.value === e.currentTarget.value); if (q !== undefined) notices.attempt(offline.set({ ...v.settings, quality: q.value })); }}>
         {#each QUALITIES as q (q.value)}<option value={q.value}>{q.name}</option>{/each}
       </select>
     </label>

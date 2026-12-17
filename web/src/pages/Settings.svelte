@@ -41,7 +41,7 @@
     <legend>Light or dark</legend>
     {#each MODES as m (m)}<label class="choice"><input type="radio" name="mode" value={m} bind:group={prefs.mode} />{MODE_NAMES[m]}</label>{/each}
   </fieldset>
-  <fieldset>
+  <fieldset class="wide">
     <legend>Layout</legend>
     {#each LAYOUTS as l (l)}<label class="choice"><input type="radio" name="layout" value={l} bind:group={prefs.layout} />{LAYOUT_NAMES[l]}</label>{/each}
   </fieldset>
@@ -64,6 +64,12 @@
 </div>
 
 <style>
+  /* A phone has one layout. */
+  @media (max-width: 720px) {
+    .wide {
+      display: none;
+    }
+  }
   .themes {
     display: flex;
     flex-wrap: wrap;
