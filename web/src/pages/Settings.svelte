@@ -10,14 +10,18 @@
   import ThisDevice from "../lib/ui/settings/ThisDevice.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
   import { href, type SettingsTab } from "../lib/router.svelte";
-  const { user, admin, tab }: { user: string; admin: boolean; tab: SettingsTab } = $props();
+  import { standing } from "../lib/standing.svelte";
+  const { user, admin, tab: asked }: { user: string; admin: boolean; tab: SettingsTab } = $props();
   const TABS: [SettingsTab, string][] = [["look", "Look"], ["playing", "Playing"], ["history", "Listening history"], ["apps", "Apps & passwords"], ["account", "Account"]];
+  /** Scrobbling services and the library's totals are not a guest's. */
+  const tabs = $derived(TABS.filter(([t]) => t !== "history" || !standing.guest));
+  const tab = $derived(tabs.some(([t]) => t === asked) ? asked : "look");
 </script>
 
 <PageHead title="Settings" />
 <div class="settings">
   <nav class="tabs" aria-label="Settings">
-    {#each TABS as [t, name] (t)}
+    {#each tabs as [t, name] (t)}
       <a href={href({ page: "settings", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
     {/each}
   </nav>
@@ -48,7 +52,7 @@
   </fieldset>
   <Listening />
   <ThisDevice />
-  <CopyRules />
+  {#if !standing.guest}<CopyRules />{/if}
   {:else if tab === "history"}
   <Scrobbling {admin} />
   <Totals />

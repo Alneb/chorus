@@ -3,6 +3,7 @@
   import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { curation } from "./lib/curation.svelte";
+  import { forGuest } from "./lib/guest";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
   import { offline } from "./lib/offline.svelte";
@@ -10,6 +11,7 @@
   import { prefs } from "./lib/prefs.svelte";
   import { router } from "./lib/router.svelte";
   import type { Me } from "./lib/session";
+  import { standing } from "./lib/standing.svelte";
   import Icon from "./lib/ui/Icon.svelte";
   import type { IconName } from "./lib/ui/icons";
   import AskHost from "./lib/ui/AskHost.svelte";
@@ -53,7 +55,10 @@
   const small = new MediaQuery("max-width: 720px");
   const middling = new MediaQuery("max-width: 1020px");
   const phone = $derived(small.current);
-  const route = $derived(router.route);
+  // Before any page is made: a guest's pages ask for nothing of the library (guest.ts).
+  $effect.pre(() => { standing.guest = me.standing === "guest"; });
+  const route = $derived(me.standing === "guest" ? forGuest(router.route, offline.away) : router.route);
+  $effect(() => { if (route !== router.route && router.route.page !== "home") router.instead(route); });
   /** Nothing is loaded and there is nothing to say: no room is taken for it. */
   const silent = $derived(player.track === undefined && whereabouts(player).said === undefined);
   const pane = $derived(!phone && !middling.current && prefs.layout === "panes" && route.page !== "now" && !silent);
@@ -63,10 +68,12 @@
   const tabs: [string, string, IconName][] = $derived(
     offline.away
       ? [["/", "On this device", "keep"], ["/now", "Playing", "songs"], ["/settings", "Settings", "settings"]]
-      : [["/", "Home", "home"], ["/search", "Search", "search"], ["/discover", "Discover", "discover"], ["/albums", "Library", "albums"]],
+      : me.standing === "guest"
+        ? [["/search", "Search", "search"], ["/playlists", "Playlists", "list"], ["/loved", "Loved", "heart"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
+        : [["/", "Home", "home"], ["/search", "Search", "search"], ["/discover", "Discover", "discover"], ["/albums", "Library", "albums"]],
   );
   const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder"]);
-  const tabOn = (to: string): boolean => router.path === to || (to === "/albums" && libraryPages.has(route.page));
+  const tabOn = (to: string): boolean => router.path === to || (to === "/search" && route.page === "search") || (to === "/playlists" && (route.page === "playlist" || route.page === "folder")) || (to === "/albums" && libraryPages.has(route.page));
 
   onMount(() => {
     curation.allowed = me.curate;
@@ -224,7 +231,7 @@
     justify-items: center;
     align-content: center;
     gap: 2px;
-    min-width: 64px;
+    min-width: clamp(56px, 17vw, 64px);
     min-height: 48px;
     color: var(--ink-soft);
     font-size: 12px;

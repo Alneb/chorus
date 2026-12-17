@@ -90,26 +90,25 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter()
-            .map(|r| {
-                let change = serde_json::from_str(&r.body).map_err(|_| StoreError::Corrupt {
-                    table: "change",
-                    column: "body",
-                    value: r.body.clone(),
-                })?;
-                let uid = r
-                    .uid
-                    .map(|u| {
-                        uuid::Uuid::parse_str(&u).map_err(|_| StoreError::Corrupt {
-                            table: "change",
-                            column: "uid",
-                            value: u.clone(),
-                        })
-                    })
-                    .transpose()?;
-                Ok(ChangeEntry { seq: r.seq, at: UnixMs(r.at), change, uid })
-            })
-            .collect()
+        rows.into_iter().map(|r| entry(r.seq, r.at, &r.body, r.uid)).collect()
+    }
+
+    /// [`Self::changes_since`] for a guest: their own changes, nothing shared, and no playlist of somebody
+    /// else's (one shared with them before they were a guest).
+    pub async fn guest_changes_since(&self, user: Id<User>, since: i64, limit: u32) -> Result<Vec<ChangeEntry>> {
+        let user = user.raw();
+        let rows = sqlx::query!(
+            r#"SELECT seq AS "seq!: i64", at, body, uid FROM change
+               WHERE user_id = ?2 AND seq > ?1
+                 AND NOT (entity = 'playlist' AND EXISTS (SELECT 1 FROM playlist p WHERE p.uuid = uid AND p.owner_id <> ?2))
+               ORDER BY seq LIMIT ?3"#,
+            since,
+            user,
+            limit,
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter().map(|r| entry(r.seq, r.at, &r.body, r.uid)).collect()
     }
 
     /// What waits after `since` for `user` (the WebSocket asks this before pushing, so one user's
@@ -134,6 +133,13 @@ impl Store {
             _ => Waiting::Changes,
         })
     }
+}
+
+fn entry(seq: i64, at: i64, body: &str, uid: Option<String>) -> Result<ChangeEntry> {
+    let corrupt = |column, value: &str| StoreError::Corrupt { table: "change", column, value: value.to_owned() };
+    let change = serde_json::from_str(body).map_err(|_| corrupt("body", body))?;
+    let uid = uid.map(|u| uuid::Uuid::parse_str(&u).map_err(|_| corrupt("uid", &u))).transpose()?;
+    Ok(ChangeEntry { seq, at: UnixMs(at), change, uid })
 }
 
 #[cfg(test)]

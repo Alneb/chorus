@@ -18,7 +18,7 @@ use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use futures_util::StreamExt;
 use http_body_util::BodyExt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tower::ServiceExt;
@@ -318,4 +318,112 @@ async fn downloads_and_loading_streams_are_pushed_to_whom_they_concern() {
     assert_eq!(push["items"], serde_json::json!([]), "it ended");
     let quiet = next_push(&mut owners, "streams", Duration::from_secs(1)).await;
     assert!(quiet.is_none(), "not even an administrator is sent another's streams: {quiet:?}");
+}
+
+/// A guest hears of their own lists, devices and streams, and of nothing that happens in the library or
+/// to anybody else.
+#[tokio::test]
+async fn a_guest_is_told_of_their_own_changes_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    chorus_store::testutil::seed_lib(&store, &dir.path().join("lib")).await;
+    let (_, owners) = device(&store, owner, "tui").await;
+    let (phone, key) = device(&store, friend, "phone").await;
+    // As a member: a star on the library's album and a playlist of the owner's.
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.upsert_local_file(&crate::connect::track(1), scan).await.unwrap();
+    tx.star_artist(friend, Id::from_raw(1), true).await.unwrap();
+    let shared = tx.create_playlist(owner, None, "Shared").await.unwrap();
+    tx.set_playlist_member(owner, shared, friend, Some(chorus_domain::playlist::Role::Editor)).await.unwrap();
+    let own = tx.create_playlist(friend, None, "Mine").await.unwrap();
+    tx.commit().await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.set_guest(friend, true).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let state = state(store.clone(), dir.path());
+    let board = state.discover.streams_board().clone();
+    let app = router(Arc::new(state));
+    let told = async |query: &str| {
+        let (status, page) = sync(&app, &key, query).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        page
+    };
+    let page = told("").await;
+    let changes: Vec<_> =
+        page["changes"].as_array().unwrap().iter().map(|c| (c["entity"].clone(), c["id"].clone())).collect();
+    let (phone, own_id) = (store.device(phone).await.unwrap().unwrap().uid, store.uid_of(own).await.unwrap().unwrap());
+    assert_eq!(
+        changes,
+        [(json!("device"), json!(phone)), (json!("playlist"), json!(own_id))],
+        "theirs, and nothing else: {page}"
+    );
+    assert_eq!(page["cursor"], page["latest"]);
+    let (_, all) = sync(&app, &owners, "").await;
+    assert!(all["changes"].as_array().unwrap().iter().any(|c| c["entity"] == "recording"), "{all}");
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let served = app.clone();
+    tokio::spawn(async move {
+        axum::serve(listener, served.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    let socket = async |key: &str| {
+        let mut req = format!("ws://{addr}/api/events").into_client_request().unwrap();
+        req.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
+        tokio_tungstenite::connect_async(req).await.unwrap().0
+    };
+    let soon = Duration::from_secs(3);
+    let _owners_player = socket(&owners).await;
+    let mut ws = socket(&key).await;
+    let devices = next_push(&mut ws, "devices", soon).await.unwrap();
+    assert_eq!(devices["endpoints"].as_array().unwrap().len(), 1, "the owner's player isn't theirs: {devices}");
+
+    // The owner's library, playlists and downloads move; the guest's socket stays still.
+    let mut tx = store.write().await.unwrap();
+    tx.set_loudness(Id::from_raw(1), None).await.unwrap();
+    tx.upsert_local_file(&crate::connect::track(2), scan).await.unwrap();
+    tx.rename_playlist(owner, shared, "Shared, renamed").await.unwrap();
+    tx.ask_downloads(owner, &[Id::from_raw(1)], None).await.unwrap();
+    tx.commit().await.unwrap();
+    let quiet = anything_but(&mut ws, &["devices", "player", "welcome", "hello"], Duration::from_secs(2)).await;
+    assert!(quiet.is_none(), "{quiet:?}");
+
+    let mut tx = store.write().await.unwrap();
+    tx.rename_playlist(friend, own, "Ours").await.unwrap();
+    tx.commit().await.unwrap();
+    let pushed = next_push(&mut ws, "changed", soon).await.unwrap();
+    let since = format!("?since={}", page["cursor"]);
+    let page = told(&since).await;
+    assert_eq!(page["changes"].as_array().unwrap().len(), 1, "{page}");
+    assert_eq!((&page["changes"][0]["id"], &page["cursor"]), (&json!(own_id), &pushed["latest"]));
+
+    let stream = board.watch(Some(friend), Id::from_raw(1));
+    let push = next_push(&mut ws, "streams", soon).await.unwrap();
+    assert_eq!(push["items"][0]["phase"], "resolving");
+    drop(stream);
+}
+
+/// The next message of a kind not in `known`; `None` when none came in time.
+async fn anything_but<S>(ws: &mut S, known: &[&str], wait: Duration) -> Option<Value>
+where
+    S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+{
+    let found = async {
+        while let Some(Ok(msg)) = ws.next().await {
+            if let Message::Text(t) = msg {
+                let v: Value = serde_json::from_str(&t).unwrap();
+                if !known.iter().any(|k| v["type"] == *k) {
+                    return Some(v);
+                }
+            }
+        }
+        None
+    };
+    tokio::time::timeout(wait, found).await.ok().flatten()
 }

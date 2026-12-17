@@ -3,10 +3,12 @@
 //! The mirror is read through `Reads`, as a UI would.
 
 use crate::support;
+use chorus_client_core::api::Api;
 use chorus_client_core::mirror::{DocKind, Mirror};
 use chorus_client_core::reads::{ReadError, Reads};
 use chorus_client_core::sync::{SnapshotKind, SnapshotProgress, SyncEngine};
 use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::{QueueOp, QueueVersion};
@@ -281,4 +283,40 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
     }
     assert_eq!(mirrored, on_server);
     assert_eq!(n(&mirror, DocKind::Recording).await, 4, "the deleted recording is gone too");
+}
+
+/// GUESTS.md: the library is refused to a guest, whose app said "sign in again" for it and held
+/// nothing. It holds what is theirs.
+#[tokio::test]
+async fn a_guests_app_mirrors_their_own_things_and_no_library() {
+    let server = support::start().await;
+    let mut tx = server.store.write().await.unwrap();
+    let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
+    assert!(tx.set_guest(friend, true).await.unwrap());
+    tx.commit().await.unwrap();
+    let phone = chorus_auth::register_device(&server.store, friend, "phone", DeviceKind::ChorusApp).await.unwrap();
+    let api = Api::new(&server.url, phone.api_key.expose().clone()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = Mirror::open(&dir.path().join("mirror.db"), &server.url, "friend").await.unwrap();
+    let engine = SyncEngine::new(api.clone(), mirror.clone());
+
+    assert!(engine.pass().await.unwrap().snapshot);
+    for kind in [DocKind::Artist, DocKind::Group, DocKind::Edition, DocKind::Recording, DocKind::Copies] {
+        assert_eq!(n(&mirror, kind).await, 0, "{kind:?}");
+    }
+
+    let made: serde_json::Value = reqwest::Client::new()
+        .post(format!("{}/api/playlists", server.url))
+        .bearer_auth(phone.api_key.expose())
+        .json(&json!({ "name": "Mine" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(made["name"], "Mine");
+    let next = engine.pass().await.unwrap();
+    assert!(!next.snapshot, "{next:?}");
+    assert_eq!(n(&mirror, DocKind::Playlist).await, 1);
 }

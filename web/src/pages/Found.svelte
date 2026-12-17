@@ -7,6 +7,7 @@
   import { downloadAlbum, onFile, playListed, saveAlbum } from "../lib/found";
   import { notices } from "../lib/notices.svelte";
   import { href, router } from "../lib/router.svelte";
+  import { standing } from "../lib/standing.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Fetch from "../lib/ui/Fetch.svelte";
   import Icon from "../lib/ui/Icon.svelte";
@@ -33,7 +34,7 @@
       {:else if a.saving === "nothing"}<p class="soft" role="status">None of its songs could be found for sure, so it isn’t saved yet. Choose them below.</p>{/if}
       {#snippet acts()}
         <button type="button" class="go" onclick={() => { notices.attempt(playListed(a.tracks)); }}><Icon name="play" fill />Play</button>
-        {#if a.saving !== "looking"}<button type="button" class="round" aria-label="Save {a.title}" title="Save the album" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={24} /></button>{/if}
+        {#if a.saving !== "looking" && !standing.guest}<button type="button" class="round" aria-label="Save {a.title}" title="Save the album" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={24} /></button>{/if}
         <Fetch title={a.title} songs={a.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={a.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(a.at, format)} />
       {/snippet}
     </PageHead>

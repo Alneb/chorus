@@ -1,7 +1,7 @@
 # Guest accounts: chorus for a friend
 
-**Status: design (session 020), step 1 built: the flag, and everything closed.** Gap [G-442]. The owner's words (2026-12-15): "i dont
-want to give my friend access to my library, and i dont want them downloading in my server", and
+**Status: built: the account, the songs it reaches, its pages and its live
+updates.** Gap [G-442]. The owner's words (2026-12-15): "i dont want to give my friend access to my library, and i dont want them downloading in my server", and
 "i dont want two servers".
 
 ## What a guest is
@@ -21,15 +21,17 @@ guest and compares what isn't 403 with the list below.
 | Area | Operations | What a guest gets |
 |---|---|---|
 | Account | `me`, `my_settings`, devices, password, pairing, log-out | their own, as now |
-| Finding | `discover_search`, `discover_album`, `discover_artist`, `discover_artist_songs`, `discover_related_artists` | what the providers say, **without** the "you have it" marks and without library rows |
-| Playing | `discover_materialise`, `stream`, `stream_copy`, `streams`, `track_skips`, `track_waveform`, covers | a stream, never a file (below) |
-| Their things | playlists, queue, loves, ratings, history, play events, exclusions | their own rows, as now |
-| Songs by id | `track`, `get_recording`, lyrics | only songs they reached themselves (below) |
-| Events | `events`, `changes` | their own changes; library changes are left out |
+| Finding | `discover_search`, `discover_find`, `discover_album`, `discover_artist`, `discover_artist_songs` | what the providers say, **without** the "you have it" marks and without library rows; an address inside the library answers 404 |
+| Playing | `discover_materialise`, `stream`, `streams`, `track_skips`, `track_waveform`, covers | a stream, never a file (below); a waveform is empty, since only files are measured |
+| Their things | playlists and folders, queue, loves, history, play events | their own rows, as now |
+| Songs by id | `track`, `list_recording_lyrics`, `fetch_recording_lyrics` | only songs they reached themselves (below); lyrics only from the providers, never from the owner's files or corrections |
+| Live updates | `events`, `sync`, `batch` | changes to their own playlists, loves, listens, queue, devices and settings, and what their own player loads |
 
 Closed: library lists, statistics, snapshots, search of the library, genres, composers, downloads,
 curation, admin, Discover's home page (it is made from the owner's library), shared playlists (they
-name the owner's songs; sharing with a guest is refused).
+name the owner's songs; sharing with a guest is refused), and what hangs on library pages a guest
+doesn't have: ratings, stars, "keep out of shuffle", a song's own page, related artists, saving an
+album, listening statistics, scrobbling services, Subsonic.
 
 ## Two leaks to close
 1. **Songs by id.** A streamed song becomes rows shared by all accounts, and may join a recording the
@@ -40,16 +42,30 @@ name the owner's songs; sharing with a guest is refused).
    joined one the owner has, its title, artist and cover come from the provider's claim, not from the
    library's (corrected) values.
 
+Two small things remain, and are accepted:
+- The change feed's cursor counts every change on the server, so a guest can tell that *something*
+  happened, and how much, never what.
+- When the owner's files already hold timed lyrics of a song, the providers aren't asked for it, so
+  a guest is told there are none.
+
 ## What it costs the owner's server
 The guest's streams go through the server, from its address: twice the listening is twice the
 questions to YouTube, which is what brings its bot check. So a guest has a budget: 60 songs an hour
 they never opened before (`GUEST_SONGS_AN_HOUR`); more answers 409. Looking songs up in the app [G-450] takes
 this load off the server for guests and everybody else.
 
-## The apps
-`/api/me` says `standing: "guest"`. The web and the apps then show Search, Playlists, Loved and History,
-and hide the library, Discover's home, Downloads, Tidy up and Server. Saving means a playlist or a
-love; "Download" is hidden on the web, and in the app keeps a song on the phone, as for anybody.
+## The pages
+`/api/me` says `standing: "guest"`. The web, and the apps that show it, then have Search, Playlists,
+Loved, History, the player and Settings (`web/src/lib/guest.ts` lists them); any other address shows
+Search. An artist's name leads to their page by name; songs and albums of the library have no link.
+Menus leave out whatever the server would refuse. Saving means a playlist or a love; "Download" is
+hidden on the web, and in the app keeps a song on the phone, as for anybody.
+
+An admin makes a guest on the Server page, under People, in the menu of the person: the account must
+exist first, and can't be an administrator's or that of somebody who may tidy the library.
+
+The apps' own copy of the library (client-core's mirror) leaves out every kind the server refuses, so
+a guest's phone holds only what is theirs.
 
 ## Order
 1. The flag (a migration), `Open`, everything closed, the test that walks the document, the switch

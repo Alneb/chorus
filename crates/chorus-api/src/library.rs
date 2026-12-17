@@ -316,10 +316,11 @@ pub async fn track(
     params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 200, body = WaveformDto), (status = 404, body = ErrorBody)))]
 pub async fn track_waveform(
-    auth: Authed<StreamScope>,
+    auth: Open<StreamScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, .. }: Found<Track>,
+    Found { id, uid }: Found<Track>,
 ) -> Result<Json<WaveformDto>, ApiError> {
+    guests::guests_track(&state, &auth.principal, id, uid).await?;
     let user = auth.principal.user().id;
     let levels = state.svc().library().waveform(&state.transcoder, id, user).await.map_err(|e| store_err(&e))?;
     Ok(Json(WaveformDto { levels }))

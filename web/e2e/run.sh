@@ -45,7 +45,10 @@ run=("$engine" run --security-opt label=disable -v "$work/music:/music" -v "$wor
 
 if [ -n "${CHORUS_E2E_WEB:-}" ]; then web=$((port + 1)); else web=$port; fi
 "${run[@]}" --rm --entrypoint chorusd "$image" user add tester --admin > /dev/null
-echo "tester-password" | "${run[@]}" --rm -i --entrypoint chorusd "$image" user passwd tester --password-stdin > /dev/null
+"${run[@]}" --rm --entrypoint chorusd "$image" user add friend > /dev/null
+for who in tester friend; do
+  echo "$who-password" | "${run[@]}" --rm -i --entrypoint chorusd "$image" user passwd "$who" --password-stdin > /dev/null
+done
 "${run[@]}" -d --name "$name" -p "127.0.0.1:$port:4533" \
   -e CHORUS_INSECURE_COOKIES=true -e CHORUS_PUBLIC_URL="http://127.0.0.1:$web" \
   -e CHORUS_MUSICBRAINZ=false -e CHORUS_WIKIDATA=false -e CHORUS_SIMILAR_ARTISTS=false -e CHORUS_LRCLIB=false \

@@ -26,7 +26,7 @@ use crate::extract::{Json, Query};
 use crate::library::track_dto;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal, guests};
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -38,6 +38,11 @@ pub struct PageAt {
 
 pub(crate) fn whole(state: &ApiState) -> Whole<'_> {
     state.svc().whole(&state.discover, state.ports.metadata.as_ref(), &state.art, &state.key)
+}
+
+/// [`whole`] for `caller`: a guest's pages know nothing of the library.
+fn whole_for<'a>(state: &'a ApiState, caller: &Principal) -> Whole<'a> {
+    if guests::guest(caller).is_some() { whole(state).without_library() } else { whole(state) }
 }
 
 fn page<T: std::str::FromStr<Err: std::fmt::Display>>(at: &str) -> Result<T, ApiError> {
@@ -153,11 +158,11 @@ fn artist_dto(state: &ApiState, urls: &Urls, a: FullArtist) -> FullArtistDto {
     responses((status = 200, body = FullAlbumDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "the provider or source can't answer now")))]
 pub async fn album(
-    auth: Authed<LibraryScope>,
+    auth: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<FullAlbumDto>, ApiError> {
-    let (whole, at) = (whole(&state), page(&p.at)?);
+    let (whole, at) = (whole_for(&state, &auth.principal), page(&p.at)?);
     let found = whole.album(&at, now()).await.map_err(service_err)?;
     let saving = whole.saving(&found, auth.principal.user().id).await.map_err(service_err)?;
     Ok(Json(album_dto(&state, &Urls::for_principal(&auth.principal), found, saving)))
@@ -170,11 +175,11 @@ pub async fn album(
     responses((status = 200, body = FullArtistDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "the provider or source can't answer now")))]
 pub async fn artist(
-    auth: Authed<LibraryScope>,
+    auth: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<FullArtistDto>, ApiError> {
-    let whole = whole(&state);
+    let whole = whole_for(&state, &auth.principal);
     let found = match p.at.strip_prefix("name:") {
         Some(name) => whole.artist_named(name).await,
         None => whole.artist(&page(&p.at)?).await,
@@ -191,11 +196,11 @@ pub async fn artist(
     responses((status = 200, body = ArtistSongsDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "the provider or source can't answer now")))]
 pub async fn artist_songs(
-    auth: Authed<LibraryScope>,
+    auth: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<PageAt>,
 ) -> Result<Json<ArtistSongsDto>, ApiError> {
-    let known = whole(&state).best_known(&page(&p.at)?, now()).await.map_err(service_err)?;
+    let known = whole_for(&state, &auth.principal).best_known(&page(&p.at)?, now()).await.map_err(service_err)?;
     let urls = Urls::for_principal(&auth.principal);
     let songs = known.songs.into_iter().map(|(song, picture)| {
         let cover = match &song.play {
@@ -214,7 +219,7 @@ pub async fn artist_songs(
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = SongFound), (status = 400, body = ErrorBody, description = "not a song this server listed")))]
 pub async fn find(
-    _auth: Authed<LibraryScope>,
+    _open: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<FindSong>,
 ) -> Result<Json<SongFound>, ApiError> {

@@ -317,7 +317,7 @@
           </span>
           {#if has("artist") || has("cover")}
             <small class="cut">
-              <To to={artistTo(t.artist_id)}>{t.artist}<Latin text={t.artist} /></To>{@render unsure(i)}
+              <To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}<Latin text={t.artist} /></To>{@render unsure(i)}
             </small>
           {/if}
         </span>

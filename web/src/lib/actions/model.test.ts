@@ -36,6 +36,13 @@ void test("one song has the full song menu, in sections", () => {
   assert.equal(startsSection(got, got.indexOf("playNext")), false);
 });
 
+void test("a guest's menus have nothing the server would refuse", () => {
+  const guest: Can = { ...anybody, guest: true };
+  assert.deepEqual(actionsFor(songs([song(1, false)]), guest), ["play", "playNext", "enqueue", "addToPlaylist", "love", "hate", "goArtist", "copySongs"]);
+  assert.deepEqual(actionsFor({ kind: "playlist", playlist: list() }, guest), ["play", "shuffle", "playNext", "enqueue", "rename", "putInFolder", "saveCopy", "undoChange", "deletePlaylist"]);
+  assert.deepEqual(actionsFor({ kind: "listen", listen: { id: id("x"), title: "Song", key: "k" } }, guest), ["deleteListen"]);
+});
+
 void test("many songs: no per-song actions, but shuffle", () => {
   const got = actionsFor(songs([song(1), song(2)]), anybody);
   assert.ok(got.includes("shuffle"));

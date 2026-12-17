@@ -55,7 +55,7 @@ use uuid::Uuid;
 
 use crate::feeds::Feeds;
 use crate::service_call::internal;
-use crate::{ApiError, ApiState, Authed, Principal, principal};
+use crate::{ApiError, ApiState, Open, Principal, guests, principal};
 
 /// Default and maximum page size of `/api/sync`.
 const DEFAULT_LIMIT: u32 = 500;
@@ -98,7 +98,7 @@ pub struct SyncQuery {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = SyncPage)))]
 pub async fn changes(
-    auth: Authed<LibraryScope>,
+    auth: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SyncQuery>,
 ) -> Result<Json<SyncPage>, ApiError> {
@@ -118,7 +118,7 @@ pub async fn changes(
         }));
     }
     let p = &auth.principal;
-    let entries = state.svc().sync().changes_since(p.user().id, q.since, limit).await.map_err(|e| read_failed(&e))?;
+    let entries = told_since(&state, p, q.since, limit).await.map_err(|e| read_failed(&e))?;
     let more = entries.len() == limit as usize;
     let last = entries.last().map_or(q.since, |e| e.seq);
     // A short page means nothing visible remains up to `window.latest`.
@@ -127,12 +127,35 @@ pub async fn changes(
     Ok(Json(SyncPage { reset: false, changes, cursor, latest: window.latest.max(last), more }))
 }
 
+/// What changed after `since` for `p`: shared changes and their own, or for a guest their own alone.
+async fn told_since(
+    state: &ApiState,
+    p: &Principal,
+    since: i64,
+    limit: u32,
+) -> chorus_services::error::Result<Vec<ChangeEntry>> {
+    let log = state.svc().sync();
+    match guests::guest(p) {
+        Some(guest) => log.guest_changes_since(guest, since, limit).await,
+        None => log.changes_since(p.user().id, since, limit).await,
+    }
+}
+
+/// What waits after `since` for `p`. A guest has few changes, so theirs are read.
+async fn waiting(state: &ApiState, p: &Principal, since: i64) -> chorus_services::error::Result<Waiting> {
+    if guests::guest(p).is_none() {
+        return state.svc().sync().waiting_since(p.user().id, since).await;
+    }
+    let own = told_since(state, p, since, MAX_LIMIT).await?;
+    Ok(if own.iter().any(|e| guests::told(&e.change)) { Waiting::Changes } else { Waiting::Nothing })
+}
+
 /// Drop the changes this credential's scopes may not read (a library-only key learns nothing
 /// about the queue). The cursor still advances past them.
 fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
     entries
         .into_iter()
-        .filter(|e| p.allows(e.change.read_scope()))
+        .filter(|e| p.holds(e.change.read_scope()) && (guests::guest(p).is_none() || guests::told(&e.change)))
         .filter_map(|e| Some(ChangeDto { seq: e.seq, at: e.at.0, change: sync_change(e.change, e.uid)? }))
         .collect()
 }
@@ -196,7 +219,7 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         (status = 401, body = crate::ErrorBody),
         (status = 403, body = crate::ErrorBody, description = "a browser session from another origin")))]
 pub async fn events(
-    auth: Authed<LibraryScope>,
+    auth: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
@@ -323,7 +346,7 @@ async fn push_loop(
                 let latest = latest?;
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                 checked = Instant::now();
-                let waiting = state.svc().sync().waiting_since(user, commits.pushed).await.map_err(|e| {
+                let waiting = waiting(state, &who, commits.pushed).await.map_err(|e| {
                     warn!(error = %e, "event socket: change lookup failed");
                     "store error"
                 })?;
@@ -425,7 +448,7 @@ impl Curation {
 /// A Connect message from the client. Controlling playback needs the `playlists` scope (the
 /// queue's scope); merely watching (the socket itself) needs only `library`.
 async fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
-    if !who.allows(Scope::Playlists) {
+    if !who.holds(Scope::Playlists) {
         return Err("this credential lacks the `playlists` scope needed for Chorus Connect".into());
     }
     let msg: ClientMsg = serde_json::from_str(text).map_err(|e| format!("unreadable message: {e}"))?;
@@ -459,7 +482,7 @@ async fn still_allowed(
 ) -> Result<Principal, Closed> {
     if let Ok(now) = principal(state, headers, peer).await
         && now.user().id == who.user().id
-        && now.allows(Scope::Library)
+        && now.holds(Scope::Library)
     {
         return Ok(now);
     }

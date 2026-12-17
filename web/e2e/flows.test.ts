@@ -24,7 +24,7 @@ after(async () => {
 });
 
 /** A page signed in, whose every uncaught error fails the flow. */
-async function flow(name: string, on: typeof DESK | typeof PHONE, steps: (page: Page, context: BrowserContext) => Promise<void>): Promise<void> {
+async function flow(name: string, on: typeof DESK | typeof PHONE, steps: (page: Page, context: BrowserContext) => Promise<void>, who = "tester"): Promise<void> {
   const context = await browser.newContext({ ...on, baseURL: URL });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
@@ -32,10 +32,10 @@ async function flow(name: string, on: typeof DESK | typeof PHONE, steps: (page: 
   page.on("pageerror", (e) => errors.push(String(e)));
   try {
     await page.goto("/");
-    await page.locator("input:not([type=password])").first().fill("tester");
-    await page.locator("input[type=password]").fill("tester-password");
+    await page.locator("input:not([type=password])").first().fill(who);
+    await page.locator("input[type=password]").fill(`${who}-password`);
     await page.keyboard.press("Enter");
-    await page.getByText("Your library", { exact: true }).or(page.getByRole("link", { name: "Library" })).first().waitFor();
+    await page.getByRole("navigation", { name: "Places" }).waitFor();
     await steps(page, context);
     assert.deepEqual(errors, []);
   } catch (e) {
@@ -271,5 +271,32 @@ void test("every page opens, on a desktop and on a phone", async () => {
         assert.doesNotMatch(text, /Something went wrong|Nothing is here at this address|No connection to the server/, path);
       }
     });
+  }
+});
+
+void test("a person made a guest has their own places, and nothing of the library", async () => {
+  await flow("make a guest", DESK, async (page) => {
+    await page.goto("/server/people");
+    await page.getByRole("button", { name: "More about friend" }).click();
+    await page.getByText("Make them a guest…").click();
+    await page.getByRole("button", { name: "Make them a guest", exact: true }).click();
+    await page.getByText("guest, without the library").waitFor();
+  });
+  for (const on of [DESK, PHONE]) {
+    await flow("a guest", on, async (page) => {
+      const refused: string[] = [];
+      page.on("response", (r) => { if (r.status() === 403) refused.push(`${r.request().method()} ${r.url()}`); });
+      const places = page.getByRole("navigation", { name: "Places" });
+      for (const name of ["Search", "Playlists", "History"]) await places.getByRole("link", { name }).first().waitFor();
+      for (const name of ["Home", "Discover", "Albums", "Library", "Server", "Downloads"]) assert.equal(await places.getByRole("link", { name, exact: true }).count(), 0, name);
+      // An address of the library shows Search, and asks for nothing of it.
+      for (const to of ["/albums", "/discover", "/server", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
+        await page.goto(to);
+        await page.getByRole("heading", { level: 1 }).first().waitFor();
+        if (["/albums", "/discover", "/server", "/stats"].includes(to)) await page.waitForURL("**/search");
+        await page.waitForLoadState("networkidle").catch(() => undefined);
+      }
+      assert.deepEqual(refused, []);
+    }, "friend");
   }
 });

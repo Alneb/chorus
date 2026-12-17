@@ -14,6 +14,7 @@
   import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
+  import { standing } from "../lib/standing.svelte";
   import type { Keys } from "../lib/view";
 
   /** The folder that is open; without it, the outermost level. */
@@ -97,7 +98,7 @@
     {#if here.length === 0 && inner.length === 0}<p class="none">Nothing here yet.</p>{/if}
   {/snippet}
 </Load>
-<Load on={changes.playlists} load={deletedImports}>
+{#if !standing.guest}<Load on={changes.playlists} load={deletedImports}>
   {#snippet children(gone)}
     {#if gone.length > 0}
       <details>
@@ -112,7 +113,7 @@
       </details>
     {/if}
   {/snippet}
-</Load>
+</Load>{/if}
 
 <style>
   b {

@@ -106,6 +106,11 @@ impl Failure {
         Self::Status { status, message: error_message(body), retry_after: wait.map(Duration::from_secs) }
     }
 
+    /// The server knows who asks and doesn't let them: the library, to a guest (GUESTS.md).
+    pub fn is_closed(&self) -> bool {
+        matches!(self, Self::Status { status, .. } if *status == StatusCode::FORBIDDEN)
+    }
+
     /// The server says the object doesn't exist (any more).
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::Status { status, .. } if *status == StatusCode::NOT_FOUND)

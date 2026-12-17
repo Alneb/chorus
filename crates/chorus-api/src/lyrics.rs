@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use chorus_domain::entity::Recording;
-use chorus_domain::id::RecordingUid;
+use chorus_domain::id::{Id, RecordingUid};
 use chorus_domain::lyrics::LookupOutcome;
 use chorus_domain::scope::LibraryScope;
 use chorus_services::lyrics::ShownLyrics;
@@ -16,7 +16,7 @@ use crate::catalog::View;
 use crate::extract::Json;
 use crate::found::Found;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::{ApiError, ApiState, ErrorBody, Open, Principal, guests};
 
 /// A recording's lyrics versions, best first (original before translations, synced before
 /// plain, the owner's files before providers). No lyrics: an empty list, not a 404.
@@ -25,12 +25,11 @@ use crate::{ApiError, ApiState, Authed, ErrorBody};
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = LyricsList), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
 pub async fn recording_lyrics(
-    auth: Authed<LibraryScope>,
+    auth: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, uid }: Found<Recording>,
 ) -> Result<Json<LyricsList>, ApiError> {
-    let view = View::of(&state, &auth.principal).await?;
-    let shown = state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)?;
+    let shown = shown(&state, &auth.principal, id).await?;
     Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
 }
 
@@ -45,10 +44,11 @@ pub async fn recording_lyrics(
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = LyricsFetchResult), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
 pub async fn fetch_recording_lyrics(
-    auth: Authed<LibraryScope>,
+    auth: Open<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, uid }: Found<Recording>,
 ) -> Result<Json<LyricsFetchResult>, ApiError> {
+    guests::within_reach(&state, &auth.principal, &[id]).await?;
     let outcome = match state.ports.lyrics.lookup_now(id).await {
         None => LyricsFetchOutcome::Off,
         Some(Err(e)) => return Err(crate::service_call::internal("lyrics lookup storage failed")(&e)),
@@ -63,10 +63,30 @@ pub async fn fetch_recording_lyrics(
             LookupNow::Unavailable(_) => LyricsFetchOutcome::Unavailable,
         },
     };
-    let view = View::of(&state, &auth.principal).await?;
-    let shown = state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)?;
+    let shown = shown(&state, &auth.principal, id).await?;
+    let outcome = if guests::guest(&auth.principal).is_some() { to_a_guest(outcome, &shown) } else { outcome };
     let lyrics = LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() };
     Ok(Json(LyricsFetchResult { outcome, lyrics }))
+}
+
+/// The versions `caller` is shown: a guest, the providers' for a song they reached.
+async fn shown(state: &ApiState, caller: &Principal, id: Id<Recording>) -> Result<Vec<ShownLyrics>, ApiError> {
+    if guests::guest(caller).is_some() {
+        guests::within_reach(state, caller, &[id]).await?;
+        return state.svc().lyrics().of_providers(id).await.map_err(service_err);
+    }
+    let view = View::of(state, caller).await?;
+    state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)
+}
+
+/// An outcome that would tell a guest about files they aren't shown is one that found nothing.
+fn to_a_guest(outcome: LyricsFetchOutcome, shown: &[ShownLyrics]) -> LyricsFetchOutcome {
+    use LyricsFetchOutcome as O;
+    match outcome {
+        O::HasSynced | O::InstrumentalFiles | O::NotPlayable if shown.is_empty() => O::NotFound,
+        O::InstrumentalFiles => O::Instrumental,
+        other => other,
+    }
 }
 
 pub(crate) fn lyrics_dto(s: &ShownLyrics) -> LyricsDto {

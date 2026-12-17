@@ -5,7 +5,7 @@
 use chorus_domain::catalog::HiddenRows;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
-use chorus_domain::lyrics::{self, Lyrics as Parsed};
+use chorus_domain::lyrics::{self, Lyrics as Parsed, LyricsSource};
 use chorus_store::StoredLyrics;
 use tracing::warn;
 
@@ -33,6 +33,14 @@ impl Lyrics<'_> {
             return Err(ServiceError::NotFound("recording"));
         }
         Ok(order(self.store.lyrics_of(recording).await?))
+    }
+
+    /// What the lyrics providers have for a recording: a guest is shown nothing of the owner's files, nor
+    /// what a person here wrote.
+    pub async fn of_providers(&self, recording: Id<Recording>) -> Result<Vec<ShownLyrics>> {
+        let mut stored = self.store.lyrics_of(recording).await?;
+        stored.retain(|s| !s.source.is_local() && s.source != LyricsSource::User);
+        Ok(order(stored))
     }
 }
 

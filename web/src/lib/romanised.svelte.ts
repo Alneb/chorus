@@ -3,6 +3,7 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { untrack } from "svelte";
 import { api } from "./api/client";
+import { standing } from "./standing.svelte";
 
 /** A letter that isn't Latin: only then is there anything to ask. */
 const FOREIGN = /[^\P{L}\p{Script=Latin}\p{Script=Common}]/u;
@@ -31,6 +32,8 @@ export function learnRomanised(texts: readonly string[]): void {
 }
 
 function learn(texts: readonly string[]): void {
+  // The server's readings know the library's own names of its artists: nothing for a guest.
+  if (standing.guest) return;
   for (const t of texts) {
     if (!FOREIGN.test(t) || known.has(t) || waiting.has(t)) continue;
     if (waiting.size === 0) setTimeout(() => void ask(), 0);

@@ -83,7 +83,7 @@ impl FromRequestParts<Arc<ApiState>> for PersonOrDevice {
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
         match caller(parts, state).await? {
             Principal::Session(u) | Principal::Proxy(u) => Ok(Self::Person(u)),
-            p @ Principal::Device(_) if !p.allows(Scope::Stream) => Err(ApiError::Forbidden(Scope::Stream)),
+            p @ Principal::Device(_) if !p.holds(Scope::Stream) => Err(ApiError::Forbidden(Scope::Stream)),
             Principal::Device(d) => Ok(Self::Device(d)),
         }
     }

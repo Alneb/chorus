@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use chorus_domain::change::Change;
 use chorus_domain::entity::{Recording, Track};
 use chorus_domain::id::{Id, TrackUid, UserId};
 use chorus_services::discover::cover::{Picture, found_path};
@@ -19,6 +20,20 @@ use crate::{ApiError, ApiState, Principal};
 pub(crate) fn guest(p: &Principal) -> Option<UserId> {
     let user = p.user();
     user.standing.is_guest().then_some(user.id)
+}
+
+/// Whether a guest is told of their own change `c`: what they may read is, the rest (requests, alerts,
+/// stars and ratings of the library) is not.
+pub(crate) const fn told(c: &Change) -> bool {
+    matches!(
+        c,
+        Change::Playlist { .. }
+            | Change::Like { .. }
+            | Change::Listen { .. }
+            | Change::Queue { .. }
+            | Change::Device { .. }
+            | Change::Settings { .. }
+    )
 }
 
 /// The track each of `recordings` plays as, for the caller `urls` signs for. One that plays nothing for

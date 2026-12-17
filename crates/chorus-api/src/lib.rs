@@ -479,6 +479,8 @@ pub struct Authed<S: RequiredScope> {
 #[derive(Debug)]
 pub struct Open<S: RequiredScope> {
     pub principal: Principal,
+    /// As [`Authed::peer`].
+    pub(crate) peer: Option<IpAddr>,
     scope: PhantomData<fn() -> S>,
 }
 
@@ -680,8 +682,8 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Open<S> {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
-        let (principal, _) = holder::<S>(parts, state).await?;
-        Ok(Self { principal, scope: PhantomData })
+        let (principal, peer) = holder::<S>(parts, state).await?;
+        Ok(Self { principal, peer, scope: PhantomData })
     }
 }
 
