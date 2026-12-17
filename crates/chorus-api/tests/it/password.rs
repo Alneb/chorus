@@ -66,7 +66,8 @@ async fn password_login_gives_a_session_and_token_gives_a_device_key() {
     assert!(body.contains(r#""device":"TUI on the laptop""#), "{body}");
 
     let (st, body) = call(&app, post("/api/auth/token", &req)).await;
-    assert_eq!(st, StatusCode::CONFLICT, "the same device name twice: {body}");
+    assert_eq!(st, StatusCode::CREATED, "the app installed again: {body}");
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["device_name"], "TUI on the laptop (2)");
     let sub = json!({"username": "owner", "password": PW, "device_name": "Symfonium", "kind": "subsonic_app"});
     let (st, body) = call(&app, post("/api/auth/token", &sub)).await;
     assert_eq!(st, StatusCode::CREATED, "{body}");

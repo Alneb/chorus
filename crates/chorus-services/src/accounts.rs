@@ -125,7 +125,9 @@ impl Accounts<'_> {
     }
 
     /// [`Self::register_device`], with `admin` granted when asked and the user is an admin (a
-    /// sign-in asking to manage the server). The scope is in the answer's device row.
+    /// sign-in asking to manage the server). The scope is in the answer's device row. A name the user
+    /// already has gets a suffix (" (2)" …): an app installed again signs in under its old name, and
+    /// the person at a sign-in has done nothing wrong.
     pub async fn register_device_asking(
         &self,
         user: &UserRow,
@@ -133,7 +135,15 @@ impl Accounts<'_> {
         kind: DeviceKind,
         admin: bool,
     ) -> Result<NewDevice, AuthError> {
-        let mut new = register_device(self.store, user.id, name, kind).await?;
+        let mut n = 1;
+        let mut new = loop {
+            let this = if n == 1 { name.to_owned() } else { format!("{} ({n})", name.trim()) };
+            match register_device(self.store, user.id, &this, kind).await {
+                Err(AuthError::DeviceNameTaken(_)) if n < 9 => n += 1,
+                Err(AuthError::DeviceNameTaken(_)) => return Err(AuthError::DeviceNameTaken(name.to_owned())),
+                done => break done?,
+            }
+        };
         if admin && user.is_admin {
             let mut tx = self.store.write().await?;
             tx.set_device_admin(new.device.id, true).await?;

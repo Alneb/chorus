@@ -351,8 +351,7 @@ pub(crate) async fn device_token(State(state): State<Arc<ApiState>>, Json(body):
     }
 }
 
-/// Register the device and answer with its key (once). A name the user already has gets a
-/// suffix (" (2)" …): the person approved a device, and a name clash must not waste that.
+/// Register the device and answer with its key (once).
 pub(crate) async fn issue(
     state: &ApiState,
     user: &UserRow,
@@ -361,19 +360,18 @@ pub(crate) async fn issue(
     admin: bool,
     via: &str,
 ) -> Response {
-    let mut name = device_name.to_owned();
-    for n in 2..=10 {
-        match state.svc().accounts().register_device_asking(user, &name, kind, admin).await {
-            Ok(new) => {
-                let admin = new.device.scopes.contains(&chorus_domain::scope::Scope::Admin);
-                info!(user = %user.name, device = %new.device.name, %kind, admin, via, "device registered");
-                return Json(new_device_key(&state.key, &new)).into_response();
-            }
-            Err(AuthError::DeviceNameTaken(_)) => name = format!("{device_name} ({n})"),
-            Err(e) => return internal(&e),
+    match state.svc().accounts().register_device_asking(user, device_name, kind, admin).await {
+        Ok(new) => {
+            let admin = new.device.scopes.contains(&chorus_domain::scope::Scope::Admin);
+            info!(user = %user.name, device = %new.device.name, %kind, admin, via, "device registered");
+            Json(new_device_key(&state.key, &new)).into_response()
         }
+        Err(AuthError::DeviceNameTaken(_)) => refuse(
+            StatusCode::CONFLICT,
+            format!("this user already has devices named `{device_name}` up to (9); rename some"),
+        ),
+        Err(e) => internal(&e),
     }
-    refuse(StatusCode::CONFLICT, format!("this user already has devices named `{device_name}` up to (9); rename some"))
 }
 
 /// Trade an ID token from the IdP device flow for a device key. Audience = the device client id

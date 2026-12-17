@@ -305,7 +305,7 @@ pub(crate) fn new_device_key(key: &chorus_auth::ServerKey, new: &chorus_auth::Ne
         (status = 400, body = ErrorBody, description = "a blank or too long device name"),
         (status = 401, body = ErrorBody, description = "wrong username or password"),
         (status = 404, body = ErrorBody, description = "not mode `local`"),
-        (status = 409, body = ErrorBody, description = "this user already has a device by that name"),
+        (status = 409, body = ErrorBody, description = "this user already has devices by that name, up to \"(9)\""),
         (status = 429, body = ErrorBody, description = "too many failed attempts; see `Retry-After`")))]
 pub async fn token(State(state): State<Arc<ApiState>>, client: ClientAddr, Json(req): Json<TokenRequest>) -> Response {
     let user = match check_password(&state, &req.username, &req.password, client).await {

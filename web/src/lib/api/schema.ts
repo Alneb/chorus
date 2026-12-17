@@ -10281,7 +10281,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description this user already has a device by that name */
+            /** @description this user already has devices by that name, up to "(9)" */
             409: {
                 headers: {
                     [name: string]: unknown;

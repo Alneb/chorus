@@ -2568,7 +2568,7 @@
             }
           },
           "409": {
-            "description": "this user already has a device by that name",
+            "description": "this user already has devices by that name, up to \"(9)\"",
             "content": {
               "application/json": {
                 "schema": {
