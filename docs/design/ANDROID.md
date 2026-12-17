@@ -70,6 +70,6 @@ Untried [G-448]: a real phone, with its sound, its battery and an hour with the 
 ## 9. Steps
 
 1. **First version**: sign-in, the library, pages, search, the player, the queue, the service.
-2. The rest of daily use: making and editing playlists, selecting several songs, downloads with progress, lyrics, the artist's page in full.
+2. The rest of daily use: making and editing playlists, selecting several songs, downloads with progress, the artist's page in full.
 3. What the web adds: Discover, stats, finding and adding songs, radio. Administration stays on the web.
 4. The shared parts moved into the client core; the release workflow; then the id `org.chorus.app` and the end of the WebView app on Android.

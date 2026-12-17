@@ -8,7 +8,7 @@ use chorus_client_core::cover::Of;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::Audio;
 use chorus_client_core::writes::Op;
-use chorus_domain::id::TrackUid;
+use chorus_domain::id::{RecordingUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::QueueOp;
 use chorus_wire::connect::EndpointId;
@@ -21,8 +21,9 @@ use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
     Account, Album, AlbumOrder, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way,
-    Ways,
+    Ways, Words,
 };
+use crate::words;
 
 #[derive(uniffi::Object)]
 pub struct Chorus {
@@ -215,13 +216,7 @@ impl Chorus {
         let Some(live) = self.live() else { return Ok(()) };
         let track: TrackUid = song.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            let shelf = live.shelf();
-            let recording = shelf
-                .library
-                .track(track)
-                .map(|t| t.recording)
-                .or_else(|| shelf.strangers.get(&track).map(|t| t.recording));
-            let Some(recording) = recording else { return Ok(()) };
+            let Some(recording) = recording(&live, track) else { return Ok(()) };
             let client = live.session.client.clone();
             client
                 .writes()
@@ -233,6 +228,18 @@ impl Chorus {
                 tracing::warn!(error = %e, "the heart waits");
             }
             Ok(())
+        })
+        .await
+    }
+
+    /// The song's words: from the server, which looks them up when it has none, else those kept on this phone.
+    pub async fn words(self: Arc<Self>, song: String) -> Result<Option<Words>, Trouble> {
+        let Some(live) = self.live() else { return Ok(None) };
+        let track: TrackUid = song.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let Some(recording) = recording(&live, track) else { return Ok(None) };
+            let list = live.session.lyrics.load(recording).await.map_err(Trouble::of)?;
+            Ok(words::of(&list))
         })
         .await
     }
@@ -358,6 +365,13 @@ impl Chorus {
     fn edit(&self, op: QueueOp) {
         self.ask(Ask::Edit(vec![op]));
     }
+}
+
+/// The song a track is a copy of.
+fn recording(live: &Live, track: TrackUid) -> Option<RecordingUid> {
+    let shelf = live.shelf();
+    let here = shelf.library.track(track).map(|t| t.recording);
+    here.or_else(|| shelf.strangers.get(&track).map(|t| t.recording))
 }
 
 /// Where the tapped row is in `tracks` now.

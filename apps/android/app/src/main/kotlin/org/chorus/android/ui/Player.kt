@@ -99,12 +99,12 @@ class Sheet(private val scope: CoroutineScope) {
 }
 
 @Stable
-class PlayerSheets(val player: Sheet, val queue: Sheet)
+class PlayerSheets(val player: Sheet, val queue: Sheet, val words: Sheet)
 
 @Composable
 fun rememberPlayerSheet(): PlayerSheets {
   val scope = rememberCoroutineScope()
-  return remember { PlayerSheets(Sheet(scope), Sheet(scope)) }
+  return remember { PlayerSheets(Sheet(scope), Sheet(scope), Sheet(scope)) }
 }
 
 /** Under an open sheet nothing is there for a screen reader either. */
@@ -138,7 +138,7 @@ private fun Modifier.skips(shift: Animatable<Float, *>, next: () -> Unit, previo
 
 /** The position now, moved on by time while it plays. */
 @Composable
-private fun position(heard: Heard): Long {
+fun position(heard: Heard): Long {
   val length = heard.player.song?.durationMs?.toLong() ?: 0
   var now by remember { mutableLongStateOf(heard.position()) }
   LaunchedEffect(heard) {
@@ -208,14 +208,18 @@ private fun PlayButton(p: Player, toggle: () -> Unit, size: Int) {
 fun PlayerSheet(heard: Heard, sheets: PlayerSheets) {
   val sheet = sheets.player
   val song = heard.player.song
-  LaunchedEffect(song == null) { if (song == null) { sheets.queue.go(false); sheet.go(false) } }
-  Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f); sheets.queue.height = sheet.height }) {
+  LaunchedEffect(song == null) { if (song == null) { sheets.queue.go(false); sheets.words.go(false); sheet.go(false) } }
+  Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f); sheets.queue.height = sheet.height; sheets.words.height = sheet.height }) {
     if (song != null && sheet.shown) {
       BackHandler(sheet.open) { sheet.go(false) }
-      Box(Modifier.offset { IntOffset(0, ((1f - sheet.at.value) * sheet.height).roundToInt()) }.unread(sheets.queue)) { Full(heard, song, sheets) }
+      Box(Modifier.offset { IntOffset(0, ((1f - sheet.at.value) * sheet.height).roundToInt()) }.unread(sheets.queue).unread(sheets.words)) { Full(heard, song, sheets) }
       if (sheets.queue.shown) {
         BackHandler(sheets.queue.open) { sheets.queue.go(false) }
         Box(Modifier.offset { IntOffset(0, ((1f - sheets.queue.at.value) * sheet.height).roundToInt()) }) { QueueScreen(heard.player, sheets.queue) }
+      }
+      if (sheets.words.shown) {
+        BackHandler(sheets.words.open) { sheets.words.go(false) }
+        Box(Modifier.offset { IntOffset(0, ((1f - sheets.words.at.value) * sheet.height).roundToInt()) }) { WordsScreen(heard, song, sheets.words) }
       }
     }
   }
@@ -298,6 +302,7 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         Drawn(Glyph.DEVICE, null, size = 20.dp, tint = tint)
         Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
+      Press(Glyph.LYRICS, "Lyrics", { sheets.words.go(true) })
       Press(Glyph.QUEUE, "Queue", { sheets.queue.go(true) })
     }
   }

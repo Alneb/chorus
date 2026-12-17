@@ -7,6 +7,7 @@
 //! * [`live`]: one login's running session and its followers;
 //! * [`steer`]: the controls, for this phone or the device that plays;
 //! * [`now`]: what plays, for Android's media session;
+//! * [`words`]: a song's words, line by line;
 //! * [`sign_in`]: the stored login, and a new one.
 
 pub mod app;
@@ -18,5 +19,6 @@ mod steer;
 pub mod views;
 #[cfg(target_os = "android")]
 mod vm;
+mod words;
 
 uniffi::setup_scaffolding!("chorus");

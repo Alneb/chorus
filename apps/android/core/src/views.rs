@@ -18,6 +18,23 @@ pub struct Song {
     pub here: bool,
 }
 
+/// What a song says.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Words {
+    /// There is nothing to sing.
+    pub instrumental: bool,
+    pub lines: Vec<Sung>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Sung {
+    pub text: String,
+    /// It is the one being sung from here on; `None` for words without times.
+    pub from_ms: Option<u64>,
+    /// Where to go to hear it.
+    pub seek_ms: Option<u64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Album {
     pub id: String,

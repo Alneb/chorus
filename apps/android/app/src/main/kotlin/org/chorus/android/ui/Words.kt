@@ -1,0 +1,140 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.chorus.android.Heard
+import org.chorus.android.said
+import uniffi.chorus.Song
+import uniffi.chorus.Sung
+import uniffi.chorus.Trouble
+import uniffi.chorus.Words
+
+/** After a finger moved them, the words stay where it left them this long. */
+private const val LEFT_ALONE = 4_000L
+
+private sealed interface Read {
+  data object Asking : Read
+  data class Failed(val why: String) : Read
+  data class Here(val words: Words?) : Read
+}
+
+/** Which line is sung at `position`: the last that began; -1 before the first, or without times. */
+fun sung(lines: List<Sung>, position: Long): Int =
+  lines.indexOfLast { line -> line.fromMs.let { it != null && it.toLong() <= position } }
+
+/** The song's words: the line being sung stays in sight, and a tap on a line goes there. */
+@Composable
+fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
+  val core = LocalModel.current.core
+  val colours = LocalColours.current
+  var read by remember(song.id) { mutableStateOf<Read>(Read.Asking) }
+  var tries by remember(song.id) { mutableIntStateOf(0) }
+  LaunchedEffect(song.id, tries) {
+    read = Read.Asking
+    read = try {
+      Read.Here(core.words(song.id))
+    } catch (e: Trouble) {
+      Read.Failed(e.said())
+    }
+  }
+  Column(Modifier.fillMaxSize().background(colours.panel).pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
+    Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Press(Glyph.DOWN, "Close the lyrics", { sheet.go(false) })
+      Column(Modifier.weight(1f)) {
+        Text(song.title, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(song.artist, style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      Press(if (heard.player.playing) Glyph.PAUSE else Glyph.PLAY, if (heard.player.playing) "Pause" else "Play", core::toggle, fill = true)
+    }
+    when (val r = read) {
+      Read.Asking -> Instead("Looking for the words…")
+      is Read.Failed -> Message("No lyrics now", r.why, "Try again") { tries++ }
+      is Read.Here -> when {
+        r.words == null -> Instead("No lyrics found for this song.")
+        r.words.instrumental -> Instead("Instrumental.")
+        else -> Lines(heard, r.words.lines)
+      }
+    }
+  }
+}
+
+@Composable
+private fun Instead(text: String) {
+  Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) { Text(text, color = LocalColours.current.soft) }
+}
+
+@Composable
+private fun Lines(heard: Heard, lines: List<Sung>) {
+  val core = LocalModel.current.core
+  val colours = LocalColours.current
+  val timed = lines.any { it.fromMs != null }
+  val on = if (timed) sung(lines, position(heard)) else -1
+  val list = rememberLazyListState((on - 2).coerceAtLeast(0))
+  // Somebody reads along: the screen stays on.
+  val view = LocalView.current
+  DisposableEffect(timed && heard.player.playing) {
+    view.keepScreenOn = timed && heard.player.playing
+    onDispose { view.keepScreenOn = false }
+  }
+  var held by remember { mutableStateOf(false) }
+  LaunchedEffect(list) {
+    list.interactionSource.interactions.collect { if (it is DragInteraction.Start) held = true }
+  }
+  LaunchedEffect(held, list.isScrollInProgress) {
+    if (held && !list.isScrollInProgress) {
+      delay(LEFT_ALONE)
+      held = false
+    }
+  }
+  LaunchedEffect(on, held) {
+    if (on >= 0 && !held) list.animateScrollToItem(on, -list.layoutInfo.viewportSize.height / 3)
+  }
+  LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = 16.dp, bottom = 160.dp)) {
+    itemsIndexed(lines) { i, line ->
+      val to = line.seekMs
+      Text(
+        line.text.ifEmpty { if (timed) "♪" else "" },
+        Modifier
+          .fillMaxWidth()
+          .then(if (to == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Play from here") { core.seek(to) })
+          .semantics { if (timed) selected = i == on }
+          .padding(horizontal = 24.dp, vertical = if (timed) 9.dp else 3.dp),
+        style = if (timed) Type.heading.copy(fontSize = 24.sp, lineHeight = 30.sp) else Type.text.copy(fontSize = 18.sp, lineHeight = 26.sp),
+        color = if (!timed || i == on) colours.ink else colours.rest,
+      )
+    }
+  }
+}

@@ -32,6 +32,7 @@ enum class Glyph(private val path: String) {
   DOWN("M6 9l6 6 6-6"),
   DISC("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"),
   QUEUE("M4 6h16M4 11h16M4 16h8M16 14l5 3-5 3z"),
+  LYRICS("M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12.5h5"),
   DEVICE("M4 5h16v11H4zM9 20h6M12 16v4"),
   MORE("M5 12h.01M12 12h.01M19 12h.01"),
   GRIP("M5 9.5h14M5 14.5h14"),
