@@ -151,7 +151,7 @@ None.
 - `crates/chorus-domain/src/lyrics.rs:852`
 - `crates/chorus-services/src/rawtags.rs:495`
 - `crates/chorus-services/src/rawtags.rs:529`
-- `crates/chorus-client-core/tests/it/lookup.rs:182`
+- `crates/chorus-client-core/tests/it/lookup.rs:193`
 - `crates/chorus-services/src/art/tests.rs:321`
 - `crates/chorus-services/src/scanner/tests.rs:112`
 
@@ -323,7 +323,7 @@ None.
 
 - `crates/chorus-store/src/playlist.rs 1604 lines, 3 big groups, z = 6.4`
 - `crates/chorus-store/src/scrobble.rs 1587 lines, 3 big groups, z = 4.2`
-- `crates/chorus-client-core/src/api.rs 940 lines, 4 big groups, z = 2.5`
+- `crates/chorus-client-core/src/api.rs 939 lines, 4 big groups, z = 4.4`
 - `crates/chorus-client-core/src/audio/engine.rs 759 lines, 3 big groups, z = 9.2`
 - `crates/chorus-client-core/src/connect.rs 730 lines, 4 big groups, z = 4.5`
 - `crates/chorus-providers/src/stream/guard.rs 719 lines, 2 big groups, z = 2.7`
@@ -557,7 +557,7 @@ None.
 - `views::server_setting crates/chorus-tui/src/ui/views.rs:510 (CCN 26)`
 - `sync::sync_change crates/chorus-api/src/sync.rs:166 (CCN 24)`
 - `Transcoder::open crates/chorus-services/src/transcode.rs:290 (CCN 24)`
-- `Actor::command crates/chorus-client-core/src/player.rs:825 (CCN 23)`
+- `Actor::command crates/chorus-client-core/src/player.rs:828 (CCN 23)`
 - `rawtags::read_raw crates/chorus-services/src/rawtags.rs:139 (CCN 23)`
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:122 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`

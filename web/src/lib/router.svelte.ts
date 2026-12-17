@@ -1,4 +1,5 @@
 // The address bar is the only state of where the user is. Places, not screens (STYLE.md §5).
+import { menu } from "./ui/menu.svelte";
 import type { Schemas } from "./api/client";
 import { motionOf, moved } from "./motion";
 
@@ -100,6 +101,12 @@ class Router {
   constructor() {
     history.replaceState({ entry: this.#entry }, "");
     window.addEventListener("popstate", (e) => {
+      // Back closes an open menu and stays on the page.
+      if (menu.items.length > 0) {
+        menu.close();
+        history.pushState({ entry: this.#entry }, "", this.path);
+        return;
+      }
       this.#remember();
       const state: unknown = e.state;
       const entry =
