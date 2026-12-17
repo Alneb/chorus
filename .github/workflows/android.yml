@@ -53,6 +53,8 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: gradle-tauri-2.11.2
+      - name: Maven by way of a mirror
+        run: install -D apps/chorus/android/mirror.init.gradle ~/.gradle/init.d/mirror.init.gradle
       - run: npm ci --prefix web
       - name: Build and sign
         env:

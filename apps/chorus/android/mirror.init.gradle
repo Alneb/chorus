@@ -1,0 +1,8 @@
+// Google's copy of Maven Central is asked first: Maven Central turns GitHub's runners away with "too many
+// requests", which left 0.0.4, 0.0.6 and 0.0.8 without their APK at first. What it lacks comes from the
+// projects' own repositories, as before. Only for the workflows, which copy it to ~/.gradle/init.d.
+def mirror = { it.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") } }
+allprojects {
+    buildscript.repositories(mirror)
+    repositories(mirror)
+}
