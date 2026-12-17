@@ -21,6 +21,7 @@ cp android/*.kt "$main/java/org/chorus/app/"
 cp android/chorus-rules.pro gen/android/app/
 python3 android/manifest.py "$main/AndroidManifest.xml"
 python3 android/signing.py gen/android/app/build.gradle.kts
+python3 android/theme.py "$main"/res/values*/themes.xml
 keys=gen/android/keystore.properties
 if (( ${#mode[@]} == 0 )); then
   : "${CHORUS_KEYSTORE:?a release build needs CHORUS_KEYSTORE (the release key, the same every time)}"

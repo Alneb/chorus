@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -14,6 +15,13 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     // Android 15 draws every app under the status and navigation bars: light icons on the page's dark wall.
     enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+    // Back on the first page leaves the app as it is, like the home button, instead of taking its page down.
+    // Added before the framework's own, which is asked first and goes back through the pages.
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        moveTaskToBack(true)
+      }
+    })
     super.onCreate(savedInstanceState)
     window.decorView.setBackgroundColor(WALL)
     keepClearOfBars(findViewById(android.R.id.content))
