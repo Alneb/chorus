@@ -317,6 +317,7 @@ async fn routes_agree(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
         "/api/playlists",
         "/api/likes",
         "/api/likes?limit=1",
+        "/api/likes?limit=10000&brief=true",
         "/api/stars",
         "/api/ratings",
         "/api/exclusions",

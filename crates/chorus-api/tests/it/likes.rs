@@ -45,6 +45,10 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
         (likes[0]["feeling"].clone(), likes[0]["recording"].clone(), likes[0]["title"].clone()),
         (json!("love"), json!(rec), json!("Archangel"))
     );
+    // The same list without its songs.
+    let (s, b) = common::call(&app, req("GET", "/api/likes?brief=true", key, None)).await;
+    assert_eq!((s, json_of(&b)[0]["song"].clone()), (StatusCode::OK, json!({ "kind": "unknown" })), "{b}");
+    assert_eq!((&json_of(&b)[0]["recording"], &json_of(&b)[0]["feeling"]), (&json!(rec), &json!("love")));
     let (_, b) = common::call(&app, req("DELETE", &uri, key, None)).await;
     assert_eq!(json_of(&b)["feeling"], Value::Null);
     let (s, _) = common::call(

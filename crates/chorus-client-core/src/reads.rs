@@ -267,9 +267,7 @@ async fn personal<R: Reads + Sync>(reads: &R, path: &[&str], query: &Query<'_>) 
     Some(match path {
         ["playlists"] => json(reads.playlists().await),
         ["playlists", id] => json(reads.playlist(id.parse().ok()?).await),
-        ["likes"] if query.only(&["limit"]) => {
-            json(reads.likes(query.number("limit").ok()?.unwrap_or(DEFAULT_LIKES)).await)
-        }
+        ["likes"] if query.only(&["limit", "brief"]) => return likes(reads, query).await,
         ["stars"] => json(reads.stars().await),
         ["ratings"] => json(reads.ratings().await),
         ["exclusions"] if query.only(&["scope"]) => {
@@ -284,6 +282,12 @@ async fn personal<R: Reads + Sync>(reads: &R, path: &[&str], query: &Query<'_>) 
         ["copy-rules"] => json(reads.copy_rules().await),
         _ => return None,
     })
+}
+
+async fn likes<R: Reads + Sync>(reads: &R, query: &Query<'_>) -> Option<Answer> {
+    let brief = query.get("brief").map_or(Ok(false), str::parse).ok()?;
+    let all = reads.likes(query.number("limit").ok()?.unwrap_or(DEFAULT_LIKES)).await;
+    Some(json(all.map(|all| if brief { all.into_iter().map(LikeDto::brief).collect() } else { all })))
 }
 
 pub(crate) fn json<T: serde::Serialize>(read: ReadResult<T>) -> Answer {

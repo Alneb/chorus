@@ -25,6 +25,14 @@ pub struct LikeDto {
     pub song: SongIs,
 }
 
+impl LikeDto {
+    /// Without its song (`GET /api/likes?brief=true`).
+    #[must_use]
+    pub fn brief(self) -> Self {
+        Self { song: SongIs::default(), ..self }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LikeIn {
