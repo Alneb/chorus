@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-client-core"
-version = "0.0.7"
+version = "0.0.8"
 dependencies = [
  "chorus-domain",
  "chorus-wire",
@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-domain"
-version = "0.0.7"
+version = "0.0.8"
 dependencies = [
  "blake3",
  "caseless",
@@ -444,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "chorus-wire"
-version = "0.0.7"
+version = "0.0.8"
 dependencies = [
  "chorus-domain",
  "serde",
