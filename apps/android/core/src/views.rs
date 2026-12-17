@@ -1,0 +1,292 @@
+//! What the screens draw. Ids are the server's, as text: Kotlin only hands them back.
+
+/// A song in a list.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Song {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    /// `None` for one the library doesn't hold.
+    pub album_id: Option<String>,
+    /// For [`crate::app::Chorus::cover`].
+    pub cover: Option<String>,
+    pub number: Option<String>,
+    pub duration_ms: u64,
+    pub loved: bool,
+    /// It plays without the server.
+    pub here: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Album {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub year: Option<i32>,
+    pub cover: Option<String>,
+    pub songs: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Artist {
+    pub id: String,
+    pub name: String,
+    pub albums: u32,
+    pub cover: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Playlist {
+    pub id: String,
+    pub name: String,
+    pub owner: String,
+    pub songs: u32,
+    /// The covers of its first albums, at most four.
+    pub covers: Vec<String>,
+}
+
+/// Something with songs, opened.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Page {
+    pub title: String,
+    /// Under the title: the artist of an album, the owner of a playlist.
+    pub by: String,
+    /// The artist's page, where `by` is one that has one.
+    pub by_id: Option<String>,
+    /// "2007 · 13 songs · 52 min".
+    pub facts: String,
+    pub covers: Vec<String>,
+    /// An artist's records.
+    pub albums: Vec<Album>,
+    pub songs: Vec<Song>,
+    /// Kept on this phone in full (a pin), and how many of its songs are here.
+    pub kept: bool,
+    pub here: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AlbumOrder {
+    Added,
+    Title,
+    Artist,
+    Year,
+}
+
+/// Where songs are played from: the queue says so, and goes on through it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum Place {
+    Album {
+        id: String,
+    },
+    Artist {
+        id: String,
+    },
+    Playlist {
+        id: String,
+    },
+    Songs,
+    Loved,
+    /// One song by itself.
+    Song {
+        id: String,
+    },
+}
+
+/// The row that was tapped. Its place is looked up again when the list has changed since.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct At {
+    pub index: u32,
+    pub song: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Found {
+    pub artists: Vec<Artist>,
+    pub albums: Vec<Album>,
+    pub playlists: Vec<Playlist>,
+    pub songs: Vec<Song>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum Again {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+/// A device in the picker.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Device {
+    pub id: u64,
+    pub name: String,
+    pub here: bool,
+    /// It plays, or would.
+    pub chosen: bool,
+    /// Its connection broke; it is waited for.
+    pub reconnecting: bool,
+}
+
+/// The player, whichever device it is on.
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Player {
+    /// Nothing until it is known what plays: never a song from another day shown as the one that plays.
+    pub song: Option<Song>,
+    /// It only waits here from another time: shown, but not as playing.
+    pub remembered: bool,
+    pub playing: bool,
+    pub waiting: bool,
+    pub position_ms: u64,
+    pub volume: u8,
+    pub shuffled: bool,
+    pub again: Again,
+    pub devices: Vec<Device>,
+    /// The device that plays, when it is another one.
+    pub on: Option<String>,
+    /// The device playback is on its way to.
+    pub moving_to: Option<String>,
+    pub connected: bool,
+    /// "Next from: Geogaddi".
+    pub from: String,
+    /// What went wrong and still stands.
+    pub problems: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Part {
+    Played,
+    Now,
+    /// Queued by hand: plays before the rest.
+    Next,
+    /// The rest of what was started.
+    From,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Queued {
+    pub entry: u64,
+    pub part: Part,
+    pub song: Song,
+}
+
+/// How the copy of the library is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum Copying {
+    #[default]
+    Starting,
+    Running,
+    Done,
+    /// The server can't be reached: what is here is shown.
+    Offline,
+    /// The server no longer takes this phone's key: sign in again.
+    Refused,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Status {
+    pub copying: Copying,
+    /// The first copy: how many of how many things are here.
+    pub done: u32,
+    pub total: u32,
+    /// "3 pins · 120 songs · 4.1 GB".
+    pub kept: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum News {
+    /// Albums, artists, playlists: read the lists again.
+    Library,
+    /// Hearts, and what is on this phone: the rows are the same, their marks aren't.
+    Marks,
+    Queue,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum State {
+    /// Nothing is loaded.
+    #[default]
+    Stopped,
+    Paused,
+    Playing,
+}
+
+/// What Android's media session shows.
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Now {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_ms: u64,
+    /// A picture file of this app.
+    pub cover: Option<String>,
+    pub state: State,
+    pub position_ms: u64,
+    /// 0 to 100.
+    pub volume: u8,
+    /// The device that plays, when it is another one.
+    pub on: Option<String>,
+}
+
+/// Told from the core's threads, never the main one.
+#[uniffi::export(with_foreign)]
+pub trait Listener: Send + Sync {
+    fn player(&self, player: Player);
+    fn status(&self, status: Status);
+    fn news(&self, news: News);
+    fn now(&self, now: Now);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Account {
+    pub server: String,
+    pub user: String,
+    pub device: String,
+}
+
+/// The ways in a server has.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Ways {
+    pub password: bool,
+    pub pairing: bool,
+    /// The identity provider's host.
+    pub idp: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum Way {
+    Pair,
+    Idp,
+    Password { user: String, password: String },
+    Key { key: String },
+}
+
+/// A code to approve somewhere else.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Code {
+    pub page: String,
+    pub code: String,
+    /// The page with the code already in it.
+    pub complete: Option<String>,
+    pub expires_in: u64,
+}
+
+#[uniffi::export(with_foreign)]
+pub trait Prompt: Send + Sync {
+    fn show(&self, code: Code);
+}
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum Trouble {
+    /// A login page answered instead of chorus: ask for its token.
+    #[error("A login page answers in front of this server.")]
+    Gated,
+    #[error("{why}")]
+    Failed { why: String },
+}
+
+impl Trouble {
+    pub(crate) fn of(e: impl std::fmt::Display) -> Self {
+        Self::Failed { why: e.to_string() }
+    }
+}

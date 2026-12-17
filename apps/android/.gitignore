@@ -1,0 +1,10 @@
+# The Rust library and the Kotlin written for it, both by build.sh; a key never goes in the repository.
+/gen/
+/target/
+/.gradle/
+/.kotlin/
+build/
+local.properties
+*.jks
+*.keystore
+keystore.properties

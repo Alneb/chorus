@@ -1,0 +1,368 @@
+package org.chorus.android.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.chorus.android.Heard
+import uniffi.chorus.Again
+import uniffi.chorus.Place
+import uniffi.chorus.Player
+import uniffi.chorus.Song
+
+/** Pixels a second past which a drag is a flick, whatever its length. */
+private const val FLICK = 900f
+
+/** A sheet over the whole screen that follows the finger: 0 below the edge, 1 open. */
+@Stable
+class Sheet(private val scope: CoroutineScope) {
+  val at = Animatable(0f)
+  var height by mutableFloatStateOf(1f)
+  val shown: Boolean get() = at.value > 0f
+  val open: Boolean get() = at.targetValue == 1f
+
+  fun drag(pixels: Float) {
+    scope.launch { at.snapTo((at.value - pixels / height).coerceIn(0f, 1f)) }
+  }
+
+  fun settle(velocity: Float) = go(if (abs(velocity) > FLICK) velocity < 0 else at.value > 0.5f)
+
+  fun go(open: Boolean) {
+    scope.launch { at.animateTo(if (open) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow)) }
+  }
+}
+
+@Stable
+class PlayerSheets(val player: Sheet, val queue: Sheet)
+
+@Composable
+fun rememberPlayerSheet(): PlayerSheets {
+  val scope = rememberCoroutineScope()
+  return remember { PlayerSheets(Sheet(scope), Sheet(scope)) }
+}
+
+/** Under an open sheet nothing is there for a screen reader either. */
+fun Modifier.unread(below: Sheet): Modifier = if (below.open) clearAndSetSemantics {} else this
+
+@Composable
+fun Modifier.pulls(sheet: Sheet): Modifier =
+  draggable(rememberDraggableState(sheet::drag), Orientation.Vertical, onDragStopped = { sheet.settle(it) })
+
+/** Sideways over what plays: the next or the previous song, as the picture follows the finger. */
+@Composable
+private fun Modifier.skips(shift: Animatable<Float, *>, next: () -> Unit, previous: () -> Unit): Modifier {
+  val scope = rememberCoroutineScope()
+  val haptics = LocalHapticFeedback.current
+  val onNext by rememberUpdatedState(next)
+  val onPrevious by rememberUpdatedState(previous)
+  return pointerInput(Unit) {
+    detectHorizontalDragGestures(
+      onDragEnd = {
+        val far = size.width * 0.22f
+        if (abs(shift.value) > far) {
+          haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+          if (shift.value < 0) onNext() else onPrevious()
+        }
+        scope.launch { shift.animateTo(0f, spring()) }
+      },
+      onDragCancel = { scope.launch { shift.animateTo(0f, spring()) } },
+    ) { _, by -> scope.launch { shift.snapTo(shift.value + by) } }
+  }
+}
+
+/** The position now, moved on by time while it plays. */
+@Composable
+private fun position(heard: Heard): Long {
+  val length = heard.player.song?.durationMs?.toLong() ?: 0
+  var now by remember { mutableLongStateOf(heard.position()) }
+  LaunchedEffect(heard) {
+    while (true) {
+      now = heard.position()
+      if (!heard.player.playing) break
+      delay(250)
+    }
+  }
+  return if (length > 0) now.coerceIn(0, length) else now
+}
+
+private fun under(p: Player, song: Song): String = when {
+  p.movingTo != null -> "Moving to ${p.movingTo}…"
+  p.on != null -> "${song.artist} · on ${p.on}"
+  else -> song.artist
+}
+
+@Composable
+fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
+  val p = heard.player
+  val song = p.song ?: return
+  val core = LocalModel.current.core
+  val colours = LocalColours.current
+  val shift = remember { Animatable(0f) }
+  val length = song.durationMs.toLong()
+  val at = position(heard)
+  Column(
+    Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 8.dp)
+      .clip(RoundedCornerShape(12.dp))
+      .background(colours.hover)
+      .pulls(sheets.player)
+      .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the player") { sheets.player.go(true) },
+  ) {
+    Row(Modifier.padding(start = 8.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+      Row(
+        Modifier.weight(1f).skips(shift, core::next, core::previous).graphicsLayer { translationX = shift.value * 0.6f; alpha = 1f - (abs(shift.value) / size.width).coerceIn(0f, 0.7f) },
+        Arrangement.spacedBy(10.dp),
+        Alignment.CenterVertically,
+      ) {
+        Cover(song.cover, song.album, 44.dp)
+        Column {
+          Text(song.title, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(under(p, song), style = Type.small, color = if (p.on != null) colours.accent else colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+      }
+      PlayButton(p, core::toggle, 24)
+      Press(Glyph.NEXT, "Next", core::next, fill = true, size = 22.dp)
+    }
+    Box(Modifier.fillMaxWidth().height(2.dp).background(colours.line)) {
+      if (length > 0) Box(Modifier.fillMaxWidth(at.toFloat() / length).height(2.dp).background(colours.accent))
+    }
+  }
+}
+
+@Composable
+private fun PlayButton(p: Player, toggle: () -> Unit, size: Int) {
+  Box(contentAlignment = Alignment.Center) {
+    Press(if (p.playing || p.waiting) Glyph.PAUSE else Glyph.PLAY, if (p.playing || p.waiting) "Pause" else "Play", toggle, fill = true, size = size.dp)
+    if (p.waiting) CircularProgressIndicator(Modifier.size(44.dp), LocalColours.current.accent, 2.dp)
+  }
+}
+
+@Composable
+fun PlayerSheet(heard: Heard, sheets: PlayerSheets) {
+  val sheet = sheets.player
+  val song = heard.player.song
+  LaunchedEffect(song == null) { if (song == null) { sheets.queue.go(false); sheet.go(false) } }
+  Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f); sheets.queue.height = sheet.height }) {
+    if (song != null && sheet.shown) {
+      BackHandler(sheet.open) { sheet.go(false) }
+      Box(Modifier.offset { IntOffset(0, ((1f - sheet.at.value) * sheet.height).roundToInt()) }.unread(sheets.queue)) { Full(heard, song, sheets) }
+      if (sheets.queue.shown) {
+        BackHandler(sheets.queue.open) { sheets.queue.go(false) }
+        Box(Modifier.offset { IntOffset(0, ((1f - sheets.queue.at.value) * sheet.height).roundToInt()) }) { QueueScreen(heard.player, sheets.queue) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
+  val model = LocalModel.current
+  val core = model.core
+  val nav = LocalNav.current
+  val menus = LocalMenus.current
+  val colours = LocalColours.current
+  val p = heard.player
+  val shift = remember { Animatable(0f) }
+  fun leave(to: Place) {
+    nav.open(to)
+    sheets.player.go(false)
+  }
+  Column(
+    Modifier
+      .fillMaxSize()
+      .background(colours.panel)
+      // What is behind must not be pressed through it.
+      .pointerInput(Unit) { detectTapGestures { } }
+      .pulls(sheets.player)
+      .systemBarsPadding()
+      .padding(horizontal = 24.dp),
+  ) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
+      Text("Playing from ${p.from}", Modifier.weight(1f).basicMarquee(), style = Type.small, color = colours.soft, maxLines = 1)
+      Press(Glyph.MORE, "More about ${song.title}", {
+        menus.song(song)
+      })
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), Alignment.Center) {
+      val side = min(maxWidth, maxHeight)
+      Cover(
+        song.cover, song.album, side,
+        Modifier.skips(shift, core::next, core::previous).graphicsLayer { translationX = shift.value; rotationZ = shift.value / size.width * 4f },
+      )
+    }
+    Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        val album = song.albumId
+        Text(
+          song.title,
+          Modifier.basicMarquee().then(if (album == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Go to the album") { leave(Place.Album(album)) }),
+          style = Type.title.copy(fontSize = 24.sp()),
+          maxLines = 1,
+        )
+        Text(song.artist, Modifier.basicMarquee(), color = colours.soft, maxLines = 1)
+      }
+      Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) colours.accent else colours.ink)
+    }
+    Where(heard, song)
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+      Mode(Glyph.SHUFFLE, "Shuffle", p.shuffled, if (p.shuffled) "on" else "off", core::shuffle)
+      Press(Glyph.PREVIOUS, "Previous", core::previous, fill = true, size = 30.dp)
+      Box(Modifier.size(72.dp).clip(CircleShape).background(colours.fill).clickable(role = Role.Button, onClick = core::toggle), Alignment.Center) {
+        val plays = p.playing || p.waiting
+        Drawn(if (plays) Glyph.PAUSE else Glyph.PLAY, if (plays) "Pause" else "Play", fill = true, size = 30.dp, tint = colours.onFill)
+        if (p.waiting) CircularProgressIndicator(Modifier.size(66.dp), colours.onFill, 2.dp)
+      }
+      Press(Glyph.NEXT, "Next", core::next, fill = true, size = 30.dp)
+      Mode(Glyph.REPEAT, "Repeat", p.again != Again.OFF, when (p.again) { Again.OFF -> "off"; Again.ALL -> "all"; Again.ONE -> "this song" }, core::again, if (p.again == Again.ONE) "1" else "")
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(
+        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Choose a device", role = Role.Button) {
+          menus.open(
+            "Play on", song.title, song.cover,
+            p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name) { core.playOn(d.id) } },
+          )
+        }.padding(vertical = 10.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+      ) {
+        val tint = if (p.on != null) colours.accent else colours.soft
+        Drawn(Glyph.DEVICE, null, size = 20.dp, tint = tint)
+        Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      Press(Glyph.QUEUE, "Queue", { sheets.queue.go(true) })
+    }
+  }
+}
+
+private fun Int.sp() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)
+
+/** Shuffle and repeat: a dot too, not only the colour (STYLE.md §3). */
+@Composable
+private fun Mode(glyph: Glyph, says: String, on: Boolean, state: String, press: () -> Unit, mark: String = "") {
+  val colours = LocalColours.current
+  Box(contentAlignment = Alignment.BottomCenter) {
+    Press(glyph, says, press, tint = if (on) colours.accent else colours.ink, state = state)
+    if (on && mark == "") Box(Modifier.padding(bottom = 5.dp).size(4.dp).background(colours.accent, CircleShape))
+    if (mark != "") Text(mark, style = Type.number.copy(fontSize = 10.sp(), lineHeight = 10.sp()), color = colours.accent)
+  }
+}
+
+/** The position, to drag: where it is dropped is where it plays on. */
+@Composable
+private fun Where(heard: Heard, song: Song) {
+  val core = LocalModel.current.core
+  val colours = LocalColours.current
+  val length = song.durationMs.toLong()
+  val now = position(heard)
+  // While a finger is on it, and until the core says it is there.
+  var held by remember(song.id) { mutableStateOf<Float?>(null) }
+  var touched by remember { mutableStateOf(false) }
+  LaunchedEffect(heard) { if (!touched) held = null }
+  val part = held ?: if (length > 0) (now.toFloat() / length).coerceIn(0f, 1f) else 0f
+  fun seek(to: Float) {
+    held = to
+    core.seek((to * length).toLong().toULong())
+  }
+  Canvas(
+    Modifier
+      .fillMaxWidth()
+      .height(44.dp)
+      .pointerInput(length) { if (length > 0) detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } }
+      .pointerInput(length) {
+        if (length > 0) detectHorizontalDragGestures(
+          onDragStart = { touched = true; held = (it.x / size.width).coerceIn(0f, 1f) },
+          onDragEnd = { touched = false; held?.let(::seek) },
+          onDragCancel = { touched = false; held = null },
+        ) { change, _ ->
+          change.consume()
+          held = (change.position.x / size.width).coerceIn(0f, 1f)
+        }
+      }
+      .semantics {
+        contentDescription = "Position"
+        stateDescription = "${clock((part * length).toLong())} of ${clock(length)}"
+        progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f)
+        setProgress { seek(it.coerceIn(0f, 1f)); true }
+      },
+  ) {
+    val thick = if (touched) 7.dp.toPx() else 4.dp.toPx()
+    val top = (size.height - thick) / 2
+    drawRoundRect(colours.line, Offset(0f, top), Size(size.width, thick), CornerRadius(thick))
+    drawRoundRect(colours.accent, Offset(0f, top), Size(size.width * part, thick), CornerRadius(thick))
+    drawCircle(colours.accent, if (touched) 10.dp.toPx() else 6.dp.toPx(), Offset(size.width * part, size.height / 2))
+  }
+  Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    Text(clock((part * length).toLong()), style = Type.number, color = colours.soft)
+    Spacer(Modifier.weight(1f))
+    Text(clock(length), style = Type.number, color = colours.soft)
+  }
+}

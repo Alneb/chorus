@@ -1,0 +1,125 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uniffi.chorus.At
+import uniffi.chorus.Page
+import uniffi.chorus.Place
+
+/** An album, an artist, a playlist, the loved songs. There with the first frame: it is read from memory. */
+@Composable
+fun PageScreen(place: Place) {
+  val model = LocalModel.current
+  val turn by model.turn.collectAsStateWithLifecycle()
+  var first by remember(place) { mutableStateOf(true) }
+  var page by remember(place) { mutableStateOf(model.core.page(place)) }
+  LaunchedEffect(place, turn) {
+    if (first) first = false else page = withContext(Dispatchers.Default) { model.core.page(place) }
+  }
+  Column(Modifier.fillMaxSize()) {
+    Row(Modifier.padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
+    when (val p = page) {
+      null -> Message("No longer in the library", "It may have been moved or removed.", null) {}
+      else -> Opened(place, p)
+    }
+  }
+}
+
+@Composable
+private fun Opened(place: Place, page: Page) {
+  val model = LocalModel.current
+  val playing = playingSong()
+  val album = place is Place.Album
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    val (_, tile) = tiles(maxWidth)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+      item("head") { Head(place, page) }
+      if (page.albums.isNotEmpty()) {
+        item("albums") {
+          Section("Albums")
+          LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(page.albums, { it.id }) { AlbumTile(it, tile, under = it.year?.toString() ?: songs(it.songs.toInt())) }
+          }
+          Section("Songs")
+        }
+      }
+      // A playlist may hold a song twice: the place is part of the key.
+      itemsIndexed(page.songs, { i, s -> "$i ${s.id}" }) { i, song ->
+        SongLine(
+          song, song.id == playing, { model.core.play(place, At(i.toUInt(), song.id), false) },
+          number = album,
+          under = when {
+            album && song.artist == page.by -> ""
+            place is Place.Artist -> song.album
+            else -> song.artist
+          },
+        )
+      }
+      if (page.songs.isEmpty()) {
+        item("none") { Text("There are no songs here yet.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp), style = Type.heading)
+
+@Composable
+private fun Head(place: Place, page: Page) {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val colours = LocalColours.current
+  Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+    if (place is Place.Artist) Cover(page.covers.firstOrNull(), page.title, 180.dp, round = true) else Covers(page.covers, page.title, 230.dp)
+    Text(page.title, Modifier.padding(top = 10.dp), style = Type.title, textAlign = TextAlign.Center)
+    if (page.by != "") {
+      val to = page.byId
+      val link = if (to == null) Modifier else Modifier.clickable(role = Role.Button) { nav.open(Place.Artist(to)) }
+      Box(link.padding(horizontal = 12.dp, vertical = 4.dp)) { Text(page.by, style = Type.strong, color = if (to == null) colours.soft else colours.accent, textAlign = TextAlign.Center) }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        Text(page.facts, style = Type.small, color = colours.soft)
+        val all = page.songs.size
+        if (page.kept && page.here.toInt() < all) Text("Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
+      }
+      Press(
+        if (page.kept) Glyph.GOT else Glyph.KEEP,
+        if (page.kept) "On this phone; tap to remove" else "Keep on this phone",
+        { model.keep(place, !page.kept) },
+        tint = if (page.kept) colours.accent else colours.ink,
+        enabled = page.songs.isNotEmpty() || page.kept,
+      )
+      Press(Glyph.SHUFFLE, "Shuffle", { model.core.play(place, null, true) }, enabled = page.songs.isNotEmpty())
+      Fill("Play", glyph = Glyph.PLAY, enabled = page.songs.isNotEmpty()) { model.core.play(place, null, false) }
+    }
+  }
+}

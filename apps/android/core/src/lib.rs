@@ -1,0 +1,22 @@
+//! The client core for the Kotlin app (docs/design/ANDROID.md). Kotlin draws and asks; everything else is
+//! here or below: the mirror, the player, Connect, what is kept offline.
+//!
+//! * [`app`]: the object Kotlin holds: sign-in, the lists, the player's controls;
+//! * [`views`]: what the screens draw, and the [`views::Listener`] that tells them of news;
+//! * [`shelf`]: the library in memory, in the orders the screens show;
+//! * [`live`]: one login's running session and its followers;
+//! * [`steer`]: the controls, for this phone or the device that plays;
+//! * [`now`]: what plays, for Android's media session;
+//! * [`sign_in`]: the stored login, and a new one.
+
+pub mod app;
+mod live;
+mod now;
+mod shelf;
+mod sign_in;
+mod steer;
+pub mod views;
+#[cfg(target_os = "android")]
+mod vm;
+
+uniffi::setup_scaffolding!("chorus");

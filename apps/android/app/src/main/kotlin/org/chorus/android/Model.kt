@@ -1,0 +1,176 @@
+package org.chorus.android
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.SystemClock
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import uniffi.chorus.Account
+import uniffi.chorus.Album
+import uniffi.chorus.AlbumOrder
+import uniffi.chorus.Artist
+import uniffi.chorus.Chorus
+import uniffi.chorus.Copying
+import uniffi.chorus.Listener
+import uniffi.chorus.News
+import uniffi.chorus.Now
+import uniffi.chorus.Place
+import uniffi.chorus.Player
+import uniffi.chorus.Playlist
+import uniffi.chorus.Song
+import uniffi.chorus.Status
+import uniffi.chorus.Trouble
+
+/** What the whole app stands on. */
+sealed interface Entry {
+  data object Starting : Entry
+  data object SignedOut : Entry
+  data class In(val account: Account) : Entry
+  /** The login is there, the core didn't start. */
+  data class Failed(val why: String) : Entry
+}
+
+/** The lists of the library's tabs, ready before they are opened. */
+data class Lists(
+  val albums: List<Album> = emptyList(),
+  val artists: List<Artist> = emptyList(),
+  val playlists: List<Playlist> = emptyList(),
+  val songs: List<Song> = emptyList(),
+  val read: Boolean = false,
+)
+
+/** The player's last word, and when it came: while it plays, time moves the position on. */
+data class Heard(val player: Player, val at: Long) {
+  fun position(now: Long = SystemClock.elapsedRealtime()): Long =
+    player.positionMs.toLong() + if (player.playing) now - at else 0
+}
+
+private val QUIET = Player(
+  song = null, remembered = false, playing = false, waiting = false, positionMs = 0u, volume = 100u,
+  shuffled = false, again = uniffi.chorus.Again.OFF, devices = emptyList(), on = null, movingTo = null,
+  connected = false, from = "", problems = emptyList(),
+)
+
+/** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
+class Model(private val context: Context) : Listener {
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  val core = Chorus(context.filesDir.path, "device", this)
+
+  private val _entry = MutableStateFlow<Entry>(Entry.Starting)
+  val entry: StateFlow<Entry> = _entry
+  private val _player = MutableStateFlow(Heard(QUIET, 0))
+  val player: StateFlow<Heard> = _player
+  private val _status = MutableStateFlow(Status(Copying.STARTING, 0u, 0u, ""))
+  val status: StateFlow<Status> = _status
+  private val _lists = MutableStateFlow(Lists())
+  val lists: StateFlow<Lists> = _lists
+  val order = MutableStateFlow(AlbumOrder.ADDED)
+
+  /** Moves when pages should be read again. */
+  val turn = MutableStateFlow(0)
+  val queueTurn = MutableStateFlow(0)
+
+  /** A line for the bottom of the screen, once. */
+  val said = MutableStateFlow<String?>(null)
+
+  init {
+    resume()
+    context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
+      object : ConnectivityManager.NetworkCallback() {
+        // Another network: don't wait for the next try.
+        override fun onAvailable(network: Network) = core.awake()
+      },
+    )
+  }
+
+  fun resume() {
+    _entry.value = Entry.Starting
+    scope.launch {
+      _entry.value = try {
+        core.resume()?.let { Entry.In(it) } ?: Entry.SignedOut
+      } catch (e: Trouble) {
+        Entry.Failed(e.said())
+      }
+      if (_entry.value is Entry.In) read()
+    }
+  }
+
+  /** After a sign-in. */
+  fun signedIn() {
+    core.account()?.let { _entry.value = Entry.In(it) }
+    scope.launch { read() }
+  }
+
+  fun signOut() = attempt {
+    core.signOut()
+    _lists.value = Lists()
+    _player.value = Heard(QUIET, 0)
+    _entry.value = Entry.SignedOut
+  }
+
+  /** Something that may fail: the person hears why. */
+  fun attempt(work: suspend () -> Unit) {
+    scope.launch {
+      try {
+        work()
+      } catch (e: Trouble) {
+        said.value = e.said()
+      }
+    }
+  }
+
+  fun order(by: AlbumOrder) {
+    order.value = by
+    scope.launch { _lists.update { it.copy(albums = core.albums(by)) } }
+  }
+
+  fun love(song: Song) = attempt { core.love(song.id, !song.loved) }
+  fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
+
+  private fun read() {
+    _lists.value = Lists(core.albums(order.value), core.artists(), core.playlists(), core.songs(), read = true)
+    turn.update { it + 1 }
+  }
+
+  // ---- the core's news, from its own threads ----
+
+  override fun player(player: Player) {
+    player.problems.firstOrNull { it !in _player.value.player.problems }?.let { said.value = it }
+    _player.value = Heard(player, SystemClock.elapsedRealtime())
+  }
+
+  override fun status(status: Status) {
+    _status.value = status
+  }
+
+  override fun news(news: News) {
+    when (news) {
+      News.LIBRARY -> read()
+      News.MARKS -> {
+        _lists.update { it.copy(songs = core.songs()) }
+        turn.update { it + 1 }
+        queueTurn.update { it + 1 }
+      }
+      News.QUEUE -> queueTurn.update { it + 1 }
+    }
+  }
+
+  override fun now(now: Now) = PlaybackService.hear(context, now)
+}
+
+/** What a person reads. */
+fun Trouble.said(): String = when (this) {
+  is Trouble.Gated -> "A login page answers in front of this server."
+  is Trouble.Failed -> why
+}
+
+internal fun note(text: String) {
+  Log.i("chorus", text)
+}

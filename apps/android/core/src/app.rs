@@ -1,0 +1,394 @@
+//! The object Kotlin holds, for the whole process. Its plain methods answer from memory at once; the async
+//! ones run on the core's own threads, whoever waits for them.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+
+use chorus_client_core::cover::Of;
+use chorus_client_core::search::{self, Mode};
+use chorus_client_core::session::Audio;
+use chorus_client_core::writes::Op;
+use chorus_domain::id::TrackUid;
+use chorus_domain::like::Feeling;
+use chorus_domain::queue::QueueOp;
+use chorus_wire::connect::EndpointId;
+use tokio::runtime::Runtime;
+use tokio::task::AbortHandle;
+
+use crate::live::Live;
+use crate::shelf::{self, cover_of};
+use crate::sign_in;
+use crate::steer::{self, Ask, entry};
+use crate::views::{
+    Account, Album, AlbumOrder, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way,
+    Ways,
+};
+
+#[derive(uniffi::Object)]
+pub struct Chorus {
+    runtime: Runtime,
+    /// The app's own folder: the login, the mirror, covers, music kept offline.
+    files: PathBuf,
+    audio: Audio,
+    listener: Arc<dyn Listener>,
+    live: RwLock<Option<Live>>,
+    /// Held while a login starts, so two askers don't start it twice.
+    starting: Arc<tokio::sync::Mutex<()>>,
+    signing: Mutex<Option<AbortHandle>>,
+}
+
+#[uniffi::export]
+impl Chorus {
+    /// `audio`: `device`; `silent` or `none` for tests.
+    #[uniffi::constructor]
+    pub fn new(files: String, audio: String, listener: Arc<dyn Listener>) -> Result<Arc<Self>, Trouble> {
+        log_to_system();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(3)
+            .thread_name("chorus-core")
+            .enable_all()
+            .build()
+            .map_err(Trouble::of)?;
+        Ok(Arc::new(Self {
+            runtime,
+            files: files.into(),
+            audio: audio.parse().map_err(Trouble::of)?,
+            listener,
+            live: RwLock::default(),
+            starting: Arc::default(),
+            signing: Mutex::default(),
+        }))
+    }
+
+    /// Start the stored login unless it runs already, and say who it is; `None` only when none is stored. An
+    /// error is not "signed out": the login is still there and the next try may work.
+    pub async fn resume(self: Arc<Self>) -> Result<Option<Account>, Trouble> {
+        let me = self.clone();
+        self.on_core(async move {
+            let starting = me.starting.clone();
+            let _one = starting.lock().await;
+            if me.live().is_none() {
+                let Some(account) = sign_in::stored(&me.credentials()).map_err(Trouble::of)? else { return Ok(None) };
+                me.start(&account).await?;
+            }
+            Ok(me.account())
+        })
+        .await
+    }
+
+    /// Who is signed in and running.
+    pub fn account(&self) -> Option<Account> {
+        let session = self.live()?.session;
+        Some(Account { server: session.server, user: session.user, device: session.device })
+    }
+
+    pub async fn ways(self: Arc<Self>, server: String, gate: Option<String>) -> Result<Ways, Trouble> {
+        self.on_core(async move { sign_in::ways(&server, gate).await }).await
+    }
+
+    pub async fn log_in(
+        self: Arc<Self>,
+        server: String,
+        gate: Option<String>,
+        way: Way,
+        device: String,
+        prompt: Arc<dyn Prompt>,
+    ) -> Result<(), Trouble> {
+        let path = self.credentials();
+        let task = self.runtime.spawn(async move { sign_in::log_in(&path, server, gate, way, device, prompt).await });
+        *self.signing.lock().unwrap_or_else(PoisonError::into_inner) = Some(task.abort_handle());
+        let account = match task.await {
+            Ok(done) => done?,
+            Err(e) if e.is_cancelled() => return Err(Trouble::of("cancelled")),
+            Err(e) => return Err(Trouble::of(e)),
+        };
+        let me = self.clone();
+        self.on_core(async move {
+            let starting = me.starting.clone();
+            let _one = starting.lock().await;
+            me.start(&account).await
+        })
+        .await
+    }
+
+    /// Stops a code login that waits for approval.
+    pub fn log_in_cancel(&self) {
+        if let Some(task) = self.signing.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            task.abort();
+        }
+    }
+
+    /// The server revokes this phone's key (offline: it is taken off the list by hand), the core stops, and the
+    /// login is forgotten. Music kept here stays until the next sign-in.
+    pub async fn sign_out(self: Arc<Self>) -> Result<(), Trouble> {
+        let me = self.clone();
+        self.on_core(async move {
+            let running = me.live.write().unwrap_or_else(PoisonError::into_inner).take();
+            if let Some(live) = running {
+                if let Err(e) = live.session.client.api().sign_out().await {
+                    tracing::warn!(error = %e, "signed out here, but the server could not be told");
+                }
+                live.stop().await;
+            }
+            match std::fs::remove_file(me.credentials()) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Trouble::of(e)),
+                _ => Ok(()),
+            }
+        })
+        .await
+    }
+
+    // ---- the library, from memory ----
+
+    pub fn albums(&self, order: AlbumOrder) -> Vec<Album> {
+        self.live().map(|l| l.shelf().albums(order)).unwrap_or_default()
+    }
+
+    pub fn artists(&self) -> Vec<Artist> {
+        self.live().map(|l| l.shelf().artists()).unwrap_or_default()
+    }
+
+    pub fn playlists(&self) -> Vec<Playlist> {
+        self.live().map(|l| l.shelf().playlists()).unwrap_or_default()
+    }
+
+    pub fn songs(&self) -> Vec<Song> {
+        self.live().map(|l| l.shelf().songs()).unwrap_or_default()
+    }
+
+    pub fn page(&self, place: Place) -> Option<Page> {
+        self.live()?.shelf().page(&place)
+    }
+
+    /// The server's ranked search; without it, this phone's own copy.
+    pub async fn search(self: Arc<Self>, words: String) -> Result<Found, Trouble> {
+        let Some(live) = self.live() else { return Ok(Found::default()) };
+        self.on_core(async move {
+            let shelf = live.shelf();
+            let mode = if live.connect.borrow().connected { Mode::Auto } else { Mode::Offline };
+            let answer =
+                search::search(&live.session.client, &shelf.library, &words, mode).await.map_err(Trouble::of)?;
+            Ok(shelf.found(answer.hits))
+        })
+        .await
+    }
+
+    /// The file of a cover named by a list, at most about `edge` pixels a side (64, 128, 256, 512 or 1024, as
+    /// the web asks): kept, else from the server and then kept. `None`: there is none to be had now.
+    pub async fn cover(self: Arc<Self>, name: String, edge: u32) -> Option<String> {
+        let covers = self.live()?.session.covers;
+        let of = cover_of(&name)?;
+        let path = self.runtime.spawn(async move {
+            match of {
+                Of::Edition(e) => match covers.sized(e, edge).await {
+                    Ok(Some(path)) => Some(path),
+                    Ok(None) | Err(_) => covers.kept(e, Some(edge)),
+                },
+                Of::Artist { .. } => covers.file(of).await.ok().flatten().map(|(path, _)| path),
+            }
+        });
+        path.await.ok()??.to_str().map(str::to_owned)
+    }
+
+    // ---- what a person does with songs ----
+
+    /// Play `place`: from the row tapped, else from the top; `shuffle` turns shuffle on first.
+    pub fn play(&self, place: Place, at: Option<At>, shuffle: bool) {
+        let Some(live) = self.live() else { return };
+        let Some(list) = live.shelf().playing(&place) else { return };
+        let at = at.and_then(|at| position(&list.tracks, &at));
+        let wanted = shuffle.then_some(live.shelf().shuffler);
+        let ops = steer::start(&live.snapshots.borrow().queue.clone(), list.source, list.tracks, at, wanted);
+        live.ask(Ask::Edit(ops));
+    }
+
+    /// The songs of `place` before the rest of the queue (`next`: right after what plays).
+    pub fn enqueue(&self, place: Place, next: bool) {
+        let Some(live) = self.live() else { return };
+        let Some(list) = live.shelf().playing(&place) else { return };
+        let tracks = list.tracks;
+        self.edit(if next { QueueOp::PlayNext { tracks } } else { QueueOp::Append { tracks } });
+    }
+
+    /// Give a song a heart, or take it back: shown at once, sent when the server can be reached.
+    pub async fn love(self: Arc<Self>, song: String, on: bool) -> Result<(), Trouble> {
+        let Some(live) = self.live() else { return Ok(()) };
+        let track: TrackUid = song.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let shelf = live.shelf();
+            let recording = shelf
+                .library
+                .track(track)
+                .map(|t| t.recording)
+                .or_else(|| shelf.strangers.get(&track).map(|t| t.recording));
+            let Some(recording) = recording else { return Ok(()) };
+            let client = live.session.client.clone();
+            client
+                .writes()
+                .queue(Op::Like { recording, feeling: on.then_some(Feeling::Love) })
+                .await
+                .map_err(Trouble::of)?;
+            live.read_hearts().await;
+            if let Err(e) = client.writes().flush(client.api()).await {
+                tracing::warn!(error = %e, "the heart waits");
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Keep all of `place` on this phone, or no longer.
+    pub async fn keep(self: Arc<Self>, place: Place, on: bool) -> Result<(), Trouble> {
+        let (Some(live), Some(pin)) = (self.live(), shelf::pin(&place)) else { return Ok(()) };
+        self.on_core(async move { live.session.offline.pin(pin, on).await.map_err(Trouble::of) }).await
+    }
+
+    // ---- the player ----
+
+    pub fn toggle(&self) {
+        self.ask(Ask::Toggle);
+    }
+
+    pub fn resume_playing(&self) {
+        self.ask(Ask::Play);
+    }
+
+    pub fn pause(&self) {
+        self.ask(Ask::Pause);
+    }
+
+    pub fn next(&self) {
+        self.ask(Ask::Next);
+    }
+
+    pub fn previous(&self) {
+        self.ask(Ask::Previous);
+    }
+
+    pub fn seek(&self, ms: u64) {
+        self.ask(Ask::Seek(ms));
+    }
+
+    pub fn volume(&self, percent: u8) {
+        self.ask(Ask::Volume(percent));
+    }
+
+    /// Move playback to a device of the picker.
+    pub fn play_on(&self, device: u64) {
+        self.ask(Ask::Transfer(EndpointId(device)));
+    }
+
+    /// The app is looked at again: catch up now.
+    pub fn awake(&self) {
+        self.ask(Ask::Awake);
+    }
+
+    pub fn shuffle(&self) {
+        if let Some(live) = self.live() {
+            let op = steer::shuffle_button(&live.snapshots.borrow().queue, live.shelf().shuffler);
+            self.edit(op);
+        }
+    }
+
+    pub fn again(&self) {
+        if let Some(live) = self.live() {
+            let op = steer::repeat_button(&live.snapshots.borrow().queue);
+            self.edit(op);
+        }
+    }
+
+    pub fn queue(&self) -> Vec<Queued> {
+        self.live().map(|l| steer::queue(&l)).unwrap_or_default()
+    }
+
+    pub fn jump(&self, to: u64) {
+        if let Some(entry) = entry(to) {
+            self.edit(QueueOp::Jump { entry });
+        }
+    }
+
+    /// Drop the row `what` right after (or before) the row `beside`.
+    pub fn arrange(&self, what: u64, beside: u64, after: bool) {
+        if let (Some(what), Some(beside)) = (entry(what), entry(beside)) {
+            self.edit(QueueOp::Arrange { entries: vec![what], beside, after });
+        }
+    }
+
+    pub fn unqueue(&self, what: u64) {
+        if let Some(entry) = entry(what) {
+            self.edit(QueueOp::Remove { entries: vec![entry] });
+        }
+    }
+}
+
+impl Chorus {
+    fn live(&self) -> Option<Live> {
+        self.live.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn credentials(&self) -> PathBuf {
+        self.files.join("credentials.json")
+    }
+
+    async fn start(&self, account: &chorus_client_core::session::Account) -> Result<(), Trouble> {
+        let live = Live::start(account, self.files.clone(), self.audio, self.listener.clone())
+            .await
+            .map_err(|e| Trouble::of(format!("{e:#}")))?;
+        let old = self.live.write().unwrap_or_else(PoisonError::into_inner).replace(live);
+        if let Some(old) = old {
+            old.stop().await;
+        }
+        Ok(())
+    }
+
+    /// Run `work` on the core's threads: Kotlin's have no Tokio.
+    async fn on_core<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Result<T, Trouble>> + Send + 'static,
+    ) -> Result<T, Trouble> {
+        self.runtime.spawn(work).await.map_err(Trouble::of)?
+    }
+
+    fn ask(&self, ask: Ask) {
+        if let Some(live) = self.live() {
+            live.ask(ask);
+        }
+    }
+
+    fn edit(&self, op: QueueOp) {
+        self.ask(Ask::Edit(vec![op]));
+    }
+}
+
+/// Where the tapped row is in `tracks` now.
+fn position(tracks: &[TrackUid], at: &At) -> Option<usize> {
+    let song: TrackUid = at.song.parse().ok()?;
+    let index = usize::try_from(at.index).ok()?;
+    if tracks.get(index) == Some(&song) { Some(index) } else { tracks.iter().position(|t| *t == song) }
+}
+
+/// The log goes to Android's; on a computer (tests), to standard error.
+fn log_to_system() {
+    let filter = tracing_subscriber::EnvFilter::new("warn,chorus_android=info,chorus_client_core=info");
+    let log = tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).without_time();
+    #[cfg(target_os = "android")]
+    let _ = log.with_writer(|| crate::vm::Logcat).try_init();
+    #[cfg(not(target_os = "android"))]
+    let _ = log.with_writer(std::io::stderr).try_init();
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::id::Uid;
+
+    use super::*;
+
+    #[test]
+    fn a_row_is_found_again_in_a_list_that_changed() {
+        let tracks: Vec<TrackUid> = [5, 6, 5].map(Uid::from_u128).to_vec();
+        let at = |index, song: u128| At { index, song: TrackUid::from_u128(song).to_string() };
+        assert_eq!(position(&tracks, &at(2, 5)), Some(2), "the second time it is on the list");
+        assert_eq!(position(&tracks, &at(0, 6)), Some(1));
+        assert_eq!(position(&tracks, &at(0, 9)), None);
+    }
+}
