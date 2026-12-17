@@ -26,7 +26,7 @@
 [SYNC](design/SYNC.md) · [AUTH](design/AUTH.md) · [SETTINGS](design/SETTINGS.md) · [SUBSONIC](design/SUBSONIC.md) ·
 [CAPABILITIES](design/CAPABILITIES.md) (every feature through every layer)
 
-**The apps:** [WEB](design/WEB.md) · [APP](design/APP.md) (desktop and Android) · [TUI](design/TUI.md) ·
+**The apps:** [WEB](design/WEB.md) · [APP](design/APP.md) (desktop and Android) · [ANDROID](design/ANDROID.md) (the Kotlin app) · [TUI](design/TUI.md) ·
 [CLIENT-CORE](design/CLIENT-CORE.md) · [MIRROR](design/MIRROR.md) (offline) · [SERVER-PAGE](design/SERVER-PAGE.md) ·
 [STYLE](design/STYLE.md) · [DESIGN-UI](design/DESIGN-UI.md) · [ICON](design/ICON.md) · [PERF](design/PERF.md)
 

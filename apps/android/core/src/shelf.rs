@@ -102,7 +102,7 @@ impl Shelf {
     }
 
     fn cover(&self, hit: Hit) -> Option<String> {
-        self.library.cover_of(hit).map(|of| cover_name(of))
+        self.library.cover_of(hit).map(cover_name)
     }
 
     fn album(&self, id: ReleaseGroupUid) -> Option<Album> {

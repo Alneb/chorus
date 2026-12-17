@@ -121,11 +121,13 @@ impl Live {
                 if let Ok(settings) = self.session.client.reads().my_settings().await {
                     shelf.shuffler = settings.shuffle_algorithm;
                 }
-                let (here, pins, strangers) = {
-                    let now = self.shelf();
-                    (now.here, now.pins, now.strangers)
-                };
-                self.change(|s| *s = Shelf { here, pins, strangers, ..shelf });
+                self.change(|now| {
+                    // These may have changed while it was read.
+                    shelf.here = now.here.clone();
+                    shelf.pins = now.pins.clone();
+                    shelf.strangers = now.strangers.clone();
+                    *now = shelf;
+                });
             }
             Err(e) => tracing::warn!(error = %e, "the library couldn't be read"),
         }
