@@ -33,6 +33,7 @@ use crate::clock::{Clock, SystemClock};
 use crate::connect::{self, ConnectHandle, ConnectParts, ConnectView};
 use crate::cover::{self, Covers};
 use crate::credentials::Stored;
+use crate::line::{Reach, Watch};
 use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
 use crate::offline::{self, LocalFirst, Offline};
@@ -162,6 +163,8 @@ pub struct Session {
     /// Music kept on this device (`<mirror dir>/files`).
     pub offline: Offline,
     pushes: broadcast::Sender<Push>,
+    /// Finds out whether the server can be reached, as long as the session lives.
+    _watch: Arc<Watch>,
 }
 
 /// What a UI's event loop listens to.
@@ -196,14 +199,10 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let client = Client::new(api.clone(), mirror.clone());
     let covers = Covers::new(api.clone(), path.parent().map_or_else(|| path.clone(), |d| d.join("covers")));
     let lyrics = LyricsStore::new(api.clone(), path.parent().map_or_else(|| path.clone(), |d| d.join("lyrics")));
-    let dir = covers.dir().to_owned();
-    tokio::task::spawn_blocking(move || match cover::prune(&dir, cover::DEFAULT_BUDGET) {
-        Ok(0) => {}
-        Ok(n) => info!(n, "cover cache: deleted the oldest covers"),
-        Err(e) => warn!(error = %e, "cover cache: couldn't prune"),
-    });
+    prune(&covers);
     let outbox = Outbox::new(mirror.clone());
     outbox.spawn_flusher(api.clone());
+    let plays = outbox.clone();
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let (backend, backend_events, audio, sound) = open_audio(opts.audio, &clock);
     let copy_choice = player::CopyChoice::default();
@@ -237,6 +236,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         let (tx, rx) = watch::channel(ConnectView::default());
         (None, rx, Some(tx))
     };
+    let watch = watch_line(client.api(), connect.clone(), sync_wake.clone(), plays)?;
     let (sync_tx, sync) = watch::channel(SyncView::default());
     tokio::spawn(sync_loop(client.clone(), player.clone(), snapshots.clone(), sync_wake.clone(), sync_tx));
     let feeds = offline::Feeds { snapshots: snapshots.clone(), sync: sync.clone() };
@@ -262,8 +262,50 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         copy_choice,
         offline,
         pushes,
+        _watch: Arc::new(watch),
     };
     Ok((session, Streams { snapshots, connect: connect_rx, sync, problems, _connect_off: connect_off }))
+}
+
+/// Keep the cover cache within its budget, beside everything else.
+fn prune(covers: &Covers) {
+    let dir = covers.dir().to_owned();
+    tokio::task::spawn_blocking(move || match cover::prune(&dir, cover::DEFAULT_BUDGET) {
+        Ok(0) => {}
+        Ok(n) => info!(n, "cover cache: deleted the oldest covers"),
+        Err(e) => warn!(error = %e, "cover cache: couldn't prune"),
+    });
+}
+
+/// Watch the line to the server: when it breaks or is back, everything that waits for it hears at once.
+fn watch_line(api: &Api, connect: Option<ConnectHandle>, sync: Arc<Notify>, plays: Outbox) -> Result<Watch, Failure> {
+    let reach = api.line().reach();
+    tokio::spawn(follow_line(reach, connect, sync, plays));
+    api.watch()
+}
+
+async fn follow_line(
+    mut reach: watch::Receiver<Reach>,
+    connect: Option<ConnectHandle>,
+    sync: Arc<Notify>,
+    plays: Outbox,
+) {
+    let mut was = false;
+    while reach.changed().await.is_ok() {
+        let away = matches!(*reach.borrow_and_update(), Reach::Away(_));
+        if away == was {
+            continue;
+        }
+        was = away;
+        // Away: the socket is asked whether it lives. Back: it is opened now, not after its pause.
+        if let Some(connect) = &connect {
+            connect.awake();
+        }
+        if !away {
+            plays.send_now();
+            sync.notify_one();
+        }
+    }
 }
 
 type Backend = (Box<dyn AudioBackend>, UnboundedReceiver<BackendEvent>, String, Sound);
@@ -432,7 +474,14 @@ impl Session {
         if let Some(c) = &self.connect {
             c.awake();
         }
+        self.client.api().line().look();
         self.sync_wake.notify_one();
+    }
+
+    /// The device is on another network, or on none.
+    pub fn network_changed(&self) {
+        self.client.api().line().moved();
+        self.sync_now();
     }
 
     /// End the current play ("stopped") and stop the actor, bounded so quitting never hangs.

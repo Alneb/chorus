@@ -56,7 +56,7 @@ pub extern "system" fn Java_org_chorus_app_Native_ready<'l>(env: JNIEnv<'l>, cla
 }
 
 /// A media-session button: `play`, `pause`, `next`, `previous`, `seek` (to `value` ms), `stop`, or the volume
-/// buttons while another device plays (`volume`, to `value` percent).
+/// buttons while another device plays (`volume`, to `value` percent). Also `network`: the phone's has changed.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_chorus_app_Native_control<'l>(
     mut env: JNIEnv<'l>,
@@ -65,6 +65,15 @@ pub extern "system" fn Java_org_chorus_app_Native_control<'l>(
     value: jlong,
 ) {
     let Ok(action) = env.get_string(&action).map(String::from) else { return };
+    if action == "network" {
+        let Some(shared) = SHARED.get().cloned() else { return };
+        tauri::async_runtime::spawn(async move {
+            if let Some(core) = shared.core().await {
+                core.session.network_changed();
+            }
+        });
+        return;
+    }
     let command = match action.as_str() {
         "play" => Command::Play,
         "pause" => Command::Pause,

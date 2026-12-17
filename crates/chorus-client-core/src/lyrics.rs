@@ -79,7 +79,7 @@ impl LyricsStore {
                 write_atomically(&path, &json)?;
                 Ok(list)
             }
-            Err(f @ Failure::Unreachable(_)) => cached(&path)?.ok_or(LyricsError::Api(f)),
+            Err(f @ (Failure::Unreachable(_) | Failure::Away(_))) => cached(&path)?.ok_or(LyricsError::Api(f)),
             Err(f) => Err(f.into()),
         }
     }

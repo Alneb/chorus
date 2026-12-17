@@ -85,6 +85,11 @@ impl Outbox {
         Ok(())
     }
 
+    /// The server is back: send what waits now, not when the pause is over.
+    pub fn send_now(&self) {
+        self.wake.notify_one();
+    }
+
     /// Events waiting to be sent.
     pub async fn pending(&self) -> Result<u64, OutboxError> {
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM play_outbox").fetch_one(self.mirror.pool()).await?;

@@ -1,0 +1,139 @@
+//! Whether the server can be reached (`line.rs`), against a server that can be told how to behave: silence, a
+//! proxy's 502, a login page, a connection that died without a word.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use chorus_client_core::api::{Api, Failure};
+use chorus_client_core::line::{Reach, Why};
+use reqwest::Method;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+const FINE: u8 = 0;
+const SILENT: u8 = 1;
+const PROXY: u8 = 2;
+const GATE: u8 = 3;
+
+#[derive(Default)]
+struct Front {
+    mode: AtomicU8,
+    asked: AtomicU32,
+    /// The first connection goes silent after its first answer, as when a phone changes networks.
+    first_dies: AtomicBool,
+}
+
+impl Front {
+    fn be(&self, mode: u8) {
+        self.mode.store(mode, Ordering::SeqCst);
+    }
+}
+
+async fn server() -> (Api, Arc<Front>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Api::new(&format!("http://{}", listener.local_addr().unwrap()), "chk_x".into()).unwrap();
+    let front = Arc::new(Front::default());
+    let it = front.clone();
+    tokio::spawn(async move {
+        let mut number = 0;
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let front = it.clone();
+            number += 1;
+            let first = number == 1;
+            tokio::spawn(async move {
+                let mut buffer = [0; 4096];
+                let mut answers = 0;
+                while let Ok(1..) = socket.read(&mut buffer).await {
+                    let dead = first && answers > 0 && front.first_dies.load(Ordering::SeqCst);
+                    if dead || front.mode.load(Ordering::SeqCst) == SILENT {
+                        std::future::pending::<()>().await;
+                    }
+                    front.asked.fetch_add(1, Ordering::SeqCst);
+                    answers += 1;
+                    let (status, kind, body) = match front.mode.load(Ordering::SeqCst) {
+                        PROXY => ("502 Bad Gateway", "text/html", "<html>502"),
+                        GATE => ("200 OK", "text/html", "<html>Sign in"),
+                        _ => ("200 OK", "application/json", "{}"),
+                    };
+                    let head =
+                        format!("HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n\r\n", body.len());
+                    socket.write_all(format!("{head}{body}").as_bytes()).await.unwrap();
+                }
+            });
+        }
+    });
+    (api, front)
+}
+
+async fn becomes(api: &Api, wanted: Reach) {
+    let mut reach = api.line().reach();
+    let arrived = tokio::time::timeout(Duration::from_secs(12), reach.wait_for(|r| *r == wanted)).await.is_ok();
+    assert!(arrived, "waited for {wanted:?}, it is {:?}", *api.line().reach().borrow());
+}
+
+async fn read(api: &Api) -> Result<u16, Failure> {
+    api.raw(Method::GET, "/api/library/albums", None, Vec::new()).await.map(|a| a.status.as_u16())
+}
+
+#[tokio::test]
+async fn a_server_that_is_gone_is_away_and_comes_back_by_itself() {
+    let (api, front) = server().await;
+    let _watch = api.watch().unwrap();
+    becomes(&api, Reach::Here).await;
+
+    front.be(PROXY);
+    assert_eq!(read(&api).await.unwrap(), 502, "the first one finds out");
+    becomes(&api, Reach::Away(Why::NoAnswer)).await;
+    let before = front.asked.load(Ordering::SeqCst);
+    let at = Instant::now();
+    for _ in 0..20 {
+        assert!(matches!(read(&api).await, Err(Failure::Away(Why::NoAnswer))));
+    }
+    assert!(at.elapsed() < Duration::from_millis(500), "not asked, so not waited for");
+    assert!(front.asked.load(Ordering::SeqCst) <= before + 1);
+
+    front.be(FINE);
+    becomes(&api, Reach::Here).await;
+    assert_eq!(read(&api).await.unwrap(), 200);
+
+    front.be(GATE);
+    assert!(matches!(read(&api).await, Err(Failure::Away(Why::LoginPage))), "a login page is not an answer");
+    becomes(&api, Reach::Away(Why::LoginPage)).await;
+}
+
+#[tokio::test]
+async fn silence_ends_a_read_and_a_change_still_gets_through_on_a_wrong_verdict() {
+    let (api, front) = server().await;
+    let _watch = api.watch().unwrap();
+    becomes(&api, Reach::Here).await;
+    front.be(SILENT);
+    let at = Instant::now();
+    assert!(matches!(read(&api).await, Err(Failure::Away(Why::NoAnswer))));
+    assert!(at.elapsed() < Duration::from_secs(11), "{:?}, not the 30 s of a timeout", at.elapsed());
+
+    front.be(FINE);
+    let done = api.raw(Method::PUT, "/api/likes/1", None, Vec::new()).await.unwrap();
+    assert_eq!(done.status.as_u16(), 200);
+    assert_eq!(*api.line().reach().borrow(), Reach::Here, "its answer is proof enough");
+}
+
+#[tokio::test]
+async fn a_connection_that_died_without_a_word_costs_seconds_not_the_timeout() {
+    let (api, front) = server().await;
+    assert_eq!(read(&api).await.unwrap(), 200);
+    front.first_dies.store(true, Ordering::SeqCst);
+    let at = Instant::now();
+    assert_eq!(read(&api).await.unwrap(), 200, "asked again over a new one");
+    assert!(at.elapsed() < Duration::from_secs(5), "{:?}", at.elapsed());
+}
+
+#[tokio::test]
+async fn without_a_watcher_nothing_is_ever_away() {
+    let (api, front) = server().await;
+    front.be(PROXY);
+    assert_eq!(read(&api).await.unwrap(), 502);
+    assert_eq!(read(&api).await.unwrap(), 502);
+    assert_eq!(api.line().away(), None);
+}

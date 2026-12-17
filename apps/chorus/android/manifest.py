@@ -3,7 +3,7 @@ import sys
 
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
-PERMISSIONS = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK"]
+PERMISSIONS = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK", "ACCESS_NETWORK_STATE"]
 SERVICE = '<service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />'
 if SERVICE not in text:
     lines = "".join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in PERMISSIONS)

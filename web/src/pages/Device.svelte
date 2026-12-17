@@ -63,7 +63,9 @@
 
 {#if !offline.available}
   <p class="soft empty">Music is kept on a device by the chorus app, not by the browser.</p>
-{:else if view !== undefined}
+{:else if view === undefined}
+  <p class="soft empty" role="status">Looking at what is here…</p>
+{:else}
   {#if view.problem !== null || problem !== ""}<p class="empty" role="alert">{view.problem ?? problem}</p>{/if}
   {#if view.kept.length > 0}
     <section>
@@ -113,6 +115,10 @@
   .empty,
   h2 {
     padding: 8px 28px;
+  }
+  .empty :global(svg) {
+    display: inline;
+    vertical-align: -3px;
   }
   .songs {
     display: flex;

@@ -54,10 +54,10 @@ const LAST = "chorus.me";
 /** Who was signed in the last time. The app opens as them at once and without the server, which is asked
     all the same; a browser waits, as its session may be somebody else's by now. */
 export function lastSignedIn(): Me | undefined {
-  const { user, via, admin, curate, manage, device } = readStored(LAST);
-  if (typeof user !== "string" || via !== "device") return undefined;
+  const { user, admin, curate, manage, device } = readStored(LAST);
+  if (typeof user !== "string") return undefined;
   void lastingFor(user);
-  return { user, via, admin: admin === true, curate: curate === true, manage: manage === true, device: typeof device === "string" ? device : null };
+  return { user, via: "device", admin: admin === true, curate: curate === true, manage: manage === true, device: typeof device === "string" ? device : null };
 }
 
 /** Find out who is signed in, or what to do about it; a login comes back to `returnTo`. */

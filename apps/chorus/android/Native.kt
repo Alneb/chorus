@@ -2,6 +2,8 @@ package org.chorus.app
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.util.Log
 
 /**
@@ -12,10 +14,23 @@ object Native {
   /** Set by MainActivity: where the service is started from. */
   @Volatile var context: Context? = null
 
+  private var listening = false
+
+  /** The core hears of every change of network: it asks for the server at once instead of waiting for silence. */
+  fun followNetwork(context: Context) {
+    if (listening) return
+    listening = true
+    val networks = context.getSystemService(ConnectivityManager::class.java) ?: return
+    networks.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: Network) = control("network", 1)
+      override fun onLost(network: Network) = control("network", 0)
+    })
+  }
+
   /** Once, at launch: Rust keeps this class to call `nowPlaying` on. */
   @JvmStatic external fun ready()
 
-  /** A media button: play, pause, next, previous, seek (to `value` ms), stop, volume (to `value` percent). */
+  /** A media button: play, pause, next, previous, seek (to `value` ms), stop, volume (to `value` percent); or `network`. */
   @JvmStatic external fun control(action: String, value: Long)
 
   /**
