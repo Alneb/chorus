@@ -46,7 +46,8 @@ Two small things remain, and are accepted:
 - The change feed's cursor counts every change on the server, so a guest can tell that *something*
   happened, and how much, never what.
 - When the owner's files already hold timed lyrics of a song, the providers aren't asked for it, so
-  a guest is told there are none.
+  a guest is told there are none. What a lookup answers a guest is said from the words they are shown
+  alone, never why.
 
 ## What it costs the owner's server
 The guest's streams go through the server, from its address: twice the listening is twice the

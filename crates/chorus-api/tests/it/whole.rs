@@ -4,17 +4,20 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use chorus_api::mode::Deployment;
-use chorus_api::ports::Ports;
+use chorus_api::ports::{BoxFuture, LyricsFetch, Ports};
 use chorus_api::router;
 use chorus_domain::audio::Codec;
+use chorus_domain::entity::Recording;
+use chorus_domain::id::Id;
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef};
 use chorus_domain::time::UnixMs;
 use chorus_services::Services;
 use chorus_services::discover::{Canned, Discover, RemoteAlbum, RemoteArtist, RemoteHit};
+use chorus_services::lyrics_fetch::{Fetched, LookupError, LookupNow, LyricsLookup, SongFacts, lookup_now};
 use chorus_services::metadata::Metadata;
 use chorus_services::metadata::fixed::FixedSource;
-use chorus_store::testutil::{add_file, file};
+use chorus_store::testutil::{DIR, add_file, file};
 use serde_json::{Value, json};
 
 use crate::common::{self, json_of, req};
@@ -23,6 +26,27 @@ const PAGE: &str = "ytmusic:MPREb_untrue01";
 /// Later than anything waits.
 const FAR: UnixMs = UnixMs(i64::MAX / 2);
 const MBID: &str = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
+
+/// The server's own lookup, of a provider that has nothing: what it answers depends on the words that
+/// are there already.
+#[derive(Debug)]
+struct Words(chorus_store::Store);
+
+impl LyricsFetch for Words {
+    fn lookup_now(&self, recording: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>> {
+        Box::pin(async move { Some(lookup_now(&self.0, self, recording).await.map_err(|e| e.to_string())) })
+    }
+}
+
+impl LyricsLookup for Words {
+    fn source(&self) -> LyricsSource {
+        LyricsSource::Lrclib
+    }
+
+    async fn get(&self, _: &SongFacts) -> Result<Fetched, LookupError> {
+        Ok(Fetched::NotFound)
+    }
+}
 
 /// A library with one song of Untrue, and a provider whose album page has two.
 struct World {
@@ -85,6 +109,7 @@ impl World {
             let fixed = FixedSource::release(MBID, title, "Burial", &songs).unwrap();
             state.ports = Ports::none().with_metadata(Metadata::new(store, vec![Arc::new(fixed)]));
         }
+        state.ports = state.ports.with_lyrics(Arc::new(Words(state.store.clone())));
         let state = Arc::new(state);
         Self { app: router(state.clone()), state, archangel, key, _dir: dir }
     }
@@ -360,6 +385,33 @@ async fn words_of_a_shared_song(w: &World, hit: &Value) {
     tx.commit().await.unwrap();
     let shown = w.call("GET", &lyrics, None).await["versions"].clone();
     assert_eq!((shown.as_array().unwrap().len(), &shown[0]["source"]), (1, &json!("lrclib")), "{shown}");
+
+    // What a lookup answers is about the words they are shown: never that the owner's file has timed ones.
+    let scan = store.begin_scan(DIR).await.unwrap();
+    let timed = words("[00:01.00] of the owner's file");
+    let file = file("Sync/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus).path;
+    let mut tx = store.write().await.unwrap();
+    tx.replace_embedded_lyrics(scan, &file, &[timed]).await.unwrap();
+    tx.commit().await.unwrap();
+    let real = w.state.ports.lyrics.lookup_now(w.archangel).await;
+    assert_eq!(real, Some(Ok(LookupNow::HasSynced)), "or this shows nothing");
+    for (provider, outcome) in [
+        (Some("found by anybody"), "found"),
+        (None, "not_found"),
+        (Some("[au: instrumental]"), "instrumental"),
+        (Some("[00:01.00] timed by anybody"), "has_synced"),
+    ] {
+        let versions: Vec<_> = provider.iter().map(|t| words(t)).collect();
+        let mut tx = store.write().await.unwrap();
+        tx.replace_fetched_lyrics(w.archangel, LyricsSource::Lrclib, &versions).await.unwrap();
+        tx.commit().await.unwrap();
+        let got = w.call("POST", &fetch, None).await;
+        assert_eq!(
+            (&got["outcome"], got["lyrics"]["versions"].as_array().unwrap().len()),
+            (&json!(outcome), versions.len())
+        );
+        assert!(!got.to_string().contains("owner"), "{got}");
+    }
     let track = placed["track"]["id"].as_str().unwrap();
     assert_eq!(w.call("GET", &format!("/api/library/tracks/{track}/waveform"), None).await["levels"], json!([]));
 }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use axum::extract::State;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, RecordingUid};
-use chorus_domain::lyrics::LookupOutcome;
+use chorus_domain::lyrics::{LookupOutcome, Lyrics, LyricsSync};
 use chorus_domain::scope::LibraryScope;
 use chorus_services::lyrics::ShownLyrics;
 use chorus_services::lyrics_fetch::LookupNow;
@@ -64,7 +64,7 @@ pub async fn fetch_recording_lyrics(
         },
     };
     let shown = shown(&state, &auth.principal, id).await?;
-    let outcome = if guests::guest(&auth.principal).is_some() { to_a_guest(outcome, &shown) } else { outcome };
+    let outcome = if guests::guest(&auth.principal).is_some() { to_a_guest(&shown) } else { outcome };
     let lyrics = LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() };
     Ok(Json(LyricsFetchResult { outcome, lyrics }))
 }
@@ -79,13 +79,17 @@ async fn shown(state: &ApiState, caller: &Principal, id: Id<Recording>) -> Resul
     state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)
 }
 
-/// An outcome that would tell a guest about files they aren't shown is one that found nothing.
-fn to_a_guest(outcome: LyricsFetchOutcome, shown: &[ShownLyrics]) -> LyricsFetchOutcome {
-    use LyricsFetchOutcome as O;
-    match outcome {
-        O::HasSynced | O::InstrumentalFiles | O::NotPlayable if shown.is_empty() => O::NotFound,
-        O::InstrumentalFiles => O::Instrumental,
-        other => other,
+/// What a guest is told of a lookup: what they are shown, and nothing of why. The real outcome depends
+/// on the versions they aren't shown (a file's own words stop the lookup).
+fn to_a_guest(shown: &[ShownLyrics]) -> LyricsFetchOutcome {
+    if shown.iter().any(|s| s.lyrics.sync() != LyricsSync::None) {
+        LyricsFetchOutcome::HasSynced
+    } else if shown.iter().any(|s| s.lyrics == Lyrics::Instrumental) {
+        LyricsFetchOutcome::Instrumental
+    } else if shown.is_empty() {
+        LyricsFetchOutcome::NotFound
+    } else {
+        LyricsFetchOutcome::Found
     }
 }
 

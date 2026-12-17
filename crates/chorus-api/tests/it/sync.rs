@@ -16,7 +16,7 @@ use chorus_domain::id::Id;
 use chorus_domain::path::LibRoot;
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -379,10 +379,14 @@ async fn a_guest_is_told_of_their_own_changes_alone() {
         tokio_tungstenite::connect_async(req).await.unwrap().0
     };
     let soon = Duration::from_secs(3);
-    let _owners_player = socket(&owners).await;
+    let announce =
+        |name: &str| Message::text(json!({ "type": "announce", "name": name, "can_play": true }).to_string());
+    let mut owners_player = socket(&owners).await;
+    owners_player.send(announce("the owner's")).await.unwrap();
+    assert_eq!(players(&mut owners_player).await, ["the owner's"], "there before the guest looks");
     let mut ws = socket(&key).await;
-    let devices = next_push(&mut ws, "devices", soon).await.unwrap();
-    assert_eq!(devices["endpoints"].as_array().unwrap().len(), 1, "the owner's player isn't theirs: {devices}");
+    ws.send(announce("the guest's")).await.unwrap();
+    assert_eq!(players(&mut ws).await, ["the guest's"], "the owner's player isn't theirs");
 
     // The owner's library, playlists and downloads move; the guest's socket stays still.
     let mut tx = store.write().await.unwrap();
@@ -407,6 +411,21 @@ async fn a_guest_is_told_of_their_own_changes_alone() {
     let push = next_push(&mut ws, "streams", soon).await.unwrap();
     assert_eq!(push["items"][0]["phase"], "resolving");
     drop(stream);
+}
+
+/// The players a socket is told of, once there are any: the first list comes before one announces itself.
+async fn players<S>(ws: &mut S) -> Vec<String>
+where
+    S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+{
+    loop {
+        let told = next_push(ws, "devices", Duration::from_secs(3)).await.unwrap();
+        let names: Vec<_> =
+            told["endpoints"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap().to_owned()).collect();
+        if !names.is_empty() {
+            return names;
+        }
+    }
 }
 
 /// The next message of a kind not in `known`; `None` when none came in time.

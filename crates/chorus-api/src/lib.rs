@@ -469,8 +469,6 @@ impl Principal {
 #[derive(Debug)]
 pub struct Authed<S: RequiredScope> {
     pub principal: Principal,
-    /// The TCP peer, kept so long-lived connections (the WebSocket) can re-authenticate later.
-    pub(crate) peer: Option<IpAddr>,
     scope: PhantomData<fn() -> S>,
 }
 
@@ -479,7 +477,7 @@ pub struct Authed<S: RequiredScope> {
 #[derive(Debug)]
 pub struct Open<S: RequiredScope> {
     pub principal: Principal,
-    /// As [`Authed::peer`].
+    /// The TCP peer, kept so long-lived connections (the WebSocket) can re-authenticate later.
     pub(crate) peer: Option<IpAddr>,
     scope: PhantomData<fn() -> S>,
 }
@@ -670,11 +668,11 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
-        let (principal, peer) = holder::<S>(parts, state).await?;
+        let (principal, _) = holder::<S>(parts, state).await?;
         if principal.user().standing.is_guest() {
             return Err(ApiError::NotAllowed("a guest account can't do this"));
         }
-        Ok(Self { principal, peer, scope: PhantomData })
+        Ok(Self { principal, scope: PhantomData })
     }
 }
 
