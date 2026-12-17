@@ -529,3 +529,11 @@ What cost the time, and what each step gave (first answers of an album, then eve
   answer, whose addresses are signed differently: 54 covers on Home changed under the eye, now none.
 
 What is left is mostly the covers' own bytes (about 20 kB each, 1 MB on Home).
+
+In the app's own web view (the emulator, build 0.0.9, a page opened again with every cover kept on the
+device), two smaller waits remain:
+- **The album grid takes about 300 ms to appear**, since it asks the server each time and keeps no last
+  answer, unlike Home (about 120 ms).
+- **Covers come 50 to 80 ms after their page**, 3 to 5 frames: the web view asks the core for every one
+  again, whatever the response says about keeping it. Holding the old pictures in memory changed
+  nothing; the same elements would have to be put back into the page.
