@@ -110,7 +110,7 @@ private fun Shell() {
     BackHandler(nav.deep) { nav.back() }
     Menus {
       Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().unread(sheet.player)) {
           Column(Modifier.weight(1f).statusBarsPadding()) {
             Word(away)
             Pages(nav)

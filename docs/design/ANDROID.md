@@ -48,7 +48,7 @@ Reused from the present app: the launcher icons, the web's glyph paths, the rele
 - **Start.** With a login on the phone the library opens from the mirror; the server isn't waited for. A login that can't be *checked* (no network, a gate that doesn't answer) is still a login. Only a server that refuses the key asks for a new sign-in, as a line over the library.
 - **Sign-in.** The same ways as [APP §5](APP.md#5-signing-in-the-connect-screen): address, gate token when a login page answers, then identity provider, password, pairing or device key.
 - **Offline.** The same screens. After four seconds without the server a line says so, and songs that aren't on the phone are dimmed.
-- **Background.** A foreground service of type `mediaPlayback` holds the process, with a wake lock and a Wi-Fi lock only while this phone plays. It leaves after ten minutes of pause. Media notifications need no notification permission.
+- **Background.** A foreground service of type `mediaPlayback` holds the process, with a wake lock and a Wi-Fi lock only while this phone plays. It leaves after ten minutes of pause, and soon after the queue has ended. Media notifications need no notification permission.
 - **Audio focus.** A call pauses and gives back; another player pauses for good; pulled headphones pause.
 - **Another device plays.** The notification shows its song and name, and the session's volume is remote: the phone's volume keys turn that device.
 - **The queue.** Songs to come are dragged by a handle. The drop is sent as "after this song" or "before that one" (`Arrange`), not as a number, so a queue that moved meanwhile isn't scrambled. While a row is under the finger, news waits.
@@ -61,7 +61,13 @@ It installs as `org.chorus.android` ("Chorus new"), beside `org.chorus.app`, und
 
 `bash apps/android/build.sh [--release] [--check] aarch64 [x86_64]`. `.github/workflows/android-kotlin.yml` checks the bridge, runs Kotlin's tests and lint, and keeps a debug APK; started by hand with `signed` it builds under the release key ([APP §6](APP.md)). No release carries it yet.
 
-## 8. Steps
+## 8. What was tried
+
+On the emulator (Android 15, x86_64, 2026-12-17), against a test server: sign-in with a password; the library, an album, search, both themes; playing, seeking, swiping to the next song; a song dragged in the queue; the notification, the media keys; playback moved to a second device, its volume turned by the phone's keys with the app open and hidden; airplane mode, then the app killed and started again: still signed in, the library there, a kept song played.
+
+Untried [G-448]: a real phone, with its sound, its battery and an hour with the screen off; the identity provider, pairing and a login page in front; a library of thousands of albums; phones older than Android 15.
+
+## 9. Steps
 
 1. **First version**: sign-in, the library, pages, search, the player, the queue, the service.
 2. The rest of daily use: making and editing playlists, selecting several songs, downloads with progress, lyrics, the artist's page in full.

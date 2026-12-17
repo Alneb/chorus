@@ -184,10 +184,10 @@ class PlaybackService : Service() {
         focused = false
       }
     }
-    // Forgotten on pause, or nothing at all: the notification goes after a while.
+    // Forgotten on pause, the notification goes after a while; at the end of the queue, soon.
     if (shown?.state != now.state) {
       main.removeCallbacks(leave)
-      if (!playing) main.postDelayed(leave, LEAVE_AFTER_MS)
+      if (!playing) main.postDelayed(leave, if (now.state == State.STOPPED) ENDED_AFTER_MS else LEAVE_AFTER_MS)
     }
     shown = now
   }
@@ -258,6 +258,8 @@ class PlaybackService : Service() {
     /** A wake lock is never held longer than this without being taken again. */
     private const val HOLD_AT_MOST_MS = 4 * 60 * 60 * 1000L
     private const val LEAVE_AFTER_MS = 10 * 60 * 1000L
+    /** Longer than the moment between two songs. */
+    private const val ENDED_AFTER_MS = 15_000L
     private val MUSIC: AudioAttributes = AudioAttributes.Builder()
       .setUsage(AudioAttributes.USAGE_MEDIA)
       .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)

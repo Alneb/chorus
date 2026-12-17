@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -106,8 +107,11 @@ fun rememberPlayerSheet(): PlayerSheets {
   return remember { PlayerSheets(Sheet(scope), Sheet(scope)) }
 }
 
+/** Under an open sheet nothing is there for a screen reader either. */
+fun Modifier.unread(below: Sheet): Modifier = if (below.open) clearAndSetSemantics {} else this
+
 @Composable
-private fun Modifier.pulls(sheet: Sheet): Modifier =
+fun Modifier.pulls(sheet: Sheet): Modifier =
   draggable(rememberDraggableState(sheet::drag), Orientation.Vertical, onDragStopped = { sheet.settle(it) })
 
 /** Sideways over what plays: the next or the previous song, as the picture follows the finger. */
@@ -208,7 +212,7 @@ fun PlayerSheet(heard: Heard, sheets: PlayerSheets) {
   Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f); sheets.queue.height = sheet.height }) {
     if (song != null && sheet.shown) {
       BackHandler(sheet.open) { sheet.go(false) }
-      Box(Modifier.offset { IntOffset(0, ((1f - sheet.at.value) * sheet.height).roundToInt()) }) { Full(heard, song, sheets) }
+      Box(Modifier.offset { IntOffset(0, ((1f - sheet.at.value) * sheet.height).roundToInt()) }.unread(sheets.queue)) { Full(heard, song, sheets) }
       if (sheets.queue.shown) {
         BackHandler(sheets.queue.open) { sheets.queue.go(false) }
         Box(Modifier.offset { IntOffset(0, ((1f - sheets.queue.at.value) * sheet.height).roundToInt()) }) { QueueScreen(heard.player, sheets.queue) }

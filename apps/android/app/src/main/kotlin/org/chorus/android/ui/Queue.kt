@@ -69,7 +69,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
     }
   }
   Column(Modifier.fillMaxSize().background(colours.panel).pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
-    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the queue", { sheet.go(false) })
       Text("Queue", Modifier.weight(1f), style = Type.heading)
       Press(Glyph.SHUFFLE, "Shuffle", core::shuffle, tint = if (player.shuffled) colours.accent else colours.ink, state = if (player.shuffled) "on" else "off")
