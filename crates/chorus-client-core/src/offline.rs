@@ -34,6 +34,7 @@ use crate::lookup::LookUps;
 use crate::mirror::{Mirror, MirrorError};
 use crate::player::{BoxFuture, CopyChoice, Playable, TrackSource};
 
+mod fetch;
 mod worker;
 
 pub(crate) use worker::{Feeds, spawn};

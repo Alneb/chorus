@@ -225,13 +225,14 @@ async fn an_app_is_told_how_to_look_a_stream_up_by_itself() {
     assert_eq!(call("GET", &look_up, None).await, by_itself);
 
     let quality = |q: &str| Some(json!({"stream_quality": {"wifi": q, "mobile": q}}));
-    call("PATCH", "/api/me/settings", quality("low")).await;
-    assert_eq!(call("GET", &look_up, None).await, ask_the_server, "the server makes the smaller one");
+    call("PATCH", "/api/me/settings", quality("mp3_low")).await;
+    assert_eq!(call("GET", &look_up, None).await, ask_the_server, "the server makes the MP3");
     call("PATCH", "/api/me/settings", quality("original")).await;
     assert_eq!(call("GET", &look_up, None).await, by_itself);
 
-    let (status, _) = common::call(&app, req("GET", track["stream_url"].as_str().unwrap(), "", None)).await;
-    assert_eq!(status, StatusCode::OK);
+    let played = app.clone().oneshot(req("GET", track["stream_url"].as_str().unwrap(), "", None)).await.unwrap();
+    assert_eq!(played.status(), StatusCode::OK);
+    played.into_body().collect().await.unwrap();
     while kept.kept(&"ytmusic:4IJI6soiQhI".parse().unwrap()).is_none() {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }

@@ -7555,6 +7555,55 @@
         ]
       }
     },
+    "/api/library/tracks/{id}/look-up": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes\ncome from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server\nas usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.",
+        "operationId": "track_look_up",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookUpDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/tracks/{id}/move": {
       "post": {
         "tags": [
@@ -7638,7 +7687,7 @@
         "tags": [
           "library"
         ],
-        "summary": "What a player jumps over in a track that streams from a provider (talk, intros, sponsors)\n[G-256]. Empty for a file, when no source is on or knows any, and when the provider doesn't answer. May take as long as resolving\nthe stream; ask while it plays.",
+        "summary": "What a player jumps over in a track that streams from a provider (talk, intros, sponsors)\n[G-256]. Empty for a file, when no source is on or knows any, and when it doesn't answer. May take as long as\nresolving the stream; ask while it plays.",
         "operationId": "track_skips",
         "parameters": [
           {
@@ -20443,6 +20492,59 @@
           "oidc",
           "proxy"
         ]
+      },
+      "LookUpClientDto": {
+        "type": "object",
+        "required": [
+          "name_id",
+          "host",
+          "context"
+        ],
+        "properties": {
+          "context": {
+            "type": "object",
+            "description": "The request's `context`, sent as it is."
+          },
+          "host": {
+            "type": "string"
+          },
+          "name_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The `X-YouTube-Client-Name` header.",
+            "minimum": 0
+          },
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The request's `params`, for a client that wants one."
+          }
+        }
+      },
+      "LookUpDto": {
+        "type": "object",
+        "description": "A track's YouTube video and how to ask for its audio without the server [G-450].",
+        "required": [
+          "clients"
+        ],
+        "properties": {
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LookUpClientDto"
+            },
+            "description": "Who to say one is, best first. The running yt-dlp's own words, so they change with it."
+          },
+          "video": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null`: ask the server for the stream, as for any track."
+          }
+        }
       },
       "LookupIn": {
         "type": "object",

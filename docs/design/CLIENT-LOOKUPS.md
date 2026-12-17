@@ -80,7 +80,7 @@ listener's address and no name.
 
 ## Measured (2026-12-17, about ten requests from a home connection)
 The player request took 0.12 to 0.21 s (the server's yt-dlp: 2 to 3 s). A 3.4 MB song arrived in 0.82 s.
-The address is valid for six hours.
+The address is valid for six hours. The app's own code, from nothing to a checked address: 0.85 s.
 
 ## Not built
 **Search in the app** [G-450]. It would save one request per search, and the server would have to take names from the app for

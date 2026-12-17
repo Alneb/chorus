@@ -207,9 +207,8 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     outbox.spawn_flusher(api.clone());
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let (backend, backend_events, audio, sound) = open_audio(opts.audio, &clock);
-    let copy_choice = player::CopyChoice::default();
+    let (copy_choice, look_ups) = (player::CopyChoice::default(), LookUps::new());
     let files = offline::Files::new(path.parent().map_or_else(|| path.clone(), |d| d.join("files")));
-    let look_ups = LookUps::new();
     let server_source = ServerSource::with_choice(api.clone(), copy_choice.clone()).looking_up(look_ups.clone());
     info!(%audio, server = %account.server, %user, "session starting");
     let (player, snapshots, _actor) = player::spawn(PlayerParts {
