@@ -84,6 +84,7 @@ YTMUSIC_TIMEOUT = 8
 def _ydl():
     ydl = getattr(_local, "ydl", None)
     if ydl is None:
+        options.load_yt_dlp()
         import yt_dlp
 
         ydl = yt_dlp.YoutubeDL(options.ydl_options(LOG))

@@ -79,12 +79,24 @@ def js_available() -> list[str]:
     return [n for n in js_preference() if shutil.which(JS_EXECUTABLES[n])]
 
 
+_loading = threading.Lock()
+
+
+def load_yt_dlp() -> None:
+    """Import yt-dlp in one thread at a time. At the start the handshake and every worker want it at once, each
+    beginning at another of its modules; Python sees their import locks cross and fails them all."""
+    with _loading:
+        import yt_dlp
+        import yt_dlp.extractor.youtube  # noqa: F401
+
+
 def look_up_clients() -> list[dict[str, Any]]:
     """How yt-dlp introduces itself to YouTube as each of its light clients, for an app that asks by itself
     (docs/design/CLIENT-LOOKUPS.md). Read from the running yt-dlp, so its updates reach the apps the day
     they reach this server. Only a client that one plain request serves: no JavaScript, no PO token, no account.
     """
     try:
+        load_yt_dlp()
         from yt_dlp.extractor.youtube import YoutubeIE
         from yt_dlp.extractor.youtube._base import INNERTUBE_CLIENTS, StreamingProtocol
 
