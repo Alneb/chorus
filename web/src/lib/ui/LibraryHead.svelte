@@ -12,12 +12,13 @@
   <h1 class="cut">{title ?? parts[page]}</h1>
   {#if children !== undefined}<div class="acts">{@render children()}</div>{/if}
 </header>
-<nav aria-label="Library">
+<!-- A guest has both places below; the way to the device's own music is here. -->
+{#if !standing.guest || offline.available}<nav aria-label="Library">
   {#if offline.available}<a href="/device">On this device</a>{/if}
   {#each shown as [id, label] (id)}
     <a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>
   {/each}
-</nav>
+</nav>{/if}
 
 <style>
   header {
