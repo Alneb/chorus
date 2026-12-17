@@ -49,6 +49,9 @@ type Ask =
   | { kind: "transfer"; to: DeviceId }
   | { kind: "awake" };
 
+/** How long "Checking what plays…" stands alone. */
+const CHECKED_WITHIN = 1000;
+
 function seed(): number {
   const [a = 0, b = 0] = crypto.getRandomValues(new Uint32Array(2));
   return (a % 2 ** 21) * 2 ** 32 + b;
@@ -66,7 +69,11 @@ export class CorePlayer extends Queued implements Player {
   #ticker: ReturnType<typeof setInterval> | undefined;
 
   freshness = $derived(this.#view?.freshness ?? "checking");
-  track = $derived(this.freshness === "checking" ? undefined : this.#song);
+  /** The server is taking its time to say what plays: the song from last time is shown meanwhile, under
+      "Checking what plays…". Not at once, or yesterday's song flashes by on every start. */
+  #late = $state(false);
+  #lateness: ReturnType<typeof setTimeout> | undefined;
+  track = $derived(this.freshness === "checking" && (this.#view?.elsewhere === true || !this.#late) ? undefined : this.#song);
   movingTo = $derived(this.#view?.moving_to ?? undefined);
   playing = $derived(this.#turned.over(this.#view?.playing ?? false));
   waiting = $derived(this.#view?.waiting ?? false);
@@ -214,6 +221,11 @@ export class CorePlayer extends Queued implements Player {
     const before = this.#view;
     this.#view = view;
     live.heard(view.connected, view.trouble);
+    if (view.freshness !== "checking") {
+      clearTimeout(this.#lateness);
+      this.#lateness = undefined;
+      this.#late = false;
+    } else this.#lateness ??= setTimeout(() => { this.#late = true; }, CHECKED_WITHIN);
     if (view.queue !== undefined) this.queue = view.queue;
     this.#turned.heard(view.playing);
     this.#loud.heard(view.volume);
