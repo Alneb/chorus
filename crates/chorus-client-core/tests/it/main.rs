@@ -18,6 +18,7 @@ mod explore;
 mod gate;
 mod layers;
 mod line;
+mod lookup;
 mod lyrics;
 mod parity;
 mod per_user;

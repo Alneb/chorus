@@ -36,8 +36,8 @@ pub use chorus_providers::stream::canned::Canned;
 use chorus_providers::stream::fetch;
 pub use chorus_providers::stream::fetch::{ByteRange, FetchError, Opened, RemoteAudio};
 pub use chorus_providers::stream::{
-    Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery, StreamError,
-    StreamProvider, Transport,
+    Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
+    StreamError, StreamProvider, Transport,
 };
 pub use extractor_state::DbState;
 pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
@@ -257,13 +257,22 @@ impl Discover {
         Ok(artist)
     }
 
+    /// How an app asks `stream`'s provider for it by itself (docs/design/CLIENT-LOOKUPS.md): empty when
+    /// the provider wants more than one plain request, or the song is here already.
+    pub fn look_up_clients(&self, stream: &StreamRef) -> Vec<LookUpClient> {
+        if self.kept(stream).is_some() {
+            return Vec::new();
+        }
+        self.provider(stream.provider()).map(|p| p.look_up_clients()).unwrap_or_default()
+    }
+
     /// The parts of a stream to skip while it plays (empty when no source knows any).
     pub async fn skips(&self, stream: &StreamRef) -> Result<Vec<SkipSegment>, StreamError> {
         // They are the video's: another service's recording has none of its talk.
         if self.stand_in(stream).is_some() {
             return Ok(Vec::new());
         }
-        Ok(self.provider(stream.provider())?.resolve(stream).await?.skips)
+        Ok(self.provider(stream.provider())?.skips(stream).await)
     }
 
     /// Resolve these streams in the background, when the server may ([`Self::set_pre_resolve`]):

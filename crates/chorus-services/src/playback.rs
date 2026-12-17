@@ -14,13 +14,13 @@ use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{self, Track};
 use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::Quality;
-use chorus_domain::stream::StreamRef;
+use chorus_domain::stream::{StreamRef, VideoId};
 use chorus_store::{PlaySource, PlayableStream, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::info;
 
-use crate::discover::{Discover, StreamAudio, StreamError, Transport, stand_in};
+use crate::discover::{Discover, LookUpClient, StreamAudio, StreamError, Transport, stand_in};
 use crate::stream_status::Watch;
 use crate::transcode::{
     Delivery, Profile, Source, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested,
@@ -117,6 +117,35 @@ pub async fn plan(
         w.fail(&e.to_string());
     }
     result.map(|planned| planned.on_board(watch))
+}
+
+/// A video an app may ask YouTube for by itself, and how (docs/design/CLIENT-LOOKUPS.md).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LookUp {
+    pub video: VideoId,
+    pub clients: Vec<LookUpClient>,
+}
+
+/// What `user`'s app may get by itself when `track` plays. `None` where the server does better: a
+/// file or a kept stream plays, the listener's quality wants a transcode, or no light client works.
+pub async fn look_up(
+    store: &Store,
+    discover: &Discover,
+    track: Id<Track>,
+    user: UserId,
+    device: Option<DeviceId>,
+) -> Result<Option<LookUp>, StoreError> {
+    let Some(PlaySource::Stream(s)) = store.best_source(track, Some(user), Network::Any).await? else {
+        return Ok(None);
+    };
+    let Some(video) = s.stream.video() else { return Ok(None) };
+    let preset = store.stream_quality(user, device).await?.on(Network::Any);
+    let wish = StreamWish { device, ..StreamWish::default() };
+    if !matches!(choose(s.codec, s.bitrate_kbps, &wish, Some(preset)), Delivery::Original) {
+        return Ok(None);
+    }
+    let clients = discover.look_up_clients(&s.stream);
+    Ok((!clients.is_empty()).then(|| LookUp { video: video.clone(), clients }))
 }
 
 /// A provider's stream, or another service's row of the same song when this one is refused.

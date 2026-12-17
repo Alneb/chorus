@@ -87,6 +87,34 @@ pub struct WaveformDto {
     pub levels: Vec<u8>,
 }
 
+/// The request header of an app that asks YouTube for its streams by itself: the server then resolves none
+/// of those ahead for it (docs/design/CLIENT-LOOKUPS.md).
+pub const LOOKS_UP_HEADER: &str = "x-chorus-looks-up";
+
+/// A track's YouTube video and how to ask for its audio without the server [G-450].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LookUpDto {
+    /// `null`: ask the server for the stream, as for any track.
+    pub video: Option<String>,
+    /// Who to say one is, best first. The running yt-dlp's own words, so they change with it.
+    pub clients: Vec<LookUpClientDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LookUpClientDto {
+    /// The `X-YouTube-Client-Name` header.
+    pub name_id: u32,
+    pub host: String,
+    /// The request's `context`, sent as it is.
+    #[cfg_attr(feature = "openapi", schema(value_type = Object))]
+    pub context: serde_json::Value,
+    /// The request's `params`, for a client that wants one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<String>,
+}
+
 /// A part of a stream that isn't the music: players jump over it [G-256].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

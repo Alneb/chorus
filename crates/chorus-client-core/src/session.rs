@@ -34,6 +34,7 @@ use crate::connect::{self, ConnectHandle, ConnectParts, ConnectView};
 use crate::cover::{self, Covers};
 use crate::credentials::Stored;
 use crate::line::{Reach, Watch};
+use crate::lookup::LookUps;
 use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
 use crate::offline::{self, LocalFirst, Offline};
@@ -205,9 +206,9 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let plays = outbox.clone();
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let (backend, backend_events, audio, sound) = open_audio(opts.audio, &clock);
-    let copy_choice = player::CopyChoice::default();
+    let (copy_choice, look_ups) = (player::CopyChoice::default(), LookUps::new());
     let files = offline::Files::new(path.parent().map_or_else(|| path.clone(), |d| d.join("files")));
-    let server_source = ServerSource::with_choice(api.clone(), copy_choice.clone());
+    let server_source = ServerSource::with_choice(api.clone(), copy_choice.clone()).looking_up(look_ups.clone());
     info!(%audio, server = %account.server, %user, "session starting");
     let (player, snapshots, _actor) = player::spawn(PlayerParts {
         backend,
@@ -219,7 +220,8 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         pending: Some(Arc::new(mirror.clone())),
     });
     let sync_wake = Arc::new(Notify::new());
-    let offline_parts = offline::Parts { api: api.clone(), mirror: mirror.clone(), files, covers: covers.clone() };
+    let offline_parts =
+        offline::Parts { api: api.clone(), mirror: mirror.clone(), files, covers: covers.clone(), look_ups };
     let (pushes, _) = broadcast::channel(PUSHES_KEPT);
     let (connect, connect_rx, connect_off) = if opts.connect {
         let (handle, view, _task) = connect::spawn(ConnectParts {

@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **218**
-- called by client-core: **179 of 218 (82 %)**
-- reached from the TUI (through client-core): **102 of 218 (47 %)** certain, at most 115 counting ambiguous names
-- called by the web: **209 of 218 (96 %)**
-- client-core public functions the TUI reaches: **326 of 632 (52 %)** certain, at most 486
-- client code: client-core 20,386 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
-- ambiguous names (130: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **219**
+- called by client-core: **180 of 219 (82 %)**
+- reached from the TUI (through client-core): **103 of 219 (47 %)** certain, at most 116 counting ambiguous names
+- called by the web: **210 of 219 (96 %)**
+- client-core public functions the TUI reaches: **324 of 641 (51 %)** certain, at most 492
+- client code: client-core 21,076 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- ambiguous names (136: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -139,6 +139,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/library/track-ids` | `track_ids` | `Api::shuffled`, `Api::track_ids` | maybe | yes |
 | `GET /api/library/tracks` | `tracks` | `Api::shuffled`, `Api::tracks_after` | — | yes |
 | `GET /api/library/tracks/{id}` | `track` | `Api::shuffled`, `Api::track` | yes | yes |
+| `GET /api/library/tracks/{id}/look-up` | `track_look_up` | `Api::shuffled`, `Api::track`, `Api::track_look_up` | yes | yes |
 | `POST /api/library/tracks/{id}/move` | `move_track` | `Api::move_track` | — | yes |
 | `GET /api/library/tracks/{id}/skips` | `track_skips` | `Api::shuffled`, `Api::track`, `Api::track_skips` | yes | yes |
 | `GET /api/library/tracks/{id}/waveform` | `track_waveform` | `Api::shuffled`, `Api::track`, `Api::track_waveform` | yes | yes |

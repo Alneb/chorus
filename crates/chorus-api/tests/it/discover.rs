@@ -186,6 +186,59 @@ async fn a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song() {
     assert_eq!(order, [json!(song), json!(owned)], "{list}");
 }
 
+/// An app is told how to get a stream by itself only where that is as good as the server's [G-450]: not for
+/// a file, not when a transcode is wanted, not once the song is here.
+#[tokio::test]
+async fn an_app_is_told_how_to_look_a_stream_up_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = common::store(dir.path()).await;
+    let file = add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus)).await.1;
+    let file = store.uids_of(&[file]).await.unwrap()[&file];
+    let mut tx = store.write().await.unwrap();
+    let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = common::session(&store, alice).await;
+    let (url, _) = cdn(dir.path()).await;
+    let client = json!({"name_id": 101, "host": "www.youtube.com", "context": {"client": {"clientName": "VISIONOS"}}});
+    let canned = Canned {
+        clients: vec![serde_json::from_value(client.clone()).unwrap()],
+        ..Canned::ytmusic(&[("4IJI6soiQhI", "Karma Police", "Radiohead", 264)]).playing(url, "webm", Vec::new())
+    };
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    state.discover = Discover::new(vec![Arc::new(canned)], None);
+    let kept = StreamCache::new(dir.path().join("kept"), 1_000_000).unwrap();
+    state.discover.keep_streams(kept.clone());
+    let app = router(Arc::new(state));
+    let call = async |method: &str, uri: &str, body: Option<serde_json::Value>| {
+        let (status, text) = common::call(&app, req(method, uri, &key, body.as_ref())).await;
+        assert!(status.is_success(), "{method} {uri}: {status} {text}");
+        if text.is_empty() { serde_json::Value::Null } else { json_of(&text) }
+    };
+    let ask_the_server = json!({"video": null, "clients": []});
+
+    assert_eq!(call("GET", &format!("/api/library/tracks/{file}/look-up"), None).await, ask_the_server);
+    let found = call("GET", "/api/discover/search?q=karma", None).await;
+    let hit = json!({ "hit": found["hits"][0]["hit"] });
+    let track = call("POST", "/api/discover/materialise", Some(hit)).await["track"].clone();
+    let look_up = format!("/api/library/tracks/{}/look-up", track["id"].as_str().unwrap());
+    let by_itself = json!({"video": "4IJI6soiQhI", "clients": [client]});
+    assert_eq!(call("GET", &look_up, None).await, by_itself);
+
+    let quality = |q: &str| Some(json!({"stream_quality": {"wifi": q, "mobile": q}}));
+    call("PATCH", "/api/me/settings", quality("mp3_low")).await;
+    assert_eq!(call("GET", &look_up, None).await, ask_the_server, "the server makes the MP3");
+    call("PATCH", "/api/me/settings", quality("original")).await;
+    assert_eq!(call("GET", &look_up, None).await, by_itself);
+
+    let played = app.clone().oneshot(req("GET", track["stream_url"].as_str().unwrap(), "", None)).await.unwrap();
+    assert_eq!(played.status(), StatusCode::OK);
+    played.into_body().collect().await.unwrap();
+    while kept.kept(&"ytmusic:4IJI6soiQhI".parse().unwrap()).is_none() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert_eq!(call("GET", &look_up, None).await, ask_the_server, "it is here");
+}
+
 /// A made-up address is refused before anything is fetched (its good answers: discover/cover.rs).
 #[tokio::test]
 async fn a_found_picture_needs_a_signed_address() {

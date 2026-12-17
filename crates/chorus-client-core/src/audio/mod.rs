@@ -35,25 +35,29 @@ pub struct LoadId(pub u64);
 pub struct StreamUrl {
     pub url: String,
     pub gate: Option<crate::gate::Gate>,
+    /// Read in parts of this many bytes: YouTube slows down one long answer.
+    pub part: Option<u64>,
+    /// The same song elsewhere (the server's stream), read on from where this one stops working.
+    pub spare: Option<Box<StreamUrl>>,
 }
 
 impl std::fmt::Debug for StreamUrl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // The URL carries a signature: only its path is shown.
         let path = self.url.split('?').next().unwrap_or_default();
-        f.debug_struct("StreamUrl").field("url", &path).field("gate", &self.gate).finish()
+        f.debug_struct("StreamUrl").field("url", &path).field("gate", &self.gate).finish_non_exhaustive()
     }
 }
 
 impl From<&str> for StreamUrl {
     fn from(url: &str) -> Self {
-        Self { url: url.to_owned(), gate: None }
+        url.to_owned().into()
     }
 }
 
 impl From<String> for StreamUrl {
     fn from(url: String) -> Self {
-        Self { url, gate: None }
+        Self { url, gate: None, part: None, spare: None }
     }
 }
 

@@ -48,7 +48,7 @@ async fn the_gate_header_goes_with_every_kind_of_request() {
     assert!(Server::gated(&url, gate()).unwrap().methods().await.is_err());
     assert!(carries_gate(&seen.recv().unwrap()), "the login client");
 
-    let stream = Source::Url(StreamUrl { url: format!("{url}stream/1"), gate: gate() });
+    let stream = Source::Url(StreamUrl { gate: gate(), ..format!("{url}stream/1").into() });
     tokio::task::spawn_blocking(move || assert!(source::open(&stream).is_err())).await.unwrap();
     assert!(carries_gate(&seen.recv().unwrap()), "the audio engine");
 

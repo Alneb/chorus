@@ -284,6 +284,14 @@ pub enum StreamRef {
 }
 
 impl StreamRef {
+    /// The YouTube video this is, on either of its sites.
+    pub const fn video(&self) -> Option<&VideoId> {
+        match self {
+            Self::YtMusic(v) | Self::YouTube(v) => Some(v),
+            Self::SoundCloud(_) | Self::Bandcamp(_) => None,
+        }
+    }
+
     /// Parse the `copy.provider_ref` text of a provider.
     pub fn parse(provider: ProviderId, s: &str) -> Result<Self, RefError> {
         Ok(match provider {

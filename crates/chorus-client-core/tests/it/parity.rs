@@ -60,6 +60,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("discover_related_artists", "mostly artists the library, and so the mirror, doesn't have"),
     ("track_waveform", "the server measures the file; offline the bar is plain"),
     ("track_skips", "asked while a stream plays, and streams need the server"),
+    ("track_look_up", "asked before a stream is fetched, and YouTube needs the network too"),
     ("streams", "live server state: how the streams playing now are going"),
     ("discover_providers", "live provider and extractor health"),
     ("admin_devices", "admin: the server's live state"),

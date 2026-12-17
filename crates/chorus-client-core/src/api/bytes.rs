@@ -35,7 +35,7 @@ impl Api {
         if url.origin() != self.base.origin() {
             return Err(Failure::BadUrl(path_and_query.to_owned()));
         }
-        let mut req = self.line.client().request(method, url).bearer_auth(self.key.expose());
+        let mut req = self.asking(method, url);
         if let Some(ct) = content_type {
             req = req.header(reqwest::header::CONTENT_TYPE, ct);
         }

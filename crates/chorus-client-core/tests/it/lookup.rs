@@ -1,0 +1,196 @@
+//! The app's own look-ups [G-450] against a stand-in that is the server, YouTube and YouTube's file
+//! server at once. The last test asks the real one, by hand.
+
+use std::sync::{Arc, Mutex};
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use chorus_client_core::api::Api;
+use chorus_client_core::lookup::LookUps;
+use chorus_domain::id::{TrackUid, Uid};
+use chorus_domain::stream::ProviderId;
+use serde_json::{Value, json};
+
+#[derive(Debug, Default)]
+struct Fake {
+    url: String,
+    /// Every request to YouTube: the operation, or the visitor a video was asked as.
+    asked: Vec<String>,
+    /// Visitors it has had enough of.
+    refused: Vec<String>,
+    visitors: u32,
+    /// The `playabilityStatus` it answers.
+    status: Option<Value>,
+    /// The host the server names.
+    host: Option<&'static str>,
+    /// What the file server answers.
+    file: Option<StatusCode>,
+    /// Whether the last look-up came with the header that spares the server.
+    looks_up: bool,
+}
+
+type Shared = Arc<Mutex<Fake>>;
+
+async fn how(State(f): State<Shared>, headers: HeaderMap) -> Json<Value> {
+    let mut f = f.lock().unwrap();
+    f.looks_up = headers.contains_key(chorus_wire::library::LOOKS_UP_HEADER);
+    let context = json!({"client": {"clientName": "VISIONOS", "clientVersion": "1.02", "userAgent": "a browser"}});
+    let host = f.host.unwrap_or("www.youtube.com");
+    Json(json!({"video": "4IJI6soiQhI", "clients": [{"name_id": 101, "host": host, "context": context}]}))
+}
+
+async fn youtube(
+    State(f): State<Shared>,
+    Path(what): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    let mut f = f.lock().unwrap();
+    let said = |h: &str| headers.get(h).map(|v| v.to_str().unwrap().to_owned());
+    assert_eq!(said("x-youtube-client-name").as_deref(), Some("101"));
+    assert_eq!(said("x-youtube-client-version").as_deref(), Some("1.02"));
+    assert_eq!(said("user-agent").as_deref(), Some("a browser"));
+    assert_eq!(said("authorization"), None, "the server's key stays with the server");
+    if what == "visitor_id" {
+        f.visitors += 1;
+        f.asked.push(what);
+        return Json(json!({"responseContext": {"visitorData": format!("v{}", f.visitors)}}));
+    }
+    assert_eq!((what.as_str(), &body["videoId"]), ("player", &json!("4IJI6soiQhI")));
+    let visitor = body["context"]["client"]["visitorData"].as_str().unwrap().to_owned();
+    assert_eq!(said("x-goog-visitor-id").as_ref(), Some(&visitor));
+    f.asked.push(visitor.clone());
+    if f.refused.contains(&visitor) {
+        let why = "Sign in to confirm you\u{2019}re not a bot";
+        return Json(json!({"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": why}}));
+    }
+    let sound = |mime: &str, bitrate: u64, at: &str| json!({"mimeType": mime, "bitrate": bitrate, "url": at});
+    let opus = "audio/webm; codecs=\"opus\"";
+    let flat = json!({"mimeType": opus, "bitrate": 160_000, "isDrc": true, "url": format!("{}/flat", f.url)});
+    Json(json!({
+        "playabilityStatus": f.status.clone().unwrap_or(json!({"status": "OK"})),
+        "streamingData": {"adaptiveFormats": [
+            sound("video/mp4; codecs=\"avc1\"", 900_000, &format!("{}/film", f.url)),
+            sound("audio/mp4; codecs=\"mp4a.40.2\"", 130_000, &format!("{}/aac", f.url)),
+            sound(opus, 51_000, &format!("{}/small", f.url)),
+            sound(opus, 135_000, &format!("{}/best", f.url)),
+            sound(opus, 999_000, "https://elsewhere.example/not-youtube"),
+            flat,
+        ]},
+    }))
+}
+
+async fn file(State(f): State<Shared>) -> Response {
+    match f.lock().unwrap().file {
+        Some(status) => status.into_response(),
+        None => (StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, "bytes 0-0/3433755")], "x").into_response(),
+    }
+}
+
+/// The stand-in, an app signed in to it, and the app's look-ups.
+async fn start() -> (Shared, Api, LookUps) {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let fake = Arc::new(Mutex::new(Fake { url: url.clone(), ..Fake::default() }));
+    let app = axum::Router::new()
+        .route("/api/library/tracks/{id}/look-up", get(how))
+        .route("/youtubei/v1/{what}", post(youtube))
+        .fallback(get(file))
+        .with_state(fake.clone());
+    tokio::spawn(async move { axum::serve(l, app).await });
+    let api = Api::new(&url, "key".to_owned()).unwrap();
+    (fake, api, LookUps::at(&url))
+}
+
+fn song() -> TrackUid {
+    Uid::from_uuid(uuid::Uuid::new_v4())
+}
+
+async fn finds(l: &LookUps, api: &Api) -> bool {
+    l.find(api, song(), ProviderId::YtMusic).await.is_some()
+}
+
+fn asked(f: &Shared) -> Vec<String> {
+    std::mem::take(&mut f.lock().unwrap().asked)
+}
+
+#[tokio::test]
+async fn a_song_is_found_without_the_server() {
+    let (fake, api, l) = start().await;
+    let found = l.find(&api, song(), ProviderId::YtMusic).await.unwrap();
+    let best = format!("{}/best", fake.lock().unwrap().url);
+    assert_eq!((found.url.as_str(), found.bytes), (best.as_str(), 3_433_755), "the best Opus, from YouTube's hosts");
+    assert!(!format!("{found:?}").contains("http"), "the address names the listener's IP");
+    assert!(!fake.lock().unwrap().looks_up);
+    assert!(finds(&l, &api).await);
+    assert!(fake.lock().unwrap().looks_up, "the server needn't prepare them any more");
+    assert_eq!(asked(&fake), ["visitor_id", "v1", "v1"], "one visitor for every song");
+    assert!(l.find(&api, song(), ProviderId::SoundCloud).await.is_none());
+    assert_eq!(asked(&fake), [""; 0]);
+}
+
+#[tokio::test]
+async fn turned_away_it_comes_back_as_somebody_new_and_then_leaves_youtube_alone() {
+    let (fake, api, l) = start().await;
+    assert!(finds(&l, &api).await);
+    asked(&fake);
+    fake.lock().unwrap().refused = vec!["v1".into()];
+    assert!(finds(&l, &api).await);
+    assert_eq!(asked(&fake), ["v1", "visitor_id", "v2"]);
+    fake.lock().unwrap().refused = vec!["v2".into(), "v3".into()];
+    assert!(!finds(&l, &api).await);
+    assert_eq!(asked(&fake), ["v2", "visitor_id", "v3"]);
+    assert!(!finds(&l, &api).await);
+    assert_eq!(asked(&fake), [""; 0], "resting");
+    let _ = api.track_look_up(song()).await.unwrap();
+    assert!(!fake.lock().unwrap().looks_up, "the server prepares streams again");
+}
+
+#[tokio::test]
+async fn one_song_that_cannot_be_had_stops_nothing_but_a_row_of_failures_does() {
+    let (fake, api, l) = start().await;
+    fake.lock().unwrap().status = Some(json!({"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm your age"}));
+    for _ in 0..5 {
+        assert!(!finds(&l, &api).await);
+    }
+    assert_eq!(asked(&fake).len(), 6, "asked every time");
+    fake.lock().unwrap().status = None;
+    assert!(finds(&l, &api).await);
+    asked(&fake);
+    fake.lock().unwrap().file = Some(StatusCode::FORBIDDEN);
+    for _ in 0..5 {
+        assert!(!finds(&l, &api).await);
+    }
+    assert_eq!(asked(&fake).len(), 3);
+}
+
+#[tokio::test]
+async fn nothing_is_sent_to_a_host_that_is_not_youtubes() {
+    for host in ["evil.example", "evil.example/.youtube.com", "evil.example#.youtube.com", "a@evil.example:1"] {
+        let (fake, api, l) = start().await;
+        fake.lock().unwrap().host = Some(host);
+        assert!(!finds(&l, &api).await, "{host}");
+        assert_eq!(asked(&fake), [""; 0], "{host}");
+    }
+}
+
+/// By hand, never in CI: `CHORUS_LOOK_UP_CLIENTS` holds what `options.look_up_clients()` printed.
+#[tokio::test]
+#[ignore = "asks YouTube"]
+async fn the_real_youtube_gives_a_song() {
+    let clients: Value = serde_json::from_str(&std::env::var("CHORUS_LOOK_UP_CLIENTS").unwrap()).unwrap();
+    let app = axum::Router::new().fallback(get(move || {
+        let clients = clients.clone();
+        async move { Json(json!({"video": "4IJI6soiQhI", "clients": clients})) }
+    }));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Api::new(&format!("http://{}", l.local_addr().unwrap()), "key".to_owned()).unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await });
+    let began = std::time::Instant::now();
+    let found = LookUps::new().find(&api, song(), ProviderId::YtMusic).await.expect("YouTube gave the stream");
+    println!("{} bytes in {:?}", found.bytes, began.elapsed());
+    assert!(found.bytes > 1_000_000);
+}

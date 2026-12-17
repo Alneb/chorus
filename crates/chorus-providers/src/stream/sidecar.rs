@@ -6,8 +6,8 @@ use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, St
 use chorus_domain::time::UnixMs;
 
 use super::{
-    BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider, Transport, hits_from_items,
+    BoxFuture, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
+    SearchQuery, StreamError, StreamProvider, Transport, hits_from_items,
 };
 use crate::extract::Extractor;
 use crate::extract::protocol::{self as p, ResolveItem, SearchScope, SidecarProvider};
@@ -83,6 +83,11 @@ pub(crate) fn extractor_health(x: &Extractor, provider: ProviderId) -> ProviderH
     ProviderHealth { provider, state, extractor: Some(h) }
 }
 
+/// How an app asks YouTube by itself, as the running yt-dlp does.
+pub(crate) fn look_up_clients(x: &Extractor) -> Vec<LookUpClient> {
+    x.status().versions.map(|v| v.look_up_clients).unwrap_or_default()
+}
+
 /// A page kind this provider doesn't have.
 pub(crate) fn unsupported<'a, T: Send + 'a>(
     id: ProviderId,
@@ -145,6 +150,13 @@ impl StreamProvider for TracksOnly {
                 Resolver::Item => Err(cant_resolve(self.id, r)),
             }
         })
+    }
+
+    fn look_up_clients(&self) -> Vec<LookUpClient> {
+        match self.resolver {
+            Resolver::Video => look_up_clients(&self.x),
+            Resolver::Item => Vec::new(),
+        }
     }
 
     fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {

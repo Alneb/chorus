@@ -30,9 +30,11 @@ use crate::audio::Source;
 use crate::audio::sound::TrackSound;
 use crate::cover::Covers;
 use crate::library::Library;
+use crate::lookup::LookUps;
 use crate::mirror::{Mirror, MirrorError};
 use crate::player::{BoxFuture, CopyChoice, Playable, TrackSource};
 
+mod fetch;
 mod worker;
 
 pub(crate) use worker::{Feeds, spawn};
@@ -345,6 +347,7 @@ pub(crate) struct Parts {
     pub mirror: Mirror,
     pub files: Files,
     pub covers: Covers,
+    pub look_ups: LookUps,
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@
 //! never inside the async runtime.
 
 use std::io::{self, Read, Seek, SeekFrom};
+use std::time::Duration;
 
 use reqwest::StatusCode;
 use reqwest::blocking::{Client, Response};
@@ -34,10 +35,18 @@ fn extension_of(url: &str) -> Option<String> {
     (!ext.is_empty() && ext.len() <= 5).then(|| ext.to_ascii_lowercase())
 }
 
-/// A remote file read front to back, reopened at the new offset on a seek.
+/// Tries in a row without a new byte before a stream is given up (or its spare taken).
+const FRUITLESS: u32 = 3;
+/// Between those tries, longer each time: a phone changes networks in a second or two.
+const PAUSE: Duration = Duration::from_millis(400);
+
+/// A remote file read front to back, reopened at the new offset on a seek and where it was cut.
 struct HttpSource {
     client: Client,
     url: String,
+    /// Asked for in parts of this many bytes.
+    part: Option<u64>,
+    spare: Option<Box<StreamUrl>>,
     pos: u64,
     /// Total length, when the server says (Content-Range or Content-Length).
     len: Option<u64>,
@@ -54,12 +63,24 @@ impl std::fmt::Debug for HttpSource {
 }
 
 impl HttpSource {
+    /// The stream, or its spare when it doesn't even start.
     fn open(remote: &StreamUrl) -> Result<Self, DecodeError> {
+        match (Self::open_one(remote), &remote.spare) {
+            (Err(e), Some(spare)) => {
+                tracing::info!(error = %e, "a stream doesn't open; the server's plays");
+                Self::open_one(spare)
+            }
+            (out, _) => out,
+        }
+    }
+
+    fn open_one(remote: &StreamUrl) -> Result<Self, DecodeError> {
         let client = Client::builder()
             .default_headers(crate::gate::Gate::headers(remote.gate.as_ref()))
             .build()
             .map_err(|e| DecodeError::Open(e.to_string()))?;
-        let mut s = Self { client, url: remote.url.clone(), pos: 0, len: None, ranges: false, body: None };
+        let (url, part, spare) = (remote.url.clone(), remote.part, remote.spare.clone());
+        let mut s = Self { client, url, part, spare, pos: 0, len: None, ranges: false, body: None };
         let resp = s.request(0).map_err(|e| DecodeError::Open(e.to_string()))?;
         s.ranges = resp.status() == StatusCode::PARTIAL_CONTENT;
         s.len = if s.ranges { total_from_content_range(&resp) } else { header_u64(&resp, CONTENT_LENGTH.as_str()) };
@@ -68,10 +89,44 @@ impl HttpSource {
     }
 
     fn request(&self, from: u64) -> io::Result<Response> {
-        let resp =
-            self.client.get(&self.url).header(RANGE, format!("bytes={from}-")).send().map_err(io::Error::other)?;
+        let range = match self.part {
+            Some(part) => format!("bytes={from}-{}", from.saturating_add(part).saturating_sub(1)),
+            None => format!("bytes={from}-"),
+        };
+        let resp = self.client.get(&self.url).header(RANGE, range).send().map_err(io::Error::other)?;
         let status = resp.status();
-        if status.is_success() { Ok(resp) } else { Err(io::Error::other(format!("HTTP {status}"))) }
+        // A whole file where its middle was asked for would be read as that middle.
+        let there = if from == 0 { status.is_success() } else { status == StatusCode::PARTIAL_CONTENT };
+        if there { Ok(resp) } else { Err(io::Error::other(format!("HTTP {status}"))) }
+    }
+
+    /// Read on from the spare, when it is the same file (a byte here is the same byte there).
+    fn take_spare(&mut self) -> bool {
+        let Some(spare) = self.spare.take() else { return false };
+        match Self::open(&spare) {
+            Ok(other) if other.len.is_some() && other.len == self.len && (other.ranges || self.pos == 0) => {
+                tracing::info!(pos = self.pos, "a stream broke off; the server's goes on");
+                // Its first answer starts at 0.
+                *self = Self { pos: self.pos, body: None, ..other };
+                true
+            }
+            Ok(_) => {
+                tracing::warn!("a stream broke off, and the server's is another file");
+                false
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "a stream broke off, and the server's doesn't open");
+                false
+            }
+        }
+    }
+
+    /// The next bytes; `Ok(0)`: this answer ended (its part, or its connection).
+    fn read_once(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.body.is_none() {
+            self.body = Some(self.request(self.pos)?);
+        }
+        self.body.as_mut().map_or(Ok(0), |b| b.read(buf))
     }
 }
 
@@ -87,15 +142,37 @@ fn total_from_content_range(resp: &Response) -> Option<u64> {
 
 impl Read for HttpSource {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.len.is_some_and(|len| self.pos >= len) {
+        if buf.is_empty() || self.len.is_some_and(|len| self.pos >= len) {
             return Ok(0);
         }
-        if self.body.is_none() {
-            self.body = Some(self.request(self.pos)?);
+        let mut fruitless = 0;
+        loop {
+            let out = self.read_once(buf);
+            if let Ok(n) = out
+                && n > 0
+            {
+                self.pos += n as u64;
+                return Ok(n);
+            }
+            // Without a length or ranges, an end is the end, and a cut can't be mended.
+            if self.len.is_none() || !self.ranges {
+                return out;
+            }
+            self.body = None;
+            fruitless += 1;
+            // A part that was read to its end is no failure: the next one is asked for at once.
+            if fruitless == 1 && out.is_ok() {
+                continue;
+            }
+            if fruitless >= FRUITLESS {
+                if self.take_spare() {
+                    fruitless = 0;
+                    continue;
+                }
+                return Err(out.err().unwrap_or_else(|| io::ErrorKind::UnexpectedEof.into()));
+            }
+            std::thread::sleep(PAUSE * fruitless);
         }
-        let n = self.body.as_mut().map_or(Ok(0), |b| b.read(buf))?;
-        self.pos += n as u64;
-        Ok(n)
     }
 }
 
@@ -130,7 +207,81 @@ impl MediaSource for HttpSource {
 
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::extract::Request;
+    use axum::http::{HeaderValue, StatusCode, header};
+    use axum::response::{IntoResponse, Response};
+
     use super::*;
+
+    fn song() -> Vec<u8> {
+        (0..5_000_u32).map(|i| u8::try_from(i % 251).unwrap()).collect()
+    }
+
+    /// Serves `bytes` by range, and 403 once it has answered `answers` times.
+    async fn files(bytes: Vec<u8>, answers: usize) -> (String, Arc<AtomicUsize>) {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let seen = asked.clone();
+        let app = axum::Router::new().fallback(move |req: Request| {
+            let n = seen.fetch_add(1, Ordering::SeqCst);
+            let bytes = bytes.clone();
+            async move { if n < answers { part_of(&bytes, &req) } else { StatusCode::FORBIDDEN.into_response() } }
+        });
+        let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.unwrap();
+        let url = format!("http://{}/a", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        (url, asked)
+    }
+
+    fn part_of(bytes: &[u8], req: &Request) -> Response {
+        let range = req.headers()[header::RANGE].to_str().unwrap().strip_prefix("bytes=").unwrap().to_owned();
+        let (from, to) = range.split_once('-').unwrap();
+        let from: usize = from.parse().unwrap();
+        let to = to.parse().map_or(bytes.len(), |t: usize| (t + 1).min(bytes.len()));
+        let mut resp = (StatusCode::PARTIAL_CONTENT, bytes[from..to].to_vec()).into_response();
+        let said = format!("bytes {from}-{}/{}", to - 1, bytes.len());
+        resp.headers_mut().insert(header::CONTENT_RANGE, HeaderValue::from_str(&said).unwrap());
+        resp
+    }
+
+    async fn read(url: StreamUrl) -> Result<Vec<u8>, String> {
+        tokio::task::spawn_blocking(move || {
+            let mut out = Vec::new();
+            let mut src = HttpSource::open(&url).map_err(|e| e.to_string())?;
+            src.read_to_end(&mut out).map_err(|e| e.to_string())?;
+            Ok(out)
+        })
+        .await
+        .unwrap()
+    }
+
+    fn in_parts(url: String, spare: Option<String>) -> StreamUrl {
+        StreamUrl { part: Some(1_000), spare: spare.map(|s| Box::new(s.into())), ..url.into() }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_song_is_read_in_parts_and_goes_on_from_the_spare_where_it_broke_off() {
+        let (whole, asked) = files(song(), usize::MAX).await;
+        assert_eq!(read(in_parts(whole.clone(), None)).await.unwrap(), song());
+        assert_eq!(asked.load(Ordering::SeqCst), 5);
+
+        // Refused after two parts: the rest comes from the spare, byte for byte.
+        let (breaks, _) = files(song(), 2).await;
+        assert_eq!(read(in_parts(breaks, Some(whole.clone()))).await.unwrap(), song());
+        // Refused at once.
+        let (never, _) = files(song(), 0).await;
+        assert_eq!(read(in_parts(never, Some(whole))).await.unwrap(), song());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn another_file_is_never_joined_on() {
+        let (breaks, _) = files(song(), 2).await;
+        let (other, _) = files(vec![7; 4_000], usize::MAX).await;
+        assert!(read(in_parts(breaks, Some(other))).await.is_err());
+    }
 
     #[test]
     fn the_extension_hint_ignores_the_query() {

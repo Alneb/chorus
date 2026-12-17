@@ -1886,6 +1886,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/tracks/{id}/look-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes
+         *     come from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server
+         *     as usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.
+         */
+        get: operations["track_look_up"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/tracks/{id}/move": {
         parameters: {
             query?: never;
@@ -1912,8 +1933,8 @@ export interface paths {
         };
         /**
          * What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
-         *     [G-256]. Empty for a file, when no source is on or knows any, and when the provider doesn't answer. May take as long as resolving
-         *     the stream; ask while it plays.
+         *     [G-256]. Empty for a file, when no source is on or knows any, and when it doesn't answer. May take as long as
+         *     resolving the stream; ask while it plays.
          */
         get: operations["track_skips"];
         put?: never;
@@ -5368,6 +5389,25 @@ export interface components {
         };
         /** @enum {string} */
         LoginMethod: "password" | "oidc" | "proxy";
+        LookUpClientDto: {
+            /** @description The request's `context`, sent as it is. */
+            context: Record<string, never>;
+            host: string;
+            /**
+             * Format: int32
+             * @description The `X-YouTube-Client-Name` header.
+             */
+            name_id: number;
+            /** @description The request's `params`, for a client that wants one. */
+            params?: string | null;
+        };
+        /** @description A track's YouTube video and how to ask for its audio without the server [G-450]. */
+        LookUpDto: {
+            /** @description Who to say one is, best first. The running yt-dlp's own words, so they change with it. */
+            clients: components["schemas"]["LookUpClientDto"][];
+            /** @description `null`: ask the server for the stream, as for any track. */
+            video?: string | null;
+        };
         /**
          * @description `POST /api/metadata/lookup`: ask one source, about one of our releases or about what a person
          *     typed. Exactly one of `release` and `query`.
@@ -8179,6 +8219,8 @@ export type SchemaLogLevel = components['schemas']['LogLevel'];
 export type SchemaLogLine = components['schemas']['LogLine'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
+export type SchemaLookUpClientDto = components['schemas']['LookUpClientDto'];
+export type SchemaLookUpDto = components['schemas']['LookUpDto'];
 export type SchemaLookupIn = components['schemas']['LookupIn'];
 export type SchemaLookupOut = components['schemas']['LookupOut'];
 export type SchemaLoudness = components['schemas']['Loudness'];
@@ -13377,6 +13419,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    track_look_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["TrackUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookUpDto"];
                 };
             };
             404: {

@@ -229,6 +229,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.tracks_after(0, 10).await);
     seen.note(&api.track(track).await);
     seen.note(&api.track_skips(track).await);
+    seen.note(&api.track_look_up(track).await);
     seen.note(&api.track_waveform(track).await);
     seen.note(&api.library_stats().await);
     seen.note(&api.random_tracks(5, None, Some(1)).await);
