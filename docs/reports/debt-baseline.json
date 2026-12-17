@@ -10,7 +10,7 @@
   "long_functions": 25,
   "split_candidates": 11,
   "test_binaries": 11,
-  "test_only_pub_fns": 22,
+  "test_only_pub_fns": 21,
   "todos": 0,
   "untested_operations": 0,
   "unused_pub_fns": 0,

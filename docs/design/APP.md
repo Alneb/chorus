@@ -42,7 +42,9 @@ In Rust, `bridge.rs` sorts each request into one of the kinds of [WEB](WEB.md) �
 - A watcher settles a doubt with one small request over a connection of its own: refused means away after a second look a second later, silence after 6 seconds. It asks again after 2, 4, 8 … 30 seconds until there is an answer.
 - While the server is away a read isn't sent: the mirror answers at once, or the page gets its `503`. Changes that can wait are queued at once; other changes still try, so a wrong verdict refuses nothing.
 - Back again, the kept connections are dropped, the event socket opens, the outboxes are sent, a sync runs, and the page asks again for what it shows.
-- A slow connection is not an absent one. A read without the start of an answer after 3 seconds is asked over a new connection as well (a phone's old one may have died without a word), and any answer says the server is there. Reads that take the server seconds by their nature (discovery, metadata, administration) are not asked twice.
+- A slow connection is not an absent one. A read without the start of an answer after 3 seconds is asked over a new connection as well (a phone's old one may have died without a word), and any answer says the server is there. While other answers still begin the line is only slow, and nothing is asked twice. Nor are reads that take the server seconds by their nature (discovery, metadata, administration).
+
+**What a page costs on a phone's connection** [G-449] is measured in [PERF](PERF.md#a-phones-connection). All requests share one HTTP/2 connection where the proxy in front speaks it (chorusd itself speaks HTTP/1.1), and JSON travels gzipped (`smaller.rs` in chorus-server; never sound or pictures, and never for another site's page, which could learn from the lengths). The bundle of reads a page opens with is handed to the page whole, so its largest answer decides when the page shows: nothing large belongs in it.
 
 The page draws what this device has before any of this is known: the last person signed in, the last answers of the main pages, and "On this device" once the server is away.
 
@@ -51,6 +53,8 @@ Routes the browser alone uses (administration, the account pages) are forwarded 
 ## 4. Covers
 
 `Cover.svelte` is the one place that draws a server picture. In the app, a relative URL (`/cover/…`, `/api/…`) becomes `chorus-media://localhost/<path>`; Android serves custom schemes as `http://chorus-media.localhost/<path>`. The Rust side fetches it with `Api::fetch_signed`, keeps it in the core's cover cache, and serves the cache when offline. The covers of everything kept on the device are fetched with the songs. Offline, a mirrored answer names its covers by unsigned URLs, which the cache also answers [G-026].
+
+One cover therefore has several addresses: unsigned from the mirror, and signed anew each week by the server. `Cover.svelte` keeps the picture it shows when only the signature changes (`pictureOf`). Before, a page drawn from what is kept here and then from the server's answer loaded every cover on it twice, and each one blinked.
 
 ## 5. Signing in: the connect screen
 

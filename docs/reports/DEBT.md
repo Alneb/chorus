@@ -18,7 +18,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Files doing several unrelated jobs (cohesion split candidates) | 11 | 11 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 65 | 65 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
-| Public functions only tests call | 22 | 22 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
+| Public functions only tests call | 21 | 21 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 49 | 49 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 | Tables and columns the code doesn't use | 19 | 19 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
 | API operations no test reaches with a good answer | 0 | 0 | a route that can break without a test failing (docs/scripts/drift.py) |
@@ -125,7 +125,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/layers.rs:163 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/parity.rs:387 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/parity.rs:388 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/writes.rs:23 clippy::too_many_lines`
 - `crates/chorus-lb/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
@@ -452,19 +452,19 @@ None.
 
 None.
 
-### Public functions only tests call (22)
+### Public functions only tests call (21)
 
 | File | Count |
 |---|---:|
 | `sound` | 3 |
 | `WriteTx` | 3 |
-| `Uid` | 2 |
 | `LastFm` | 2 |
 | `Store` | 2 |
 | `Api` | 1 |
 | `PlaylistPage` | 1 |
 | `OfflineSettings` | 1 |
 | `SyncEngine` | 1 |
+| `Uid` | 1 |
 | `AuthMode` | 1 |
 | `Line` | 1 |
 | `RetryClass` | 1 |
@@ -482,7 +482,6 @@ None.
 - `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:158`
 - `SyncEngine::with_list_page crates/chorus-client-core/src/sync.rs:351`
 - `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
-- `Uid::cast crates/chorus-domain/src/id.rs:151`
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
 - `Line::word_at crates/chorus-domain/src/lyrics.rs:223`
 - `RetryClass::cacheable crates/chorus-domain/src/retry.rs:30`
