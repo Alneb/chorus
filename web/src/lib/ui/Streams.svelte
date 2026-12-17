@@ -9,6 +9,7 @@
 <script lang="ts">
   // Songs, albums and artists from the stream sources. Playing a song gives it a place on the
   // server; no file is kept.
+  import { onDestroy } from "svelte";
   import { api, type Schemas } from "../api/client";
   import { must, type Track } from "../data";
   import { provider } from "../format";
@@ -23,11 +24,39 @@
   const { q, mine = [], artists = [], choice = OWN, share }: { /** Takes the albums and artists, to stand among the library's own. */ share?: (found: Shared) => void; q: string; mine?: readonly Track[]; artists?: readonly string[]; choice?: Choice } = $props();
   const plain = (s: string): string => s.trim().toLocaleLowerCase();
 
-  const load = async (): Promise<Schemas["DiscoverSearch"]> => {
-    const r = must(await api.GET("/api/discover/search", { params: { query: { q, limit: 12 } } }));
-    share?.({ albums: cards(r.hits, "album"), artists: cards(people(r.hits), "artist") });
+  type Found = Schemas["DiscoverSearch"];
+  const ask = async (words: string): Promise<Found> => {
+    const r = must(await api.GET("/api/discover/search", { params: { query: { q: words, limit: 12 } } }));
+    if (words === q) share?.({ albums: cards(r.hits, "album"), artists: cards(people(r.hits), "artist") });
     return r;
   };
+  const load = async (): Promise<Found> => {
+    const words = q;
+    const r = await ask(words);
+    if (late(r).length > 0) void wait(words);
+    return r;
+  };
+
+  const named = (of: Found["providers"]): string => of.map((p) => provider(p.provider)).join(", ");
+  const late = (r: Found): Found["providers"] => r.providers.filter((p) => p.outcome === "late");
+  /** The answer once the slow ones are in, for the words it belongs to. */
+  let fuller: { words: string; found: Found } | undefined = $state.raw();
+  let waiting = $state(false);
+  let gone = false;
+  onDestroy(() => { gone = true; });
+  /** The server goes on asking the slow ones and keeps what they say: the same question gets it. */
+  async function wait(words: string): Promise<void> {
+    waiting = true;
+    for (const seconds of [2, 3, 5]) {
+      await new Promise((done) => setTimeout(done, seconds * 1000));
+      if (gone || words !== q) return;
+      const found = await ask(words).catch(() => undefined);
+      if (words !== q || found === undefined) break;
+      fuller = { words, found };
+      if (late(found).length === 0) break;
+    }
+    if (words === q) waiting = false;
+  }
   const ref = (h: Hit): string => `${h.provider} ${h.provider_ref}`;
   const keys = (h: Hit): Keys => ({ title: h.title, artist: h.artists[0] ?? null, album: h.album ?? null, year: h.year ?? null, length: h.duration_ms ?? null });
   const fresh = (h: Hit): boolean => h.hit !== null && h.hit !== undefined && !mine.some((t) => sameSong(trackKeys(t), keys(h)));
@@ -53,7 +82,9 @@
 </script>
 
 <Load {load} waiting="Looking on the streaming services…">
-  {#snippet children(r)}
+  {#snippet children(first)}
+    {@const r = fuller?.words === q ? fuller.found : first}
+    {@const slow = late(r)}
     {@const songs = arranged(r.hits.filter(fresh), keys, choice)}
     {#if share === undefined}
       <FoundCards title="Albums" cards={cards(r.hits, "album")} row />
@@ -70,7 +101,8 @@
         {/if}
       {/each}
     </ul>
-    {#each r.providers.filter((p) => p.outcome !== "ok") as p (p.provider)}
+    {#if slow.length > 0}<p role="status">{waiting ? `Still asking ${named(slow)}…` : `${named(slow)} didn’t answer in time.`}</p>{/if}
+    {#each r.providers.filter((p) => p.outcome !== "ok" && p.outcome !== "late") as p (p.provider)}
       <p>{provider(p.provider)} didn’t answer: {p.message ?? p.outcome}</p>
     {/each}
   {/snippet}

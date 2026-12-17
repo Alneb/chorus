@@ -61,8 +61,20 @@
     scroll-snap-align: start;
   }
   @media (max-width: 720px) {
+    /* The note goes under the title; the button keeps to one line beside them. */
     h2 {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
       padding-inline: 18px;
+    }
+    h2 > :global(button) {
+      grid-area: 1 / 2 / 3;
+      white-space: nowrap;
+    }
+    small {
+      grid-row: 2;
+      margin: 0;
     }
     .shelf {
       grid-auto-columns: 140px;
