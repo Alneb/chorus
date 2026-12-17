@@ -1,5 +1,6 @@
 package org.chorus.android
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -27,6 +28,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.scale
 import kotlinx.coroutines.flow.MutableStateFlow
 import uniffi.chorus.Now
 import uniffi.chorus.State
@@ -73,6 +75,7 @@ class PlaybackService : Service() {
       startForeground(NOTIFICATION, notification)
     }
     awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "chorus:playback")
+    @Suppress("DEPRECATION") // Its successor isn't there before 29.
     val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
     wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(mode, "chorus:playback")
     ContextCompat.registerReceiver(this, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -145,6 +148,7 @@ class PlaybackService : Service() {
 
   // ---- what plays ----
 
+  @SuppressLint("NotificationPermission") // A media session's notification needs none.
   private fun show(now: Now) {
     route(now)
     val metadata = MediaMetadata.Builder()
@@ -220,7 +224,7 @@ class PlaybackService : Service() {
     val whole = BitmapFactory.decodeFile(path, options) ?: return null
     val edge = maxOf(whole.width, whole.height)
     val bitmap = if (edge <= COVER_EDGE) whole else
-      Bitmap.createScaledBitmap(whole, maxOf(1, whole.width * COVER_EDGE / edge), maxOf(1, whole.height * COVER_EDGE / edge), true)
+      whole.scale(maxOf(1, whole.width * COVER_EDGE / edge), maxOf(1, whole.height * COVER_EDGE / edge))
     drawn = path to bitmap
     return bitmap
   }

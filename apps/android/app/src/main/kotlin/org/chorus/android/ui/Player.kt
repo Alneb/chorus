@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -135,7 +136,7 @@ private fun Modifier.skips(shift: Animatable<Float, *>, next: () -> Unit, previo
 @Composable
 private fun position(heard: Heard): Long {
   val length = heard.player.song?.durationMs?.toLong() ?: 0
-  var now by remember { mutableStateOf(heard.position()) }
+  var now by remember { mutableLongStateOf(heard.position()) }
   LaunchedEffect(heard) {
     while (true) {
       now = heard.position()

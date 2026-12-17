@@ -1,5 +1,6 @@
 package org.chorus.android
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
@@ -33,6 +34,7 @@ class ChorusApp : Application(), SingletonImageLoader.Factory {
       .build()
 
   companion object {
+    @SuppressLint("StaticFieldLeak") // It holds the application, which lives as long.
     lateinit var model: Model
       private set
   }
