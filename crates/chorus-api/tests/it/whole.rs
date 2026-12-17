@@ -43,8 +43,8 @@ impl LyricsLookup for Words {
         LyricsSource::Lrclib
     }
 
-    async fn get(&self, _: &SongFacts) -> Result<Fetched, LookupError> {
-        Ok(Fetched::NotFound)
+    fn get(&self, _: &SongFacts) -> impl Future<Output = Result<Fetched, LookupError>> + Send {
+        std::future::ready(Ok(Fetched::NotFound))
     }
 }
 
