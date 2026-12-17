@@ -8,11 +8,11 @@ and is then used by the TUI and the rest of clients")._
 ## Summary
 - API operations: **219**
 - called by client-core: **180 of 219 (82 %)**
-- reached from the TUI (through client-core): **103 of 219 (47 %)** certain, at most 116 counting ambiguous names
+- reached from the TUI (through client-core): **104 of 219 (47 %)** certain, at most 116 counting ambiguous names
 - called by the web: **210 of 219 (96 %)**
-- client-core public functions the TUI reaches: **326 of 641 (51 %)** certain, at most 492
-- client code: client-core 21,100 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
-- ambiguous names (136: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- client-core public functions the TUI reaches: **333 of 649 (51 %)** certain, at most 498
+- client code: client-core 21,478 lines, chorus-tui 11,217 lines; TUI files that never touch the terminal: 9 (1,832 lines: lookup.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- ambiguous names (138: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -123,7 +123,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PATCH /api/library/recordings/{id}` | `edit_recording` | `Api::edit_recording` | — | yes |
 | `GET /api/library/recordings/{id}/copies` | `list_recording_copies` | `Api::shuffled`, `Api::recording`, `Api::recording_copies` | yes | yes |
 | `GET /api/library/recordings/{id}/lyrics` | `list_recording_lyrics` | `Api::shuffled`, `Api::recording`, `Api::recording_lyrics` | yes | yes |
-| `POST /api/library/recordings/{id}/lyrics/fetch` | `fetch_recording_lyrics` | `Api::fetch_recording_lyrics` | maybe | yes |
+| `POST /api/library/recordings/{id}/lyrics/fetch` | `fetch_recording_lyrics` | `Api::fetch_recording_lyrics` | yes | yes |
 | `POST /api/library/recordings/{id}/split` | `split_recording` | `Api::split_recording` | — | yes |
 | `GET /api/library/recordings/{id}/versions` | `list_recording_versions` | `Api::shuffled`, `Api::recording`, `Api::recording_versions` | yes | yes |
 | `GET /api/library/release-groups` | `list_release_groups` | `Api::shuffled`, `Api::release_groups`, `Api::release_groups_after` | maybe | yes |

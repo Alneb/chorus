@@ -57,7 +57,7 @@ pub enum Failure {
     #[error("{0} is not a valid server URL (use https://host[:port])")]
     BadUrl(String),
     /// The request never got an answer (DNS, connect, TLS, timeout, a cut connection).
-    #[error("could not reach the server: {0}")]
+    #[error("the server can't be reached: {}", plainly(.0))]
     Unreachable(#[source] reqwest::Error),
     /// The server is known to be out of reach: not asked ([`crate::line`]).
     #[error("{0}")]
@@ -73,6 +73,18 @@ pub enum Failure {
     /// A success whose body isn't what this client expects.
     #[error("unexpected answer from the server: {0}")]
     Decode(String),
+}
+
+/// What went wrong with a connection, in words for a person: reqwest's own name the whole address, which
+/// helps nobody and may carry a signature.
+pub(crate) fn plainly(e: &reqwest::Error) -> &'static str {
+    if e.is_timeout() {
+        "no answer in time"
+    } else if e.is_connect() || e.is_request() {
+        "no connection"
+    } else {
+        "the connection broke off"
+    }
 }
 
 /// What to do about a [`Failure`] (CLIENT-CORE.md, the admission table).

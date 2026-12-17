@@ -198,30 +198,27 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         .await
         .map_err(|source| SessionError::Mirror { path: path.clone(), source })?;
     let client = Client::new(api.clone(), mirror.clone());
-    let covers = Covers::new(api.clone(), path.parent().map_or_else(|| path.clone(), |d| d.join("covers")));
-    let lyrics = LyricsStore::new(api.clone(), path.parent().map_or_else(|| path.clone(), |d| d.join("lyrics")));
+    let kept = kept_beside(&path, &api, &mirror);
+    let (covers, lyrics) = (kept.covers.clone(), kept.lyrics.clone());
     prune(&covers);
     let outbox = Outbox::new(mirror.clone());
     outbox.spawn_flusher(api.clone());
     let plays = outbox.clone();
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let (backend, backend_events, audio, sound) = open_audio(opts.audio, &clock);
-    let (copy_choice, look_ups) = (player::CopyChoice::default(), LookUps::new());
-    let files = offline::Files::new(path.parent().map_or_else(|| path.clone(), |d| d.join("files")));
-    let server_source = ServerSource::with_choice(api.clone(), copy_choice.clone()).looking_up(look_ups.clone());
+    let copy_choice = player::CopyChoice::default();
+    let server_source = ServerSource::with_choice(api.clone(), copy_choice.clone()).looking_up(kept.look_ups.clone());
     info!(%audio, server = %account.server, %user, "session starting");
     let (player, snapshots, _actor) = player::spawn(PlayerParts {
         backend,
         backend_events,
-        source: Arc::new(LocalFirst::new(mirror.clone(), files.clone(), copy_choice.clone(), server_source)),
+        source: Arc::new(LocalFirst::new(mirror.clone(), kept.files.clone(), copy_choice.clone(), server_source)),
         sink: Arc::new(outbox),
         clock: clock.clone(),
         queue_remote: Some(Arc::new(api.clone())),
         pending: Some(Arc::new(mirror.clone())),
     });
     let sync_wake = Arc::new(Notify::new());
-    let offline_parts =
-        offline::Parts { api: api.clone(), mirror: mirror.clone(), files, covers: covers.clone(), look_ups };
     let (pushes, _) = broadcast::channel(PUSHES_KEPT);
     let (connect, connect_rx, connect_off) = if opts.connect {
         let (handle, view, _task) = connect::spawn(ConnectParts {
@@ -242,7 +239,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let (sync_tx, sync) = watch::channel(SyncView::default());
     tokio::spawn(sync_loop(client.clone(), player.clone(), snapshots.clone(), sync_wake.clone(), sync_tx));
     let feeds = offline::Feeds { snapshots: snapshots.clone(), sync: sync.clone() };
-    let offline = offline::spawn(offline_parts, feeds);
+    let offline = offline::spawn(kept, feeds);
     let (problems_tx, problems) = unbounded_channel();
     let commands = command_port(player.clone(), problems_tx);
     let session = Session {
@@ -267,6 +264,19 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         _watch: Arc::new(watch),
     };
     Ok((session, Streams { snapshots, connect: connect_rx, sync, problems, _connect_off: connect_off }))
+}
+
+/// What is kept on this device beside the mirror at `path`, each in a folder of its own.
+fn kept_beside(path: &Path, api: &Api, mirror: &Mirror) -> offline::Parts {
+    let folder = |name: &str| path.parent().unwrap_or(path).join(name);
+    offline::Parts {
+        api: api.clone(),
+        mirror: mirror.clone(),
+        files: offline::Files::new(folder("files")),
+        covers: Covers::new(api.clone(), folder("covers")),
+        lyrics: LyricsStore::new(api.clone(), folder("lyrics")),
+        look_ups: LookUps::new(),
+    }
 }
 
 /// Keep the cover cache within its budget, beside everything else.

@@ -7,6 +7,10 @@
 //!   a later scan's or provider's change is picked up the next time the song plays online.
 //!   Offline (the server unreachable), the cached answer is used; without one, the error is the
 //!   caller's to retry.
+//! * **Kept songs:** the offline worker brings the words of every song it keeps ([`LyricsStore::bring`]),
+//!   so they are here without the song having been opened.
+//! * **The app's page** asks through its bridge, which tells the store what the server said
+//!   ([`LyricsStore::heard`]) and answers from it without the server ([`LyricsStore::answer`]).
 //! * **Look now** (G-220): when the server has no synced version, `load` asks it once per song
 //!   per session to look the song up now (`POST …/lyrics/fetch`; the server's provider, never
 //!   the internet from here: the owner's rule, 2026-12-11), and answers the versions after it.
@@ -75,14 +79,80 @@ impl LyricsStore {
         match self.api.recording_lyrics(recording).await {
             Ok(list) => {
                 let list = self.look_now_if_unsynced(recording, list).await;
-                let json = serde_json::to_vec(&list).map_err(|e| LyricsError::Io(std::io::Error::other(e)))?;
-                write_atomically(&path, &json)?;
+                self.keep(recording, &list)?;
                 Ok(list)
             }
             Err(f @ (Failure::Unreachable(_) | Failure::Away(_))) => cached(&path)?.ok_or(LyricsError::Api(f)),
             Err(f) => Err(f.into()),
         }
     }
+
+    fn keep(&self, recording: RecordingUid, list: &LyricsList) -> std::io::Result<()> {
+        let json = serde_json::to_vec(list).map_err(std::io::Error::other)?;
+        write_atomically(&self.cached_path(recording), &json)
+    }
+
+    /// Have the recording's words here for later. Only a song without any is looked up now: this runs
+    /// for hundreds of songs at once.
+    pub(crate) async fn bring(&self, recording: RecordingUid) -> Result<(), LyricsError> {
+        let mut list = self.api.recording_lyrics(recording).await?;
+        if list.versions.is_empty() {
+            list = self.look_now_if_unsynced(recording, list).await;
+        }
+        Ok(self.keep(recording, &list)?)
+    }
+
+    /// Whether [`Self::bring`] has something to do: nothing is here, or "no words" was said a while ago.
+    pub(crate) fn lacks(&self, recording: RecordingUid) -> bool {
+        let path = self.cached_path(recording);
+        match cached(&path) {
+            Ok(Some(list)) if list.versions.is_empty() => std::fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .map_or(true, |at| at.elapsed().is_ok_and(|age| age > ASK_AGAIN)),
+            Ok(Some(_)) => false,
+            Ok(None) | Err(_) => true,
+        }
+    }
+
+    /// The server answered `path` with `body`: lyrics in it are kept.
+    pub fn heard(&self, path: &str, body: &[u8]) {
+        let Some((recording, looked_up)) = asked_for(path) else { return };
+        let list = if looked_up {
+            serde_json::from_slice::<LyricsFetchResult>(body).map(|r| r.lyrics)
+        } else {
+            serde_json::from_slice(body)
+        };
+        let kept = list.map_err(std::io::Error::other).and_then(|list| self.keep(recording, &list));
+        if let Err(e) = kept {
+            tracing::warn!(%recording, error = %e, "lyrics: couldn't be kept on this device");
+        }
+    }
+
+    /// Without the server: the answer to `path`, when it asks for lyrics that are here.
+    pub fn answer(&self, path: &str) -> Option<Vec<u8>> {
+        let (recording, _) = asked_for(path).filter(|(_, looked_up)| !looked_up)?;
+        serde_json::to_vec(&cached(&self.cached_path(recording)).ok()??).ok()
+    }
+}
+
+/// "No words" is asked again after this long: the server's own search goes on.
+const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+/// The recording whose lyrics `path` asks for, and whether it has them looked up now.
+fn asked_for(path: &str) -> Option<(RecordingUid, bool)> {
+    let path = path.split('?').next()?.trim_start_matches('/');
+    let (id, rest) = path.strip_prefix("api/library/recordings/")?.split_once('/')?;
+    let looked_up = match rest {
+        "lyrics" => false,
+        "lyrics/fetch" => true,
+        _ => return None,
+    };
+    Some((id.parse().ok()?, looked_up))
+}
+
+/// Whether `path` asks for a recording's lyrics.
+pub fn is_asked(path: &str) -> bool {
+    asked_for(path).is_some()
 }
 
 impl LyricsStore {
@@ -208,6 +278,38 @@ mod tests {
         assert!(needs_look(&list(vec![dto("just words")])), "plain only");
         assert!(!needs_look(&list(vec![dto("just words"), dto("[00:01.00] timed")])), "a synced one");
         assert!(!needs_look(&list(vec![dto("[au: instrumental]")])), "a verdict");
+    }
+
+    /// The app's page showed no words without a connection (owner, 2026-12-17): nothing kept them.
+    #[test]
+    fn what_the_page_was_told_is_there_without_the_server() {
+        let dir = tempfile::tempdir().unwrap();
+        let api = Api::new("http://127.0.0.1:9", "key".into()).unwrap();
+        let store = LyricsStore::new(api, dir.path().join("lyrics"));
+        let (one, two) = (RecordingUid::from_u128(1), RecordingUid::from_u128(2));
+        let at = |id: RecordingUid| format!("/api/library/recordings/{id}/lyrics");
+        let words = |id: RecordingUid, text: &str| {
+            let content = chorus_wire::lyrics::LyricsContent::from(&parse(text).lyrics.unwrap());
+            serde_json::json!({"recording": id, "versions": [{"id": "x", "kind": "original", "source": "file",
+                "language": null, "offset_ms": 0, "content": content}]})
+        };
+        let told = |body: &serde_json::Value| serde_json::to_vec(body).unwrap();
+        assert_eq!(store.answer(&at(one)), None, "never heard");
+        assert!(store.lacks(one));
+
+        store.heard(&at(one), &told(&words(one, "[00:01.00] timed")));
+        let found = serde_json::json!({"outcome": "found", "lyrics": words(two, "[00:02.00] looked up")});
+        store.heard(&format!("{}/fetch", at(two)), &told(&found));
+        for (id, said) in [(one, "timed"), (two, "looked up")] {
+            let body = store.answer(&at(id)).unwrap();
+            assert_eq!(serde_json::from_slice::<LyricsList>(&body).unwrap().recording, id);
+            assert!(String::from_utf8(body).unwrap().contains(said));
+            assert!(!store.lacks(id));
+            assert_eq!(store.answer(&format!("{}/fetch", at(id))), None, "nothing is looked up without the server");
+        }
+        store.heard(&at(one), b"<html>a login page</html>");
+        assert!(store.answer(&at(one)).is_some(), "what isn't lyrics changes nothing");
+        assert_eq!(store.answer(&format!("/api/library/recordings/{one}/copies")), None);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Where the player's audio comes from: a track turned into something the backend opens, and the
 //! parts of a stream that aren't music (G-256).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +12,7 @@ use chorus_wire::library::TrackDto;
 use tracing::warn;
 
 use super::BoxFuture;
-use crate::api::Api;
+use crate::api::{Api, Failure};
 use crate::audio::sound::{Place, TrackSound};
 use crate::audio::{Source, StreamUrl};
 use crate::lookup::{LookUps, PART};
@@ -46,6 +46,21 @@ pub trait TrackSource: Send + Sync + Debug {
     fn skips(&self, _track: TrackUid) -> BoxFuture<'static, Vec<SkipSegment>> {
         Box::pin(async { Vec::new() })
     }
+
+    /// While the server is away: the tracks that play without it. `None`: the server is there.
+    fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
+        Box::pin(async { None })
+    }
+}
+
+/// Why the server gave no stream, for the listener.
+async fn no_stream(api: &Api, e: Failure) -> String {
+    let why = match &e {
+        Failure::Away(why) => Some(*why),
+        Failure::Unreachable(_) => api.line().verdict().await,
+        _ => None,
+    };
+    why.map_or_else(|| e.to_string(), |why| format!("This song isn't on this device, and {why}."))
 }
 
 /// "Play this copy" [G-213]: the copy the next play of a track streams instead of the server's
@@ -98,7 +113,10 @@ impl TrackSource for ServerSource {
     fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
         let (api, chosen, look_ups) = (self.api.clone(), self.choice.take(track), self.look_ups.clone());
         Box::pin(async move {
-            let t = api.track(track).await.map_err(|e| e.to_string())?;
+            let t = match api.track(track).await {
+                Ok(t) => t,
+                Err(e) => return Err(no_stream(&api, e).await),
+            };
             let duration = t.duration_ms.map(DurationMs);
             let sound = sound_of(&t);
             // A chosen copy's own signed URL, from its recording's copy list (signed now). A
@@ -126,6 +144,11 @@ impl TrackSource for ServerSource {
             };
             Ok(Playable { source: Source::Url(source), streamed, duration, sound })
         })
+    }
+
+    fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
+        let away = self.api.line().away().is_some();
+        Box::pin(async move { away.then(HashSet::new) })
     }
 
     fn skips(&self, track: TrackUid) -> BoxFuture<'static, Vec<SkipSegment>> {

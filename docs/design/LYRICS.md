@@ -261,7 +261,9 @@ title, album, duration → `Found(texts) | Instrumental | NotFound`, errors clas
 - **client-core:** `Api::recording_lyrics` is an **online** read (CLIENT-CORE's offline plan
   table); `lyrics::LyricsStore` (on `Session` as `lyrics`) writes each answer to
   `<mirror dir>/lyrics/<recording>.json` and answers from it when the server can't be reached,
-  so a song heard online shows its lyrics offline later. The files are a few kilobytes each
+  so a song heard online shows its lyrics offline later. The words of every song kept on the device are
+  fetched with it (`bring`), also of songs kept before 0.0.10; the app's page reads and fills the same store
+  through its bridge. The files are a few kilobytes each
   (the whole library is about 10 MB), so there is no budget or pruning yet.
   `chorus_client_core::lyrics::current_line(&Lyrics, offset, position)` is the pure "which line
   now" function (the domain's binary search plus the version's offset and a 200 ms lead, tuna's

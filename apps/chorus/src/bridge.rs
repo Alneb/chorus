@@ -19,6 +19,7 @@ use std::time::Duration;
 use chorus_client_core::api::{Failure, RawAnswer};
 use chorus_client_core::flat;
 use chorus_client_core::line;
+use chorus_client_core::lyrics;
 use chorus_client_core::reads::{self, ReadError};
 use chorus_client_core::writes::Op;
 use chorus_wire::batch::Batch;
@@ -57,7 +58,12 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
         // A proxy in front answering for a server that is down counts as no answer; the server's
         // own 502 (its `{"error": …}`, e.g. a provider that failed) is an answer.
         Ok(a) if read && nobody_there(&a) => offline(&core, &path).await,
-        Ok(answer) => answer,
+        Ok(answer) => {
+            if answer.status.is_success() {
+                core.session.lyrics.heard(&path, &answer.body);
+            }
+            answer
+        }
         Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
             tracing::debug!(%path, error = %e, "the server can't be reached");
             if read { offline(&core, &path).await } else { unreachable() }
@@ -111,11 +117,11 @@ async fn within_grace(
 
 /// Whether the mirror's copy of `path` may be shown for the server's: one thing of the library, or
 /// the album list. Not the marks and playlists, which would show an edit made a moment ago undone,
-/// nor the artist list, whose pictures the mirror doesn't have.
+/// nor the artist list, whose pictures the mirror doesn't have, nor lyrics, which may have been corrected.
 fn stays(path: &str) -> bool {
     let path = path.split('?').next().unwrap_or(path).trim_start_matches('/');
     let Some(rest) = path.strip_prefix("api/library/") else { return false };
-    rest == "albums" || rest.contains('/')
+    rest == "albums" || (rest.contains('/') && !lyrics::is_asked(path))
 }
 
 /// The mirror's answer, when it holds what `path` asks for.
@@ -219,6 +225,12 @@ fn nobody_there(answer: &RawAnswer) -> bool {
 
 /// Without the server: the mirror answers what it holds, as the server would.
 async fn offline(core: &Core, path: &str) -> RawAnswer {
+    if lyrics::is_asked(path) {
+        return match core.session.lyrics.answer(path) {
+            Some(body) => RawAnswer { status: StatusCode::OK, content_type: Some("application/json".into()), body },
+            None => refusal(StatusCode::SERVICE_UNAVAILABLE, "The words of this song aren't on this device yet."),
+        };
+    }
     let mirror = core.session.client.reads();
     let answer = match reads::answer(mirror, path).await {
         Some(answer) => Some(answer),
@@ -285,6 +297,7 @@ mod tests {
         assert!(stays("/api/library/albums?order=newest"));
         assert!(!stays("/api/library/artists?limit=50"));
         assert!(!stays("/api/likes"));
+        assert!(!stays("/api/library/recordings/00000000-0000-4000-8000-000000000001/lyrics"));
         assert!(!stays("/api/playlists/x"));
     }
 

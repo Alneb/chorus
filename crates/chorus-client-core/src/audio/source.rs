@@ -93,7 +93,8 @@ impl HttpSource {
             Some(part) => format!("bytes={from}-{}", from.saturating_add(part).saturating_sub(1)),
             None => format!("bytes={from}-"),
         };
-        let resp = self.client.get(&self.url).header(RANGE, range).send().map_err(io::Error::other)?;
+        let sent = self.client.get(&self.url).header(RANGE, range).send();
+        let resp = sent.map_err(|e| io::Error::other(crate::api::plainly(&e)))?;
         let status = resp.status();
         // A whole file where its middle was asked for would be read as that middle.
         let there = if from == 0 { status.is_success() } else { status == StatusCode::PARTIAL_CONTENT };

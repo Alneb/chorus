@@ -16,7 +16,7 @@
 //! changed under it (a remote tapped a row). Chorus Connect drives the rest through ordinary
 //! commands (see [`crate::connect`]).
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fmt::Debug;
 use std::future::Future;
 use std::pin::Pin;
@@ -52,6 +52,8 @@ pub use source::{CopyChoice, Playable, ServerSource, TrackSource};
 pub const RESTART_AFTER: Position = Position(3_000);
 /// While playing, a snapshot is republished this often so the UI's extrapolation stays honest.
 const TICK: Duration = Duration::from_secs(1);
+/// The listener is told after this many ticks in a row couldn't store a play (each waits some seconds).
+const TELL_AFTER: u32 = 10;
 /// How often a track with parts to skip is looked at: at most this much of one is heard.
 const SKIP_TICK: Duration = Duration::from_millis(250);
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -227,6 +229,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         source: parts.source,
         sink: parts.sink,
         unstored: VecDeque::new(),
+        refusals: 0,
         clock: parts.clock,
         current: None,
         preload: None,
@@ -314,6 +317,8 @@ struct Actor {
     sink: Arc<dyn EventSink>,
     /// Play events the sink hasn't taken yet, oldest first.
     unstored: VecDeque<PlayEventRecord>,
+    /// How many ticks in a row couldn't store them.
+    refusals: u32,
     clock: Arc<dyn Clock>,
     current: Option<Current>,
     preload: Option<Preload>,
@@ -364,7 +369,7 @@ impl Actor {
                     self.publish();
                 }
                 Some((load, found)) = resolved.recv() => {
-                    self.found(load, found);
+                    self.found(load, found).await;
                     self.publish();
                 }
                 Some(msg) = queue_answers.recv() => {
@@ -515,14 +520,19 @@ impl Actor {
         Ok(())
     }
 
-    /// A tick's second try at the events left over; only when that fails too is the listener told.
+    /// A tick's next try at the events left over; the listener is told when they keep failing.
     async fn store_left_over(&mut self) {
         if self.unstored.is_empty() {
+            self.refusals = 0;
             return;
         }
         if let Err(e) = self.store_events().await {
+            self.refusals += 1;
             warn!(error = %e, waiting = self.unstored.len(), "player: play events still can't be stored");
-            self.error = Some(format!("a play event could not be stored yet: {e}"));
+            // Nothing is lost while the app runs, and there is nothing the listener could do sooner.
+            if self.refusals == TELL_AFTER {
+                self.error = Some("What you play can't be saved on this device. Is its storage full?".into());
+            }
         }
     }
 
@@ -624,9 +634,9 @@ impl Actor {
         });
     }
 
-    fn found(&mut self, load: LoadId, found: Found) {
+    async fn found(&mut self, load: LoadId, found: Found) {
         match found {
-            Found::Source(res) => self.resolved(load, res),
+            Found::Source(res) => self.resolved(load, res).await,
             Found::Skips(segments) => self.skips_found(load, segments),
         }
     }
@@ -657,7 +667,35 @@ impl Actor {
         self.emit(PlayEventKind::Seeked { from, to }).await;
     }
 
-    fn resolved(&mut self, load: LoadId, res: Result<Playable, String>) {
+    /// `entry` can't be played ([`Self::error`] is for `why`). Without the server the music goes on with
+    /// the next song that is on this device; otherwise, or when none is, it stops.
+    async fn cannot_play(&mut self, entry: EntryId, play: bool, why: String) {
+        let kept = self.source.kept_while_away().await;
+        let next = kept.as_ref().filter(|_| play).and_then(|kept| self.next_of(entry, kept));
+        if let Some(next) = next {
+            self.start(next, true, EndReason::Error).await;
+            self.error = Some("Without the server, only the songs on this device play.".into());
+            return;
+        }
+        self.halt(EndReason::Error).await;
+        self.transport = Transport::Stopped;
+        // Nobody pressed play: a song that waits paused is no news.
+        self.error = (play || kept.is_none()).then_some(why);
+    }
+
+    /// The first entry after `entry` whose track is one of `these`.
+    fn next_of(&self, entry: EntryId, these: &HashSet<TrackUid>) -> Option<EntryId> {
+        let mut at = entry;
+        for _ in 1..self.queue.entries().len() {
+            at = self.after(at, false)?;
+            if self.track_of(at).is_some_and(|t| these.contains(&t)) {
+                return Some(at);
+            }
+        }
+        None
+    }
+
+    async fn resolved(&mut self, load: LoadId, res: Result<Playable, String>) {
         if let Some(cur) = self.current.as_mut().filter(|c| c.load == load && !c.loaded) {
             match res {
                 Ok(found) => {
@@ -675,9 +713,8 @@ impl Actor {
                 }
                 Err(e) => {
                     warn!(error = %e, "player: the track can't be played");
-                    self.error = Some(e);
-                    self.current = None;
-                    self.transport = Transport::Stopped;
+                    let (entry, play) = (cur.entry, cur.want_play);
+                    self.cannot_play(entry, play, e).await;
                 }
             }
         } else if let Some(p) = self.preload.as_mut().filter(|p| p.load == load) {
@@ -768,9 +805,9 @@ impl Actor {
             }
             BackendEvent::Failed { load, at, error } if Some(load) == current => {
                 self.end_play_at(at, EndReason::Error).await;
-                self.error = Some(error);
-                self.halt(EndReason::Error).await;
-                self.transport = Transport::Stopped;
+                if let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) {
+                    self.cannot_play(entry, play, error).await;
+                }
             }
             BackendEvent::Failed { load, .. } if self.preload.as_ref().is_some_and(|p| p.load == load) => {
                 self.preload = None;

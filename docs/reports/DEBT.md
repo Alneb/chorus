@@ -323,7 +323,7 @@ None.
 
 - `crates/chorus-store/src/playlist.rs 1604 lines, 3 big groups, z = 6.4`
 - `crates/chorus-store/src/scrobble.rs 1587 lines, 3 big groups, z = 4.2`
-- `crates/chorus-client-core/src/api.rs 928 lines, 4 big groups, z = 3.1`
+- `crates/chorus-client-core/src/api.rs 940 lines, 4 big groups, z = 2.5`
 - `crates/chorus-client-core/src/audio/engine.rs 759 lines, 3 big groups, z = 9.2`
 - `crates/chorus-client-core/src/connect.rs 730 lines, 4 big groups, z = 4.5`
 - `crates/chorus-providers/src/stream/guard.rs 719 lines, 2 big groups, z = 2.7`
@@ -396,7 +396,7 @@ None.
 - `crates/chorus-services/src/playlist_files/jspf.rs:144-152 = crates/chorus-services/src/playlist_files/xspf.rs:57-65 (9 lines)`
 - `crates/chorus-services/src/scrobble/links.rs:111-119 = crates/chorus-services/src/scrobble/links.rs:138-146 (9 lines)`
 - `crates/chorus-api/src/sinks.rs:192-199 = crates/chorus-api/src/sinks.rs:208-215 (8 lines)`
-- `crates/chorus-client-core/src/mirror.rs:23-30 = crates/chorus-client-core/src/reads.rs:16-23 (8 lines)`
+- `crates/chorus-client-core/src/mirror.rs:24-31 = crates/chorus-client-core/src/reads.rs:16-23 (8 lines)`
 - `crates/chorus-services/src/scanner.rs:249-256 = crates/chorus-services/src/scanner.rs:418-424 (8 lines)`
 - `crates/chorus-store/src/browse.rs:330-337 = crates/chorus-store/src/browse.rs:379-386 (8 lines)`
 - `crates/chorus-store/src/browse.rs:479-486 = crates/chorus-store/src/browse.rs:508-515 (8 lines)`
@@ -480,8 +480,8 @@ None.
 - `sound::equaliser_label crates/chorus-client-core/src/audio/sound.rs:127`
 - `sound::step_crossfade crates/chorus-client-core/src/audio/sound.rs:133`
 - `PlaylistPage::play_from crates/chorus-client-core/src/explore.rs:346`
-- `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:160`
-- `SyncEngine::with_list_page crates/chorus-client-core/src/sync.rs:353`
+- `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:162`
+- `SyncEngine::with_list_page crates/chorus-client-core/src/sync.rs:356`
 - `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
 - `Line::word_at crates/chorus-domain/src/lyrics.rs:223`
@@ -557,13 +557,13 @@ None.
 - `views::server_setting crates/chorus-tui/src/ui/views.rs:510 (CCN 26)`
 - `sync::sync_change crates/chorus-api/src/sync.rs:166 (CCN 24)`
 - `Transcoder::open crates/chorus-services/src/transcode.rs:290 (CCN 24)`
-- `Actor::command crates/chorus-client-core/src/player.rs:788 (CCN 23)`
+- `Actor::command crates/chorus-client-core/src/player.rs:825 (CCN 23)`
 - `rawtags::read_raw crates/chorus-services/src/rawtags.rs:139 (CCN 23)`
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:122 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`
 - `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:290 (CCN 21)`
 - `journal::kind_phrase crates/chorus-client-core/src/journal.rs:157 (CCN 20)`
-- `sync::fetch crates/chorus-client-core/src/sync.rs:238 (CCN 20)`
+- `sync::fetch crates/chorus-client-core/src/sync.rs:240 (CCN 20)`
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:202 (CCN 20)`
 - `Scanner::object crates/chorus-providers/src/import/json_stream.rs:214 (CCN 20)`
 - `Edit::label crates/chorus-store/src/edit.rs:116 (CCN 20)`
@@ -583,9 +583,9 @@ None.
 - `ApiError::into_response crates/chorus-api/src/lib.rs:523 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:145 (CCN 16)`
 - `Actor::queue_msg crates/chorus-client-core/src/player/edits.rs:49 (CCN 16)`
-- `session::sync_loop crates/chorus-client-core/src/session.rs:360 (CCN 16)`
-- `sync::plan crates/chorus-client-core/src/sync.rs:178 (CCN 16)`
-- `SyncEngine::refetch crates/chorus-client-core/src/sync.rs:460 (CCN 16)`
+- `session::sync_loop crates/chorus-client-core/src/session.rs:370 (CCN 16)`
+- `sync::plan crates/chorus-client-core/src/sync.rs:180 (CCN 16)`
+- `SyncEngine::refetch crates/chorus-client-core/src/sync.rs:478 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:846 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`

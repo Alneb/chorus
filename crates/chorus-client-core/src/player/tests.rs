@@ -29,10 +29,11 @@ impl EventSink for VecSink {
     }
 }
 
-/// Track n plays from `t<n>`; track 99 can't be played. Track 50 streams: a minute long, with a
+/// Track n plays from `t<n>`; track 99 can't be played. Tracks 80 to 89 need the server, which is away for
+/// them; of the rest, 1 to 9 are on this device. Track 50 streams: a minute long, with a
 /// 10 s intro and talk from 0:40 to its end.
 #[derive(Debug)]
-struct Urls;
+struct Urls(/** Whether the server is away. */ bool);
 
 impl TrackSource for Urls {
     fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
@@ -44,8 +45,19 @@ impl TrackSource for Urls {
             duration: streamed.then_some(DurationMs(60_000)),
             sound: crate::audio::sound::TrackSound::default(),
         };
-        let r = if n == 99 { Err("no such file".to_owned()) } else { Ok(found) };
+        let r = if (80..90).contains(&n) {
+            Err("not on this device".to_owned())
+        } else if n == 99 {
+            Err("no such file".to_owned())
+        } else {
+            Ok(found)
+        };
         Box::pin(async move { r })
+    }
+
+    fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
+        let away = self.0;
+        Box::pin(async move { away.then(|| (1..10).map(tid).collect()) })
     }
 
     fn skips(&self, track: TrackUid) -> BoxFuture<'static, Vec<SkipSegment>> {
@@ -64,13 +76,17 @@ struct Rig {
 }
 
 fn rig() -> Rig {
+    rig_at(false)
+}
+
+fn rig_at(away: bool) -> Rig {
     let clock = ManualClock::new(T0);
     let (backend, ctl, events) = fake(Arc::new(clock.clone()));
     let sink = Arc::new(VecSink::default());
     let (player, snaps, _task) = spawn(PlayerParts {
         backend: Box::new(backend),
         backend_events: events,
-        source: Arc::new(Urls),
+        source: Arc::new(Urls(away)),
         sink: sink.clone(),
         clock: Arc::new(clock.clone()),
         queue_remote: None,
@@ -171,6 +187,27 @@ async fn a_queue_plays_through_gaplessly_and_each_track_is_one_play() {
     );
     assert_eq!(r.plays().len(), 2);
     assert_eq!(r.ctl.loaded(), None, "the backend was stopped");
+}
+
+/// Without a connection the player stopped at the first song that wasn't on the phone (owner, 2026-12-17).
+#[tokio::test]
+async fn without_the_server_the_next_song_that_is_here_plays() {
+    let mut r = rig_at(true);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 80, 81, 2, 82]), start: 0 })).await;
+    r.playing(1).await;
+    r.send(Command::Next).await;
+    r.playing(2).await;
+    assert!(r.snaps.borrow().error.as_deref().unwrap().contains("on this device"));
+
+    r.send(Command::Next).await;
+    let s = r.until("the end", |s| s.transport == Transport::Stopped).await;
+    assert_eq!(s.error.as_deref(), Some("not on this device"), "none is left");
+
+    // With the server there the song itself is at fault, and nothing is passed over.
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[80, 1]), start: 0 })).await;
+    let s = r.until("the stop", |s| s.transport == Transport::Stopped).await;
+    assert_eq!((s.queue.current_track(), s.error.as_deref()), (Some(tid(80)), Some("not on this device")));
 }
 
 /// "a play event could not be stored: database is locked" (owner, 2026-12-17): the event was dropped.
@@ -474,7 +511,7 @@ fn rig_remote(remote: Arc<dyn QueueRemote>, pending: Option<Arc<Kept>>) -> Rig {
     let (player, snaps, _task) = spawn(PlayerParts {
         backend: Box::new(backend),
         backend_events: events,
-        source: Arc::new(Urls),
+        source: Arc::new(Urls(false)),
         sink: sink.clone(),
         clock: Arc::new(clock.clone()),
         queue_remote: Some(remote),

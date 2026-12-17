@@ -8,6 +8,7 @@
 //!   keeps what was played, within a byte budget, least recently played out first.
 //! * Files live only in `<mirror dir>/files/`, named `<track>.audio`: chorus never writes
 //!   anywhere else on a client. The audio format is read from the bytes.
+//! * The words and the cover of each kept song are kept with it.
 //! * [`LocalFirst`] makes the player prefer a local file; nothing else in the player knows.
 //!
 //! One task owns the downloads ([`worker`]); a UI reads [`OfflineView`] and calls [`Offline`].
@@ -31,6 +32,7 @@ use crate::audio::sound::TrackSound;
 use crate::cover::Covers;
 use crate::library::Library;
 use crate::lookup::LookUps;
+use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
 use crate::player::{BoxFuture, CopyChoice, Playable, TrackSource};
 
@@ -329,6 +331,18 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
         })
     }
 
+    fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
+        let (mirror, server) = (self.mirror.clone(), self.server.clone());
+        Box::pin(async move {
+            server.kept_while_away().await?;
+            let files = mirror.offline_files().await.unwrap_or_else(|e| {
+                warn!(error = %e, "offline: can't read what is kept here");
+                Vec::new()
+            });
+            Some(files.into_iter().map(|f| f.track).collect())
+        })
+    }
+
     fn skips(&self, track: TrackUid) -> BoxFuture<'static, Vec<SkipSegment>> {
         let (mirror, files, server) = (self.mirror.clone(), self.files.clone(), self.server.clone());
         Box::pin(async move {
@@ -347,6 +361,7 @@ pub(crate) struct Parts {
     pub mirror: Mirror,
     pub files: Files,
     pub covers: Covers,
+    pub lyrics: LyricsStore,
     pub look_ups: LookUps,
 }
 

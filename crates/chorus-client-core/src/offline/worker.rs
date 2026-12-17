@@ -21,6 +21,7 @@ use super::{AHEAD, Kept, Offline, OfflineFile, OfflineView, Parts, Pin};
 use crate::api::Admission;
 use crate::cover::Of;
 use crate::library::Library;
+use crate::line::Reach;
 use crate::player::Snapshot;
 use crate::session::SyncView;
 
@@ -69,6 +70,8 @@ pub(crate) fn spawn(parts: Parts, feeds: Feeds) -> Offline {
             pins: Vec::new(),
             wanted: Vec::new(),
             covers: None,
+            words: None,
+            looked: false,
             ahead: Vec::new(),
             skipped: HashSet::new(),
             paused: None,
@@ -93,6 +96,10 @@ struct Worker {
     wanted: Vec<TrackUid>,
     /// Fetching the covers of what the pins keep.
     covers: Option<tokio::task::JoinHandle<()>>,
+    /// Fetching the words of what is here.
+    words: Option<tokio::task::JoinHandle<()>>,
+    /// The words of what earlier runs kept were asked for.
+    looked: bool,
     /// The smart cache's next songs (empty while it is off).
     ahead: Vec<TrackUid>,
     skipped: HashSet<TrackUid>,
@@ -178,12 +185,14 @@ impl Worker {
             let pins = self.parts.mirror.pins().await?;
             let settings = self.parts.mirror.offline_settings().await?;
             (self.pins, self.wanted) = (Vec::new(), Vec::new());
-            if !pins.is_empty() {
+            let first = !std::mem::replace(&mut self.looked, true);
+            if !pins.is_empty() || (first && !self.here.is_empty()) {
                 let lib = Library::load(&self.parts.mirror).await?;
                 self.pins = pins.iter().map(|p| (*p, p.title(&lib), p.tracks(&lib))).collect();
                 let mut seen = HashSet::new();
                 self.wanted = self.pins.iter().flat_map(|p| &p.2).filter(|t| seen.insert(**t)).copied().collect();
                 self.keep_covers(&lib);
+                self.keep_words(&lib);
             }
             self.view.send_modify(|v| (v.pins, v.settings) = (pins, settings));
         }
@@ -228,6 +237,30 @@ impl Worker {
             }
         });
         if let Some(old) = self.covers.replace(task) {
+            old.abort();
+        }
+    }
+
+    /// Fetch the words of the songs here that lack them, one at a time, waiting for the server while it is
+    /// away. A song downloaded from now on brings its own ([`download`]); these came before that.
+    fn keep_words(&mut self, lib: &Library) {
+        let (lyrics, line) = (self.parts.lyrics.clone(), self.parts.api.line().clone());
+        let songs: BTreeSet<_> = self.here.keys().filter_map(|t| Some(lib.track(*t)?.recording)).collect();
+        let task = tokio::spawn(async move {
+            for recording in songs {
+                if !lyrics.lacks(recording) {
+                    continue;
+                }
+                let mut reach = line.reach();
+                if reach.wait_for(|r| !matches!(r, Reach::Away(_))).await.is_err() {
+                    return;
+                }
+                if let Err(e) = lyrics.bring(recording).await {
+                    debug!(%recording, error = %e, "offline: no words now");
+                }
+            }
+        });
+        if let Some(old) = self.words.replace(task) {
             old.abort();
         }
     }
@@ -377,5 +410,14 @@ async fn download(
     if let Err(e) = parts.covers.file(Of::Edition(t.album_id)).await {
         debug!(%track, error = %e, "offline: no cover now");
     }
+    // Nor does it wait for its words: the server may have to look for them.
+    let lyrics = parts.lyrics.clone();
+    tokio::spawn(async move {
+        if lyrics.lacks(t.recording)
+            && let Err(e) = lyrics.bring(t.recording).await
+        {
+            debug!(%track, error = %e, "offline: no words now");
+        }
+    });
     Ok(OfflineFile { track, bytes, quality, pinned, duration_ms: t.duration_ms, skips, sound, used_at: 0 })
 }

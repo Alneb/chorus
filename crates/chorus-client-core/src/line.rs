@@ -33,6 +33,8 @@ const QUIET: Duration = Duration::from_secs(3);
 const PROBE: Duration = Duration::from_secs(6);
 /// A connection that just broke may be a change of networks: asked twice before the server is away.
 const SECOND_LOOK: Duration = Duration::from_secs(1);
+/// How long a request that got no answer waits to learn whether the server is away.
+const VERDICT: Duration = Duration::from_secs(3);
 /// While away the server is asked again after this, longer each time.
 const AGAIN_FIRST: Duration = Duration::from_secs(2);
 const AGAIN_MOST: Duration = Duration::from_secs(30);
@@ -142,6 +144,13 @@ impl Line {
 
     pub fn reach(&self) -> watch::Receiver<Reach> {
         self.0.reach.subscribe()
+    }
+
+    /// A request just got no answer: whether the server is away, known within a moment.
+    pub(crate) async fn verdict(&self) -> Option<Why> {
+        let mut reach = self.reach();
+        let _ = tokio::time::timeout(VERDICT, reach.wait_for(|r| matches!(r, Reach::Away(_)))).await;
+        self.away()
     }
 
     pub fn away(&self) -> Option<Why> {
