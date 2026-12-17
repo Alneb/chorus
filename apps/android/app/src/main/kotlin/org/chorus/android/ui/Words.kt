@@ -1,10 +1,10 @@
 package org.chorus.android.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -27,8 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +99,25 @@ private fun Instead(text: String) {
   Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) { Text(text, color = LocalColours.current.soft) }
 }
 
+/**
+ * A tap on a row of `list`, also while it glides to the line being sung: the list takes such a touch for
+ * "stop" and its rows never hear of it.
+ */
+private fun Modifier.taps(list: LazyListState, tap: (Int) -> Unit): Modifier = pointerInput(list) {
+  awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    while (true) {
+      val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+      val moved = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+      if (moved || change.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis) break
+      if (change.pressed) continue
+      val y = change.position.y + list.layoutInfo.viewportStartOffset
+      list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.let { tap(it.index) }
+      break
+    }
+  }
+}
+
 @Composable
 private fun Lines(heard: Heard, lines: List<Sung>) {
   val core = LocalModel.current.core
@@ -122,15 +144,17 @@ private fun Lines(heard: Heard, lines: List<Sung>) {
   LaunchedEffect(on, held) {
     if (on >= 0 && !held) list.animateScrollToItem(on, -list.layoutInfo.viewportSize.height / 3)
   }
-  LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = 16.dp, bottom = 160.dp)) {
+  LazyColumn(Modifier.fillMaxSize().taps(list) { i -> lines.getOrNull(i)?.seekMs?.let(core::seek) }, list, PaddingValues(top = 16.dp, bottom = 160.dp)) {
     itemsIndexed(lines) { i, line ->
       val to = line.seekMs
       Text(
         line.text.ifEmpty { if (timed) "♪" else "" },
         Modifier
           .fillMaxWidth()
-          .then(if (to == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Play from here") { core.seek(to) })
-          .semantics { if (timed) selected = i == on }
+          .semantics {
+            if (timed) selected = i == on
+            if (to != null) onClick("Play from here") { core.seek(to); true }
+          }
           .padding(horizontal = 24.dp, vertical = if (timed) 9.dp else 3.dp),
         style = if (timed) Type.heading.copy(fontSize = 24.sp, lineHeight = 30.sp) else Type.text.copy(fontSize = 18.sp, lineHeight = 26.sp),
         color = if (!timed || i == on) colours.ink else colours.rest,

@@ -36,7 +36,7 @@ const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
 pub enum LoginError {
     #[error("{0} is not a valid server URL (use https://host[:port])")]
     BadUrl(String),
-    #[error("HTTP: {0}")]
+    #[error("the server can't be reached: {}", crate::api::plainly(.0))]
     Http(#[from] reqwest::Error),
     #[error("the server answered {status}: {message}")]
     Refused { status: StatusCode, message: String },
