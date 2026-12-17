@@ -127,7 +127,7 @@ impl DecodeFailure for Failure {
     fn decode_failure(&self) -> Option<String> {
         match self {
             Self::Decode(why) => Some(why.clone()),
-            Self::BadUrl(_) | Self::Unreachable(_) | Self::Status { .. } => None,
+            Self::BadUrl(_) | Self::Unreachable(_) | Self::Away(_) | Self::Status { .. } => None,
         }
     }
 }

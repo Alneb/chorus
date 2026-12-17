@@ -12,9 +12,13 @@
 use std::time::Duration;
 
 mod admin;
+mod bytes;
 mod songs;
 
+pub use bytes::RawAnswer;
+
 use crate::gate::Gate;
+use crate::line::{Line, Watch, Why};
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
 use chorus_domain::id::{
     ArtistUid, DeviceUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, ScrobbleAccountUid, TrackUid,
@@ -47,11 +51,6 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use thiserror::Error;
 
-/// Requests that take longer are treated as unreachable (and retried later).
-const TIMEOUT: Duration = Duration::from_secs(30);
-/// A download's ceiling (an hour-long lossless mix over a thin connection).
-const LONG: Duration = Duration::from_secs(6 * 3600);
-
 /// Why a request failed.
 #[derive(Debug, Error)]
 pub enum Failure {
@@ -60,6 +59,9 @@ pub enum Failure {
     /// The request never got an answer (DNS, connect, TLS, timeout, a cut connection).
     #[error("could not reach the server: {0}")]
     Unreachable(#[source] reqwest::Error),
+    /// The server is known to be out of reach: not asked ([`crate::line`]).
+    #[error("{0}")]
+    Away(Why),
     /// The server answered with an error status (its `{"error": …}` message, or the body).
     #[error("the server answered {status}: {message}")]
     Status {
@@ -91,7 +93,7 @@ impl Failure {
             Self::BadUrl(_) => Admission::Refused,
             // A decode failure is retried too: only safe because every request this client
             // retries is idempotent (play events are keyed by (play, seq); sync is read-only).
-            Self::Unreachable(_) | Self::Decode(_) => Admission::Retry,
+            Self::Unreachable(_) | Self::Away(_) | Self::Decode(_) => Admission::Retry,
             Self::Status { status, .. } => match status.as_u16() {
                 401 | 403 => Admission::HoldForCredentials,
                 408 | 429 | 500..=599 => Admission::Retry,
@@ -112,24 +114,12 @@ impl Failure {
     }
 }
 
-/// What [`Api::raw`] got back.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RawAnswer {
-    pub status: StatusCode,
-    pub content_type: Option<String>,
-    pub body: Vec<u8>,
-}
-
-/// A request body this big (an upload) gets the long timeout.
-const RAW_LONG_ABOVE: usize = 1 << 20;
-
 /// A logged-in connection to one chorus server (a device API key).
 #[derive(Debug, Clone)]
 pub struct Api {
     base: Url,
-    http: reqwest::Client,
+    line: Line,
     key: std::sync::Arc<Secret<String>>,
-    gate: Option<Gate>,
 }
 
 /// `?before=…&limit=…`, with only what is given.
@@ -154,20 +144,24 @@ impl Api {
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
         }
-        let http = reqwest::Client::builder()
-            .timeout(TIMEOUT)
-            .connect_timeout(Duration::from_secs(10))
-            .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
-            .default_headers(Gate::headers(gate.as_ref()))
-            .build()
-            .map_err(Failure::Unreachable)?;
-        Ok(Self { base, http, key: std::sync::Arc::new(Secret::new(key)), gate })
+        let line = Line::new(gate).map_err(Failure::Unreachable)?;
+        Ok(Self { base, line, key: std::sync::Arc::new(Secret::new(key)) })
     }
 
     /// The login gate's header, for connections not made through this client (the event
     /// socket, the audio engine's streams).
     pub fn gate(&self) -> Option<&Gate> {
-        self.gate.as_ref()
+        self.line.gate()
+    }
+
+    /// The connections, and whether the server can be reached.
+    pub fn line(&self) -> &Line {
+        &self.line
+    }
+
+    /// Find out about every doubt whether the server can be reached, while the guard lives.
+    pub fn watch(&self) -> Result<Watch, Failure> {
+        self.line.watch(&self.base)
     }
 
     pub fn server(&self) -> &Url {
@@ -210,7 +204,7 @@ impl Api {
         url: Url,
         body: Option<&B>,
     ) -> Result<Vec<u8>, Failure> {
-        let mut req = self.http.request(method, url).bearer_auth(self.key.expose());
+        let mut req = self.line.client().request(method, url).bearer_auth(self.key.expose());
         if let Some(b) = body {
             req = req.json(b);
         }
@@ -254,68 +248,7 @@ impl Api {
     }
 
     async fn request(&self, req: reqwest::RequestBuilder) -> Result<(StatusCode, HeaderMap, Vec<u8>), Failure> {
-        let resp = req.send().await.map_err(Failure::Unreachable)?;
-        let (status, headers) = (resp.status(), resp.headers().clone());
-        Ok((status, headers, resp.bytes().await.map_err(Failure::Unreachable)?.to_vec()))
-    }
-
-    /// One request as a UI built it (the app's bridge, docs/design/APP.md §3): the server's
-    /// answer whatever its status. Only a request that got no answer is an error, and a path
-    /// that leads to another host (`https://elsewhere/…`) is refused before the key is sent.
-    pub async fn raw(
-        &self,
-        method: Method,
-        path_and_query: &str,
-        content_type: Option<&str>,
-        body: Vec<u8>,
-    ) -> Result<RawAnswer, Failure> {
-        let url = self.at(path_and_query)?;
-        if url.origin() != self.base.origin() {
-            return Err(Failure::BadUrl(path_and_query.to_owned()));
-        }
-        let mut req = self.http.request(method, url).bearer_auth(self.key.expose());
-        if let Some(ct) = content_type {
-            req = req.header(reqwest::header::CONTENT_TYPE, ct);
-        }
-        if body.len() > RAW_LONG_ABOVE {
-            req = req.timeout(LONG);
-        }
-        if !body.is_empty() {
-            req = req.body(body);
-        }
-        let resp = req.send().await.map_err(Failure::Unreachable)?;
-        let status = resp.status();
-        let content_type =
-            resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let body = resp.bytes().await.map_err(Failure::Unreachable)?.to_vec();
-        Ok(RawAnswer { status, content_type, body })
-    }
-
-    /// The body behind a signed URL the server returned (`/cover/…`): no key is sent, the
-    /// signature is the credential. A 404 is `Ok(None)`.
-    pub async fn fetch_signed(&self, url: &str) -> Result<Option<Vec<u8>>, Failure> {
-        let (status, headers, bytes) = self.request(self.http.get(self.resolve(url)?)).await?;
-        match status {
-            StatusCode::NOT_FOUND => Ok(None),
-            s if s.is_success() => Ok(Some(bytes)),
-            status => Err(Failure::refused(status, &headers, &bytes)),
-        }
-    }
-
-    /// The body behind a signed URL, from byte `from`, to be read as it arrives (a download). No
-    /// overall timeout: the caller gives up when the bytes stop coming.
-    pub async fn open_signed(&self, url: &str, from: u64) -> Result<reqwest::Response, Failure> {
-        let mut req = self.http.get(self.resolve(url)?).timeout(LONG);
-        if from > 0 {
-            req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
-        }
-        let resp = req.send().await.map_err(Failure::Unreachable)?;
-        let (status, headers) = (resp.status(), resp.headers().clone());
-        if status.is_success() {
-            return Ok(resp);
-        }
-        let bytes = resp.bytes().await.map_err(Failure::Unreachable)?;
-        Err(Failure::refused(status, &headers, &bytes))
+        self.line.send(req).await
     }
 
     /// The event socket's URL (`ws`/`wss` for `http`/`https`) and the `Authorization` value.
@@ -664,7 +597,8 @@ impl Api {
     /// server's queue, to re-apply the intent on (CONNECT.md).
     pub async fn edit_queue(&self, expect: QueueVersion, op: &QueueOp) -> Result<QueueDto, QueueEditError> {
         let body = Edit { expect, op: op.clone() };
-        let req = self.http.request(Method::POST, self.at("api/queue")?).bearer_auth(self.key.expose()).json(&body);
+        let req =
+            self.line.client().request(Method::POST, self.at("api/queue")?).bearer_auth(self.key.expose()).json(&body);
         let (status, headers, bytes) = self.request(req).await?;
         if status == StatusCode::CONFLICT {
             let c: QueueConflict = decode("api/queue (409)", &bytes)?;
@@ -819,7 +753,7 @@ impl Api {
         }
         let mut url = self.at("api/imports")?;
         url.query_pairs_mut().append_pair("format", format.as_str());
-        let req = self.http.post(url).bearer_auth(self.key.expose()).multipart(form);
+        let req = self.line.client().post(url).bearer_auth(self.key.expose()).multipart(form);
         decode("api/imports", &self.checked(req).await?)
     }
 

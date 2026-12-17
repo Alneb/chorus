@@ -17,10 +17,15 @@
 
   onMount(() => {
     if (inApp) {
+      // What this device has is on screen at once, whatever the core and the server still have to find out.
+      const before = lastSignedIn();
+      if (before !== undefined) entry = { kind: "signed-in", me: before };
       void invoke<unknown>("account").then(
         (who) => {
-          if (who === null) appSignIn = true;
-          else void enter();
+          if (who === null) {
+            entry = undefined;
+            appSignIn = true;
+          } else void enter();
         },
         (e: unknown) => {
           entry = { kind: "problem", message: messageOf(e) };
@@ -35,7 +40,6 @@
     const here = window.location.pathname;
     // Without this the app showed nothing but "chorus answered 503" when it was opened without a connection.
     const before = inApp ? lastSignedIn() : undefined;
-    if (before !== undefined) entry = { kind: "signed-in", me: before };
     await resolveEntry(here === SIGNED_OUT ? undefined : here).then(
       (e) => {
         // OIDC modes: no chorus login page, straight to the identity provider; but not right
@@ -48,7 +52,8 @@
         }
         if (e.kind === "problem" && before !== undefined) return;
         if (e.kind === "redirect" && window.location.pathname !== SIGNED_OUT) window.location.assign(e.to);
-        entry = e;
+        // The same person as before: nothing to draw again.
+        if (before === undefined || JSON.stringify(entry) !== JSON.stringify(e)) entry = e;
       },
       (e: unknown) => {
         if (before === undefined) entry = { kind: "problem", message: messageOf(e) };
@@ -79,6 +84,8 @@
       {/if}
     {/if}
   </SignInFrame>
+{:else if inApp}
+  <SignInFrame><p role="status">Opening…</p></SignInFrame>
 {/if}
 
 <style>

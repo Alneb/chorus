@@ -75,7 +75,10 @@ pub struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     queue: Option<QueueDto>,
     freshness: Freshness,
+    /// The server can be reached, as far as is known.
     connected: bool,
+    /// Why not, in words.
+    trouble: Option<String>,
     playing: bool,
     waiting: bool,
     position_ms: u64,
@@ -140,10 +143,12 @@ fn view(core: &Core, sent: &mut Option<Arc<Queue>>) -> View {
     });
     *sent = Some(snapshot.queue.clone());
     let moving_to = connect.player.moving_to;
+    let trouble = core.session.client.api().line().away();
     View {
         queue,
         freshness: freshness(&snapshot, &connect),
-        connected: connect.connected,
+        connected: trouble.is_none(),
+        trouble: trouble.map(|why| why.to_string()),
         playing: if away { connect.player.playing } else { snapshot.transport == Transport::Playing },
         waiting: !away && snapshot.transport == Transport::Loading,
         position_ms: if away { connect.position(clock) } else { snapshot.position_now(clock) }.0,
@@ -162,6 +167,7 @@ pub async fn player_views(channel: Channel<View>, shared: State<'_, Arc<Shared>>
     tauri::async_runtime::spawn(async move {
         let (mut snapshots, mut connect, mut problem) =
             (core.snapshots.clone(), core.connect.clone(), core.problem.clone());
+        let mut reach = core.session.client.api().line().reach();
         let mut sent = None;
         loop {
             if channel.send(view(&core, &mut sent)).is_err() {
@@ -171,6 +177,7 @@ pub async fn player_views(channel: Channel<View>, shared: State<'_, Arc<Shared>>
                 r = snapshots.changed() => if r.is_err() { return },
                 r = connect.changed() => if r.is_err() { return },
                 r = problem.changed() => if r.is_err() { return },
+                r = reach.changed() => if r.is_err() { return },
             }
         }
     });

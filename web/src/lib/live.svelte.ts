@@ -44,8 +44,10 @@ function browserName(): string {
 const REPLACED = 4000;
 
 class Live {
-  /** Whether the server can be reached; in the app the core says so. */
-  connected = $state(false);
+  /** Whether the server can be reached. In the app the core says so, and nothing is wrong until it does. */
+  connected = $state(inApp);
+  /** Why it can't, when that is known. */
+  trouble: string | undefined = $state();
   me: number | undefined = $state();
   endpoints: Endpoint[] = $state.raw([]);
 
@@ -78,6 +80,14 @@ class Live {
         if (document.visibilityState === "visible" && !this.connected) this.#now();
       });
     }
+  }
+
+  /** The app's core found out. Once the server is back, what came from this device meanwhile is asked again. */
+  heard(connected: boolean, trouble: string | null): void {
+    const back = connected && !this.connected;
+    this.connected = connected;
+    this.trouble = trouble ?? undefined;
+    if (back) for (const kind of ["library", "playlists", "history"] as const) changes.heard(kind);
   }
 
   /** The browser's own messages; in the app the core speaks for the device. */

@@ -58,7 +58,7 @@
 </header>
 
 <div class="pair">
-  <Load on={changes.history} load={() => heardAlbums("recent")} last={() => heardAlbums.last("recent")}>
+  <Load extra on={changes.history} load={() => heardAlbums("recent")} last={() => heardAlbums.last("recent")}>
     {#snippet children(heard)}
       {#if heard.length > 0}
         <section>
@@ -75,7 +75,7 @@
       {/if}
     {/snippet}
   </Load>
-  <Load on={changes.history} load={week}>
+  <Load extra on={changes.history} load={week}>
     {#snippet children(w)}
       {#if w.total > 0}
         {@const top = Math.max(...w.days.map((d) => d.songs), 1)}
@@ -94,7 +94,7 @@
     {/snippet}
   </Load>
 </div>
-<Load on={changes.history} load={() => heardAlbums("month")} last={() => heardAlbums.last("month")}>
+<Load extra on={changes.history} load={() => heardAlbums("month")} last={() => heardAlbums.last("month")}>
   {#snippet children(heard)}
     <Shelf title="Most played" note="in the last 30 days" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")}>
       {#snippet act()}
@@ -103,16 +103,16 @@
     </Shelf>
   {/snippet}
 </Load>
-<Load on={changes.history} load={missed}>
+<Load extra on={changes.history} load={missed}>
   {#snippet children(heard)}
     <Shelf title="Not heard for a while" note="favourites from over half a year ago" albums={heard.map((h) => h.album)} under={(i) => `last ${ago(heard[i]?.last_at ?? 0)}`} />
   {/snippet}
 </Load>
 
-<Load on={changes.library} load={() => albumShelf("newest")} last={() => albumShelf.last("newest")}>
+<Load extra on={changes.library} load={() => albumShelf("newest")} last={() => albumShelf.last("newest")}>
   {#snippet children(albums)}<Shelf title="Newly added" {albums} />{/snippet}
 </Load>
-<Load load={() => albumShelf("random")}>
+<Load extra load={() => albumShelf("random")}>
   {#snippet children(albums)}<Shelf title="Picked at random" note="from your library" {albums} />{/snippet}
 </Load>
 

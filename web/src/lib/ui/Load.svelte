@@ -1,7 +1,7 @@
 <script lang="ts" generics="T">
   // Waits for data, says what went wrong, and offers another try. When `on` changes it asks again
   // and keeps showing what it has until the answer is here.
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import { messageOf } from "../data";
   import { live } from "../live.svelte";
   /** `waiting`: said for an answer that takes seconds; a quick one needs no words. `meanwhile`: shown until then.
@@ -16,6 +16,11 @@
   /** `on` at the last question: only a new `on` is the same question again (a refresh). */
   let seen: unknown;
   let first = true;
+
+  // What failed without the server is asked again by itself once it is back.
+  $effect(() => {
+    if (live.connected && untrack(() => got.kind === "failed")) tries++;
+  });
 
   function same(a: T, b: T): boolean {
     return a === b || JSON.stringify(a) === JSON.stringify(b);

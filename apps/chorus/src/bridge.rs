@@ -6,6 +6,7 @@
 //! A read the mirror can answer waits [`GRACE`] for the server, then the mirror's copy is shown: on a
 //! slow connection a page is there at once instead of after seconds (owner, 2026-12-16).
 //!
+//! While the core knows the server to be away (`chorus_client_core::line`) a read isn't sent at all.
 //! Without the server, a mirrored GET is answered from the mirror (`reads::answer`, held equal to
 //! the server's answers by the parity test), and so are the song, album and artist pages made of
 //! it (`flat::answer`). A change that can wait (`Op::asked`: hearts, stars, ratings, hides, songs in
@@ -17,6 +18,7 @@ use std::time::Duration;
 
 use chorus_client_core::api::{Failure, RawAnswer};
 use chorus_client_core::flat;
+use chorus_client_core::line;
 use chorus_client_core::reads::{self, ReadError};
 use chorus_client_core::writes::Op;
 use chorus_wire::batch::Batch;
@@ -54,9 +56,9 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
     let answer = match asked {
         // A proxy in front answering for a server that is down counts as no answer; the server's
         // own 502 (its `{"error": …}`, e.g. a provider that failed) is an answer.
-        Ok(a) if read && matches!(a.status.as_u16(), 502..=504) && !chorus_answered(&a) => offline(&core, &path).await,
+        Ok(a) if read && nobody_there(&a) => offline(&core, &path).await,
         Ok(answer) => answer,
-        Err(Failure::Unreachable(e)) => {
+        Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
             tracing::debug!(%path, error = %e, "the server can't be reached");
             if read { offline(&core, &path).await } else { unreachable() }
         }
@@ -145,9 +147,11 @@ async fn batch(core: &Core, kind: Option<&str>, body: Vec<u8>) -> RawAnswer {
         First::Mirror(answer) => return answer,
     };
     match asked {
-        Ok(a) if matches!(a.status.as_u16(), 502..=504) && !chorus_answered(&a) => {}
+        Ok(a) if nobody_there(&a) => {}
         Ok(answer) => return answer,
-        Err(Failure::Unreachable(e)) => tracing::debug!(error = %e, "the server can't be reached"),
+        Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
+            tracing::debug!(error = %e, "the server can't be reached")
+        }
         Err(e) => return refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
     }
     if paths.is_empty() {
@@ -180,7 +184,7 @@ async fn change(core: &Core, op: Op, (method, path, kind, body): (Method, &str, 
         Ok(ops) => !ops.is_empty(),
         Err(e) => return failed(&e),
     };
-    if !waiting {
+    if !waiting && client.api().line().away().is_none() {
         // The new entries' ids go along: an add whose answer was lost is the same add when it is
         // sent again.
         let body = match &op {
@@ -190,9 +194,11 @@ async fn change(core: &Core, op: Op, (method, path, kind, body): (Method, &str, 
             _ => body,
         };
         match client.api().raw(method, path, kind, body).await {
-            Ok(a) if matches!(a.status.as_u16(), 502..=504) && !chorus_answered(&a) => {}
+            Ok(a) if nobody_there(&a) => {}
             Ok(answer) => return answer,
-            Err(Failure::Unreachable(e)) => tracing::debug!(%path, error = %e, "the change waits for the server"),
+            Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
+                tracing::debug!(%path, error = %e, "the change waits for the server")
+            }
             Err(e) => return refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
         }
     }
@@ -206,12 +212,9 @@ async fn change(core: &Core, op: Op, (method, path, kind, body): (Method, &str, 
     }
 }
 
-/// Whether the server itself said this: its errors are the JSON body `{"error": "…"}` (proxies
-/// answer HTML). A 502/503/504 with one is the server's own answer, not a proxy's for a dead one.
-fn chorus_answered(answer: &RawAnswer) -> bool {
-    serde_json::from_slice::<serde_json::Value>(&answer.body)
-        .ok()
-        .is_some_and(|v| v.get("error").is_some_and(serde_json::Value::is_string))
+/// Whether a proxy answered for a server that is down, and not the server itself.
+fn nobody_there(answer: &RawAnswer) -> bool {
+    line::stranger(answer.status, answer.content_type.as_deref(), &answer.body).is_some()
 }
 
 /// Without the server: the mirror answers what it holds, as the server would.
@@ -296,15 +299,6 @@ mod tests {
         assert!(matches!(within_grace(server(5_000), true, mirror).await, First::Mirror(_)));
         assert!(matches!(within_grace(server(5_000), true, async || None).await, First::Server(_)));
         assert!(matches!(within_grace(server(5_000), false, mirror).await, First::Server(_)));
-    }
-
-    #[test]
-    fn a_server_error_body_is_the_servers_answer_and_a_proxy_page_is_not() {
-        assert!(chorus_answered(&answer(502, r#"{"error":"the provider did not answer"}"#)));
-        assert!(chorus_answered(&answer(503, r#"{"error":"the sign-in service can't be reached right now"}"#)));
-        assert!(!chorus_answered(&answer(502, "<html><head><title>502 Bad Gateway</title>")));
-        assert!(!chorus_answered(&answer(503, "")));
-        assert!(!chorus_answered(&answer(503, r#"{"code":503}"#)));
     }
 
     #[test]

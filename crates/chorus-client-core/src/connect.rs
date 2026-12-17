@@ -51,8 +51,8 @@ pub use view::{ConnectHandle, ConnectView, Standing};
 
 /// The active player reports its state at least this often (CONNECT.md: every 10 s).
 pub const STATE_EVERY: Duration = Duration::from_secs(10);
-/// The server pings every 10 s (an older one every 30 s): silent for longer, the connection is dead.
-const SILENT_AFTER: Duration = Duration::from_secs(45);
+/// The server pings every 10 s: silent for longer than two of them, the connection is dead.
+const SILENT_AFTER: Duration = Duration::from_secs(25);
 /// The server lets go of a client it hasn't heard for 25 s, and pings every 10 s: after a longer gap, and
 /// with somebody looking, a new connection is quicker than finding out.
 const DROPPED_AFTER: Duration = Duration::from_secs(25);
@@ -94,6 +94,7 @@ pub fn spawn(parts: ConnectParts) -> (ConnectHandle, watch::Receiver<ConnectView
         instance: InstanceId(uuid::Uuid::new_v4().to_string()),
         fetched: fetched_tx,
         probe: None,
+        early: Vec::new(),
         heard_wall: UnixMs(0),
     };
     let task = tokio::spawn(run(link, asks, fetched));
@@ -142,6 +143,8 @@ struct Link {
     fetched: UnboundedSender<Fetched>,
     /// The ping sent when a UI woke up must be answered by then.
     probe: Option<Instant>,
+    /// What was asked while the connection was being made.
+    early: Vec<Ask>,
     /// The wall clock when the server was last heard: it runs on while a phone sleeps.
     heard_wall: UnixMs,
 }
@@ -179,6 +182,7 @@ async fn run(mut link: Link, mut asks: mpsc::Receiver<Ask>, mut fetched: Unbound
                     delay = RECONNECT_FIRST;
                 }
                 info!(error = %why, retry_in = ?delay, "connect: no connection");
+                link.parts.api.line().look();
                 link.view.send_modify(|v| {
                     v.connected = false;
                     if v.queue == Standing::Checking {
@@ -214,14 +218,18 @@ async fn connected(
     asks: &mut mpsc::Receiver<Ask>,
     fetched: &mut UnboundedReceiver<Fetched>,
 ) -> Result<Infallible, Ended> {
-    let opening = timeout(OPEN_WITHIN, open(&link.parts.api)).await;
-    let socket = opening.map_err(|_| Ended::Lost("the server didn't answer".into()))??;
+    let socket = opening(link, asks).await?;
     let (mut tx, mut rx) = socket.split();
     // A question to the connection before this one.
     link.probe = None;
     info!(server = %link.parts.api.server(), "connect: event socket open");
     for msg in link.opened() {
         send(&mut tx, frame(&msg)).await?;
+    }
+    for ask in std::mem::take(&mut link.early) {
+        if let Some(msg) = link.asked(ask).await? {
+            send(&mut tx, msg).await?;
+        }
     }
     let mut tick = tokio::time::interval(STATE_EVERY);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -255,6 +263,26 @@ async fn connected(
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
+/// Open the socket. Somebody looking again while that takes long has it started over: the try before may
+/// hang on a network that is gone.
+async fn opening(link: &mut Link, asks: &mut mpsc::Receiver<Ask>) -> Result<Socket, Ended> {
+    let api = link.parts.api.clone();
+    let mut opening = std::pin::pin!(timeout(OPEN_WITHIN, open(&api)));
+    let begun = Instant::now();
+    loop {
+        tokio::select! {
+            opened = &mut opening => {
+                return Ok(opened.map_err(|_| Ended::Lost("the server didn't answer".into()))??);
+            }
+            ask = asks.recv() => match ask.ok_or(Ended::Gone)? {
+                Ask::Awake if begun.elapsed() > ANSWER_WITHIN => return Err(Ended::Dead),
+                Ask::Awake => {}
+                other => link.early.push(other),
+            }
+        }
+    }
+}
+
 async fn open(api: &Api) -> Result<Socket, String> {
     let (url, auth) = api.events().map_err(|e| e.to_string())?;
     let mut req = url.as_str().into_client_request().map_err(|e| e.to_string())?;
@@ -287,6 +315,7 @@ impl Link {
         // Sound that began while we had no connection: the user pressed play here.
         self.offline_look();
         self.heard();
+        self.parts.api.line().answered();
         self.last = None;
         self.view.send_modify(|v| {
             v.connected = true;
@@ -324,6 +353,9 @@ impl Link {
         if standing == Standing::Current && self.unheard() {
             self.out_of_touch(Standing::Remembered).await?;
         }
+        for ask in std::mem::take(&mut self.early) {
+            self.alone(ask).await?;
+        }
         loop {
             tokio::select! {
                 () = sleep_until(until) => return Ok(Waited::Out),
@@ -331,18 +363,28 @@ impl Link {
                     changed.map_err(|_| Gone)?;
                     self.offline_look();
                 }
-                ask = asks.recv() => match ask.ok_or(Gone)? {
-                    Ask::Awake => return Ok(Waited::Woken),
-                    Ask::PlayHere => {
-                        let at = self.shown();
-                        self.player(Command::OtherPlayer(false)).await?;
-                        self.player(Command::StartAt { at, play: true }).await?;
+                ask = asks.recv() => {
+                    if let Some(woken) = self.alone(ask.ok_or(Gone)?).await? {
+                        return Ok(woken);
                     }
-                    Ask::Remote { .. } | Ask::Transfer { .. } => {
-                        self.problem("There is no connection to the server right now.".into());
-                        return Ok(Waited::Woken);
-                    }
-                },
+                }
+            }
+        }
+    }
+
+    /// What was asked without a connection; whether the next try should come now.
+    async fn alone(&mut self, ask: Ask) -> Result<Option<Waited>, Gone> {
+        match ask {
+            Ask::Awake => Ok(Some(Waited::Woken)),
+            Ask::PlayHere => {
+                let at = self.shown();
+                self.player(Command::OtherPlayer(false)).await?;
+                self.player(Command::StartAt { at, play: true }).await?;
+                Ok(None)
+            }
+            Ask::Remote { .. } | Ask::Transfer { .. } => {
+                self.problem("There is no connection to the server right now.".into());
+                Ok(Some(Waited::Woken))
             }
         }
     }

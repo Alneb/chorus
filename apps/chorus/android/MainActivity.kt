@@ -27,6 +27,7 @@ class MainActivity : TauriActivity() {
     keepClearOfBars(findViewById(android.R.id.content))
     Native.context = applicationContext
     Native.ready()
+    Native.followNetwork(applicationContext)
     // Without it the music plays all the same; only the notification is hidden.
     if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
   }

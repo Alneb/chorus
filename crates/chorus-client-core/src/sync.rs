@@ -263,6 +263,8 @@ async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
 fn again_in(e: &Failure, tries: u32, roll: f64) -> Option<Duration> {
     let (most, asked) = match e {
         Failure::Unreachable(_) => (RETRIES_UNREACHABLE, None),
+        // Whoever watches the line wakes the sync when the server is back.
+        Failure::Away(_) => (0, None),
         Failure::Status { retry_after, .. } => (RETRIES, *retry_after),
         Failure::BadUrl(_) | Failure::Decode(_) => (RETRIES, None),
     };

@@ -21,7 +21,10 @@ interface CoreView {
   /** Absent: the same as in the view before. */
   queue?: Schemas["QueueDto"];
   freshness: Freshness;
+  /** The server can be reached, as far as the core knows. */
   connected: boolean;
+  /** Why not. */
+  trouble: string | null;
   playing: boolean;
   waiting: boolean;
   /** Where the song was when the view was sent. */
@@ -90,7 +93,7 @@ export class CorePlayer extends Queued implements Player {
       if (document.visibilityState === "visible") this.#ask({ kind: "awake" });
     });
     // From Wi-Fi to mobile data the old connection is dead without a word.
-    window.addEventListener("online", () => { this.#ask({ kind: "awake" }); });
+    for (const change of ["online", "offline"]) window.addEventListener(change, () => { this.#ask({ kind: "awake" }); });
     const settings = await api.GET("/api/me/settings");
     this.shuffler = settings.data?.shuffle_algorithm ?? "spread";
   }
@@ -210,7 +213,7 @@ export class CorePlayer extends Queued implements Player {
   #take(view: CoreView): void {
     const before = this.#view;
     this.#view = view;
-    live.connected = view.connected;
+    live.heard(view.connected, view.trouble);
     if (view.queue !== undefined) this.queue = view.queue;
     this.#turned.heard(view.playing);
     this.#loud.heard(view.volume);

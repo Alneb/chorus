@@ -49,6 +49,7 @@ pub mod imports;
 pub mod info;
 pub mod journal;
 pub mod library;
+pub mod line;
 pub mod listens;
 pub mod login;
 pub mod lyrics;
