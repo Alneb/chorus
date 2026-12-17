@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import examples from "../../../crates/chorus-client-core/tests/view-examples.json" with { type: "json" };
-import { arranged, choiceLine, choose, clock, coverEdge, lineAt, lineStart, orderName, orders, sameSong, type Choice, type ListKind, type Order } from "./view.ts";
+import { arranged, choiceLine, choose, clock, coverEdge, lineAt, lineStart, orderName, orders, pictureOf, sameSong, type Choice, type ListKind, type Order } from "./view.ts";
 
 const LISTS: readonly ListKind[] = ["library", "playlists", "playlist", "artist", "search", "discover"];
 
@@ -56,4 +56,12 @@ void test("a stream of a song the library has is told by its words and length", 
 
 void test("a cover is asked for at the server's edges, so views share it", () => {
   for (const [px, edge] of examples.cover_edges) assert.equal(coverEdge(Number(px)) ?? null, edge);
+});
+
+void test("a picture is the same one under another signature, not at another size or of another album", () => {
+  const [week, next] = ["/cover/a?s=d1&exp=7&sig=x&size=256", "/cover/a?s=d1&exp=14&sig=y&size=256"];
+  assert.equal(pictureOf(week), pictureOf(next));
+  assert.equal(pictureOf(week), pictureOf("/cover/a?size=256"), "the app's mirror signs nothing");
+  for (const other of ["/cover/a?s=d1&exp=7&sig=x&size=64", "/cover/b?size=256", "/cover/a"]) assert.notEqual(pictureOf(week), pictureOf(other));
+  assert.notEqual(pictureOf("/api/pictures?of=a&sig=x"), pictureOf("/api/pictures?of=b&sig=x"));
 });

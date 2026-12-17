@@ -8,7 +8,10 @@
 //! * While away a read fails at once ([`Failure::Away`]), so a page gets what is kept here instead of
 //!   waiting out a timeout. A change still tries: a wrong verdict mustn't refuse what a person does.
 //! * A connection can be dead without a word (another network, a phone that slept). A read without an answer
-//!   after [`QUIET`] is asked over a new one as well, and the first answer counts.
+//!   after [`QUIET`] is asked over a new one as well, and the first answer counts. While other answers
+//!   still begin the line is only slow, and asking twice would make it slower.
+//! * All requests share one HTTP/2 connection where the server's proxy speaks it: a page of covers needs no
+//!   thirty handshakes.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -85,11 +88,14 @@ pub fn stranger(status: StatusCode, content_type: Option<&str>, body: &[u8]) -> 
 #[derive(Debug)]
 struct Inner {
     gate: Option<Gate>,
-    client: RwLock<Client>,
+    /// With how many there were before it.
+    client: RwLock<(Client, u64)>,
     reach: watch::Sender<Reach>,
     /// How many answers came, and when the last one did (Unix seconds).
     answers: AtomicU64,
     heard: AtomicU64,
+    /// How many answers began: each one's head, before its body.
+    begun: AtomicU64,
     doubt: Notify,
 }
 
@@ -112,11 +118,12 @@ fn now() -> u64 {
 impl Line {
     pub(crate) fn new(gate: Option<Gate>) -> Result<Self, reqwest::Error> {
         Ok(Self(Arc::new(Inner {
-            client: RwLock::new(client(gate.as_ref())?),
+            client: RwLock::new((client(gate.as_ref())?, 0)),
             gate,
             reach: watch::Sender::default(),
             answers: AtomicU64::new(0),
             heard: AtomicU64::new(now()),
+            begun: AtomicU64::new(0),
             doubt: Notify::new(),
         })))
     }
@@ -126,6 +133,10 @@ impl Line {
     }
 
     pub(crate) fn client(&self) -> Client {
+        self.numbered().0
+    }
+
+    fn numbered(&self) -> (Client, u64) {
         self.0.client.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
@@ -150,20 +161,25 @@ impl Line {
     /// Something suggests the server is gone, or back: find out now.
     pub fn look(&self) {
         if now().saturating_sub(self.0.heard.load(Ordering::Relaxed)) > STALE_AFTER.as_secs() {
-            self.renew();
+            self.renew(self.numbered().1);
         }
         self.0.doubt.notify_one();
     }
 
     /// The device is on another network: no kept connection works there.
     pub fn moved(&self) {
-        self.renew();
+        self.renew(self.numbered().1);
         self.0.doubt.notify_one();
     }
 
-    fn renew(&self) {
+    /// New connections instead of those of client number `old`; nothing when somebody was first.
+    fn renew(&self, old: u64) {
+        let mut kept = self.0.client.write().unwrap_or_else(PoisonError::into_inner);
+        if kept.1 != old {
+            return;
+        }
         match client(self.0.gate.as_ref()) {
-            Ok(new) => *self.0.client.write().unwrap_or_else(PoisonError::into_inner) = new,
+            Ok(new) => *kept = (new, old + 1),
             Err(e) => debug!(error = %e, "the connections could not be renewed"),
         }
     }
@@ -180,8 +196,7 @@ impl Line {
         let (client, req) = req.build_split();
         let req = req.map_err(Failure::Unreachable)?;
         let api = req.url().path().contains("/api/");
-        let got =
-            if reads(&req) { self.read(client, req).await? } else { exchange(client, req, &AtomicU64::new(0)).await };
+        let got = if reads(&req) { self.read(client, req).await? } else { exchange(client, req, &self.0.begun).await };
         match &got {
             Ok((status, headers, body)) => {
                 let kind = headers.get(CONTENT_TYPE).and_then(|t| t.to_str().ok());
@@ -205,24 +220,29 @@ impl Line {
     async fn read(&self, client: Client, req: Request) -> Result<Result<Answer, reqwest::Error>, Failure> {
         let mut reach = self.reach();
         let again = req.try_clone().filter(|r| !slow(r));
-        let started = AtomicU64::new(0);
+        let number = self.numbered().1;
+        let begun = || self.0.begun.load(Ordering::Relaxed);
         let asking = async {
-            let mut first = std::pin::pin!(exchange(client, req, &started));
-            tokio::select! {
-                got = &mut first => return got,
-                () = tokio::time::sleep(QUIET) => {}
-            }
-            let Some(again) = again.filter(|_| started.load(Ordering::Relaxed) == 0) else {
-                if started.load(Ordering::Relaxed) == 0 {
-                    self.look();
+            let mut first = std::pin::pin!(exchange(client, req, &self.0.begun));
+            loop {
+                let before = begun();
+                tokio::select! {
+                    got = &mut first => return got,
+                    () = tokio::time::sleep(QUIET) => {}
                 }
+                // Nothing at all began in this time, not even this one's own answer.
+                if begun() == before {
+                    break;
+                }
+            }
+            let Some(again) = again else {
+                self.look();
                 return first.await;
             };
             debug!(path = again.url().path(), "no answer yet: asked over a new connection too");
-            self.renew();
+            self.renew(number);
             self.look();
-            let unused = AtomicU64::new(0);
-            let mut second = std::pin::pin!(exchange(self.client(), again, &unused));
+            let mut second = std::pin::pin!(exchange(self.client(), again, &self.0.begun));
             tokio::select! {
                 got = &mut first => if got.is_ok() { got } else { second.await },
                 got = &mut second => if got.is_ok() { got } else { first.await },
@@ -273,7 +293,7 @@ impl Line {
                 _ if here => {
                     // What was kept from before the gap is likely dead.
                     if matches!(before, Reach::Away(_)) {
-                        self.renew();
+                        self.renew(self.numbered().1);
                     }
                     self.answered();
                     continue;
@@ -324,10 +344,10 @@ async fn ask(asker: &Client, question: &Url) -> Found {
     }
 }
 
-/// `started` counts the answers whose head is here.
-async fn exchange(client: Client, req: Request, started: &AtomicU64) -> Result<Answer, reqwest::Error> {
+/// `begun` counts the answers whose head is here.
+async fn exchange(client: Client, req: Request, begun: &AtomicU64) -> Result<Answer, reqwest::Error> {
     let resp = client.execute(req).await?;
-    started.fetch_add(1, Ordering::Relaxed);
+    begun.fetch_add(1, Ordering::Relaxed);
     let (status, headers) = (resp.status(), resp.headers().clone());
     Ok((status, headers, resp.bytes().await?.to_vec()))
 }
@@ -339,7 +359,7 @@ fn reads(req: &Request) -> bool {
 
 /// What takes the server seconds by its nature: asking twice would only double its work.
 fn slow(req: &Request) -> bool {
-    ["/api/discover", "/api/metadata", "/api/admin", "/api/snapshot"].iter().any(|p| req.url().path().contains(p))
+    ["/api/discover", "/api/metadata", "/api/admin", "/api/sync/snapshot"].iter().any(|p| req.url().path().contains(p))
 }
 
 #[cfg(test)]

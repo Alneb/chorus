@@ -502,3 +502,38 @@ and peak anonymous memory are still printed next to it, so a change in either st
 **The owner can overrule this.** The other options are to lower `mmap_size`, or to set it to 0,
 which brings RSS down at some cost to read speed, or to keep budgeting raw RSS and treat 200 MiB
 as unreachable at 100k with mmap on. The decision is recorded here and in session-002.
+
+## A phone's connection
+
+Measured 2026-12-17 [G-449]: the requests each page of the phone's layout makes (recorded in a browser),
+replayed with the app's HTTP client through a TLS proxy and a simulated link of 80 ms there and back
+and 10 Mbit/s. The library had 4,800 songs in 400 albums with covers, 900 loved songs and 12,000
+listens. Development build of chorusd; the middle of three runs, starting without a connection.
+
+| Page | First answers, before | after | Everything with covers, before | after | Connections | Data |
+|---|---|---|---|---|---|---|
+| Home | 972 ms | 540 ms | 2.5 s | 1.5 s | 30 → 1 | 2.2 → 1.2 MB |
+| Albums | 1231 ms | 439 ms | 2.1 s | 1.2 s | 34 → 1 | 1.8 → 0.8 MB |
+| Songs | 1248 ms | 474 ms | 1.6 s | 0.7 s | 21 → 1 | 1.1 → 0.2 MB |
+| An album | 1220 ms | 433 ms | 2.0 s | 1.0 s | 10 → 1 | 1.2 → 0.3 MB |
+| An artist | 1263 ms | 452 ms | 1.7 s | 0.7 s | 5 → 2 | 1.0 → 0.2 MB |
+
+What cost the time, and what each step gave (first answers of an album, then everything on Home):
+- **The loved songs.** Every start read them all with their whole songs, 893 kB here, only to colour the
+  hearts, in the same bundle as the page itself. Without the songs: 214 kB. 1220 → 565 ms; 2.5 → 2.0 s.
+- **No compression** between the app and the server. JSON gzips to about a fifth (the first copy of
+  the library too: one page of each kind, 1.1 MB → 0.24 MB). 565 → 524 ms; 2.0 → 1.7 s.
+- **A connection for each request under way**, each with its TLS handshake: thirty for a page of
+  covers. One HTTP/2 connection: 524 → 433 ms; 1.7 → 1.5 s.
+- **Covers loaded twice** when a page was drawn from what the device kept and then from the server's
+  answer, whose addresses are signed differently: 54 covers on Home changed under the eye, now none.
+
+What is left is mostly the covers' own bytes (about 20 kB each, 1 MB on Home).
+
+In the app's own web view (the emulator, build 0.0.9, a page opened again with every cover kept on the
+device), two smaller waits remain:
+- **The album grid takes about 300 ms to appear**, since it asks the server each time and keeps no last
+  answer, unlike Home (about 120 ms).
+- **Covers come 50 to 80 ms after their page**, 3 to 5 frames: the web view asks the core for every one
+  again, whatever the response says about keeping it. Holding the old pictures in memory changed
+  nothing; the same elements would have to be put back into the page.

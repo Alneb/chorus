@@ -2,6 +2,7 @@
   // A cover, or a plain square with the album's first letter where there is none.
   import { mediaUrl } from "../app";
   import { sized } from "../data";
+  import { pictureOf } from "../view";
   const {
     url,
     name,
@@ -15,6 +16,7 @@
   let failures = 0;
   function fail(): void {
     broken = url ?? undefined;
+    kept = undefined;
     const wait = AGAIN[failures++];
     if (wait !== undefined) again = setTimeout(() => (broken = undefined), wait);
   }
@@ -24,7 +26,16 @@
     failures = 0;
     return () => { clearTimeout(again); };
   });
-  const src = $derived(url === null || url === undefined || url === broken ? undefined : mediaUrl(sized(url, size)));
+  /** What is drawn now. The same picture under another signature (a page drawn from what is kept here,
+      then from the server's answer) stays as it is: a new address made every cover on it blink. */
+  let kept: { picture: string; src: string } | undefined;
+  const src = $derived.by(() => {
+    if (url === null || url === undefined || url === broken) return undefined;
+    const wanted = sized(url, size);
+    const picture = pictureOf(wanted);
+    if (kept?.picture !== picture) kept = { picture, src: mediaUrl(wanted) };
+    return kept.src;
+  });
 </script>
 
 <span class="cover" class:circle={round}>

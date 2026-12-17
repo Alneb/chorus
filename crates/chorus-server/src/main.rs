@@ -407,7 +407,7 @@ async fn serve(
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
-    let served = listen_until_stopped(web.over(app)?, listen).await;
+    let served = listen_until_stopped(chorus_server::smaller::over(web.over(app)?), listen).await;
     // Whatever ended the server, stop the background tasks too.
     background.stop().await;
     served

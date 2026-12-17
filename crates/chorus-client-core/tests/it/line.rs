@@ -45,13 +45,16 @@ async fn server() -> (Api, Arc<Front>) {
             tokio::spawn(async move {
                 let mut buffer = [0; 4096];
                 let mut answers = 0;
-                while let Ok(1..) = socket.read(&mut buffer).await {
+                while let Ok(n @ 1..) = socket.read(&mut buffer).await {
                     let dead = first && answers > 0 && front.first_dies.load(Ordering::SeqCst);
                     if dead || front.mode.load(Ordering::SeqCst) == SILENT {
                         std::future::pending::<()>().await;
                     }
                     front.asked.fetch_add(1, Ordering::SeqCst);
                     answers += 1;
+                    if buffer[..n].starts_with(b"GET /api/late") {
+                        tokio::time::sleep(Duration::from_secs(5)).await;
+                    }
                     let (status, kind, body) = match front.mode.load(Ordering::SeqCst) {
                         PROXY => ("502 Bad Gateway", "text/html", "<html>502"),
                         GATE => ("200 OK", "text/html", "<html>Sign in"),
@@ -136,4 +139,19 @@ async fn without_a_watcher_nothing_is_ever_away() {
     assert_eq!(read(&api).await.unwrap(), 502);
     assert_eq!(read(&api).await.unwrap(), 502);
     assert_eq!(api.line().away(), None);
+}
+
+#[tokio::test]
+async fn a_line_that_is_only_slow_is_not_asked_twice() {
+    let (api, front) = server().await;
+    let late = api.raw(Method::GET, "/api/late", None, Vec::new());
+    let others = async {
+        for _ in 0..5 {
+            assert_eq!(read(&api).await.unwrap(), 200);
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    let (late, ()) = tokio::join!(late, others);
+    assert_eq!(late.unwrap().status.as_u16(), 200);
+    assert_eq!(front.asked.load(Ordering::SeqCst), 6, "each of them once");
 }

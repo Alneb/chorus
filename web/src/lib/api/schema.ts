@@ -13643,6 +13643,11 @@ export interface operations {
             query?: {
                 /** @description At most this many (default 500, at most 10,000). */
                 limit?: number;
+                /**
+                 * @description Without the songs: each like's `song` is `unknown`. For a reader of the feelings alone (the
+                 *     hearts of a page): the songs are nine tenths of the answer.
+                 */
+                brief?: boolean;
             };
             header?: never;
             path?: never;

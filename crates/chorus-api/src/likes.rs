@@ -43,6 +43,10 @@ fn internal(e: &ScrobbleError) -> ApiError {
 pub struct LikesQuery {
     /// At most this many (default 500, at most 10,000).
     pub limit: Option<u32>,
+    /// Without the songs: each like's `song` is `unknown`. For a reader of the feelings alone (the
+    /// hearts of a page): the songs are nine tenths of the answer.
+    #[serde(default)]
+    pub brief: bool,
 }
 
 /// The user's likes, newest first.
@@ -61,9 +65,13 @@ pub async fn list(
     })?;
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
-    let songs = Songs::of(&state, &Urls::for_principal(&auth.principal), recordings.iter().copied()).await?;
-    if guest(&auth.principal).is_some() {
-        return Ok(Json(rows.into_iter().filter_map(|l| guests_like(&l, songs.is(l.recording, None, None))).collect()));
+    // A guest's likes are those of the songs they reached, so their songs are read all the same.
+    let is_guest = guest(&auth.principal).is_some();
+    let wanted = if q.brief && !is_guest { &[][..] } else { &recordings[..] };
+    let songs = Songs::of(&state, &Urls::for_principal(&auth.principal), wanted.iter().copied()).await?;
+    if is_guest {
+        let likes = rows.into_iter().filter_map(|l| guests_like(&l, songs.is(l.recording, None, None)));
+        return Ok(Json(likes.map(|l| if q.brief { l.brief() } else { l }).collect()));
     }
     Ok(Json(
         rows.into_iter()

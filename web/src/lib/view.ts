@@ -150,6 +150,13 @@ export function clock(ms: number | null | undefined): string {
     URL and the browser's cache answers; above the largest, the original (no size at all). */
 const COVER_EDGES = [64, 128, 256, 512, 1024] as const;
 
+/** Which picture a server address means, whoever signed it and until when. One picture has several
+    addresses: the app's mirror names it unsigned, the server signs it anew each week. */
+export function pictureOf(url: string): string {
+  const [path = url, query = ""] = url.split("?", 2);
+  return [path, ...query.split("&").filter((p) => p !== "" && !/^(s|exp|sig)=/.test(p))].join("&");
+}
+
 export function coverEdge(px: number): number | undefined {
   return px > 0 ? COVER_EDGES.find((e) => e >= px) : undefined;
 }

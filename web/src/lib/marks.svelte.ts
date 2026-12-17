@@ -43,7 +43,7 @@ class Marks {
   async #read(mark: Mark): Promise<void> {
     switch (mark) {
       case "like": {
-        const likes = must(await api.GET("/api/likes", { params: { query: { limit: 10_000 } } }));
+        const likes = must(await api.GET("/api/likes", { params: { query: { limit: 10_000, brief: true } } }));
         become(this.#feelings, new Map(likes.flatMap((l) => (l.recording === null || l.recording === undefined ? [] : [[keyOf({ kind: "recording", id: l.recording }), l.feeling] as const]))));
         break;
       }

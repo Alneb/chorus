@@ -7947,6 +7947,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "brief",
+            "in": "query",
+            "description": "Without the songs: each like's `song` is `unknown`. For a reader of the feelings alone (the\nhearts of a page): the songs are nine tenths of the answer.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
