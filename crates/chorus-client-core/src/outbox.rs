@@ -79,7 +79,7 @@ impl Outbox {
             .bind(e.track.to_string())
             .bind(e.at.0)
             .bind(event)
-            .execute(self.mirror.pool())
+            .execute(&*self.mirror.writing().await)
             .await?;
         self.wake.notify_one();
         Ok(())
@@ -141,7 +141,8 @@ impl Outbox {
     }
 
     async fn delete(&self, sent: &[PlayEventIn]) -> Result<(), OutboxError> {
-        let mut tx = self.mirror.pool().begin().await?;
+        let turn = self.mirror.writing().await;
+        let mut tx = turn.begin().await?;
         for e in sent {
             sqlx::query("DELETE FROM play_outbox WHERE play = ? AND seq = ?")
                 .bind(&e.play)
@@ -158,7 +159,8 @@ impl Outbox {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-        let mut tx = self.mirror.pool().begin().await?;
+        let turn = self.mirror.writing().await;
+        let mut tx = turn.begin().await?;
         sqlx::query(
             "INSERT OR REPLACE INTO play_outbox_refused (play, seq, track, at, event, reason, refused_at)
              SELECT play, seq, track, at, event, ?, ? FROM play_outbox WHERE play = ?",

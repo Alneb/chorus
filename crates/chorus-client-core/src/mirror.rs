@@ -17,6 +17,7 @@
 
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid, Uid};
@@ -30,6 +31,7 @@ use serde::de::DeserializeOwned;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 mod offline;
 mod pending;
@@ -352,6 +354,23 @@ pub fn unsigned(v: serde_json::Value) -> serde_json::Value {
 #[derive(Debug, Clone)]
 pub struct Mirror {
     pool: SqlitePool,
+    /// Who may write now ([`Mirror::writing`]).
+    turn: Arc<Mutex<()>>,
+}
+
+/// The right to write, and the database to do it on. Held for one write or one short transaction; asking
+/// for another one meanwhile would wait for itself.
+#[derive(Debug)]
+pub(crate) struct Writing {
+    pool: SqlitePool,
+    _turn: OwnedMutexGuard<()>,
+}
+
+impl std::ops::Deref for Writing {
+    type Target = SqlitePool;
+    fn deref(&self) -> &SqlitePool {
+        &self.pool
+    }
 }
 
 impl Mirror {
@@ -371,7 +390,7 @@ impl Mirror {
         // A few connections: the UI reads while sync or the outbox writes (WAL lets them).
         let pool = SqlitePoolOptions::new().max_connections(4).connect_with(opts).await?;
         MIGRATOR.run(&pool).await?;
-        let mirror = Self { pool };
+        let mirror = Self { pool, turn: Arc::default() };
         mirror.claim(server, user).await?;
         Ok(mirror)
     }
@@ -401,13 +420,21 @@ impl Mirror {
         Ok(SyncState { cursor: row.try_get(0)?, snapshot_from: row.try_get(1)?, synced_at: row.try_get(2)? })
     }
 
+    /// Wait for one's turn to write: every write takes one, first come, first served. SQLite lets one
+    /// writer in at a time, but has no line: who waits asks now and then, and while the library is copied,
+    /// write after write, a play event asked for seconds without meeting a gap ("database is locked").
+    pub(crate) async fn writing(&self) -> Writing {
+        Writing { _turn: self.turn.clone().lock_owned().await, pool: self.pool.clone() }
+    }
+
     /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front: a deferred
     /// one reads `sync_state` first, and its first write then fails with `SQLITE_BUSY_SNAPSHOT`
     /// (517, which `busy_timeout` does not retry) whenever the sync and the outbox overlap.
     pub async fn write(&self) -> Result<MirrorTx> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let turn = self.writing().await;
+        let mut tx = turn.begin_with("BEGIN IMMEDIATE").await?;
         let snap: i64 = sqlx::query_scalar("SELECT snap FROM sync_state WHERE id = 1").fetch_one(&mut *tx).await?;
-        Ok(MirrorTx { tx, snap })
+        Ok(MirrorTx { tx, snap, _turn: turn })
     }
 
     /// How many documents of each kind are mirrored, by kind.
@@ -552,6 +579,8 @@ pub struct MirrorTx {
     tx: Transaction<'static, Sqlite>,
     /// The snapshot generation documents written now are marked with.
     snap: i64,
+    /// Last, so the transaction ends before the next writer's turn.
+    _turn: Writing,
 }
 
 impl MirrorTx {
@@ -726,6 +755,41 @@ mod tests {
             "groups": []
         });
         Doc::Artist(serde_json::from_value::<ArtistProfile>(v).unwrap())
+    }
+
+    /// "A play event could not be stored" in 0.0.8 too (owner, 2026-12-17): while the library is copied one
+    /// write follows the other, and SQLite's waiting is asking now and then, so a play could miss every gap.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_play_is_stored_right_after_the_write_that_runs() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let dir = tempfile::tempdir().unwrap();
+        let m = open(dir.path()).await;
+        let done = std::sync::Arc::new(AtomicU32::new(0));
+        let copying = tokio::spawn({
+            let (m, done) = (m.clone(), done.clone());
+            async move {
+                for _ in 0..60 {
+                    let mut tx = m.write().await.unwrap();
+                    tx.set_synced_at(1).await.unwrap();
+                    tokio::time::sleep(Duration::from_millis(40)).await;
+                    tx.commit().await.unwrap();
+                    done.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let before = done.load(Ordering::SeqCst);
+        let play = crate::outbox::PlayEventRecord {
+            play: chorus_domain::listen::PlayId::from_uuid(uuid::Uuid::new_v4()).unwrap(),
+            track: Uid::from_u128(1),
+            seq: chorus_domain::listen::EventSeq(0),
+            at: chorus_domain::time::UnixMs(1),
+            kind: chorus_domain::listen::PlayEventKind::Started { at: chorus_domain::time::Position(0) },
+        };
+        crate::outbox::Outbox::new(m.clone()).push(&play).await.unwrap();
+        let passed = done.load(Ordering::SeqCst) - before;
+        copying.abort();
+        assert!(passed <= 2, "{passed} writes of the copy went first");
     }
 
     async fn open(dir: &Path) -> Mirror {

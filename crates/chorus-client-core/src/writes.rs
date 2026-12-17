@@ -337,14 +337,15 @@ impl Writes {
                 Ok(()) => {
                     sqlx::query("DELETE FROM write_outbox WHERE seq = ?")
                         .bind(p.seq)
-                        .execute(self.mirror.pool())
+                        .execute(&*self.mirror.writing().await)
                         .await?;
                     report.sent += 1;
                 }
                 Err(e) => match e.admission() {
                     Admission::Refused => {
                         warn!(seq = p.seq, error = %e, "write outbox: the server refused an op; set aside");
-                        let mut tx = self.mirror.pool().begin().await?;
+                        let turn = self.mirror.writing().await;
+                        let mut tx = turn.begin().await?;
                         sqlx::query(
                             "INSERT INTO write_outbox_refused (seq, op, created_at, reason, refused_at)
                              SELECT seq, op, created_at, ?, ? FROM write_outbox WHERE seq = ?",

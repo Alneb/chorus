@@ -43,7 +43,7 @@ impl Mirror {
         } else {
             sqlx::query("DELETE FROM offline_pin WHERE kind = ?1 AND id = ?2 AND ?3 IS NOT NULL")
         };
-        q.bind(pin.kind().as_str()).bind(pin.id()).bind(now()).execute(&self.pool).await?;
+        q.bind(pin.kind().as_str()).bind(pin.id()).bind(now()).execute(&*self.writing().await).await?;
         Ok(())
     }
 
@@ -84,7 +84,7 @@ impl Mirror {
         .bind(skips)
         .bind(sound)
         .bind(now())
-        .execute(&self.pool)
+        .execute(&*self.writing().await)
         .await?;
         Ok(())
     }
@@ -93,7 +93,7 @@ impl Mirror {
         sqlx::query("UPDATE offline_file SET pinned = ? WHERE track = ?")
             .bind(pinned)
             .bind(track.to_string())
-            .execute(&self.pool)
+            .execute(&*self.writing().await)
             .await?;
         Ok(())
     }
@@ -103,13 +103,16 @@ impl Mirror {
         sqlx::query("UPDATE offline_file SET used_at = ? WHERE track = ?")
             .bind(now())
             .bind(track.to_string())
-            .execute(&self.pool)
+            .execute(&*self.writing().await)
             .await?;
         Ok(())
     }
 
     pub async fn delete_offline_file(&self, track: TrackUid) -> Result<()> {
-        sqlx::query("DELETE FROM offline_file WHERE track = ?").bind(track.to_string()).execute(&self.pool).await?;
+        sqlx::query("DELETE FROM offline_file WHERE track = ?")
+            .bind(track.to_string())
+            .execute(&*self.writing().await)
+            .await?;
         Ok(())
     }
 
@@ -130,7 +133,7 @@ impl Mirror {
             .bind(s.quality.as_str())
             .bind(s.smart)
             .bind(size(s.smart_bytes))
-            .execute(&self.pool)
+            .execute(&*self.writing().await)
             .await?;
         Ok(())
     }

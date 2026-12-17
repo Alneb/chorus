@@ -18,7 +18,7 @@ impl Mirror {
     pub async fn set_pending_queue(&self, pending: Option<&PendingQueue>) -> Result<()> {
         match pending {
             None => {
-                sqlx::query("DELETE FROM queue_pending").execute(&self.pool).await?;
+                sqlx::query("DELETE FROM queue_pending").execute(&*self.writing().await).await?;
             }
             Some(p) => {
                 let body = serde_json::to_string(p).map_err(|e| MirrorError::Corrupt(format!("queue_pending: {e}")))?;
@@ -29,7 +29,7 @@ impl Mirror {
                 )
                 .bind(body)
                 .bind(now)
-                .execute(&self.pool)
+                .execute(&*self.writing().await)
                 .await?;
             }
         }

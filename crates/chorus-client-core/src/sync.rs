@@ -31,6 +31,8 @@ const PAGE: u32 = 500;
 pub const LIST_PAGE: u32 = 500;
 /// Refetches in flight at once.
 const IN_FLIGHT: usize = 8;
+/// Documents written in one transaction: what else is written here waits for no more than these.
+const AT_ONCE: usize = 100;
 /// `GET /api/likes` returns at most this many (the server's cap).
 pub const MAX_LIKES: u32 = 10_000;
 /// Rounds of "fetch the pages a fetched page names but we lack" per sync page: each round only
@@ -313,14 +315,15 @@ struct Batch {
 }
 
 impl Batch {
-    async fn write(&self, tx: &mut MirrorTx) -> Result<(), MirrorError> {
+    /// What is gone or moved, and the documents of `put` not written before.
+    async fn write_rest(&self, put: &[Doc], tx: &mut MirrorTx) -> Result<(), MirrorError> {
         for k in &self.gone {
             tx.delete(*k).await?;
         }
         for (from, into) in &self.moved {
             tx.moved(*from, *into).await?;
         }
-        tx.put_many(&self.put).await?;
+        tx.put_many(put).await?;
         Ok(())
     }
 }
@@ -429,12 +432,7 @@ impl SyncEngine {
                 u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
             report.queue |= batch.put.iter().any(|d| matches!(d, Doc::Queue(_)));
             let flipped = self.hidden_flipped(&batch).await?;
-            let mut tx = self.mirror.write().await?;
-            batch.write(&mut tx).await?;
-            // The user's unsent writes stay visible on top of what the server sent.
-            crate::writes::reapply(&mut tx).await?;
-            tx.set_cursor(page.cursor).await?;
-            tx.commit().await?;
+            self.apply(&batch, page.cursor).await?;
             debug!(from = cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
             cursor = page.cursor;
             if flipped {
@@ -453,6 +451,26 @@ impl SyncEngine {
         tx.set_synced_at(crate::writes::now().0).await?;
         tx.commit().await?;
         Ok(report)
+    }
+
+    /// Write what a page of changes brought, then its cursor.
+    async fn apply(&self, batch: &Batch, cursor: i64) -> Result<(), MirrorError> {
+        // A long batch goes in by parts, so what else is written here waits little; each part is right by
+        // itself, and after a break the same page comes again, since the cursor is written last.
+        let (first, last) = batch.put.split_at(batch.put.len().saturating_sub(AT_ONCE));
+        for some in first.chunks(AT_ONCE) {
+            let mut tx = self.mirror.write().await?;
+            tx.put_many(some).await?;
+            crate::writes::reapply(&mut tx).await?;
+            tx.commit().await?;
+        }
+        let mut tx = self.mirror.write().await?;
+        batch.write_rest(last, &mut tx).await?;
+        // The user's unsent writes stay visible on top of what the server sent.
+        crate::writes::reapply(&mut tx).await?;
+        tx.set_cursor(cursor).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Fetch what a plan asks for, plus every document showing a changed entity, plus (in
@@ -671,11 +689,13 @@ impl SyncEngine {
         }
     }
 
-    /// One snapshot page into the mirror, in its own transaction; the progress counts it.
+    /// One snapshot page into the mirror, [`AT_ONCE`] documents in a transaction; the progress counts it.
     async fn write_page(&self, kind: SnapshotKind, page: &Paged) -> Result<(), SyncError> {
-        let mut tx = self.mirror.write().await?;
-        tx.put_many(&page.items).await?;
-        tx.commit().await?;
+        for some in page.items.chunks(AT_ONCE) {
+            let mut tx = self.mirror.write().await?;
+            tx.put_many(some).await?;
+            tx.commit().await?;
+        }
         let n = u32::try_from(page.items.len()).unwrap_or(u32::MAX);
         self.progress.send_modify(|p| {
             if let Some(p) = p {
