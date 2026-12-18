@@ -30,6 +30,8 @@ if [[ "$only" == all || "$only" == docs ]]; then
   python3 "$here/gaps.py" --check
   stage "drift: the schema, the API, the web, the tests and the documents agree (docs/reports/STATUS.md)"
   python3 "$here/drift.py" --check
+  stage "the Kotlin app beside the web: ANDROID.md §10 is whole and true (docs/reports/ANDROID-PARITY.md)"
+  python3 "$here/android_parity.py" --check
   stage "the stream helper's own tests (extract/, no network)"
   PYTHONPATH=extract/src python3 -m unittest discover -s extract/tests
   stage "normaliser: the Python ports agree with the Rust rules (METADATA.md §6.1)"

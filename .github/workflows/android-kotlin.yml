@@ -1,7 +1,8 @@
 # The Kotlin app (apps/android, docs/design/ANDROID.md): its Rust bridge is checked and tested, its Kotlin
 # tested and linted, and a debug APK built for the phone and the emulator, whenever it or the core under
 # it changes. Started by hand with `signed`, it also builds the APK under the one release key (the same
-# secrets as android.yml). No release calls it yet.
+# secrets as android.yml). release.yml calls it with `signed` on a version tag, and publishes its APK as
+# chorus-kotlin.apk beside the other app's (another id, org.chorus.android: both install side by side).
 name: Android (Kotlin)
 
 on:
@@ -19,12 +20,17 @@ on:
         description: also build the APK signed with the release key
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      signed:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-kotlin-${{ github.ref }}
+  group: android-kotlin-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:

@@ -219,6 +219,14 @@ def measure() -> list[Metric]:
             covered |= set(cells[2].split("`")[1::2])
     m_caps.where = [op for op in ops if op not in covered]
 
+    # The Kotlin app beside the web [G-448]: features the web has that the phone lacks, in full or in part.
+    m_android = Metric("android_missing", "Web features the Kotlin app lacks (in full or in part)",
+                       "docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md)")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import android_parity  # noqa: E402 (a sibling script)
+
+    m_android.where = android_parity.unfinished()
+
     # Cohesion [G-236]: files whose functions fall into well-separated groups (docs/reports/COHESION.md).
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import cohesion  # noqa: E402 (a sibling script)
@@ -272,7 +280,7 @@ def measure() -> list[Metric]:
                        "a route that can break without a test failing (docs/scripts/drift.py)")
     m_untried.where = drift.untested(drift.operations())
 
-    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split, m_dupes,
+    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_android, m_split, m_dupes,
             m_unused, m_testonly, m_ccn, m_idle, m_untried]
 
 

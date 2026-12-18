@@ -1,0 +1,93 @@
+# The Kotlin app beside the web
+
+Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
+The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
+
+**27 %** of what the phone should do (a partial feature counts half): 10 done, 8 partial, 33 missing, of 51; and 24 left to the web on purpose.
+
+## Missing (33)
+
+- Rate a song, album or artist (a song's rating wins over love/hate)
+- This device's stream quality
+- Resumable listen imports
+- Hand a playlist over
+- A song's details, its copies and its other versions at the providers
+- Library totals (files per codec)
+- Browse by genre
+- Browse by composer (the files' tags)
+- Search the stream providers (YouTube Music, YouTube) through the server
+- Play, love or playlist a stream found by a search (the server gives it a track)
+- Discover home: artists for you, albums you don't have, songs to try, songs to rediscover; "not interested"
+- Open an album or artist in full (every track, missing albums too), find a song's stream, save an album
+- Own a streamed song: its file comes into the library
+- How a playing stream is loading (resolving, bytes, buffering, failure reason)
+- Artists related to an artist (bands, members, similar)
+- Waveform in the position bar
+- Skip the parts of a stream that aren't music (SponsorBlock)
+- Artist and album information
+- Listen history (browse, what plays now, delete a listen)
+- Recently and most played albums and songs
+- Most played artists, and listening statistics
+- Names and lyrics in other scripts, with their Latin reading
+- A playlist's history and undo
+- Share a playlist (members by user name)
+- Playlist folders
+- Restore a deleted imported playlist
+- Star an album or artist
+- Hide a song, album or artist (exclusions)
+- My journal of likes, ratings, stars and hides, with undo
+- Choose which copy plays (copy pins and copy rules)
+- My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists)
+- My scrobble accounts: see them
+- My scrobble accounts: link, switch on or off, retry, remove
+
+## Partial (8)
+
+- Love / hate a song — `love`: no hate
+- Browse albums and their editions — `albums`, `page`: no choice of edition
+- Artist pages (discography, credits) — `page`: albums only: no credits, related artists or missing albums
+- Browse by year and decade — `order`: sorted by year, no decade filter
+- Look a song's lyrics up now (LRCLIB, on demand) — `words`: what the server has; no look-up asked
+- Create, rename, copy or delete a playlist — `make_playlist`, `rename_playlist`, `delete_playlist`: no copy
+- A playlist's entries (add, remove, move, match an unmatched entry; love every song) — `add_to_playlist`, `take_out`, `move_in_playlist`: no matching, no loving every song
+- My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`: only this phone's own sign-out
+
+## Done (10)
+
+- A random mix (the user's shuffler over the library) — `play`
+- The whole library shuffled, as ids, for a queue as long as the library — `play`
+- A sorted library as ids, so a song played from it queues the whole list — `songs`, `play`
+- Search the library — `search`
+- Play a track (its preferred copy, a signed stream URL) — `play`
+- Cover art — `cover`
+- Lyrics (synced when the file has timings) — `words`
+- Record a listen (scrobble) — `play`
+- The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
+- Browse playlists — `playlists`
+
+## Left to the web (24)
+
+- Download folder, name pattern preview and format (administration stays on the web)
+- Where each value came from: every source's claims and the links (sources explorer) (curating the library stays on the web)
+- Link a song, album, edition or artist to a source's record by hand (curating the library stays on the web)
+- "This match is wrong": unlink from a source for good (curating the library stays on the web)
+- "Use this value": a source's claim becomes the field's manual edit (curating the library stays on the web)
+- The metadata sources: on/off and what each has said (curating the library stays on the web)
+- Find the right release: ask a source now, candidates judged against ours (curating the library stays on the web)
+- Which recording does a song sound like (AcoustID, on demand) (curating the library stays on the web)
+- Fix listen links (unlinked, suspicious, link, unlink, re-resolve) (curating the library stays on the web)
+- Import a folder of playlist files; write playlist files now (admin) (administration stays on the web)
+- Review inbox (merge suggestions, batch decisions) (curating the library stays on the web)
+- Library history and undo (curating the library stays on the web)
+- Write the library's values into the files' tags (preview, write, take back) (curating the library stays on the web)
+- Edit the library (artist, album, edition, song, copy; move a track) (curating the library stays on the web)
+- Merge and split (songs, editions, albums) (curating the library stays on the web)
+- Credit rules (how artist credits are split) (curating the library stays on the web)
+- Library scans (start one, see its progress) (administration stays on the web)
+- Users (create, admin, curator, guest, disable, password, log out) (administration stays on the web)
+- Every user's devices (admin) (administration stays on the web)
+- The extractor's automatic updates: status, history, hold, check now (admin) (administration stays on the web)
+- The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) (administration stays on the web)
+- Background jobs and every user's scrobble accounts (admin) (administration stays on the web)
+- Server settings, with undo (admin) (administration stays on the web)
+- Library folders (admin) (administration stays on the web)

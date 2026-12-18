@@ -59,7 +59,7 @@ It installs as `org.chorus.android` ("Chorus new"), beside `org.chorus.app`, und
 
 ## 7. Building
 
-`bash apps/android/build.sh [--release] [--check] aarch64 [x86_64]`. `.github/workflows/android-kotlin.yml` checks the bridge, runs Kotlin's tests and lint, and keeps a debug APK; started by hand with `signed` it builds under the release key ([APP §6](APP.md)). No release carries it yet.
+`bash apps/android/build.sh [--release] [--check] aarch64 [x86_64]`. `.github/workflows/android-kotlin.yml` checks the bridge, runs Kotlin's tests and lint, and keeps a debug APK; started by hand with `signed` it builds under the release key ([APP §6](APP.md)). Every release carries it as `chorus-kotlin.apk` (id `org.chorus.android`), beside the other app's `chorus.apk` (`org.chorus.app`): both install side by side.
 
 ## 8. What was tried
 
@@ -73,3 +73,89 @@ Untried [G-448]: a real phone, with its sound, its battery and an hour with the 
 2. The rest of daily use: putting a playlist's songs in another order, selecting several songs, downloads with progress, the artist's page in full.
 3. What the web adds: Discover, stats, finding and adding songs, radio. Administration stays on the web.
 4. The shared parts moved into the client core; the release workflow; then the id `org.chorus.app` and the end of the WebView app on Android.
+
+## 10. Parity with the web
+
+Every feature of the capability matrix ([CAPABILITIES.md](CAPABILITIES.md)) that the web has, and what the Kotlin app does about it
+(owner, 2026-12-18: "a real test that measures the differences between kotlin and web"). An Android cell names the functions that
+do it: a Kotlin `fun` in `apps/android/app` or a Rust `fn` in `apps/android/core`, and `docs/scripts/android_parity.py` checks that
+they exist. `—` is missing, names with a gap are partial, and "web only" says why the phone leaves it to the web. The script writes
+[the report](../reports/ANDROID-PARITY.md), and `debt.py` keeps the number missing from rising.
+
+| Feature | Android | Gaps | What is left |
+|---|---|---|---|
+| Love / hate a song | `love` | G-448 | no hate |
+| Rate a song, album or artist (a song's rating wins over love/hate) | — | G-448 |  |
+| This device's stream quality | — | G-448 |  |
+| Resumable listen imports | — | G-448 |  |
+| Hand a playlist over | — | G-448 |  |
+| Browse albums and their editions | `albums`, `page` | G-448 | no choice of edition |
+| Artist pages (discography, credits) | `page` | G-448 | albums only: no credits, related artists or missing albums |
+| A song's details, its copies and its other versions at the providers | — | G-448 |  |
+| Library totals (files per codec) | — | G-448 |  |
+| A random mix (the user's shuffler over the library) | `play` |  |  |
+| The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
+| A sorted library as ids, so a song played from it queues the whole list | `songs`, `play` |  |  |
+| Browse by genre | — | G-448 |  |
+| Browse by composer (the files' tags) | — | G-448 |  |
+| Browse by year and decade | `order` | G-448 | sorted by year, no decade filter |
+| Search the library | `search` |  |  |
+| Search the stream providers (YouTube Music, YouTube) through the server | — | G-448 |  |
+| Play, love or playlist a stream found by a search (the server gives it a track) | — | G-448 |  |
+| Discover home: artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | — | G-448 |  |
+| Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | — | G-448 |  |
+| Own a streamed song: its file comes into the library | — | G-448 |  |
+| Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
+| How a playing stream is loading (resolving, bytes, buffering, failure reason) | — | G-448 |  |
+| Artists related to an artist (bands, members, similar) | — | G-448 |  |
+| Waveform in the position bar | — | G-448 |  |
+| Skip the parts of a stream that aren't music (SponsorBlock) | — | G-448 |  |
+| Play a track (its preferred copy, a signed stream URL) | `play` |  |  |
+| Cover art | `cover` |  |  |
+| Artist and album information | — | G-448 |  |
+| Lyrics (synced when the file has timings) | `words` |  |  |
+| Look a song's lyrics up now (LRCLIB, on demand) | `words` | G-448 | what the server has; no look-up asked |
+| Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |
+| Link a song, album, edition or artist to a source's record by hand | web only: curating the library stays on the web |  |  |
+| "This match is wrong": unlink from a source for good | web only: curating the library stays on the web |  |  |
+| "Use this value": a source's claim becomes the field's manual edit | web only: curating the library stays on the web |  |  |
+| The metadata sources: on/off and what each has said | web only: curating the library stays on the web |  |  |
+| Find the right release: ask a source now, candidates judged against ours | web only: curating the library stays on the web |  |  |
+| Which recording does a song sound like (AcoustID, on demand) | web only: curating the library stays on the web |  |  |
+| Record a listen (scrobble) | `play` |  |  |
+| Listen history (browse, what plays now, delete a listen) | — | G-448 |  |
+| Recently and most played albums and songs | — | G-448 |  |
+| Most played artists, and listening statistics | — | G-448 |  |
+| Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
+| Names and lyrics in other scripts, with their Latin reading | — | G-448 |  |
+| The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
+| Browse playlists | `playlists` |  |  |
+| Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `delete_playlist` | G-448 | no copy |
+| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist` | G-448 | no matching, no loving every song |
+| A playlist's history and undo | — | G-448 |  |
+| Share a playlist (members by user name) | — | G-448 |  |
+| Playlist folders | — | G-448 |  |
+| Restore a deleted imported playlist | — | G-448 |  |
+| Import a folder of playlist files; write playlist files now (admin) | web only: administration stays on the web |  |  |
+| Star an album or artist | — | G-448 |  |
+| Hide a song, album or artist (exclusions) | — | G-448 |  |
+| My journal of likes, ratings, stars and hides, with undo | — | G-448 |  |
+| Choose which copy plays (copy pins and copy rules) | — | G-448 |  |
+| My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | — | G-448 |  |
+| My scrobble accounts: see them | — | G-448 |  |
+| My scrobble accounts: link, switch on or off, retry, remove | — | G-448 |  |
+| My devices, app passwords, password and "log out everywhere"; letting a device manage the server | `sign_out` | G-448 | only this phone's own sign-out |
+| Review inbox (merge suggestions, batch decisions) | web only: curating the library stays on the web |  |  |
+| Library history and undo | web only: curating the library stays on the web |  |  |
+| Write the library's values into the files' tags (preview, write, take back) | web only: curating the library stays on the web |  |  |
+| Edit the library (artist, album, edition, song, copy; move a track) | web only: curating the library stays on the web |  |  |
+| Merge and split (songs, editions, albums) | web only: curating the library stays on the web |  |  |
+| Credit rules (how artist credits are split) | web only: curating the library stays on the web |  |  |
+| Library scans (start one, see its progress) | web only: administration stays on the web |  |  |
+| Users (create, admin, curator, guest, disable, password, log out) | web only: administration stays on the web |  |  |
+| Every user's devices (admin) | web only: administration stays on the web |  |  |
+| The extractor's automatic updates: status, history, hold, check now (admin) | web only: administration stays on the web |  |  |
+| The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | web only: administration stays on the web |  |  |
+| Background jobs and every user's scrobble accounts (admin) | web only: administration stays on the web |  |  |
+| Server settings, with undo (admin) | web only: administration stays on the web |  |  |
+| Library folders (admin) | web only: administration stays on the web |  |  |
