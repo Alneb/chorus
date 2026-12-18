@@ -15,6 +15,7 @@
 //! Queries are runtime-checked (`sqlx::query`): the workspace's offline query data describes the
 //! server's schema, not this one. Every query is exercised by a test.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -508,6 +509,30 @@ impl Mirror {
         Ok(pages.into_iter().find(|p| p.media.iter().flat_map(|m| &m.tracks).any(|t| t.id == track)))
     }
 
+    /// [`Self::edition_of`] for many songs, in one reading of the editions: a device with a few hundred
+    /// songs kept searched the whole library's text that many times. Each edition is read as text and only
+    /// those naming a wanted song are decoded.
+    pub async fn editions_of(&self, tracks: &[TrackUid]) -> Result<HashMap<TrackUid, Arc<EditionPage>>> {
+        let wanted: HashMap<String, TrackUid> = tracks.iter().map(|t| (t.to_string(), *t)).collect();
+        let mut found = HashMap::with_capacity(tracks.len());
+        if wanted.is_empty() {
+            return Ok(found);
+        }
+        let rows = sqlx::query("SELECT id, body FROM doc WHERE kind = 'edition'").fetch_all(&self.pool).await?;
+        for row in &rows {
+            let body: &str = row.try_get(1)?;
+            let named = |at: usize| body.get(at + ID.len()..at + ID.len() + 36).and_then(|id| wanted.get(id));
+            if !body.match_indices(ID).any(|(at, _)| named(at).is_some_and(|t| !found.contains_key(t))) {
+                continue;
+            }
+            let page: Arc<EditionPage> = Arc::new(decode(DocKey::of(DocKind::Edition, row.try_get(0)?)?, body)?);
+            for t in page.media.iter().flat_map(|m| &m.tracks).filter(|t| wanted.contains_key(&t.id.to_string())) {
+                found.entry(t.id).or_insert_with(|| page.clone());
+            }
+        }
+        Ok(found)
+    }
+
     pub async fn has(&self, key: DocKey) -> Result<bool> {
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM doc WHERE kind = ? AND id = ?")
             .bind(key.kind().as_str())
@@ -558,6 +583,9 @@ impl Mirror {
         self.get(DocKey::Queue).await
     }
 }
+
+/// How an id starts in a stored document's text.
+const ID: &str = "\"id\":\"";
 
 /// Rows of `id, body`, all of `kind`.
 fn decode_rows<T: DeserializeOwned>(kind: DocKind, rows: &[sqlx::sqlite::SqliteRow]) -> Result<Vec<T>> {

@@ -18,7 +18,7 @@ use chorus_client_core::sync::SyncEngine;
 use chorus_client_core::writes::{Op, StarTarget};
 use chorus_domain::audio::Codec;
 use chorus_domain::copy_rule::Network;
-use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, Uid};
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_store::testutil::{add_file, file};
@@ -168,6 +168,21 @@ async fn flat_pages_agree(api: &Api, mirror: &Mirror) -> Vec<String> {
         if server != local {
             d.push(format!("{path}:\n  server: {server}\n  local:  {local}"));
         }
+    }
+    // Many at once say what one at a time do, in the order asked, without one the mirror lacks.
+    let mut tracks: Vec<TrackUid> = Vec::new();
+    for id in &ids.releases {
+        tracks.extend(api.release(*id).await.unwrap().media.iter().flat_map(|m| &m.tracks).map(|t| t.id));
+    }
+    tracks.reverse();
+    let mut one_by_one = Vec::new();
+    for t in &tracks {
+        one_by_one.push(chorus_client_core::flat::track(mirror, *t).await.unwrap());
+    }
+    tracks.insert(1, Uid::from_u128(7));
+    let at_once = chorus_client_core::flat::tracks(mirror, &tracks).await.unwrap();
+    if at_once != one_by_one || at_once.is_empty() {
+        d.push(format!("flat::tracks: {} songs, one by one {}", at_once.len(), one_by_one.len()));
     }
     d
 }

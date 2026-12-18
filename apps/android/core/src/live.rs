@@ -152,13 +152,11 @@ impl Live {
 
     /// Learn what songs are called that the library doesn't hold (streamed ones, or newer than the copy).
     async fn learn(&self, tracks: Vec<TrackUid>) {
-        let mut learnt: HashMap<TrackUid, TrackDto> = HashMap::new();
-        for track in tracks {
-            let song = match flat::track(self.session.client.reads(), track).await {
-                Ok(song) => Some(song),
-                Err(_) => self.session.client.api().track(track).await.ok(),
-            };
-            learnt.extend(song.map(|s| (track, s)));
+        let here = flat::tracks(self.session.client.reads(), &tracks).await.unwrap_or_default();
+        let mut learnt: HashMap<TrackUid, TrackDto> = here.into_iter().map(|s| (s.id, s)).collect();
+        let missing: Vec<_> = tracks.into_iter().filter(|t| !learnt.contains_key(t)).collect();
+        for track in missing {
+            learnt.extend(self.session.client.api().track(track).await.ok().map(|s| (track, s)));
         }
         if learnt.is_empty() {
             return;

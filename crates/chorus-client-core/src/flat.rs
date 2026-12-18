@@ -7,6 +7,8 @@
 //! derived, and say less: no loudness, the codec only when the copy is known, URLs unsigned (a
 //! player takes its sound from [`crate::offline`], the app its covers from [`crate::cover`]).
 
+use std::collections::HashMap;
+
 use chorus_domain::asset::{CopyKind, CopyStatus};
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
@@ -65,6 +67,26 @@ pub async fn track(mirror: &Mirror, id: TrackUid) -> ReadResult<TrackDto> {
     let (medium, printed) =
         page.media.iter().find_map(|m| Some((m, m.tracks.iter().find(|t| t.id == id)?))).ok_or(ReadError::NotFound)?;
     song(mirror, &page, year, medium, printed).await
+}
+
+/// Many songs, in the order asked; one the mirror doesn't hold is left out.
+pub async fn tracks(mirror: &Mirror, ids: &[TrackUid]) -> ReadResult<Vec<TrackDto>> {
+    let pages = mirror.editions_of(ids).await?;
+    let mut years: HashMap<ReleaseUid, Option<i32>> = HashMap::new();
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Some(page) = pages.get(id) else { continue };
+        let year = match years.get(&page.edition.id) {
+            Some(y) => *y,
+            None => *years.entry(page.edition.id).or_insert(year(mirror, page).await?),
+        };
+        let Some((medium, printed)) = page.media.iter().find_map(|m| Some((m, m.tracks.iter().find(|t| t.id == *id)?)))
+        else {
+            continue;
+        };
+        out.push(song(mirror, page, year, medium, printed).await?);
+    }
+    Ok(out)
 }
 
 /// One edition with the songs that can play.

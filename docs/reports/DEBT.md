@@ -125,7 +125,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/layers.rs:163 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/parity.rs:389 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/parity.rs:404 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/writes.rs:24 clippy::too_many_lines`
 - `crates/chorus-lb/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
@@ -396,7 +396,7 @@ None.
 - `crates/chorus-services/src/playlist_files/jspf.rs:144-152 = crates/chorus-services/src/playlist_files/xspf.rs:57-65 (9 lines)`
 - `crates/chorus-services/src/scrobble/links.rs:111-119 = crates/chorus-services/src/scrobble/links.rs:138-146 (9 lines)`
 - `crates/chorus-api/src/sinks.rs:192-199 = crates/chorus-api/src/sinks.rs:208-215 (8 lines)`
-- `crates/chorus-client-core/src/mirror.rs:24-31 = crates/chorus-client-core/src/reads.rs:16-23 (8 lines)`
+- `crates/chorus-client-core/src/mirror.rs:25-32 = crates/chorus-client-core/src/reads.rs:16-23 (8 lines)`
 - `crates/chorus-services/src/scanner.rs:249-256 = crates/chorus-services/src/scanner.rs:418-424 (8 lines)`
 - `crates/chorus-store/src/browse.rs:330-337 = crates/chorus-store/src/browse.rs:379-386 (8 lines)`
 - `crates/chorus-store/src/browse.rs:479-486 = crates/chorus-store/src/browse.rs:508-515 (8 lines)`
