@@ -143,6 +143,14 @@ class Model(private val context: Context) : Listener {
     said.value = "Added to ${playlist.name}"
   }
   fun takeOut(playlist: String, entry: String) = attempt { core.takeOut(playlist, entry) }
+  /** On failure the page is read again, so the row goes back where the server has it. */
+  fun moveInPlaylist(id: String, entry: String, before: String?) = attempt {
+    try {
+      core.moveInPlaylist(id, entry, before)
+    } finally {
+      turn.update { it + 1 }
+    }
+  }
   fun renamePlaylist(id: String, name: String) = attempt { core.renamePlaylist(id, name) }
   fun deletePlaylist(id: String, gone: () -> Unit) = attempt {
     core.deletePlaylist(id)

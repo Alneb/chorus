@@ -1,5 +1,5 @@
 //! Playlists made and changed. Adding and taking out work without the server (they are sent later); making,
-//! renaming and deleting one need it.
+//! renaming, deleting and putting in another order need it.
 
 use std::sync::Arc;
 
@@ -50,6 +50,26 @@ impl Chorus {
         };
         self.on_core(async move {
             live.session.client.write(op).await.map_err(Trouble::of)?;
+            live.playlists_changed().await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Move one entry just before `before` (`None`: to the end).
+    pub async fn move_in_playlist(
+        self: Arc<Self>,
+        playlist: String,
+        entry: String,
+        before: Option<String>,
+    ) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        let id: PlaylistUid = playlist.parse().map_err(Trouble::of)?;
+        let entry = entry.parse().map_err(Trouble::of)?;
+        let before = before.map(|b| b.parse()).transpose().map_err(Trouble::of)?;
+        self.on_core(async move {
+            live.session.client.api().move_entry(id, entry, before).await.map_err(Trouble::of)?;
+            pulled(&live).await;
             live.playlists_changed().await;
             Ok(())
         })

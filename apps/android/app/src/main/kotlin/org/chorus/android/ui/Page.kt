@@ -42,27 +42,28 @@ fun PageScreen(place: Place) {
   val turn by model.turn.collectAsStateWithLifecycle()
   var first by remember(place) { mutableStateOf(true) }
   var page by remember(place) { mutableStateOf(model.core.page(place)) }
+  var arranging by remember(place) { mutableStateOf(false) }
   LaunchedEffect(place, turn) {
     if (first) first = false else page = withContext(Dispatchers.Default) { model.core.page(place) }
   }
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
+    if (!arranging) Row(Modifier.padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
     when (val p = page) {
       null -> Message("No longer in the library", "It may have been moved or removed.", null) {}
-      else -> Opened(place, p)
+      else -> if (arranging && place is Place.Playlist) Arranging(place.id, p) { arranging = false } else Opened(place, p) { arranging = true }
     }
   }
 }
 
 @Composable
-private fun Opened(place: Place, page: Page) {
+private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
   val model = LocalModel.current
   val playing = playingSong()
   val album = place is Place.Album
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
-      item("head") { Head(place, page) }
+      item("head") { Head(place, page, arrange) }
       if (page.albums.isNotEmpty()) {
         item("albums") {
           Section("Albums")
@@ -98,7 +99,8 @@ private fun Opened(place: Place, page: Page) {
 private fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp), style = Type.heading)
 
 /** What can be done with all of it, and with a playlist of one's own. */
-private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost): List<Choice> = buildList {
+private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, arrange: () -> Unit): List<Choice> = buildList {
+  if (page.entries.size > 1) add(Choice(Glyph.GRIP, "Change the order", act = arrange))
   if (page.songs.isNotEmpty()) {
     add(Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) })
     add(Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) })
@@ -115,7 +117,7 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
 }
 
 @Composable
-private fun Head(place: Place, page: Page) {
+private fun Head(place: Place, page: Page, arrange: () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
@@ -139,7 +141,7 @@ private fun Head(place: Place, page: Page) {
         tint = if (page.kept) colours.accent else colours.ink,
         enabled = page.songs.isNotEmpty() || page.kept,
       )
-      Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus)) })
+      Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, arrange)) })
       Spacer(Modifier.weight(1f))
       Press(Glyph.SHUFFLE, "Shuffle", { model.core.play(place, null, true) }, enabled = page.songs.isNotEmpty())
       Fill("Play", glyph = Glyph.PLAY, enabled = page.songs.isNotEmpty()) { model.core.play(place, null, false) }
