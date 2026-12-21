@@ -3,11 +3,10 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**27 %** of what the phone should do (a partial feature counts half): 10 done, 8 partial, 33 missing, of 51; and 24 left to the web on purpose.
+**34 %** of what the phone should do (a partial feature counts half): 14 done, 7 partial, 30 missing, of 51; and 24 left to the web on purpose.
 
-## Missing (33)
+## Missing (30)
 
-- Rate a song, album or artist (a song's rating wins over love/hate)
 - This device's stream quality
 - Resumable listen imports
 - Hand a playlist over
@@ -33,17 +32,14 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Share a playlist (members by user name)
 - Playlist folders
 - Restore a deleted imported playlist
-- Star an album or artist
-- Hide a song, album or artist (exclusions)
 - My journal of likes, ratings, stars and hides, with undo
 - Choose which copy plays (copy pins and copy rules)
 - My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists)
 - My scrobble accounts: see them
 - My scrobble accounts: link, switch on or off, retry, remove
 
-## Partial (8)
+## Partial (7)
 
-- Love / hate a song — `love`: no hate
 - Browse albums and their editions — `albums`, `page`: no choice of edition
 - Artist pages (discography, credits) — `page`: albums only: no credits, related artists or missing albums
 - Browse by year and decade — `order`: sorted by year, no decade filter
@@ -52,8 +48,10 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - A playlist's entries (add, remove, move, match an unmatched entry; love every song) — `add_to_playlist`, `take_out`, `move_in_playlist`: no matching, no loving every song
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`: only this phone's own sign-out
 
-## Done (10)
+## Done (14)
 
+- Love / hate a song — `love`, `hate`
+- Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
 - A random mix (the user's shuffler over the library) — `play`
 - The whole library shuffled, as ids, for a queue as long as the library — `play`
 - A sorted library as ids, so a song played from it queues the whole list — `songs`, `play`
@@ -64,6 +62,8 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Record a listen (scrobble) — `play`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
 - Browse playlists — `playlists`
+- Star an album or artist — `star`
+- Hide a song, album or artist (exclusions) — `hide`
 
 ## Left to the web (24)
 

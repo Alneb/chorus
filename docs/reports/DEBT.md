@@ -15,7 +15,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Layer exemptions (operations excused from a layer or a 2xx test) | 62 | 62 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 11 | 11 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
-| Web features the Kotlin app lacks (in full or in part) | 41 | 41 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
+| Web features the Kotlin app lacks (in full or in part) | 37 | 37 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
 | Files doing several unrelated jobs (cohesion split candidates) | 11 | 11 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 65 | 65 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
@@ -320,17 +320,15 @@ None.
 
 None.
 
-### Web features the Kotlin app lacks (in full or in part) (41)
+### Web features the Kotlin app lacks (in full or in part) (37)
 
 | File | Count |
 |---|---:|
-| `missing` | 33 |
-| `partial` | 8 |
+| `missing` | 30 |
+| `partial` | 7 |
 
 <details><summary>every location</summary>
 
-- `partial: Love / hate a song`
-- `missing: Rate a song, album or artist (a song's rating wins over love/hate)`
 - `missing: This device's stream quality`
 - `missing: Resumable listen imports`
 - `missing: Hand a playlist over`
@@ -362,8 +360,6 @@ None.
 - `missing: Share a playlist (members by user name)`
 - `missing: Playlist folders`
 - `missing: Restore a deleted imported playlist`
-- `missing: Star an album or artist`
-- `missing: Hide a song, album or artist (exclusions)`
 - `missing: My journal of likes, ratings, stars and hides, with undo`
 - `missing: Choose which copy plays (copy pins and copy rules)`
 - `missing: My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists)`

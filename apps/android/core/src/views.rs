@@ -1,7 +1,7 @@
 //! What the screens draw. Ids are the server's, as text: Kotlin only hands them back.
 
 /// A song in a list.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct Song {
     pub id: String,
     pub title: String,
@@ -16,6 +16,11 @@ pub struct Song {
     pub loved: bool,
     /// It plays without the server.
     pub here: bool,
+    pub hated: bool,
+    /// Given by the person, 0 for none.
+    pub stars: u8,
+    /// Kept out of shuffle and radio.
+    pub hidden: bool,
 }
 
 /// What a song says.
@@ -86,6 +91,10 @@ pub struct Page {
     pub entries: Vec<String>,
     /// A playlist of the person's own, to rename or delete.
     pub mine: bool,
+    /// An album's or an artist's marks.
+    pub starred: bool,
+    pub stars: u8,
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

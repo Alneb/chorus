@@ -156,6 +156,10 @@ class Model(private val context: Context) : Listener {
     core.deletePlaylist(id)
     withContext(Dispatchers.Main) { gone() }
   }
+  fun hate(song: Song) = attempt { core.hate(song.id, !song.hated) }
+  fun rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
+  fun star(place: Place, on: Boolean) = attempt { core.star(place, on) }
+  fun hide(place: Place, on: Boolean) = attempt { core.hide(place, on) }
   fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
 
   private fun read() {

@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use chorus_client_core::cover::Of;
 use chorus_client_core::format::sort_key;
-use chorus_client_core::library::{self, Hit, Library};
+use chorus_client_core::library::{self, Hit, Library, Marks};
 use chorus_client_core::offline::Pin;
 use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::ContextRef;
 use chorus_domain::shuffle::Algorithm;
 use chorus_wire::library::TrackDto;
+use chorus_wire::per_user::TargetRef;
 
 use crate::views::{Album, AlbumOrder, Artist, Page, Place, Playlist, Song};
 
@@ -25,6 +26,9 @@ pub struct Shelf {
     /// By title.
     albums: Arc<Vec<ReleaseGroupUid>>,
     pub loved: Arc<HashSet<RecordingUid>>,
+    pub hated: Arc<HashSet<RecordingUid>>,
+    /// Stars given, albums and artists starred, things kept out of shuffle.
+    pub marks: Arc<Marks>,
     pub here: Arc<HashSet<TrackUid>>,
     pub pins: Arc<Vec<Pin>>,
     /// Songs played that the library doesn't hold, by the names the server gave.
@@ -60,11 +64,14 @@ impl Shelf {
         self.songs = Arc::new(songs.into_iter().map(|(_, t)| t).collect());
         self.albums = Arc::new(albums.into_iter().map(|(_, a)| a).collect());
         self.love(&library.likes);
+        self.marks = Arc::new(library.marks.clone());
         self.library = Arc::new(library);
     }
 
     pub fn love(&mut self, likes: &HashMap<RecordingUid, Feeling>) {
-        self.loved = Arc::new(likes.iter().filter(|(_, f)| **f == Feeling::Love).map(|(r, _)| *r).collect());
+        let with = |feeling| Arc::new(likes.iter().filter(|(_, f)| **f == feeling).map(|(r, _)| *r).collect());
+        self.loved = with(Feeling::Love);
+        self.hated = with(Feeling::Hate);
     }
 
     pub fn song(&self, id: TrackUid) -> Option<Song> {
@@ -81,6 +88,7 @@ impl Shelf {
                 duration_ms: t.duration_ms.unwrap_or(0),
                 loved: self.loved.contains(&t.recording),
                 here: self.here.contains(&id),
+                ..self.marked(t.recording)
             });
         }
         self.strangers.get(&id).map(|t| Song {
@@ -94,6 +102,34 @@ impl Shelf {
             duration_ms: t.duration_ms.unwrap_or(0),
             loved: self.loved.contains(&t.recording),
             here: self.here.contains(&id),
+            ..self.marked(t.recording)
+        })
+    }
+
+    /// A song's own marks; the rest of the row is filled by the caller.
+    fn marked(&self, recording: RecordingUid) -> Song {
+        let on = TargetRef::Recording(recording);
+        Song {
+            hated: self.hated.contains(&recording),
+            stars: self.marks.ratings.get(&on).map_or(0, |s| s.get()),
+            hidden: self.marks.hidden.contains(&on),
+            ..Song::default()
+        }
+    }
+
+    /// The marks of an album or an artist page.
+    fn page_marks(&self, place: &Place) -> (bool, u8, bool) {
+        let on = match place {
+            Place::Album { id } => id.parse().ok().map(TargetRef::ReleaseGroup),
+            Place::Artist { id } => id.parse().ok().map(TargetRef::Artist),
+            _ => None,
+        };
+        on.map_or((false, 0, false), |on| {
+            (
+                self.marks.stars.contains(&on),
+                self.marks.ratings.get(&on).map_or(0, |s| s.get()),
+                self.marks.hidden.contains(&on),
+            )
         })
     }
 
@@ -224,7 +260,12 @@ impl Shelf {
             here,
             entries: Vec::new(),
             mine: false,
+            starred: false,
+            stars: 0,
+            hidden: false,
         };
+        let (starred, stars, hidden) = self.page_marks(place);
+        let page = Page { starred, stars, hidden, ..page };
         Some(match place {
             Place::Album { id } => {
                 let id = id.parse().ok()?;

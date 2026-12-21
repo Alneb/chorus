@@ -189,6 +189,9 @@ fun Menus(content: @Composable () -> Unit) {
         Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) },
         Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) },
         Choice(Glyph.PLUS, "Add to a playlist") { question = Question.Which(song.title, place) },
+        Choice(Glyph.CLOSE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated) { model.hate(song) },
+        Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u) { question = Question.Rate(song.title, place, song.stars.toInt()) },
+        Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden) { model.hide(place, !song.hidden) },
         song.albumId?.let { id -> Choice(Glyph.DISC, "Go to the album") { nav.open(Place.Album(id)) } },
       )
     }

@@ -106,6 +106,11 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
     add(Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) })
     add(Choice(Glyph.PLUS, "Add to a playlist") { menus.ask(Question.Which(page.title, place)) })
   }
+  if (place is Place.Album || place is Place.Artist) {
+    add(Choice(Glyph.STAR, if (page.starred) "Starred" else "Star", fill = page.starred) { model.star(place, !page.starred) })
+    add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
+    add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden) { model.hide(place, !page.hidden) })
+  }
   if (place is Place.Playlist && page.mine) {
     add(Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(place.id, it) }) })
     add(

@@ -139,6 +139,21 @@ impl Live {
         self.listener.news(News::Library);
     }
 
+    /// Hearts and the other marks, read again after one was given.
+    pub async fn read_marks(&self) {
+        let reads = self.session.client.reads();
+        match (library::likes(reads).await, library::marks(reads).await) {
+            (Ok(likes), Ok(marks)) => {
+                self.change(|s| {
+                    s.love(&likes);
+                    s.marks = Arc::new(marks);
+                });
+                self.listener.news(News::Marks);
+            }
+            (Err(e), _) | (_, Err(e)) => tracing::warn!(error = %e, "the marks couldn't be read"),
+        }
+    }
+
     /// Hearts, read again after one was given.
     pub async fn read_hearts(&self) {
         match library::likes(self.session.client.reads()).await {

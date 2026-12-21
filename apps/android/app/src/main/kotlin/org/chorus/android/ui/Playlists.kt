@@ -1,6 +1,9 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +39,8 @@ sealed interface Question {
   /** The playlist the songs of `place` go into. */
   data class Which(val what: String, val place: Place) : Question
   data class Name(val title: String, val does: String, val now: String, val act: (String) -> Unit) : Question
+  /** Stars for `place`; `now` are those given, 0 for none. */
+  data class Rate(val what: String, val place: Place, val now: Int) : Question
   data class Sure(val title: String, val text: String, val does: String, val act: () -> Unit) : Question
 }
 
@@ -44,6 +49,7 @@ fun Asked(question: Question, next: (Question) -> Unit, close: () -> Unit) {
   when (question) {
     is Question.Which -> Which(question, next, close)
     is Question.Name -> Name(question, close)
+    is Question.Rate -> Rating(question, close)
     is Question.Sure -> AlertDialog(
       close,
       confirmButton = { TextButton({ close(); question.act() }) { Text(question.does) } },
@@ -74,6 +80,36 @@ private fun Which(question: Question.Which, next: (Question) -> Unit, close: () 
       }
     }
   }
+}
+
+/** "Rate…", or how many stars are given. */
+fun rated(stars: Int): String = when (stars) {
+  0 -> "Rate…"
+  1 -> "Rated 1 star"
+  else -> "Rated $stars stars"
+}
+
+@Composable
+private fun Rating(question: Question.Rate, close: () -> Unit) {
+  val model = LocalModel.current
+  val colours = LocalColours.current
+  fun give(n: Int) {
+    close()
+    if (n != question.now) model.rate(question.place, n)
+  }
+  AlertDialog(
+    close,
+    confirmButton = { TextButton(close) { Text("Cancel") } },
+    dismissButton = { if (question.now > 0) TextButton({ give(0) }) { Text("No stars") } },
+    title = { Text(question.what, style = Type.heading, maxLines = 2) },
+    text = {
+      Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+        for (n in 1..5) {
+          Press(Glyph.STAR, if (n == 1) "1 star" else "$n stars", { give(n) }, fill = n <= question.now, size = 32.dp, tint = if (n <= question.now) colours.accent else colours.soft)
+        }
+      }
+    },
+  )
 }
 
 fun naming(act: (String) -> Unit) = Question.Name("New playlist", "Make it", "", act)

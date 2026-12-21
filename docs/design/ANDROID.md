@@ -84,8 +84,8 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 
 | Feature | Android | Gaps | What is left |
 |---|---|---|---|
-| Love / hate a song | `love` | G-448 | no hate |
-| Rate a song, album or artist (a song's rating wins over love/hate) | — | G-448 |  |
+| Love / hate a song | `love`, `hate` |  |  |
+| Rate a song, album or artist (a song's rating wins over love/hate) | `rate` |  |  |
 | This device's stream quality | — | G-448 |  |
 | Resumable listen imports | — | G-448 |  |
 | Hand a playlist over | — | G-448 |  |
@@ -137,8 +137,8 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Playlist folders | — | G-448 |  |
 | Restore a deleted imported playlist | — | G-448 |  |
 | Import a folder of playlist files; write playlist files now (admin) | web only: administration stays on the web |  |  |
-| Star an album or artist | — | G-448 |  |
-| Hide a song, album or artist (exclusions) | — | G-448 |  |
+| Star an album or artist | `star` |  |  |
+| Hide a song, album or artist (exclusions) | `hide` |  |  |
 | My journal of likes, ratings, stars and hides, with undo | — | G-448 |  |
 | Choose which copy plays (copy pins and copy rules) | — | G-448 |  |
 | My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | — | G-448 |  |
