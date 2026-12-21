@@ -21,6 +21,7 @@ import uniffi.chorus.Artist
 import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
 import uniffi.chorus.Far
+import uniffi.chorus.Folder
 import uniffi.chorus.Listed
 import uniffi.chorus.Listen
 import uniffi.chorus.Listener
@@ -49,6 +50,7 @@ data class Lists(
   val artists: List<Artist> = emptyList(),
   val playlists: List<Playlist> = emptyList(),
   val songs: List<Song> = emptyList(),
+  val folders: List<Folder> = emptyList(),
   val read: Boolean = false,
 ) {
   /** The library was read, and holds nothing. */
@@ -299,7 +301,7 @@ class Model(private val context: Context) : Listener {
   }
 
   private fun read() {
-    _lists.value = Lists(core.albums(order.value), core.artists(), core.playlists(), core.songs(), read = true)
+    _lists.value = Lists(core.albums(order.value), core.artists(), core.playlists(), core.songs(), core.folders(), read = true)
     turn.update { it + 1 }
   }
 

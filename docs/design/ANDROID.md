@@ -89,10 +89,10 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | This device's stream quality | `settings`, `change_setting` |  |  |
 | Resumable listen imports | — | G-448 |  |
 | Hand a playlist over | `hand_over` |  |  |
-| Browse albums and their editions | `albums`, `page` | G-448 | no choice of edition |
-| Artist pages (discography, credits) | `page`, `popular`, `elsewhere`, `related` | G-448 | no credits (songs they wrote or produced) |
+| Browse albums and their editions | `albums`, `page`, `editions` |  |  |
+| Artist pages (discography, credits) | `page`, `popular`, `elsewhere`, `related`, `wrote` |  |  |
 | A song's details, its copies and its other versions at the providers | `details`, `choose_copy`, `versions` |  |  |
-| Library totals (files per codec) | — | G-448 |  |
+| Library totals (files per codec) | `totals` |  |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
 | The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
 | A sorted library as ids, so a song played from it queues the whole list | `songs`, `play` |  |  |
@@ -106,9 +106,9 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
 | Own a streamed song: its file comes into the library | `own` |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
-| How a playing stream is loading (resolving, bytes, buffering, failure reason) | — | G-448 |  |
+| How a playing stream is loading (resolving, bytes, buffering, failure reason) | `loading` |  |  |
 | Artists related to an artist (bands, members, similar) | `related` |  |  |
-| Waveform in the position bar | — | G-448 |  |
+| Waveform in the position bar | `waveform` |  |  |
 | Skip the parts of a stream that aren't music (SponsorBlock) | `start` |  |  |
 | Play a track (its preferred copy, a signed stream URL) | `play` |  |  |
 | Cover art | `cover` |  |  |
@@ -127,14 +127,14 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Recently and most played albums and songs | `home`, `read_heard` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
-| Names and lyrics in other scripts, with their Latin reading | — | G-448 |  |
+| Names and lyrics in other scripts, with their Latin reading | `latin` | G-448 | the player and the lyrics; not in lists |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
 | A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `pick_entry`, `love_playlist` |  |  |
 | A playlist's history and undo | `playlist_changes`, `undo_playlist_change` |  |  |
 | Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |
-| Playlist folders | — | G-448 |  |
+| Playlist folders | `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder` |  |  |
 | Restore a deleted imported playlist | `deleted_playlists`, `restore_playlist` |  |  |
 | Import a folder of playlist files; write playlist files now (admin) | web only: administration stays on the web |  |  |
 | Star an album or artist | `star` |  |  |
@@ -144,7 +144,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | `settings`, `change_setting`, `metered` |  |  |
 | My scrobble accounts: see them | `scrobblers` |  |  |
 | My scrobble accounts: link, switch on or off, retry, remove | `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler` |  |  |
-| My devices, app passwords, password and "log out everywhere"; letting a device manage the server | `sign_out` | G-448 | only this phone's own sign-out |
+| My devices, app passwords, password and "log out everywhere"; letting a device manage the server | `sign_out`, `webPage` |  | the server lets only a signed-in browser do the rest: the phone opens its page |
 | Review inbox (merge suggestions, batch decisions) | web only: curating the library stays on the web |  |  |
 | Library history and undo | web only: curating the library stays on the web |  |  |
 | Write the library's values into the files' tags (preview, write, take back) | web only: curating the library stays on the web |  |  |

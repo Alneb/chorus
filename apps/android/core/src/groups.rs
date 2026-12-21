@@ -5,12 +5,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use chorus_client_core::api::Failure;
+use chorus_client_core::explore::{EditionRow, album_page};
 use chorus_client_core::format::plural;
 use chorus_client_core::genres::PAGE;
 use chorus_wire::genres::{ComposerDto, GenreDto};
 use chorus_wire::library::{Page, TrackDto};
 
 use crate::app::Chorus;
+use crate::detail::Told;
 use crate::lists::counted;
 use crate::live::Live;
 use crate::shelf::{Group, Shelf};
@@ -30,6 +32,16 @@ pub struct Heap {
     pub name: String,
     /// "34 songs · 5 albums".
     pub note: String,
+}
+
+/// One edition of an album.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Edition {
+    pub place: Place,
+    /// "2011 · Deluxe · CD · GB".
+    pub name: String,
+    /// The album's page shows it.
+    pub shown: bool,
 }
 
 #[uniffi::export]
@@ -62,7 +74,43 @@ impl Chorus {
         .await
     }
 
-    /// Get the songs of a genre or a composer, so that [`Chorus::page`] knows them. Any other place has its own.
+    /// An album's editions, the oldest first; none when there is only one.
+    pub async fn editions(self: Arc<Self>, album: String) -> Result<Vec<Edition>, Trouble> {
+        let live = self.signed_in()?;
+        let id = album.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let page = album_page(live.session.client.reads(), id, None).await.map_err(Trouble::of)?;
+            let several = page.editions.len() > 1;
+            let one = |e: EditionRow| Edition {
+                place: Place::Edition { album: album.clone(), id: e.id.to_string() },
+                name: e.label,
+                shown: Some(e.id) == page.shown,
+            };
+            Ok(page.editions.into_iter().filter(|_| several).map(one).collect())
+        })
+        .await
+    }
+
+    /// The songs an artist wrote, by the files' tags; `None`: the library has none.
+    pub async fn wrote(self: Arc<Self>, artist: String) -> Result<Option<Heap>, Trouble> {
+        let all = self.heaps(By::Composer).await?;
+        Ok(all.into_iter().find(|h| h.place == Place::Composer { id: artist.clone() }))
+    }
+
+    /// How much the server has, and in which formats.
+    pub async fn totals(self: Arc<Self>) -> Result<Vec<Told>, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let s = live.session.client.api().library_stats().await.map_err(Trouble::of)?;
+            let told = |label: &str, n: u64| Told { label: label.to_owned(), value: n.to_string() };
+            let all = [("Artists", s.artists), ("Albums", s.releases), ("Songs", s.recordings), ("Files", s.files)];
+            let kinds = s.by_codec.iter().map(|c| told(&format!("in {}", c.codec.to_uppercase()), c.files));
+            Ok(all.into_iter().map(|(label, n)| told(label, n)).chain(kinds).collect())
+        })
+        .await
+    }
+
+    /// Get the songs of a genre, a composer or an edition, so that [`Chorus::page`] knows them. Any other place has its own.
     pub async fn gather(self: Arc<Self>, place: Place) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move { gather(&live, place).await }).await
@@ -84,6 +132,10 @@ async fn gather(live: &Live, place: Place) -> Result<(), Trouble> {
             let all = api.composers().await.map_err(Trouble::of)?;
             let composer = all.into_iter().find(|c| c.id == id).ok_or_else(gone)?;
             (composer.name, every(|from| api.composer_tracks(id, from, PAGE)).await)
+        }
+        Place::Edition { id, .. } => {
+            let edition = api.album(id.parse().map_err(Trouble::of)?).await.map_err(Trouble::of)?;
+            (edition.album.name, Ok(edition.tracks))
         }
         _ => return Ok(()),
     };

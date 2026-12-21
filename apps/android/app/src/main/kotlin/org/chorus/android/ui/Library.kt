@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -35,12 +36,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.Lists
+import org.chorus.android.Model
 import uniffi.chorus.Album
 import uniffi.chorus.AlbumOrder
 import uniffi.chorus.Artist
 import uniffi.chorus.At
 import uniffi.chorus.By
 import uniffi.chorus.Copying
+import uniffi.chorus.Folder
 import uniffi.chorus.Place
 import uniffi.chorus.Playlist
 import uniffi.chorus.Song
@@ -103,22 +106,58 @@ private fun Kind(kind: Int, lists: Lists) {
     1 -> LazyColumn(Modifier.fillMaxSize()) {
       items(lists.artists, { it.id }) { ArtistLine(it) { nav.open(Place.Artist(it.id)) } }
     }
-    2 -> LazyColumn(Modifier.fillMaxSize()) {
-      item("loved") {
-        Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, lead = { Cover(null, "♥", 52.dp) })
-      }
-      item("new") {
-        val menus = LocalMenus.current
-        NewPlaylistLine { menus.ask(naming { name -> model.makePlaylist(name, null) { nav.open(Place.Playlist(it)) } }) }
-      }
-      items(lists.playlists, { it.id }) { PlaylistLine(it) { nav.open(Place.Playlist(it.id)) } }
-      item("deleted") { Line("Deleted imports", "Playlists an import leaves out", { nav.go(Screen.Aside(Side.DELETED)) }, lead = { Cover(null, "×", 52.dp) }) }
-    }
+    2 -> Lists(lists)
     3 -> Songs(Place.Songs, lists.songs)
     4 -> Heaps(By.GENRE)
     5 -> Heaps(By.COMPOSER)
     else -> Heaps(By.DECADE)
   }
+}
+
+/** Playlists, those in folders behind them. */
+@Composable
+private fun Lists(lists: Lists) {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val menus = LocalMenus.current
+  // Folders open one in another; "back" here is the first line.
+  var inside by rememberSaveable { mutableStateOf<String?>(null) }
+  val here = lists.folders.find { it.id == inside }
+  LazyColumn(Modifier.fillMaxSize()) {
+    if (here == null) {
+      item("loved") {
+        Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, lead = { Cover(null, "♥", 52.dp) })
+      }
+      item("new") {
+        NewPlaylistLine { menus.ask(naming { name -> model.makePlaylist(name, null) { nav.open(Place.Playlist(it)) } }) }
+      }
+    } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) }
+    items(lists.folders.filter { it.within == here?.id }, { "folder ${it.id}" }) { f ->
+      val n = lists.playlists.count { it.folder == f.id }
+      Line(f.name, if (n == 1) "1 playlist" else "$n playlists", { inside = f.id }, onHold = { menus.open(f.name, "", null, model.folderChoices(f, menus)) }, lead = { Cover(null, "▤", 52.dp) })
+    }
+    items(lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id }, { it.id }) { PlaylistLine(it) { nav.open(Place.Playlist(it.id)) } }
+    if (here == null) item("deleted") { Line("Deleted imports", "Playlists an import leaves out", { nav.go(Screen.Aside(Side.DELETED)) }, lead = { Cover(null, "×", 52.dp) }) }
+  }
+}
+
+private fun Model.folderChoices(f: Folder, menus: MenuHost) = listOf(
+  Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the folder", "Rename", f.name) { attempt { core.renameFolder(f.id, it) } }) },
+  Choice(Glyph.TRASH, "Delete the folder") {
+    menus.ask(Question.Sure("Delete ${f.name}?", "The playlists in it are kept.", "Delete") { attempt { core.deleteFolder(f.id) } })
+  },
+)
+
+/** Which folder a playlist goes into. */
+fun MenuHost.folder(model: Model, playlist: String, name: String) {
+  fun put(folder: String?) = model.attempt { model.core.putInFolder(playlist, folder) }
+  open(
+    "Put in a folder", name, null,
+    listOf(
+      Choice(Glyph.PLUS, "New folder") { ask(Question.Name("New folder", "Make it", "") { model.attempt { model.core.putInFolder(playlist, model.core.makeFolder(it, null)) } }) },
+      Choice(Glyph.LIST, "In no folder") { put(null) },
+    ) + model.core.folders().map { f -> Choice(Glyph.ALBUMS, f.name) { put(f.id) } },
+  )
 }
 
 @Composable

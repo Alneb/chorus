@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import uniffi.chorus.Details
 import uniffi.chorus.Listed
@@ -82,8 +83,8 @@ private fun Copy(copy: SongCopy, several: Boolean, choose: (String?) -> Unit) {
 }
 
 @Composable
-private fun Facts(facts: List<Told>) {
-  Column(Modifier.fillMaxWidth().padding(GUTTER, 6.dp), Arrangement.spacedBy(4.dp)) {
+fun Facts(facts: List<Told>, inset: Dp = GUTTER) {
+  Column(Modifier.fillMaxWidth().padding(inset, 6.dp), Arrangement.spacedBy(4.dp)) {
     for (f in facts) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(f.label, Modifier.width(110.dp), style = Type.small, color = LocalColours.current.soft)
       Text(f.value, Modifier.weight(1f), style = Type.small)

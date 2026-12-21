@@ -68,6 +68,8 @@ pub struct Playlist {
     pub covers: Vec<String>,
     /// Songs may be added to it.
     pub editable: bool,
+    /// The person's own folder it is in.
+    pub folder: Option<String>,
 }
 
 /// Something with songs, opened.
@@ -135,6 +137,11 @@ pub enum Place {
     },
     Decade {
         from: i32,
+    },
+    /// Another edition of an album than the one shown first. Known after [`crate::app::Chorus::gather`].
+    Edition {
+        album: String,
+        id: String,
     },
 }
 

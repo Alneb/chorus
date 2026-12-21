@@ -124,6 +124,7 @@ private fun Lines(heard: Heard, lines: List<Sung>) {
   val colours = LocalColours.current
   val timed = lines.any { it.fromMs != null }
   val on = if (timed) sung(lines, position(heard)) else -1
+  val latin = asked<List<String?>>(lines, emptyList()) { core.latin(lines.map { it.text }) }
   val list = rememberLazyListState((on - 2).coerceAtLeast(0))
   // Somebody reads along: the screen stays on.
   val view = LocalView.current
@@ -148,7 +149,7 @@ private fun Lines(heard: Heard, lines: List<Sung>) {
     itemsIndexed(lines) { i, line ->
       val to = line.seekMs
       Text(
-        line.text.ifEmpty { if (timed) "♪" else "" },
+        line.text.ifEmpty { if (timed) "♪" else "" } + (latin.getOrNull(i)?.let { "\n$it" } ?: ""),
         Modifier
           .fillMaxWidth()
           .semantics {

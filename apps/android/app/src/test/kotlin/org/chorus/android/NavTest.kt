@@ -13,7 +13,7 @@ class NavTest {
   @Test fun everyPageComesBackFromItsText() {
     val pages = Nav.TABS + listOf(
       Screen.Settings, Screen.History, Screen.Far(true, "youtube_music:MPREb_1"), Screen.Far(false, "name:Sigur Rós and friends"),
-      Screen.Open(Place.Album("1")), Screen.Open(Place.Loved), Screen.Open(Place.Genre("1")), Screen.Open(Place.Decade(1990)),
+      Screen.Open(Place.Album("1")), Screen.Open(Place.Loved), Screen.Open(Place.Genre("1")), Screen.Open(Place.Decade(1990)), Screen.Open(Place.Edition("1", "2")),
       Screen.Aside(Side.SHARING, "1"), Screen.Aside(Side.MARKS),
     )
     assertEquals(pages, pages.map { screen(it.text()) })

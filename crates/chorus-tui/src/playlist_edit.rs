@@ -277,6 +277,7 @@ mod tests {
             mine: editable,
             created_at: None,
             last_added_at: None,
+            folder: None,
         };
         let library = Library { playlists: vec![pl(1, "Mine", true), pl(2, "Theirs", false)], ..Library::default() };
         assert_eq!(AddTo::choices(&library), [Choice::Playlist(Uid::from_u128(1), "Mine".into()), Choice::New]);

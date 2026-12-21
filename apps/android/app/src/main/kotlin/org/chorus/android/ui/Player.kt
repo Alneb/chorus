@@ -75,6 +75,7 @@ import uniffi.chorus.Again
 import uniffi.chorus.Place
 import uniffi.chorus.Player
 import uniffi.chorus.Song
+import uniffi.chorus.Trouble
 
 /** Pixels a second past which a drag is a flick, whatever its length. */
 private const val FLICK = 900f
@@ -272,6 +273,12 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
           maxLines = 1,
         )
         Text(song.artist, Modifier.basicMarquee(), color = colours.soft, maxLines = 1)
+        val latin = asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) }
+        if (latin.any { it != null }) Text(
+          listOf(latin[0] ?: song.title, latin[1] ?: song.artist).joinToString(" · "),
+          Modifier.basicMarquee(), style = Type.small, color = colours.soft, maxLines = 1,
+        )
+        Waiting(p.waiting, song.id)
       }
       Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) colours.accent else colours.ink)
     }
@@ -308,6 +315,21 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
   }
 }
 
+/** Why it doesn't sound yet, once that takes longer than a moment. */
+@Composable
+private fun Waiting(waiting: Boolean, song: String) {
+  val core = LocalModel.current.core
+  var says by remember(song) { mutableStateOf<String?>(null) }
+  LaunchedEffect(waiting, song) {
+    says = null
+    while (waiting) {
+      delay(1_000)
+      says = try { core.loading(song) } catch (_: Trouble) { null }
+    }
+  }
+  says?.let { Text(it, style = Type.small, color = LocalColours.current.soft, maxLines = 2) }
+}
+
 private fun Int.sp() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)
 
 /** Shuffle and repeat: a dot too, not only the colour (STYLE.md §3). */
@@ -328,6 +350,8 @@ private fun Where(heard: Heard, song: Song) {
   val colours = LocalColours.current
   val length = song.durationMs.toLong()
   val now = position(heard)
+  // None for a stream: a plain bar then.
+  val levels = asked<ByteArray?>(song.id, null) { core.waveform(song.id) }?.takeIf { it.isNotEmpty() }
   // While a finger is on it, and until the core says it is there.
   var held by remember(song.id) { mutableStateOf<Float?>(null) }
   var touched by remember { mutableStateOf(false) }
@@ -359,6 +383,16 @@ private fun Where(heard: Heard, song: Song) {
         setProgress { seek(it.coerceIn(0f, 1f)); true }
       },
   ) {
+    if (levels != null) {
+      val step = size.width / levels.size
+      levels.forEachIndexed { i, level ->
+        val tall = (size.height * 0.8f * level / 100f).coerceAtLeast(2.dp.toPx())
+        val from = Offset(step * i, (size.height - tall) / 2)
+        drawRoundRect(if ((i + 0.5f) / levels.size <= part) colours.accent else colours.rest, from, Size(step * 0.6f, tall), CornerRadius(step))
+      }
+      if (touched) drawCircle(colours.accent, 6.dp.toPx(), Offset(size.width * part, size.height / 2))
+      return@Canvas
+    }
     val thick = if (touched) 7.dp.toPx() else 4.dp.toPx()
     val top = (size.height - thick) / 2
     drawRoundRect(colours.line, Offset(0f, top), Size(size.width, thick), CornerRadius(thick))

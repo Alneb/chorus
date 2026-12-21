@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chorus_domain::id::{
-    ArtistUid, PlaylistEntryUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid,
+    ArtistUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid,
 };
 use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
@@ -19,7 +19,7 @@ use chorus_domain::stream_match::text_key;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
-use chorus_wire::playlists::EntryDto;
+use chorus_wire::playlists::{EntryDto, FolderDto};
 use chorus_wire::song::SongIs;
 
 use crate::cover::Of;
@@ -89,6 +89,8 @@ pub struct Playlist {
     /// When it was made, and when a song was last added; an older server doesn't say.
     pub created_at: Option<chorus_domain::time::UnixMs>,
     pub last_added_at: Option<chorus_domain::time::UnixMs>,
+    /// Its owner's folder: one of [`Library::folders`] only when it is the person's own.
+    pub folder: Option<PlaylistFolderUid>,
 }
 
 /// See the module docs.
@@ -111,6 +113,8 @@ pub struct Library {
     /// The user's other marks (stars, ratings, hide-from-shuffle), as mirrored.
     pub marks: Marks,
     pub playlists: Vec<Playlist>,
+    /// The person's own folders, by name.
+    pub folders: Vec<FolderDto>,
 }
 
 /// The user's own marks besides likes, from the mirror (G-157, G-210, G-211).
@@ -132,7 +136,7 @@ impl Library {
         let mut c = Self::build(&groups, &editions, &artists);
         c.likes = likes(mirror).await?;
         c.marks = marks(mirror).await?;
-        c.playlists = playlists(mirror, &c.by_recording).await?;
+        (c.playlists, c.folders) = playlists(mirror, &c.by_recording).await?;
         Ok(c)
     }
 
@@ -451,8 +455,11 @@ fn playable(e: &EntryDto, known: &HashMap<RecordingUid, TrackUid>) -> Option<Tra
 }
 
 /// `known`: a song added without the server has no track yet, so the library's copy of it stands in.
-async fn playlists(mirror: &Mirror, known: &HashMap<RecordingUid, TrackUid>) -> Result<Vec<Playlist>, MirrorError> {
-    let list = or_empty(mirror.playlists().await.map(|l| l.playlists))?;
+async fn playlists(
+    mirror: &Mirror,
+    known: &HashMap<RecordingUid, TrackUid>,
+) -> Result<(Vec<Playlist>, Vec<FolderDto>), MirrorError> {
+    let (list, mut folders) = or_empty(mirror.playlists().await.map(|l| (l.playlists, l.folders)))?;
     let mut out = Vec::with_capacity(list.len());
     for p in list {
         let (tracks, places) = match mirror.playlist(p.id).await {
@@ -472,8 +479,10 @@ async fn playlists(mirror: &Mirror, known: &HashMap<RecordingUid, TrackUid>) -> 
             mine: p.access == chorus_domain::playlist::Access::Owner,
             created_at: p.created_at,
             last_added_at: p.last_added_at,
+            folder: p.folder,
         });
     }
     out.sort_by_key(|p| sort_key(&p.name));
-    Ok(out)
+    folders.sort_by_key(|f| sort_key(&f.name));
+    Ok((out, folders))
 }

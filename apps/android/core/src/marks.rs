@@ -65,7 +65,8 @@ pub fn target(live: &Live, place: &Place) -> Result<TargetRef, Trouble> {
         | Place::Month
         | Place::Genre { .. }
         | Place::Composer { .. }
-        | Place::Decade { .. } => {
+        | Place::Decade { .. }
+        | Place::Edition { .. } => {
             return Err(Trouble::of("That can't be marked."));
         }
     })

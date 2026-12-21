@@ -238,7 +238,7 @@ impl Chorus {
     }
 }
 
-async fn changed(live: &Live) {
+pub async fn changed(live: &Live) {
     crate::playlists::pulled(live).await;
     live.playlists_changed().await;
 }

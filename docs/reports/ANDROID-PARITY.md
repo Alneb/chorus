@@ -3,31 +3,27 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**84 %** of what the phone should do (a partial feature counts half): 41 done, 4 partial, 6 missing, of 51; and 24 left to the web on purpose.
+**96 %** of what the phone should do (a partial feature counts half): 48 done, 2 partial, 1 missing, of 51; and 24 left to the web on purpose.
 
-## Missing (6)
+## Missing (1)
 
 - Resumable listen imports
-- Library totals (files per codec)
-- How a playing stream is loading (resolving, bytes, buffering, failure reason)
-- Waveform in the position bar
-- Names and lyrics in other scripts, with their Latin reading
-- Playlist folders
 
-## Partial (4)
+## Partial (2)
 
-- Browse albums and their editions — `albums`, `page`: no choice of edition
-- Artist pages (discography, credits) — `page`, `popular`, `elsewhere`, `related`: no credits (songs they wrote or produced)
+- Names and lyrics in other scripts, with their Latin reading — `latin`: the player and the lyrics; not in lists
 - Choose which copy plays (copy pins and copy rules) — `choose_copy`: no copy rules
-- My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`: only this phone's own sign-out
 
-## Done (41)
+## Done (48)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
 - This device's stream quality — `settings`, `change_setting`
 - Hand a playlist over — `hand_over`
+- Browse albums and their editions — `albums`, `page`, `editions`
+- Artist pages (discography, credits) — `page`, `popular`, `elsewhere`, `related`, `wrote`
 - A song's details, its copies and its other versions at the providers — `details`, `choose_copy`, `versions`
+- Library totals (files per codec) — `totals`
 - A random mix (the user's shuffler over the library) — `play`
 - The whole library shuffled, as ids, for a queue as long as the library — `play`
 - A sorted library as ids, so a song played from it queues the whole list — `songs`, `play`
@@ -40,7 +36,9 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Discover home: artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" — `discover`, `dismiss`
 - Open an album or artist in full (every track, missing albums too), find a song's stream, save an album — `far_album`, `far_artist`, `whole_album`, `save_far`
 - Own a streamed song: its file comes into the library — `own`
+- How a playing stream is loading (resolving, bytes, buffering, failure reason) — `loading`
 - Artists related to an artist (bands, members, similar) — `related`
+- Waveform in the position bar — `waveform`
 - Skip the parts of a stream that aren't music (SponsorBlock) — `start`
 - Play a track (its preferred copy, a signed stream URL) — `play`
 - Cover art — `cover`
@@ -57,6 +55,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - A playlist's entries (add, remove, move, match an unmatched entry; love every song) — `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `pick_entry`, `love_playlist`
 - A playlist's history and undo — `playlist_changes`, `undo_playlist_change`
 - Share a playlist (members by user name) — `members`, `share`, `unshare`
+- Playlist folders — `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder`
 - Restore a deleted imported playlist — `deleted_playlists`, `restore_playlist`
 - Star an album or artist — `star`
 - Hide a song, album or artist (exclusions) — `hide`
@@ -64,6 +63,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) — `settings`, `change_setting`, `metered`
 - My scrobble accounts: see them — `scrobblers`
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
+- My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
 ## Left to the web (24)
 

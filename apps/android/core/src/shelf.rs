@@ -192,6 +192,7 @@ impl Shelf {
             songs: p.entries,
             covers: self.covers(&p.tracks),
             editable: p.editable,
+            folder: p.folder.filter(|_| p.mine).map(|f| f.to_string()),
         }
     }
 
@@ -262,6 +263,9 @@ impl Shelf {
             Place::Song { id } => (ContextRef::Tracks, vec![id.parse().ok()?]),
             Place::Genre { .. } | Place::Composer { .. } => {
                 (ContextRef::Tracks, self.groups.get(place)?.tracks.clone())
+            }
+            Place::Edition { id, .. } => {
+                (ContextRef::Album { id: id.parse().ok()? }, self.groups.get(place)?.tracks.clone())
             }
             Place::Decade { from } => {
                 let albums = self.decade(*from).into_iter().filter_map(|a| self.library.album(a));
@@ -336,6 +340,11 @@ impl Shelf {
                 let on = tracks.iter().filter_map(|t| self.library.track(*t)?.album).filter(|a| seen.insert(*a));
                 Page { title: group.name.clone(), albums: on.filter_map(|a| self.album(a)).collect(), ..page }
             }
+            Place::Edition { album, id } => {
+                let of = self.album(album.parse().ok()?)?;
+                let title = self.groups.get(place)?.name.clone();
+                Page { title, by: of.artist, covers: vec![id.clone()], ..page }
+            }
             Place::Decade { from } => {
                 let albums = self.decade(*from).into_iter().filter_map(|a| self.album(a)).collect();
                 Page { title: decade_name(*from), albums, ..page }
@@ -384,7 +393,12 @@ pub fn pin(place: &Place) -> Option<Pin> {
         Place::Playlist { id } => Pin::Playlist(id.parse().ok()?),
         Place::Song { id } => Pin::Track(id.parse().ok()?),
         Place::Loved => Pin::Loved,
-        Place::Songs | Place::Month | Place::Genre { .. } | Place::Composer { .. } | Place::Decade { .. } => {
+        Place::Songs
+        | Place::Month
+        | Place::Genre { .. }
+        | Place::Composer { .. }
+        | Place::Decade { .. }
+        | Place::Edition { .. } => {
             return None;
         }
     })
@@ -540,6 +554,7 @@ pub mod tests {
             mine: editable,
             created_at: None,
             last_added_at: None,
+            folder: None,
         };
         library.playlists = vec![list(1, true), list(2, false)];
         let mut s = Shelf::default();

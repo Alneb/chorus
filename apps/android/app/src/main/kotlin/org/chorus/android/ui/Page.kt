@@ -36,6 +36,8 @@ import uniffi.chorus.About
 import uniffi.chorus.At
 import uniffi.chorus.Card
 import uniffi.chorus.Cards
+import uniffi.chorus.Edition
+import uniffi.chorus.Heap
 import uniffi.chorus.Listed
 import uniffi.chorus.Page
 import uniffi.chorus.Place
@@ -50,7 +52,7 @@ fun PageScreen(place: Place) {
   var page by remember(place) { mutableStateOf(model.core.page(place)) }
   var arranging by remember(place) { mutableStateOf(false) }
   var why by remember(place) { mutableStateOf<String?>(null) }
-  val asks = place is Place.Genre || place is Place.Composer
+  val asks = place is Place.Genre || place is Place.Composer || place is Place.Edition
   LaunchedEffect(place) {
     if (asks) try {
       model.core.gather(place)
@@ -75,7 +77,8 @@ fun PageScreen(place: Place) {
 private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
   val model = LocalModel.current
   val playing = playingSong()
-  val album = place is Place.Album
+  val album = place is Place.Album || place is Place.Edition
+  val nav = LocalNav.current
   var all by remember { mutableStateOf(false) }
   val core = model.core
   val artist = (place as? Place.Artist)?.id
@@ -83,11 +86,18 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
   val elsewhere = asked<List<Cards>>(place, emptyList()) { artist?.let { core.elsewhere(it) }.orEmpty() }
   val near = asked<List<Card>>(place, emptyList()) { artist?.let { core.related(it) }.orEmpty() }
   val whole = asked<List<Listed>>(page, emptyList()) { (place as? Place.Album)?.let { core.wholeAlbum(it.id) }.orEmpty() }
-  val about = asked<About?>(place, null) { if (album || artist != null) core.about(place) else null }
+  val about = asked<About?>(place, null) { if (place is Place.Album || artist != null) core.about(place) else null }
+  val editions = asked<List<Edition>>(place, emptyList()) { (place as? Place.Album)?.let { core.editions(it.id) }.orEmpty() }
+  val wrote = asked<Heap?>(place, null) { artist?.let { core.wrote(it) } }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
       item("head") { Head(place, page, arrange) { shuffle -> if (whole.isEmpty()) core.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
+      if (editions.isNotEmpty()) item("editions") {
+        LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          items(editions, { it.place.toString() }) { e -> Quiet(e.name, on = e.shown) { if (!e.shown) nav.open(e.place) } }
+        }
+      }
       popular(known, all, playing, { all = true }) { model.playListed(known, it, false) }
       if (page.albums.isNotEmpty()) {
         item("albums") {
@@ -101,6 +111,7 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
       if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
       if (place is Place.Artist) {
         about?.let { item("about") { AboutIt(it) } }
+        wrote?.let { w -> item("wrote") { Line("Songs they wrote", w.note, { nav.open(w.place) }) } }
         if (page.songs.isNotEmpty()) item("songs") { Section("Songs") }
       }
       // Some of the album isn't here: all of it, in its order.
@@ -154,6 +165,7 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
     add(Choice(Glyph.HISTORY, "Changes") { nav.go(Screen.Aside(Side.CHANGES, place.id)) })
   }
   if (place is Place.Playlist && page.mine) {
+    add(Choice(Glyph.ALBUMS, "Put in a folder") { menus.folder(model, place.id, page.title) })
     add(Choice(Glyph.ARTISTS, "Share") { nav.go(Screen.Aside(Side.SHARING, place.id)) })
     add(Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(place.id, it) }) })
     add(
