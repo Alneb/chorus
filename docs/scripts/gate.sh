@@ -25,24 +25,38 @@ run() {
 }
 
 if [[ "$only" == all || "$only" == docs ]]; then
-  stage "docs: every gap marker in the design docs has a registry id (docs/GAPS.md)"
-  python3 "$here/gaps.py" --self-test
-  python3 "$here/gaps.py" --check
-  stage "drift: the schema, the API, the web, the tests and the documents agree (docs/reports/STATUS.md)"
-  python3 "$here/drift.py" --check
-  stage "the Kotlin app beside the web: ANDROID.md §10 is whole and true (docs/reports/ANDROID-PARITY.md)"
-  python3 "$here/android_parity.py" --check
-  stage "the stream helper's own tests (extract/, no network)"
-  PYTHONPATH=extract/src python3 -m unittest discover -s extract/tests
-  stage "normaliser: the Python ports agree with the Rust rules (METADATA.md §6.1)"
-  python3 "$here/normal.py" --self-test
-  python3 "$here/normal.py" --check
-  stage "metadata report: its numbers, its aggregates-only output, its policy mirror (MD1.9)"
-  python3 "$here/test_metadata_report.py" -q
-  stage "debt ratchet: no debt number may rise above docs/reports/debt-baseline.json (docs/reports/DEBT.md)"
-  python3 "$here/cohesion.py" --self-test
+  # Each only reads the tree, so they run side by side; what they say comes in this order.
   [[ -x "$here/jscpd/node_modules/.bin/jscpd" ]] || npm --prefix "$here/jscpd" ci --no-audit --no-fund
-  python3 "$here/debt.py" --check
+  said="$(mktemp -d)"
+  trap 'rm -rf -- "$said"' EXIT
+  checks=()
+  check() { # check TITLE 'COMMANDS'
+    local n=${#checks[@]}
+    checks+=("$1")
+    (here="$here" bash -euo pipefail -c "$2" >"$said/$n" 2>&1; echo $? >"$said/$n.code") &
+  }
+  check "docs: every gap marker in the design docs has a registry id (docs/GAPS.md)" \
+    'python3 "$here/gaps.py" --self-test; python3 "$here/gaps.py" --check'
+  check "drift: the schema, the API, the web, the tests and the documents agree (docs/reports/STATUS.md)" \
+    'python3 "$here/drift.py" --check'
+  check "the Kotlin app beside the web: ANDROID.md §10 is whole and true (docs/reports/ANDROID-PARITY.md)" \
+    'python3 "$here/android_parity.py" --check'
+  check "the stream helper's own tests (extract/, no network)" \
+    'PYTHONPATH=extract/src python3 -m unittest discover -s extract/tests'
+  check "normaliser: the Python ports agree with the Rust rules (METADATA.md §6.1)" \
+    'python3 "$here/normal.py" --self-test; python3 "$here/normal.py" --check'
+  check "metadata report: its numbers, its aggregates-only output, its policy mirror (MD1.9)" \
+    'python3 "$here/test_metadata_report.py" -q'
+  check "debt ratchet: no debt number may rise above docs/reports/debt-baseline.json (docs/reports/DEBT.md)" \
+    'python3 "$here/cohesion.py" --self-test; python3 "$here/debt.py" --check'
+  wait
+  bad=0
+  for n in "${!checks[@]}"; do
+    stage "${checks[n]}"
+    cat "$said/$n"
+    [[ "$(cat "$said/$n.code")" == 0 ]] || { bad=1; printf '== gate: this one FAILED\n'; }
+  done
+  ((bad)) && exit 1
 fi
 
 if [[ "$only" == all || "$only" == rust ]]; then

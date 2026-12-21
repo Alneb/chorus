@@ -19,6 +19,8 @@ import uniffi.chorus.AlbumOrder
 import uniffi.chorus.Artist
 import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
+import uniffi.chorus.Far
+import uniffi.chorus.Listed
 import uniffi.chorus.Listen
 import uniffi.chorus.Listener
 import uniffi.chorus.News
@@ -28,6 +30,7 @@ import uniffi.chorus.Player
 import uniffi.chorus.Playlist
 import uniffi.chorus.Song
 import uniffi.chorus.Status
+import uniffi.chorus.Suggested
 import uniffi.chorus.Trouble
 
 /** What the whole app stands on. */
@@ -53,6 +56,9 @@ data class Lists(
 
 /** The history as far as it was read, newest first. */
 data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = false, val end: Boolean = false, val problem: String? = null)
+
+/** What Discover offers, and the artists sent away since. */
+data class Offer(val shelves: List<Suggested> = emptyList(), val read: Boolean = false, val at: Long = 0, val problem: String? = null, val gone: Set<String> = emptySet())
 
 /** The player's last word, and when it came: while it plays, time moves the position on. */
 data class Heard(val player: Player, val at: Long) {
@@ -82,6 +88,7 @@ class Model(private val context: Context) : Listener {
   val order = MutableStateFlow(AlbumOrder.ADDED)
 
   val past = MutableStateFlow(Past())
+  val offer = MutableStateFlow(Offer())
 
   /** Moves when pages should be read again. */
   val turn = MutableStateFlow(0)
@@ -122,6 +129,7 @@ class Model(private val context: Context) : Listener {
     core.signOut()
     _lists.value = Lists()
     past.value = Past()
+    offer.value = Offer()
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
   }
@@ -222,6 +230,48 @@ class Model(private val context: Context) : Listener {
         else -> "Playing the best guess: “${found.title}” by ${found.artist}."
       }
     }
+  }
+
+  /** Discover's shelves: they stay for a while, so that coming back finds them as they were. */
+  suspend fun readOffer() {
+    val had = offer.value
+    val now = SystemClock.elapsedRealtime()
+    if (had.shelves.isNotEmpty() && now - had.at < 30 * 60_000) return
+    try {
+      offer.value = Offer(core.discover(), read = true, at = now)
+    } catch (e: Trouble) {
+      offer.update { it.copy(problem = e.said()) }
+    }
+  }
+
+  fun dismiss(artist: String, on: Boolean) = attempt {
+    core.dismiss(artist, on)
+    offer.update { it.copy(gone = if (on) it.gone + artist else it.gone - artist) }
+  }
+
+  /** Play a list whose songs may not be here. `from`: the song tapped. */
+  fun playListed(songs: List<Listed>, from: Int?, shuffle: Boolean, place: Place? = null) {
+    val first = songs.getOrNull(from ?: 0) ?: return
+    if (first.play.startsWith("find ")) said.value = "Looking for ${first.title}…"
+    attempt { core.playListed(songs.map { it.play }, from?.toUInt(), shuffle, place)?.let { said.value = it } }
+  }
+
+  /** Give a listed song its place here, then go on with it. */
+  fun place(listed: Listed, then: (Song) -> Unit) = attempt {
+    val song = core.placeListed(listed.play)
+    withContext(Dispatchers.Main) { then(song) }
+  }
+
+  fun save(album: Far, then: () -> Unit) = attempt {
+    said.value = "Saving ${album.title}…"
+    said.value = core.saveFar(album.at)
+    withContext(Dispatchers.Main) { then() }
+  }
+
+  /** Have the server fetch the files of what only streams. */
+  fun own(place: Place) = attempt {
+    val n = core.own(place).toInt()
+    said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${if (n == 1) "1 song" else "$n songs"}."
   }
 
   private fun read() {

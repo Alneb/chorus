@@ -192,6 +192,19 @@ impl Covers {
         self.shown_named(&picture_name(address))
     }
 
+    /// Any other picture, at `edge` pixels, by the address the server gave it: kept, else from the
+    /// server (then kept). An old address without the server still shows what was kept.
+    pub async fn picture(&self, address: &str, edge: u32) -> Result<Option<PathBuf>, CoverError> {
+        let joint = if address.contains('?') { '&' } else { '?' };
+        let address = format!("{address}{joint}size={edge}");
+        if let Some(shown) = self.shown_picture(&address) {
+            return Ok(Some(shown.path));
+        }
+        let Some(bytes) = self.api.fetch_signed(&address).await? else { return Ok(None) };
+        self.keep_picture(&address, &bytes)?;
+        Ok(self.shown_picture(&address).map(|s| s.path))
+    }
+
     fn shown_named(&self, name: &str) -> Option<Shown> {
         let path = EXTENSIONS.iter().map(|ext| self.dir.join(format!("{name}.{ext}"))).find(|p| p.is_file())?;
         let age = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?.elapsed().unwrap_or_default();

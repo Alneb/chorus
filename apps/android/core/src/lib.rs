@@ -9,11 +9,13 @@
 //! * [`now`]: what plays, for Android's media session;
 //! * [`heard`]: the home screen, the history and its statistics;
 //! * [`marks`]: hate, stars, starred albums and artists, kept out of shuffle;
+//! * [`beyond`]: what the library doesn't hold: Discover, whole albums and artists, the stream providers;
 //! * [`playlists`]: playlists made and changed;
 //! * [`words`]: a song's words, line by line;
 //! * [`sign_in`]: the stored login, and a new one.
 
 pub mod app;
+mod beyond;
 mod heard;
 mod live;
 mod marks;

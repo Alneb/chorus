@@ -175,6 +175,8 @@ private fun Pages(nav: Nav) {
         Screen.Search -> SearchScreen()
         Screen.Settings -> SettingsScreen()
         Screen.History -> HistoryScreen()
+        Screen.Discover -> DiscoverScreen()
+        is Screen.Far -> FarScreen(here)
         is Screen.Open -> PageScreen(here.place)
       }
     }
@@ -183,6 +185,7 @@ private fun Pages(nav: Nav) {
 
 private val TABS = listOf(
   Triple(Screen.Home, Glyph.HOME, "Home"),
+  Triple(Screen.Discover, Glyph.STAR, "Discover"),
   Triple(Screen.Library, Glyph.ALBUMS, "Library"),
   Triple(Screen.Search, Glyph.SEARCH, "Search"),
 )

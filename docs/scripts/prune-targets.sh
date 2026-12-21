@@ -148,7 +148,8 @@ prune_target() { # one Cargo target dir
 }
 
 for root in "${roots[@]}"; do
-  if [[ -f "$root/CACHEDIR.TAG" ]]; then targets=("$root")
+  # Cargo writes the tag only when it makes the directory itself; .rustc_info.json is always there.
+  if [[ -f "$root/CACHEDIR.TAG" || -f "$root/.rustc_info.json" ]]; then targets=("$root")
   else mapfile -t targets < <(find "$root" -name CACHEDIR.TAG -path '*/target/CACHEDIR.TAG' \
          -not -path '*/node_modules/*' -printf '%h\n' 2>/dev/null)
   fi

@@ -1,0 +1,86 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import uniffi.chorus.Cards
+import uniffi.chorus.Suggested
+
+/** What to hear next, from what this person plays. */
+@Composable
+fun DiscoverScreen() {
+  val model = LocalModel.current
+  val offer by model.offer.collectAsStateWithLifecycle()
+  val playing = playingSong()
+  LaunchedEffect(Unit) { model.readOffer() }
+  val why = offer.problem
+  if (offer.shelves.isEmpty()) {
+    return when {
+      why != null -> Message("Nothing to suggest right now", why, "Try again") { model.attempt { model.readOffer() } }
+      offer.read -> Message("Nothing to suggest yet", "Play some music and come back: this page follows what you play.", null) {}
+      else -> Text("Looking for something new…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+    }
+  }
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    val (_, tile) = tiles(maxWidth)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+      item("head") { Text("Discover", Modifier.padding(GUTTER, 16.dp, GUTTER, 0.dp), style = Type.title) }
+      for (shelf in offer.shelves) when (shelf) {
+        is Suggested.Things -> item(shelf.cards.title) { Things(shelf.cards, tile, offer.gone) }
+        is Suggested.Songs -> {
+          item(shelf.title) { SongsHead(shelf) }
+          itemsIndexed(shelf.songs, { i, _ -> "${shelf.title} $i" }) { i, s -> ListedLine(s, playing) { model.playListed(shelf.songs, i, false) } }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SongsHead(shelf: Suggested.Songs) {
+  val model = LocalModel.current
+  Section(shelf.title)
+  Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Text(shelf.note, Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
+    Quiet("Play all") { model.playListed(shelf.songs, null, false) }
+  }
+}
+
+/** Artists have a way out: held down, they can be sent away. */
+@Composable
+private fun Things(shelf: Cards, tile: Dp, gone: Set<String>) {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val menus = LocalMenus.current
+  Column {
+    Section(shelf.title)
+    LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+      items(shelf.cards) { card ->
+        val artist = card.suggested
+        val away = artist != null && artist in gone
+        CardTile(
+          card, tile, shelf.round, away,
+          onHold = if (artist == null || away) null else ({ menus.open(card.title, card.note, card.cover, listOf(Choice(Glyph.CLOSE, "Don’t suggest this artist") { model.dismiss(artist, true) })) }),
+        ) { if (artist != null && away) model.dismiss(artist, false) else nav.follow(card.to) }
+      }
+    }
+  }
+}

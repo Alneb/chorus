@@ -54,19 +54,20 @@ pub struct Day {
     pub songs: u32,
 }
 
-impl Heard {
-    pub async fn read(api: &Api, now: UnixMs) -> Result<Self, Failure> {
-        let (recent, month, songs, ever, listens) = tokio::try_join!(
-            api.heard_albums(false, None, 6),
-            api.heard_albums(true, Some(30), 24),
-            api.heard_songs(true, Some(30), 50),
-            api.heard_albums(true, None, 200),
-            api.listens(None, Some(LISTENS)),
-        )?;
-        let lately = listens.into_iter().map(|l| (l.at, l.artist)).collect();
-        Ok(Self { recent, month, songs, missed: missed(ever, now), lately })
-    }
+/// What the server knows of it now.
+pub async fn read(api: &Api, now: UnixMs) -> Result<Heard, Failure> {
+    let (recent, month, songs, ever, listens) = tokio::try_join!(
+        api.heard_albums(false, None, 6),
+        api.heard_albums(true, Some(30), 24),
+        api.heard_songs(true, Some(30), 50),
+        api.heard_albums(true, None, 200),
+        api.listens(None, Some(LISTENS)),
+    )?;
+    let lately = listens.into_iter().map(|l| (l.at, l.artist)).collect();
+    Ok(Heard { recent, month, songs, missed: missed(ever, now), lately })
+}
 
+impl Heard {
     /// What [`Self::keep`] left for this mirror; nothing when it can't be read.
     pub fn kept(mirror: &Path) -> Self {
         let read = std::fs::read(beside(mirror)).ok();

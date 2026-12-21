@@ -31,7 +31,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
+import uniffi.chorus.About
 import uniffi.chorus.At
+import uniffi.chorus.Card
+import uniffi.chorus.Cards
+import uniffi.chorus.Listed
 import uniffi.chorus.Page
 import uniffi.chorus.Place
 
@@ -60,21 +64,39 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
   val model = LocalModel.current
   val playing = playingSong()
   val album = place is Place.Album
+  var all by remember { mutableStateOf(false) }
+  val core = model.core
+  val artist = (place as? Place.Artist)?.id
+  val known = asked<List<Listed>>(place, emptyList()) { artist?.let { core.popular(it) }.orEmpty() }
+  val elsewhere = asked<List<Cards>>(place, emptyList()) { artist?.let { core.elsewhere(it) }.orEmpty() }
+  val near = asked<List<Card>>(place, emptyList()) { artist?.let { core.related(it) }.orEmpty() }
+  val whole = asked<List<Listed>>(page, emptyList()) { (place as? Place.Album)?.let { core.wholeAlbum(it.id) }.orEmpty() }
+  val about = asked<About?>(place, null) { if (album || artist != null) core.about(place) else null }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
-      item("head") { Head(place, page, arrange) }
+      item("head") { Head(place, page, arrange) { shuffle -> if (whole.isEmpty()) core.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
+      popular(known, all, playing, { all = true }) { model.playListed(known, it, false) }
       if (page.albums.isNotEmpty()) {
         item("albums") {
           Section("Albums")
           LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(page.albums, { it.id }) { AlbumTile(it, tile, under = it.year?.toString() ?: songs(it.songs.toInt())) }
           }
-          Section("Songs")
         }
       }
+      items(elsewhere, { "elsewhere ${it.title}" }) { CardShelf(it.copy(title = "${it.title} you don’t have"), tile) }
+      if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
+      if (place is Place.Artist) {
+        about?.let { item("about") { AboutIt(it) } }
+        if (page.songs.isNotEmpty()) item("songs") { Section("Songs") }
+      }
+      // Some of the album isn't here: all of it, in its order.
+      itemsIndexed(whole, { i, _ -> "whole $i" }) { i, s ->
+        ListedLine(s, playing, number = true, under = if (s.artist == page.by) "" else s.artist) { model.playListed(whole, i, false, place) }
+      }
       // A playlist may hold a song twice: the place is part of the key.
-      itemsIndexed(page.songs, { i, s -> "$i ${s.id}" }) { i, song ->
+      if (whole.isEmpty()) itemsIndexed(page.songs, { i, s -> "$i ${s.id}" }) { i, song ->
         SongLine(
           song, song.id == playing, { model.core.play(place, At(i.toUInt(), song.id), false) },
           number = album,
@@ -91,6 +113,7 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
       if (page.songs.isEmpty()) {
         item("none") { Text("There are no songs here yet.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       }
+      if (album) about?.let { item("about") { AboutIt(it) } }
     }
   }
 }
@@ -111,6 +134,7 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
     add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
     add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden) { model.hide(place, !page.hidden) })
   }
+  if (page.songs.isNotEmpty()) add(Choice(Glyph.DISC, "Download to the server") { model.own(place) })
   if (place is Place.Playlist && page.mine) {
     add(Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(place.id, it) }) })
     add(
@@ -122,7 +146,7 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
 }
 
 @Composable
-private fun Head(place: Place, page: Page, arrange: () -> Unit) {
+private fun Head(place: Place, page: Page, arrange: () -> Unit, play: (shuffle: Boolean) -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
@@ -148,8 +172,8 @@ private fun Head(place: Place, page: Page, arrange: () -> Unit) {
       )
       Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, arrange)) })
       Spacer(Modifier.weight(1f))
-      Press(Glyph.SHUFFLE, "Shuffle", { model.core.play(place, null, true) }, enabled = page.songs.isNotEmpty())
-      Fill("Play", glyph = Glyph.PLAY, enabled = page.songs.isNotEmpty()) { model.core.play(place, null, false) }
+      Press(Glyph.SHUFFLE, "Shuffle", { play(true) }, enabled = page.songs.isNotEmpty())
+      Fill("Play", glyph = Glyph.PLAY, enabled = page.songs.isNotEmpty()) { play(false) }
     }
   }
 }

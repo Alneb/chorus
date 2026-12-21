@@ -90,7 +90,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Resumable listen imports | — | G-448 |  |
 | Hand a playlist over | — | G-448 |  |
 | Browse albums and their editions | `albums`, `page` | G-448 | no choice of edition |
-| Artist pages (discography, credits) | `page` | G-448 | albums only: no credits, related artists or missing albums |
+| Artist pages (discography, credits) | `page`, `popular`, `elsewhere`, `related` | G-448 | no credits (songs they wrote or produced) |
 | A song's details, its copies and its other versions at the providers | — | G-448 |  |
 | Library totals (files per codec) | — | G-448 |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
@@ -100,19 +100,19 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Browse by composer (the files' tags) | — | G-448 |  |
 | Browse by year and decade | `order` | G-448 | sorted by year, no decade filter |
 | Search the library | `search` |  |  |
-| Search the stream providers (YouTube Music, YouTube) through the server | — | G-448 |  |
-| Play, love or playlist a stream found by a search (the server gives it a track) | — | G-448 |  |
-| Discover home: artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | — | G-448 |  |
-| Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | — | G-448 |  |
-| Own a streamed song: its file comes into the library | — | G-448 |  |
+| Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
+| Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
+| Discover home: artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  |  |
+| Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
+| Own a streamed song: its file comes into the library | `own` |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | — | G-448 |  |
-| Artists related to an artist (bands, members, similar) | — | G-448 |  |
+| Artists related to an artist (bands, members, similar) | `related` |  |  |
 | Waveform in the position bar | — | G-448 |  |
 | Skip the parts of a stream that aren't music (SponsorBlock) | — | G-448 |  |
 | Play a track (its preferred copy, a signed stream URL) | `play` |  |  |
 | Cover art | `cover` |  |  |
-| Artist and album information | — | G-448 |  |
+| Artist and album information | `about` |  |  |
 | Lyrics (synced when the file has timings) | `words` |  |  |
 | Look a song's lyrics up now (LRCLIB, on demand) | `words` | G-448 | what the server has; no look-up asked |
 | Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |

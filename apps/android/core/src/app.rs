@@ -174,10 +174,14 @@ impl Chorus {
         .await
     }
 
-    /// The file of a cover named by a list, at most about `edge` pixels a side (64, 128, 256, 512 or 1024, as
+    /// The file of a cover named by a list (a picture of something not here goes by its address), at most about `edge` pixels a side (64, 128, 256, 512 or 1024, as
     /// the web asks): kept, else from the server and then kept. `None`: there is none to be had now.
     pub async fn cover(self: Arc<Self>, name: String, edge: u32) -> Option<String> {
         let covers = self.live()?.session.covers;
+        if name.starts_with('/') || name.starts_with("http") {
+            let got = self.runtime.spawn(async move { covers.picture(&name, edge).await.ok().flatten() });
+            return got.await.ok()??.to_str().map(str::to_owned);
+        }
         let of = cover_of(&name)?;
         let path = self.runtime.spawn(async move {
             match of {

@@ -2,6 +2,7 @@
 //! an artist, whatever part of them is here. The server gives the lists (online only); a row says
 //! what opening or playing it needs.
 
+use chorus_wire::library::TrackDto;
 use chorus_wire::playlists::EntryLookup;
 use chorus_wire::whole::{
     AlbumCardDto, AlbumSavingDto, FullAlbumDto, FullArtistDto, FullTrackDto, PlayWithDto, SongFound,
@@ -68,6 +69,24 @@ pub async fn find(api: &Api, id: &str, title: &str) -> Result<Found, Failure> {
 }
 
 /// The parts that say something, joined with " · ".
+/// The song a listed one plays: itself, the one the providers surely have, or (`false`) their best
+/// guess; `None` when they have nothing. A stream gets its place here.
+pub async fn best(api: &Api, play: &PlayWithDto) -> Result<Option<(TrackDto, bool)>, Failure> {
+    let (hit, sure) = match play {
+        PlayWithDto::Ours { track } => return Ok(Some(((**track).clone(), true))),
+        PlayWithDto::Hit { id } => (id.clone(), true),
+        PlayWithDto::Find { id } => {
+            let found = api.find_song(id).await?;
+            let sure = found.outcome == EntryLookup::Found;
+            match found.offers.into_iter().find_map(|o| o.hit) {
+                Some(hit) => (hit, sure),
+                None => return Ok(None),
+            }
+        }
+    };
+    Ok(Some((api.materialise(&hit).await?.track, sure)))
+}
+
 fn line(parts: impl IntoIterator<Item = Option<String>>) -> String {
     parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ")
 }

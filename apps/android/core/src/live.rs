@@ -1,13 +1,14 @@
 //! One login's running session, the library in memory beside it, and the tasks that tell Kotlin of news.
 
 use std::collections::HashMap;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use chorus_client_core::api::Failure;
 use chorus_client_core::connect::ConnectView;
 use chorus_client_core::flat;
-use chorus_client_core::heard::Heard;
+use chorus_client_core::heard::{self, Heard};
 use chorus_client_core::library::{self, Library};
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::reads::Reads;
@@ -42,6 +43,8 @@ pub struct Live {
     listener: Arc<dyn Listener>,
     asks: mpsc::UnboundedSender<Ask>,
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
+    /// Moves when a list is started: an older one still being looked for stops.
+    pub started: Arc<AtomicU64>,
 }
 
 impl Live {
@@ -66,6 +69,7 @@ impl Live {
             listener,
             asks,
             tasks: Arc::default(),
+            started: Arc::default(),
         };
         // Before anything is drawn: the library is there with the first frame, with or without the server.
         live.read_library().await;
@@ -140,7 +144,7 @@ impl Live {
 
     /// What was played, asked of the server and kept for the next start.
     pub async fn read_heard(&self) -> Result<(), Failure> {
-        let heard = Heard::read(self.session.client.api(), unix_now()).await?;
+        let heard = heard::read(self.session.client.api(), unix_now()).await?;
         if heard == *self.shelf().heard {
             return Ok(());
         }
